@@ -2004,3 +2004,73 @@ async fn monitored_turns_on_and_off_on_a_movie_and_follows_an_artist() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
 }
+
+#[tokio::test]
+async fn discover_reads_tmdb_with_the_servers_key() {
+    let f = fixture(true).await;
+    let status = json(
+        call(
+            &f.app,
+            Method::GET,
+            "/api/v1/tmdb/status",
+            Some(&f.token),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(status["available"], true);
+    let movie = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/tmdb?path=/movie/603&language=en-US",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(movie.status(), StatusCode::OK);
+    assert_eq!(json(movie).await["title"], "The Matrix");
+    // Only Discover's reads, and only for someone signed in.
+    let other = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/tmdb?path=/account/1",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(other.status(), StatusCode::BAD_REQUEST);
+    let anonymous = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/tmdb?path=/movie/603",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+    // Without a key: unavailable.
+    let f = fixture(false).await;
+    let status = json(
+        call(
+            &f.app,
+            Method::GET,
+            "/api/v1/tmdb/status",
+            Some(&f.token),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(status["available"], false);
+    let movie = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/tmdb?path=/movie/603",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(movie.status(), StatusCode::NOT_FOUND);
+}

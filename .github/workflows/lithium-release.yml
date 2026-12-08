@@ -26,6 +26,9 @@ permissions:
 
 env:
   MACOSX_DEPLOYMENT_TARGET: '12.0'
+  # Lithium's TMDB key, built into every app's web UI (Discover's movies); without it, Discover
+  # reads TMDB through a server that has a key of its own.
+  VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
 
 jobs:
   desktop:

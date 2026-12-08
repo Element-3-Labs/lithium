@@ -53,6 +53,7 @@ mod stream_items;
 pub(crate) mod subtitles;
 mod sync;
 mod system;
+mod tmdb;
 mod tokens;
 mod users;
 pub(crate) mod wanted;
@@ -172,6 +173,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(equalizer::get, equalizer::put))
         .routes(routes!(sidebar::get, sidebar::put))
         .routes(routes!(sync::get, sync::put))
+        .routes(routes!(tmdb::status))
+        .routes(routes!(tmdb::get))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))
         .routes(routes!(notifications::update, notifications::delete))

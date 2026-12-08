@@ -1,7 +1,7 @@
 import { parseRef } from '@/lib/titles'
 import type { Detail } from './cache'
 import { albumOrArtist } from './musicbrainz'
-import { ageOf, locale, movie, showExtras, tmdbKey } from './tmdb'
+import { ageOf, locale, movie, showExtras, hasTmdb, tmdbReady } from './tmdb'
 import { lookup, show } from './tvmaze'
 
 /**
@@ -12,14 +12,15 @@ import { lookup, show } from './tvmaze'
 export async function titleDetail(reference: string, maxAge: number | null): Promise<Detail | 'needs-key' | null> {
   const ref = parseRef(reference)
   if (ref?.by !== 'provider' || ref.season !== undefined) return null
+  await tmdbReady()
   let detail: Detail | null
   if (ref.provider === 'tmdb') {
-    if (!tmdbKey()) return 'needs-key'
+    if (!hasTmdb()) return 'needs-key'
     detail = await movie(ref.id)
   } else if (ref.provider === 'thetvdb' || ref.provider === 'imdb' || ref.provider === 'tvmaze') {
     const id = ref.provider === 'tvmaze' ? ref.id : await lookup(ref.provider, ref.id)
     const found = id ? await show(id) : null
-    const extras = found && tmdbKey() ? await showExtras(found.tvdb, found.imdb).catch(() => null) : null
+    const extras = found && hasTmdb() ? await showExtras(found.tvdb, found.imdb).catch(() => null) : null
     detail = found && {
       ...found,
       backdrop: extras?.backdrop ?? null,

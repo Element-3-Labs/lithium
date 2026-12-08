@@ -1,7 +1,7 @@
 import type { Found } from './cache'
 import { searchMusic } from './musicbrainz'
 import type { DiscoverKind, RowPage } from './rows'
-import { type Page, parseList, tmdb, tmdbKey, toFound } from './tmdb'
+import { type Page, parseList, tmdb, tmdbReady, toFound } from './tmdb'
 import { searchShows } from './tvmaze'
 
 /**
@@ -11,7 +11,7 @@ import { searchShows } from './tvmaze'
  */
 export async function searchTitles(kind: DiscoverKind, query: string, maxAge: number | null, page = 1): Promise<RowPage> {
   if (kind === 'music') return searchMusic(query, page)
-  if (!tmdbKey()) return { items: kind === 'show' && maxAge === null && page === 1 ? await searchShows(query) : [], more: false }
+  if (!(await tmdbReady())) return { items: kind === 'show' && maxAge === null && page === 1 ? await searchShows(query) : [], more: false }
   const tmdbKind = kind === 'movie' ? 'movie' : 'tv'
   const answer = await tmdb<Page>(`/search/${tmdbKind}`, { query, include_adult: 'false', page: String(page) })
   const items = (await Promise.all(parseList(answer).map((l) => toFound(tmdbKind, l, maxAge)))).filter((f): f is Found => !!f)

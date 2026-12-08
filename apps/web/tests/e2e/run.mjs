@@ -53,6 +53,8 @@ const SCRIPTS = {
   calendar: golden1,
   cast: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   dictation: golden1,
+  // Built without Lithium's TMDB key: Discover reads TMDB through the server.
+  'discover-server-key': { servers: ['golden'], keylessUi: true },
   discover: golden1,
   'download-plan': golden1,
   // Heat and the Discovery album; Sam (who sees no library in the golden data) gets them all.
@@ -160,6 +162,17 @@ async function buildUi() {
   return out
 }
 
+/** The web build without Lithium's TMDB key (an empty VITE_TMDB_KEY wins over .env.local). */
+let keyless = null
+function keylessUi() {
+  keyless ??= (() => {
+    const out = join(home, 'ui-no-tmdb')
+    execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], { cwd: web, stdio: 'ignore', env: { ...process.env, VITE_TMDB_KEY: '' } })
+    return out
+  })()
+  return keyless
+}
+
 /** A web origin of its own serving the build (as the TV and desktop shells do); other paths get the app. */
 async function preview(ui) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
@@ -186,6 +199,7 @@ async function runOne(name, ui, fixture) {
   // Not listed: the golden fixture and the usual variables.
   const spec = SCRIPTS[name] ?? golden1
   if (spec.skip) return { name, result: 'skipped', note: spec.skip }
+  if (spec.keylessUi) ui = keylessUi()
   const out = join(home, 'runs', name)
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })

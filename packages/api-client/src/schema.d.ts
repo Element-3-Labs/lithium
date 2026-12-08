@@ -1635,7 +1635,12 @@ export interface paths {
          */
         get: operations["item_lyrics"];
         put?: never;
-        post?: never;
+        /**
+         * A song's lyrics, downloaded from LRCLIB when it has none of its own, and kept where the
+         *     library keeps artwork: beside the song (`.lrc` synced, `.txt` plain), else in the server's
+         *     data folder (also when the song's folder can't be written), or not at all.
+         */
+        post: operations["fetch_item_lyrics"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3568,6 +3573,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's channels, for admins. */
+        get: operations["list_server_channels"];
+        put?: never;
+        /** Adds a server channel. */
+        post: operations["create_server_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a server channel. */
+        delete: operations["delete_server_channel"];
+        options?: never;
+        head?: never;
+        /** Changes a server channel. */
+        patch: operations["update_server_channel"];
+        trace?: never;
+    };
+    "/api/v1/server/channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a test message on a server channel, now. */
+        post: operations["test_server_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/email": {
         parameters: {
             query?: never;
@@ -3920,6 +3978,43 @@ export interface paths {
         };
         /** Video encoders in use and active playback sessions (admins). */
         get: operations["transcoding_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tmdb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One TMDB read for Discover, with the server's key: `path` (`/movie/603`) and TMDB's own query
+         *     parameters (`language`, `page`, `append_to_response`…). TMDB's answer comes back as it is.
+         */
+        get: operations["tmdb_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tmdb/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether this server reads TMDB for Discover (it has a key). */
+        get: operations["tmdb_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6550,6 +6645,22 @@ export interface components {
              */
             token: string;
         };
+        NewServerChannel: {
+            config?: components["schemas"]["ChannelConfig"];
+            /** @description Any channel kind but `device`. */
+            kind: string;
+            /** @description The notifications it carries (absent: new in libraries, new episodes, request available). */
+            kinds?: string[] | null;
+            /** @description The libraries it is told about; absent or empty = every library. */
+            libraries?: number[];
+            /** @description Shown on its card (default: the kind's name). */
+            name?: string | null;
+            /**
+             * @description The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access
+             *     token (ntfy).
+             */
+            secret?: string | null;
+        };
         /** @description A title to add to a streaming library, by a provider's id. */
         NewTitle: {
             id: string;
@@ -7392,6 +7503,47 @@ export interface components {
             setup: components["schemas"]["AboutSetup"];
             storage: components["schemas"]["AboutStorage"];
         };
+        /** @description One of the server's channels, as admins see it (its secret only as `secret_set`). */
+        ServerChannel: {
+            config: components["schemas"]["ChannelConfig"];
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            /** @description `telegram`, `discord`, `slack`, `email`, `ntfy` or `webhook`. */
+            kind: string;
+            /** @description The notifications it carries. */
+            kinds: string[];
+            last_error?: string | null;
+            last_ok_at?: string | null;
+            /** @description The libraries it is told about; empty = every library. */
+            libraries: number[];
+            name: string;
+            /** @description Its token or webhook address is saved. */
+            secret_set: boolean;
+        };
+        ServerChannelChange: {
+            config?: null | components["schemas"]["ChannelConfig"];
+            enabled?: boolean | null;
+            kinds?: string[] | null;
+            /** @description Empty = every library; absent keeps the saved choice. */
+            libraries?: number[] | null;
+            name?: string | null;
+            /** @description Blank or absent keeps the saved one. */
+            secret?: string | null;
+        };
+        ServerChannels: {
+            channels: components["schemas"]["ServerChannel"][];
+            /** @description What a server channel can carry, in order. */
+            kinds: components["schemas"]["ServerKind"][];
+        };
+        /** @description A notification a server channel can carry. */
+        ServerKind: {
+            /** @description News for admins (requests, downloads, problems, updates). */
+            admin: boolean;
+            /** @description On for a new channel. */
+            default: boolean;
+            key: string;
+        };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
@@ -8015,6 +8167,10 @@ export interface components {
             wanted_id?: number | null;
             /** Format: int64 */
             year?: number | null;
+        };
+        TmdbStatus: {
+            /** @description The server has a TMDB key: Discover can read movies through it. */
+            available: boolean;
         };
         TopTitle: {
             /** @description An album's artist. */
@@ -12256,6 +12412,44 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    fetch_item_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lyrics"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17486,6 +17680,193 @@ export interface operations {
             };
         };
     };
+    list_server_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerChannels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_server_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewServerChannel"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerChannel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_server_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_server_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerChannelChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerChannel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_server_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_server_email: {
         parameters: {
             query?: never;
@@ -18450,6 +18831,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tmdb_get: {
+        parameters: {
+            query: {
+                /** @description The TMDB path, e.g. /movie/603 */
+                path: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description TMDB's JSON */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a path Discover reads */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No TMDB key on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    tmdb_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TmdbStatus"];
                 };
             };
         };

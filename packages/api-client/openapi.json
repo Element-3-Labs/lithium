@@ -5208,6 +5208,57 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "A song's lyrics, downloaded from LRCLIB when it has none of its own, and kept where the\nlibrary keeps artwork: beside the song (`.lrc` synced, `.txt` plain), else in the server's\ndata folder (also when the song's folder can't be written), or not at all.",
+        "operationId": "fetch_item_lyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lyrics"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/items/{id}/metadata/candidates": {
@@ -12576,6 +12627,253 @@
         }
       }
     },
+    "/api/v1/server/channels": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The server's channels, for admins.",
+        "operationId": "list_server_channels",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerChannels"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Adds a server channel.",
+        "operationId": "create_server_channel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewServerChannel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/channels/{id}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Removes a server channel.",
+        "operationId": "delete_server_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Changes a server channel.",
+        "operationId": "update_server_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerChannelChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerChannel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/channels/{id}/test": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Sends a test message on a server channel, now.",
+        "operationId": "test_server_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryTest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/server/email": {
       "get": {
         "tags": [
@@ -13757,6 +14055,72 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tmdb": {
+      "get": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "One TMDB read for Discover, with the server's key: `path` (`/movie/603`) and TMDB's own query\nparameters (`language`, `page`, `append_to_response`…). TMDB's answer comes back as it is.",
+        "operationId": "tmdb_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The TMDB path, e.g. /movie/603",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "TMDB's JSON"
+          },
+          "400": {
+            "description": "Not a path Discover reads",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No TMDB key on this server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tmdb/status": {
+      "get": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "Whether this server reads TMDB for Discover (it has a key).",
+        "operationId": "tmdb_status",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TmdbStatus"
                 }
               }
             }
@@ -21777,6 +22141,53 @@
           }
         }
       },
+      "NewServerChannel": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ChannelConfig"
+          },
+          "kind": {
+            "type": "string",
+            "description": "Any channel kind but `device`."
+          },
+          "kinds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The notifications it carries (absent: new in libraries, new episodes, request available)."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The libraries it is told about; absent or empty = every library."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown on its card (default: the kind's name)."
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access\ntoken (ntfy)."
+          }
+        }
+      },
       "NewTitle": {
         "type": "object",
         "description": "A title to add to a streaming library, by a provider's id.",
@@ -24226,6 +24637,168 @@
           }
         }
       },
+      "ServerChannel": {
+        "type": "object",
+        "description": "One of the server's channels, as admins see it (its secret only as `secret_set`).",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "config",
+          "secret_set",
+          "enabled",
+          "kinds",
+          "libraries"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ChannelConfig"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`telegram`, `discord`, `slack`, `email`, `ntfy` or `webhook`."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The notifications it carries."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_ok_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The libraries it is told about; empty = every library."
+          },
+          "name": {
+            "type": "string"
+          },
+          "secret_set": {
+            "type": "boolean",
+            "description": "Its token or webhook address is saved."
+          }
+        }
+      },
+      "ServerChannelChange": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelConfig"
+              }
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "kinds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "libraries": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Empty = every library; absent keeps the saved choice."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blank or absent keeps the saved one."
+          }
+        }
+      },
+      "ServerChannels": {
+        "type": "object",
+        "required": [
+          "kinds",
+          "channels"
+        ],
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerChannel"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServerKind"
+            },
+            "description": "What a server channel can carry, in order."
+          }
+        }
+      },
+      "ServerKind": {
+        "type": "object",
+        "description": "A notification a server channel can carry.",
+        "required": [
+          "key",
+          "admin",
+          "default"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "News for admins (requests, downloads, problems, updates)."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "On for a new channel."
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
       "ServerSettings": {
         "type": "object",
         "required": [
@@ -25998,6 +26571,18 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "TmdbStatus": {
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "The server has a TMDB key: Discover can read movies through it."
           }
         }
       },

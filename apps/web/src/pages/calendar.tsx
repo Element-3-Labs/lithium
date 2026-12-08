@@ -255,8 +255,8 @@ export default function Page() {
 
       {loaded?.needsKey && (
         <div className="max-w-2xl rounded-xl bg-surface p-6">
-          <p className="font-medium">Movies need a TMDB key in this app.</p>
-          <p className="mt-1 text-sm text-muted-foreground">This build of Lithium was made without one, so the calendar lists shows only.</p>
+          <p className="font-medium">Movies need a TMDB key.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Add a TMDB key in your server’s settings, under Posters and info (or ask the person who runs it). Until then, the calendar lists shows only.</p>
         </div>
       )}
 

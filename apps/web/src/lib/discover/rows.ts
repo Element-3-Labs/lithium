@@ -1,7 +1,7 @@
 import { isoDay } from '@lithium/core'
 import type { Found } from './cache'
 import { freshReleases, similarArtists, topArtists, trendingAlbums } from './listenbrainz'
-import { findShow, locale, type Page, parseList, tmdb, tmdbKey, toFound, usCertification } from './tmdb'
+import { findShow, locale, type Page, parseList, tmdb, hasTmdb, tmdbReady, toFound, usCertification } from './tmdb'
 import { schedule } from './tvmaze'
 
 export type DiscoverKind = 'movie' | 'show' | 'music'
@@ -102,7 +102,7 @@ function sources(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date() 
     add('albums', 'Trending albums', whole(trendingAlbums))
     add('artists', 'Top artists', whole(topArtists))
     add('fresh', 'Fresh releases', whole(freshReleases))
-  } else if (!tmdbKey()) {
+  } else if (!hasTmdb()) {
     // TVmaze has no ratings: nothing for kids profiles.
     if (kind === 'show' && maxAge === null) {
       for (const [n, [id, title]] of [['airing', 'Airing now'], ['premieres', 'Season premieres']].entries())
@@ -132,7 +132,8 @@ function sources(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date() 
  * stay. Without Lithium's TMDB key, movies have no rows and shows come from TVmaze.
  */
 export async function discoverRows(kind: DiscoverKind, options: Options): Promise<{ rows: DiscoverRow[]; needsKey: boolean }> {
-  const needsKey = kind !== 'music' && !tmdbKey()
+  await tmdbReady()
+  const needsKey = kind !== 'music' && !hasTmdb()
   const settled = await Promise.allSettled(sources(kind, options).map(async (s) => ({ id: s.id, title: s.title, forYou: s.forYou, items: (await s.load(1)).items })))
   const rows = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : [])).filter((r) => r.items.length)
   // "Because you watched…" comes last, after what's trending, best rated and new.
@@ -141,6 +142,7 @@ export async function discoverRows(kind: DiscoverKind, options: Options): Promis
 
 /** One page of a row, for its "Show all" page; `null` when the row doesn't exist. */
 export async function rowPage(kind: DiscoverKind, id: string, page: number, options: Options): Promise<(RowPage & { title: string; forYou: boolean }) | null> {
+  await tmdbReady()
   const source = sources(kind, options).find((s) => s.id === id)
   return source ? { title: source.title, forYou: source.forYou, ...(await source.load(page)) } : null
 }

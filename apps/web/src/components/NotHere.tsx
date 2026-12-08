@@ -161,7 +161,7 @@ export default function NotHere({
       <div className="rounded-xl bg-surface p-10">
         <h1 className="text-xl font-semibold">This isn’t available</h1>
         <p className="mt-2 text-muted-foreground">
-          {detail === 'needs-key' ? 'Movie details need a TMDB key in this app.' : 'It may have been removed, or it isn’t shared with you.'}
+          {detail === 'needs-key' ? 'Movie details need a TMDB key: add one in your server’s settings, under Posters and info.' : 'It may have been removed, or it isn’t shared with you.'}
         </p>
       </div>
     )
