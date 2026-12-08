@@ -11,6 +11,7 @@ import type { IconName } from '../components/icons'
 import { catalog } from '../data/catalog'
 import { media, platforms, replaces, repoUrl } from '../data/site'
 import { shot } from '../lib/shots'
+import SponsorThanks from '../components/SponsorThanks.astro'
 
 // Each tile shows the first capture that exists.
 const tileShot = { movies: ['library'], shows: ['tv'], music: ['music'] } as const
@@ -358,6 +359,8 @@ const player = shot('player')
       </div>
     </div>
   </section>
+
+  <SponsorThanks />
 
   <section class="relative isolate overflow-x-clip py-20 sm:py-28" aria-labelledby="support">
     {/* The site's amber light, pooled behind the call. */}

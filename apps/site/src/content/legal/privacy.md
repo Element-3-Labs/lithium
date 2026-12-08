@@ -24,7 +24,7 @@ It records no recording of your screen and nothing you type. Your IP address is 
 
 ## What is public
 
-If your sponsorship is **public**, your GitHub name, avatar and profile link appear on GitHub's page of Lithium's sponsors and on the supporters board of the [donate page](/donate/). The board ranks supporters by what they've given in all, one-time and monthly together, but never shows an amount. Avatars there load from GitHub's servers. If you make it **private**, your name is never shown: the board only counts you among the private supporters, and only you, GitHub and us know about it.
+If your sponsorship is **public**, your GitHub name, avatar and profile link appear on GitHub's page of Lithium's sponsors on the supporters board of the [donate page](/donate/), and now and then on the home page, which thanks one public supporter at random. The board ranks supporters by what they've given in all, one-time and monthly together, but never shows an amount. Avatars there load from GitHub's servers. If you make it **private**, your name is never shown: the board only counts you among the private supporters, and only you, GitHub and us know about it.
 
 ## How long we keep it
 
