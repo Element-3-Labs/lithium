@@ -15,7 +15,7 @@ The bar shows the song, previous, play and next, the timeline, shuffle, repeat, 
 Tap the **cover or the title** to open the **full player**. It fills the screen on a phone, a tablet or a computer, over the album's colours: a large cover, the timeline, and every control. From there:
 
 - **About this song** (ⓘ): the file's format and quality, whether it plays as is or converted, its genres, the equalizer it uses, and how often you've played it.
-- **Lyrics**, when the song has some (see below).
+- **Lyrics**, from the song's files or found online (see below).
 - **Sleep timer** (the moon).
 - **Play on**: send what's playing to another of your apps (see [Casting and remote control](/docs/casting/)).
 - The artist and album names open their pages.
@@ -64,7 +64,7 @@ The button shows what's left. Choose **Turn off** to cancel. The timer is for th
 
 ## Lyrics
 
-Lithium reads lyrics from your files; it doesn't fetch them online. For each song it looks for, in order:
+Lithium reads lyrics from your files first. For each song it looks for, in order:
 
 1. **A `.lrc` file** with the song's name, beside it: `03 Sea Glass.lrc` next to `03 Sea Glass.flac`.
 2. **A `.txt` file** with the song's name.
@@ -84,13 +84,15 @@ Lines can carry several times (a repeated chorus); `[ar:…]`-style lines about 
 
 With synced lyrics, the line being sung lights up and stays in view; tap a line to play from there. Nothing to rescan: Lithium reads the lyrics when you open them, so a `.lrc` added today shows up at once.
 
+When a song has none of its own, opening **Lyrics** asks your server to find them on [LRCLIB](https://lrclib.net/), a free lyrics library, preferring synced ones. Only the song's title, artist, album and length are sent. The server keeps what it finds where the library keeps artwork: beside the song as a `.lrc` or `.txt` file when artwork is saved next to your media files (never over a file of yours), else in its data folder. When LRCLIB has nothing, the player says **No lyrics found for this song**.
+
 ## Between songs: crossfade and gapless albums
 
 **Settings → Playback → Crossfade between songs** blends the end of a song into the next, from 0 (off) to 12 seconds. **Not within an album**, on by default, keeps an album's songs following each other without a gap, as recorded: live albums and concept albums play as one. The next song is always made ready before the current one ends. Both follow you to every device.
 
 ## The equalizer
 
-**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device and every server you use. **About this song** in the full player says which curve a song uses, and why.
+**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device and every server you use. **About this song** in the full player says which curve a song uses, and why. The setup checklist on Home has a **Try the equalizer by genre** step: it opens these settings, and is done once the equalizer is on with **Use the genre presets**.
 
 ## Covers
 
@@ -99,3 +101,7 @@ Songs show their album's cover. An album or artist with no picture at all, in it
 ## The album's colours
 
 While music plays, the whole app takes the colours of the album's cover, and keeps them from one song to the next. A song has its album's colours and cover. Pointing at or focusing an album or a song tints the page with its colours too, as a movie's poster does. A movie or album page you open shows its own colours while it's open. Turn this off in **Settings → Appearance → Colors from the artwork**. TV mode keeps its usual colours.
+
+## Other music apps
+
+Prefer an app made for Subsonic servers, like Symfonium, Feishin or Amperfy? It can play your Lithium music too: see [Music apps](/docs/music-apps/).

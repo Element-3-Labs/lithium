@@ -35,7 +35,7 @@ The first time you open the desktop app, it asks **Where is your media?**
 - **Connect to my home server**: you already run a Lithium server, on a NAS or another computer. The app connects to it.
 - **From another device**: another device of yours shows a code, and its servers come here, already signed in.
 
-At first, a server started on this computer can only be reached from this computer. To let your TV or another computer find it, choose **Share with your other devices** in the setup checklist on Home.
+At first, a server started on this computer can only be reached from this computer. To let your TV or another computer find it, choose **Put Lithium on your other devices** in the setup checklist on Home.
 
 On your home network, apps find Lithium servers by themselves, with no address to type. For outside your home, see [Using Lithium away from home](/docs/away-from-home/).
 
