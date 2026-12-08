@@ -5,7 +5,7 @@
 //   LITHIUM_BIN the server binary (default: target/release/lithium-server; build it first)
 //   E2E_UI     where the web build goes (default: E2E_HOME/ui), built from this checkout at each run
 //              unless E2E_UI_READY is set
-//   BROWSERS   chrome (default) or chrome,webkit
+//   BROWSERS   chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
@@ -111,7 +111,7 @@ const SCRIPTS = {
   'phone-settings': golden1,
   profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
-  player: golden1,
+  player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   playlists: golden1,
   // Two short videos, Clip 1 and Clip 2 (the fixture's Clips library has one).
   queue: {

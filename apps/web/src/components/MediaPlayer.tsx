@@ -31,6 +31,7 @@ import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
+import { showOnly } from '@/lib/textTracks'
 import { timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
@@ -288,6 +289,17 @@ export default function MediaPlayer(props: Props) {
         : null
 
   const hls = useRef<Hls | null>(null)
+  // The chosen subtitle's <track>: shown once it is in the video, even where `default` isn't applied (Firefox,
+  // for a track added after the first), and turned off before it leaves: Firefox keeps drawing the cue of a
+  // showing track that is removed.
+  const showTrack = useCallback((element: HTMLTrackElement) => {
+    // Its parent, not `media`: a child's ref is set before its parent's.
+    const video = element.parentElement
+    if (video instanceof HTMLMediaElement) showOnly(video, element.track)
+    return () => {
+      element.track.mode = 'disabled'
+    }
+  }, [])
   const lastReport = useRef(0)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const capabilities = useRef<Capabilities | null>(null)
@@ -913,7 +925,7 @@ export default function MediaPlayer(props: Props) {
     },
     onError: onMediaError,
     children: textSubtitle?.url && (
-      <track key={`${session?.session_id}-${textSubtitle.index}`} kind="subtitles" src={session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server)} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default />
+      <track key={`${session?.session_id}-${textSubtitle.index}`} kind="subtitles" src={session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server)} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default ref={showTrack} />
     ),
   }
 
