@@ -408,4 +408,20 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all
 ```
 
-Database migrations live in `migrations/` and are embedded in the binary. They apply automatically on start.
+### Database migrations
+
+Migrations are numbered SQL files in `migrations/` (`0001_…` onward), embedded in the binary by `sqlx::migrate!()`. They only go forward: there are no down migrations.
+
+On start (`db::open`), the server:
+1. copies the database and its keys to `backups/before-<version>-<date>/` when an existing database has migrations to apply (the last 3 copies are kept; if the copy fails, the server stops and leaves the database as it was);
+2. applies the missing migrations in order, each in its own transaction, on one connection with foreign keys off;
+3. checks every reference (`PRAGMA foreign_key_check`) and refuses to start if one is broken;
+4. opens the pool with foreign keys on (WAL, 5 s busy timeout).
+
+Writing one:
+- **Take the next free number when you merge.** Two branches that both add `00NN` collide (`UNIQUE constraint failed: _sqlx_migrations.version`): renumber yours.
+- **Never edit a migration that has shipped.** sqlx keeps each file's checksum, and a server that ran the old version refuses to start.
+- **Changing a `CHECK` or a column's type means rebuilding the table**: create `x_new`, copy the rows, drop `x`, rename `x_new` (see `0046_indexer_catalog.sql`). List every column, including those later migrations added with `ALTER TABLE`: the live schema (`sqlite_master` of a recent database) is the reference, not the first `CREATE`. Foreign keys are off during migrations so that dropping the old table doesn't cascade to the rows pointing at it.
+- **A rebuild or a backfill gets an upgrade test** in `db.rs`: build an older database by running the migrator up to the version before, fill it, upgrade, and check the data (e.g. `users_rebuild_keeps_related_rows_and_backfills_uids`).
+
+An older binary refuses a database migrated by a newer one. To go back, restore the `before-…` copy.

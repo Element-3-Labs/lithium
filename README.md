@@ -25,15 +25,16 @@ Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and 
 - **Your library, organized.** Point it at your folders. It recognizes every movie, show and album, and fetches posters, summaries, cast and track lists. You can fix a wrong match in two clicks, or let AI matching suggest one.
 - **Press play. It plays.** Lithium sends the original file when the screen can play it, and converts only what it must, with hardware acceleration when available. Subtitles, resume, Up next.
 - **Finds what's missing.** Follow a movie, a show or an artist, and Lithium fetches new releases from the sources you set up, in the quality you want. The torrent engine is built in.
-- **Music too.** Albums, a queue, an equalizer, and smart playlists. On the desktop, a mini player in the menu bar keeps playing when the window closes.
+- **Music too.** Albums, a queue, an equalizer by genre, smart playlists, and synced lyrics (from your files, or found on LRCLIB and kept). On the desktop, a mini player in the menu bar keeps playing when the window closes. Prefer Symfonium, Feishin or Amperfy? Lithium speaks the Subsonic API, so they play your music too.
 - **Scores you can trust.** TMDB, IMDb, Rotten Tomatoes and Metacritic on every movie and show, filled in with a free OMDb key. Sort a library by the source you trust.
 - **Offline.** Keep a film or an album on your device and play it without the server.
 - **Remote access with no router setup (coming soon).** Your apps will reach your server from anywhere over peer-to-peer connections (iroh), with no Lithium account and no central service.
 - **Every screen is a remote.** Each app you have open shows what it plays, and any other can take the controls: pause the TV from your computer, or rearrange its queue.
-- **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email or a webhook. Each person chooses what and where.
+- **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email or a webhook. Each person chooses what and where, and the server can post to channels of its own, like a public Telegram channel of what's new.
+- **One account, the whole family.** Profiles for the people who share a screen, each with its own history, settings, age limit and optional PIN, behind a *Who's watching?* screen. Your history, favorites, playlists and settings are kept on every server you use.
 - **AI agents and your own tools.** Connect Claude or another agent over MCP, with a token that sets what it may do (Read, Control, Manage or Full), and a documented REST API for scripts. A Raycast extension is coming soon.
-- **A server you fully control.** An overview with live CPU, memory and disks, plays, most watched and most listened. Every setting is in the app. One archive per platform, FFmpeg included.
-- **One app for each screen.** Desktop today; TVs next. Every screen works with a remote alone.
+- **A server you fully control.** An overview with live CPU, memory and disks, plays, most watched and most listened. A Jobs page shows what runs, what waits and why. Owners and admins see on Home what needs fixing (a public name not verified, a failing backup or indexer), each with a link to its setting. Every setting is in the app. One archive per platform, FFmpeg included.
+- **One app for each screen.** Desktop today; TVs next. Every screen works with a remote alone, and with your voice: tap the mic, say what you want, and it acts when you stop talking.
 
 <table>
   <tr>
