@@ -5,6 +5,7 @@ import { BackHandler, TVEventControl } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
 import { useCastReceiver } from '@/lib/cast'
 import { loadHomeSections } from '@/lib/homeSections'
+import { menuTaken } from '@/lib/menuKey'
 import { loadNavSound } from '@/lib/navSound'
 import { SessionProvider, useSession } from '@/lib/session'
 import { motion } from '@lithium/tokens'
@@ -50,7 +51,7 @@ function MenuKey() {
     if (!router.canGoBack()) return TVEventControl.disableTVMenuKey()
     TVEventControl.enableTVMenuKey()
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      router.back()
+      if (!menuTaken()) router.back()
       return true
     })
     return () => listener.remove()

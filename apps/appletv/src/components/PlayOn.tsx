@@ -6,6 +6,7 @@ import { Text, View } from 'react-native'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
+import { IconButton } from './player/Controls'
 import { Button, Dialog, ErrorText } from './ui'
 
 type Receiver = Schemas['Receiver']
@@ -18,7 +19,7 @@ const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', 
  * shortcut: the TV only sends it: the web's remote for what it cast (and AirPlay or Cast devices)
  * aren't here; the other screen is controlled from itself.
  */
-export function PlayOn({ item, start }: { item: { id: number; title: string }; start: () => number }) {
+export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: number; title: string }; start: () => number; tracks?: () => { audio_stream: number | null; subtitle_stream: number | null }; compact?: boolean; onCast?: () => void }) {
   const { api } = useSession()
   const [screens, setScreens] = useState<Receiver[]>([])
   const [open, setOpen] = useState(false)
@@ -30,13 +31,19 @@ export function PlayOn({ item, start }: { item: { id: number; title: string }; s
   }, [api])
   if (!screens.length) return null
 
+  const opener = () => {
+    void refresh()
+    setOpen(true)
+  }
+
   async function play(receiver: Receiver) {
     if (sending !== null) return
     setSending(receiver.id)
     setError('')
     try {
-      await unwrap(api.POST('/api/v1/cast/{receiver}/play', { params: { path: { receiver: receiver.id } }, body: { item_id: item.id, start: start() } }))
+      await unwrap(api.POST('/api/v1/cast/{receiver}/play', { params: { path: { receiver: receiver.id } }, body: { item_id: item.id, start: start(), ...tracks?.() } }))
       setOpen(false)
+      onCast?.()
     } catch (e) {
       setError(`Couldn’t play on ${receiver.name}: ${(e as Error).message}`)
       void refresh()
@@ -47,15 +54,12 @@ export function PlayOn({ item, start }: { item: { id: number; title: string }; s
 
   return (
     <>
-      <Button
-        large
-        label="Play on…"
-        icon={<Cast size={px(16)} color={colors.foreground} />}
-        onPress={() => {
-          void refresh()
-          setOpen(true)
-        }}
-      />
+      {compact ? (
+        // The player's top bar (web CastButton `compact`): an icon, handing over where it plays; the player then closes.
+        <IconButton label="Play on another screen" icon={Cast} onPress={opener} />
+      ) : (
+        <Button large label="Play on…" icon={<Cast size={px(16)} color={colors.foreground} />} onPress={opener} />
+      )}
       <Dialog open={open} onClose={() => setOpen(false)} title="Play on…" description={`${item.title} plays there; control it from that screen.`}>
         <View style={{ gap: space[1] }}>
           {screens.map((receiver, i) => {

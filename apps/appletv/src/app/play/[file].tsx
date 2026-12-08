@@ -1,51 +1,129 @@
 import type { Schemas } from '@lithium/api-client'
+import {
+  absolute,
+  APPLE,
+  BACK_STEP,
+  bufferedRanges,
+  type Cue,
+  cueAt,
+  FORWARD_STEP,
+  hideAfter,
+  initialSubtitle,
+  isSubtitleSize,
+  nudge,
+  parseVtt,
+  qualities,
+  SCRUB_HELD_STEP,
+  SCRUB_SETTLE_MS,
+  SUBTITLE_SCALE,
+  type SubtitleSize,
+  skipAt,
+  unwrap,
+  upNextAt,
+} from '@lithium/core'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
+import { ArrowLeft } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
-import { Button, ErrorText, Loading } from '@/components/ui'
-import { absolute } from '@lithium/core'
-import { unwrap } from '@lithium/core'
-import { APPLE } from '@lithium/core'
+import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
+import { Controls, IconButton } from '@/components/player/Controls'
+import { PauseOverlay, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
+import { EpisodeList, SettingsPanel, StreamInfo } from '@/components/player/Panels'
+import { PlayOn } from '@/components/PlayOn'
+import { ErrorText } from '@/components/ui'
 import { castControl } from '@/lib/cast'
+import { useMenuKey } from '@/lib/menuKey'
 import { saving } from '@/lib/saving'
+import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { useSession } from '@/lib/session'
+import { storage } from '@/lib/storage'
 import { Player } from '@/player/Player'
-import { colors, space, type } from '@/theme'
+import { colors, px, space, type } from '@/theme'
 
 /** How often progress is saved while playing; a cast reports its state more often, for the remote. */
 const REPORT_EVERY_MS = 10_000
 const CAST_REPORT_EVERY_MS = 2_000
+const SIZE_KEY = 'subtitleSize'
 
-function label(track: { language?: string | null; title?: string | null }, fallback: string) {
-  return [track.language, track.title].filter(Boolean).join(' · ') || fallback
-}
+type Panel = 'settings' | 'info' | 'episodes'
 
 const optionalNumber = (value: string | undefined) => (value ? Number(value) : null)
 
 /**
- * Plays a file, or (with `grant`) a title another device cast here: then it plays as the caster,
- * reports its state to them, and follows their remote.
+ * Plays a file with the web's player controls (web components/MediaPlayer.tsx in TV mode), or (with
+ * `grant`) a title another device cast here: then it plays as the caster, reports its state to them,
+ * and follows their remote.
  */
 export default function Play() {
   const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string }>()
   const { grant } = params
-  const { api, server } = useSession()
+  const fileId = grant ? undefined : Number(params.file)
+  const itemId = Number(params.item)
+  const { api, server, key, user } = useSession()
+  const userRef = useRef(user)
+  userRef.current = user
   const [session, setSession] = useState<Schemas['PlaybackSession'] | null>(null)
+  const sessionRef = useRef(session)
+  sessionRef.current = session
+  const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
+  const [context, setContext] = useState<PlayerContext | null>(null)
   const [audio, setAudio] = useState<number | null>(null)
-  const [subtitle, setSubtitle] = useState<number | null>(() => optionalNumber(params.subtitle))
+  const [subtitle, setSubtitle] = useState<number | null>(null)
+  const subtitleRef = useRef(subtitle)
+  subtitleRef.current = subtitle
+  const [quality, setQuality] = useState<number | null>(null)
+  const qualityRef = useRef(quality)
+  qualityRef.current = quality
+  const [size, setSize] = useState<SubtitleSize>('medium')
   const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
   const [volume, setVolume] = useState(1)
   const [castFrom, setCastFrom] = useState(!!grant)
   const [error, setError] = useState('')
-  const position = useRef(Number(params.start) || 0)
+  const [loading, setLoading] = useState(true)
+  const loadingRef = useRef(true)
+  /** Position in the file (seconds), whatever the session's start. */
+  const [position, setPositionState] = useState(Number(params.start) || 0)
+  const positionRef = useRef(position)
+  const setPosition = (seconds: number) => {
+    positionRef.current = seconds
+    setPositionState(seconds)
+  }
+  /** How far the stream is loaded (seconds in the stream). */
+  const [loaded, setLoaded] = useState(0)
+  const [visible, setVisible] = useState(true)
+  const visibleRef = useRef(visible)
+  visibleRef.current = visible
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const panelRef = useRef(panel)
+  panelRef.current = panel
+  /** Where the remote's clicks (controls hidden) are taking playback, applied once they settle. */
+  const [pending, setPendingState] = useState<number | null>(null)
+  const pendingRef = useRef<number | null>(null)
+  /** "Up next" was dismissed; and the episode played to its end. */
+  const [cancelled, setCancelled] = useState(false)
+  const [ended, setEnded] = useState(false)
+  const autoNext = useRef(false)
+  const [cues, setCues] = useState<Cue[]>([])
   const lastReport = useRef(0)
   const seekRef = useRef<((seconds: number) => void) | null>(null)
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const pendingTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const held = useRef<ReturnType<typeof setInterval>>(undefined)
+
+  // Before the stream says, the file's known length.
+  const duration = session?.duration ?? detail?.length ?? 0
+  const offset = session?.method === 'direct' ? 0 : (session?.start ?? 0)
 
   const start = useCallback(
     async (at: number, audioStream: number | null) => {
       setError('')
+      setLoading(true)
+      loadingRef.current = true
+      const previous = sessionRef.current
       try {
-        const body = { capabilities: APPLE, start: at, audio_stream: audioStream }
+        const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
+        const body = { capabilities: APPLE, start: at, audio_stream: audioStream, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
         const next = await unwrap(
           grant
             ? api.POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant } }, body })
@@ -53,16 +131,61 @@ export default function Play() {
         )
         setSession(next)
         setAudio(next.audio_stream ?? null)
+        setPosition(at)
+        if (!previous) {
+          // First open: the caster's choice, else the person's subtitle preference (forced by default).
+          const language = next.audio_tracks.find((t) => t.index === next.audio_stream)?.language
+          setSubtitle(grant ? optionalNumber(params.subtitle) : initialSubtitle(next.subtitle_tracks, language, userRef.current ?? { subtitle_mode: 'forced' }))
+        }
       } catch (e) {
         setError((e as Error).message)
+        setLoading(false)
       }
     },
     [api, params.file, grant],
   )
 
   useEffect(() => {
-    void start(position.current, optionalNumber(params.audio))
+    void start(positionRef.current, optionalNumber(params.audio))
+    void storage.get(SIZE_KEY).then((saved) => isSubtitleSize(saved) && setSize(saved), () => {})
   }, [start])
+
+  // The title, its season and the next episode.
+  useEffect(() => {
+    if (!itemId) return
+    let live = true
+    void (async () => {
+      try {
+        const found = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: itemId } } }))
+        if (!live) return
+        setDetail(found)
+        const shown = await playerContext(api, key, found)
+        if (live) setContext(shown)
+      } catch {
+        // A cast title this account can't open: the caster's title is enough.
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [api, key, itemId])
+
+  // Text subtitles, drawn here: the chosen track's cues.
+  const track = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image && t.url)
+  useEffect(() => {
+    setCues([])
+    if (!track?.url || !server) return
+    let live = true
+    fetch(absolute(server, track.url))
+      .then((r) => (r.ok ? r.text() : ''))
+      .then(
+        (text) => live && setCues(parseVtt(text)),
+        () => {},
+      )
+    return () => {
+      live = false
+    }
+  }, [track?.url, server, session?.session_id])
 
   const report = useCallback(
     (force = false, stopped = false) => {
@@ -71,15 +194,15 @@ export default function Play() {
       if (!force && Date.now() - lastReport.current < every) return
       lastReport.current = Date.now()
       if (grant) {
-        const { duration, audio_tracks, subtitle_tracks } = session
-        const body = { grant, position: position.current, duration: duration ?? 0, paused, stopped, volume, audio_stream: audio, subtitle_stream: subtitle, audio_tracks, subtitle_tracks }
+        const { duration: length, audio_tracks, subtitle_tracks } = session
+        const body = { grant, position: positionRef.current, duration: length ?? 0, paused, stopped, volume, audio_stream: audio, subtitle_stream: subtitle, audio_tracks, subtitle_tracks }
         void api.PUT('/api/v1/cast/state', { body }).catch(() => {})
       } else if (session.duration) {
-        const save = api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: Number(params.item) } }, body: { position: position.current, duration: session.duration } }).catch(() => {})
+        const save = api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: itemId } }, body: { position: positionRef.current, duration: session.duration } }).catch(() => {})
         if (stopped) saving.current = save
       }
     },
-    [api, params.item, session, grant, paused, volume, audio, subtitle],
+    [api, itemId, session, grant, paused, volume, audio, subtitle],
   )
 
   // Leaving: save where we are (a cast ends) and stop the server's conversion. The save starts as the
@@ -94,6 +217,128 @@ export default function Play() {
       if (id && server) void fetch(absolute(server, `/api/v1/playback/${id}`), { method: 'DELETE' }).catch(() => {})
     }
   }, [session, server])
+  useEffect(
+    () => () => {
+      clearTimeout(hideTimer.current)
+      clearTimeout(pendingTimer.current)
+      clearInterval(held.current)
+    },
+    [],
+  )
+
+  /**
+   * Shows the controls; they hide again after 3 s without a press while playing, or after 5 s
+   * paused (the pause screen then shows). Never while a panel is open.
+   */
+  function reveal() {
+    setVisible(true)
+    clearTimeout(hideTimer.current)
+    hideTimer.current = setTimeout(() => !panelRef.current && setVisible(false), hideAfter(pausedRef.current))
+  }
+  const close = () => router.back()
+  function toggle() {
+    pausedRef.current = !pausedRef.current
+    setPaused(pausedRef.current)
+    reveal()
+  }
+  /** Seeks in the file: a file in place; a conversion (a growing playlist AVPlayer treats as live) restarts there. */
+  function seek(target: number) {
+    const current = sessionRef.current
+    if (!current) return
+    target = Math.max(0, Math.min(current.duration || target, target))
+    if (current.method === 'direct') seekRef.current?.(target)
+    else void start(target, audio)
+    setPosition(target)
+    setEnded(false)
+    reveal()
+  }
+  const seekLatest = useRef(seek)
+  seekLatest.current = seek
+  /** A click or swipe with the controls hidden: the target moves, and playback follows once they settle. */
+  function remoteStep(seconds: number) {
+    const target = nudge(pendingRef.current ?? positionRef.current, seconds, duration || Infinity)
+    pendingRef.current = target
+    setPendingState(target)
+    clearTimeout(pendingTimer.current)
+    pendingTimer.current = setTimeout(() => {
+      const to = pendingRef.current
+      pendingRef.current = null
+      setPendingState(null)
+      if (to != null) seekLatest.current(to)
+    }, SCRUB_SETTLE_MS)
+  }
+
+  function chooseAudio(index: number) {
+    if (index === audio) return
+    void start(positionRef.current, index)
+  }
+  function chooseSubtitle(index: number | null) {
+    const tracks = sessionRef.current?.subtitle_tracks
+    const wasImage = tracks?.find((t) => t.index === subtitleRef.current)?.image
+    const isImage = tracks?.find((t) => t.index === index)?.image
+    setSubtitle(index)
+    // Image subtitles are drawn into the picture by the server; switching to or from them restarts
+    // (`start` reads the new choice).
+    subtitleRef.current = isImage ? index : null
+    if (wasImage || isImage) void start(positionRef.current, audio)
+    subtitleRef.current = index
+  }
+  function chooseQuality(value: number | null) {
+    if (value === quality) return
+    setQuality(value)
+    qualityRef.current = value
+    void start(positionRef.current, audio)
+  }
+  function changeSize(value: SubtitleSize) {
+    setSize(value)
+    void storage.set(SIZE_KEY, value).catch(() => {})
+  }
+  function openPanel(which: Panel | null) {
+    setPanel(which)
+    panelRef.current = which
+    if (!which) reveal()
+  }
+
+  const next = context?.next
+  const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration)))
+  // shortcut: the server gives no intro or credits markers yet, so this stays empty (as on the web).
+  const skip = error ? null : skipAt(position, undefined, upNextShows)
+  function playNext(id = next?.id) {
+    if (autoNext.current || id == null) return
+    autoNext.current = true
+    playInstead(api, id).catch((e: Error) => {
+      autoNext.current = false
+      setError(e.message)
+    })
+  }
+
+  // The Siri Remote: Play/Pause anywhere; with the controls hidden, a click or swipe left/right moves
+  // 10 s back or 30 s ahead (held: 30 s steps), and any other press shows the controls.
+  useTVEventHandler((event) => {
+    if (panelRef.current) return
+    const kind = event.eventType
+    if (['focus', 'blur', 'select', 'longSelect', 'menu', 'longPlayPause', 'pan'].includes(kind)) return
+    if (kind === 'playPause') {
+      if (event.eventKeyAction !== 0) toggle()
+      return
+    }
+    const wasVisible = visibleRef.current
+    const sign = /left/i.test(kind) ? -1 : /right/i.test(kind) ? 1 : 0
+    if (kind.startsWith('long') && sign) {
+      clearInterval(held.current)
+      if (event.eventKeyAction === 0 && !wasVisible) held.current = setInterval(() => remoteStep(sign * SCRUB_HELD_STEP), 150)
+      reveal()
+      return
+    }
+    reveal()
+    if (!wasVisible && sign && event.eventKeyAction !== 0) remoteStep(sign < 0 ? -BACK_STEP : FORWARD_STEP)
+  })
+  // Menu closes a panel first (the panels' own Menu closes them too), else leaves the player.
+  useMenuKey(() => {
+    if (!panelRef.current) return false
+    openPanel(null)
+    return true
+  })
 
   // Cast: changes reach the remote at once, and a heartbeat keeps it sure this screen is there.
   useEffect(() => {
@@ -108,42 +353,31 @@ export default function Play() {
       clearInterval(heartbeat)
     }
   }, [grant])
-
   // The caster's remote.
   useEffect(() => {
     if (!grant) return
     castControl.current = (command) => {
-      if (command.action === 'play' || command.action === 'pause') setPaused(command.action === 'pause')
-      else if (command.action === 'volume') setVolume(command.value)
-      else if (command.action === 'subtitle') setSubtitle(command.value ?? null)
-      else if (command.action === 'audio') void start(position.current, command.value)
-      else if (command.action === 'seek') {
-        // A file seeks in place; a conversion restarts where asked.
-        if (session?.method === 'direct') seekRef.current?.(command.value)
-        else void start(command.value, audio)
-        position.current = command.value
-      } else router.back()
+      if (command.action === 'play' || command.action === 'pause') {
+        pausedRef.current = command.action === 'pause'
+        setPaused(pausedRef.current)
+        reveal()
+      } else if (command.action === 'volume') setVolume(command.value)
+      else if (command.action === 'subtitle') chooseSubtitle(command.value ?? null)
+      else if (command.action === 'audio') chooseAudio(command.value)
+      else if (command.action === 'seek') seekLatest.current(command.value)
+      else router.back()
     }
     return () => {
       castControl.current = null
     }
-  }, [grant, session, audio, start])
+  })
 
-  const onError = useCallback((message: string) => setError(message), [])
-  if (!session && !error) return <Loading />
-  const offset = session?.method === 'direct' ? 0 : (session?.start ?? 0)
-  // shortcut: image subtitles (burned in by the server) aren't offered here; supporting them needs a restart per choice.
-  const textTracks = session?.subtitle_tracks.filter((t) => t.url) ?? []
-  const chosen = textTracks.find((t) => t.index === subtitle)
-  const cycleSubtitle = () => {
-    const order = [null, ...textTracks.map((t) => t.index)]
-    setSubtitle(order[(order.indexOf(subtitle) + 1) % order.length] ?? null)
-  }
-  const cycleAudio = () => {
-    const tracks = session?.audio_tracks ?? []
-    const next = tracks[(tracks.findIndex((t) => t.index === audio) + 1) % tracks.length]
-    if (next) void start(position.current, next.index)
-  }
+  const onError = useCallback((message: string) => {
+    setError(message)
+    setLoading(false)
+  }, [])
+  const title = context?.title ?? detail?.title ?? params.title ?? ''
+  const buffered = bufferedRanges([{ start: 0, end: loaded }], offset, duration)
 
   return (
     <View style={{ flex: 1, backgroundColor: 'black' }}>
@@ -153,36 +387,119 @@ export default function Play() {
           url={absolute(server, session.url)}
           hls={session.method !== 'direct'}
           seekTo={session.method === 'direct' ? session.start : 0}
-          subtitle={chosen?.url ? { url: absolute(server, chosen.url), language: chosen.language ?? null } : null}
-          paused={grant ? paused : undefined}
+          paused={paused}
           volume={grant ? volume : undefined}
           seekRef={seekRef}
-          onTime={(t) => {
-            position.current = offset + t
+          onTime={(t, playable) => {
+            setPosition(offset + t)
+            setLoaded(playable)
             report()
           }}
-          onPaused={grant ? setPaused : undefined}
+          onLoading={(waiting) => {
+            // Playing again after a start or a wait shows the controls, as the web's `playing` event.
+            if (!waiting && loadingRef.current) reveal()
+            loadingRef.current = waiting
+            setLoading(waiting)
+          }}
           onEnd={() => {
             report(true, true)
-            router.back()
+            setEnded(true)
+            if (next && !cancelled) playNext()
+            else if (!next) router.back()
+            else reveal()
           }}
           onError={onError}
         />
       )}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space[4], padding: space[6], backgroundColor: 'rgba(0,0,0,0.55)' }}>
-        <Button label="Back" onPress={() => router.back()} />
-        <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: type.titleSm.fontSize, fontWeight: '600' }}>
-          {params.title}
-          {castFrom && params.from ? <Text style={{ fontWeight: '400', color: colors.muted }}>{`  ·  Cast from ${params.from}`}</Text> : null}
-        </Text>
-        {(session?.audio_tracks.length ?? 0) > 1 && <Button label={`Audio: ${label(session?.audio_tracks.find((t) => t.index === audio) ?? {}, 'Default')}`} onPress={cycleAudio} />}
-        {textTracks.length > 0 && <Button label={`Subtitles: ${chosen ? label(chosen, 'On') : 'Off'}`} onPress={cycleSubtitle} />}
-      </View>
-      {error ? (
-        <View style={{ position: 'absolute', bottom: space[10], left: space[10], right: space[10] }}>
-          <ErrorText>{error}</ErrorText>
+      <Subtitles text={cueAt(cues, position - offset)} scale={SUBTITLE_SCALE[size]} />
+
+      {loading && !error && (
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+          <ActivityIndicator color={colors.foreground} size="large" accessibilityLabel="Loading" />
+        </View>
+      )}
+
+      {castFrom && params.from ? (
+        <View pointerEvents="none" style={{ position: 'absolute', top: space[6], alignSelf: 'center', paddingHorizontal: space[5], paddingVertical: space[2], borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.7)' }}>
+          <Text style={[type.body, { color: colors.foreground }]}>{`Cast from ${params.from}`}</Text>
         </View>
       ) : null}
+
+      {paused && !visible && !loading && !error && session && <PauseOverlay title={title} subtitle={context?.subtitle} overview={context?.overview ?? detail?.overview} />}
+
+      {error ? (
+        <>
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', paddingHorizontal: space[6], paddingTop: space[5] }}>
+            <IconButton label="Close player" icon={ArrowLeft} iconSize={px(24)} autoFocus onPress={close} />
+          </View>
+          <View style={{ position: 'absolute', bottom: space[10], left: space[10], right: space[10] }}>
+            <ErrorText>{error}</ErrorText>
+          </View>
+        </>
+      ) : visible ? (
+        <Controls
+          title={title}
+          subtitle={context?.subtitle}
+          poster={context?.poster ?? detail?.poster_url}
+          posterWide={detail?.kind === 'episode' || detail?.kind === 'video'}
+          to={grant ? undefined : context?.to}
+          subtitleTo={grant ? undefined : context?.subtitleTo}
+          paused={paused}
+          position={position}
+          duration={duration}
+          buffered={buffered}
+          pending={pending}
+          fileId={fileId}
+          onClose={close}
+          onSeek={seek}
+          onToggle={toggle}
+          onNext={next ? () => playNext() : undefined}
+          onEpisodes={context?.episodes ? () => openPanel('episodes') : undefined}
+          onSettings={() => openPanel('settings')}
+          onInfo={() => openPanel('info')}
+          cast={!grant && detail ? <PlayOn compact item={detail} start={() => positionRef.current} tracks={() => ({ audio_stream: audio, subtitle_stream: subtitle })} onCast={close} /> : undefined}
+        />
+      ) : (
+        // Hidden controls: OK plays or pauses (as on the web, where Play keeps the focus) and shows them.
+        <Pressable focusable hasTVPreferredFocus={!skip && !upNextShows} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} accessibilityHint="Shows the controls" onPress={toggle} style={StyleSheet.absoluteFill} />
+      )}
+
+      {skip && <SkipButton label={skip.label} focus={!visible} onSkip={() => (skip.to !== 'next' ? seek(skip.to) : next ? playNext() : close())} />}
+      {upNextShows && next && <UpNext next={next} counting={!cancelled && !paused && !ended} onPlay={() => playNext()} onCancel={cancelled || ended ? undefined : () => setCancelled(true)} />}
+
+      <SettingsPanel
+        open={panel === 'settings'}
+        onClose={() => openPanel(null)}
+        session={session}
+        audio={audio}
+        subtitle={subtitle}
+        quality={quality}
+        size={size}
+        onAudio={chooseAudio}
+        onSubtitle={chooseSubtitle}
+        onQuality={chooseQuality}
+        onSize={changeSize}
+      />
+      <StreamInfo
+        open={panel === 'info'}
+        onClose={() => openPanel(null)}
+        session={session}
+        fileId={fileId}
+        size={detail?.files.find((f) => f.id === fileId)?.size ?? undefined}
+        quality={qualities.find((q) => q.value === quality)?.label ?? 'Original'}
+      />
+      {context?.episodes && (
+        <EpisodeList
+          open={panel === 'episodes'}
+          onClose={() => openPanel(null)}
+          episodes={context.episodes}
+          current={itemId}
+          onPlay={(id) => {
+            openPanel(null)
+            if (id !== itemId) playInstead(api, id).catch((e: Error) => setError(e.message))
+          }}
+        />
+      )}
     </View>
   )
 }
