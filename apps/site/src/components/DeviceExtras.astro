@@ -11,7 +11,7 @@ const steps: Record<string, { text: string; href: string; link: string }[]> = {
   desktop: [
     { text: 'Download the app for your computer.', href: '/download/', link: 'Download' },
     { text: 'Choose “Run a server on this computer” and add your media folders.', href: '/docs/install/#the-desktop-app', link: 'The desktop app' },
-    { text: 'Press “Share with your other devices”: your TVs, tablets and phones can now reach it.', href: '/docs/how-it-fits/', link: 'How it fits together' },
+    { text: 'Press “Put Lithium on your other devices” on Home: your TVs, tablets and phones can now reach it.', href: '/docs/how-it-fits/', link: 'How it fits together' },
   ],
   tablet: [
     { text: 'Run a server, on a computer at home with the desktop app.', href: '/devices/desktop/', link: 'Desktop' },
@@ -43,7 +43,7 @@ const rows: { label: string; values: (boolean | string)[] }[] = [
 ]
 
 const shortcuts = [
-  { title: 'Anywhere', keys: [['Space', 'Play or pause'], ['⌘K or Ctrl+K', 'Find a title, a page or an action'], ['N', 'The full music player'], ['Q', 'The queue'], ['Arrows', 'Move between tiles']] },
+  { title: 'Anywhere', keys: [['Space', 'Play or pause'], ['⌘P or Ctrl+P', 'Find a title, a page or an action'], ['N', 'The full music player'], ['Q', 'The queue'], ['Arrows', 'Move between tiles'], ['Backspace', 'Go back a page']] },
   { title: 'Watching', keys: [['J or ←', 'Back 10 seconds'], ['L or →', 'Forward 30 seconds'], ['↑ ↓', 'Volume'], ['F', 'Full screen'], ['M', 'Mute'], ['S', 'Next subtitles'], ['I', 'About this title'], ['N', 'Next episode'], ['Esc', 'Close the player']] },
 ]
 const apps = downloads.filter((d) => d.kind === 'desktop')

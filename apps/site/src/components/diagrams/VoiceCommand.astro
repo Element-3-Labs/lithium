@@ -1,13 +1,13 @@
 ---
 // A voice command: hold the key, say it, Lithium runs it (or offers the choices).
 const steps = [
-  { k: 'Hold ⌥ Space', t: 'or press the mic' },
+  { k: 'Hold ⌥ Space', t: 'or tap the mic' },
   { k: '“play Sintel”', t: 'the pill shows what it hears', heard: true },
   { k: 'Playing Sintel', t: 'a clear match runs at once', done: true },
 ]
 const more = ['“pause”', '“next”', '“louder”', '“shuffle”', '“mark watched”', '“joue Sintel”']
 ---
-<figure class="diagram" role="img" aria-label="Hold Option Space or press the mic, say play Sintel, and Lithium plays it. Other commands include pause, next, louder, shuffle and mark watched, in English or French.">
+<figure class="diagram" role="img" aria-label="Hold Option Space or tap the mic, say play Sintel, and Lithium plays it. Other commands include pause, next, louder, shuffle and mark watched, in English or French.">
   <ol class="grid gap-3 sm:grid-cols-3">
     {steps.map((s, i) => (
       <li class:list={['relative rounded-lg p-4', s.done ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>

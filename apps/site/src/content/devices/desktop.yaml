@@ -13,10 +13,11 @@ sections:
     shot: home
     alt: Lithium's Home screen with rows of films and albums
   - heading: Keys for everything
-    body: Press ⌘K or Ctrl+K and type. The command palette finds titles, pages and actions, and plays music without leaving the page you're on.
+    body: Press ⌘P or Ctrl+P and type. The command palette finds titles, pages and actions, and plays music without leaving the page you're on.
     points:
       - Space plays or pauses from any page
       - Arrow keys move between tiles, like on a TV
+      - Backspace goes back a page, outside text fields
     shot: palette
     alt: The command palette open over Home, with search results
   - heading: Your computer is the server

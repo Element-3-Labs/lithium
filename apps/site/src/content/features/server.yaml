@@ -25,12 +25,19 @@ sections:
       - "About this server: the data folder and what fills it, the config file, FFmpeg, and the address apps reach"
     diagram: ServerHealth
     alt: Live gauges for CPU at 12 percent, memory at 1.4 GB, network at 4.2 MB/s and one stream being converted, with an uptime of 12 days and a media disk 3.1 of 8 TB full
+  - heading: What needs fixing, on Home
+    body: When something needs your hand, Home says so above its rows. Only the owner and admins see it, each line opens the setting that fixes it, and it goes away once fixed.
+    points:
+      - A failed backup, or backups kept on the server's own disk
+      - A source, a connection or a notification channel that fails
+      - A network share offline, or your own address missing from DNS
+      - Subtitles wanted without an OpenSubtitles key
   - heading: Jobs you can stop
     body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it.
     points:
       - Every scan, artwork and conversion job in one list
   - heading: Full control, from any app
-    body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, email, shares and remote access each have a working default; expert options wait behind Advanced.
+    body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default; expert options wait behind Advanced.
     points:
       - Users, admins and invites
       - Your own domain, or remote access with no router setup
