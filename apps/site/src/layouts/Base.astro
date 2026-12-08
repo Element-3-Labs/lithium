@@ -45,7 +45,8 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
       <div class="glow absolute inset-x-[8%] inset-y-0 rounded-full"></div>
     </div>
 
-    <header class="fixed inset-x-3 top-3 z-50">
+    <!-- Slides up while the page scrolls down, back on scrolling up (the script below); stays while a menu is open or focus is in it. -->
+    <header class="fixed inset-x-3 top-3 z-50 motion-safe:transition-transform motion-safe:duration-300 data-[hidden]:-translate-y-[calc(100%+1rem)] focus-within:translate-y-0 has-[[aria-expanded=true]]:translate-y-0" data-site-header>
       <div class="floating mx-auto flex h-16 max-w-[1200px] items-center gap-2 pr-3 pl-0.5">
         <a href="/" class="mr-4 flex shrink-0 items-center gap-1.5 font-logo text-xl font-medium tracking-tight">
           <Image src={logo} alt="" width={112} height={112} class="-my-3 -mr-1 size-14" />
@@ -201,6 +202,20 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
       // Smooth scrolling, except for people who ask for less motion. Anchor links honor the page's scroll-padding (below the floating header).
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
         new Lenis({ autoRaf: true, anchors: true })
+      }
+
+      // The header hides while scrolling down and comes back on scrolling up; near the top it always shows.
+      // Small moves (a trackpad's bounce) change nothing.
+      {
+        const header = document.querySelector<HTMLElement>('[data-site-header]')!
+        let last = scrollY
+        addEventListener('scroll', () => {
+          const y = scrollY
+          if (y < 64) header.removeAttribute('data-hidden')
+          else if (Math.abs(y - last) < 6) return
+          else header.toggleAttribute('data-hidden', y > last)
+          last = y
+        }, { passive: true })
       }
 
       // Header menus (Media, Feedback): disclosures. Escape, a click outside or picking an item closes them.
