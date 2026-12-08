@@ -1,14 +1,14 @@
 ---
 // The open-source projects behind a page, linked, with a link to all of them on the Credits page.
 // No card: the open source mark and heading on one side, the projects as hairline rows on the other
-// (stacked when the container is narrow, as in the docs column). Pages show the first few; the docs
+// (stacked when the container is narrow, as in the docs column). Pages show the first eight; the docs
 // show all (`all`), and the Credits page lists every project.
 import Icon from './Icon.astro'
 import { type ProjectId, projects } from '../data/builtOn'
 
 interface Props { ids: ProjectId[]; all?: boolean; class?: string }
 const { ids, all = false, class: extra } = Astro.props
-const shown = all ? ids : ids.slice(0, 5)
+const shown = all ? ids : ids.slice(0, 8)
 ---
 {ids.length > 0 && (
   <aside class:list={['@container', extra]} aria-labelledby="built-on">
