@@ -151,7 +151,7 @@ export default function Calendar() {
           )}
         </View>
 
-        {loaded?.needsKey && <Notice title="Movies need a TMDB key in this app." body="This build of Lithium was made without one, so the calendar lists shows only." />}
+        {loaded?.needsKey && <Notice title="Movies need a TMDB key." body="Add a TMDB key in your server’s settings, under Posters and info (or ask the person who runs it). Until then, the calendar lists shows only." />}
 
         {waiting ? (
           <View accessibilityState={{ busy: true }} style={{ marginHorizontal: -pad, paddingHorizontal: pad, flexDirection: 'row', gap: space[2], overflow: 'hidden' }}>

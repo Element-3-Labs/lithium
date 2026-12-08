@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use sha2::{Digest, Sha256};
 
 use crate::AppState;
-use crate::auth::{CurrentUser, NOW, Role, SWITCHABLE};
+use crate::auth::{CurrentUser, NOW, Role};
 use crate::error::{ApiError, ApiPath};
 
 /// Largest accepted upload.
@@ -235,15 +235,16 @@ pub async fn get(
     let webp = crate::metadata::images::wants_webp(&headers);
     // The upload (image, version), if any, and the email for Gravatar.
     type Row = (Option<Vec<u8>>, Option<String>, Option<String>);
-    let row: Option<Row> = sqlx::query_as(&format!(
+    let row: Option<Row> = sqlx::query_as(
         "SELECT a.image, a.version, users.email FROM users LEFT JOIN user_avatars a ON a.user_id = users.id
-         WHERE users.id = ?1 AND (?1 = ?2 OR ?3 OR (?4 AND {SWITCHABLE})
+         WHERE users.id = ?1 AND (?1 = ?2 OR ?3 OR coalesce(users.profile_of, users.id) = ?4
            OR (users.share_activity = 1 AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id = ?1)))"
-    ))
+    )
     .bind(id)
     .bind(current.user.id)
     .bind(current.is_admin())
-    .bind(current.user.kind == crate::auth::UserKind::Local)
+    // The family: the holder and their profiles see each other's photos.
+    .bind(current.user.profile_of.unwrap_or(current.user.id))
     .fetch_optional(&state.db)
     .await?;
     let (image, version, email) = row.ok_or(ApiError::NotFound)?;

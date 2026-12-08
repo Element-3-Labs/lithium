@@ -104,7 +104,7 @@ pub struct User {
     pub spoken_language: Option<String>,
     /// Language of descriptions and metadata (`fr-FR`). Null: the device's.
     pub content_language: Option<String>,
-    /// Whether a PIN is set for switching to this profile on shared devices.
+    /// Whether opening this profile (or the holder, from one of their profiles) asks for a PIN.
     pub has_pin: bool,
     /// Profile photo URL; it changes whenever the photo does. Without a photo but with an email,
     /// it serves the email's Gravatar (404 when there is none). Null with neither.
@@ -117,6 +117,8 @@ pub struct User {
     pub downloads: bool,
     /// Whether they can download now: their permission, and the server allows downloads.
     pub can_download: bool,
+    /// A profile: the account it belongs to (its holder). Null for an account of its own.
+    pub profile_of: Option<i64>,
 }
 
 /// Columns of [`User`], qualified and aliased so they work in `RETURNING` and in joins.
@@ -136,12 +138,8 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
      AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true')) AS can_download,
     COALESCE((SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
      FROM user_avatars a WHERE a.user_id = users.id),
-     CASE WHEN users.email IS NOT NULL THEN '/api/v1/users/' || users.id || '/avatar?v=gravatar' END) AS avatar_url";
-
-/// SQL condition (on `users`) for accounts that can be switched to on a shared device
-/// without a password: local accounts with a PIN, and kids profiles (PIN optional).
-pub const SWITCHABLE: &str =
-    "users.kind = 'local' AND (users.pin_hash IS NOT NULL OR users.max_age IS NOT NULL)";
+     CASE WHEN users.email IS NOT NULL THEN '/api/v1/users/' || users.id || '/avatar?v=gravatar' END) AS avatar_url,
+    users.profile_of AS profile_of";
 
 /// The signed-in user of a request, set by [`require_auth`].
 #[derive(Debug, Clone)]

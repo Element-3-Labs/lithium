@@ -119,7 +119,7 @@ export function NotHere({ reference, action, into }: { reference: string; action
   if (!found)
     return (
       <Page>
-        <Notice title="This isn’t available" body={detail === 'needs-key' ? 'Movie details need a TMDB key in this app.' : 'It may have been removed, or it isn’t shared with you.'} />
+        <Notice title="This isn’t available" body={detail === 'needs-key' ? 'Movie details need a TMDB key: add one in your server’s settings, under Posters and info.' : 'It may have been removed, or it isn’t shared with you.'} />
       </Page>
     )
 

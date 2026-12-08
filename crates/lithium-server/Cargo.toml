@@ -26,6 +26,8 @@ lettre = { version = "=0.11.25", default-features = false, features = ["builder"
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 libc = "0.2.191"
 lofty = "0.24.0"
+# Subsonic token sign-in: md5(password + salt) (src/subsonic/auth.rs).
+md-5 = "0.11.0"
 mdns-sd = "0.22.0"
 notify = "8.2.1"
 quick-xml = "0.41.0"

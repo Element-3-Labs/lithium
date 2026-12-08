@@ -1,3 +1,4 @@
+import { withScheme } from '@lithium/core'
 import type { Schemas } from '@lithium/api-client'
 
 /** Words for each notification the server knows (keys from `GET /me/notifications`). */
@@ -12,6 +13,18 @@ export const NOTIFICATIONS: Record<string, { label: string; hint: string }> = {
   'download.failed': { label: 'Download failed', hint: 'A download failed or got stuck.' },
   'server.problem': { label: 'Server problem', hint: 'A scan or sync failed, a share went offline, or storage is almost full.' },
   'update.available': { label: 'Update available', hint: 'A newer Lithium is out.' },
+}
+
+/** The same, as a server channel posts them: to everyone it reaches, never naming who asked. */
+export const SERVER_HINTS: Record<string, string> = {
+  'request.available': 'A requested title arrived (without who asked).',
+  'episode.new': 'New episodes, one post per show.',
+  'library.new': 'New titles after a scan, one post per library.',
+  'request.new': 'Someone asked for a title.',
+  'download.done': 'A download was imported.',
+  'download.failed': 'A download failed or got stuck.',
+  'server.problem': 'A scan or sync failed, a share went offline, or storage is almost full.',
+  'update.available': 'A newer Lithium is out.',
 }
 
 export const label = (key: string) => NOTIFICATIONS[key]?.label ?? key
@@ -103,19 +116,25 @@ const config = (form: Form): Schemas['ChannelConfig'] => {
   const out: Schemas['ChannelConfig'] = {}
   for (const name of ['chat_id', 'address', 'topic', 'server'] as const) {
     const value = form[name]?.trim()
-    if (value) out[name] = value
+    if (value) out[name] = name === 'server' ? withScheme(value) : value
   }
   return out
 }
 
+/** The secret as saved: a webhook's address gets its scheme (`hooks.slack.com/…` → `https://…`). */
+const secretOf = (kind: string, form: Form) => {
+  const secret = form.secret?.trim()
+  return secret && ['discord', 'slack', 'webhook'].includes(kind) ? withScheme(secret) : secret
+}
+
 /** `POST /me/channels` for a new channel of `kind`. */
 export function newChannel(kind: Kind, form: Form): Schemas['NewChannel'] {
-  const secret = form.secret?.trim()
+  const secret = secretOf(kind, form)
   return { kind, name: form.name?.trim() || null, config: config(form), ...(secret ? { secret } : {}) }
 }
 
 /** `PATCH /me/channels/{id}` from the edit form: a blank secret keeps the saved one. */
-export function channelChange(form: Form): Schemas['ChannelChange'] {
-  const secret = form.secret?.trim()
+export function channelChange(kind: string, form: Form): Schemas['ChannelChange'] {
+  const secret = secretOf(kind, form)
   return { name: form.name?.trim() || undefined, config: config(form), ...(secret ? { secret } : {}) }
 }

@@ -964,20 +964,139 @@ pub async fn item_lyrics(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<crate::library::lyrics::Lyrics>, ApiError> {
     visible_item(&state, &current, id).await?;
-    let path: String = sqlx::query_scalar(
-        "SELECT path FROM media_files WHERE item_id = ? ORDER BY id DESC LIMIT 1",
-    )
-    .bind(id)
-    .fetch_optional(&state.db)
-    .await?
-    .ok_or(ApiError::NotFound)?;
+    let path = song_file(&state, id).await?;
+    own_lyrics(&state, id, path)
+        .await?
+        .map(Json)
+        .ok_or(ApiError::NotFound)
+}
+
+/// The newest file of a song.
+async fn song_file(state: &AppState, id: i64) -> Result<String, ApiError> {
+    sqlx::query_scalar("SELECT path FROM media_files WHERE item_id = ? ORDER BY id DESC LIMIT 1")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)
+}
+
+/// The lyrics a song already has: beside it, in its tags, or kept by the server.
+async fn own_lyrics(
+    state: &AppState,
+    id: i64,
+    path: String,
+) -> Result<Option<crate::library::lyrics::Lyrics>, ApiError> {
+    use crate::library::lyrics;
     let fs = crate::share::Blocking::new(&state.shares);
-    let found = tokio::task::spawn_blocking(move || {
-        crate::library::lyrics::read(&fs, std::path::Path::new(&path))
+    let kept = lyrics::kept(&state.metadata.images_dir, id);
+    Ok(tokio::task::spawn_blocking(move || {
+        lyrics::read(&fs, std::path::Path::new(&path)).or_else(|| {
+            std::fs::read_to_string(kept)
+                .ok()
+                .and_then(|text| lyrics::parse(&text))
+        })
     })
     .await
-    .map_err(anyhow::Error::from)?;
-    found.map(Json).ok_or(ApiError::NotFound)
+    .map_err(anyhow::Error::from)?)
+}
+
+/// A song's lyrics, downloaded from LRCLIB when it has none of its own, and kept where the
+/// library keeps artwork: beside the song (`.lrc` synced, `.txt` plain), else in the server's
+/// data folder (also when the song's folder can't be written), or not at all.
+#[utoipa::path(
+    operation_id = "fetch_item_lyrics",
+    post,
+    path = "/items/{id}/lyrics",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    responses(
+        (status = 200, body = crate::library::lyrics::Lyrics),
+        (status = 404, body = crate::error::Problem),
+        (status = 502, body = crate::error::Problem)
+    )
+)]
+pub async fn fetch_item_lyrics(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<crate::library::lyrics::Lyrics>, ApiError> {
+    use crate::library::{artwork, lyrics};
+    visible_item(&state, &current, id).await?;
+    let path = song_file(&state, id).await?;
+    if let Some(found) = own_lyrics(&state, id, path.clone()).await? {
+        return Ok(Json(found));
+    }
+    let (title, album, artist, seconds): (String, Option<String>, Option<String>, Option<f64>) =
+        sqlx::query_as(
+            "SELECT i.title, al.title, ar.title,
+                    (SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM media_files f
+                     WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1)
+             FROM items i
+             LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
+             LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
+             WHERE i.id = ? AND i.kind = 'track'",
+        )
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let song = lyrics::Song {
+        title,
+        artist,
+        album,
+        seconds,
+    };
+    let text = lyrics::lrclib(&state.metadata.http, &song)
+        .await
+        .map_err(|e| {
+            tracing::warn!(item = id, error = %e, "LRCLIB lookup failed");
+            ApiError::Rejected(
+                StatusCode::BAD_GATEWAY,
+                "LRCLIB can't be reached right now".into(),
+            )
+        })?;
+    let not_found = || {
+        ApiError::Rejected(
+            StatusCode::NOT_FOUND,
+            "No lyrics found for this song".into(),
+        )
+    };
+    let text = text.ok_or_else(not_found)?;
+    let found = lyrics::parse(&text).ok_or_else(not_found)?;
+
+    let settings = artwork::settings_of_item(&state.db, id).await?;
+    let beside = std::path::Path::new(&path).with_extension(if found.synced.is_some() {
+        "lrc"
+    } else {
+        "txt"
+    });
+    let written = settings.storage == artwork::ArtworkStorage::Media
+        && artwork::write_ours(
+            &state.db,
+            &state.shares,
+            &beside,
+            settings.library_id,
+            id,
+            "lyrics",
+            text.as_bytes(),
+        )
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(path = %beside.display(), error = %e, "lyrics not written beside the song");
+            false
+        });
+    if !written && settings.storage != artwork::ArtworkStorage::None {
+        let kept = lyrics::kept(&state.metadata.images_dir, id);
+        if let Some(dir) = kept.parent() {
+            tokio::fs::create_dir_all(dir)
+                .await
+                .map_err(anyhow::Error::from)?;
+        }
+        tokio::fs::write(&kept, &text)
+            .await
+            .map_err(anyhow::Error::from)?;
+    }
+    Ok(Json(found))
 }
 
 /// All the tracks or videos of a library, to play or shuffle: music by artist, album and track,

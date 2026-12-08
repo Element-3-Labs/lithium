@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { isDesktop, localOnly, shareServer } from '@/lib/desktop'
-import { household } from '@/lib/household'
+import { equalizers } from '@/lib/equalizer'
 import { useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
@@ -16,12 +16,13 @@ const ACTIONS = {
   owner: { to: '/setup', server: false },
   library: { to: '/libraries?add=1', server: true },
   tmdb: { to: '/settings/metadata', server: true },
-  household: { to: '/settings/household', server: false },
-  servers: { to: '/settings/household', server: false },
+  profiles: { to: '/settings/profiles', server: false },
+  servers: { to: '/connect', server: false },
   devices: { to: '/settings/servers', server: false },
   outside: { to: '/settings/server', server: true },
   downloads: { to: '/settings/server', server: true },
   plex: { to: '/settings/connections', server: true },
+  equalizer: { to: '/settings/playback?equalizer', server: false },
 } as const
 
 /** The setup checklist of server `server` (its owner's). */
@@ -32,9 +33,11 @@ export default function SetupBanner({ server }: { server: string }) {
   const { libraries: all, loaded } = useLibraries()
   const libraries = all.filter((l) => l.server === server)
   const dismissed = user?.setup_dismissed ?? false
-  const local = household.use()
+  const signedIn = useAllServers().filter((s) => s.user).length
+  // Done until it's loaded, like the steps below.
+  const eq = equalizers.use()[server]
   // Done until known, so nothing flashes as missing while it loads.
-  const [state, setState] = useState({ tmdbKeySet: true, devices: 2, outside: true, downloads: true, plex: true })
+  const [state, setState] = useState({ tmdbKeySet: true, devices: 2, outside: true, downloads: true, plex: true, profiles: 1 })
 
   useEffect(() => {
     if (!isAdmin || dismissed) return
@@ -45,25 +48,25 @@ export default function SetupBanner({ server }: { server: string }) {
       unwrap(client.GET('/api/v1/remote')),
       unwrap(client.GET('/api/v1/settings/server')),
       unwrap(client.GET('/api/v1/integrations')),
+      unwrap(client.GET('/api/v1/me/profiles')),
     ]).then(
-      ([metadata, devices, remote, settings, integrations]) =>
+      ([metadata, devices, remote, settings, integrations, family]) =>
         setState({
           tmdbKeySet: metadata.tmdb_api_key_set,
           devices: devices.length,
           outside: remote.enabled || !!settings.public_name,
           downloads: settings.downloads,
           plex: integrations.some((i) => i.kind === 'plex'),
+          profiles: family.length - 1,
         }),
       () => {},
     )
     // Once per server.
   }, [server])
 
-  // This computer only: no household or other servers until it's shared.
+  // This computer only: no other servers until it's shared.
   const alone = isDesktop && localOnly()
-  const steps = setupSteps({ ...state, libraries: libraries.length, household: !!local, householdServers: local?.shared.servers.length ?? 0 }).filter(
-    (step) => !(alone && (step.id === 'household' || step.id === 'servers')),
-  )
+  const steps = setupSteps({ ...state, libraries: libraries.length, servers: signedIn, equalizer: eq ? eq.enabled && !!eq.genre_presets : true }).filter((step) => !(alone && step.id === 'servers'))
   const next = nextStep(steps)
   // A desktop that keeps Lithium to itself: its devices step shares it at once.
   const share = isDesktop && localOnly()

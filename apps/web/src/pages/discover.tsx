@@ -14,7 +14,7 @@ import type { Found } from '@/lib/discover/cache'
 import { type DiscoverKind, type DiscoverRow, discoverRows } from '@/lib/discover/rows'
 import { searchTitles } from '@/lib/discover/search'
 import { seedsFrom, useTileStatus } from '@/lib/discover/servers'
-import { genres as tmdbGenres, tmdbKey } from '@/lib/discover/tmdb'
+import { genres as tmdbGenres, useTmdb } from '@/lib/discover/tmdb'
 import { Link } from '@/lib/nav'
 import { useServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
@@ -46,6 +46,7 @@ export default function Page() {
   const [result, setResult] = useState<{ rows: DiscoverRow[]; needsKey: boolean } | undefined>(undefined)
   const [found, setFound] = useState<Found[] | undefined>(undefined)
   const [genres, setGenres] = useState<Genre[]>([])
+  const tmdb = useTmdb()
   const maxAge = useMaxAge()
 
   useEffect(() => {
@@ -106,7 +107,7 @@ export default function Page() {
 
   useEffect(() => {
     let live = true
-    if (kind !== 'music' && tmdbKey()) {
+    if (kind !== 'music' && tmdb) {
       tmdbGenres(kind === 'movie' ? 'movie' : 'tv')
         .then((g) => live && setGenres(g))
         .catch(() => live && setGenres([]))
@@ -114,7 +115,7 @@ export default function Page() {
     return () => {
       live = false
     }
-  }, [kind])
+  }, [kind, tmdb])
 
   // Typing searches once the person pauses.
   useEffect(() => {
@@ -208,7 +209,7 @@ export default function Page() {
             </>
           ) : (
             <p className="text-muted-foreground">
-              {kind === 'movie' && !tmdbKey() ? 'Searching movies needs a TMDB key in this app.' : 'Nothing found. Try the original title, or fewer words.'}
+              {kind === 'movie' && !tmdb ? 'Searching movies needs a TMDB key: add one in your server’s settings, under Posters and info.' : 'Nothing found. Try the original title, or fewer words.'}
             </p>
           )}
         </section>
@@ -225,9 +226,9 @@ export default function Page() {
             <>
               {needsKey && (
                 <div className="max-w-2xl rounded-xl bg-surface p-6">
-                  <p className="font-medium">{kind === 'movie' ? 'Movies need a TMDB key in this app.' : 'More shows need a TMDB key in this app.'}</p>
+                  <p className="font-medium">{kind === 'movie' ? 'Movies need a TMDB key.' : 'More shows need a TMDB key.'}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    This build of Lithium was made without one{kind === 'show' ? ', so shows come from TVmaze’s schedule' : ''}.
+                    Add a TMDB key in your server’s settings, under Posters and info (or ask the person who runs it){kind === 'show' ? '. Until then, shows come from TVmaze’s schedule' : ''}.
                   </p>
                 </div>
               )}

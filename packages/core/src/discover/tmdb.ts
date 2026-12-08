@@ -3,14 +3,29 @@ import { cached, type CastMember, type Detail, type Found, getJson, none, yearOf
 const API = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/original'
 
-/** What each app gives the providers: Lithium's TMDB key, built into it, and the person's content language. */
-const settings = { tmdbKey: (): string | undefined => undefined, language: () => 'en-US' }
+/**
+ * What each app gives the providers: Lithium's TMDB key, when built into it; the person's content
+ * language; and, without a built-in key, a signed-in server that reads TMDB with its own key.
+ */
+const settings = {
+  tmdbKey: (): string | undefined => undefined,
+  language: () => 'en-US',
+  /** Finds a server that reads TMDB for the app (once per sign-in); false when none does. */
+  serverReady: (): Promise<boolean> => Promise.resolve(false),
+  /** Whether that server was found (after `serverReady()`). */
+  hasServer: (): boolean => false,
+  /** A TMDB GET through that server: `null` when TMDB has nothing at `path`. */
+  viaServer: (_path: string, _query: Record<string, string>): Promise<unknown> => Promise.reject(new Error('no TMDB key')),
+}
 export function configureProviders(given: Partial<typeof settings>) {
   Object.assign(settings, given)
 }
 
-/** Lithium's TMDB key, built into the app; Discover's movies need it. */
-export const tmdbKey = (): string | undefined => settings.tmdbKey() || undefined
+/** Whether Discover can read TMDB: the built-in key, else a server's. */
+export const tmdbReady = (): Promise<boolean> => (settings.tmdbKey() ? Promise.resolve(true) : settings.serverReady())
+
+/** Whether Discover can read TMDB now (after `tmdbReady()`). */
+export const hasTmdb = (): boolean => !!settings.tmdbKey() || settings.hasServer()
 
 /** The person's content language (`fr-FR`) and its region (`FR`, else `US`). */
 export function locale(language = settings.language()) {
@@ -18,14 +33,19 @@ export function locale(language = settings.language()) {
   return { language, region: region?.length === 2 ? region : 'US' }
 }
 
-/** A TMDB GET; v3 keys go as `api_key`, v4 read tokens as bearer. */
+/** A TMDB GET; v3 keys go as `api_key`, v4 read tokens as bearer; without a key, through the server. */
 export function tmdb<T>(path: string, query: Record<string, string> = {}): Promise<T | null> {
-  const key = tmdbKey()
-  if (!key) return Promise.reject(new Error('no TMDB key'))
-  const params = new URLSearchParams({ language: locale().language, ...query })
-  if (key.length <= 40) params.set('api_key', key)
-  const url = `${API}${path}?${params}`
-  return cached(`tmdb ${path}?${new URLSearchParams(query)}`, () => getJson<T>(url, key.length > 40 ? { headers: { Authorization: `Bearer ${key}` } } : undefined))
+  const params = { language: locale().language, ...query }
+  return cached(`tmdb ${path}?${new URLSearchParams(query)}`, async () => {
+    const key = settings.tmdbKey()
+    if (key) {
+      const search = new URLSearchParams(params)
+      if (key.length <= 40) search.set('api_key', key)
+      return getJson<T>(`${API}${path}?${search}`, key.length > 40 ? { headers: { Authorization: `Bearer ${key}` } } : undefined)
+    }
+    if (!(await tmdbReady())) throw new Error('no TMDB key')
+    return (await settings.viaServer(path, params)) as T | null
+  })
 }
 
 export const image = (path: string | null | undefined) => (path ? `${IMAGES}${path}` : null)

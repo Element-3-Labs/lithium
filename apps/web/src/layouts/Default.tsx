@@ -6,7 +6,6 @@ import { installAndroidVoice } from '@/lib/androidVoice'
 import { installDesktopUpdates } from '@/lib/desktop'
 import { installMediaKeysAlways } from '@/lib/mediaSession'
 import { installVoiceKey } from '@/lib/voice'
-import { useFollowHousehold } from '@/lib/household'
 import { Menu } from 'lucide-react'
 import { offlineSupported } from '@/lib/offline/actions'
 import { syncOffline } from '@/lib/offline/sync'
@@ -96,7 +95,6 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     }
   }, [])
   useFollowLibraries()
-  useFollowHousehold()
   useEffect(installVoiceKey, [])
   useEffect(() => void installDesktopVoice(), [])
   useEffect(() => void installAndroidVoice(), [])

@@ -103,7 +103,7 @@ The first message is `hello`. Every later message has the same shape:
 | `playlist.changed` | A playlist changed. |
 | `share.status` | A network share went offline or came back. |
 
-Some events go only to the devices they concern: `cast.play`, `cast.control` and `cast.state` (casting between apps), `household.changed`, and `app.command` (an [agent driving an app](/docs/mcp/#driving-open-apps)).
+Some events go only to the devices they concern: `cast.play`, `cast.control` and `cast.state` (casting between apps), and `app.command` (an [agent driving an app](/docs/mcp/#driving-open-apps)).
 
 Ignore types you don't know: new ones are added over time.
 

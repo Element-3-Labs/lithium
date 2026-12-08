@@ -53,6 +53,8 @@ const SCRIPTS = {
   calendar: golden1,
   cast: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   dictation: golden1,
+  // Built without Lithium's TMDB key: Discover reads TMDB through the server.
+  'discover-server-key': { servers: ['golden'], keylessUi: true },
   discover: golden1,
   'download-plan': golden1,
   // Heat and the Discovery album; Sam (who sees no library in the golden data) gets them all.
@@ -79,10 +81,7 @@ const SCRIPTS = {
   genres: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   // An indexer, so Settings → Indexers offers its search (the script stubs what it finds).
   grab: { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
-  // The desktop app's own server is at 127.0.0.1 (that's how the app recognises it), not localhost.
-  'home-server': { servers: ['blank', 'golden'], app: true, env: (c) => ({ LOCAL: `127.0.0.1:${new URL(c.urls[0]).port}`, HOME_SERVER: c.hosts[1] }) },
   home: golden1,
-  household: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'indexer-catalog': golden1,
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   jobs: golden1,
@@ -98,8 +97,10 @@ const SCRIPTS = {
     },
   },
   music: golden1,
+  'music-apps': golden1,
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'notification-channels': golden1,
+  'server-channels': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'fresh'), MEDIA: c.fixture.media }), before: (c) => mkdirSync(join(c.out, 'fresh'), { recursive: true }) },
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'now-playing': golden1,
   offline: golden1,
@@ -108,6 +109,7 @@ const SCRIPTS = {
   'palette-catalog': golden1,
   palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
   'phone-settings': golden1,
+  profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
   player: golden1,
   playlists: golden1,
@@ -128,9 +130,11 @@ const SCRIPTS = {
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
+  'setup-skip': { servers: ['blank'] },
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
   streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
+  'torrent-drop': { servers: ['golden'] },
   // B is stopped and started again by the script (its data folder and the UI to serve).
   'user-sync': { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1], B_DIR: c.dirs[1], UI_DIR: c.ui }), before: async (c) => {
       await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
@@ -160,6 +164,17 @@ async function buildUi() {
   return out
 }
 
+/** The web build without Lithium's TMDB key (an empty VITE_TMDB_KEY wins over .env.local). */
+let keyless = null
+function keylessUi() {
+  keyless ??= (() => {
+    const out = join(home, 'ui-no-tmdb')
+    execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], { cwd: web, stdio: 'ignore', env: { ...process.env, VITE_TMDB_KEY: '' } })
+    return out
+  })()
+  return keyless
+}
+
 /** A web origin of its own serving the build (as the TV and desktop shells do); other paths get the app. */
 async function preview(ui) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
@@ -186,6 +201,7 @@ async function runOne(name, ui, fixture) {
   // Not listed: the golden fixture and the usual variables.
   const spec = SCRIPTS[name] ?? golden1
   if (spec.skip) return { name, result: 'skipped', note: spec.skip }
+  if (spec.keylessUi) ui = keylessUi()
   const out = join(home, 'runs', name)
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
@@ -244,6 +260,25 @@ async function runOne(name, ui, fixture) {
 
 if (!existsSync(bin)) throw new Error(`no server binary at ${bin}: cargo build --release -p lithium-server`)
 const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(join(web, 'tests/e2e')).filter((f) => f.endsWith('.mjs') && !['run.mjs', 'fixture.mjs'].includes(f)).map((f) => basename(f, '.mjs'))
+/**
+ * A fake LRCLIB for every server started here (they inherit LITHIUM_LRCLIB_URL), never the real
+ * one: it knows the fixture's "Aerodynamic" (synced), nothing else.
+ */
+async function fakeLrclib() {
+  const server = createHttpServer((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const known = url.searchParams.get('track_name') === 'Aerodynamic'
+    const record = { syncedLyrics: '[00:00.50]Downloaded first line\n[00:04.00]Downloaded second line', plainLyrics: null, instrumental: false }
+    res.setHeader('content-type', 'application/json')
+    // Like LRCLIB: `/get` is the exact match (404 without one), `/search` a list.
+    if (url.pathname.endsWith('/get')) res.statusCode = known ? 200 : 404
+    res.end(JSON.stringify(url.pathname.endsWith('/get') ? (known ? record : { code: 404 }) : []))
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.LITHIUM_LRCLIB_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeLrclib()
 console.log('• building the web UI')
 const ui = await buildUi()
 console.log('• preparing the fixture (the first time takes a few minutes)')

@@ -121,6 +121,7 @@ pub(crate) async fn providers() -> ProviderUrls {
         omdb_api: offline.clone(),
         opensubtitles_api: offline,
         listenbrainz_api: "http://127.0.0.1:9".into(),
+        lrclib_api: "http://127.0.0.1:9".into(),
     }
 }
 

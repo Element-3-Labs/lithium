@@ -7,11 +7,10 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { isDesktop, shareServer } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
-import { useNav, reloadHome } from '@/lib/nav'
-import { normalizeAddress } from '@lithium/core'
+import { useNav } from '@/lib/nav'
+import { normalizeAddress, withScheme } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
-import { connectHome, household } from '@/lib/household'
 import { session } from '@/lib/session'
 import { checkServer, findOnThisComputer, probeServer, putServer, useAllServers } from '@/lib/servers'
 
@@ -38,13 +37,8 @@ export default function Connect() {
     if (isDesktop && !choice) void findOnThisComputer().then(setHere)
   }, [choice])
 
-  /** The home server to sign in to: at first launch, or a household's master added later. */
-  const [master, setMaster] = useState<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null } | null>(null)
-
-  /** Remembers the server, then its setup (no owner yet) or its sign-in. `home`: chosen as the home server. */
-  async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true, localOnly = false, home = choice === 'home') {
-    // A home server signs in its owner or an admin, who brings its household (made there if needed).
-    if (offer && !server.needsSetup && !household.get() && (home || server.household)) return setMaster(server)
+  /** Remembers the server, then its setup (no owner yet) or its sign-in: the account holder signs in, and their profiles come along. */
+  async function add(server: { url: string; key: string; name: string; needsSetup: boolean }, localOnly = false) {
     const existing = known.find((s) => s.key === server.key)
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
     if (existing?.user) return navigate('/', { replace: true })
@@ -104,7 +98,7 @@ export default function Connect() {
     setError('')
     try {
       const url = await shareServer(false)
-      await add({ url, ...(await probeServer(url)) }, true, true)
+      await add({ url, ...(await probeServer(url)) }, true)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -112,7 +106,6 @@ export default function Connect() {
     }
   }
 
-  if (master) return <HomeSignIn server={master} onSkip={choice === 'home' ? undefined : () => void add(master, false)} onDone={() => reloadHome()} />
   if (!choice)
     return (
       <Welcome
@@ -122,19 +115,19 @@ export default function Connect() {
         onChoose={(c) => {
           if (c === 'here' && here) {
             setChoice('home')
-            void add(here, true, false, true)
+            void add(here)
           } else if (c === 'local') void local()
           else setChoice(c)
         }}
       >
         <NearbyList
           className=""
-          // A server found at first launch is the home server, as under "Connect to my home server".
+          // A server found at first launch: signing in to it, as under "Connect to a server".
           onServer={(found) =>
             void probeServer(found.url).then(
               (server) => {
                 setChoice('home')
-                return add({ url: found.url, ...server }, true, false, true)
+                return add({ url: found.url, ...server })
               },
               (e: Error) => setError(e.message),
             )
@@ -154,7 +147,7 @@ export default function Connect() {
       {choice !== 'device' && (
       <form className="flex flex-col gap-6" onSubmit={submit}>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{choice === 'home' ? 'Where is your home server?' : 'Add a server'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{choice === 'home' ? 'Where is your server?' : 'Add a server'}</h1>
           <p className="mt-2 text-sm text-muted-foreground">Pick it below, or type its address: it’s shown in the server’s web page, under Server → Server settings.</p>
         </div>
         <div className="flex flex-col gap-2">
@@ -163,6 +156,7 @@ export default function Connect() {
             id="server-address"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
+            onBlur={(e) => setAddress(withScheme(e.target.value))}
             placeholder="192.168.1.20 or media.example.com"
             inputMode="url"
             autoComplete="url"
@@ -200,7 +194,7 @@ export default function Connect() {
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="link-address">Address shown on the other device</Label>
-          <Input id="link-address" value={linkAddress} onChange={(e) => setLinkAddress(e.target.value)} inputMode="url" required className="h-11" />
+          <Input id="link-address" value={linkAddress} onChange={(e) => setLinkAddress(e.target.value)} onBlur={(e) => setLinkAddress(withScheme(e.target.value))} inputMode="url" required className="h-11" />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="link-code">Code</Label>
@@ -230,55 +224,6 @@ export default function Connect() {
   )
 }
 
-/** Signs in to a home server: its owner or an admin, once; the household's people then pick their profile here. */
-function HomeSignIn({ server, onSkip, onDone }: { server: { url: string; key: string; name: string; household: string | null }; onSkip?: () => void; onDone: () => void }) {
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    try {
-      await connectHome(server, username, password)
-      onDone()
-    } catch (e) {
-      setError((e as Error).message)
-      setBusy(false)
-    }
-  }
-  return (
-    <form className="flex w-full max-w-md flex-col gap-5" onSubmit={submit}>
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Sign in to {server.name || 'your home server'}</h1>
-        <p className="mt-2 text-muted-foreground">The owner or an admin signs in once. Then everyone in the household picks their profile on this device, without a password.</p>
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="master-username">Username</Label>
-        <Input id="master-username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required className="h-11" />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="master-password">Password</Label>
-        <Input id="master-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="h-11" />
-      </div>
-      {error && (
-        <p className="text-sm text-danger" role="alert">
-          {error}
-        </p>
-      )}
-      <Button type="submit" size="lg" disabled={busy}>
-        {busy ? 'Signing in…' : 'Sign in'}
-      </Button>
-      {onSkip && (
-        <Button type="button" variant="ghost" onClick={onSkip}>
-          Just add this server
-        </Button>
-      )}
-    </form>
-  )
-}
-
 /** First launch: a home server, or this computer's own (desktop), or another device's servers. `server`: one added later. */
 type Choice = 'home' | 'local' | 'device' | 'server' | 'here'
 
@@ -286,7 +231,7 @@ type Choice = 'home' | 'local' | 'device' | 'server' | 'here'
 function Welcome({ busy, error, here, onChoose, children }: { busy: boolean; error: string; here: boolean; onChoose: (choice: Choice) => void; children: ReactNode }) {
   const options: { id: Choice; icon: LucideIcon; title: string; text: string }[] = [
     ...(here ? [{ id: 'here' as const, icon: Server, title: 'Lithium Server on this computer', text: 'It runs here already: connect to it.' }] : []),
-    { id: 'home', icon: House, title: 'Connect to my home server', text: 'Your Lithium server, at home or elsewhere: everyone in the household gets their profile here.' },
+    { id: 'home', icon: House, title: 'Connect to a server', text: 'Your Lithium server, at home or elsewhere: sign in, and your family’s profiles come with you.' },
     ...(isDesktop ? [{ id: 'local' as const, icon: Laptop, title: 'Start on this computer', text: 'No server yet: Lithium runs here. Tell it your name and pick the folders with your media.' }] : []),
     { id: 'device', icon: MonitorSmartphone, title: 'From another device', text: 'Another device of yours shows a code: its servers come here, signed in.' },
   ]

@@ -287,29 +287,4 @@ async fn kids_profiles_rules_and_switching() {
     assert!(json(patch(h.kid_id, json!({ "max_age": null })).await).await["max_age"].is_null());
     assert_eq!(h.titles(&h.kid, h.movies).await.len(), 3);
     patch(h.kid_id, json!({ "max_age": 12 })).await;
-
-    // Kids profiles are on the switcher without a PIN, and switching needs none.
-    let profiles = h.get(&h.owner, "/api/v1/profiles").await.1;
-    assert_eq!(profiles[0]["display_name"], "Kiddo");
-    assert_eq!(profiles[0]["has_pin"], false);
-    let response = call(
-        &h.app,
-        Method::POST,
-        "/api/v1/auth/switch",
-        Some(&h.owner),
-        Some(json!({ "user_id": h.kid_id })),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::OK);
-    let tv = json(response).await["token"].as_str().unwrap().to_owned();
-    // ...but the kid can't switch back to the owner, who has no PIN.
-    let back = call(
-        &h.app,
-        Method::POST,
-        "/api/v1/auth/switch",
-        Some(&tv),
-        Some(json!({ "user_id": 1 })),
-    )
-    .await;
-    assert_eq!(back.status(), StatusCode::UNAUTHORIZED);
 }

@@ -96,6 +96,12 @@
   * { scrollbar-width: none; }
   ::-webkit-scrollbar { display: none; }
   ::selection { background: color-mix(in oklab, var(--primary) 45%, transparent); color: var(--foreground); }
+  /* An app, not a document: dragging or long-pressing a tile or button doesn't select its text.
+     Running text and what you type stay selectable (and `select-text` anywhere). */
+  body { -webkit-user-select: none; user-select: none; }
+  :is(p, pre, code, blockquote, input, textarea, [contenteditable]):not(:where(button, a, label, [role='button'], [role='option'], [role='menuitem'], .select-none) *) {
+    -webkit-user-select: text; user-select: text;
+  }
   body {
     @apply bg-background text-foreground antialiased;
     font-variant-numeric: tabular-nums;

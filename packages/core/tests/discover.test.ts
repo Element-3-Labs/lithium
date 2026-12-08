@@ -193,6 +193,26 @@ describe('Discover search', () => {
     expect(next.more).toBe(false)
   })
 
+  it('reads TMDB through the server when the app has no key', async () => {
+    key = ''
+    const fetched = serve({})
+    const asked: [string, Record<string, string>][] = []
+    const { searchTitles } = await search()
+    const { configureProviders } = await import('../src/discover/tmdb')
+    configureProviders({
+      serverReady: async () => true,
+      hasServer: () => true,
+      viaServer: async (path, query) => {
+        asked.push([path, query])
+        return path === '/search/movie' ? { results: [movie(603, 'The Matrix')], total_pages: 1 } : null
+      },
+    })
+    expect((await searchTitles('movie', 'matrix', null)).items.map((t) => t.ref)).toEqual(['tmdb-603'])
+    expect(asked[0]).toEqual(['/search/movie', { language: 'en-US', query: 'matrix', include_adult: 'false', page: '1' }])
+    // Nothing goes to TMDB itself.
+    expect(fetched).toEqual([])
+  })
+
   it('takes shows from TVmaze without a key, and albums and artists from MusicBrainz', async () => {
     key = ''
     serve({

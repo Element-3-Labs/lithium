@@ -11,10 +11,26 @@ export function installTv(back: () => void) {
     if (shell()?.tv) document.documentElement.classList.add('tv')
   }
   installSpatialNav()
-  // Escape goes back on TV remotes, unless a dialog handles it.
+  // Escape goes back on TV remotes, unless a dialog handles it; so does Backspace outside fields.
   addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role="dialog"]')) back()
+    else if (backspaceGoesBack(event)) {
+      event.preventDefault()
+      back()
+    }
   })
+}
+
+/**
+ * Whether Backspace goes back: alone, not while typing (a field, a list to pick from, editable
+ * text), not over a dialog, and never out of the app (only when it has a page to go back to).
+ */
+export function backspaceGoesBack(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null
+  const typing = !!target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')
+  const alone = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+  const canGoBack = ((history.state as { idx?: number } | null)?.idx ?? 0) > 0
+  return event.key === 'Backspace' && alone && !event.defaultPrevented && !typing && !document.querySelector('[role="dialog"]') && canGoBack
 }
 
 export const isTv = () => document.documentElement.classList.contains('tv')

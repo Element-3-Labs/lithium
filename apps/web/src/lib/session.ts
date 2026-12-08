@@ -56,7 +56,7 @@ export async function loadSession(force = false) {
     const own = await probeServer('')
     session.needsSetup.set(own.needsSetup)
     const previous = servers.get().find((s) => s.key === own.key)
-    putServer({ key: own.key, url: '', name: own.name, token: previous?.token ?? null, user: previous?.user ?? null })
+    putServer({ key: own.key, url: '', name: own.name, token: previous?.token ?? null, user: previous?.user ?? null, disabled: previous?.disabled })
     // The page's own server comes first.
     servers.set((list) => [...list.filter((s) => s.url === ''), ...list.filter((s) => s.url !== '')])
   }
@@ -76,7 +76,7 @@ export async function loadSession(force = false) {
     if (url && url !== own.url) patchServer(own.key, { url })
   }
   const results = await Promise.all(
-    servers.get().map(async (server) => {
+    servers.get().filter((s) => !s.disabled).map(async (server) => {
       try {
         return [server.key, true, await whoAmI(server.key)] as const
       } catch {
@@ -87,6 +87,17 @@ export async function loadSession(force = false) {
   // Each answer (or its absence) already went to the reachability store, through the API client.
   for (const [key, ok, user] of results) if (ok) patchServer(key, { user })
   session.loaded.set(true)
+}
+
+/** Turns a server off on this device (it keeps its sign-in), or on again (its sign-in is checked). */
+export async function setServerEnabled(key: string, on: boolean) {
+  patchServer(key, { disabled: !on })
+  if (!on) return
+  try {
+    patchServer(key, { user: await whoAmI(key) })
+  } catch {
+    // Unreachable: it keeps its entry, like at startup.
+  }
 }
 
 /** Signs out of one server (default: the active one). The device forgets the token, not the server. */

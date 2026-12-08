@@ -1,6 +1,6 @@
 // Phone hubs (Music: its libraries and playlists; Video: its libraries, Discover and Calendar; You: Settings, servers, feedback, Switch profile; keys land on the first row) and Who's watching? (no one yet, PIN profiles, a wrong PIN, the keypad, Choose someone else, entering with a typed PIN).
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/hubs-profiles.mjs
-// The server has Movies (3), TV Shows (3), Music (2 artists) and Clips (1 video), the `alex` owner and the `rita` and `sam` users (all "a long password", no PINs).
+// The server has Movies (3), TV Shows (3), Music (2 artists) and Clips (1 video), and the `alex` owner ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 
@@ -9,18 +9,20 @@ const out = process.env.OUT_DIR ?? '.impeccable/review'
 const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
 mkdirSync(out, { recursive: true })
 
-/** Sets `username`'s profile PIN through the API, or removes it (null). */
-async function setPin(username, pin) {
-  const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: 'a long password' }) })
-  if (!login.ok) throw new Error(`login ${username}: ${login.status}`)
+/** Adds a profile of Alex's with a PIN through the API (`pin` null: removes it again). */
+async function profile(uid, display_name, pin) {
+  const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alex', password: 'a long password' }) })
+  if (!login.ok) throw new Error(`login: ${login.status}`)
   const { token } = await login.json()
-  const r = await fetch(`${base}/api/v1/me/pin`, {
+  const r = await fetch(`${base}/api/v1/me/profiles/${uid}`, {
     method: pin ? 'PUT' : 'DELETE',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify(pin ? { pin, password: 'a long password' } : { password: 'a long password' }),
+    body: JSON.stringify(pin ? { display_name, pin, library_ids: [], password: 'a long password' } : { password: 'a long password' }),
   })
-  if (!r.ok) throw new Error(`PIN for ${username}: ${r.status}`)
+  if (!r.ok) throw new Error(`profile ${display_name}: ${r.status}`)
 }
+const rita = '00000000-0000-4000-8000-00000000a171'
+const sam = '00000000-0000-4000-8000-00000000a5a3'
 
 async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
@@ -118,13 +120,13 @@ async function run(name) {
   step('Who’s watching? with nobody to switch to says how to add someone, and goes back')
   await page.goto(`${base}/profiles`)
   await page.getByRole('heading', { name: 'Who’s watching?' }).waitFor()
-  await page.getByText('Nobody else can be switched to yet.', { exact: false }).waitFor()
+  await page.getByText('No profiles yet.', { exact: false }).waitFor()
   await page.getByRole('link', { name: 'Back to Alex' }).click()
   await page.waitForURL(`${base}/`)
 
-  step('Rita and Sam set PINs: You offers Switch profile, which lists them (not Alex)')
-  await setPin('rita', '1234')
-  await setPin('sam', '5678')
+  step('Alex adds Rita and Sam, with PINs: You offers Switch profile, which lists them (not Alex)')
+  await profile(rita, 'Rita', '1234')
+  await profile(sam, 'Sam', '5678')
   await page.goto(`${base}/you`)
   await you.getByRole('link', { name: 'Switch profile' }).click()
   await page.waitForURL(`${base}/profiles`)
@@ -173,16 +175,16 @@ async function run(name) {
   await main.getByRole('heading', { name: 'Rita', level: 1 }).waitFor()
   if (await page.getByRole('region', { name: 'Servers you manage' }).count()) throw new Error('Rita sees Servers you manage')
 
-  step('Rita’s Who’s watching? lists Sam, not herself, and Alex (no PIN)')
+  step('Rita’s Who’s watching? lists Alex and Sam, not herself')
   await you.getByRole('link', { name: 'Switch profile' }).click()
   await page.getByRole('button', { name: 'Sam' }).waitFor()
   const now = (await people.allTextContents()).map((t) => t.trim())
-  if (now.join() !== 'Sam') throw new Error(`Rita’s profiles: ${now.join(', ')}`)
+  if (now.join() !== 'Alex,Sam') throw new Error(`Rita’s profiles: ${now.join(', ')}`)
   await page.getByRole('link', { name: 'Back to Rita' }).waitFor()
 
-  // The next browser starts from no PINs again.
-  await setPin('rita', null)
-  await setPin('sam', null)
+  // The next browser starts from no profiles again.
+  await profile(rita, 'Rita', null)
+  await profile(sam, 'Sam', null)
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] hubs and profiles test passed`)
   await browser.close()

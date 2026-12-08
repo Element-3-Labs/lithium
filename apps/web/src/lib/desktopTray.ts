@@ -6,7 +6,7 @@ import { command, type OpenApp, otherApps, playingOf, tell, tooOld } from './rem
 import { unwrap } from '@lithium/core'
 import { artworkColors } from './artworkColors'
 import { addToQueue, current, entryLine, entryPoster, isMusic, jump, move, playableOf, playNext, playNow, queue, type Queue } from './queue'
-import { activeKey, api, servers } from './servers'
+import { activeKey, api, inUse, servers } from './servers'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
 
@@ -198,7 +198,7 @@ export async function installDesktopTray(): Promise<(() => void) | undefined> {
       if (payload.command !== 'search') return run(payload)
       // The answer names its query: the mini player keeps only the one for what it shows.
       // Every server this app is signed in to: songs, albums and artists from all of them.
-      const signedIn = servers.get().filter((s) => s.user).map((s) => s.key)
+      const signedIn = servers.get().filter(inUse).map((s) => s.key)
       const query = payload.query ?? ''
       const answer = (found: TrayFound[] | null) => void emitTo('tray', 'tray-found', { query, found }).catch(() => {})
       if (!signedIn.length) return answer(null)

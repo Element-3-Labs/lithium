@@ -1,7 +1,7 @@
 import type { Found } from '@lithium/core/src/discover/cache'
 import { type DiscoverKind, type DiscoverRow, discoverRows } from '@lithium/core/src/discover/rows'
 import { searchTitles } from '@lithium/core/src/discover/search'
-import { genres as tmdbGenres, tmdbKey } from '@lithium/core/src/discover/tmdb'
+import { genres as tmdbGenres } from '@lithium/core/src/discover/tmdb'
 import { type Href, router } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -12,7 +12,7 @@ import { Row } from '@/components/Row'
 import { Skeleton } from '@/components/Skeleton'
 import { Notice, Pill, SearchField, TextButton } from '@/components/ui'
 import { useFocusArtwork } from '@/lib/artwork'
-import { seedsFrom, useProviders, useTileStatus } from '@/lib/discover'
+import { seedsFrom, useProviders, useTileStatus, useTmdb } from '@/lib/discover'
 import { useLanding } from '@/lib/landing'
 import { useSession } from '@/lib/session'
 import { colors, px, space, type } from '@/theme'
@@ -33,6 +33,7 @@ const PLACEHOLDER: Record<DiscoverKind, string> = { movie: 'Search movies', show
 export default function Discover() {
   const { api } = useSession()
   const { maxAge } = useProviders()
+  const tmdb = useTmdb()
   const { featureTitle } = useFocusArtwork()
   const { landing, arrive } = useLanding()
   const onFeature = useCallback(
@@ -108,7 +109,7 @@ export default function Discover() {
 
   useEffect(() => {
     let live = true
-    if (kind !== 'music' && tmdbKey()) {
+    if (kind !== 'music' && tmdb) {
       tmdbGenres(kind === 'movie' ? 'movie' : 'tv')
         .then((g) => live && setGenres(g))
         .catch(() => live && setGenres([]))
@@ -116,7 +117,7 @@ export default function Discover() {
     return () => {
       live = false
     }
-  }, [kind])
+  }, [kind, tmdb])
 
   // Typing searches once the person pauses.
   useEffect(() => {
@@ -187,7 +188,7 @@ export default function Discover() {
                 <LoadMore more={more} loading={loadingMore} failed={moreFailed} onMore={() => void searchMore()} />
               </>
             ) : (
-              <Text style={muted}>{kind === 'movie' && !tmdbKey() ? 'Searching movies needs a TMDB key in this app.' : 'Nothing found. Try the original title, or fewer words.'}</Text>
+              <Text style={muted}>{kind === 'movie' && !tmdb ? 'Searching movies needs a TMDB key: add one in your server’s settings, under Posters and info.' : 'Nothing found. Try the original title, or fewer words.'}</Text>
             )}
           </View>
         ) : (
@@ -203,8 +204,8 @@ export default function Discover() {
               <>
                 {needsKey && (
                   <Notice
-                    title={kind === 'movie' ? 'Movies need a TMDB key in this app.' : 'More shows need a TMDB key in this app.'}
-                    body={`This build of Lithium was made without one${kind === 'show' ? ', so shows come from TVmaze’s schedule' : ''}.`}
+                    title={kind === 'movie' ? 'Movies need a TMDB key.' : 'More shows need a TMDB key.'}
+                    body={`Add a TMDB key in your server’s settings, under Posters and info (or ask the person who runs it)${kind === 'show' ? '. Until then, shows come from TVmaze’s schedule' : ''}.`}
                   />
                 )}
                 {rows.map((row, r) => (

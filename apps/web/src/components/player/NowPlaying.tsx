@@ -3,7 +3,7 @@ import { ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipFo
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
-import LyricsPanel, { useLyrics } from '@/components/player/LyricsPanel'
+import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -30,8 +30,8 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   const [panel, setPanelHere] = useState(lastPanel)
   const setPanel = (next: typeof panel) => setPanelHere((lastPanel = next))
   const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
-  // Asked for only while the player shows.
-  const lyrics = useLyrics(props.server, open ? props.itemId : undefined)
+  // Asked for only while the player shows; downloaded (LRCLIB) only while the Lyrics panel is open.
+  const { lyrics, status: lyricsStatus } = useLyrics(props.server, open ? props.itemId : undefined, panel === 'lyrics')
   // Already open when drawn: the next song, not an opening, so it doesn't slide in again.
   const [reopened] = useState(open)
   const { title, poster, server, paused, position, duration } = props
@@ -123,7 +123,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                 <div className="flex flex-wrap items-center justify-center gap-1 md:justify-start">
                   {props.actions}
                   <SleepMenu />
-                  {lyrics && (
+                  {props.itemId != null && (
                     <Button variant="ghost" size="icon" aria-label="Lyrics" aria-expanded={panel === 'lyrics'} data-np="lyrics" className={cn(panel === 'lyrics' && 'text-primary')} onClick={() => toggle('lyrics')}>
                       <MicVocal className="size-5" />
                     </Button>
@@ -142,9 +142,15 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                     {props.details}
                   </div>
                 )}
-                {panel === 'lyrics' && lyrics && (
+                {panel === 'lyrics' && props.itemId != null && (
                   <div ref={reveal} className="scroll-mb-[calc(1.5rem+env(safe-area-inset-bottom))] rounded-xl bg-surface/70 p-3 backdrop-blur">
-                    <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
+                    {lyrics ? (
+                      <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
+                    ) : (
+                      <p role="status" className="px-2 py-1.5 text-muted-foreground">
+                        {lyricsNote(lyricsStatus)}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>

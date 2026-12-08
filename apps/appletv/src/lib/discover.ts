@@ -3,7 +3,7 @@ import { unwrap } from '@lithium/core'
 import type { Found } from '@lithium/core/src/discover/cache'
 import { type Presence, PRESENT_BATCH, presenceQuery, requestKey, tileStatus } from '@lithium/core/src/discover/presence'
 import { type Seeds, seedsOf, watchedOn } from '@lithium/core/src/discover/rows'
-import { configureProviders } from '@lithium/core/src/discover/tmdb'
+import { configureProviders, hasTmdb, tmdbReady } from '@lithium/core/src/discover/tmdb'
 import { useEffect, useState } from 'react'
 import { canRequest } from './requests'
 import { useSession } from './session'
@@ -12,14 +12,63 @@ type Item = Schemas['Item']
 
 /** The person's content language, which the providers answer in. */
 let language = 'en-US'
-// The providers' code is shared (@lithium/core); this app gives it its TMDB key and the person's language.
-configureProviders({ tmdbKey: () => process.env.EXPO_PUBLIC_TMDB_KEY || undefined, language: () => language })
+/** The signed-in server, which reads TMDB with its own key when this build has none. */
+let server: ApiClient | null = null
+let checked: { api: ApiClient; done: Promise<boolean> } | null = null
+let serverHas = false
+
+/** Asks the server once per sign-in whether it reads TMDB for the app (web lib/discover/configure.ts). */
+function serverReady(): Promise<boolean> {
+  const api = server
+  if (!api) return Promise.resolve(false)
+  if (checked?.api !== api) {
+    const done = unwrap(api.GET('/api/v1/tmdb/status')).then(
+      (status) => (serverHas = status.available),
+      () => (serverHas = false),
+    )
+    checked = { api, done }
+  }
+  return checked.done
+}
+
+/** A TMDB GET through the server, with its key; TMDB's own parameters ride along with `path`. */
+async function viaServer(path: string, query: Record<string, string>): Promise<unknown> {
+  if (!server) throw new Error('no TMDB key')
+  const { data, response } = await server.GET('/api/v1/tmdb', { params: { query: { path, ...query } } })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`TMDB answered ${response.status}`)
+  return data
+}
+
+// The providers' code is shared (@lithium/core); this app gives it its TMDB key, the person's language and its server.
+configureProviders({
+  tmdbKey: () => process.env.EXPO_PUBLIC_TMDB_KEY || undefined,
+  language: () => language,
+  serverReady,
+  hasServer: () => serverHas,
+  viaServer,
+})
 
 /** The providers set for the signed-in person; their age limit, which Discover, Search and the Calendar keep to. */
 export function useProviders() {
-  const { user } = useSession()
+  const { api, user } = useSession()
   language = user?.content_language || 'en-US'
+  server = user ? api : null
   return { maxAge: user?.max_age ?? null }
+}
+
+/** Whether Discover can read TMDB (the built-in key, else the server's); it updates once the server answered. */
+export function useTmdb(): boolean {
+  const { api } = useSession()
+  const [, answered] = useState(0)
+  useEffect(() => {
+    let live = true
+    void tmdbReady().then(() => live && answered((n) => n + 1))
+    return () => {
+      live = false
+    }
+  }, [api])
+  return hasTmdb()
 }
 
 /** How the person has each title on this server (by reference; absent: not here), in batches. */

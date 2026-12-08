@@ -6,6 +6,7 @@ vi.mock('@/lib/servers', async () => {
   return {
     servers: createStore([{ key: 'a', url: 'http://a', name: 'A', token: 't', user: { id: 1 } }]),
     api: (key: string) => ({ GET: () => answers[key]!() }),
+    inUse: (s: { user: unknown; disabled?: boolean }) => !!s.user && !s.disabled,
   }
 })
 

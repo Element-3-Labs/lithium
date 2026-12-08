@@ -4,7 +4,7 @@
 use std::io::Read;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 /// One synced line: when it starts, and its words (empty for an instrumental pause).
@@ -39,6 +39,92 @@ pub fn read(fs: &crate::share::Blocking, track: &Path) -> Option<Lyrics> {
         }
     }
     embedded(fs, track).as_deref().and_then(parse)
+}
+
+/// Where the server keeps a song's downloaded lyrics when they don't go beside it.
+pub fn kept(images_dir: &Path, item_id: i64) -> std::path::PathBuf {
+    crate::metadata::images::item_dir(images_dir, item_id).join("lyrics.lrc")
+}
+
+/// What LRCLIB is given to find a song.
+pub struct Song {
+    pub title: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    pub seconds: Option<f64>,
+}
+
+/// One LRCLIB record (`/get` answers one, `/search` a list).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    synced_lyrics: Option<String>,
+    plain_lyrics: Option<String>,
+    #[serde(default)]
+    instrumental: bool,
+    duration: Option<f64>,
+}
+
+impl Record {
+    /// Its words, synced first; none for an instrumental or a blank record.
+    fn words(self) -> Option<String> {
+        if self.instrumental {
+            return None;
+        }
+        [self.synced_lyrics, self.plain_lyrics]
+            .into_iter()
+            .flatten()
+            .find(|text| !text.trim().is_empty())
+    }
+}
+
+/// A search result further than this from the song's length is another recording.
+const LENGTH_SLACK: f64 = 3.0;
+
+/// The best search result: within [`LENGTH_SLACK`] of the song's length (any, without one),
+/// synced lyrics before plain ones.
+fn best(records: Vec<Record>, seconds: Option<f64>) -> Option<String> {
+    let close = |r: &Record| match (seconds, r.duration) {
+        (Some(ours), Some(theirs)) => (ours - theirs).abs() <= LENGTH_SLACK,
+        (Some(_), None) => false,
+        (None, _) => true,
+    };
+    let (synced, plain): (Vec<_>, Vec<_>) = records
+        .into_iter()
+        .filter(|r| close(r) && !r.instrumental)
+        .partition(|r| {
+            r.synced_lyrics
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        });
+    synced.into_iter().chain(plain).find_map(Record::words)
+}
+
+/// The song's lyrics on LRCLIB, as LRC or plain text: the exact match (`/get`, which needs the
+/// album and length), else the best search result. `None` when it has none.
+pub async fn lrclib(http: &crate::metadata::Http, song: &Song) -> anyhow::Result<Option<String>> {
+    let base = &http.urls.lrclib_api;
+    let artist = song.artist.as_deref().unwrap_or_default();
+    if let (Some(album), Some(seconds)) = (&song.album, song.seconds) {
+        let request = http.client.get(format!("{base}/get")).query(&[
+            ("track_name", song.title.as_str()),
+            ("artist_name", artist),
+            ("album_name", album),
+            ("duration", &(seconds.round() as i64).to_string()),
+        ]);
+        if let Some(words) = http.json::<Record>(request).await?.and_then(Record::words) {
+            return Ok(Some(words));
+        }
+    }
+    let mut query = vec![("track_name", song.title.as_str())];
+    if !artist.is_empty() {
+        query.push(("artist_name", artist));
+    }
+    let request = http.client.get(format!("{base}/search")).query(&query);
+    Ok(http
+        .json::<Vec<Record>>(request)
+        .await?
+        .and_then(|records| best(records, song.seconds)))
 }
 
 fn embedded(fs: &crate::share::Blocking, track: &Path) -> Option<String> {
@@ -165,6 +251,36 @@ mod tests {
         assert_eq!(lyrics.plain.unwrap(), "Just words\nand more");
         assert_eq!(parse("  \n\n"), None);
         assert_eq!(parse("[ar:Only tags]\n[length:3:20]"), None);
+    }
+
+    #[test]
+    fn best_search_result() {
+        let record = |synced: Option<&str>, plain: Option<&str>, duration, instrumental| Record {
+            synced_lyrics: synced.map(Into::into),
+            plain_lyrics: plain.map(Into::into),
+            instrumental,
+            duration: Some(duration),
+        };
+        let records = || {
+            vec![
+                record(None, Some("plain near"), 181.0, false),
+                record(Some("[00:01]far"), None, 240.0, false),
+                record(None, None, 180.0, true),
+                record(Some("[00:01]near"), Some("p"), 182.5, false),
+            ]
+        };
+        // Synced within 3 s wins over plain; a far one and an instrumental never count.
+        assert_eq!(best(records(), Some(180.0)).as_deref(), Some("[00:01]near"));
+        assert_eq!(best(records(), Some(300.0)), None);
+        assert_eq!(best(records(), None).as_deref(), Some("[00:01]far"));
+        assert_eq!(
+            best(
+                vec![record(Some(" "), Some("words"), 180.0, false)],
+                Some(180.0)
+            )
+            .as_deref(),
+            Some("words")
+        );
     }
 
     #[test]

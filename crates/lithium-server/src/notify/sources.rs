@@ -100,6 +100,7 @@ async fn requests_available(state: &AppState) -> sqlx::Result<()> {
     )
     .fetch_all(&state.db)
     .await?;
+    let mut announced = std::collections::HashSet::new();
     for (id, user, title, item) in arrived {
         let marked = sqlx::query(&format!(
             "UPDATE requests SET available_told_at = {NOW} WHERE id = ? AND available_told_at IS NULL"
@@ -112,11 +113,23 @@ async fn requests_available(state: &AppState) -> sqlx::Result<()> {
                 "request.available",
                 Audience::Users(vec![user]),
                 "Request available",
-                title,
+                title.clone(),
             );
             told.link = Some(format!("/items/{item}"));
             told.item = Some(item);
             send(state, told).await;
+            // Its public twin for the server's channels, once per title, without who asked.
+            if announced.insert(item) {
+                let mut public = notice(
+                    "request.available",
+                    Audience::Server,
+                    "Now available",
+                    title,
+                );
+                public.link = Some(format!("/items/{item}"));
+                public.item = Some(item);
+                send(state, public).await;
+            }
         }
     }
     Ok(())
@@ -316,6 +329,35 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
     .bind(after)
     .fetch_one(&state.db)
     .await?;
+    // The public twin for the server's channels: every show with new episodes, followed or not.
+    let shows: Vec<(i64, String, i64)> = sqlx::query_as(&format!(
+        "WITH new AS (SELECT {new_show} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2)
+         SELECT n.show, t.title, count(*) FROM new n JOIN items t ON t.id = n.show
+         GROUP BY n.show ORDER BY t.sort_title",
+        new_show = show_of("e"),
+    ))
+    .bind(library)
+    .bind(after)
+    .fetch_all(&state.db)
+    .await?;
+    if total > EPISODES_ONE_BY_ONE {
+        let titles: Vec<String> = shows.into_iter().map(|(_, title, _)| title).collect();
+        let mut told = notice(
+            "episode.new",
+            Audience::Server,
+            format!("{total} new episodes"),
+            listed(&titles),
+        );
+        told.library = Some(library);
+        send(state, told).await;
+    } else {
+        for (show, title, n) in shows {
+            let mut told = notice("episode.new", Audience::Server, episodes(n), title);
+            told.link = Some(format!("/items/{show}"));
+            told.item = Some(show);
+            send(state, told).await;
+        }
+    }
     if total > EPISODES_ONE_BY_ONE {
         let mut per_person: BTreeMap<i64, (i64, Vec<String>)> = BTreeMap::new();
         for (user, _, title, n) in rows {
@@ -336,17 +378,26 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
         return Ok(());
     }
     for (user, show, title, n) in rows {
-        let heading = if n == 1 {
-            "New episode".to_string()
-        } else {
-            format!("{n} new episodes")
-        };
-        let mut told = notice("episode.new", Audience::Users(vec![user]), heading, title);
+        let mut told = notice(
+            "episode.new",
+            Audience::Users(vec![user]),
+            episodes(n),
+            title,
+        );
         told.link = Some(format!("/items/{show}"));
         told.item = Some(show);
         send(state, told).await;
     }
     Ok(())
+}
+
+/// "New episode" or "3 new episodes".
+fn episodes(n: i64) -> String {
+    if n == 1 {
+        "New episode".into()
+    } else {
+        format!("{n} new episodes")
+    }
 }
 
 /// Whether `latest` (`v1.2.3` or `1.2.3`) is newer than `current`.

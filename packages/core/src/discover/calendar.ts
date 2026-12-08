@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { addDays, episodeCode, isoDay } from '../wanted'
 import { cached, type Found } from './cache'
 import { type FreshRelease, freshReleasesAround } from './listenbrainz'
-import { genres as tmdbGenres, image, tmdb, tmdbKey } from './tmdb'
+import { genres as tmdbGenres, image, tmdb, hasTmdb, tmdbReady } from './tmdb'
 import { parseSchedule, type ScheduleEpisode, scheduleEpisodes } from './tvmaze'
 
 export type CalendarKind = 'movie' | 'show' | 'music' | 'both'
@@ -140,7 +140,8 @@ async function weekMovies(from: string, to: string, region: string): Promise<Rel
  */
 export async function weekReleases(start: string, kind: CalendarKind, region: string): Promise<{ releases: Release[]; needsKey: boolean }> {
   const end = addDays(start, 6)
-  const needsKey = (kind === 'movie' || kind === 'both') && !tmdbKey()
+  await tmdbReady()
+  const needsKey = (kind === 'movie' || kind === 'both') && !hasTmdb()
   // shortcut: TVmaze's schedule for the person's region only; a show airing only elsewhere is
   // missed. `/schedule/full` covers every country but weighs several MB.
   const [shows, movies, music] = await Promise.all([

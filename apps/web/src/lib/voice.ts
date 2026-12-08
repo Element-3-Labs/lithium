@@ -9,7 +9,7 @@ import { spokenLanguage } from './language'
 import { speak } from './speak'
 
 /**
- * Voice: hold ⌥ Space (or the mic button), speak, release. Player commands act at once; anything
+ * Voice: hold ⌥ Space and speak, then release; or tap the mic button and speak (it acts once you stop). Player commands act at once; anything
  * else goes to the quick finder, which runs a clear match ("play Muse") or shows the choices.
  */
 
@@ -124,16 +124,35 @@ export function dictate(onHeard: (text: string) => void) {
   return (dictation = handle)
 }
 
-export function startListening() {
+/** Quiet after the last words before a tapped command acts on its own. */
+export const SILENCE_MS = 1500
+/** Nothing heard by then: a tapped command stops listening without acting. */
+export const NOTHING_MS = 8000
+let silence: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Listens for a command. `untilSilence` (the mic tapped, nothing held): acts once the person has
+ * stopped talking; held (⌥ Space, the desktop's key), it acts on release.
+ */
+export function startListening(untilSilence = false) {
   const source = current()
   if (!source || session || dictation) return
   clearTimeout(clearing)
   voice.set({ phase: 'listening', heard: '' })
-  session = source.start((heard) => voice.set({ phase: 'listening', heard }))
+  const wait = (ms: number, act: boolean) => {
+    clearTimeout(silence)
+    if (untilSilence) silence = setTimeout(() => void stopListening(act), ms)
+  }
+  wait(NOTHING_MS, false)
+  session = source.start((heard) => {
+    voice.set({ phase: 'listening', heard })
+    if (heard.trim()) wait(SILENCE_MS, true)
+  })
 }
 
 /** Stops listening and acts on the words (unless `act` is false: cancelled). */
 export async function stopListening(act = true) {
+  clearTimeout(silence)
   const listening = session
   session = null
   if (!listening) return

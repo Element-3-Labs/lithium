@@ -1,8 +1,25 @@
-/** The server's base URL from what a person typed: `den.local` → `http://den.local:8730`. */
+/**
+ * A typed address with its scheme: kept if it has one, `https://` for a public domain name
+ * (`lithium.example.com`), `http://` for the home network (an IP, `localhost`, `den`, `den.local`,
+ * or any address with a port).
+ */
+export function withScheme(input: string): string {
+  const text = input.trim()
+  if (!text || /^[a-z][a-z\d+.-]*:\/\//i.test(text)) return text
+  const host = text.split(/[/?#]/)[0] ?? ''
+  const local =
+    /:\d+$/.test(host) || // a port: a server reached directly
+    !host.includes('.') ||
+    host.startsWith('[') ||
+    /^[\d.]+$/.test(host) ||
+    /\.(local|lan|home|internal|localdomain|arpa)$/i.test(host)
+  return `${local ? 'http' : 'https'}://${text}`
+}
+
+/** The server's base URL from what a person typed: `den.local` → `http://den.local:8730`, `media.example.com` → `https://media.example.com`. */
 export function normalizeAddress(input: string): string | null {
-  let text = input.trim()
+  const text = withScheme(input)
   if (!text) return null
-  if (!/^https?:\/\//i.test(text)) text = `http://${text}`
   let url: URL
   try {
     url = new URL(text)

@@ -56,6 +56,8 @@ export default function Page() {
   }
   const reload = () => void load()
   useEffect(reload, [])
+  /** Profiles follow their account holder: listed under it, changed only by it. */
+  const profilesOf = (holder: User) => users.filter((u) => u.profile_of === holder.id)
 
   async function revoke() {
     const invite = revoking
@@ -104,32 +106,53 @@ export default function Page() {
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
-          {users.map((user) => (
-            <li key={user.id} className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-6 py-5">
-              <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} />
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">
-                  {user.display_name} {user.id === me?.id && <span className="text-muted-foreground">(you)</span>}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {roleLabel[user.role]} · {user.kind === 'remote' ? `from ${user.home_name}` : `signs in as ${user.username}`}
-                  {user.email && ` · ${user.email}`}
-                  {user.has_pin && ' · has a PIN'}
-                  {user.max_age != null && ` · kids profile, up to ${user.max_age}`}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setEditing(user)}>
-                  Edit
-                </Button>
-                {user.role !== 'owner' && user.id !== me?.id && (
-                  <Button variant="ghost" className="text-danger hover:text-danger" onClick={() => setRemoving(user)}>
-                    Remove
-                  </Button>
+          {users
+            .filter((user) => user.profile_of == null)
+            .map((user) => (
+              <li key={user.id} className="flex flex-col gap-3 rounded-xl bg-surface px-6 py-5">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">
+                      {user.display_name} {user.id === me?.id && <span className="text-muted-foreground">(you)</span>}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {roleLabel[user.role]} · {user.kind === 'remote' ? `from ${user.home_name}` : `signs in as ${user.username}`}
+                      {user.email && ` · ${user.email}`}
+                      {user.has_pin && ' · has a PIN'}
+                      {user.max_age != null && ` · up to ${user.max_age}`}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" onClick={() => setEditing(user)}>
+                      Edit
+                    </Button>
+                    {user.role !== 'owner' && user.id !== me?.id && (
+                      <Button variant="ghost" className="text-danger hover:text-danger" onClick={() => setRemoving(user)}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                {profilesOf(user).length > 0 && (
+                  <ul className="flex flex-col gap-2 border-l-2 pl-5 sm:ml-5" aria-label={`${user.display_name}’s profiles`}>
+                    {profilesOf(user).map((profile) => (
+                      <li key={profile.id} className="flex items-center gap-4">
+                        <UserAvatar name={profile.display_name} seed={profile.uid} url={profile.avatar_url} size="sm" />
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium">{profile.display_name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            Profile of {user.display_name}
+                            {profile.has_pin && ' · has a PIN'}
+                            {profile.max_age != null && ` · up to ${profile.max_age}`}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-              </div>
-            </li>
-          ))}
+              </li>
+            ))}
         </ul>
       )}
 
@@ -164,7 +187,10 @@ export default function Page() {
         <AlertDialogContent className="p-8">
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {removing?.display_name}?</AlertDialogTitle>
-            <AlertDialogDescription>They’re signed out everywhere and their watch history is deleted. Your media is not touched.</AlertDialogDescription>
+            <AlertDialogDescription>
+              They’re signed out everywhere and their watch history is deleted. Your media is not touched.
+              {removing && profilesOf(removing).length > 0 && ` Their profiles go too: ${profilesOf(removing).map((p) => p.display_name).join(', ')}.`}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep them</AlertDialogCancel>

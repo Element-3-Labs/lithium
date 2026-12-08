@@ -6,7 +6,7 @@ import { api, entry } from '@/lib/servers'
 import * as db from './db'
 
 /** Progress made without the server, one record per item: the last position, and the time played. */
-export type Pending = { key: string; server: string; /** The account it was played by: sent only while it's the one signed in (households switch people). */ user?: string; itemId: number; position: number; duration: number; playedAt: string; seconds: number; lastPosition: number; lastAt: number }
+export type Pending = { key: string; server: string; /** The account it was played by: sent only while it's the one signed in (profiles switch people). */ user?: string; itemId: number; position: number; duration: number; playedAt: string; seconds: number; lastPosition: number; lastAt: number }
 
 const keyOf = (server: string, itemId: number, user = '') => `progress ${server} ${itemId} ${user}`
 

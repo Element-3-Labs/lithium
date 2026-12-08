@@ -20,15 +20,16 @@ describe('problemMessage', () => {
 
 describe('setup checklist', () => {
   it('names the first missing step', () => {
-    const none = { libraries: 0, tmdbKeySet: false, household: false, householdServers: 0, devices: 1, outside: false, downloads: false, plex: false }
+    const none = { libraries: 0, tmdbKeySet: false, profiles: 0, servers: 0, devices: 1, outside: false, downloads: false, plex: false, equalizer: false }
     const next = (state: Partial<typeof none>) => nextStep(setupSteps({ ...none, ...state }))?.id
     expect(next({})).toBe('library')
     expect(next({ libraries: 2 })).toBe('tmdb')
-    expect(next({ libraries: 2, tmdbKeySet: true })).toBe('household')
-    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 1 })).toBe('servers')
-    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 2 })).toBe('devices')
-    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 2, devices: 3, outside: true })).toBe('downloads')
-    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 2, devices: 3, outside: true, downloads: true, plex: true })).toBeUndefined()
+    expect(next({ libraries: 2, tmdbKeySet: true })).toBe('profiles')
+    expect(next({ libraries: 2, tmdbKeySet: true, profiles: 2, servers: 1 })).toBe('servers')
+    expect(next({ libraries: 2, tmdbKeySet: true, profiles: 2, servers: 2 })).toBe('devices')
+    expect(next({ libraries: 2, tmdbKeySet: true, profiles: 2, servers: 2, devices: 3, outside: true })).toBe('downloads')
+    expect(next({ libraries: 2, tmdbKeySet: true, profiles: 2, servers: 2, devices: 3, outside: true, downloads: true, plex: true })).toBe('equalizer')
+    expect(next({ libraries: 2, tmdbKeySet: true, profiles: 2, servers: 2, devices: 3, outside: true, downloads: true, plex: true, equalizer: true })).toBeUndefined()
   })
 })
 

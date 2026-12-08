@@ -13,12 +13,11 @@ mod diagnostics;
 mod downloads;
 pub(crate) mod equalizer;
 mod federation;
-mod files;
+pub(crate) mod files;
 mod filesystem;
 mod health;
 mod home;
 mod hooks;
-mod household;
 pub mod indexers;
 mod invites;
 pub(crate) mod items;
@@ -34,9 +33,9 @@ mod notifications;
 mod offline;
 mod organize;
 mod people;
-mod playback;
+pub(crate) mod playback;
 pub(crate) mod playlists;
-mod profiles;
+pub(crate) mod profiles;
 pub(crate) mod quality_profiles;
 pub(crate) mod requests;
 mod scores;
@@ -50,9 +49,11 @@ pub(crate) mod sidebar;
 mod stats;
 mod stream;
 mod stream_items;
+mod subsonic;
 pub(crate) mod subtitles;
 mod sync;
 mod system;
+mod tmdb;
 mod tokens;
 mod users;
 pub(crate) mod wanted;
@@ -86,7 +87,6 @@ pub const PREFIX: &str = "/api/v1";
         (name = "backups", description = "Server backups, and restoring a whole server from one"),
         (name = "me", description = "The signed-in user"),
         (name = "notifications", description = "What each person is told, and where (channels)"),
-        (name = "household", description = "Households: the people sharing Lithium installs, and their config"),
         (name = "users", description = "Account management (owner and admins)"),
         (name = "requests", description = "Titles people ask for, accepted or refused by admins"),
         (name = "playlists", description = "People's playlists, shared with others by role"),
@@ -150,12 +150,6 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         // The invite code is the authorization.
         .routes(routes!(invites::info, invites::accept))
         .routes(routes!(federation::join))
-        // Household tokens, not sessions: each handler checks its own.
-        .routes(routes!(household::create_install))
-        .routes(routes!(household::people))
-        .routes(routes!(household::put_person, household::remove_person))
-        .routes(routes!(household::open_person))
-        .routes(routes!(household::get_config, household::put_config))
         .routes(routes!(server_settings::resolve))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
@@ -172,12 +166,23 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(equalizer::get, equalizer::put))
         .routes(routes!(sidebar::get, sidebar::put))
         .routes(routes!(sync::get, sync::put))
+        .routes(routes!(tmdb::status))
+        .routes(routes!(tmdb::get))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))
         .routes(routes!(notifications::update, notifications::delete))
         .routes(routes!(notifications::test))
         .routes(routes!(notifications::get_email, notifications::put_email))
         .routes(routes!(notifications::test_email))
+        .routes(routes!(
+            notifications::list_server,
+            notifications::create_server
+        ))
+        .routes(routes!(
+            notifications::update_server,
+            notifications::delete_server
+        ))
+        .routes(routes!(notifications::test_server))
         .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(
@@ -190,13 +195,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::revoke_device))
         .routes(routes!(tokens::list, tokens::create))
         .routes(routes!(tokens::revoke))
+        .routes(routes!(subsonic::get, subsonic::create, subsonic::delete))
         .routes(routes!(apps::list))
         .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
         .routes(routes!(profiles::list))
-        .routes(routes!(profiles::switch))
-        .routes(routes!(household::link))
-        .routes(routes!(household::leave))
+        .routes(routes!(profiles::put, profiles::delete))
+        .routes(routes!(profiles::open))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(avatars::set_mine, avatars::delete_mine))
@@ -271,7 +276,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::get))
         .routes(routes!(items::children))
         .routes(routes!(items::item_playable))
-        .routes(routes!(items::item_lyrics))
+        .routes(routes!(items::item_lyrics, items::fetch_item_lyrics))
         .routes(routes!(items::playable_by_ids))
         .routes(routes!(items::library_playable))
         .routes(routes!(items::image))
@@ -433,6 +438,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/{*rest}", any(not_found));
     // MCP tools call this same API with the caller's token (see `mcp`).
     let inner = router.clone().with_state(state.clone());
+    // The Subsonic API for music apps: each call signs in with its own parameters.
+    let router = router.merge(crate::subsonic::routes());
     router.route(
         "/mcp",
         axum::routing::post(move |headers, body| crate::mcp::handle(inner.clone(), headers, body))
