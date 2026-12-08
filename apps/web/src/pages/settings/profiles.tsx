@@ -100,7 +100,7 @@ function Family() {
             </span>
             {member.holder ? (
               <Button asChild variant="ghost" size="sm">
-                <Link to="/settings">{member.has_pin ? 'Change your PIN' : 'Add a PIN'}</Link>
+                <Link to="/settings?pin">{member.has_pin ? 'Change your PIN' : 'Add a PIN'}</Link>
               </Button>
             ) : (
               <Button variant="secondary" size="sm" onClick={() => setEditing(member)}>
@@ -157,6 +157,8 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
   const [chosen, setChosen] = useState<Record<string, number[]>>(() => Object.fromEntries(Object.entries(member.on).map(([key, p]) => [key, p.library_ids])))
   const [pin, setPin] = useState<string | undefined>(undefined)
   const [password, setPassword, kept] = usePassword()
+  // Removing deletes their history everywhere: that alone asks for the holder's password.
+  const [removing, setRemoving] = useState(false)
   const [busy, setBusy] = useState(false)
   const pinOk = pin === undefined || pin === '' || /^\d{4,8}$/.test(pin)
 
@@ -164,7 +166,7 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
     event.preventDefault()
     setBusy(true)
     try {
-      await saveProfile(member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...(pin !== undefined && { pin }) }, chosen, password)
+      await saveProfile(member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...(pin !== undefined && { pin }) }, chosen)
       toast.success(isNew ? `${name.trim()} can now pick their profile.` : 'Saved.')
       onDone()
     } catch (e) {
@@ -173,7 +175,7 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
     }
   }
   async function remove() {
-    if (!password) return toast.error('Type your password first.')
+    if (!password) return setRemoving(true)
     if (!confirm(`Remove ${member.display_name}? Their history, playlists and settings are deleted on every server.`)) return
     setBusy(true)
     try {
@@ -245,15 +247,14 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
           </div>
         ))}
       </fieldset>
-      {!kept && (
+      {removing && !kept && (
         <label className="flex flex-col gap-2">
-          <span className="text-sm font-medium">Your password</span>
-          <Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="max-w-xs" required />
-          <span className="text-sm text-muted-foreground">Only you change profiles, even on a device someone else uses.</span>
+          <span className="text-sm font-medium">Your password, to remove {member.display_name}</span>
+          <Input type="password" autoFocus autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="max-w-xs" />
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !name.trim() || !pinOk || !password}>
+        <Button type="submit" disabled={busy || !name.trim() || !pinOk}>
           {busy ? 'Saving…' : isNew ? 'Add' : 'Save'}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>

@@ -380,8 +380,6 @@ pub struct PutProfile {
     pub requests: Option<bool>,
     /// 4 to 8 digits; empty removes it; missing keeps it.
     pub pin: Option<String>,
-    /// The holder's password.
-    pub password: String,
 }
 
 /// Creates or updates one of the holder's profiles (the same uid on each of their servers).
@@ -395,7 +393,7 @@ pub struct PutProfile {
     responses(
         (status = 200, body = Profile),
         (status = 400, description = "Invalid, or a library the holder doesn't have", body = crate::error::Problem),
-        (status = 403, description = "Wrong password, or not an account holder", body = crate::error::Problem),
+        (status = 403, description = "Not an account holder", body = crate::error::Problem),
         (status = 409, description = "The uid is someone else's", body = crate::error::Problem),
     )
 )]
@@ -415,7 +413,6 @@ pub async fn put(
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         validate_pin(pin)?;
     }
-    confirm_password(&state, &current, body.password).await?;
     let pin_hash = match body.pin {
         None => None,
         Some(pin) if pin.is_empty() => Some(None),

@@ -1,5 +1,6 @@
 import { type ApiError, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import AvatarPicker from '@/components/AvatarPicker'
 import SignOutButton from '@/components/SignOutButton'
@@ -26,7 +27,9 @@ export default function Page() {
   const isLocal = user?.kind !== 'remote'
   const [profile, setProfile] = useState({ display_name: '', email: '' })
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '' })
-  const [pin, setPin] = useState(blankPin)
+  // `?pin` (from Profiles' "Add a PIN"): the PIN form opens, ready to type.
+  const askPin = useSearchParams()[0].has('pin')
+  const [pin, setPin] = useState(askPin ? { ...blankPin, open: true } : blankPin)
   const [errors, setErrors] = useState({ profile: '', password: '', pin: '' })
 
   useEffect(() => {
@@ -165,7 +168,7 @@ export default function Page() {
 
         {/* A profile signs in through its account holder: no password or PIN of its own. */}
         {isLocal && user?.profile_of == null && (
-          <SettingsCard icon={<CardIcon><KeyRound /></CardIcon>} title="Sign-in" status={user?.has_pin ? 'Password · PIN on' : 'Password · No PIN'}>
+          <SettingsCard icon={<CardIcon><KeyRound /></CardIcon>} title="Sign-in" defaultOpen={askPin} status={user?.has_pin ? 'Password · PIN on' : 'Password · No PIN'}>
             <section aria-labelledby="pin-heading" className="flex flex-col gap-4">
               <h3 id="pin-heading" className="font-semibold">
                 Your PIN
@@ -187,6 +190,7 @@ export default function Page() {
                     <Label htmlFor="pin-new">{user?.has_pin ? 'New PIN' : 'PIN'}</Label>
                     <Input
                       id="pin-new"
+                      autoFocus={askPin}
                       value={pin.pin}
                       onChange={(e) => setPin({ ...pin, pin: e.target.value })}
                       type="password"

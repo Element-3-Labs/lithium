@@ -6959,8 +6959,6 @@ export interface components {
              * @description Kids profile: highest minimum age shown (0 to 21); null for none. Never above the holder's.
              */
             max_age?: number | null;
-            /** @description The holder's password. */
-            password: string;
             /** @description 4 to 8 digits; empty removes it; missing keeps it. */
             pin?: string | null;
             /** @description Whether it may ask for titles (as the holder may); missing keeps it (new: yes). */
@@ -14056,7 +14054,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Wrong password, or not an account holder */
+            /** @description Not an account holder */
             403: {
                 headers: {
                     [name: string]: unknown;

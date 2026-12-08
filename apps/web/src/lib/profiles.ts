@@ -116,13 +116,12 @@ export type Draft = { display_name: string; max_age: number | null; requests: bo
  * (`libraries[key]`, none when missing). `pin`: a new one, `''` none, missing unchanged. Throws
  * with the servers that refused, after saving on the others.
  */
-export async function saveProfile(uid: string, draft: Draft, libraries: Record<string, number[]>, password: string): Promise<void> {
+export async function saveProfile(uid: string, draft: Draft, libraries: Record<string, number[]>): Promise<void> {
   const failed: string[] = []
   for (const s of signedIn()) {
     const { response } = await api(s.key)
-      .PUT('/api/v1/me/profiles/{uid}', { params: { path: { uid } }, body: { ...draft, library_ids: libraries[s.key] ?? [], password } })
+      .PUT('/api/v1/me/profiles/{uid}', { params: { path: { uid } }, body: { ...draft, library_ids: libraries[s.key] ?? [] } })
       .catch(() => ({ response: { ok: false, status: 0 } as Response }))
-    if (response.status === 403) throw new Error(`That isn’t your password on ${s.name || 'this server'}.`)
     if (!response.ok) failed.push(s.name || 'a server')
   }
   if (failed.length) throw new Error(`Saved, but not on ${failed.join(', ')}: it gets there when your data is copied next.`)

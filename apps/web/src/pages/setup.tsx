@@ -302,7 +302,7 @@ export default function Setup() {
             </div>
           </form>
         ) : step === 'profiles' ? (
-          <ProfilesStep password={account.password} onDone={() => setStep('plex')} />
+          <ProfilesStep onDone={() => setStep('plex')} />
         ) : step === 'plex' ? (
           <div className="flex flex-col gap-6">
             <h2 className="flex items-center gap-2 text-xl font-semibold">
@@ -346,9 +346,8 @@ export default function Setup() {
 type Draft = { name: string; pin: string; age: string }
 
 /** The family: a profile each, with a PIN and an age limit if they need one. */
-function ProfilesStep({ password, onDone }: { password: string; onDone: () => void }) {
+function ProfilesStep({ onDone }: { onDone: () => void }) {
   const [people, setPeople] = useState<Draft[]>([{ name: '', pin: '', age: 'none' }])
-  const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (i: number, change: Partial<Draft>) => setPeople(people.map((p, j) => (j === i ? { ...p, ...change } : p)))
@@ -363,7 +362,7 @@ function ProfilesStep({ password, onDone }: { password: string; onDone: () => vo
       const libraryIds = (await unwrap(api().GET('/api/v1/libraries'))).map((l) => l.id)
       for (const person of people.filter((p) => p.name.trim())) {
         const draft = { display_name: person.name.trim(), max_age: person.age === 'none' ? null : Number(person.age), requests: true, ...(person.pin && { pin: person.pin }) }
-        await saveProfile(crypto.randomUUID(), draft, { [key]: libraryIds }, password || typed)
+        await saveProfile(crypto.randomUUID(), draft, { [key]: libraryIds })
       }
       onDone()
     } catch (e) {
@@ -404,13 +403,6 @@ function ProfilesStep({ password, onDone }: { password: string; onDone: () => vo
       <Button type="button" variant="secondary" className="self-start" onClick={() => setPeople([...people, { name: '', pin: '', age: 'none' }])}>
         <Plus /> Someone else
       </Button>
-      {!password && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="profiles-password">Your password</Label>
-          <Input id="profiles-password" type="password" autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required className="h-11 max-w-xs" />
-          <p className="text-sm text-muted-foreground">Only you change profiles.</p>
-        </div>
-      )}
       {error && (
         <p className="text-sm text-danger" role="alert">
           {error}
@@ -420,7 +412,7 @@ function ProfilesStep({ password, onDone }: { password: string; onDone: () => vo
         <Button type="button" variant="ghost" size="lg" onClick={onDone}>
           Skip for now
         </Button>
-        <Button type="submit" size="lg" disabled={busy || !valid || (!password && !typed)}>
+        <Button type="submit" size="lg" disabled={busy || !valid}>
           {busy ? 'Adding…' : 'Add profiles'}
         </Button>
       </div>

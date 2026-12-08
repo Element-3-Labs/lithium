@@ -333,12 +333,9 @@ async fn send(
 const SAM: &str = "5a5a5a5a-0000-4000-8000-000000000001";
 const ZOE: &str = "5a5a5a5a-0000-4000-8000-000000000002";
 
-/// Puts profile `uid` (as `holder`, with the test password unless `password` says otherwise).
+/// Puts profile `uid` (as `holder`).
 async fn put_profile(app: &Router, holder: &str, uid: &str, body: Value) -> (StatusCode, Value) {
     let mut body = body;
-    if body.get("password").is_none() {
-        body["password"] = json!(common::PASSWORD);
-    }
     if body.get("library_ids").is_none() {
         body["library_ids"] = json!([]);
     }
@@ -451,15 +448,7 @@ async fn a_profile_never_gets_more_than_its_holder() {
     )
     .await;
 
-    // The holder's password, and only the holder's libraries.
-    let (status, _) = put_profile(
-        &app,
-        &olivier,
-        SAM,
-        json!({ "display_name": "Sam", "password": "wrong" }),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Only the holder's libraries.
     let (status, _) = put_profile(
         &app,
         &olivier,
@@ -592,7 +581,7 @@ async fn the_family_opens_each_other_with_their_pins() {
         (
             Method::PUT,
             format!("/api/v1/me/profiles/{ZOE}"),
-            json!({ "display_name": "Z", "library_ids": [], "password": "x" }),
+            json!({ "display_name": "Z", "library_ids": [] }),
         ),
         (
             Method::POST,

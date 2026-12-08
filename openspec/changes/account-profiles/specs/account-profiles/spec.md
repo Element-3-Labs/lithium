@@ -3,14 +3,14 @@
 ## ADDED Requirements
 
 ### Requirement: Profiles of an account
-A local account that isn't a profile (the holder) SHALL be able to create or update a profile with `PUT /api/v1/me/profiles/{uid}` (display name, `max_age` 0 to 21 or null, `library_ids`, `requests`, PIN of 4 to 8 digits: empty removes it, missing keeps it) and delete one with `DELETE /api/v1/me/profiles/{uid}`. Both SHALL require the holder's account password (`403` otherwise). A profile SHALL be a `user` account with `profile_of` naming its holder. Profiles, remote accounts and API tokens SHALL get `403`.
+A local account that isn't a profile (the holder) SHALL be able to create or update a profile with `PUT /api/v1/me/profiles/{uid}` (display name, `max_age` 0 to 21 or null, `library_ids`, `requests`, PIN of 4 to 8 digits: empty removes it, missing keeps it) and delete one with `DELETE /api/v1/me/profiles/{uid}`. Saving SHALL NOT ask for a password; deleting SHALL require the holder's account password (`403` otherwise). A profile SHALL be a `user` account with `profile_of` naming its holder. Profiles, remote accounts and API tokens SHALL get `403`.
 
 #### Scenario: Add a kid
-- **WHEN** Olivier adds Sam with the Movies library, age 12 and his password
+- **WHEN** Olivier adds Sam with the Movies library, and age 12
 - **THEN** Sam is a profile of Olivier who sees Movies and titles up to 12
 
 #### Scenario: Wrong password
-- **WHEN** a holder saves a profile with a wrong password
+- **WHEN** a holder removes a profile with a wrong password
 - **THEN** the server responds `403` and nothing changes
 
 ### Requirement: A profile never exceeds its holder

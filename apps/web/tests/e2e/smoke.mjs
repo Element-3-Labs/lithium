@@ -293,7 +293,6 @@ await page.goto(`${base}/settings/profiles`)
 await page.getByRole('button', { name: 'Add a profile' }).click()
 await page.getByLabel('Name').fill('Kid')
 await page.getByLabel('PIN', { exact: false }).first().fill('2468')
-await page.getByLabel('Your password').fill('a long password')
 await page.getByRole('button', { name: 'Add', exact: true }).click()
 await page.getByText('PIN ·').waitFor()
 

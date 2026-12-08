@@ -31,7 +31,7 @@ Each account's profiles show under it, as **Profile of** that person. They follo
 
 You sign in to your servers; the rest of your family doesn't need an account. Each of them gets a **profile** of yours, in **Settings → Profiles**, or in the last step of setup (**Who watches here?**). Any account can have profiles, not only the owner's.
 
-**Add a profile** asks for a name, an optional PIN, an age limit, whether they can ask for titles, and the libraries they see on each of your servers. Only libraries you see yourself can be given, and an age limit is never above yours. Saving asks for your password, so only you change profiles, even on a device someone else uses.
+**Add a profile** asks for a name, an optional PIN, an age limit, whether they can ask for titles, and the libraries they see on each of your servers. Only libraries you see yourself can be given, and an age limit is never above yours. Removing a profile deletes its history on every server, so it asks for your password. A PIN on your own profile keeps others from changing your family's profiles.
 
 Then, on each device:
 

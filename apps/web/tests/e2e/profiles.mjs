@@ -64,6 +64,15 @@ try {
   await page.getByRole('link', { name: 'Settings → Profiles' }).click()
   await page.waitForURL(`${A}/settings/profiles`)
 
+  step('Add a PIN opens Alex’s PIN form, ready to type')
+  await page.getByRole('link', { name: 'Add a PIN' }).click()
+  await page.waitForURL(/\/settings\?pin/)
+  await page.locator('#pin-new:focus').waitFor()
+
+  step('Profiles is a section of Settings')
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Profiles' }).click()
+  await page.waitForURL(`${A}/settings/profiles`)
+
   step('a kid: a PIN, up to 12, one library on A, nothing on B')
   await page.getByRole('button', { name: 'Add a profile' }).click()
   await page.getByLabel('Name').fill('Kid')
@@ -76,7 +85,7 @@ try {
   const boxes = await servers.nth(0).getByRole('checkbox').all()
   await boxes[0].check()
   for (const box of boxes.slice(1)) await box.uncheck()
-  await page.getByLabel('Your password').fill(password)
+  if (await page.getByLabel(/Your password/).count()) throw new Error('saving a profile asks for the password')
   await page.screenshot({ path: `${out}/profiles-editor.png` })
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByText('PIN · Up to 12 · 1 library').waitFor()
