@@ -22,10 +22,13 @@ export const appVersion = () => Constants.expoConfig?.version ?? 'unknown'
 export async function buildReport(api: ApiClient, server: string | null): Promise<Record<string, unknown>> {
   const playing = queue.get()
   const entry = playing?.items[playing.index]
-  const diagnostics = await api
-    .GET('/api/v1/diagnostics', { signal: AbortSignal.timeout(5000) })
-    .then(({ data, response }) => data ?? { error: `HTTP ${response.status}` })
+  // Within 5 s, as the web asks (AbortSignal.timeout isn't in every React Native).
+  const late = new Promise<Record<string, unknown>>((done) => setTimeout(() => done({ error: 'no answer within 5 s' }), 5000))
+  const asked = api
+    .GET('/api/v1/diagnostics')
+    .then(({ data, response }): Record<string, unknown> => data ?? { error: `HTTP ${response.status}` })
     .catch((e: unknown) => ({ error: String(e) }))
+  const diagnostics = await Promise.race([asked, late])
   return {
     app: { platform: 'Apple TV', version: appVersion() },
     device: { os: Platform.OS, version: Platform.Version, tv: Platform.isTV },
