@@ -2,7 +2,7 @@ title: Tablet
 description: Lithium on an iPad or an Android tablet, made for touch, with a full-screen music player that fills the screen on its side.
 lead: Lithium on a tablet is made for your fingers. Big touch targets, the music bar under your thumb, and a full-screen player for the sofa. Open your server in the tablet's browser and add it to the home screen.
 order: 2
-builtOn: [react, reactRouter, tailwind, shadcn, radix, lucide, vite, hlsjs, sonner]
+builtOn: [react, hlsjs, reactRouter, tailwind, shadcn, radix, lucide, vite, sonner]
 sections:
   - heading: Made for touch
     body: Browse your albums, films and shows with taps and swipes. The music bar stays at the bottom while you look around, with a thin line showing how far the song is.
