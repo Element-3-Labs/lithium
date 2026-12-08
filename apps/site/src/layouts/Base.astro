@@ -5,7 +5,7 @@ import { Image } from 'astro:assets'
 import CookieBanner from '../components/CookieBanner.astro'
 import FeedbackDialog from '../components/FeedbackDialog.astro'
 import Icon from '../components/Icon.astro'
-import { devices, media, nav, product, repoUrl } from '../data/site'
+import { devices, docs, media, nav, product, repoUrl } from '../data/site'
 
 interface Props {
   title: string
@@ -23,7 +23,12 @@ const menus = [
   { id: 'media', label: 'Media', icon: 'movies', items: media },
   { id: 'devices', label: 'Devices', icon: 'laptop', items: devices },
   { id: 'product', label: 'Product', icon: 'features', items: product },
+  { id: 'docs', label: 'Docs', icon: 'docs', items: docs },
 ] as const
+// The desktop header's order: the menus, Download, then Docs.
+const header = [...menus.slice(0, 3), ...nav, menus[3]]
+/** A menu item's page is open ("All documentation" only on the docs index itself). */
+const current = (href: string) => (href === '/docs/' ? path === href : path.startsWith(href))
 const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
 ---
 <!doctype html>
@@ -84,7 +89,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           <span class="beta ml-1.5">Beta</span>
         </a>
         <nav aria-label="Main" class="hidden items-center gap-1 lg:flex">
-          {menus.map((menu) => (
+          {header.map((menu) => 'items' in menu ? (
             <div class="relative" data-menu>
               <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls={`${menu.id}-list`} aria-current={menu.items.some((m) => path.startsWith(m.href)) ? 'page' : undefined}>
                 <Icon name={menu.icon} class="hidden size-5 xl:block" />{menu.label}<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
@@ -92,7 +97,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
               <ul id={`${menu.id}-list`} class="floating absolute top-full left-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
                 {menu.items.map((m) => (
                   <li>
-                    <a href={m.href} class="nav-item items-start py-3" aria-current={path.startsWith(m.href) ? 'page' : undefined}>
+                    <a href={m.href} class="nav-item items-start py-3" aria-current={current(m.href) ? 'page' : undefined}>
                       <Icon name={m.icon} class="mt-0.5 size-5" />
                       <span><span class="block font-medium text-foreground">{m.label}</span><span class="block text-sm">{m.blurb}</span></span>
                     </a>
@@ -100,9 +105,8 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
                 ))}
               </ul>
             </div>
-          ))}
-          {nav.map((n) => (
-            <a href={n.href} class="nav-item py-2" aria-current={path.startsWith(n.href) ? 'page' : undefined}><Icon name={n.icon} class="hidden size-5 xl:block" />{n.label}</a>
+          ) : (
+            <a href={menu.href} class="nav-item py-2" aria-current={path.startsWith(menu.href) ? 'page' : undefined}><Icon name={menu.icon} class="hidden size-5 xl:block" />{menu.label}</a>
           ))}
         </nav>
         <div class="relative ml-auto hidden lg:block" data-menu>
@@ -132,7 +136,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
       <nav id="mobile-nav" aria-label="Main" class="floating mx-auto mt-2 hidden max-w-[1200px] flex-col gap-1 p-3 lg:hidden">
         {menus.map((menu) => (
           <>
-            {menu.items.map((m) => <a href={m.href} class="nav-item" aria-current={path.startsWith(m.href) ? 'page' : undefined}><Icon name={m.icon} />{m.label}</a>)}
+            {menu.items.map((m) => <a href={m.href} class="nav-item" aria-current={current(m.href) ? 'page' : undefined}><Icon name={m.icon} />{m.label}</a>)}
             <hr class="my-1 border-border" />
           </>
         ))}
