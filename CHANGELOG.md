@@ -23,6 +23,9 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Mark watched or unwatched** shows on tiles at once, and a title you mark leaves Continue watching right away.
 - **Clips** get a frame of their video as their picture, and tiles of different shapes in a row share one height.
 - **Starting a video** shows a black loading screen, with no flash of the page between two videos.
+- **Playlists** list their songs like an album's tracks, keeping the handle to reorder, the cover and Remove.
+- Clicking the page's own sidebar link again scrolls back to the top.
+- **Voice** commands speak only when they couldn't act, not to repeat what they did.
 
 ### Fixed
 - **Linux desktop app:** the window no longer freezes after its first screen on some graphics setups (NVIDIA, some Wayland desktops), and audio and video play without GStreamer installed.
@@ -35,6 +38,8 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - The tablet menu drawer has no ✕: Escape, Back or a tap outside closes it.
 - **Radio:** a live station's bar no longer shows shuffle, repeat or the queue, and a station's Edit and Remove are in its menu (right-click or long press) instead of a ⋯ button.
 - **Radio:** when the station directory (Radio Browser) is down, the message says so and points to adding the station yourself.
+- Album covers in Coming this week and Discover rows are as tall as the posters beside them.
+- Closing the player no longer leaves its colours (or a hovered tile's) on the page.
 
 ## 0.4.0 — 2026-12-08
 
