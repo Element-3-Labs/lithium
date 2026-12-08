@@ -2,6 +2,17 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.5.1 — 2026-12-08
+
+### New
+- **Mark watched or unwatched** shows on tiles at once, and a title you mark leaves Continue watching right away.
+- **Clips** get a frame of their video as their picture, and tiles of different shapes in a row share one height.
+- **Starting a video** shows a black loading screen, with no flash of the page between two videos.
+
+### Fixed
+- **Radio:** a live station's bar no longer shows shuffle, repeat or the queue, and a station's Edit and Remove are in its menu (right-click or long press) instead of a ⋯ button.
+- **Radio:** when the station directory (Radio Browser) is down, the message says so and points to adding the station yourself.
+
 ## 0.5.0 — 2026-12-08
 
 ### New
