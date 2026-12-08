@@ -3,11 +3,12 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { BackHandler, TVEventControl } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
-import { useCastReceiver } from '@/lib/cast'
+import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
 import { loadHomeSections } from '@/lib/homeSections'
 import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadNavSound } from '@/lib/navSound'
+import { loadRatings } from '@/lib/ratings'
 import { SessionProvider, useSession } from '@/lib/session'
 import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
@@ -21,6 +22,8 @@ export default function Layout() {
   useEffect(() => {
     void loadNavSound()
     void loadHomeSections()
+    void loadRatings()
+    void loadReceiverSettings()
   }, [])
   const still = useReducedMotion()
   return (
@@ -35,7 +38,7 @@ export default function Layout() {
   )
 }
 
-/** Signed in, this TV accepts casting from the household. */
+/** Signed in, this TV accepts casting from the person's other devices (Settings → Devices). */
 function CastReceiver() {
   const { server, token } = useSession()
   useCastReceiver(server, token)

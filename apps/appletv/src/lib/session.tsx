@@ -20,12 +20,14 @@ interface Session {
   signIn: (username: string, password: string) => Promise<void>
   /** Adopts a session from the profile picker. */
   adopt: (session: Schemas['Session']) => Promise<void>
+  /** The person as the server answers after a change (PATCH /me). */
+  setUser: (user: User) => void
   signOut: () => Promise<void>
   forgetServer: () => Promise<void>
 }
 
 const SessionContext = createContext<Session | null>(null)
-const DEVICE_NAME = Platform.isTV ? (Platform.OS === 'ios' ? 'Apple TV' : 'Android TV') : Platform.OS === 'web' ? 'Lithium desktop' : 'Lithium app'
+export const DEVICE_NAME = Platform.isTV ? (Platform.OS === 'ios' ? 'Apple TV' : 'Android TV') : Platform.OS === 'web' ? 'Lithium desktop' : 'Lithium app'
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
@@ -95,6 +97,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await adopt(session)
     },
     adopt,
+    setUser,
     signOut,
     forgetServer: async () => {
       await signOut()

@@ -2,20 +2,22 @@ import { formatScore } from '@lithium/core'
 import { Text, View } from 'react-native'
 import Svg, { Circle, Ellipse, Path, Rect, Text as SvgText } from 'react-native-svg'
 import { useTheme } from '@/lib/artwork'
+import { scoreIcons } from '@/lib/ratings'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 
 type Score = { source: string; value: number; max: number; votes?: number | null }
 
-/** Scores as chips (web components/ScoreChips.tsx): the source's mark and the score; sources without a mark keep their name. */
+/** Scores as chips (web components/ScoreChips.tsx): the source's mark and the score; sources without a mark, or with Rating icons off, keep their name. */
 export function ScoreChips({ scores }: { scores: Score[] }) {
   const theme = useTheme()
+  const icons = scoreIcons.use()
   if (!scores.length) return null
   return (
     <View accessibilityLabel="Scores" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
       {scores.map((score) => {
         const chip = formatScore(score)
         const icon = <ScoreIcon source={score.source} value={score.value} />
-        const marked = ['imdb', 'tmdb', 'tvmaze', 'rotten_tomatoes', 'metacritic'].includes(score.source)
+        const marked = icons && ['imdb', 'tmdb', 'tvmaze', 'rotten_tomatoes', 'metacritic'].includes(score.source)
         return (
           <View key={score.source} accessible accessibilityLabel={`${chip.source} ${chip.value}`} style={{ flexDirection: 'row', alignItems: 'center', gap: space[1.5], borderRadius: radius.full, backgroundColor: withAlpha(theme.surfaceRaised, 0.8), paddingHorizontal: space[3], paddingVertical: space[1] }}>
             {marked ? icon : <Text style={[type.bodySm, { color: colors.muted }]}>{chip.source}</Text>}

@@ -2,6 +2,7 @@ import { motion } from '@lithium/tokens'
 import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
 import { useEffect } from 'react'
 import { AddToPlaylist } from '@/components/AddToPlaylist'
+import { FeedbackDialog } from '@/components/FeedbackDialog'
 import { ItemMenuHost } from '@/components/ItemMenu'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
@@ -54,6 +55,7 @@ export default function Shell() {
       <NoticeHost />
       <ItemMenuHost />
       <AddToPlaylist />
+      <FeedbackDialog />
     </Animated.View>
   )
 }

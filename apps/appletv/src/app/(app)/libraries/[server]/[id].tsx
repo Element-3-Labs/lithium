@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, type Sort, SORTS, unwrap, viewQuery } from '@lithium/core'
+import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, RATING_SOURCES, type Sort, SORTS, unwrap, viewQuery } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -13,6 +13,7 @@ import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, Select, styles } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { notice, playableOf, playNow, queue } from '@/lib/queue'
+import { ratingSource } from '@/lib/ratings'
 import { useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type } from '@/theme'
@@ -41,6 +42,7 @@ export default function Library() {
   const { feature } = useFocusArtwork()
   const main = useMainSize()
   const [library, setLibrary] = useState<Schemas['Library'] | null>(null)
+  const source = ratingSource.use()
   const [notFound, setNotFound] = useState(false)
   const [error, setError] = useState('')
   /** One entry per title in the list; `undefined` until its page has loaded. */
@@ -105,7 +107,7 @@ export default function Library() {
       if (requested.current.has(n)) return
       requested.current.add(n)
       try {
-        const page = await unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view) } } }))
+        const page = await unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view, source) } } }))
         if (mine !== generation.current) return
         setTotal(page.total)
         setItems((list) => {
@@ -119,7 +121,7 @@ export default function Library() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the view
-    [api, id, debounced, key],
+    [api, id, debounced, key, source],
   )
 
   // Starts the list over (new library, view or search): its first page and its jump groups.
@@ -129,7 +131,7 @@ export default function Library() {
     requested.current = new Set()
     setLoading(true)
     setError('')
-    void unwrap(api.GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view) } } })).then(
+    void unwrap(api.GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view, source) } } })).then(
       (groups) => mine === generation.current && setIndex(groups),
       () => setIndex([]),
     )
@@ -181,7 +183,7 @@ export default function Library() {
     )
 
   const name = library?.name ?? ''
-  const sortLabel = (s: (typeof SORTS)[number]) => (music && s.value === 'played' ? 'Recently played' : s.label)
+  const sortLabel = (s: (typeof SORTS)[number]) => (music && s.value === 'played' ? 'Recently played' : s.value === 'rating' && source !== 'best' ? `Rating (${RATING_SOURCES.find((r) => r.value === source)?.label})` : s.label)
   const header = (
     <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
       {router.canGoBack() && <BackButton />}
