@@ -84,6 +84,21 @@ for (let i = 0; i < 60; i++) {
 // Earlier runs leave resume points; start every capture from a clean state.
 for (const m of movies.items ?? movies) await api(`/api/v1/items/${m.id}/progress`, 'PUT', { position: 0, duration: m.length ?? 1 })
 
+step('a month of film nights, for Top watched')
+// Past plays sent the way offline ones are (played_at, played_seconds), most played first. Position 0:
+// no resume point, so no Continue watching row and no progress bars.
+const favourites = ['Sprite Fright', 'Agent 327: Operation Barbershop', 'Cosmos Laundromat', 'Nosferatu', 'Tears of Steel', 'The Cabinet of Dr. Caligari',
+  'Sintel', 'Elephants Dream', 'Charge', 'Spring', 'Wing It!', 'Caminandes: Llamigos', 'Battleship Potemkin', 'The Great Train Robbery', 'A Trip to the Moon']
+const night = (d) => new Date(Date.now() - d * 86400000).toISOString().slice(0, 10) + 'T20:00:00Z'
+for (const [i, title] of favourites.entries()) {
+  const m = (movies.items ?? movies).find((x) => x.title === title)
+  if (!m) { console.log(`  not in the library: ${title}`); continue }
+  const length = m.length || 1
+  for (let n = 0; n < favourites.length - i; n++) {
+    await api(`/api/v1/items/${m.id}/progress`, 'PUT', { position: 0, duration: length, played_at: night(1 + ((i * 3 + n * 2) % 28)), played_seconds: length })
+  }
+}
+
 const shoot = async (name, clip) => {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(600) // artwork theme eases in over 200 ms
@@ -122,9 +137,9 @@ await page.keyboard.press('Escape')
 
 await go('/')
 await open('Music')
-await page.getByRole('link', { name: /Brad Sucks/ }).first().click()
-await page.getByRole('link', { name: /Out of It/ }).first().click()
-await shoot('music', { x: 0, y: 0, width: 1440, height: 430 }) // the demo tracks have no titles
+await page.getByRole('link', { name: /Josh Woodward/ }).first().click()
+await page.getByRole('link', { name: /The Simple Life/ }).first().click()
+await shoot('music', { x: 0, y: 0, width: 1440, height: 430 }) // the album's header
 
 await go('/?tv=1')
 await open('Home') // the app reopens on the last page
@@ -181,8 +196,8 @@ await shootEl('equalizer', eqCard)
 step('the play queue')
 await go('/')
 await open('Music')
-await page.getByRole('link', { name: /Brad Sucks/ }).first().click()
-await page.getByRole('link', { name: /Out of It/ }).first().click()
+await page.getByRole('link', { name: /Josh Woodward/ }).first().click()
+await page.getByRole('link', { name: /The Simple Life/ }).first().click()
 await page.getByRole('button', { name: 'Play', exact: true }).first().click()
 await page.getByRole('button', { name: 'Queue (Q)' }).click()
 await shoot('queue')

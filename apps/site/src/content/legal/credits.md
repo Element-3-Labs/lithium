@@ -13,10 +13,9 @@ The screenshots on this site show the real Lithium app with a demo library made 
 Released by the Blender Foundation / Blender Studio under the [Creative Commons Attribution](https://creativecommons.org/licenses/by/4.0/) license. See [studio.blender.org/films](https://studio.blender.org/films/).
 
 - *Elephants Dream* (2006)
-- *Big Buck Bunny* (2008)
 - *Sintel* (2010)
 - *Tears of Steel* (2012)
-- *Caminandes: Llama Drama* (2013) and *Caminandes: Gran Dillama* (2013)
+- *Caminandes: Llama Drama* (2013), *Caminandes: Gran Dillama* (2013) and *Caminandes: Llamigos* (2016)
 - *Cosmos Laundromat* (2015)
 - *Glass Half* (2015)
 - *Caminandes: Llamigos* (2016)
@@ -41,7 +40,6 @@ Their authors died more than 70 years ago, so these films are in the public doma
 
 Albums released by their artists under Creative Commons licenses.
 
-- *Out of It*, Brad Sucks
 - *Divider*, Chris Zabriskie
 - *Breadcrumbs*, Josh Woodward
 - *The Simple Life*, Josh Woodward
@@ -52,7 +50,7 @@ The lyrics shown are from *Heritage Place* by Josh Woodward ([CC BY 4.0](https:/
 
 ### Artist photos
 
-From Wikimedia Commons: Josh Woodward (2007 promo photo, CC BY-SA 3.0), Brad Turcotte of Brad Sucks (press photo, CC BY-SA 2.5) and Chris Zabriskie (2008, CC BY-SA 2.0). Film posters and stills come from Wikimedia Commons too, under the films' own licenses.
+From Wikimedia Commons: Josh Woodward (2007 promo photo, CC BY-SA 3.0) and Chris Zabriskie (2008, CC BY-SA 2.0). Film posters and stills come from Wikimedia Commons too, under the films' own licenses.
 
 ### People
 

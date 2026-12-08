@@ -27,11 +27,11 @@ track() { # $1: artist $2: album $3: year $4: number [$5: title $6: seconds]
   fi
 }
 
-# Blender Foundation open movies (CC BY).
+# Blender Foundation open movies (CC BY). Not Big Buck Bunny: its colours clash (README, Screenshots).
 # Public-domain films whose director, writers and composer died more than 70 years ago,
 # so they are free in Switzerland and the EU as well as the US.
 movies=(
-  "Big Buck Bunny (2008)" "Elephants Dream (2006)" "Sintel (2010)" "Tears of Steel (2012)"
+  "Elephants Dream (2006)" "Sintel (2010)" "Tears of Steel (2012)"
   "Cosmos Laundromat (2015)" "Caminandes: Llamigos (2016)" "Agent 327: Operation Barbershop (2017)"
   "Spring (2019)" "Sprite Fright (2021)" "Charge (2022)" "Wing It! (2023)"
   "Nosferatu (1922)" "The Cabinet of Dr. Caligari (1920)" "A Trip to the Moon (1902)"
@@ -47,23 +47,7 @@ album() { # $1: artist $2: album $3: year; stdin: "title|seconds" per track
     track "$1" "$2" "$3" "$n" "$title" "$seconds"
   done
 }
-# Out of It with its titles and lengths (MusicBrainz release 49f17519-45ae-4ad9-bc7a-28afd7e97141).
-n=0
-while IFS='|' read -r title seconds; do
-  n=$((n + 1))
-  track "Brad Sucks" "Out of It" 2008 "$n" "$title" "$seconds"
-done <<'TRACKS'
-Dropping Out of School|225
-Certain Death|231
-Fake It|216
-Bad Sign|234
-There's Something Wrong|210
-Gasoline|239
-Total Breakdown|141
-Understood by Your Dad|173
-Out of It|222
-You're Not Going Anywhere|218
-TRACKS
+# Not Brad Sucks' Out of It: its blue pixel cover clashes (README, Screenshots).
 for n in 1 2 3 4 5 6; do track "Chris Zabriskie" "Divider" 2011 "$n"; done
 for n in 1 2 3 4 5 6 7; do track "Josh Woodward" "Breadcrumbs" 2009 "$n"; done
 # The Simple Life (CC BY), its warm cover for the phone and tablet captures (MusicBrainz release c428c3e2-6bcb-429f-9546-d7e11fec9f6c).

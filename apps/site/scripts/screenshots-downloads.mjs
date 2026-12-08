@@ -14,7 +14,8 @@ const folder = process.env.DOWNLOADS_DIR
 if (!folder) throw new Error('DOWNLOADS_DIR is required (a scratch folder: real files are downloaded)')
 const out = new URL('../src/assets/screenshots/', import.meta.url).pathname
 const user = { username: 'demo', display_name: 'Alex', password: 'a long demo password' }
-const torrents = ['big-buck-bunny', 'sintel', 'tears-of-steel', 'cosmos-laundromat'].map((name) => `https://webtorrent.io/torrents/${name}.torrent`)
+// Not Big Buck Bunny: its colours clash (README, Screenshots).
+const torrents = ['sintel', 'tears-of-steel', 'cosmos-laundromat'].map((name) => `https://webtorrent.io/torrents/${name}.torrent`)
 
 // A week like a household's: nights at full speed, evenings limited for streaming, Sunday evening paused.
 const day = (hours) => hours.join('')
@@ -44,11 +45,13 @@ if (await page.getByLabel('Username').waitFor({ timeout: 5000 }).then(() => true
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
 }
 
+// Name the server, not the capturing machine (README, Screenshots).
+await api('/api/v1/settings/server', 'PUT', { name: 'Home' })
 step('downloads into the scratch folder, at a capped speed, on the schedule')
 const settings = await api('/api/v1/settings/downloads', 'PUT', { folder, port: Number(process.env.TORRENT_PORT ?? 6891), speed_limited: true, download_limit: 1500, upload_limit: 200, max_active: 3, limit_schedule: true, speed_schedule: schedule, min_free_gb: 0, watch_folder: '' })
 if (settings.status !== 200) throw new Error(`download settings: ${settings.status} ${JSON.stringify(settings.body)}`)
 
-step('four Blender open movies')
+step('three Blender open movies')
 for (const link of torrents) {
   const added = await api('/api/v1/downloads', 'POST', { link })
   if (added.status >= 300) console.log(`  not added: ${link} (${added.status} ${JSON.stringify(added.body)})`)

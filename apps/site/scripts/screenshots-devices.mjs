@@ -64,8 +64,6 @@ const lib = `${media}/Devices`
 const films = [
   { title: 'Sintel', year: 2010, seconds: 888, poster: '8/8f/Sintel_poster.jpg', still: 'f/f2/Sintel-screenshot-3.jpg',
     plot: 'A lonely young woman sets out across a frozen land to find the baby dragon she raised and lost.' },
-  { title: 'Big Buck Bunny', year: 2008, seconds: 596, poster: 'thumb/c/c5/Big_buck_bunny_poster_big.jpg/960px-Big_buck_bunny_poster_big.jpg', still: '2/2b/Big.Buck.Bunny.-.Frank.Rinky.Gimera.png', watched: 0.4,
-    plot: 'A gentle giant rabbit takes his revenge on three rodents who spoil his day in the forest.' },
   { title: 'Tears of Steel', year: 2012, seconds: 734, poster: 'thumb/7/70/Tos-poster.png/960px-Tos-poster.png', still: 'thumb/0/06/Tears_of_Steel_frame_05_6a.jpg/1920px-Tears_of_Steel_frame_05_6a.jpg', watched: 0.65,
     plot: 'In a future Amsterdam, scientists try to save the world by replaying a painful breakup.' },
   { title: 'Elephants Dream', year: 2006, seconds: 654, poster: 'thumb/0/0c/ElephantsDreamPoster.jpg/960px-ElephantsDreamPoster.jpg', still: 'f/f3/Elephants_Dream_s3_both.jpg', watched: 1,
@@ -91,7 +89,6 @@ for (const f of films) {
 // Albums with covers (MusicBrainz) and artists with photos (Wikimedia Commons): none drawn, none blank.
 const artists = {
   'Josh Woodward': { photo: '2/20/Josh_Woodward_May_2007_Promo.jpg', albums: ['The Simple Life (2008)', 'Dirty Wings (2011)', 'Here Today (2004)'] },
-  'Brad Sucks': { photo: 'c/cb/Bradsuckspress.jpg', albums: ['Out of It (2008)'] },
   'Chris Zabriskie': { photo: 'd/d0/Chriszabriskie_2008.jpg', albums: ['Undercover Vampire Policeman (2012)', 'Reappear (2012)'] },
 }
 for (const [artist, { photo, albums }] of Object.entries(artists)) {
