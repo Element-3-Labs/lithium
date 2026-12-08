@@ -48,7 +48,10 @@ async function run(name) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).first().click()
     await page.locator('main a[href^="/title/"]').first().click()
     await page.getByRole('heading', { level: 1 }).waitFor()
-    if (!(await page.getByRole('heading', { name: 'Tracks' }).count())) await page.locator('main a[href^="/title/"]').first().click()
+    // An artist's page opens on their albums: then open the first one. Wait for the tracks first, since
+    // an album's page also links its artist.
+    const tracks = await page.getByRole('heading', { name: 'Tracks' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
+    if (!tracks) await page.locator('main a[href^="/title/"]').first().click()
     await page.getByRole('heading', { name: 'Tracks' }).waitFor()
   }
   await albumPage(alex)
