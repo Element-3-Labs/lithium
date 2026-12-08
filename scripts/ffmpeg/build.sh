@@ -161,8 +161,9 @@ esac
 (
   cd "$work/ffmpeg"
   # shellcheck disable=SC2086 # flags is a list of words
-  PKG_CONFIG_PATH="$link/lib/pkgconfig" ./configure --prefix="$link" --pkg-config-flags=--static \
-    --extra-cflags="-I$link/include" --extra-ldflags="-L$link/lib" $ffmpeg_cross $flags >/dev/null
+  PKG_CONFIG_PATH="$link/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" ./configure --prefix="$link" --pkg-config-flags=--static \
+    --extra-cflags="-I$link/include" --extra-ldflags="-L$link/lib" $ffmpeg_cross $flags >/dev/null \
+    || { echo "error: FFmpeg's configure failed; the end of its log:" >&2; tail -n 30 ffbuild/config.log >&2; exit 1; }
   # Windows names its targets with their .exe.
   make -j "$jobs" "ffmpeg$ext" "ffprobe$ext" >/dev/null
 )
