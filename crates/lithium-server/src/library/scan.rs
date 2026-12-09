@@ -538,11 +538,11 @@ impl Scanner {
         let shown = self.shown.lock().expect("shown lock").remove(&library_id);
         match scanned {
             Ok(report) => {
-                sqlx::query(&format!(
+                sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE libraries SET last_scan_at = {NOW}, last_scan_error = ?,
                         last_deep_scan_at = CASE WHEN ? THEN {NOW} ELSE last_deep_scan_at END
                      WHERE id = ?"
-                ))
+                )))
                 .bind(&report.error)
                 .bind(deep && report.error.is_none())
                 .bind(library_id)
@@ -1465,11 +1465,11 @@ async fn import(
         let id = match existing {
             Some(id) => id,
             None => {
-                sqlx::query_scalar(&format!(
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, year, index_number,
                                         metadata_status, added_at, genre_pending)
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, ?) RETURNING id"
-                ))
+                )))
                 .bind(library_id)
                 .bind(parent)
                 .bind(node.kind)
@@ -1487,10 +1487,10 @@ async fn import(
         };
         parent = Some(id);
     }
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO media_files (item_id, library_id, folder_id, path, size, modified_at, added_at)
          VALUES (?, ?, ?, ?, ?, ?, {NOW})"
-    ))
+    )))
     .bind(parent)
     .bind(library_id)
     .bind(file.folder_id)

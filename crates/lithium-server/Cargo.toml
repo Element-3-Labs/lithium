@@ -42,7 +42,7 @@ flate2 = "1.1"
 socket2 = { version = "0.6", features = ["all"] }
 sha2 = "0.11.0"
 smb2 = { version = "=0.43.2", default-features = false, features = ["tokio"] }
-sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "process", "fs"] }
 tokio-util = { version = "0.7", features = ["io"] }
@@ -67,6 +67,8 @@ fancy-regex = "0.21.0"
 # Backup archives (src/backup): read and write, deflate, WinZip AES.
 zip = { version = "9.9.0", default-features = false, features = ["aes-crypto", "deflate-flate2"] }
 walkdir = "2.5.1"
+# The server's linked WhatsApp number (notify/whatsapp.rs): no voice or calls, its own SQLite file.
+whatsapp-rust = { version = "0.8.0", default-features = false, features = ["sqlite-storage", "sqlite-storage-bundled", "tokio-transport", "tokio-runtime", "tokio-native", "ureq-client"] }
 rusty-s3 = "0.12"
 russh = "0.66"
 russh-sftp = "4"

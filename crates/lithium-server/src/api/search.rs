@@ -48,10 +48,10 @@ pub async fn search(
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = query.offset.unwrap_or(0).max(0);
     let visible = item_visible("i", &current);
-    let items = sqlx::query_as(&item_select(&format!(
+    let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE i.parent_id IS NULL AND instr(lower(i.title), ?2) > 0 AND {visible}
          ORDER BY instr(lower(i.title), ?2) > 1, i.sort_title, i.year, i.id LIMIT ?3 OFFSET ?4"
-    )))
+    ))))
     .bind(current.user.id)
     .bind(&q)
     .bind(limit)
@@ -98,7 +98,9 @@ pub async fn lookup(
         "WHERE ({any}) AND (?2 IS NULL OR i.kind = ?2) AND {visible}
          ORDER BY i.library_id, i.id LIMIT {MAX_LIMIT}"
     ));
-    let mut statement = sqlx::query_as(&sql).bind(current.user.id).bind(&query.kind);
+    let mut statement = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(current.user.id)
+        .bind(&query.kind);
     for (_, id) in &ids {
         statement = statement.bind(*id);
     }
@@ -177,7 +179,8 @@ pub async fn present(
             "SELECT EXISTS (SELECT 1 FROM items i WHERE ({}) AND i.parent_id IS NULL AND (?1 IS NULL OR i.kind = ?1) AND {visible})",
             any_id(&ids, 2)
         );
-        let mut statement = sqlx::query_scalar::<_, bool>(&sql).bind(&title.kind);
+        let mut statement =
+            sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(sql)).bind(&title.kind);
         for (_, id) in &ids {
             statement = statement.bind(*id);
         }
@@ -243,7 +246,8 @@ pub async fn presence(
             user = current.user.id,
             watched = crate::api::items::watched_sql(&current.user.id.to_string()),
         );
-        let mut statement = sqlx::query_as::<_, (i64, bool)>(&sql).bind(&title.kind);
+        let mut statement =
+            sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(sql)).bind(&title.kind);
         for (_, id) in &ids {
             statement = statement.bind(*id);
         }
@@ -352,14 +356,14 @@ pub async fn everything(
     }
     let limit = query.limit.unwrap_or(20).clamp(1, MAX_LIMIT);
     let visible = item_visible("i", &current);
-    let rows: Vec<FoundRow> = sqlx::query_as(&item_select_with(
+    let rows: Vec<FoundRow> = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", p.title AS parent_title, p.index_number AS parent_index, g.title AS grand_title",
         &format!(
             "LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
              WHERE instr(lower(i.title), ?2) > 0 AND {visible}
              ORDER BY i.parent_id IS NOT NULL, instr(lower(i.title), ?2) > 1, i.sort_title, i.id LIMIT ?3"
         ),
-    ))
+    )))
     .bind(current.user.id)
     .bind(&q)
     .bind(limit)
@@ -378,12 +382,12 @@ pub async fn everything(
             item: r.item,
         })
         .collect();
-    let people = sqlx::query_as(&format!(
+    let people = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, p.name, {PERSON_PHOTO_URL} AS photo_url FROM people p
          WHERE instr(lower(p.name), ?1) > 0
            AND EXISTS (SELECT 1 FROM item_credits c JOIN items i ON i.id = c.item_id WHERE c.person_id = p.id AND {visible})
          ORDER BY instr(lower(p.name), ?1) > 1, p.sort_name LIMIT ?2"
-    ))
+    )))
     .bind(&q)
     .bind(limit)
     .fetch_all(&state.db)

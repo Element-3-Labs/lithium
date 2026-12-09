@@ -50,11 +50,13 @@ fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>
 }
 
 async fn find(state: &AppState, id: i64) -> Result<User, ApiError> {
-    sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {USER_COLUMNS} FROM users WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)
 }
 
 /// Profiles follow their account holder: they aren't changed on their own.
@@ -83,9 +85,11 @@ fn no_owner_role(role: Option<Role>) -> Result<(), ApiError> {
     responses((status = 200, body = Vec<User>), (status = 403, body = crate::error::Problem))
 )]
 pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<User>>, ApiError> {
-    let users = sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users ORDER BY id"))
-        .fetch_all(&state.db)
-        .await?;
+    let users = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {USER_COLUMNS} FROM users ORDER BY id"
+    )))
+    .fetch_all(&state.db)
+    .await?;
     Ok(Json(users))
 }
 
@@ -114,10 +118,10 @@ pub async fn create(
     auth::validate_password(&body.password)?;
     let hash = auth::hash_password(body.password).await?;
 
-    let user = sqlx::query_as(&format!(
+    let user = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO users (username, display_name, password_hash, role, created_at)
          VALUES (?, ?, ?, ?, {NOW}) RETURNING {USER_COLUMNS}"
-    ))
+    )))
     .bind(&body.username)
     .bind(display_name)
     .bind(hash)
@@ -233,12 +237,12 @@ pub async fn update(
         crate::api::profiles::store_pin(&mut tx, id, Some(pin).filter(|pin| !pin.is_empty()))
             .await?;
     }
-    let user = sqlx::query_as(&format!(
+    let user = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
                           password_hash = coalesce(?, password_hash), max_age = ?,
                           requests = coalesce(?, requests), downloads = coalesce(?, downloads)
          WHERE id = ? RETURNING {USER_COLUMNS}"
-    ))
+    )))
     .bind(display_name)
     .bind(body.role)
     .bind(&hash)

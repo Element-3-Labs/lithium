@@ -242,9 +242,9 @@ async fn apply_monitor(
         "future" => "season > 0 AND (air_date IS NULL OR air_date > date('now'))",
         _ => "0",
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE wanted_episodes SET monitored = ({rule}) WHERE wanted_id = ?"
-    ))
+    )))
     .bind(id)
     .execute(&mut **tx)
     .await?;
@@ -384,9 +384,9 @@ pub async fn list(
     _: Admin,
     ApiQuery(query): ApiQuery<ListQuery>,
 ) -> Result<Json<Vec<WantedEntry>>, ApiError> {
-    let rows: Vec<Wanted> = sqlx::query_as(&format!(
+    let rows: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE ?1 IS NULL OR w.kind = ?1 ORDER BY w.title COLLATE NOCASE"
-    ))
+    )))
     .bind(&query.kind)
     .fetch_all(&state.db)
     .await?;
@@ -606,11 +606,11 @@ pub async fn create_entry(
     }
     let (matched, show) = lookup(state, kind, provider_id).await?;
     let mut tx = crate::db::begin_write(&state.db).await?;
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO wanted (library_id, kind, provider, provider_id, title, year, external_ids, poster_url,
                              quality_profile_id, monitor, added_at, refreshed_at, artist, release_date)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}, ?, ?) RETURNING id"
-    ))
+    )))
     .bind(library_id)
     .bind(kind)
     .bind(provider(kind))

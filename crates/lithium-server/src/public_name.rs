@@ -164,7 +164,7 @@ pub async fn check(db: &SqlitePool, dns: &dyn TxtLookup, public_key: &str) -> Re
         }
     };
     set_setting(db, SETTING_STATUS, Some(status.as_str())).await?;
-    let (now,): (String,) = sqlx::query_as(&format!("SELECT {NOW}"))
+    let (now,): (String,) = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {NOW}")))
         .fetch_one(db)
         .await?;
     set_setting(db, SETTING_CHECKED_AT, Some(&now)).await?;

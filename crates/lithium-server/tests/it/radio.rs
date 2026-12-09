@@ -622,7 +622,10 @@ impl Music {
     }
 
     async fn sql(&self, sql: &str) {
-        sqlx::query(sql).execute(&self.state.db).await.unwrap();
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .execute(&self.state.db)
+            .await
+            .unwrap();
     }
 
     /// Robin played `title` `count` times, last `days_ago`.

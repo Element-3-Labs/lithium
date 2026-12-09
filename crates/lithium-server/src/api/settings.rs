@@ -46,11 +46,11 @@ pub struct UpdateMetadataSettings {
 
 async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
     let settings = metadata::provider_settings(&state.db).await?;
-    let (omdb_total, omdb_scored): (i64, i64) = sqlx::query_as(&format!(
+    let (omdb_total, omdb_scored): (i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT count(*), coalesce(sum(omdb_checked_at IS NOT NULL), 0) FROM items
          WHERE {}",
         metadata::OMDB_SCORABLE
-    ))
+    )))
     .fetch_one(&state.db)
     .await?;
     Ok(MetadataSettings {

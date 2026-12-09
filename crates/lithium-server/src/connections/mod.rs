@@ -172,10 +172,10 @@ async fn sync_one(state: &AppState, id: i64) -> Result<()> {
         Ok(result) => (Some(serde_json::to_string(result)?), None),
         Err(e) => (None, Some(format!("{e:#}"))),
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE app_connections SET last_sync_at = {}, last_result = coalesce(?, last_result), last_error = ? WHERE id = ?",
         crate::auth::NOW
-    ))
+    )))
     .bind(result)
     .bind(error)
     .bind(id)

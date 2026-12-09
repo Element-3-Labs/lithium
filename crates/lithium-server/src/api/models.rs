@@ -85,11 +85,13 @@ const COLUMNS: &str =
     "id, name, kind, endpoint, model, api_key IS NOT NULL AS key_set, price_input, price_output";
 
 async fn found(state: &AppState, id: i64) -> Result<AiModel, ApiError> {
-    let model: AiModel = sqlx::query_as(&format!("SELECT {COLUMNS} FROM ai_models WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let model: AiModel = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM ai_models WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
     Ok(with_spend(state, vec![model]).await?.remove(0))
 }
 
@@ -134,9 +136,9 @@ fn seal(state: &AppState, key: &str) -> Result<Option<String>, ApiError> {
 #[utoipa::path(get, path = "/models", operation_id = "list_ai_models", tag = "settings",
     responses((status = 200, body = Vec<AiModel>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<AiModel>>, ApiError> {
-    let models = sqlx::query_as(&format!(
+    let models = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM ai_models ORDER BY name, id"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     Ok(Json(with_spend(&state, models).await?))
@@ -208,10 +210,10 @@ pub async fn create(
     if key.is_none() && body.kind.needs_key() {
         return Err(ApiError::BadRequest("this service needs an API key".into()));
     }
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO ai_models (name, kind, endpoint, model, api_key, price_input, price_output, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(name)
     .bind(body.kind)
     .bind(endpoint)

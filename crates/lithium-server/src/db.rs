@@ -489,10 +489,10 @@ mod tests {
             (4, "tmdb-603"),
             (6, "mb-al"),
         ] {
-            let computed: Option<String> = sqlx::query_scalar(&format!(
+            let computed: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT {} FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id WHERE i.id = ?",
                 crate::sync::REF
-            ))
+            )))
             .bind(item)
             .fetch_one(&pool)
             .await

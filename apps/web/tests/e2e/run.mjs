@@ -143,6 +143,7 @@ const SCRIPTS = {
     },
   },
   voice: golden1,
+  whatsapp: golden1,
 }
 
 /** Sidebar: 8 libraries (Lib 1…Lib 8, in place of the golden ones) and 8 pinned playlists. */
@@ -310,6 +311,8 @@ async function fakeRadio() {
   process.env.E2E_RADIO_URL = base
 }
 await fakeRadio()
+// Never the real WhatsApp: every server started here links a stand-in number and sends nothing.
+process.env.LITHIUM_FAKE_WHATSAPP = '1'
 console.log('• building the web UI')
 const ui = await buildUi()
 console.log('• preparing the fixture (the first time takes a few minutes)')

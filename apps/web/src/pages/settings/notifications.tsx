@@ -52,7 +52,7 @@ export default function Page() {
   const shown = [...everyone, ...admins]
 
   return (
-    <SettingsLayout title="Notifications" description="What Lithium tells you, and where: on this device, Telegram, Discord, Slack, email, ntfy or a webhook." cards>
+    <SettingsLayout title="Notifications" description="What Lithium tells you, and where: on this device, Telegram, Discord, Slack, WhatsApp, email, ntfy or a webhook." cards>
       <CardGrid>
         <SettingsSection icon={Bell} title="What you get" scope="everywhere" status={settings.on ? `${shown.filter((k) => k.enabled).length} of ${shown.length} on` : 'All off'} defaultOpen>
           <label className="flex cursor-pointer items-start justify-between gap-6">
@@ -115,7 +115,10 @@ export default function Page() {
       {adding && (
         <AddChannel
           kinds={KINDS.filter((k) => k.kind !== 'device' || (!channels.some((c) => c.this_device) && notificationsSupported()))}
-          emailReady={settings.email_ready}
+          unready={{
+            email: settings.email_ready ? undefined : 'An admin sets up the server’s email first.',
+            whatsapp: settings.whatsapp_ready ? undefined : 'The server’s admin links a WhatsApp number first.',
+          }}
           onClose={() => setAdding(false)}
           onAdd={async (kind, form) => {
             if (kind === 'device' && !(await requestNotificationPermission())) {

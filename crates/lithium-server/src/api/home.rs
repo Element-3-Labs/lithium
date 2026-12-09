@@ -133,11 +133,12 @@ async fn items(
 ) -> Result<Vec<Item>, ApiError> {
     let mut items = Vec::with_capacity(ids.len());
     for id in ids {
-        let item: Option<Item> = sqlx::query_as(&item_select("WHERE i.id = ?2"))
-            .bind(current.user.id)
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?;
+        let item: Option<Item> =
+            sqlx::query_as(sqlx::AssertSqlSafe(item_select("WHERE i.id = ?2")))
+                .bind(current.user.id)
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await?;
         items.extend(item);
     }
     Ok(items)
@@ -208,7 +209,7 @@ async fn top(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<WatchedTitle>, ApiError> {
-    let ranked: Vec<(i64, i64, i64)> = sqlx::query_as(&format!(
+    let ranked: Vec<(i64, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH p AS (
            SELECT p.user_id, CASE WHEN e.kind = 'episode'
              THEN coalesce((SELECT c.parent_id FROM items c WHERE c.id = e.parent_id), e.id)
@@ -222,7 +223,7 @@ async fn top(
          GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1 OFFSET ?2",
         item_visible("t", current),
         crate::library::own_media("t")
-    ))
+    )))
     .bind(limit)
     .bind(offset)
     .fetch_all(&state.db)
@@ -233,14 +234,14 @@ async fn top(
         let Some(item) = items(state, current, &[id]).await?.pop() else {
             continue;
         };
-        let badges: Vec<Badge> = sqlx::query_as(&format!(
+        let badges: Vec<Badge> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT u.display_name AS name, {} AS avatar_url
              FROM plays p JOIN items e ON e.id = p.item_id JOIN users u ON u.id = p.user_id
              WHERE (e.id = ?1 OR e.parent_id = ?1 OR e.parent_id IN (SELECT c.id FROM items c WHERE c.parent_id = ?1))
                AND julianday(p.started_at) >= julianday('now', '-30 days') AND u.share_activity = 1
              GROUP BY u.id ORDER BY max(p.started_at) DESC LIMIT ?2",
             AVATAR_URL
-        ))
+        )))
         .bind(id)
         .bind(BADGES)
         .fetch_all(&state.db)
@@ -269,7 +270,7 @@ async fn recent(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<RecentTitle>, ApiError> {
-    let rows: Vec<(i64, String, i64)> = sqlx::query_as(&format!(
+    let rows: Vec<(i64, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, {NEWEST} AS newest,
            (SELECT count(*) FROM items c JOIN items e ON e.parent_id = c.id
             WHERE c.parent_id = i.id AND julianday(e.added_at) >= julianday('now', '-14 days')
@@ -279,7 +280,7 @@ async fn recent(
          ORDER BY newest DESC, i.id DESC LIMIT ?1 OFFSET ?2",
         item_visible("i", current),
         crate::library::own_media("i")
-    ))
+    )))
     .bind(limit)
     .bind(offset)
     .fetch_all(&state.db)
@@ -347,7 +348,7 @@ async fn next(
             break;
         }
         // The season number comes along with the episode (`se`), in the same query.
-        let found: Option<EpisodeRow> = sqlx::query_as(&item_select_with(
+        let found: Option<EpisodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
             ", se.index_number AS season",
             &format!(
                 "JOIN items se ON se.id = i.parent_id
@@ -357,7 +358,7 @@ async fn next(
                  ORDER BY se.index_number, i.index_number LIMIT 1",
                 item_visible("i", current)
             ),
-        ))
+        )))
         .bind(current.user.id)
         .bind(show)
         .bind(season)
@@ -414,7 +415,7 @@ async fn rediscover(
 ) -> Result<Vec<Item>, ApiError> {
     // What the caller started, gathered once (movies, and shows through their episodes): checked
     // per title, it was a scan of their whole history for each one (seconds with a big history).
-    let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
+    let mut ids: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH started AS (
            SELECT s.item_id AS id FROM user_item_state s
             WHERE s.user_id = ?1 AND (s.position > 0 OR s.watched = 1)
@@ -431,7 +432,7 @@ async fn rediscover(
 ",
         item_visible("i", current),
         crate::library::own_media("i")
-    ))
+    )))
     .bind(current.user.id)
     .fetch_all(&state.db)
     .await?;

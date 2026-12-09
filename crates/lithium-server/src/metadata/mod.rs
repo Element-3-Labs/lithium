@@ -378,7 +378,7 @@ pub async fn queue_refresh(db: &SqlitePool, scope: RefreshScope, mode: RefreshMo
              WHERE {scope_sql} AND {REFRESHABLE} AND ({needs_match} OR {needs_details})"
         ),
     };
-    Ok(sqlx::query(&sql)
+    Ok(sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .execute(db)
         .await?
@@ -511,12 +511,12 @@ impl Agent {
             self.jobs.hold(JOB_MATCHING).await;
             self.jobs.hold(JOB_CHECKING).await;
             let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
-            let batch: Vec<Work> = sqlx::query_as(&format!(
+            let batch: Vec<Work> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo, match_check FROM items
                  WHERE {TO_MATCH}
                  ORDER BY CASE kind WHEN 'album' THEN 1 WHEN 'season' THEN 2 WHEN 'episode' THEN 2 ELSE 0 END, id
                  LIMIT ?"
-            ))
+            )))
             .bind(settings.tmdb_key.is_some())
             .bind(scanning)
             .bind(BATCH)
@@ -584,14 +584,14 @@ impl Agent {
         settings: &ProviderSettings,
     ) -> Result<()> {
         let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
-        let (matching, checking, details, artwork): (i64, i64, i64, i64) = sqlx::query_as(&format!(
+        let (matching, checking, details, artwork): (i64, i64, i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT coalesce(sum(({TO_MATCH}) AND match_check = 0), 0),
                     coalesce(sum(({TO_MATCH}) AND match_check = 1), 0),
                     coalesce(sum(details_status = 'pending' AND metadata_status IN ('matched', 'local')
                                  AND kind IN ('movie', 'show')), 0),
                     coalesce(sum(artwork_pending != 0), 0)
              FROM items"
-        ))
+        )))
         .bind(settings.tmdb_key.is_some())
         .bind(&scanning)
         .bind(settings.tmdb_key.is_some())
@@ -885,11 +885,11 @@ impl Agent {
             if self.others_waiting() {
                 break;
             }
-            let batch: Vec<(i64, i64, String)> = sqlx::query_as(&format!(
+            let batch: Vec<(i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, library_id, json_extract(external_ids, '$.imdb') FROM items
                  WHERE {OMDB_SCORABLE} AND {OMDB_DUE}
                  ORDER BY omdb_checked_at IS NOT NULL, omdb_checked_at, id LIMIT ?"
-            ))
+            )))
             .bind(BATCH)
             .fetch_all(&self.db)
             .await?;
@@ -934,9 +934,9 @@ impl Agent {
         let mut scores: Vec<details::Score> = serde_json::from_str(&stored).unwrap_or_default();
         scores.retain(|s| !OMDB_SOURCES.contains(&s.source.as_str()));
         scores.extend(omdb);
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET scores = ?, omdb_checked_at = {NOW} WHERE id = ?"
-        ))
+        )))
         .bind(json!(scores).to_string())
         .bind(item_id)
         .execute(&mut *tx)
@@ -955,13 +955,14 @@ impl Agent {
                 if this.is_running() || this.omdb_paused_until().is_some() {
                     continue;
                 }
-                let due: Result<bool, sqlx::Error> = sqlx::query_scalar(&format!(
-                    "SELECT EXISTS (SELECT 1 FROM items WHERE {OMDB_SCORABLE} AND {OMDB_DUE})
+                let due: Result<bool, sqlx::Error> =
+                    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                        "SELECT EXISTS (SELECT 1 FROM items WHERE {OMDB_SCORABLE} AND {OMDB_DUE})
                         AND EXISTS (SELECT 1 FROM settings WHERE key = ?)"
-                ))
-                .bind(SETTING_OMDB_KEY)
-                .fetch_one(&this.db)
-                .await;
+                    )))
+                    .bind(SETTING_OMDB_KEY)
+                    .fetch_one(&this.db)
+                    .await;
                 if due.unwrap_or(false) {
                     this.request();
                 }
@@ -1127,7 +1128,7 @@ impl Agent {
             .into_iter()
             .map(|(k, v)| (k.to_owned(), json!(v)))
             .collect();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
                 year = coalesce(?3, year), overview = coalesce(?4, overview), air_date = coalesce(?5, air_date),
                 genres = CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END,
@@ -1135,7 +1136,7 @@ impl Agent {
                 metadata_status = CASE WHEN metadata_status = 'matched' THEN 'matched' ELSE 'local' END,
                 details_status = 'pending', metadata_updated_at = {NOW}
              WHERE id = ?8"
-        ))
+        )))
         .bind(&nfo.title)
         .bind(nfo.title.as_deref().map(parse::sort_title))
         .bind(nfo.year)
@@ -1691,7 +1692,7 @@ impl Agent {
             None => None,
         };
         let title = Some(matched.title.trim()).filter(|t| use_title && !t.is_empty());
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET
                 title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
                 year = coalesce(?3, year), overview = ?4, air_date = ?5, external_ids = ?7,
@@ -1704,7 +1705,7 @@ impl Agent {
                 provider_id = ?11, metadata_status = 'matched', metadata_updated_at = {NOW},
                 details_status = 'pending'
              WHERE id = ?12"
-        ))
+        )))
         .bind(title)
         .bind(title.map(parse::sort_title))
         .bind(matched.year)
@@ -1724,9 +1725,9 @@ impl Agent {
     }
 
     async fn set_status(&self, item_id: i64, status: &str) -> Result<()> {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET metadata_status = ?, metadata_updated_at = {NOW} WHERE id = ?"
-        ))
+        )))
         .bind(status)
         .bind(item_id)
         .execute(&self.db)
@@ -2037,14 +2038,14 @@ async fn upsert_person(tx: &mut sqlx::SqliteConnection, credit: &details::Credit
     .await?;
     if let Some(id) = existing {
         // OR IGNORE: an id already owned by another row (two records of one person) stays there.
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE OR IGNORE people SET name = ?1, sort_name = ?2,
                 tmdb_id = coalesce(tmdb_id, ?3), tvmaze_id = coalesce(tvmaze_id, ?4),
                 tvdb_id = coalesce(tvdb_id, ?5), imdb_id = coalesce(imdb_id, ?6),
                 photo = CASE WHEN ?7 IS NOT NULL AND ?7 IS NOT photo_source THEN NULL ELSE photo END,
                 photo_source = coalesce(?7, photo_source), updated_at = {NOW}
              WHERE id = ?8"
-        ))
+        )))
         .bind(name)
         .bind(parse::sort_title(name))
         .bind(&ids.tmdb)
@@ -2057,10 +2058,10 @@ async fn upsert_person(tx: &mut sqlx::SqliteConnection, credit: &details::Credit
         .await?;
         return Ok(id);
     }
-    Ok(sqlx::query_scalar(&format!(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO people (name, sort_name, photo_source, tmdb_id, tvmaze_id, tvdb_id, imdb_id, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(name)
     .bind(parse::sort_title(name))
     .bind(&credit.photo_url)

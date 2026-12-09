@@ -145,11 +145,14 @@ fn request_select(current: &CurrentUser, rest: &str) -> String {
 }
 
 async fn find(state: &AppState, current: &CurrentUser, id: i64) -> Result<TitleRequest, ApiError> {
-    sqlx::query_as(&request_select(current, "WHERE r.id = ?"))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)
+    sqlx::query_as(sqlx::AssertSqlSafe(request_select(
+        current,
+        "WHERE r.id = ?",
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)
 }
 
 /// Admins always may; others as their account says.
@@ -206,11 +209,11 @@ pub async fn search(
     let mut out = Vec::with_capacity(found.len());
     let provider = provider(&query.kind);
     for d in found {
-        let item_id: Option<i64> = sqlx::query_scalar(&format!(
+        let item_id: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT i.id FROM items i WHERE i.kind = ? AND json_extract(i.external_ids, '$.' || ?) = ? AND {}
              ORDER BY i.id LIMIT 1",
             item_visible("i", &current)
-        ))
+        )))
         .bind(&query.kind)
         .bind(provider)
         .bind(&d.provider_id)
@@ -270,10 +273,10 @@ pub async fn create(
             "the message is limited to {MAX_MESSAGE} characters"
         )));
     }
-    let here: bool = sqlx::query_scalar(&format!(
+    let here: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM items i WHERE i.kind = ? AND json_extract(i.external_ids, '$.' || ?) = ? AND {})",
         item_visible("i", &current)
-    ))
+    )))
     .bind(&body.kind)
     .bind(provider(&body.kind))
     .bind(provider_id)
@@ -283,10 +286,10 @@ pub async fn create(
         return Err(ApiError::Conflict("it's already in your library".into()));
     }
     let (matched, _) = wanted::lookup(&state, &body.kind, provider_id).await?;
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO requests (user_id, kind, provider, provider_id, title, year, artist, poster_url, message, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(current.user.id)
     .bind(&body.kind)
     .bind(provider(&body.kind))
@@ -350,10 +353,10 @@ async fn mark_accepted(
     wanted_id: i64,
     by: Option<i64>,
 ) -> Result<(), ApiError> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE requests SET status = 'accepted', wanted_id = ?, decided_by = ?, decided_at = {NOW}, reason = NULL
          WHERE id = ?"
-    ))
+    )))
     .bind(wanted_id)
     .bind(by)
     .bind(id)
@@ -385,11 +388,11 @@ pub async fn list(
             "status must be pending, accepted or refused".into(),
         ));
     }
-    let rows = sqlx::query_as(&request_select(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(request_select(
         &current,
         "WHERE (?1 OR r.user_id = ?2) AND (?3 IS NULL OR r.status = ?3)
          ORDER BY r.status != 'pending', coalesce(r.decided_at, r.created_at) DESC, r.id DESC",
-    ))
+    )))
     .bind(all)
     .bind(current.user.id)
     .bind(&query.status)
@@ -485,9 +488,9 @@ pub async fn refuse(
         )));
     }
     pending(&state, id).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE requests SET status = 'refused', reason = ?, decided_by = ?, decided_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(reason)
     .bind(current.user.id)
     .bind(id)
@@ -542,9 +545,9 @@ pub async fn seen(
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let updated = sqlx::query(&format!(
+    let updated = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE requests SET seen_at = coalesce(seen_at, {NOW}) WHERE id = ? AND user_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(current.user.id)
     .execute(&state.db)
@@ -568,11 +571,11 @@ pub async fn available(
         item_visible("i", current),
         crate::library::own_media("i")
     ));
-    Ok(sqlx::query_as(&format!(
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, item FROM (SELECT r.id, {item} AS item, r.decided_at FROM requests r
            WHERE r.user_id = ? AND r.status = 'accepted' AND r.seen_at IS NULL)
          WHERE item IS NOT NULL ORDER BY decided_at DESC LIMIT ?"
-    ))
+    )))
     .bind(current.user.id)
     .bind(limit)
     .fetch_all(&state.db)

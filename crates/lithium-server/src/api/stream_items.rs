@@ -84,10 +84,10 @@ async fn languages_for(
     current: &CurrentUser,
     title_id: i64,
 ) -> Result<Vec<String>, ApiError> {
-    let chosen: Option<String> = sqlx::query_scalar(&format!(
+    let chosen: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT {} FROM items i WHERE i.id = ?",
         crate::library::chosen_languages("i.library_id", current)
-    ))
+    )))
     .bind(title_id)
     .fetch_optional(&state.db)
     .await?
@@ -327,9 +327,9 @@ async fn attempt(
         )
         .await
         .map_err(|e| starting(e).to_string())?;
-    let _ = sqlx::query(&format!(
+    let _ = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE downloads SET last_played_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(download)
     .execute(&state.db)
     .await;

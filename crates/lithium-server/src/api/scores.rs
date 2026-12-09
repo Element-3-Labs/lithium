@@ -43,10 +43,10 @@ pub async fn scores(
             "imdb must be an IMDb id like tt0133093".into(),
         ));
     }
-    let cached: Option<String> = sqlx::query_scalar(&format!(
+    let cached: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT scores FROM provider_scores WHERE imdb = ?
          AND fetched_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '{FRESH_FOR}')"
-    ))
+    )))
     .bind(imdb)
     .fetch_optional(&state.db)
     .await?;
@@ -64,10 +64,10 @@ pub async fn scores(
             return Ok(Json(Vec::new()));
         }
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO provider_scores (imdb, scores, fetched_at) VALUES (?, ?, {NOW})
          ON CONFLICT(imdb) DO UPDATE SET scores = excluded.scores, fetched_at = excluded.fetched_at"
-    ))
+    )))
     .bind(imdb)
     .bind(serde_json::to_string(&scores).map_err(|e| ApiError::Internal(e.into()))?)
     .execute(&state.db)

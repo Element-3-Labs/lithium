@@ -83,17 +83,17 @@ pub(crate) async fn sign_in(state: &AppState, params: &Params) -> Result<Current
         return Err(Fail::new(WRONG_CREDENTIALS, "Wrong username or password"));
     };
     state.throttle.succeeded(&key);
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE subsonic_passwords SET last_used_at = {NOW}
          WHERE user_id = ? AND (last_used_at IS NULL
            OR last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 minutes'))"
-    ))
+    )))
     .bind(id)
     .execute(&state.db)
     .await?;
-    let user: User = sqlx::query_as(&format!(
+    let user: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {USER_COLUMNS} FROM users WHERE users.id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_one(&state.db)
     .await?;

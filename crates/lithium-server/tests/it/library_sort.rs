@@ -18,7 +18,10 @@ fn touch(root: &Path, files: &[&str]) {
 }
 
 async fn set(db: &SqlitePool, sql: &str) {
-    sqlx::query(sql).execute(db).await.unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(sql))
+        .execute(db)
+        .await
+        .unwrap();
 }
 
 async fn id(db: &SqlitePool, title: &str) -> i64 {

@@ -13835,6 +13835,172 @@
         "x-admin": true
       }
     },
+    "/api/v1/server/whatsapp": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The server's linked WhatsApp number (admins).",
+        "operationId": "get_server_whatsapp",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppStatus"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Unlinks the WhatsApp number: the server logs out and forgets the session.",
+        "operationId": "unlink_server_whatsapp",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/server/whatsapp/groups": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The linked number's groups, for a server channel to post in.",
+        "operationId": "list_server_whatsapp_groups",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WhatsAppGroup"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
+    "/api/v1/server/whatsapp/link": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Starts linking a WhatsApp number; the status then holds the QR code or the pairing code.",
+        "operationId": "link_server_whatsapp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhatsAppLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WhatsAppStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/settings/downloads": {
       "get": {
         "tags": [
@@ -18359,7 +18525,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `device`."
+            "description": "`telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook`, `whatsapp` or `device`."
           },
           "last_error": {
             "type": [
@@ -18459,6 +18625,20 @@
               "null"
             ],
             "description": "Telegram: the chat to write to."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "WhatsApp (the server's): the group's id, `…@g.us`."
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "WhatsApp (a person's): the phone number, `+` and its digits."
           },
           "server": {
             "type": [
@@ -22329,6 +22509,16 @@
           }
         }
       },
+      "LinkState": {
+        "type": "string",
+        "description": "Where the linked number stands.",
+        "enum": [
+          "unlinked",
+          "linking",
+          "connected",
+          "disconnected"
+        ]
+      },
       "LinkedServer": {
         "type": "object",
         "description": "A server handed to another device, with that device's own token there.",
@@ -23408,7 +23598,8 @@
         "required": [
           "on",
           "kinds",
-          "email_ready"
+          "email_ready",
+          "whatsapp_ready"
         ],
         "properties": {
           "email_ready": {
@@ -23425,6 +23616,10 @@
           "on": {
             "type": "boolean",
             "description": "The main switch."
+          },
+          "whatsapp_ready": {
+            "type": "boolean",
+            "description": "The server has a WhatsApp number linked (a WhatsApp channel can be added)."
           }
         }
       },
@@ -25872,7 +26067,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`telegram`, `discord`, `slack`, `email`, `ntfy` or `webhook`."
+            "description": "`telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `whatsapp`."
           },
           "kinds": {
             "type": "array",
@@ -29166,6 +29361,74 @@
             "type": "integer",
             "format": "int64",
             "description": "People who played it, including those who don't share it."
+          }
+        }
+      },
+      "WhatsAppGroup": {
+        "type": "object",
+        "description": "A group of the linked number.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Its id (`…@g.us`)."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "WhatsAppLink": {
+        "type": "object",
+        "properties": {
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The number to link, international format: WhatsApp then gives a pairing code to type\non the phone. Absent: a QR code to scan."
+          }
+        }
+      },
+      "WhatsAppStatus": {
+        "type": "object",
+        "description": "The linked number as admins see it.",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pairing code to type in WhatsApp."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The linked number: `+` and digits."
+          },
+          "qr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The QR code's text, to draw and scan (it changes every few seconds)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/LinkState"
           }
         }
       }

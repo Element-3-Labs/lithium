@@ -438,9 +438,9 @@ pub async fn save_plan(
     entries: &[Entry],
     undo_of: Option<i64>,
 ) -> Result<i64> {
-    Ok(sqlx::query_scalar(&format!(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO organize_runs (library_id, undo_of, entries, created_at) VALUES (?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(library_id)
     .bind(undo_of)
     .bind(DbJson(entries))
@@ -483,16 +483,18 @@ async fn record_move(state: &AppState, library_id: i64, from: &str, to: &str) ->
         .execute(&mut *tx)
         .await?;
     for table in ["imported_files", "written_files"] {
-        sqlx::query(&format!("UPDATE {table} SET path = ? WHERE path = ?"))
-            .bind(to)
-            .bind(from)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE {table} SET path = ? WHERE path = ?"
+        )))
+        .bind(to)
+        .bind(from)
+        .execute(&mut *tx)
+        .await?;
     }
     for column in ["local_poster", "local_backdrop", "local_nfo"] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET {column} = ? WHERE library_id = ? AND {column} = ?"
-        ))
+        )))
         .bind(to)
         .bind(library_id)
         .bind(from)
@@ -629,9 +631,9 @@ async fn apply(state: &AppState, run_id: i64) -> Result<()> {
     }
     remove_empty(&state.shares, &entries).await;
     save_entries(state, run_id, &entries).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE organize_runs SET state = 'done', applied_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(run_id)
     .execute(&state.db)
     .await?;

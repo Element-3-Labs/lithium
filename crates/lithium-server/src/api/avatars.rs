@@ -90,11 +90,11 @@ pub(crate) async fn save(
         .take(8)
         .map(|b| format!("{b:02x}"))
         .collect();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO user_avatars (user_id, image, version, updated_at) VALUES (?, ?, ?, {NOW})
          ON CONFLICT (user_id) DO UPDATE SET image = excluded.image, version = excluded.version,
                                              updated_at = excluded.updated_at"
-    ))
+    )))
     .bind(user_id)
     .bind(jpeg)
     .bind(version)

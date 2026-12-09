@@ -526,21 +526,22 @@ fn expired_sql(alias: &str) -> String {
 
 /// Removes sessions that are over (see [`expired_sql`]).
 pub async fn remove_expired_sessions(db: &SqlitePool) -> Result<u64, ApiError> {
-    Ok(
-        sqlx::query(&format!("DELETE FROM sessions WHERE {}", expired_sql("")))
-            .execute(db)
-            .await?
-            .rows_affected(),
-    )
+    Ok(sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM sessions WHERE {}",
+        expired_sql("")
+    )))
+    .execute(db)
+    .await?
+    .rows_affected())
 }
 
 /// Creates a session for `user_id` and returns its token.
 pub async fn create_session(db: &SqlitePool, user_id: i64, name: &str) -> Result<String, ApiError> {
     let token = new_token();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO sessions (user_id, name, token_hash, created_at, last_used_at)
          VALUES (?, ?, ?, {NOW}, {NOW})"
-    ))
+    )))
     .bind(user_id)
     .bind(name)
     .bind(token_hash(&token))
@@ -558,12 +559,12 @@ pub async fn create_api_token(
     days: Option<u32>,
 ) -> Result<(i64, String), ApiError> {
     let token = new_token();
-    let id = sqlx::query_scalar(&format!(
+    let id = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO sessions (user_id, name, token_hash, created_at, last_used_at, kind, scope, expires_at)
          VALUES (?, ?, ?, {NOW}, {NOW}, 'api', ?,
                  CASE WHEN ? IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+' || ? || ' days') END)
          RETURNING id"
-    ))
+    )))
     .bind(user_id)
     .bind(name)
     .bind(token_hash(&token))
@@ -590,7 +591,7 @@ pub async fn resolve_session(
     db: &SqlitePool,
     token: &str,
 ) -> Result<Option<CurrentUser>, ApiError> {
-    let row: Option<SessionRow> = sqlx::query_as(&format!(
+    let row: Option<SessionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT s.id AS session_id,
                 s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
                 {expired} AS expired,
@@ -599,7 +600,7 @@ pub async fn resolve_session(
          FROM sessions s JOIN users ON users.id = s.user_id
          WHERE s.token_hash = ?",
         expired = expired_sql("s.")
-    ))
+    )))
     .bind(token_hash(token))
     .fetch_optional(db)
     .await?;
@@ -612,9 +613,9 @@ pub async fn resolve_session(
         return Ok(None);
     }
     if row.stale {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE sessions SET last_used_at = {NOW} WHERE id = ?"
-        ))
+        )))
         .bind(row.session_id)
         .execute(db)
         .await?;

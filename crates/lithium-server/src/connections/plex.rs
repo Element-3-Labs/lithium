@@ -698,12 +698,12 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
                 if options.ratings
                     && let Some(rating) = plex["userRating"].as_f64()
                 {
-                    sqlx::query(&format!(
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
                         "INSERT INTO user_ratings (user_id, item_id, rating, rated_at) VALUES (?, ?, ?, {})
                          ON CONFLICT (user_id, item_id) DO UPDATE SET rating = excluded.rating, rated_at = excluded.rated_at
                          WHERE user_ratings.rating != excluded.rating",
                         crate::auth::NOW
-                    ))
+                    )))
                     .bind(user)
                     .bind(item)
                     .bind(rating.clamp(0.0, 10.0))

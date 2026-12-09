@@ -401,9 +401,9 @@ pub async fn grant_playback(
 
 /// The caster, as signed in on its device session (gone when that device signed out).
 async fn caster(state: &AppState, session: i64) -> Result<CurrentUser, ApiError> {
-    let user: User = sqlx::query_as(&format!(
+    let user: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {USER_COLUMNS} FROM sessions s JOIN users ON users.id = s.user_id WHERE s.id = ?"
-    ))
+    )))
     .bind(session)
     .fetch_optional(&state.db)
     .await?

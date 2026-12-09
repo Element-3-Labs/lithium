@@ -195,6 +195,12 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             notifications::delete_server
         ))
         .routes(routes!(notifications::test_server))
+        .routes(routes!(
+            notifications::get_whatsapp,
+            notifications::unlink_whatsapp
+        ))
+        .routes(routes!(notifications::link_whatsapp))
+        .routes(routes!(notifications::whatsapp_groups))
         .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(
@@ -493,6 +499,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /network-shares/{id}",
     "DELETE /quality-profiles/{id}",
     "DELETE /server/channels/{id}",
+    "DELETE /server/whatsapp",
     "DELETE /settings/scan-hook",
     "DELETE /stations/{id}",
     "DELETE /users/{id}",
@@ -536,6 +543,8 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server/channels",
     "GET /server/email",
     "GET /server/warnings",
+    "GET /server/whatsapp",
+    "GET /server/whatsapp/groups",
     "GET /settings/downloads",
     "GET /settings/indexers",
     "GET /settings/metadata",
@@ -613,6 +622,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /server/channels/{id}/test",
     "POST /server/email/test",
     "POST /server/warnings/ack",
+    "POST /server/whatsapp/link",
     "POST /settings/downloads/preview",
     "POST /settings/scan-hook",
     "POST /settings/server/verify",

@@ -63,9 +63,9 @@ pub async fn check(state: &AppState) -> Result<usize> {
                 Err(e) => warn!(album = album.provider_id, error = %e, "album not added"),
             }
         }
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE monitored_artists SET checked_at = {NOW} WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .execute(&state.db)
         .await?;

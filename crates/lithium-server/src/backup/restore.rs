@@ -174,10 +174,10 @@ pub async fn rewrite(db: &SqlitePool, pairs: &[(String, String)]) -> Result<()> 
             } else {
                 ""
             };
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET {column} = ?2 || substr({column}, length(?1) + 1)
                  WHERE ({column} = ?1 OR substr({column}, 1, length(?1) + 1) IN (?1 || '/', ?1 || '\\')){only}"
-            ))
+            )))
             .bind(from)
             .bind(to)
             .execute(&mut *tx)
@@ -192,9 +192,9 @@ pub async fn rewrite(db: &SqlitePool, pairs: &[(String, String)]) -> Result<()> 
         let (from_q, to_q) = (open(from)?, open(to)?);
         for (table, column) in JSON_COLUMNS {
             for end in ["/", "\\\\", "\""] {
-                sqlx::query(&format!(
+                sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE {table} SET {column} = replace({column}, ?1, ?2) WHERE instr({column}, ?1) > 0"
-                ))
+                )))
                 .bind(format!("{from_q}{end}"))
                 .bind(format!("{to_q}{end}"))
                 .execute(&mut *tx)
@@ -283,13 +283,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let pool = crate::db::open(dir.path()).await.unwrap();
         for s in statements {
-            sqlx::query(s).execute(&pool).await.unwrap();
+            sqlx::query(sqlx::AssertSqlSafe(*s))
+                .execute(&pool)
+                .await
+                .unwrap();
         }
         (dir, pool)
     }
 
     async fn one(db: &SqlitePool, sql: &str) -> String {
-        sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(db)
+            .await
+            .unwrap()
     }
 
     #[tokio::test]

@@ -18,7 +18,10 @@ fn touch(root: &Path, files: &[&str]) {
 }
 
 async fn id(db: &SqlitePool, sql: &str) -> i64 {
-    sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+        .fetch_one(db)
+        .await
+        .unwrap()
 }
 
 async fn progress(app: &Router, token: &str, item: i64, position: f64) {

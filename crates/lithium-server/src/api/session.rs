@@ -127,11 +127,11 @@ pub async fn setup(
     let hash = auth::hash_password(body.password).await?;
 
     // Inserts only while no account exists; the one-owner index guards concurrent setups.
-    let inserted: Result<Option<User>, sqlx::Error> = sqlx::query_as(&format!(
+    let inserted: Result<Option<User>, sqlx::Error> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO users (username, display_name, password_hash, role, created_at)
          SELECT ?, ?, ?, 'owner', {NOW} WHERE NOT EXISTS (SELECT 1 FROM users)
          RETURNING {USER_COLUMNS}"
-    ))
+    )))
     .bind(&body.username)
     .bind(&display_name)
     .bind(&hash)
@@ -179,10 +179,12 @@ pub async fn login(
         return Err(ApiError::Unauthorized);
     }
     state.throttle.succeeded(&body.username);
-    let user: User = sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = ?"))
-        .bind(id)
-        .fetch_one(&state.db)
-        .await?;
+    let user: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {USER_COLUMNS} FROM users WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     start_session(&state, user, body.device_name, &headers).await
 }
 

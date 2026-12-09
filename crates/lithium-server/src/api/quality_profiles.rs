@@ -118,9 +118,9 @@ fn validate(input: &ProfileInput) -> Result<(), ApiError> {
 }
 
 pub async fn find(state: &AppState, id: i64) -> Result<QualityProfile, ApiError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM quality_profiles WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?
@@ -156,9 +156,9 @@ pub async fn list(
     _: Admin,
 ) -> Result<Json<Vec<QualityProfile>>, ApiError> {
     Ok(Json(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {COLUMNS} FROM quality_profiles ORDER BY id"
-        ))
+        )))
         .fetch_all(&state.db)
         .await?,
     ))
@@ -173,11 +173,11 @@ pub async fn create(
     ApiJson(input): ApiJson<ProfileInput>,
 ) -> Result<(StatusCode, Json<QualityProfile>), ApiError> {
     validate(&input)?;
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO quality_profiles (name, qualities, cutoff, languages, min_mb_per_hour, max_mb_per_hour, min_seeders,
                                        preferred, rejected, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(input.name.trim())
     .bind(json(&input.qualities))
     .bind(&input.cutoff)

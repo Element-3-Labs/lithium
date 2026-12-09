@@ -182,7 +182,7 @@ async fn with_folders(
             .bind(row.id)
             .fetch_all(&state.db)
             .await?;
-    let mut stats: LibraryStats = sqlx::query_as(&format!(
+    let mut stats: LibraryStats = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT
             (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND {shown_item}
                 AND {age} AND kind != 'mix') AS item_count,
@@ -196,18 +196,18 @@ async fn with_folders(
             (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND images_pending != 0) AS images_generating,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND (genre_pending != 0 OR mb_genres_pending != 0)) AS genres_reading"
-    ))
+    )))
     .bind(row.id)
     .fetch_one(&state.db)
     .await?;
-    stats.samples = sqlx::query_as(&format!(
+    stats.samples = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.title, {} AS poster_url
          FROM items i WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          ORDER BY poster_url IS NULL, i.metadata_updated_at DESC, i.sort_title LIMIT 8",
         crate::api::items::poster_url("i"),
         shown("i"),
         age_filter("i", max_age),
-    ))
+    )))
     .bind(row.id)
     .fetch_all(&state.db)
     .await?;
@@ -403,11 +403,11 @@ pub async fn visible_library(
     user: &CurrentUser,
     id: i64,
 ) -> Result<Library, ApiError> {
-    let row: Option<LibraryRow> = sqlx::query_as(&format!(
+    let row: Option<LibraryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {LIBRARY_COLUMNS} FROM libraries l
          WHERE id = ? AND {}",
         library_access("l.id", user)
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?;
@@ -419,12 +419,12 @@ pub async fn visible_libraries(
     state: &AppState,
     user: &CurrentUser,
 ) -> Result<Vec<Library>, ApiError> {
-    let rows: Vec<LibraryRow> = sqlx::query_as(&format!(
+    let rows: Vec<LibraryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {LIBRARY_COLUMNS} FROM libraries l
          WHERE {}
          ORDER BY name COLLATE NOCASE, id",
         library_access("l.id", user)
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     let mut libraries = Vec::with_capacity(rows.len());
@@ -541,11 +541,11 @@ pub async fn move_folder(
         ("written_files", "path", ""),
         ("imported_files", "path", ""),
     ] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE {table} SET {column} = {} WHERE {}{extra}",
             moved(column),
             under(column)
-        ))
+        )))
         .bind(from)
         .bind(to)
         .execute(&mut **tx)

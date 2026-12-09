@@ -720,9 +720,9 @@ impl Engine {
     }
 
     pub async fn resume(self: &Arc<Self>) -> Result<()> {
-        let rows: Vec<Row> = sqlx::query_as(&format!(
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW} FROM downloads WHERE state NOT IN ('completed', 'failed')"
-        ))
+        )))
         .fetch_all(&self.db)
         .await?;
         // A watch folder needs the engine's monitor running, downloads or not.
@@ -791,11 +791,11 @@ impl Engine {
         let name = name
             .or(new.release_title.clone())
             .unwrap_or_else(|| hash.clone());
-        let id: i64 = sqlx::query_scalar(&format!(
+        let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, wanted_id, season, episodes,
                 library_id, purpose, item_id, added_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-        ))
+        )))
         .bind(&hash)
         .bind(&name)
         .bind(&new.source)
@@ -817,9 +817,9 @@ impl Engine {
         .await
         .map_err(|e| if crate::api::session::is_unique_violation(&e) { AddError::Duplicate } else { AddError::Other(e.into()) })?;
         if let Some(target) = &new.target {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO grab_history (wanted_id, info_hash, guid, title, grabbed_at) VALUES (?, ?, ?, ?, {NOW})"
-            ))
+            )))
             .bind(target.wanted_id)
             .bind(&hash)
             .bind(&new.guid)
@@ -1031,7 +1031,7 @@ impl Engine {
 
     /// Every download with live numbers when the engine runs.
     pub async fn list(&self) -> Result<Vec<Download>> {
-        let rows: Vec<Row> = sqlx::query_as(&format!(
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW},
                 (SELECT l.name FROM wanted w JOIN libraries l ON l.id = coalesce(downloads.library_id, w.library_id)
                  WHERE w.id = downloads.wanted_id) AS library_name,
@@ -1044,7 +1044,7 @@ impl Engine {
                 CAST((julianday('now') - julianday(stalled_since)) * 1440 AS INTEGER) AS stalled_minutes,
                 coalesce((SELECT NOT allow_streaming FROM indexers WHERE id = downloads.indexer_id), 0) AS streaming_forbidden
              FROM downloads ORDER BY id DESC"
-        ))
+        )))
         .fetch_all(&self.db)
         .await?;
         let settings = settings(&self.db, &self.data_dir).await?;
@@ -1521,9 +1521,9 @@ impl Engine {
         if let Err(e) = self.enforce_queue(&session, slots).await {
             tracing::warn!(error = %e, "download queue not applied");
         }
-        let rows: Vec<Row> = sqlx::query_as(&format!(
+        let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW} FROM downloads WHERE state IN ('downloading', 'seeding')"
-        ))
+        )))
         .fetch_all(&self.db)
         .await?;
         let mut active = false;
@@ -1556,18 +1556,22 @@ impl Engine {
                     "UPDATE downloads SET stalled_since = {NOW} WHERE id = ? AND stalled_since IS NULL"
                 );
                 let clear = "UPDATE downloads SET stalled_since = NULL WHERE id = ? AND stalled_since IS NOT NULL";
-                sqlx::query(if peers == 0 { &mark } else { clear })
-                    .bind(row.id)
-                    .execute(&self.db)
-                    .await?;
+                sqlx::query(sqlx::AssertSqlSafe(if peers == 0 {
+                    mark.as_str()
+                } else {
+                    clear
+                }))
+                .bind(row.id)
+                .execute(&self.db)
+                .await?;
             }
             if !stats.finished {
                 continue;
             }
             if row.completed_at.is_none() {
-                sqlx::query(&format!(
+                sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE downloads SET state = 'seeding', completed_at = {NOW} WHERE id = ?"
-                ))
+                )))
                 .bind(row.id)
                 .execute(&self.db)
                 .await?;
@@ -1626,9 +1630,9 @@ impl Engine {
     /// (paused, waiting, done) isn't. Each download stalled for [`STALLED_MINUTES`] is announced
     /// once (`download.stalled`).
     async fn note_stalls(&self) -> Result<()> {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE downloads SET stalled_since = coalesce(stalled_since, {NOW}) WHERE state = 'queued'"
-        ))
+        )))
         .execute(&self.db)
         .await?;
         sqlx::query(

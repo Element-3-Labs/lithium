@@ -233,12 +233,12 @@ pub async fn write_ours(
     }
     // To a temporary name, then renamed into place: a failed write leaves the old file.
     files.write(&text, bytes).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO written_files (path, library_id, item_id, kind, sha256, written_at)
          VALUES (?, ?, ?, ?, ?, {NOW})
          ON CONFLICT (path) DO UPDATE SET item_id = excluded.item_id, sha256 = excluded.sha256,
                                           written_at = excluded.written_at"
-    ))
+    )))
     .bind(path.to_string_lossy())
     .bind(library_id)
     .bind(item_id)

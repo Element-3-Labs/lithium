@@ -182,7 +182,9 @@ const VIDEO_FILES: &str =
      WHERE l.kind != 'music' AND f.probe IS NOT NULL";
 
 async fn counts(db: &SqlitePool, sql: &str) -> Result<Vec<Count>, ApiError> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(sql).fetch_all(db).await?;
+    let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .fetch_all(db)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|(label, count)| Count { label, count })
@@ -215,14 +217,14 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
     )
     .fetch_all(db)
     .await?;
-    let recently_added: Vec<Title> = sqlx::query_as(&format!(
+    let recently_added: Vec<Title> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.kind, i.title,
            (SELECT s.title FROM items se JOIN items s ON s.id = se.parent_id WHERE se.id = i.parent_id) AS show,
            {} AS poster_url, i.added_at
          FROM items i WHERE i.kind IN ('movie', 'episode', 'album', 'video')
          ORDER BY i.added_at DESC, i.id DESC LIMIT 12",
         poster("i")
-    ))
+    )))
     .fetch_all(db)
     .await?;
     let (files, analysed): (i64, i64) =
@@ -234,13 +236,13 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
     // Width, height, codec, HDR kind.
     #[allow(clippy::type_complexity)]
     let video: Vec<(Option<i64>, Option<i64>, Option<String>, Option<String>)> =
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT json_extract(v.value, '$.width'), json_extract(v.value, '$.height'),
                     json_extract(v.value, '$.codec'), json_extract(v.value, '$.hdr')
              FROM ({VIDEO_FILES}) f, json_each(f.probe, '$.video') v
              WHERE v.key = (SELECT min(v2.key) FROM json_each(f.probe, '$.video') v2
                             WHERE json_extract(v2.value, '$.codec') NOT IN ('mjpeg', 'png', 'bmp'))"
-        ))
+        )))
         .fetch_all(db)
         .await?;
     let (mut resolutions, mut video_codecs, mut hdr) = (Vec::new(), Vec::new(), Vec::new());
@@ -257,11 +259,11 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
         );
         tally(&mut hdr, kind.unwrap_or_else(|| "SDR".into()), 1);
     }
-    let audio: Vec<(Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(&format!(
+    let audio: Vec<(Option<String>, Option<String>, Option<i64>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT json_extract(f.probe, '$.audio[0].codec'), json_extract(f.probe, '$.audio[0].profile'),
                 json_extract(f.probe, '$.audio[0].channels')
          FROM ({VIDEO_FILES}) f WHERE json_extract(f.probe, '$.audio[0].codec') IS NOT NULL"
-    ))
+    )))
     .fetch_all(db)
     .await?;
     let (mut audio_formats, mut channels) = (Vec::new(), Vec::new());
@@ -283,10 +285,10 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
         ),
     )
     .await?;
-    let (bitrate_average, bitrate_max): (Option<f64>, Option<i64>) = sqlx::query_as(&format!(
+    let (bitrate_average, bitrate_max): (Option<f64>, Option<i64>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT CAST(avg(json_extract(f.probe, '$.bitrate')) AS REAL), max(json_extract(f.probe, '$.bitrate'))
          FROM ({VIDEO_FILES}) f"
-    ))
+    )))
     .fetch_one(db)
     .await?;
 
@@ -336,15 +338,15 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
              WHERE t.state = 'failed'",
         ),
     ] {
-        let count: i64 = sqlx::query_scalar(&format!("SELECT count(*) {from}"))
+        let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {from}")))
             .fetch_one(db)
             .await?;
         if count == 0 {
             continue;
         }
-        let examples: Vec<Example> = sqlx::query_as(&format!(
+        let examples: Vec<Example> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT DISTINCT i.id AS item_id, i.title {from} ORDER BY i.title LIMIT 20"
-        ))
+        )))
         .fetch_all(db)
         .await?;
         attention.push(Attention {
@@ -511,7 +513,7 @@ pub async fn activity(
         Option<String>,
         f64,
         f64,
-    )> = sqlx::query_as(&format!(
+    )> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.user_id, u.display_name, i.id, i.kind, i.title, s.title, se.index_number,
                     i.index_number, al.title, al.id, ar.title, ar.id, coalesce({}, {}, {}), p.last_position, p.duration
              FROM plays p JOIN users u ON u.id = p.user_id JOIN items i ON i.id = p.item_id
@@ -529,7 +531,7 @@ pub async fn activity(
         poster("s"),
         poster("al"),
         poster("i"),
-    ))
+    )))
     .fetch_all(db)
     .await?;
     // Conversion sessions, by person and item; anything else plays the file directly.
@@ -597,7 +599,7 @@ pub async fn activity(
     .bind(&since)
     .fetch_all(db)
     .await?;
-    let top_titles: Vec<TopTitle> = sqlx::query_as(&format!(
+    let top_titles: Vec<TopTitle> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH p AS (
            SELECT p.seconds, CASE WHEN i.kind = 'episode'
              THEN coalesce((SELECT se.parent_id FROM items se WHERE se.id = i.parent_id), i.id)
@@ -609,11 +611,11 @@ pub async fn activity(
          FROM p JOIN items t ON t.id = p.title_id
          GROUP BY t.id ORDER BY seconds DESC, plays DESC LIMIT 10",
         poster("t")
-    ))
+    )))
     .bind(&since)
     .fetch_all(db)
     .await?;
-    let top_albums: Vec<TopTitle> = sqlx::query_as(&format!(
+    let top_albums: Vec<TopTitle> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT a.id, a.kind, a.title, {} AS poster_url, ar.title AS artist, count(*) AS plays,
                 CAST(sum(p.seconds) AS REAL) AS seconds
          FROM plays p JOIN items i ON i.id = p.item_id AND i.kind = 'track'
@@ -622,7 +624,7 @@ pub async fn activity(
          WHERE p.started_at >= date('now', ?1)
          GROUP BY a.id ORDER BY seconds DESC, plays DESC LIMIT 10",
         poster("a")
-    ))
+    )))
     .bind(&since)
     .fetch_all(db)
     .await?;

@@ -50,9 +50,9 @@ pub async fn import(state: &AppState, download_id: i64) -> Result<()> {
     }
     let result = run(state, download_id).await;
     let error = result.as_ref().err().map(|e| format!("{e:#}"));
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE downloads SET imported_at = CASE WHEN ?1 IS NULL THEN {NOW} END, import_error = ?1 WHERE id = ?2"
-    ))
+    )))
     .bind(&error)
     .bind(download_id)
     .execute(&state.db)
@@ -866,11 +866,11 @@ async fn transfer(
     }
     let meta = files.stat(&dest_text).await?;
     let db = &state.db;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO imported_files (path, library_id, download_id, wanted_id, season, episode, size, mtime, imported_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW})
          ON CONFLICT (path) DO UPDATE SET download_id = excluded.download_id, size = excluded.size, mtime = excluded.mtime"
-    ))
+    )))
     .bind(dest.to_string_lossy())
     .bind(wanted.library_id)
     .bind(download_id)
@@ -1012,9 +1012,9 @@ async fn match_item(state: &AppState, wanted: &Wanted, video: &Path) -> Result<(
     let Some(target) = target else {
         return Ok(());
     };
-    let matched: Option<String> = sqlx::query_scalar(&format!(
+    let matched: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT json_extract(external_ids, '$.{key}') FROM items WHERE id = ?"
-    ))
+    )))
     .bind(target)
     .fetch_one(&state.db)
     .await?;

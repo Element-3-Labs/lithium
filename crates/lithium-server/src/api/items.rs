@@ -599,9 +599,9 @@ pub(crate) async fn visible_item(
         "(i.unavailable = 0 OR EXISTS (SELECT 1 FROM availability a WHERE a.item_id = i.id
             AND a.state = 'pending'))"
     };
-    let item: Item = sqlx::query_as(&item_select(&format!(
+    let item: Item = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE i.id = ?2 AND {shown} AND {age}"
-    )))
+    ))))
     .bind(user.user.id)
     .bind(id)
     .fetch_optional(&state.db)
@@ -632,23 +632,25 @@ pub async fn list(
     let (q, genre, unwatched, fresh) = listing_values(&query);
     let filter = listing_filter(&current, &query);
 
-    let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
-        .bind(current.user.id)
-        .bind(id)
-        .bind(&q)
-        .bind(&genre)
-        .bind(unwatched)
-        .bind(fresh)
-        .fetch_one(&state.db)
-        .await?;
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM items i WHERE {filter}"
+    )))
+    .bind(current.user.id)
+    .bind(id)
+    .bind(&q)
+    .bind(&genre)
+    .bind(unwatched)
+    .bind(fresh)
+    .fetch_one(&state.db)
+    .await?;
     let order = order_by(
         query.sort.unwrap_or(ItemSort::Title),
         query.order,
         query.rating_source,
     );
-    let items = sqlx::query_as(&item_select(&format!(
+    let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE {filter} ORDER BY {order} LIMIT ?7 OFFSET ?8"
-    )))
+    ))))
     .bind(current.user.id)
     .bind(id)
     .bind(&q)
@@ -693,14 +695,14 @@ pub async fn index(
     let (q, genre, unwatched, fresh) = listing_values(&query);
     let sort = query.sort.unwrap_or(ItemSort::Title);
     // Rows numbered in the listing's exact order, so offsets line up with its pages.
-    let groups = sqlx::query_as(&format!(
+    let groups = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT label, min(n) - 1 AS offset, count(*) AS count FROM (
            SELECT {} AS label, row_number() OVER (ORDER BY {}) AS n FROM items i WHERE {}
          ) GROUP BY label ORDER BY offset",
         group_label(sort, query.rating_source),
         order_by(sort, query.order, query.rating_source),
         listing_filter(&current, &query)
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .bind(&q)
@@ -727,13 +729,13 @@ pub async fn genres(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<super::stats::Count>>, ApiError> {
     library::visible_library(&state, &current, id).await?;
-    let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT g.value, count(*) FROM items i, json_each(i.genres) g
          WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          GROUP BY g.value ORDER BY count(*) DESC, g.value",
         library::shown("i"),
         library::age_filter("i", current.user.max_age)
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;
@@ -774,12 +776,12 @@ pub async fn get(
             size,
         })
         .collect();
-    let credits = sqlx::query_as(&format!(
+    let credits = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.person_id, p.name, c.role, c.character, {PERSON_PHOTO_URL} AS photo_url
          FROM item_credits c JOIN people p ON p.id = c.person_id
          WHERE c.item_id = ?
          ORDER BY CASE c.role WHEN 'actor' THEN 0 WHEN 'creator' THEN 1 WHEN 'director' THEN 2 ELSE 3 END, c.position"
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;
@@ -876,10 +878,10 @@ pub async fn children(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     visible_item(&state, &current, id).await?;
-    let children = sqlx::query_as(&item_select(&format!(
+    let children = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE i.parent_id = ?2 AND {} ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id",
         library::age_filter("i", current.user.max_age)
-    )))
+    ))))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -926,7 +928,7 @@ async fn playable(
         "ar.sort_title IS NULL, ar.sort_title, al.year IS NULL, al.year, al.sort_title,
          i.index_number IS NULL, i.index_number, i.sort_title, i.id"
     };
-    let rows = sqlx::query_as(&item_select_with(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
         &format!(
             "LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
@@ -935,7 +937,7 @@ async fn playable(
              ORDER BY {order} LIMIT {PLAYABLE_LIMIT}",
             library::age_filter("i", current.user.max_age)
         ),
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -1168,7 +1170,7 @@ pub async fn playable_by_ids(
         return Err(ApiError::BadRequest("ids must hold 1 to 500 items".into()));
     }
     let ids = serde_json::to_string(&body.ids).expect("ids serialize");
-    let rows: Vec<Playable> = sqlx::query_as(&item_select_with(
+    let rows: Vec<Playable> = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
         &format!(
             "LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
@@ -1176,7 +1178,7 @@ pub async fn playable_by_ids(
              WHERE i.kind IN ('track', 'video') AND i.id IN (SELECT value FROM json_each(?2)) AND {}",
             library::item_visible("i", &current)
         ),
-    ))
+    )))
     .bind(current.user.id)
     .bind(ids)
     .fetch_all(&state.db)
@@ -1262,9 +1264,9 @@ pub(crate) async fn image_file(
         Option<String>,
         i64,
         String,
-    ) = sqlx::query_as(&format!(
+    ) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT kind, local_{kind}, {kind}, {kind}_remote, local_mtime, title FROM items WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_one(&state.db)
     .await?;
@@ -1817,9 +1819,9 @@ mod length_tests {
         let length = |item: i64| {
             let pool = pool.clone();
             async move {
-                sqlx::query_scalar::<_, Option<f64>>(&format!(
+                sqlx::query_scalar::<_, Option<f64>>(sqlx::AssertSqlSafe(format!(
                     "SELECT {FILE_LENGTH} FROM (SELECT ? AS id) i"
-                ))
+                )))
                 .bind(item)
                 .fetch_one(&pool)
                 .await
@@ -1863,9 +1865,9 @@ mod length_tests {
         let read = |item: i64| {
             let pool = pool.clone();
             async move {
-                sqlx::query_as::<_, (Option<String>, Option<i64>, Option<i64>, Option<i64>)>(&format!(
+                sqlx::query_as::<_, (Option<String>, Option<i64>, Option<i64>, Option<i64>)>(sqlx::AssertSqlSafe(format!(
                     "SELECT {FILE_AUDIO_CODEC}, {FILE_BITRATE}, {FILE_SAMPLE_RATE}, {FILE_AUDIO_CHANNELS} FROM (SELECT ? AS id) i"
-                ))
+                )))
                 .bind(item)
                 .fetch_one(&pool)
                 .await
@@ -1888,10 +1890,10 @@ mod sort_tests {
     /// `group_label` evaluated in SQLite for one row.
     async fn label(sort: ItemSort, sort_title: &str, year: Option<i64>, scores: &str) -> String {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {} FROM (SELECT ? AS sort_title, ? AS year, ? AS scores, 0 AS id, 0 AS added_at) i",
             group_label(sort, None)
-        ))
+        )))
         .bind(sort_title)
         .bind(year)
         .bind(scores)

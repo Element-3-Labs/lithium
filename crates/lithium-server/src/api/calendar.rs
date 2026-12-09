@@ -96,12 +96,12 @@ pub async fn mine(
     let today: String = sqlx::query_scalar("SELECT date('now')")
         .fetch_one(&state.db)
         .await?;
-    let entries: Vec<Wanted> = sqlx::query_as(&format!(
+    let entries: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM}
          WHERE EXISTS (SELECT 1 FROM wanted_episodes e WHERE e.wanted_id = w.id AND e.monitored AND e.air_date BETWEEN ?1 AND ?2)
             OR w.cinema_date BETWEEN ?1 AND ?2 OR w.digital_date BETWEEN ?1 AND ?2 OR w.physical_date BETWEEN ?1 AND ?2
             OR (w.kind = 'album' AND w.release_date BETWEEN ?1 AND ?2)"
-    ))
+    )))
     .bind(&range.from)
     .bind(&range.to)
     .fetch_all(&state.db)

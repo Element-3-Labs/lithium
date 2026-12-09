@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { timeAgo } from '@lithium/core'
-import { Bell, MailCheck, Megaphone, Server } from 'lucide-react'
+import { Bell, MailCheck, Megaphone, MessageCircle, Server } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
@@ -13,10 +13,12 @@ import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { type Form, KINDS, channelChange, kindOf, label, newChannel, SERVER_HINTS } from '@/lib/channels'
+import { type Form, channelChange, kindOf, label, newChannel, phoneNumber, SERVER_HINTS, SERVER_KINDS } from '@/lib/channels'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { useAdvanced } from '@/lib/session'
+import { useEvents } from '@/lib/events'
+import { encode } from 'uqr'
 
 const BLANK: Schemas['Smtp'] = { host: '', port: 587, security: 'starttls', user: '', from: '' }
 const SECURITY = [
@@ -36,7 +38,13 @@ export default function Page() {
   const [busy, setBusy] = useState(false)
 
   const [emailReady, setEmailReady] = useState(false)
+  const [whatsapp, setWhatsapp] = useState<Schemas['WhatsAppStatus'] | null>(null)
+  const loadWhatsapp = async () => setWhatsapp(await unwrap(api().GET('/api/v1/server/whatsapp')))
+  useEvents((event) => {
+    if (event.type === 'whatsapp.changed') void loadWhatsapp().catch(() => {})
+  })
   useEffect(() => {
+    void loadWhatsapp().catch(() => {})
     void unwrap(api().GET('/api/v1/server/email')).then((s) => {
       setEmailReady(Boolean(s.smtp))
       if (s.smtp) setSmtp({ ...s.smtp, user: s.smtp.user ?? '' })
@@ -100,7 +108,8 @@ export default function Page() {
       cards
     >
       <CardGrid>
-      <ServerChannels emailReady={emailReady} />
+      <ServerChannels emailReady={emailReady} whatsappReady={whatsapp?.state === 'connected' || whatsapp?.state === 'disconnected'} />
+      {whatsapp && <WhatsApp status={whatsapp} onChange={loadWhatsapp} />}
       <SettingsSection icon={Server} title="Mail server" status={smtp.host || 'Not set yet'} defaultOpen={!smtp.host}>
       <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
         {field('host', 'Mail server', 'smtp.example.com')}
@@ -152,7 +161,7 @@ type ServerKind = Schemas['ServerKind']
 type Library = { id: number; name: string }
 
 /** The server's own channels: each with the notifications and libraries it carries. */
-function ServerChannels({ emailReady }: { emailReady: boolean }) {
+function ServerChannels({ emailReady, whatsappReady }: { emailReady: boolean; whatsappReady: boolean }) {
   const [list, setList] = useState<Schemas['ServerChannels'] | null>(null)
   const [libraries, setLibraries] = useState<Library[]>([])
   const [adding, setAdding] = useState(false)
@@ -188,8 +197,12 @@ function ServerChannels({ emailReady }: { emailReady: boolean }) {
       </Button>
       {adding && (
         <AddChannel
-          kinds={KINDS.filter((k) => k.kind !== 'device')}
-          emailReady={emailReady}
+          kinds={SERVER_KINDS}
+          server
+          unready={{
+            email: emailReady ? undefined : 'Set up the mail server below first.',
+            whatsapp: whatsappReady ? undefined : 'Link a WhatsApp number below first.',
+          }}
           onClose={() => setAdding(false)}
           onAdd={async (kind, form) => {
             await unwrap(api().POST('/api/v1/server/channels', { body: newChannel(kind, form) }))
@@ -336,10 +349,121 @@ function EditChannel({ channel, onSave }: { channel: ServerChannel; onSave: (bod
   }
   return (
     <form className="flex flex-col gap-3 border-t pt-4" onSubmit={(e) => void submit(e)}>
-      <Fields kind={kind.kind} form={form} setForm={setForm} saved={channel.secret_set} />
+      <Fields kind={kind.kind} form={form} setForm={setForm} saved={channel.secret_set} server />
       <Button type="submit" variant="secondary" size="sm" className="self-start">
         Save
       </Button>
     </form>
+  )
+}
+
+type WhatsAppStatus = Schemas['WhatsAppStatus']
+
+/** The server's linked WhatsApp number: linked by a QR code or a pairing code, then unlinked. */
+function WhatsApp({ status, onChange }: { status: WhatsAppStatus; onChange: () => Promise<void> }) {
+  const [phone, setPhone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const linked = status.state === 'connected' || status.state === 'disconnected'
+
+  async function act(run: () => Promise<unknown>) {
+    setBusy(true)
+    try {
+      await run()
+      await onChange()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const link = (phone?: string) => act(() => unwrap(api().POST('/api/v1/server/whatsapp/link', { body: phone ? { phone } : {} })))
+  const unlink = () => act(() => unwrap(api().DELETE('/api/v1/server/whatsapp')))
+
+  function withCode(event: FormEvent) {
+    event.preventDefault()
+    const number = phoneNumber(phone)
+    if (!number) toast.error('Enter the number in international format, like +41 79 123 45 67')
+    else void link(number)
+  }
+
+  const statusText = { unlinked: 'Not linked', linking: 'Linking…', connected: status.number, disconnected: 'Disconnected' }[status.state]
+  return (
+    <SettingsSection
+      icon={MessageCircle}
+      title="WhatsApp"
+      status={statusText}
+      warning={status.state === 'disconnected'}
+      description="Lithium sends WhatsApp messages from a number linked here, the way WhatsApp Web is. Then people can add WhatsApp as a channel, and server channels can post in its groups."
+      defaultOpen={status.state !== 'connected'}
+    >
+      {status.state === 'unlinked' && (
+        <>
+          <p className="text-sm text-muted-foreground">Use a spare number, not your own: WhatsApp may block a number it takes for a bot.</p>
+          <Button className="self-start" disabled={busy} onClick={() => void link()}>
+            Link with a QR code
+          </Button>
+          <form className="flex flex-col gap-2" onSubmit={withCode}>
+            <label htmlFor="whatsapp-phone" className="text-sm font-medium">
+              Or with a pairing code, for the number
+            </label>
+            <div className="flex flex-wrap gap-3">
+              <Input id="whatsapp-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+41 79 123 45 67" autoComplete="off" className="max-w-xs" />
+              <Button type="submit" variant="secondary" disabled={busy || !phone.trim()}>
+                Get a code
+              </Button>
+            </div>
+          </form>
+        </>
+      )}
+      {status.state === 'linking' && (
+        <>
+          {status.code ? (
+            <>
+              <p className="text-sm">On the phone: WhatsApp, Settings, Linked devices, Link a device, then Link with phone number instead. Type:</p>
+              <p className="font-mono text-3xl tracking-widest" aria-label={`Pairing code ${status.code.split('').join(' ')}`}>
+                {status.code.slice(0, 4)}-{status.code.slice(4)}
+              </p>
+            </>
+          ) : status.qr ? (
+            <>
+              <p className="text-sm">On the phone: WhatsApp, Settings, Linked devices, Link a device, then scan this code.</p>
+              <QrCode text={status.qr} />
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Asking WhatsApp for a code…</p>
+          )}
+          {status.error && <p className="text-sm text-danger">{status.error}</p>}
+          <Button variant="ghost" className="self-start" disabled={busy} onClick={() => void unlink()}>
+            Cancel
+          </Button>
+        </>
+      )}
+      {linked && (
+        <>
+          <p className="text-sm">
+            Linked to <span className="font-medium">{status.number}</span>.
+          </p>
+          {status.error && (
+            <p className="text-sm text-danger" role="status">
+              {status.error}
+            </p>
+          )}
+          <Button variant="ghost" className="self-start text-danger hover:text-danger" disabled={busy} onClick={() => void unlink()}>
+            Unlink {status.number}
+          </Button>
+        </>
+      )}
+    </SettingsSection>
+  )
+}
+
+/** A QR code, dark on white whatever the theme (phones read it so). */
+function QrCode({ text }: { text: string }) {
+  const { data, size } = encode(text, { border: 2 })
+  const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('')
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR code to scan with WhatsApp" className="size-64 rounded-lg bg-white" shapeRendering="crispEdges">
+      <path d={path} fill="black" />
+    </svg>
   )
 }

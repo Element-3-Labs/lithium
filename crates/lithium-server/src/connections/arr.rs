@@ -225,9 +225,9 @@ async fn library_item(state: &AppState, kind: &str, record: &Record) -> Result<O
             .collect(),
     };
     for (key, id) in ids {
-        let found: Option<(i64, i64, DbJson<_>)> = sqlx::query_as(&format!(
+        let found: Option<(i64, i64, DbJson<_>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT i.id, i.library_id, i.external_ids FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.kind = ? AND json_extract(i.external_ids, '$.{key}') = ? AND l.source != 'indexers' LIMIT 1"
-        ))
+        )))
         .bind(kind)
         .bind(&id)
         .fetch_optional(&state.db)

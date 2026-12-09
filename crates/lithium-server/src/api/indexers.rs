@@ -362,11 +362,13 @@ fn non_empty(value: &Option<String>) -> Option<&str> {
 }
 
 async fn find(state: &AppState, id: i64) -> Result<Indexer, ApiError> {
-    let indexer: Indexer = sqlx::query_as(&format!("SELECT {COLUMNS} FROM indexers WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let indexer: Indexer = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM indexers WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
     Ok(with_resume(state, vec![indexer]).await?.remove(0))
 }
 
@@ -407,10 +409,10 @@ async fn check(state: &AppState, id: i64) -> Result<TestResult, ApiError> {
         Ok(caps) => (caps, None),
         Err(e) => (Caps::default(), Some(format!("{e:#}"))),
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE indexers SET caps = CASE WHEN ?1 IS NULL THEN ?2 ELSE caps END, last_error = ?1, last_checked_at = {NOW}
          WHERE id = ?3"
-    ))
+    )))
     .bind(&error)
     .bind(serde_json::to_string(&caps).map_err(anyhow::Error::from)?)
     .bind(id)
@@ -427,9 +429,9 @@ async fn check(state: &AppState, id: i64) -> Result<TestResult, ApiError> {
 #[utoipa::path(operation_id = "list_indexers", get, path = "/indexers", tag = "acquisition",
     responses((status = 200, body = Vec<Indexer>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<Indexer>>, ApiError> {
-    let indexers = sqlx::query_as(&format!(
+    let indexers = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM indexers ORDER BY priority, name"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     Ok(Json(with_resume(&state, indexers).await?))
@@ -452,11 +454,11 @@ pub async fn create(
             "name, kind and url are required".into(),
         ));
     };
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO indexers (name, kind, url, api_key, username, password, cookie, seed_ratio, seed_minutes,
             categories, enabled, priority, searches_per_hour, allow_streaming, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(name.trim())
     .bind(kind)
     .bind(url.trim())
@@ -517,11 +519,11 @@ async fn create_site(
         .or(definition.links.first().map(String::as_str))
         .unwrap_or_default()
         .to_owned();
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO indexers (name, kind, url, definition_id, definition, settings, seed_ratio, seed_minutes,
             categories, enabled, priority, searches_per_hour, allow_streaming, created_at)
          VALUES (?, 'cardigann', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(name.chars().take(100).collect::<String>())
     .bind(url)
     .bind(&definition.id)
@@ -632,16 +634,18 @@ pub async fn update(
     .await?;
     // Other languages: streaming titles are checked again soon, as the releases kept change.
     if save_languages(&state, id, &input).await? {
-        sqlx::query(&format!("UPDATE availability SET next_check_at = {NOW}"))
-            .execute(&state.db)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE availability SET next_check_at = {NOW}"
+        )))
+        .execute(&state.db)
+        .await?;
         state.availability.request(&state);
     }
     // Streaming turned off: titles that would stream from it look for another release.
     if input.allow_streaming == Some(false) && existing.allow_streaming {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE availability SET state = 'pending', next_check_at = {NOW} WHERE indexer_id = ?"
-        ))
+        )))
         .bind(id)
         .execute(&state.db)
         .await?;
@@ -788,9 +792,9 @@ pub async fn search_all(
                 Some(format!("{e:#}"))
             }
         };
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE indexers SET last_error = ?, last_checked_at = {NOW} WHERE id = ?"
-        ))
+        )))
         .bind(error)
         .bind(id)
         .execute(&state.db)
@@ -1072,9 +1076,9 @@ pub async fn catalog(
     State(state): State<AppState>,
     _: Admin,
 ) -> Result<Json<Vec<CatalogEntry>>, ApiError> {
-    let entries = sqlx::query_as(&format!(
+    let entries = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {CATALOG_COLUMNS} FROM indexer_definitions ORDER BY name COLLATE NOCASE"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     Ok(Json(entries))
@@ -1089,9 +1093,9 @@ pub async fn catalog_site(
     _: Admin,
     ApiPath(id): ApiPath<String>,
 ) -> Result<Json<CatalogSite>, ApiError> {
-    let entry: CatalogEntry = sqlx::query_as(&format!(
+    let entry: CatalogEntry = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {CATALOG_COLUMNS} FROM indexer_definitions WHERE id = ?"
-    ))
+    )))
     .bind(&id)
     .fetch_optional(&state.db)
     .await?

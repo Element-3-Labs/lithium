@@ -82,9 +82,9 @@ impl Agent {
             Option<String>,
             Option<String>,
             Option<i64>,
-        ) = sqlx::query_as(&format!(
+        ) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT kind, {kind}, local_{kind}, artwork_quality FROM items WHERE id = ?"
-        ))
+        )))
         .bind(item_id)
         .fetch_one(&self.db)
         .await?;
@@ -218,11 +218,11 @@ impl Agent {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET {kind} = ?1, local_mtime = CASE WHEN ?2 IS NOT local_{kind} THEN ?3 ELSE local_mtime END,
                 local_{kind} = ?2, images_pending = 1
              WHERE id = ?4"
-        ))
+        )))
         .bind(file)
         .bind(local)
         .bind(now)
@@ -366,9 +366,9 @@ impl Agent {
         let mut missing_remote = false;
         for kind in ["poster", "backdrop"] {
             let (stored, local, remote): (Option<String>, Option<String>, Option<String>) =
-                sqlx::query_as(&format!(
+                sqlx::query_as(sqlx::AssertSqlSafe(format!(
                     "SELECT {kind}, local_{kind}, {kind}_remote FROM items WHERE id = ?"
-                ))
+                )))
                 .bind(item_id)
                 .fetch_one(&self.db)
                 .await?;

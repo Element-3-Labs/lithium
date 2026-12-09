@@ -145,22 +145,22 @@ async fn redeem(
         ));
     }
     let mut tx = crate::db::begin_write(&state.db).await?;
-    let claimed = sqlx::query(&format!(
+    let claimed = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE invites SET used_at = {NOW} WHERE id = ? AND used_at IS NULL AND expires_at > {NOW}"
-    ))
+    )))
     .bind(invite.id)
     .execute(&mut *tx)
     .await?;
     if claimed.rows_affected() == 0 {
         return Err(ApiError::Conflict("this invite was already used".into()));
     }
-    let user: User = sqlx::query_as(&format!(
+    let user: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO users (username, display_name, kind, role, home_key, home_uid, home_name, created_at)
          VALUES ('remote-' || ?3, ?1, 'remote', 'user', ?2, ?3, ?4, {NOW})
          ON CONFLICT (home_key, home_uid) WHERE kind = 'remote'
          DO UPDATE SET display_name = excluded.display_name, home_name = excluded.home_name
          RETURNING {USER_COLUMNS}"
-    ))
+    )))
     .bind(display_name)
     .bind(home_key)
     .bind(uid)
@@ -253,9 +253,9 @@ fn local(current: &CurrentUser) -> Result<(), ApiError> {
 }
 
 async fn find(state: &AppState, current: &CurrentUser, id: i64) -> Result<Connection, ApiError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {CONNECTION_COLUMNS} FROM connections WHERE id = ? AND user_id = ?"
-    ))
+    )))
     .bind(id)
     .bind(current.user.id)
     .fetch_optional(&state.db)
@@ -271,9 +271,9 @@ pub async fn list(
     current: CurrentUser,
 ) -> Result<Json<Vec<Connection>>, ApiError> {
     Ok(Json(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CONNECTION_COLUMNS} FROM connections WHERE user_id = ? ORDER BY server_name COLLATE NOCASE"
-        ))
+        )))
         .bind(current.user.id)
         .fetch_all(&state.db)
         .await?,
@@ -344,14 +344,14 @@ pub async fn add(
             "the server answered with another key".into(),
         ));
     }
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO connections (user_id, server_key, server_name, public_name, token, status, created_at, checked_at)
          VALUES (?, ?, ?, ?, ?, 'active', {NOW}, {NOW})
          ON CONFLICT (user_id, server_key) DO UPDATE SET server_name = excluded.server_name,
             public_name = excluded.public_name, token = excluded.token, status = 'active', error = NULL,
             checked_at = excluded.checked_at
          RETURNING id"
-    ))
+    )))
     .bind(current.user.id)
     .bind(&key)
     .bind(&joined.server_name)
@@ -406,9 +406,9 @@ pub async fn check(
         Err(ApiError::Rejected(_, message)) => (connection.status.as_str(), Some(message)),
         Err(e) => return Err(e),
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE connections SET status = ?, error = ?, checked_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(status)
     .bind(error)
     .bind(id)
