@@ -12,7 +12,7 @@
 - web player subtitles does not display
 - other videos: thumbnail?
 - tile size
-- radio (same style "playlist")
+- AI assistant?
 
 # Later
 
@@ -27,6 +27,11 @@
 
 # Done
 
+- notifications with posters, etc...
+- radio (same style "playlist")
+- display changelog on site
+- issues on github?
+- why emissions does not have poster?
 - webradios
 - nicolas protocol
 - email template
