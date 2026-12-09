@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiJson, ApiQuery};
 use crate::metadata::set_setting;
 use crate::public_name::{self, SETTING_CHECKED_AT, SETTING_NAME, SETTING_STATUS, Status};
@@ -102,9 +102,8 @@ async fn check(state: &AppState) -> Result<(), ApiError> {
 )]
 pub async fn get_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<ServerSettings>, ApiError> {
-    current.require_admin()?;
     Ok(Json(read(&state).await?))
 }
 
@@ -122,10 +121,9 @@ pub async fn get_server(
 )]
 pub async fn update_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<UpdateServerSettings>,
 ) -> Result<Json<ServerSettings>, ApiError> {
-    current.require_admin()?;
     let name = body
         .name
         .map(|name| {
@@ -192,9 +190,8 @@ pub async fn update_server(
 )]
 pub async fn verify(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<ServerSettings>, ApiError> {
-    current.require_admin()?;
     check(&state).await?;
     Ok(Json(read(&state).await?))
 }
@@ -253,9 +250,8 @@ pub(crate) async fn remote_status(
     responses((status = 200, body = crate::remote::RemoteStatus), (status = 403, body = crate::error::Problem)))]
 pub async fn get_remote(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<crate::remote::RemoteStatus>, ApiError> {
-    current.require_admin()?;
     Ok(Json(remote_status(&state).await?))
 }
 
@@ -264,10 +260,9 @@ pub async fn get_remote(
     responses((status = 200, body = crate::remote::RemoteStatus), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn update_remote(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<UpdateRemote>,
 ) -> Result<Json<crate::remote::RemoteStatus>, ApiError> {
-    current.require_admin()?;
     if let Some(relay) = body.relay.as_deref().map(str::trim) {
         if !relay.is_empty()
             && (!relay.starts_with("https://") || relay.parse::<iroh::RelayUrl>().is_err())

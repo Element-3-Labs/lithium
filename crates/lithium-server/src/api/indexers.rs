@@ -12,7 +12,8 @@ use crate::acquire::access::{self, Auth};
 use crate::acquire::budget::{self, Origin, Outcome};
 use crate::acquire::cardigann::{self, definition::Definition, definition::Setting, site, source};
 use crate::acquire::indexer::{self, Caps, IndexerKind, Release, SearchQuery};
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::Admin;
+use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 
 /// An indexer as returned by the API; the key itself is never returned.
@@ -425,11 +426,7 @@ async fn check(state: &AppState, id: i64) -> Result<TestResult, ApiError> {
 /// All indexers.
 #[utoipa::path(operation_id = "list_indexers", get, path = "/indexers", tag = "acquisition",
     responses((status = 200, body = Vec<Indexer>), (status = 403, body = crate::error::Problem)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<Vec<Indexer>>, ApiError> {
-    current.require_admin()?;
+pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<Indexer>>, ApiError> {
     let indexers = sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM indexers ORDER BY priority, name"
     ))
@@ -443,10 +440,9 @@ pub async fn list(
     responses((status = 201, body = Indexer), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(input): ApiJson<IndexerInput>,
 ) -> Result<(StatusCode, Json<Indexer>), ApiError> {
-    current.require_admin()?;
     validate(&input)?;
     if input.kind == Some(IndexerKind::Cardigann) {
         return create_site(&state, &input).await;
@@ -557,11 +553,10 @@ async fn create_site(
     responses((status = 200, body = Indexer), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<IndexerInput>,
 ) -> Result<Json<Indexer>, ApiError> {
-    current.require_admin()?;
     validate(&input)?;
     let existing = find(&state, id).await?;
     let is_site = existing.kind == IndexerKind::Cardigann;
@@ -671,10 +666,9 @@ pub async fn update(
     responses((status = 204, description = "Removed"), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let mut tx = crate::db::begin_write(&state.db).await?;
     let deleted = sqlx::query("DELETE FROM indexers WHERE id = ?")
         .bind(id)
@@ -702,10 +696,9 @@ pub async fn delete(
     responses((status = 200, body = TestResult), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn test(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<TestResult>, ApiError> {
-    current.require_admin()?;
     find(&state, id).await?;
     Ok(Json(check(&state, id).await?))
 }
@@ -911,10 +904,9 @@ pub fn judge(
     responses((status = 200, body = Vec<FoundRelease>), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn search(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<SearchQuery>,
 ) -> Result<Json<Vec<FoundRelease>>, ApiError> {
-    current.require_admin()?;
     let has_target = query.q.as_deref().is_some_and(|q| !q.trim().is_empty())
         || query.imdb.is_some()
         || query.tmdb.is_some()
@@ -984,9 +976,8 @@ fn present_string<'de, D: serde::Deserializer<'de>>(
     responses((status = 200, body = IndexerSettings), (status = 403, body = crate::error::Problem)))]
 pub async fn get_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<IndexerSettings>, ApiError> {
-    current.require_admin()?;
     let setting = |key| crate::metadata::setting(&state.db, key);
     Ok(Json(IndexerSettings {
         solver_url: access::solver(&state.db).await?,
@@ -1004,10 +995,9 @@ pub async fn get_settings(
     responses((status = 200, body = IndexerSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn update_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiJson(body): ApiJson<IndexerSettings>,
 ) -> Result<Json<IndexerSettings>, ApiError> {
-    current.require_admin()?;
     let url = body
         .solver_url
         .as_deref()
@@ -1043,7 +1033,7 @@ pub async fn update_settings(
             source::refresh_in_background(&state);
         }
     }
-    get_settings(State(state), current).await
+    get_settings(State(state), Admin(current)).await
 }
 
 /// A site the catalog offers.
@@ -1080,9 +1070,8 @@ const CATALOG_COLUMNS: &str = "id, name, description, language, type, unsupporte
     responses((status = 200, body = Vec<CatalogEntry>), (status = 403, body = crate::error::Problem)))]
 pub async fn catalog(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<Vec<CatalogEntry>>, ApiError> {
-    current.require_admin()?;
     let entries = sqlx::query_as(&format!(
         "SELECT {CATALOG_COLUMNS} FROM indexer_definitions ORDER BY name COLLATE NOCASE"
     ))
@@ -1097,10 +1086,9 @@ pub async fn catalog(
     responses((status = 200, body = CatalogSite), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn catalog_site(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<String>,
 ) -> Result<Json<CatalogSite>, ApiError> {
-    current.require_admin()?;
     let entry: CatalogEntry = sqlx::query_as(&format!(
         "SELECT {CATALOG_COLUMNS} FROM indexer_definitions WHERE id = ?"
     ))
@@ -1126,9 +1114,8 @@ pub async fn catalog_site(
     responses((status = 202, description = "Refreshing"), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn refresh_catalog(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if crate::metadata::setting(&state.db, source::SETTING_SOURCE)
         .await?
         .is_none()

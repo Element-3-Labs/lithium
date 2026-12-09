@@ -13,7 +13,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::config::{DataDirSource, HardwareAcceleration};
 use crate::error::ApiError;
 use crate::playback::encoders::Encoders;
@@ -160,11 +160,7 @@ fn local_addresses(host: IpAddr, port: u16, primary: Option<IpAddr>) -> Vec<Stri
 /// About this server: data folder, setup, FFmpeg and addresses (admins).
 #[utoipa::path(operation_id = "server_about", get, path = "/stats/server", tag = "stats",
     responses((status = 200, body = ServerAbout), (status = 403, body = crate::error::Problem)))]
-pub async fn about(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<ServerAbout>, ApiError> {
-    current.require_admin()?;
+pub async fn about(State(state): State<AppState>, _: Admin) -> Result<Json<ServerAbout>, ApiError> {
     let config = &state.config;
     let disk = fs4::statvfs(&state.data_dir).ok();
     let path = |p: &Path| p.to_string_lossy().into_owned();

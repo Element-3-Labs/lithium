@@ -16,7 +16,8 @@ use crate::acquire::monitor::{
 };
 use crate::api::indexers::{FoundRelease, search_all};
 use crate::api::session::is_unique_violation;
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::Admin;
+use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::{musicbrainz, provider_settings, tmdb, tvmaze};
 
@@ -261,10 +262,9 @@ async fn found(state: &AppState, id: i64) -> Result<Wanted, ApiError> {
     responses((status = 200, body = Vec<Discovered>), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn discover(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<DiscoverQuery>,
 ) -> Result<Json<Vec<Discovered>>, ApiError> {
-    current.require_admin()?;
     Ok(Json(search_titles(&state, &query.kind, &query.q).await?))
 }
 
@@ -350,10 +350,9 @@ fn rank(matches: &mut [Discovered], title: &str, year: Option<i64>) {
     responses((status = 200, body = Identified), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn identify(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<IdentifyQuery>,
 ) -> Result<Json<Identified>, ApiError> {
-    current.require_admin()?;
     let info = crate::acquire::release::parse(query.name.trim());
     if info.title.trim().is_empty() {
         return Err(ApiError::BadRequest("no title in this name".into()));
@@ -382,10 +381,9 @@ pub async fn identify(
     responses((status = 200, body = Vec<WantedEntry>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<ListQuery>,
 ) -> Result<Json<Vec<WantedEntry>>, ApiError> {
-    current.require_admin()?;
     let rows: Vec<Wanted> = sqlx::query_as(&format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE ?1 IS NULL OR w.kind = ?1 ORDER BY w.title COLLATE NOCASE"
     ))
@@ -414,10 +412,9 @@ pub async fn list(
     ))]
 pub async fn add(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<AddWanted>,
 ) -> Result<(StatusCode, Json<WantedEntry>), ApiError> {
-    current.require_admin()?;
     let monitor = body.monitor.clone().unwrap_or_else(|| "all".into());
     let id = create_entry(
         &state,
@@ -658,10 +655,9 @@ pub async fn create_entry(
     responses((status = 200, body = WantedEntry), (status = 404, body = crate::error::Problem)))]
 pub async fn get(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<WantedEntry>, ApiError> {
-    current.require_admin()?;
     let wanted = found(&state, id).await?;
     Ok(Json(entry(&state, wanted, true).await?))
 }
@@ -672,11 +668,10 @@ pub async fn get(
     responses((status = 200, body = WantedEntry), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<UpdateWanted>,
 ) -> Result<Json<WantedEntry>, ApiError> {
-    current.require_admin()?;
     let wanted = found(&state, id).await?;
     if let Some(monitor) = &body.monitor {
         check_monitor(&wanted.kind, monitor)?;
@@ -737,10 +732,9 @@ pub async fn update(
     responses((status = 204, description = "Removed"), (status = 404, body = crate::error::Problem)))]
 pub async fn remove(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let removed = sqlx::query("DELETE FROM wanted WHERE id = ?")
         .bind(id)
         .execute(&state.db)
@@ -769,10 +763,9 @@ pub struct SearchOutcome {
     responses((status = 200, body = SearchOutcome), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn search_one(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<SearchOutcome>, ApiError> {
-    current.require_admin()?;
     found(&state, id).await?;
     let wanted = monitor::find(&state.db, id)
         .await?
@@ -786,11 +779,7 @@ pub async fn search_one(
 /// Searches for everything missing on the wanted list, in the background.
 #[utoipa::path(operation_id = "search_all_wanted", post, path = "/wanted/search", tag = "monitoring",
     responses((status = 202, description = "Search queued")))]
-pub async fn search_every(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
+pub async fn search_every(State(state): State<AppState>, _: Admin) -> Result<StatusCode, ApiError> {
     state.monitor.request(&state, Job::AllMissing);
     Ok(StatusCode::ACCEPTED)
 }
@@ -801,11 +790,10 @@ pub async fn search_every(
     responses((status = 200, body = Vec<FoundRelease>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn releases(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<ReleasesQuery>,
 ) -> Result<Json<Vec<FoundRelease>>, ApiError> {
-    current.require_admin()?;
     let wanted = found(&state, id).await?;
     let ids = &wanted.external_ids.0;
     let search = if wanted.kind != "show" {

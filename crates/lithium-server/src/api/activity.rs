@@ -4,7 +4,7 @@ use axum::Json;
 use axum::extract::State;
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiPath};
 use crate::jobs::{Control, JobList};
 use crate::metadata::{JOB_CHECKING, JOB_DETAILS, JOB_MATCHING};
@@ -12,11 +12,7 @@ use crate::metadata::{JOB_CHECKING, JOB_DETAILS, JOB_MATCHING};
 /// Every background job running or waiting, and the runs of the last day (admins).
 #[utoipa::path(get, path = "/activity", operation_id = "list_jobs", tag = "server",
     responses((status = 200, body = JobList), (status = 403, body = crate::error::Problem)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<JobList>, ApiError> {
-    current.require_admin()?;
+pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<JobList>, ApiError> {
     listed(&state).await
 }
 
@@ -56,10 +52,9 @@ fn check(state: &AppState, job: &str, control: Control) -> Result<(), ApiError> 
     responses((status = 200, body = JobList), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn cancel(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(job): ApiPath<String>,
 ) -> Result<Json<JobList>, ApiError> {
-    current.require_admin()?;
     check(&state, &job, Control::Cancel)?;
     // The queue goes back as it was before the run: never matched titles unmatched, matched
     // ones as they were; details aren't fetched (a later "Fill in missing info" asks again).
@@ -85,10 +80,9 @@ pub async fn cancel(
     responses((status = 200, body = JobList), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn pause(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(job): ApiPath<String>,
 ) -> Result<Json<JobList>, ApiError> {
-    current.require_admin()?;
     check(&state, &job, Control::Pause)?;
     state.jobs.pause(&job, true);
     listed(&state).await
@@ -100,10 +94,9 @@ pub async fn pause(
     responses((status = 200, body = JobList), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn resume(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(job): ApiPath<String>,
 ) -> Result<Json<JobList>, ApiError> {
-    current.require_admin()?;
     check(&state, &job, Control::Pause)?;
     state.jobs.pause(&job, false);
     listed(&state).await

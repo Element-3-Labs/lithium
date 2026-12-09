@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::auth::{self, CurrentUser};
+use crate::auth::Admin;
+use crate::auth::{self};
 use crate::error::{ApiError, ApiQuery};
 use crate::library::scan::Mode;
 
@@ -50,11 +51,7 @@ pub struct ScanHookQuery {
 /// Whether the webhook URL is on.
 #[utoipa::path(operation_id = "get_scan_hook", get, path = "/settings/scan-hook", tag = "libraries",
     responses((status = 200, body = ScanHook), (status = 403, body = crate::error::Problem)))]
-pub async fn get_hook(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<ScanHook>, ApiError> {
-    current.require_admin()?;
+pub async fn get_hook(State(state): State<AppState>, _: Admin) -> Result<Json<ScanHook>, ApiError> {
     Ok(Json(ScanHook {
         enabled: stored_hash(&state).await?.is_some(),
     }))
@@ -65,9 +62,8 @@ pub async fn get_hook(
     responses((status = 200, body = NewScanHook), (status = 403, body = crate::error::Problem)))]
 pub async fn create_hook(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<NewScanHook>, ApiError> {
-    current.require_admin()?;
     let token = auth::random_secret("lsh_");
     sqlx::query("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2")
         .bind(KEY)
@@ -80,11 +76,7 @@ pub async fn create_hook(
 /// Turns the webhook off: the token stops working.
 #[utoipa::path(operation_id = "delete_scan_hook", delete, path = "/settings/scan-hook", tag = "libraries",
     responses((status = 204), (status = 403, body = crate::error::Problem)))]
-pub async fn delete_hook(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
+pub async fn delete_hook(State(state): State<AppState>, _: Admin) -> Result<StatusCode, ApiError> {
     sqlx::query("DELETE FROM settings WHERE key = ?")
         .bind(KEY)
         .execute(&state.db)

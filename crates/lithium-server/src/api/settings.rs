@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::{self, CurrentUser};
+use crate::auth::Admin;
+use crate::auth::{self};
 use crate::error::{ApiError, ApiJson};
 use crate::metadata::{
     self, SETTING_LANGUAGE, SETTING_OMDB_KEY, SETTING_TMDB_KEY, SETTING_TVDB_KEY, SETTING_TVDB_PIN,
@@ -76,9 +77,8 @@ async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
 )]
 pub async fn get_metadata(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<MetadataSettings>, ApiError> {
-    current.require_admin()?;
     Ok(Json(read(&state).await?))
 }
 
@@ -97,10 +97,9 @@ pub async fn get_metadata(
 )]
 pub async fn update_metadata(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<UpdateMetadataSettings>,
 ) -> Result<Json<MetadataSettings>, ApiError> {
-    current.require_admin()?;
     if let Some(language) = &body.language {
         let Some(language) = auth::validate_locale(language)? else {
             return Err(ApiError::BadRequest(

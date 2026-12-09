@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::api::me::{ProfileFields, apply_profile, remote_has_no_password};
 use crate::api::session::is_unique_violation;
+use crate::auth::Admin;
 use crate::auth::{self, CurrentUser, NOW, RequestPermission, Role, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
@@ -81,11 +82,7 @@ fn no_owner_role(role: Option<Role>) -> Result<(), ApiError> {
     tag = "users",
     responses((status = 200, body = Vec<User>), (status = 403, body = crate::error::Problem))
 )]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<Vec<User>>, ApiError> {
-    current.require_admin()?;
+pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<User>>, ApiError> {
     let users = sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users ORDER BY id"))
         .fetch_all(&state.db)
         .await?;
@@ -108,10 +105,9 @@ pub async fn list(
 )]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<CreateUser>,
 ) -> Result<(StatusCode, Json<User>), ApiError> {
-    current.require_admin()?;
     no_owner_role(body.role)?;
     auth::validate_username(&body.username)?;
     let display_name = auth::validate_display_name(&body.display_name)?;
@@ -149,10 +145,9 @@ pub async fn create(
 )]
 pub async fn get(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<User>, ApiError> {
-    current.require_admin()?;
     Ok(Json(find(&state, id).await?))
 }
 
@@ -173,11 +168,10 @@ pub async fn get(
 )]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<UpdateUser>,
 ) -> Result<Json<User>, ApiError> {
-    current.require_admin()?;
     let target = find(&state, id).await?;
     not_a_profile(&target)?;
     if target.role == Role::Owner && current.user.role != Role::Owner {
@@ -284,10 +278,9 @@ pub async fn update(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let target = find(&state, id).await?;
     not_a_profile(&target)?;
     if target.role == Role::Owner {

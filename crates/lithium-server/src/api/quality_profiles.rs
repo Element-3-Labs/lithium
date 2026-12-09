@@ -11,6 +11,7 @@ use crate::AppState;
 use crate::acquire::decide::{PreferredTerm, ProfileRules};
 use crate::acquire::quality;
 use crate::api::session::is_unique_violation;
+use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
@@ -152,9 +153,8 @@ pub async fn qualities(_current: CurrentUser) -> Json<Vec<QualityLevel>> {
     responses((status = 200, body = Vec<QualityProfile>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<Vec<QualityProfile>>, ApiError> {
-    current.require_admin()?;
     Ok(Json(
         sqlx::query_as(&format!(
             "SELECT {COLUMNS} FROM quality_profiles ORDER BY id"
@@ -169,10 +169,9 @@ pub async fn list(
     responses((status = 201, body = QualityProfile), (status = 400, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(input): ApiJson<ProfileInput>,
 ) -> Result<(StatusCode, Json<QualityProfile>), ApiError> {
-    current.require_admin()?;
     validate(&input)?;
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO quality_profiles (name, qualities, cutoff, languages, min_mb_per_hour, max_mb_per_hour, min_seeders,
@@ -200,11 +199,10 @@ pub async fn create(
     responses((status = 200, body = QualityProfile), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<ProfileInput>,
 ) -> Result<Json<QualityProfile>, ApiError> {
-    current.require_admin()?;
     validate(&input)?;
     find(&state, id).await?;
     sqlx::query(
@@ -233,10 +231,9 @@ pub async fn update(
     responses((status = 204, description = "Removed"), (status = 404, body = crate::error::Problem), (status = 409, description = "In use", body = crate::error::Problem)))]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let profile = find(&state, id).await?;
     if profile.used_by > 0 {
         return Err(ApiError::Conflict(format!(

@@ -229,3 +229,67 @@ async fn apps_on_other_origins_get_cors_without_credentials() {
     let response = app.oneshot(get).await.unwrap();
     assert_eq!(response.headers()["access-control-allow-origin"], "*");
 }
+
+/// `x-admin` marks exactly the operations a regular person is refused as not an admin: each is
+/// called as one (path values `1`, no body), and refused ones answer with [`ADMINS_ONLY`].
+#[tokio::test]
+async fn x_admin_marks_exactly_the_operations_refused_to_non_admins() {
+    use axum::http::Method;
+    use lithium_server::auth::ADMINS_ONLY;
+    use std::collections::BTreeSet;
+
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = common::setup_owner(&app).await;
+    let (_, mut token) = common::create_user(&app, &owner, "robin", "user").await;
+    let doc: serde_json::Value =
+        serde_json::from_str(&lithium_server::api::openapi_document()).unwrap();
+
+    let (mut marked, mut refused) = (BTreeSet::new(), BTreeSet::new());
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        let uri = path
+            .split('/')
+            .map(|s| if s.starts_with('{') { "1" } else { s })
+            .collect::<Vec<_>>()
+            .join("/");
+        for (method, operation) in item.as_object().unwrap() {
+            let Ok(method) = method.to_uppercase().parse::<Method>() else {
+                continue;
+            };
+            let name = format!("{method} {path}");
+            if operation["x-admin"] == true {
+                marked.insert(name.clone());
+            }
+            // Signing out (or anything ending the session) mid-way: sign in again and retry.
+            for _ in 0..2 {
+                let call = common::call(&app, method.clone(), &uri, Some(&token), None);
+                let Ok(response) =
+                    tokio::time::timeout(std::time::Duration::from_secs(5), call).await
+                else {
+                    break;
+                };
+                if response.status() == StatusCode::UNAUTHORIZED {
+                    token = common::login(&app, "robin", common::PASSWORD).await;
+                    continue;
+                }
+                if response.status() == StatusCode::FORBIDDEN
+                    && json(response).await["detail"] == ADMINS_ONLY
+                {
+                    refused.insert(name.clone());
+                }
+                break;
+            }
+        }
+    }
+    let unmarked: Vec<_> = refused.difference(&marked).collect();
+    let open: Vec<_> = marked.difference(&refused).collect();
+    assert!(
+        unmarked.is_empty() && open.is_empty(),
+        "refused but not marked x-admin: {unmarked:#?}\nmarked x-admin but not refused: {open:#?}"
+    );
+    assert!(
+        refused.len() > 100,
+        "{} admin-only operations",
+        refused.len()
+    );
+}

@@ -8,7 +8,7 @@ use sqlx::types::Json as DbJson;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiPath};
 use crate::library::organize::{self, Entry, EntryKind, EntryStatus};
 
@@ -139,10 +139,9 @@ async fn busy(state: &AppState, library_id: i64) -> Result<bool, ApiError> {
     ))]
 pub async fn preview(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<(StatusCode, Json<OrganizeRun>), ApiError> {
-    current.require_admin()?;
     let kind: String = sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
         .bind(id)
         .fetch_optional(&state.db)
@@ -171,10 +170,9 @@ pub async fn preview(
     responses((status = 200, body = OrganizeRun), (status = 404, body = crate::error::Problem)))]
 pub async fn get(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(run): ApiPath<i64>,
 ) -> Result<Json<OrganizeRun>, ApiError> {
-    current.require_admin()?;
     Ok(Json(view(find(&state, run).await?, true)))
 }
 
@@ -184,10 +182,9 @@ pub async fn get(
     responses((status = 200, body = Vec<OrganizeRun>)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<OrganizeRun>>, ApiError> {
-    current.require_admin()?;
     let rows: Vec<RunRow> = sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM organize_runs WHERE library_id = ? ORDER BY id DESC LIMIT 20"
     ))
@@ -207,10 +204,9 @@ pub async fn list(
     ))]
 pub async fn apply(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(run): ApiPath<i64>,
 ) -> Result<(StatusCode, Json<OrganizeRun>), ApiError> {
-    current.require_admin()?;
     let row = find(&state, run).await?;
     if row.state != "planned" {
         return Err(ApiError::Conflict(
@@ -241,10 +237,9 @@ pub async fn apply(
     ))]
 pub async fn undo(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(run): ApiPath<i64>,
 ) -> Result<(StatusCode, Json<OrganizeRun>), ApiError> {
-    current.require_admin()?;
     let row = find(&state, run).await?;
     if row.state != "done" {
         return Err(ApiError::Conflict(

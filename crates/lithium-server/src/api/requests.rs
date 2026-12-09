@@ -10,6 +10,7 @@ use crate::AppState;
 use crate::acquire::monitor::Job;
 use crate::api::session::is_unique_violation;
 use crate::api::wanted::{self, check_kind, provider};
+use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW, RequestPermission};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::library::item_visible;
@@ -419,11 +420,10 @@ async fn pending(state: &AppState, id: i64) -> Result<(String, String), ApiError
               (status = 404, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
 pub async fn accept(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<AcceptRequest>,
 ) -> Result<Json<TitleRequest>, ApiError> {
-    current.require_admin()?;
     let (kind, provider_id) = pending(&state, id).await?;
     let wanted = match wanted_id(&state, &kind, &provider_id).await? {
         Some(existing) => existing,
@@ -470,11 +470,10 @@ pub async fn accept(
               (status = 404, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
 pub async fn refuse(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<RefuseRequest>,
 ) -> Result<Json<TitleRequest>, ApiError> {
-    current.require_admin()?;
     let reason = body
         .reason
         .as_deref()

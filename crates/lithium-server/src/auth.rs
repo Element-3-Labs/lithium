@@ -268,8 +268,29 @@ impl CurrentUser {
     pub fn require_admin(&self) -> Result<(), ApiError> {
         match self.user.role {
             Role::Owner | Role::Admin => Ok(()),
-            Role::User => Err(ApiError::Forbidden),
+            Role::User => Err(ApiError::Rejected(
+                axum::http::StatusCode::FORBIDDEN,
+                ADMINS_ONLY.into(),
+            )),
         }
+    }
+}
+
+/// The refusal of an admin-only request: its own words, so the API's `x-admin` marks can be
+/// checked against what the server does (tests/it/api.rs).
+pub const ADMINS_ONLY: &str = "Only the server's owners and admins can do this";
+
+/// The signed-in person, when they are an owner or an admin: an admin-only handler takes it first,
+/// so anyone else is refused before the request is read any further.
+pub struct Admin(pub CurrentUser);
+
+impl<S: Send + Sync> FromRequestParts<S> for Admin {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, ApiError> {
+        let current = CurrentUser::from_request_parts(parts, state).await?;
+        current.require_admin()?;
+        Ok(Self(current))
     }
 }
 

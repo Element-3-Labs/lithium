@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::Admin;
+use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::share::{Addr, Credentials, Health, Shares, TEST_TIMEOUT, reason};
 
@@ -270,10 +271,9 @@ async fn stored_password(state: &AppState, id: i64) -> Result<String, ApiError> 
     responses((status = 200, body = NetworkShare), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn check(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<NetworkShare>, ApiError> {
-    current.require_admin()?;
     check_share(&state, id).await?;
     Ok(Json(view(&state, find(&state, id).await?).await?))
 }
@@ -283,9 +283,8 @@ pub async fn check(
     responses((status = 200, body = Vec<NetworkShare>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<Vec<NetworkShare>>, ApiError> {
-    current.require_admin()?;
     let mut out = Vec::new();
     for row in rows(&state, None).await? {
         out.push(view(&state, row).await?);
@@ -299,10 +298,9 @@ pub async fn list(
         (status = 409, description = "That share is already in the list", body = crate::error::Problem)))]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(input): ApiJson<ShareInput>,
 ) -> Result<(StatusCode, Json<NetworkShare>), ApiError> {
-    current.require_admin()?;
     for (name, value) in [
         ("name", &input.name),
         ("username", &input.username),
@@ -374,11 +372,10 @@ pub async fn create(
         (status = 404, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<ShareInput>,
 ) -> Result<Json<NetworkShare>, ApiError> {
-    current.require_admin()?;
     for (name, value) in [
         ("name", &input.name),
         ("username", &input.username),
@@ -484,10 +481,9 @@ pub async fn update(
         (status = 409, description = "Libraries still use it", body = crate::error::Problem)))]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let row = find(&state, id).await?;
     let folders = folders_on(&state, &addr_of(&row).root()).await?;
     if !folders.is_empty() {
@@ -510,10 +506,9 @@ pub async fn delete(
     responses((status = 200, body = ShareTest), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn test(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(input): ApiJson<ShareTestInput>,
 ) -> Result<Json<ShareTest>, ApiError> {
-    current.require_admin()?;
     for (name, value) in [
         ("username", &input.username),
         ("password", &input.password),
@@ -592,11 +587,10 @@ pub async fn test(
         (status = 404, body = crate::error::Problem)))]
 pub async fn folders(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<FoldersQuery>,
 ) -> Result<Json<ShareFolders>, ApiError> {
-    current.require_admin()?;
     let root = addr_of(&find(&state, id).await?);
     let inside = query.path.unwrap_or_default();
     // A path inside the share, or a full address on it (as listings give them).
