@@ -107,6 +107,8 @@ pub struct AppState {
     pub connections: Arc<connections::Syncer>,
     /// Where notifications are delivered (see `notify`).
     pub notify: Arc<notify::Notifier>,
+    /// The server's linked WhatsApp number (see `notify::whatsapp`).
+    pub whatsapp: Arc<notify::whatsapp::WhatsApp>,
     pub data_dir: std::path::PathBuf,
     /// How the server was started (defaults for `data_dir` in tests).
     pub config: Arc<config::Config>,
@@ -153,6 +155,7 @@ impl AppState {
             data_dir.join("images"),
             Arc::clone(&shares),
         )?;
+        let whatsapp = notify::whatsapp::WhatsApp::new(data_dir, events.clone());
         Ok(Self {
             scanner: library::scan::Scanner::new(
                 db.clone(),
@@ -199,6 +202,7 @@ impl AppState {
             ),
             connections: Arc::default(),
             notify: Arc::default(),
+            whatsapp,
             data_dir: data_dir.to_path_buf(),
             config: Arc::new(config::Config::load(config::Cli {
                 data_dir: Some(data_dir.to_path_buf()),
@@ -368,6 +372,7 @@ pub async fn run_until(
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());
     notify::sources::spawn(state.clone());
+    state.whatsapp.start();
     backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();

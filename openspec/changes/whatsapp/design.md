@@ -22,3 +22,11 @@ Migration widens the `kind` CHECKs of `notification_channels` and `server_channe
 
 ## Tests
 Server tests use the fake sender: a personal channel sends to `<digits>@s.whatsapp.net`, a server channel to its group, nothing linked fails with a kept error, admin-only endpoints answer 403 to others. The e2e uses a server started with `LITHIUM_FAKE_WHATSAPP=1` (debug builds only), which links instantly with a fake QR and lists two groups.
+
+## As built (differences from the plan above)
+- **Who sees what**: `GET /server/whatsapp` is for admins only (state, QR or pairing code, number, error), like the rest of the server's notification settings. People learn whether a WhatsApp channel can be added from `whatsapp_ready` in `GET /me/notifications`, next to `email_ready`: no second endpoint with a public part.
+- **QR refresh**: the server publishes `whatsapp.changed` (no data: the QR is for admins only) and the card asks for the status again.
+- **The stand-in**: no separate `Sender` trait; the stand-in is a mode of `notify::whatsapp::WhatsApp`, since linking and the groups need faking too, not only sending. Tests use `WhatsApp::fake()`. `LITHIUM_FAKE_WHATSAPP=1` is honoured in every build, not only debug ones: the e2e runner starts the release binary (`target/release/lithium-server`), and sets the variable for every server it starts, like its stand-ins for LRCLIB and Radio Browser (`LITHIUM_LRCLIB_URL`…). The server logs a warning when it is on. It only ever sends nothing, so it opens no hole.
+- **Text**: title and body, without the link path (the same shortcut as the other chat channels: the server knows no public address to make it a link).
+- **A group channel's name**: the channel's own name (the card's), set to the group's name when picked; only the group id is in `config.group`.
+- **Backups** hold the database, not `whatsapp.db`: after a restore, an admin links the number again (the channels are kept).

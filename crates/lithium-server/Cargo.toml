@@ -67,6 +67,8 @@ fancy-regex = "0.21.0"
 # Backup archives (src/backup): read and write, deflate, WinZip AES.
 zip = { version = "9.9.0", default-features = false, features = ["aes-crypto", "deflate-flate2"] }
 walkdir = "2.5.1"
+# The server's linked WhatsApp number (notify/whatsapp.rs): no voice or calls, its own SQLite file.
+whatsapp-rust = { version = "0.8.0", default-features = false, features = ["sqlite-storage", "sqlite-storage-bundled", "tokio-transport", "tokio-runtime", "tokio-native", "ureq-client"] }
 rusty-s3 = "0.12"
 russh = "0.66"
 russh-sftp = "4"

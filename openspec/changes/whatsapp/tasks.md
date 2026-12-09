@@ -12,10 +12,10 @@
 
 ## 2. Server
 
-- [ ] 2.1 `whatsapp-rust` (no voice/calls); `notify/whatsapp.rs`: session in `whatsapp.db`, started at boot when linked; link by QR or pairing code, unlink, status, groups; `Sender` trait with a fake (`LITHIUM_FAKE_WHATSAPP=1`, debug builds only).
-- [ ] 2.2 Migration: `whatsapp` in the `kind` CHECKs of `notification_channels` and `server_channels`.
-- [ ] 2.3 `channels::deliver` for `whatsapp` (person: phone; server: group), errors kept on the channel.
-- [ ] 2.4 `GET /server/whatsapp` (linked for anyone signed in; number and state for admins), `POST /server/whatsapp/link`, `DELETE /server/whatsapp`, `GET /server/whatsapp/groups` (admins only).
+- [x] 2.1 `whatsapp-rust` (no voice/calls); `notify/whatsapp.rs`: session in `whatsapp.db`, started at boot when linked; link by QR or pairing code, unlink, status, groups; `Sender` trait with a fake (`LITHIUM_FAKE_WHATSAPP=1`, debug builds only).
+- [x] 2.2 Migration: `whatsapp` in the `kind` CHECKs of `notification_channels` and `server_channels`.
+- [x] 2.3 `channels::deliver` for `whatsapp` (person: phone; server: group), errors kept on the channel.
+- [x] 2.4 `GET /server/whatsapp` (linked for anyone signed in; number and state for admins), `POST /server/whatsapp/link`, `DELETE /server/whatsapp`, `GET /server/whatsapp/groups` (admins only).
   - Verify: `tests/it/notifications.rs` WhatsApp tests with the fake sender (phone, group, not linked, 403).
 
 ## 3. Web

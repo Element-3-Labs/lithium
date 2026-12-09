@@ -6,6 +6,7 @@
 pub mod channels;
 mod email;
 pub mod sources;
+pub mod whatsapp;
 
 use std::collections::HashMap;
 use std::time::Duration;

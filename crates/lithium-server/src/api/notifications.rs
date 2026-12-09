@@ -14,6 +14,7 @@ use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::notify::channels::{self, ChannelConfig, Smtp};
+use crate::notify::whatsapp::{WhatsAppGroup, WhatsAppStatus};
 use crate::notify::{
     self, Audience, CATALOG, CHANNEL_ROW, ChannelRow, Notice, Prefs, SERVER_CHANNEL_ROW,
     ServerChannelRow, Table,
@@ -39,6 +40,8 @@ pub struct NotificationSettings {
     pub kinds: Vec<NotificationKind>,
     /// The server's email is set up (an Email channel can be added).
     pub email_ready: bool,
+    /// The server has a WhatsApp number linked (a WhatsApp channel can be added).
+    pub whatsapp_ready: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -90,6 +93,7 @@ async fn settings(
             })
             .collect(),
         email_ready: channels::smtp(state).await?.is_some(),
+        whatsapp_ready: state.whatsapp.linked(),
     })
 }
 
@@ -130,7 +134,7 @@ pub async fn put(
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Channel {
     pub id: i64,
-    /// `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `device`.
+    /// `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook`, `whatsapp` or `device`.
     pub kind: String,
     pub name: String,
     pub config: ChannelConfig,
@@ -225,6 +229,7 @@ const KINDS: &[(&str, &str)] = &[
     ("email", "Email"),
     ("ntfy", "ntfy"),
     ("webhook", "Webhook"),
+    ("whatsapp", "WhatsApp"),
     ("device", "This device"),
 ];
 
@@ -245,8 +250,29 @@ fn http_url(url: &str, what: &str) -> Result<String, ApiError> {
     }
 }
 
-/// The channel's settings, checked for its kind (only its own fields are kept).
-fn checked_config(kind: &str, config: ChannelConfig) -> Result<ChannelConfig, ApiError> {
+/// A phone number in international format (`+41 79 123 45 67`, `0041…`) as its digits.
+pub fn phone_digits(phone: &str) -> Option<String> {
+    let phone = phone.trim();
+    let rest = phone
+        .strip_prefix('+')
+        .or_else(|| phone.strip_prefix("00"))?;
+    let digits: String = rest
+        .chars()
+        .filter(|c| !matches!(c, ' ' | '-' | '.' | '(' | ')'))
+        .collect();
+    let fine = (8..=15).contains(&digits.len())
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && !digits.starts_with('0');
+    fine.then_some(digits)
+}
+
+/// The channel's settings, checked for its kind (only its own fields are kept); a server
+/// channel's WhatsApp is a group, a person's a phone number.
+fn checked_config(
+    kind: &str,
+    config: ChannelConfig,
+    server: bool,
+) -> Result<ChannelConfig, ApiError> {
     let bad = |m: &str| Err(ApiError::BadRequest(m.into()));
     let field = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     match kind {
@@ -297,6 +323,29 @@ fn checked_config(kind: &str, config: ChannelConfig) -> Result<ChannelConfig, Ap
             Ok(ChannelConfig {
                 topic: Some(topic),
                 server: server.map(|s| s.trim_end_matches('/').to_owned()),
+                ..Default::default()
+            })
+        }
+        "whatsapp" if server => {
+            let group = field(config.group).unwrap_or_default();
+            let fine = group.len() <= 64
+                && group.strip_suffix("@g.us").is_some_and(|id| {
+                    !id.is_empty() && id.chars().all(|c| c.is_ascii_digit() || c == '-')
+                });
+            if !fine {
+                return bad("pick one of the linked number's groups");
+            }
+            Ok(ChannelConfig {
+                group: Some(group),
+                ..Default::default()
+            })
+        }
+        "whatsapp" => {
+            let Some(phone) = field(config.phone).as_deref().and_then(phone_digits) else {
+                return bad("the phone number is in international format, like +41 79 123 45 67");
+            };
+            Ok(ChannelConfig {
+                phone: Some(format!("+{phone}")),
                 ..Default::default()
             })
         }
@@ -358,7 +407,7 @@ fn checked_kind(kind: &str, server: bool) -> Result<(), ApiError> {
 }
 
 /// A Telegram, Discord, Slack or webhook channel needs its token or address; email, the server's
-/// email set up.
+/// email set up; WhatsApp, a number linked.
 async fn needs(state: &AppState, kind: &str, secret: &Option<String>) -> Result<(), ApiError> {
     if matches!(kind, "telegram" | "discord" | "slack" | "webhook") && secret.is_none() {
         return Err(ApiError::BadRequest(
@@ -368,6 +417,11 @@ async fn needs(state: &AppState, kind: &str, secret: &Option<String>) -> Result<
                 "the webhook address is missing"
             }
             .into(),
+        ));
+    }
+    if kind == "whatsapp" && !state.whatsapp.linked() {
+        return Err(ApiError::BadRequest(
+            "the server has no WhatsApp number linked: ask an admin".into(),
         ));
     }
     if kind == "email" && channels::smtp(state).await?.is_none() {
@@ -391,7 +445,7 @@ pub async fn create(
     checked_kind(kind, false)?;
     checked_keys(&current, body.overrides.keys())?;
     let name = checked_name(body.name, kind)?;
-    let config = checked_config(kind, body.config)?;
+    let config = checked_config(kind, body.config, false)?;
     let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
     needs(&state, kind, &secret).await?;
     let session = if kind == "device" {
@@ -443,7 +497,10 @@ pub async fn update(
         .name
         .map(|n| checked_name(Some(n), &kind))
         .transpose()?;
-    let config = body.config.map(|c| checked_config(&kind, c)).transpose()?;
+    let config = body
+        .config
+        .map(|c| checked_config(&kind, c, false))
+        .transpose()?;
     let secret = sealed_secret(&state, &kind, body.secret.as_deref())?;
     if let Some(overrides) = &body.overrides {
         checked_keys(&current, overrides.keys())?;
@@ -633,7 +690,7 @@ pub struct ServerKind {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ServerChannel {
     pub id: i64,
-    /// `telegram`, `discord`, `slack`, `email`, `ntfy` or `webhook`.
+    /// `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `whatsapp`.
     pub kind: String,
     pub name: String,
     pub config: ChannelConfig,
@@ -800,7 +857,7 @@ pub async fn create_server(
     let kind = body.kind.as_str();
     checked_kind(kind, true)?;
     let name = checked_name(body.name, kind)?;
-    let config = checked_config(kind, body.config)?;
+    let config = checked_config(kind, body.config, true)?;
     let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
     needs(&state, kind, &secret).await?;
     let kinds = match body.kinds {
@@ -848,7 +905,10 @@ pub async fn update_server(
         .name
         .map(|n| checked_name(Some(n), &kind))
         .transpose()?;
-    let config = body.config.map(|c| checked_config(&kind, c)).transpose()?;
+    let config = body
+        .config
+        .map(|c| checked_config(&kind, c, true))
+        .transpose()?;
     let secret = sealed_secret(&state, &kind, body.secret.as_deref())?;
     let kinds = body.kinds.as_deref().map(server_keys).transpose()?;
     let libraries = match &body.libraries {
@@ -919,4 +979,76 @@ pub async fn test_server(
         ok: outcome.is_ok(),
         error: outcome.err(),
     }))
+}
+
+/// The server's linked WhatsApp number (admins).
+#[utoipa::path(get, path = "/server/whatsapp", operation_id = "get_server_whatsapp", tag = "notifications",
+    responses((status = 200, body = WhatsAppStatus), (status = 403, body = crate::error::Problem)))]
+pub async fn get_whatsapp(State(state): State<AppState>, _: Admin) -> Json<WhatsAppStatus> {
+    Json(state.whatsapp.status())
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct WhatsAppLink {
+    /// The number to link, international format: WhatsApp then gives a pairing code to type
+    /// on the phone. Absent: a QR code to scan.
+    pub phone: Option<String>,
+}
+
+/// Starts linking a WhatsApp number; the status then holds the QR code or the pairing code.
+#[utoipa::path(post, path = "/server/whatsapp/link", operation_id = "link_server_whatsapp", tag = "notifications",
+    request_body = WhatsAppLink,
+    responses((status = 200, body = WhatsAppStatus), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
+pub async fn link_whatsapp(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<WhatsAppLink>,
+) -> Result<Json<WhatsAppStatus>, ApiError> {
+    let phone = match body
+        .phone
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        Some(phone) => Some(phone_digits(phone).ok_or_else(|| {
+            ApiError::BadRequest(
+                "the phone number is in international format, like +41 79 123 45 67".into(),
+            )
+        })?),
+        None => None,
+    };
+    if state.whatsapp.linked() {
+        return Err(ApiError::Conflict(
+            "a number is already linked: unlink it first".into(),
+        ));
+    }
+    state
+        .whatsapp
+        .link(phone)
+        .await
+        .map_err(ApiError::BadRequest)?;
+    Ok(Json(state.whatsapp.status()))
+}
+
+/// Unlinks the WhatsApp number: the server logs out and forgets the session.
+#[utoipa::path(delete, path = "/server/whatsapp", operation_id = "unlink_server_whatsapp", tag = "notifications",
+    responses((status = 204), (status = 403, body = crate::error::Problem)))]
+pub async fn unlink_whatsapp(State(state): State<AppState>, _: Admin) -> StatusCode {
+    state.whatsapp.unlink().await;
+    StatusCode::NO_CONTENT
+}
+
+/// The linked number's groups, for a server channel to post in.
+#[utoipa::path(get, path = "/server/whatsapp/groups", operation_id = "list_server_whatsapp_groups", tag = "notifications",
+    responses((status = 200, body = Vec<WhatsAppGroup>), (status = 403, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
+pub async fn whatsapp_groups(
+    State(state): State<AppState>,
+    _: Admin,
+) -> Result<Json<Vec<WhatsAppGroup>>, ApiError> {
+    state
+        .whatsapp
+        .groups()
+        .await
+        .map(Json)
+        .map_err(ApiError::Conflict)
 }

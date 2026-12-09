@@ -26,6 +26,12 @@ pub struct ChannelConfig {
     /// ntfy: a server of its own (default ntfy.sh).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<String>,
+    /// WhatsApp (a person's): the phone number, `+` and its digits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phone: Option<String>,
+    /// WhatsApp (the server's): the group's id, `…@g.us`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// The text of a message: its title, then its body.
@@ -103,6 +109,14 @@ pub async fn deliver(
                 &notice.body,
             )
             .await;
+        }
+        "whatsapp" => {
+            let to = config
+                .phone
+                .as_deref()
+                .or(config.group.as_deref())
+                .unwrap_or_default();
+            return state.whatsapp.send(to, &text(notice)).await;
         }
         "device" => {
             // Shown while the device's app is open; nothing to report otherwise.

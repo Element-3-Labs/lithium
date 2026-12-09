@@ -6,6 +6,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use common::{call, create_library, create_user, json, setup_owner};
+use lithium_server::notify::whatsapp::WhatsApp;
 use lithium_server::notify::{self, Audience, Notice, Notifier};
 use lithium_server::{AppState, build_router};
 use serde_json::{Value, json};
@@ -63,6 +64,7 @@ async fn setup() -> (
         retry_after: Duration::ZERO,
         ..Notifier::default()
     });
+    state.whatsapp = WhatsApp::fake(data.path(), state.events.clone());
     let app = build_router(state.clone(), None);
     let owner = setup_owner(&app).await;
     (state, app, owner, url, got, data)
@@ -1026,4 +1028,180 @@ async fn server_channels_carry_what_they_chose_once() {
         .map(|(.., b)| b.to_lowercase())
         .collect();
     assert!(server.iter().all(|b| !b.contains("lee")), "{server:?}");
+}
+
+/// Waits (up to 5 s) until the linked number is `state`.
+async fn whatsapp_until(app: &Router, token: &str, state: &str) -> Value {
+    for _ in 0..250 {
+        let (status, got) = send(app, Method::GET, "/api/v1/server/whatsapp", token, None).await;
+        assert_eq!(status, StatusCode::OK);
+        if got["state"] == state {
+            return got;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("WhatsApp never got {state}");
+}
+
+#[tokio::test]
+async fn whatsapp_is_linked_by_admins_and_sends_to_people_and_groups() {
+    let (state, app, owner, _url, _got, _data) = setup().await;
+    let (_, lee) = create_user(&app, &owner, "lee", "user").await;
+    for (method, uri) in [
+        (Method::GET, "/api/v1/server/whatsapp"),
+        (Method::POST, "/api/v1/server/whatsapp/link"),
+        (Method::DELETE, "/api/v1/server/whatsapp"),
+        (Method::GET, "/api/v1/server/whatsapp/groups"),
+    ] {
+        let (status, _) = send(&app, method, uri, &lee, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+
+    // Nothing linked: the kind can't be added, and there are no groups.
+    let (_, settings) = send(&app, Method::GET, "/api/v1/me/notifications", &lee, None).await;
+    assert_eq!(settings["whatsapp_ready"], false);
+    let phone = json!({ "kind": "whatsapp", "config": { "phone": "+41 79 123 45 67" } });
+    let (status, said) = send(
+        &app,
+        Method::POST,
+        "/api/v1/me/channels",
+        &lee,
+        Some(phone.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        said.to_string().contains("no WhatsApp number linked"),
+        "{said}"
+    );
+    let (status, _) = send(
+        &app,
+        Method::GET,
+        "/api/v1/server/whatsapp/groups",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/api/v1/server/whatsapp/link",
+        &owner,
+        Some(json!({ "phone": "12" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // An admin links: a QR code, then the number.
+    let (status, linking) = send(
+        &app,
+        Method::POST,
+        "/api/v1/server/whatsapp/link",
+        &owner,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{linking}");
+    assert_eq!(linking["state"], "linking");
+    assert!(linking["qr"].is_string());
+    let linked = whatsapp_until(&app, &owner, "connected").await;
+    assert_eq!(linked["number"], "+15550100");
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/api/v1/server/whatsapp/link",
+        &owner,
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A person's channel: a phone number in international format, sent to as such.
+    let (_, settings) = send(&app, Method::GET, "/api/v1/me/notifications", &lee, None).await;
+    assert_eq!(settings["whatsapp_ready"], true);
+    for bad in [
+        "079 123 45 67",
+        "+41 79",
+        "+41 79 123 45 67 89 01 23",
+        "+41 abc 123 45",
+    ] {
+        let body = json!({ "kind": "whatsapp", "config": { "phone": bad } });
+        let (status, _) = send(&app, Method::POST, "/api/v1/me/channels", &lee, Some(body)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    // A group is the server's to post in, not a person's.
+    let group = json!({ "kind": "whatsapp", "config": { "group": "120363000000000001@g.us" } });
+    let (status, _) = send(&app, Method::POST, "/api/v1/me/channels", &lee, Some(group)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, created) =
+        send(&app, Method::POST, "/api/v1/me/channels", &lee, Some(phone)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["config"], json!({ "phone": "+41791234567" }));
+    assert_eq!(created["name"], "WhatsApp");
+    let id = created["id"].as_i64().unwrap();
+    let test = format!("/api/v1/me/channels/{id}/test");
+    let (_, tested) = send(&app, Method::POST, &test, &lee, None).await;
+    assert_eq!(tested["ok"], true, "{tested}");
+    let sent = state.whatsapp.sent();
+    assert_eq!(sent[0].0, "41791234567@s.whatsapp.net");
+    assert!(
+        sent[0].1.starts_with("Test from Lithium\n"),
+        "{:?}",
+        sent[0]
+    );
+
+    // A server channel: one of the linked number's groups.
+    let (status, groups) = send(
+        &app,
+        Method::GET,
+        "/api/v1/server/whatsapp/groups",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(groups[0]["name"], "Family");
+    let family = groups[0]["id"].as_str().unwrap();
+    for bad in [
+        json!({}),
+        json!({ "group": "lithium" }),
+        json!({ "phone": "+41791234567" }),
+    ] {
+        let body = json!({ "kind": "whatsapp", "config": bad });
+        let (status, _) = send(
+            &app,
+            Method::POST,
+            "/api/v1/server/channels",
+            &owner,
+            Some(body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let body = json!({ "kind": "whatsapp", "name": "Family", "config": { "group": family } });
+    let channel = server_channel(&app, &owner, body).await;
+    let test = format!("/api/v1/server/channels/{}/test", channel["id"]);
+    let (_, tested) = send(&app, Method::POST, &test, &owner, None).await;
+    assert_eq!(tested["ok"], true, "{tested}");
+    assert_eq!(state.whatsapp.sent()[1].0, family);
+
+    // Unlinked: the channels fail, and say why.
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        "/api/v1/server/whatsapp",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    whatsapp_until(&app, &owner, "unlinked").await;
+    let test = format!("/api/v1/me/channels/{id}/test");
+    let (_, tested) = send(&app, Method::POST, &test, &lee, None).await;
+    assert_eq!(tested["ok"], false);
+    assert_eq!(tested["error"], "No WhatsApp number is linked");
+    let (_, listed) = send(&app, Method::GET, "/api/v1/me/channels", &lee, None).await;
+    assert_eq!(listed[0]["last_error"], "No WhatsApp number is linked");
+    assert_eq!(state.whatsapp.sent().len(), 2);
 }
