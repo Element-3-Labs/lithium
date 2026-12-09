@@ -1,4 +1,5 @@
 import { formatBytes } from '@lithium/core'
+import { createStore } from './store'
 
 /** Inside the Tauri desktop app (not a plain browser). */
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -71,56 +72,95 @@ export function updateProgress(downloaded: number, total: number | null): { perc
   return { percent, line: `${percent}% · ${formatBytes(downloaded)} of ${formatBytes(total)}` }
 }
 
+/** "Check for updates" in the desktop app: what the last check found. */
+export type DesktopUpdate =
+  | { state: 'idle' | 'checking' | 'current' }
+  | { state: 'available'; version: string }
+  | { state: 'failed'; message: string }
+export const desktopUpdate = createStore<DesktopUpdate>({ state: 'idle' })
+
+const HOURLY = 60 * 60 * 1000
+const UPDATE_TOAST = 'lithium-update'
+/** The version already offered by an automatic check: the hourly check doesn't offer it again. */
+let offered: string | null = null
+
 /**
- * The desktop app found a newer Lithium: a lasting note offers to install it. Installing shows a
- * progress bar in the same note, then restarts the app. Nothing installs unless the person chooses to.
+ * Looks for a newer Lithium and offers it in a lasting note. On demand (`manual`), it also says
+ * when Lithium is up to date or the check failed, and offers a version it already offered.
  */
-export async function installDesktopUpdates(): Promise<(() => void) | undefined> {
-  if (!isDesktop) return
+export async function checkDesktopUpdate(manual = false) {
+  if (!isDesktop || desktopUpdate.get().state === 'checking') return
+  const [{ invoke }, { toast }] = await Promise.all([import('@tauri-apps/api/core'), import('sonner')])
+  desktopUpdate.set({ state: 'checking' })
+  try {
+    const found = await invoke<{ version: string } | null>('check_update')
+    desktopUpdate.set(found ? { state: 'available', version: found.version } : { state: 'current' })
+    if (found && (manual || offered !== found.version)) {
+      offered = found.version
+      toast(`Lithium ${found.version} is available`, {
+        id: UPDATE_TOAST,
+        duration: Infinity,
+        action: { label: 'Install and restart', onClick: () => void installDesktopUpdate(found.version) },
+      })
+    } else if (!found && manual) toast.success('Lithium is up to date')
+  } catch (e) {
+    const message = typeof e === 'string' ? e : String(e)
+    desktopUpdate.set({ state: 'failed', message })
+    if (manual) toast.error(`Couldn’t check for updates: ${message}`)
+  }
+}
+
+/** Installs the update with a progress bar in its note, then restarts the app. */
+async function installDesktopUpdate(version: string) {
   const [{ listen }, { invoke }, { toast }, { Progress }] = await Promise.all([
     import('@tauri-apps/api/event'),
     import('@tauri-apps/api/core'),
     import('sonner'),
     import('@/components/ui/progress'),
   ])
-  const id = 'lithium-update'
-
-  async function install(version: string) {
-    const bar = (percent: number | null, line: string) => (
-      <span className="mt-2 flex flex-col gap-1.5">
-        <Progress value={percent ?? 0} aria-label={`Downloading Lithium ${version}`} />
-        <span className="tabular-nums">{line}</span>
-      </span>
-    )
-    toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(0, 'Starting…'), action: undefined })
-    const stops = await Promise.all([
-      listen<{ downloaded: number; total: number | null }>('update-progress', ({ payload }) => {
-        const { percent, line } = updateProgress(payload.downloaded, payload.total)
-        toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(percent, line) })
-      }),
-      listen('update-installing', () => toast.loading(`Installing Lithium ${version}…`, { id, duration: Infinity, description: 'Lithium restarts when it’s done.' })),
-    ])
-    try {
-      await invoke('install_update')
-    } catch (e) {
-      toast.error(`The update couldn’t be installed: ${typeof e === 'string' ? e : String(e)}`, {
-        id,
-        duration: Infinity,
-        description: undefined,
-        action: { label: 'Try again', onClick: () => void install(version) },
-      })
-    } finally {
-      for (const stop of stops) stop()
-    }
-  }
-
-  return listen<{ version: string }>('update-available', ({ payload }) => {
-    toast(`Lithium ${payload.version} is available`, {
+  const id = UPDATE_TOAST
+  const bar = (percent: number | null, line: string) => (
+    <span className="mt-2 flex flex-col gap-1.5">
+      <Progress value={percent ?? 0} aria-label={`Downloading Lithium ${version}`} />
+      <span className="tabular-nums">{line}</span>
+    </span>
+  )
+  toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(0, 'Starting…'), action: undefined })
+  const stops = await Promise.all([
+    listen<{ downloaded: number; total: number | null }>('update-progress', ({ payload }) => {
+      const { percent, line } = updateProgress(payload.downloaded, payload.total)
+      toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(percent, line) })
+    }),
+    listen('update-installing', () => toast.loading(`Installing Lithium ${version}…`, { id, duration: Infinity, description: 'Lithium restarts when it’s done.' })),
+  ])
+  try {
+    await invoke('install_update')
+  } catch (e) {
+    toast.error(`The update couldn’t be installed: ${typeof e === 'string' ? e : String(e)}`, {
       id,
       duration: Infinity,
-      action: { label: 'Install and restart', onClick: () => void install(payload.version) },
+      description: undefined,
+      action: { label: 'Try again', onClick: () => void installDesktopUpdate(version) },
     })
-  })
+  } finally {
+    for (const stop of stops) stop()
+  }
+}
+
+/**
+ * The desktop app's updates: checked when the app opens, every hour, and from the tray's
+ * "Check for Updates…". Nothing installs unless the person chooses to.
+ */
+export async function installDesktopUpdates(): Promise<(() => void) | undefined> {
+  if (!isDesktop) return
+  const { listen } = await import('@tauri-apps/api/event')
+  void checkDesktopUpdate()
+  const timer = setInterval(() => void checkDesktopUpdate(), HOURLY)
+  const unlisten = await listen('check-updates', () => void checkDesktopUpdate(true))
+  return () => {
+    clearInterval(timer)
+    unlisten()
+  }
 }
 
 /** Brings the main window forward: restored, shown and focused. On macOS that switches to its Space, on Windows to its desktop. */

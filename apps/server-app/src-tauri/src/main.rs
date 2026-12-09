@@ -354,6 +354,12 @@ fn update_ready(updates: State<'_, updater::Updates>) -> Option<String> {
     updates.ready()
 }
 
+/// "Check for updates": the version now waiting to be installed, or None when up to date.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
+    updater::check_now(&app).await
+}
+
 #[tauri::command]
 async fn install_update(app: AppHandle) -> Result<(), String> {
     updater::install(&app).await
@@ -427,6 +433,10 @@ pub fn menu_action(app: &AppHandle, id: &str) {
         "update" => run(|app| tauri::async_runtime::spawn(install_update(app))),
         "window" => show_window(app, None),
         "settings" => show_window(app, Some("settings")),
+        "check" => {
+            show_window(app, Some("settings"));
+            let _ = app.emit("check-updates", ());
+        }
         "quit" => quit(app),
         _ => {}
     }
@@ -513,6 +523,7 @@ fn main() {
             open_logs,
             log_tail,
             update_ready,
+            check_update,
             install_update,
         ])
         .build(tauri::generate_context!())

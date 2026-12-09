@@ -1,5 +1,6 @@
-//! Updates: at start the app looks for a newer release (Lithium's `latest.json`, signed with
-//! its update key) and tells the page, which offers to install it; installing reports its progress
+//! Updates: the page asks for a newer release (Lithium's `latest.json`, signed with its update
+//! key) when it opens, every hour, and when the person asks ("Check for updates", in Settings or
+//! the tray); it offers to install what it finds. Installing reports its progress
 //! (`update-progress`, then `update-installing`) and restarts the app.
 //! Nothing installs without the person choosing to.
 
@@ -13,35 +14,28 @@ struct Progress {
 }
 
 #[derive(Clone, serde::Serialize)]
-struct Available {
+pub struct Available {
     version: String,
     notes: Option<String>,
 }
 
-/// Looks for an update in the background; an available one goes to the page as
-/// `update-available`. Offline, or with no release yet: nothing happens.
-pub fn check(app: &AppHandle) {
+/// The newer release, or None when the app is up to date.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Result<Option<Available>, String> {
     // Debug builds aren't released: no update applies to them.
     if cfg!(debug_assertions) {
-        return;
+        return Err("A development build doesn't update.".into());
     }
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let Ok(updater) = app.updater() else { return };
-        match updater.check().await {
-            Ok(Some(update)) => {
-                let _ = app.emit(
-                    "update-available",
-                    Available {
-                        version: update.version.clone(),
-                        notes: update.body.clone(),
-                    },
-                );
-            }
-            Ok(None) => {}
-            Err(e) => eprintln!("update check failed: {e}"),
-        }
-    });
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(update.map(|u| Available {
+        version: u.version,
+        notes: u.body,
+    }))
 }
 
 /// Downloads the update, checks its signature, installs it and restarts the app.

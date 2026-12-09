@@ -336,7 +336,6 @@ fn main() {
             ));
             media::install(app.handle());
             tray::install(app.handle())?;
-            updater::check(app.handle());
             watch_restarts(app.handle().clone());
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
@@ -402,6 +401,7 @@ fn main() {
             offline::offline_remove,
             offline::offline_usage,
             offline::offline_base,
+            updater::check_update,
             updater::install_update,
             tray::tray_open_main,
             tray::tray_enabled,

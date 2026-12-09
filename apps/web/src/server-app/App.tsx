@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
+import { getVersion } from '@tauri-apps/api/app'
 import { listen } from '@tauri-apps/api/event'
 import { Check, Copy, FolderOpen, Play, RotateCw, Square, SquareArrowOutUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,8 @@ import { Backups } from './Backups'
 import { Setup } from './Setup'
 
 type Tab = 'status' | 'backups' | 'settings' | 'logs'
+/** "Check for updates": its last answer. */
+type UpdateCheck = { state: 'idle' | 'checking' | 'current' } | { state: 'failed'; message: string }
 
 const DOT: Record<Tone, string> = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', muted: 'bg-muted-foreground' }
 
@@ -22,6 +25,24 @@ export function App() {
   const [installing, setInstalling] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [setUp, setSetUp] = useState<boolean | null>(null)
+  const [check, setCheck] = useState<UpdateCheck>({ state: 'idle' })
+
+  const checkNow = useCallback(async () => {
+    setCheck({ state: 'checking' })
+    try {
+      const version = await invoke<string | null>('check_update')
+      if (version) setUpdate(version)
+      setCheck({ state: version ? 'idle' : 'current' })
+    } catch (e) {
+      setCheck({ state: 'failed', message: String(e) })
+    }
+  }, [])
+
+  // The tray's "Check for Updates…" opens Settings and checks there.
+  useEffect(() => {
+    const off = listen('check-updates', () => void checkNow())
+    return () => void off.then((stop) => stop())
+  }, [checkNow])
 
   useEffect(() => {
     void invoke<{ setUp: boolean }>('settings_get').then((v) => setSetUp(v.setUp))
@@ -86,7 +107,7 @@ export function App() {
         <TabsContent value="status">{snapshot && <Status snapshot={snapshot} run={run} />}</TabsContent>
         <TabsContent value="backups">{snapshot && <Backups snapshot={snapshot} run={run} />}</TabsContent>
         <TabsContent value="settings">
-          <SettingsTab run={run} onRestart={() => void run('restart')} />
+          <SettingsTab run={run} onRestart={() => void run('restart')} updates={{ check, update, onCheck: () => void checkNow() }} />
         </TabsContent>
         <TabsContent value="logs">
           <Logs run={run} />
@@ -210,7 +231,9 @@ function LogExcerpt() {
   )
 }
 
-function SettingsTab({ run, onRestart }: { run: Run; onRestart: () => void }) {
+type Updates = { check: UpdateCheck; update: string | null; onCheck: () => void }
+
+function SettingsTab({ run, onRestart, updates }: { run: Run; onRestart: () => void; updates: Updates }) {
   const [view, setView] = useState<{ settings: Settings; dataDir: string; defaultDataDir: string } | null>(null)
   const [restartNeeded, setRestartNeeded] = useState(false)
 
@@ -276,6 +299,7 @@ function SettingsTab({ run, onRestart }: { run: Run; onRestart: () => void }) {
         <Toggle label="Start at login" hint="The server runs as soon as you log in to this computer." checked={settings.startAtLogin} onChange={(startAtLogin) => void save({ startAtLogin })} />
         <Toggle label="Start the server when the app opens" checked={settings.startServer} onChange={(startServer) => void save({ startServer })} />
         <Toggle label="Install updates automatically" hint="When nobody is watching or listening. Off: the app asks first." checked={settings.autoUpdate} onChange={(autoUpdate) => void save({ autoUpdate })} />
+        <UpdatesRow {...updates} />
       </ul>
       <ul className="divide-y rounded-xl bg-surface">
           <Row label="Port" hint="Where the server listens. Devices you already set up keep the old port until you change it there.">
@@ -349,6 +373,31 @@ function NameRow({ onRenamed }: { onRenamed: (restartNeeded: boolean) => void })
           {error}
         </p>
       )}
+    </li>
+  )
+}
+
+/** The app's version and "Check for updates"; the answer shows under the version. */
+function UpdatesRow({ check, update, onCheck }: Updates) {
+  const [version, setVersion] = useState('')
+  useEffect(() => {
+    void getVersion().then(setVersion)
+  }, [])
+  const status =
+    check.state === 'checking' ? 'Checking for updates…'
+    : update ? `Lithium ${update} is ready to install.`
+    : check.state === 'current' ? 'Lithium is up to date.'
+    : check.state === 'failed' ? `Couldn’t check for updates: ${check.message}`
+    : 'Checked every hour.'
+  return (
+    <li className="flex items-center gap-4 px-4 py-3">
+      <div className="flex-1">
+        <p className="text-sm font-medium">Lithium {version}</p>
+        <p role="status" className={cn('mt-0.5 text-sm text-muted-foreground', check.state === 'failed' && 'text-danger')}>{status}</p>
+      </div>
+      <Button variant="secondary" size="sm" disabled={check.state === 'checking'} onClick={onCheck}>
+        <RotateCw className={cn(check.state === 'checking' && 'motion-safe:animate-spin')} /> Check for updates
+      </Button>
     </li>
   )
 }

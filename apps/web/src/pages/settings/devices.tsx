@@ -1,7 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { Bot, Cast, Mic, MonitorSmartphone } from 'lucide-react'
+import { Bot, Cast, Download, Mic, MonitorSmartphone, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { cn } from '@/lib/utils'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,7 +11,7 @@ import { agentControl, reportNow, setAgentControl } from '@/lib/agentControl'
 import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
-import { isDesktop } from '@/lib/desktop'
+import { checkDesktopUpdate, desktopUpdate, isDesktop } from '@/lib/desktop'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { CardGrid } from '@/components/SettingsCard'
 import VoiceKey from '@/components/settings/VoiceKey'
@@ -134,6 +135,8 @@ export default function Page() {
         </label>
       </SettingsSection>
 
+      {isDesktop && <DesktopUpdates />}
+
       {isDesktop && (
         <SettingsSection icon={Mic} title="Voice key" scope="device" status="Hold it and speak" description="Hold the voice key, say what you want (“Daft Punk”, “joue Muse”, “pause”), and let go. Music plays in the background; a page opens in Lithium.">
           <VoiceKey />
@@ -142,5 +145,30 @@ export default function Page() {
 
       </CardGrid>
     </SettingsLayout>
+  )
+}
+
+/** The desktop app's version and "Check for updates"; an update found is offered in a note. */
+function DesktopUpdates() {
+  const [version, setVersion] = useState('')
+  const update = desktopUpdate.use()
+  useEffect(() => {
+    void import('@tauri-apps/api/app').then(({ getVersion }) => getVersion()).then(setVersion)
+  }, [])
+  const status =
+    update.state === 'checking' ? 'Checking for updates…'
+    : update.state === 'available' ? `Lithium ${update.version} is available.`
+    : update.state === 'current' ? 'Lithium is up to date.'
+    : update.state === 'failed' ? `Couldn’t check for updates: ${update.message}`
+    : 'Checked every hour.'
+  return (
+    <SettingsSection icon={Download} title="Updates" scope="device" status={update.state === 'available' ? `Version ${version} · ${update.version} available` : version && `Version ${version}`} warning={update.state === 'available'} description="This app looks for a newer Lithium when it opens and every hour, and asks before installing it.">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p role="status" className={cn('text-muted-foreground', update.state === 'failed' && 'text-danger')}>{status}</p>
+        <Button variant="secondary" disabled={update.state === 'checking'} onClick={() => void checkDesktopUpdate(true)}>
+          <RotateCw className={cn(update.state === 'checking' && 'motion-safe:animate-spin')} /> Check for updates
+        </Button>
+      </div>
+    </SettingsSection>
   )
 }

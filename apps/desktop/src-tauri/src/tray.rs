@@ -11,7 +11,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 
 const LABEL: &str = "tray";
@@ -42,13 +43,14 @@ pub fn enabled() -> bool {
 /// The tray icon and its menu, and the mini player's window (hidden until asked for).
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open Lithium", true, None::<&str>)?;
+    let check = MenuItem::with_id(app, "check", "Check for Updates…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Lithium", true, None::<&str>)?;
     // Linux's trays don't pass clicks on the icon to apps: the player is in the menu there.
     let player = MenuItem::with_id(app, "player", "Show player", true, None::<&str>)?;
     let menu = if cfg!(target_os = "linux") {
-        Menu::with_items(app, &[&player, &open, &quit])?
+        Menu::with_items(app, &[&player, &open, &check, &quit])?
     } else {
-        Menu::with_items(app, &[&open, &quit])?
+        Menu::with_items(app, &[&open, &check, &quit])?
     };
     TrayIconBuilder::with_id("main")
         .icon(tauri::include_image!("icons/tray.png"))
@@ -58,6 +60,11 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "open" => open_main(app),
+            // The page checks, and shows the answer.
+            "check" => {
+                open_main(app);
+                let _ = app.emit("check-updates", ());
+            }
             "quit" => app.exit(0),
             "player" => show(app, None),
             _ => {}

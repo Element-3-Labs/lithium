@@ -1,5 +1,5 @@
 //! Updates: the app checks its own feed (`server-app.json` of the latest release, signed with
-//! Lithium's update key) at launch and every 6 hours. Automatic: the update downloads in the
+//! Lithium's update key) at launch, every hour, and when the person asks ("Check for updates"). Automatic: the update downloads in the
 //! background, then installs once nothing plays or converts: the server stops gracefully, the
 //! app is replaced and relaunched, and it starts the server again. Otherwise the window and the
 //! tray offer "Install and restart". `LITHIUM_UPDATE_FEED` points a dev build at a test feed.
@@ -12,12 +12,14 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::server::{Busy, Server};
 
-const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+const EVERY: Duration = Duration::from_secs(60 * 60);
 const IDLE_CHECK: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct Updates {
     ready: Mutex<Option<Ready>>,
+    /// Wakes the background loop, so an update found on demand installs like one it found.
+    wake: tokio::sync::Notify,
 }
 
 struct Ready {
@@ -40,24 +42,47 @@ pub fn idle(busy: Option<Busy>) -> bool {
     busy.is_none_or(|b| b.streams == 0 && b.transcodes == 0)
 }
 
-pub fn spawn(app: AppHandle) {
+/// The test feed of a dev build; None in a dev build without one: nothing to update it to.
+fn feed() -> Result<Option<String>, String> {
     let feed = std::env::var("LITHIUM_UPDATE_FEED").ok();
-    // Debug builds aren't released: nothing to update them to, unless pointed at a test feed.
     if cfg!(debug_assertions) && feed.is_none() {
+        return Err("A development build doesn't update.".into());
+    }
+    Ok(feed)
+}
+
+pub fn spawn(app: AppHandle) {
+    if feed().is_err() {
         return;
     }
     tauri::async_runtime::spawn(async move {
         loop {
-            if let Err(e) = check(&app, feed.as_deref()).await {
+            if let Err(e) = find(&app).await {
                 eprintln!("update check failed: {e}");
             }
-            tokio::time::sleep(EVERY).await;
+            if let Err(e) = install_when_idle(&app).await {
+                eprintln!("update failed: {e}");
+            }
+            // An hour, or less when a check on demand found an update.
+            let _ = tokio::time::timeout(EVERY, app.state::<Updates>().wake.notified()).await;
         }
     });
 }
 
-async fn check(app: &AppHandle, feed: Option<&str>) -> Result<(), String> {
-    let updater = match feed {
+/// "Check for updates": the newer version, now waiting to be installed, or None when the app is
+/// up to date. With automatic updates on, it installs at the next quiet moment.
+pub async fn check_now(app: &AppHandle) -> Result<Option<String>, String> {
+    let found = find(app).await?;
+    if found.is_some() {
+        app.state::<Updates>().wake.notify_one();
+    }
+    Ok(found)
+}
+
+/// Looks for a newer release; a new one is downloaded (automatic mode) and kept as the waiting
+/// update. Returns the waiting version, if any.
+async fn find(app: &AppHandle) -> Result<Option<String>, String> {
+    let updater = match feed()? {
         Some(feed) => app
             .updater_builder()
             .endpoints(vec![feed.parse().map_err(|e| format!("{e}"))?])
@@ -66,15 +91,14 @@ async fn check(app: &AppHandle, feed: Option<&str>) -> Result<(), String> {
         None => app.updater(),
     }
     .map_err(|e| e.to_string())?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
-        return Ok(());
-    };
     let updates = app.state::<Updates>();
+    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else {
+        return Ok(updates.ready());
+    };
     if updates.ready().as_deref() == Some(update.version.as_str()) {
-        return Ok(());
+        return Ok(Some(update.version));
     }
-    let auto = crate::settings(app).auto_update;
-    let bytes = if auto {
+    let bytes = if crate::settings(app).auto_update {
         Some(
             update
                 .download(|_, _| {}, || {})
@@ -88,12 +112,14 @@ async fn check(app: &AppHandle, feed: Option<&str>) -> Result<(), String> {
     *updates.ready.lock().unwrap_or_else(|e| e.into_inner()) = Some(Ready { update, bytes });
     let _ = app.emit("update-ready", &version);
     crate::tray::refresh(app);
-    if !auto {
-        return Ok(());
-    }
-    // Waits for a quiet moment; the person can still install from the window meanwhile.
+    Ok(Some(version))
+}
+
+/// Automatic mode: waits for a quiet moment, then installs the waiting update. The person can
+/// still install from the window meanwhile.
+async fn install_when_idle(app: &AppHandle) -> Result<(), String> {
     loop {
-        if !crate::settings(app).auto_update {
+        if !crate::settings(app).auto_update || app.state::<Updates>().ready().is_none() {
             return Ok(());
         }
         if idle(app.state::<Server>().busy().await) {

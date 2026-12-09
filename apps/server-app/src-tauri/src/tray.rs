@@ -94,16 +94,22 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             )?)?;
         }
     }
-    if let Some(version) = app.state::<Updates>().ready() {
-        menu.append(&PredefinedMenuItem::separator(app)?)?;
-        let label = format!("Install Lithium {version} and restart");
-        menu.append(&MenuItem::with_id(
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    match app.state::<Updates>().ready() {
+        Some(version) => menu.append(&MenuItem::with_id(
             app,
             "update",
-            label,
+            format!("Install Lithium {version} and restart"),
             true,
             None::<&str>,
-        )?)?;
+        )?)?,
+        None => menu.append(&MenuItem::with_id(
+            app,
+            "check",
+            "Check for Updates…",
+            true,
+            None::<&str>,
+        )?)?,
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(

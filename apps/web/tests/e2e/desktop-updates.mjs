@@ -1,0 +1,86 @@
+// "Check for updates" in the desktop app, with Tauri's bridge stubbed: the app checks when it opens,
+// Settings › Devices shows its version and checks on demand (up to date, a newer version offered in
+// a note, a failed check), and the tray's "Check for Updates…" checks and answers in a note.
+// Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… node tests/e2e/desktop-updates.mjs
+import { chromium } from 'playwright-core'
+
+const server = process.env.SERVER ?? 'http://localhost:18802'
+const login = await (await fetch(`${server}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: process.env.USER_NAME, password: process.env.USER_PASSWORD }) })).json()
+const health = await (await fetch(`${server}/api/v1/health`)).json()
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const context = await browser.newContext()
+await context.addInitScript(([entry]) => {
+  localStorage.setItem('lithium-servers', JSON.stringify([entry]))
+  const callbacks = {}
+  let next = 1
+  window.__fire = {}
+  window.__checks = 0
+  // What the next check answers: a newer version, null (up to date), or { error }.
+  window.__answer = null
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
+    transformCallback: (callback) => {
+      const id = next++
+      callbacks[id] = callback
+      return id
+    },
+    invoke: async (command, args) => {
+      if (command === 'plugin:app|version') return '0.5.1'
+      if (command === 'check_update') {
+        window.__checks++
+        if (window.__answer?.error) throw window.__answer.error
+        return window.__answer
+      }
+      if (command === 'nearby_state') return { device: 'Test Mac', apps: [], servers: [] }
+      if (command === 'plugin:event|listen') {
+        window.__fire[args.event] = (payload) => callbacks[args.handler]({ event: args.event, id: 1, payload })
+        return 1
+      }
+      return null
+    },
+  }
+}, [{ key: health.public_key, url: server, name: health.server_name, token: login.token, user: null }])
+const page = await context.newPage()
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+page.on('console', (m) => m.type() === 'error' && !/Access to fetch at 'https:\/\/|net::ERR_|Failed to load resource/.test(m.text()) && errors.push(m.text()))
+const step = (name) => console.log(`• ${name}`)
+const app = process.env.APP_URL ?? 'http://localhost:4173'
+
+step('the app checks for updates when it opens, quietly when up to date')
+await page.goto(`${app}/`)
+await page.waitForFunction(() => window.__checks >= 1 && window.__fire['check-updates'], null, { timeout: 15_000 })
+if (await page.getByText('Lithium is up to date').count()) throw new Error('an automatic check spoke up')
+
+step('Settings › Devices shows the version and checks on demand')
+await page.goto(`${app}/settings/devices`)
+const section = page.getByRole('region', { name: 'Updates' })
+await section.getByText('Version 0.5.1').waitFor()
+await section.getByRole('button', { expanded: false }).click()
+await section.getByRole('button', { name: 'Check for updates' }).click()
+await section.getByRole('status').filter({ hasText: 'Lithium is up to date.' }).waitFor()
+
+step('a newer version is offered, with Install and restart')
+await page.evaluate(() => (window.__answer = { version: '0.6.0', notes: null }))
+await section.getByRole('button', { name: 'Check for updates' }).click()
+await section.getByRole('status').filter({ hasText: 'Lithium 0.6.0 is available.' }).waitFor()
+await section.getByText('Version 0.5.1 · 0.6.0 available').waitFor()
+await page.getByText('Lithium 0.6.0 is available', { exact: true }).waitFor()
+await page.getByRole('button', { name: 'Install and restart' }).waitFor()
+
+step('a failed check says why')
+await page.evaluate(() => (window.__answer = { error: 'error sending request' }))
+await section.getByRole('button', { name: 'Check for updates' }).click()
+await section.getByRole('status').filter({ hasText: 'Couldn’t check for updates: error sending request' }).waitFor()
+
+step('the tray’s Check for Updates… answers in a note')
+await page.evaluate(() => (window.__answer = null))
+await page.goto(`${app}/`)
+await page.waitForFunction(() => window.__fire['check-updates'], null, { timeout: 15_000 })
+await page.evaluate(() => window.__fire['check-updates']())
+await page.getByText('Lithium is up to date', { exact: true }).waitFor()
+
+if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
+await browser.close()
+console.log('desktop-updates: ok')

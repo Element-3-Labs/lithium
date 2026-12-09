@@ -30,8 +30,12 @@ mockIPC(
         return snapshot
       case 'update_ready':
         return query.get('update')
+      case 'check_update':
+        return new Promise((done) => setTimeout(() => done(query.get('newer')), 800))
+      case 'plugin:app|version':
+        return '0.4.0'
       case 'settings_get':
-        return { settings, dataDir: settings.dataDir ?? '/Users/you/Library/Application Support/Lithium', defaultDataDir: '/Users/you/Library/Application Support/Lithium' }
+        return { setUp: !query.has('setup'), settings, dataDir: settings.dataDir ?? '/Users/you/Library/Application Support/Lithium', defaultDataDir: '/Users/you/Library/Application Support/Lithium' }
       case 'settings_set':
         settings = (args as { settings: Settings }).settings
         return { restartNeeded: true }
