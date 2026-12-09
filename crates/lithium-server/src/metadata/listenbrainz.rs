@@ -1,4 +1,5 @@
-//! ListenBrainz: albums and EPs coming out (fresh releases), for the discover calendar.
+//! ListenBrainz: albums and EPs coming out (fresh releases), for the discover calendar, and
+//! artists similar to an artist, for radios.
 
 use anyhow::Result;
 use serde::Deserialize;
@@ -106,6 +107,57 @@ pub async fn fresh_releases(
     ))
 }
 
+/// One recording of LB Radio's answer: which similar artist it is by.
+#[derive(Deserialize)]
+struct SimilarRecording {
+    similar_artist_mbid: String,
+    #[serde(default)]
+    total_listen_count: Option<i64>,
+}
+
+/// The similar artists of an LB Radio answer (MusicBrainz ids), most listened first, without the
+/// artist itself, at most `max`.
+fn parse_similar(
+    found: std::collections::HashMap<String, Vec<SimilarRecording>>,
+    mbid: &str,
+    max: usize,
+) -> Vec<String> {
+    let mut artists: Vec<(i64, String)> = found
+        .into_values()
+        .filter_map(|list| list.into_iter().next())
+        .filter(|s| s.similar_artist_mbid != mbid)
+        .map(|s| (s.total_listen_count.unwrap_or(0), s.similar_artist_mbid))
+        .collect();
+    artists.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    artists.dedup_by(|a, b| a.1 == b.1);
+    artists.into_iter().take(max).map(|(_, id)| id).collect()
+}
+
+/// Artists ListenBrainz finds similar to the artist `mbid` (MusicBrainz ids), most listened first.
+/// Only a MusicBrainz id (hex digits and dashes) goes into the address.
+pub async fn similar_artists(http: &Http, mbid: &str) -> Result<Vec<String>> {
+    if mbid.is_empty() || !mbid.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+        return Ok(Vec::new());
+    }
+    let request = http
+        .client
+        .get(format!(
+            "{}/1/lb-radio/artist/{mbid}",
+            http.urls.listenbrainz_api
+        ))
+        .query(&[
+            ("mode", "easy"),
+            ("max_similar_artists", "25"),
+            ("max_recordings_per_artist", "1"),
+            ("pop_begin", "0"),
+            ("pop_end", "100"),
+        ]);
+    let found: Option<std::collections::HashMap<String, Vec<SimilarRecording>>> = http
+        .json_limited(request, Some(&http.musicbrainz_limit))
+        .await?;
+    Ok(parse_similar(found.unwrap_or_default(), mbid, 25))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -141,5 +193,17 @@ mod tests {
         );
         assert_eq!(kept[1].cover, None);
         assert_eq!(kept[1].artist, "Moby");
+    }
+
+    #[test]
+    fn similar_artists_most_listened_first_without_the_artist() {
+        let found = serde_json::from_str(
+            r#"{"a":[{"similar_artist_mbid":"a","total_listen_count":99}],
+                "b":[{"similar_artist_mbid":"b","total_listen_count":5},{"similar_artist_mbid":"b","total_listen_count":1}],
+                "c":[{"similar_artist_mbid":"c","total_listen_count":50}],
+                "d":[]}"#,
+        )
+        .unwrap();
+        assert_eq!(parse_similar(found, "a", 25), ["c", "b"]);
     }
 }

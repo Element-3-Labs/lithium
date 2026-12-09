@@ -198,7 +198,7 @@ pub async fn targets(db: &SqlitePool, item_id: i64) -> Result<Targets> {
             nfo: Some(dir.join(format!("{stem}.nfo"))),
             ..Targets::default()
         },
-        ItemKind::Track | ItemKind::Station => Targets::default(),
+        ItemKind::Track | ItemKind::Station | ItemKind::Mix => Targets::default(),
     })
 }
 

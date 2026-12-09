@@ -174,6 +174,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(radio::search))
         .routes(routes!(radio::add))
         .routes(routes!(radio::update, radio::delete))
+        .routes(routes!(radio::next))
+        .routes(routes!(radio::suggested))
+        .routes(routes!(radio::genres))
+        .routes(routes!(radio::add_mix))
+        .routes(routes!(radio::update_mix, radio::delete_mix))
         .routes(routes!(tmdb::get))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))
@@ -482,6 +487,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /invites/{id}",
     "DELETE /items/{id}/rating",
     "DELETE /libraries/{id}",
+    "DELETE /mixes/{id}",
     "DELETE /models/{id}",
     "DELETE /monitored-artists/{id}",
     "DELETE /network-shares/{id}",
@@ -550,6 +556,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PATCH /indexers/{id}",
     "PATCH /integrations/{id}",
     "PATCH /libraries/{id}",
+    "PATCH /mixes/{id}",
     "PATCH /network-shares/{id}",
     "PATCH /server/channels/{id}",
     "PATCH /users/{id}",
@@ -583,6 +590,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /items/{id}/metadata/refresh",
     "POST /libraries",
     "POST /libraries/{id}/metadata/refresh",
+    "POST /libraries/{id}/mixes",
     "POST /libraries/{id}/organize",
     "POST /libraries/{id}/scan",
     "POST /libraries/{id}/stations",
