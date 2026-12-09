@@ -5,10 +5,10 @@
 - [x] 0.1 A custom storage backend: measured, ~168 trait methods (reference 4,600 lines): not taken.
 - [x] 0.2 sqlx 0.9 + whatsapp-rust `SqliteStore` link together (one `libsqlite3-sys` 0.40); a live connection hands out a pairing QR code.
 
-## 1. sqlx 0.9 (its own commit, `chore(server): sqlx 0.9`)
+## 1. sqlx 0.9 (its own commit, `refactor(server): sqlx 0.9`)
 
-- [ ] 1.1 Bump `sqlx` to 0.9.1; mark runtime-built SQL `sqlx::AssertSqlSafe(..)` (≈245 places, scripted, then reviewed: only constants are interpolated); `&str` SQL parameters wrapped.
-- [ ] 1.2 Full checks pass with no other change.
+- [x] 1.1 Bump `sqlx` to 0.9.1; mark runtime-built SQL `sqlx::AssertSqlSafe(..)` (≈245 places, scripted, then reviewed: only constants are interpolated); `&str` SQL parameters wrapped.
+- [x] 1.2 Full checks pass with no other change.
 
 ## 2. Server
 

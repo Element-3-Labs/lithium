@@ -204,13 +204,13 @@ pub async fn update_me(
     }
     let mut tx = crate::db::begin_write(&state.db).await?;
     apply_profile(&mut tx, &current.user, body.profile).await?;
-    let user = sqlx::query_as(&format!(
+    let user = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE users SET display_name = coalesce(?, display_name), advanced = coalesce(?, advanced),
                           setup_dismissed = coalesce(?, setup_dismissed),
                           share_activity = coalesce(?, share_activity),
                           keep_finished_in_later = coalesce(?, keep_finished_in_later)
          WHERE id = ? RETURNING {USER_COLUMNS}"
-    ))
+    )))
     .bind(display_name)
     .bind(body.advanced)
     .bind(body.setup_dismissed)

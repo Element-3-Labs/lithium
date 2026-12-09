@@ -6,6 +6,7 @@
 Rust links one SQLite per program: `SqliteStore` uses `libsqlite3-sys` 0.40, sqlx 0.8 uses 0.30. Two ways out were measured (spike):
 - **Our own storage backend** on Lithium's database: the `Backend` trait has ~168 methods; the library's in-memory reference is 4,600 lines. Too much code to own and keep in step with the protocol.
 - **sqlx 0.9**, which uses `libsqlite3-sys` 0.40 like `SqliteStore` (chosen). The upgrade is mechanical: sqlx 0.9 asks that SQL built at runtime be marked `sqlx::AssertSqlSafe(..)` (≈245 places, all `format!` around constants like `{NOW}`, never user input), plus a few `&str` parameters that become `AssertSqlSafe(sql)`. No behaviour change.
+  Reviewed after the upgrade (≈250 places): what is formatted in is constants (`{NOW}`, column lists), table and column names from fixed lists, SQL fragments picked by an enum or a `match` on known names, and values the server itself holds (a user id and role from the session, language codes kept only when three lowercase letters). No text from a request is formatted into SQL; it is bound.
 
 ## The session
 `notify/whatsapp.rs` owns one client, started at boot when `whatsapp.db` holds a linked device, and kept connected (the library reconnects). State for the UI: `unlinked`, `linking { qr | code }`, `connected { number }`, `disconnected { error }`.

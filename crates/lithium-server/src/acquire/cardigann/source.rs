@@ -168,7 +168,7 @@ pub async fn refresh(state: &AppState) -> Result<usize> {
             warn!(error = %format!("{e:#}"), "indexer definitions not refreshed");
         }
     }
-    let now: String = sqlx::query_scalar(&format!("SELECT {NOW}"))
+    let now: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {NOW}")))
         .fetch_one(db)
         .await?;
     set_setting(db, SETTING_REFRESHED, Some(&now)).await?;
@@ -234,13 +234,13 @@ async fn refresh_from(db: &SqlitePool, client: &reqwest::Client, source: &str) -
         } else {
             sha
         };
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO indexer_definitions (id, sha, yaml, name, description, language, type, unsupported, fetched_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW})
              ON CONFLICT (id) DO UPDATE SET sha = excluded.sha, yaml = excluded.yaml, name = excluded.name,
                 description = excluded.description, language = excluded.language, type = excluded.type,
                 unsupported = excluded.unsupported, fetched_at = excluded.fetched_at"
-        ))
+        )))
         .bind(&definition.id)
         .bind(&sha)
         .bind(&text)

@@ -224,7 +224,7 @@ pub async fn snapshot(db: &SqlitePool, out: &Path, parts: &Parts) -> Result<()> 
     let copy = open_file(out).await?;
     if !parts.history {
         for table in HISTORY_TABLES {
-            sqlx::query(&format!("DELETE FROM {table}"))
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM {table}")))
                 .execute(&copy)
                 .await?;
         }
@@ -690,7 +690,10 @@ mod snapshot_tests {
 
     async fn count(path: &Path, sql: &str) -> i64 {
         let db = open_file(path).await.unwrap();
-        let n = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+        let n = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&db)
+            .await
+            .unwrap();
         db.close().await;
         n
     }

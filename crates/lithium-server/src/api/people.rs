@@ -53,18 +53,18 @@ pub async fn get(
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Person>, ApiError> {
-    let person: Option<(String, Option<String>)> = sqlx::query_as(&format!(
+    let person: Option<(String, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.name, {PERSON_PHOTO_URL} FROM people p WHERE p.id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?;
     let (name, photo_url) = person.ok_or(ApiError::NotFound)?;
-    let items: Vec<Item> = sqlx::query_as(&item_select(&format!(
+    let items: Vec<Item> = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE i.id IN (SELECT item_id FROM item_credits WHERE person_id = ?2) AND {}
          ORDER BY i.year IS NULL, i.year DESC, i.sort_title",
         item_visible("i", &current)
-    )))
+    ))))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)

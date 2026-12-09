@@ -98,11 +98,11 @@ pub async fn create(
         .secrets
         .seal(&password)
         .map_err(anyhow::Error::from)?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO subsonic_passwords (user_id, secret, created_at) VALUES (?, ?, {NOW})
          ON CONFLICT (user_id) DO UPDATE SET secret = excluded.secret,
             created_at = excluded.created_at, last_used_at = NULL"
-    ))
+    )))
     .bind(current.user.id)
     .bind(sealed)
     .execute(&state.db)

@@ -80,9 +80,9 @@ pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.prov
 pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
 
 pub async fn find(db: &SqlitePool, id: i64) -> Result<Option<Wanted>> {
-    Ok(sqlx::query_as(&format!(
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE w.id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(db)
     .await?)
@@ -583,9 +583,9 @@ pub async fn rss(state: &AppState) -> Result<usize> {
     if releases.is_empty() {
         return Ok(0);
     }
-    let entries: Vec<Wanted> = sqlx::query_as(&format!(
+    let entries: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE w.monitor != 'none'"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     let today = today(&state.db).await?;
@@ -672,11 +672,11 @@ pub async fn rss(state: &AppState) -> Result<usize> {
 
 /// Fetches shows' episodes, movies' release dates and the dates of albums not out yet again once a day.
 async fn refresh_stale(state: &AppState) {
-    let stale: Vec<(i64, String)> = sqlx::query_as(&format!(
+    let stale: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, kind FROM wanted
          WHERE (kind != 'album' OR release_date IS NULL OR release_date >= date('now'))
            AND (refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at)  > {EPISODES_STALE_HOURS} / 24.0)"
-    ))
+    )))
     .fetch_all(&state.db)
     .await
     .unwrap_or_default();
@@ -703,9 +703,9 @@ pub async fn refresh_album(state: &AppState, wanted_id: i64) -> Result<()> {
     };
     let album =
         crate::metadata::musicbrainz::album(&state.metadata.http, &wanted.provider_id).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE wanted SET release_date = coalesce(?, release_date), refreshed_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(album.and_then(|a| a.air_date))
     .bind(wanted_id)
     .execute(&state.db)
@@ -728,10 +728,10 @@ pub async fn refresh_movie(state: &AppState, wanted_id: i64) -> Result<()> {
     let region = crate::metadata::tmdb::region(&settings.language);
     let dates =
         crate::metadata::tmdb::release_dates(http, &key, &wanted.provider_id, &region).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE wanted SET title = coalesce(?, title), poster_url = coalesce(?, poster_url),
             cinema_date = ?, digital_date = ?, physical_date = ?, refreshed_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(movie.as_ref().map(|m| &m.title))
     .bind(movie.as_ref().and_then(|m| m.poster_url.as_ref()))
     .bind(dates.cinema)
@@ -753,9 +753,9 @@ pub async fn refresh_episodes(state: &AppState, wanted_id: i64) -> Result<()> {
     };
     let mut tx = crate::db::begin_write(&state.db).await?;
     save_episodes(&mut tx, wanted_id, &show, wanted.monitor != "none").await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE wanted SET title = ?, year = ?, poster_url = coalesce(?, poster_url), refreshed_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(&show.show.title)
     .bind(show.show.year)
     .bind(&show.show.poster_url)

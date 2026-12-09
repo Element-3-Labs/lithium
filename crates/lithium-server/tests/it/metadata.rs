@@ -1440,7 +1440,7 @@ async fn scores_of_titles_not_here_are_cached() {
 async fn until(f: &Fixture, condition: &str) {
     for _ in 0..500 {
         f.state.metadata.wait_idle().await;
-        let (ok,): (bool,) = sqlx::query_as(&format!("SELECT {condition}"))
+        let (ok,): (bool,) = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {condition}")))
             .fetch_one(&f.state.db)
             .await
             .unwrap();

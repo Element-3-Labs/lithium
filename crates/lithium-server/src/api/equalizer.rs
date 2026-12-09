@@ -205,13 +205,13 @@ pub async fn genres(
 ) -> Result<Json<Vec<Genre>>, ApiError> {
     let visible = item_visible("i", &current);
     Ok(Json(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT min(g.value) AS genre, count(*) AS tracks
                FROM items i, json_each({genres}) g
               WHERE i.kind = 'track' AND {visible}
               GROUP BY lower(g.value) ORDER BY tracks DESC, genre LIMIT 300",
             genres = crate::api::items::MUSIC_GENRES,
-        ))
+        )))
         .fetch_all(&state.db)
         .await?,
     ))

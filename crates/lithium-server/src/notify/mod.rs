@@ -278,9 +278,9 @@ impl ServerChannelRow {
 
 /// The person `id` as a signed-in user, to ask what they may see.
 async fn as_user(state: &AppState, id: i64) -> sqlx::Result<Option<CurrentUser>> {
-    let user: Option<User> = sqlx::query_as(&format!(
+    let user: Option<User> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {USER_COLUMNS} FROM users WHERE users.id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?;
@@ -298,7 +298,7 @@ async fn may_see(state: &AppState, user: &CurrentUser, notice: &Notice) -> sqlx:
             "SELECT count(*) FROM items i WHERE i.id = ? AND {}",
             crate::library::item_visible("i", user)
         );
-        return Ok(sqlx::query_scalar::<_, i64>(&sql)
+        return Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
             .bind(item)
             .fetch_one(&state.db)
             .await?
@@ -309,7 +309,7 @@ async fn may_see(state: &AppState, user: &CurrentUser, notice: &Notice) -> sqlx:
             "SELECT count(*) FROM libraries l WHERE l.id = ? AND {}",
             crate::library::library_access("l.id", user)
         );
-        return Ok(sqlx::query_scalar::<_, i64>(&sql)
+        return Ok(sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
             .bind(library)
             .fetch_one(&state.db)
             .await?
@@ -331,7 +331,7 @@ async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
         Audience::Users(ids) => {
             let marks = vec!["?"; ids.len()].join(",");
             let sql = format!("SELECT id, role, notifications FROM users WHERE id IN ({marks})");
-            let mut query = sqlx::query_as(&sql);
+            let mut query = sqlx::query_as(sqlx::AssertSqlSafe(sql));
             for id in ids {
                 query = query.bind(id);
             }
@@ -366,9 +366,9 @@ async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
                 _ => continue,
             }
         }
-        let rows: Vec<ChannelRow> = sqlx::query_as(&format!(
+        let rows: Vec<ChannelRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CHANNEL_ROW} FROM notification_channels WHERE user_id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_all(&state.db)
         .await?;
@@ -389,9 +389,9 @@ async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
 
 /// Delivers `notice` to the server channels that carry it.
 async fn to_server_channels(state: &AppState, notice: &std::sync::Arc<Notice>) -> sqlx::Result<()> {
-    let rows: Vec<ServerChannelRow> = sqlx::query_as(&format!(
+    let rows: Vec<ServerChannelRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SERVER_CHANNEL_ROW} FROM server_channels WHERE enabled = 1"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     if rows.is_empty() {
@@ -437,20 +437,22 @@ pub async fn keep_outcome(
     let table = table.name();
     let result = match outcome {
         Ok(()) => {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE {table} SET last_error = NULL, last_ok_at = {NOW} WHERE id = ?"
-            ))
+            )))
             .bind(channel)
             .execute(&state.db)
             .await
         }
         Err(e) => {
             tracing::info!(channel, error = %e, "notification not delivered");
-            sqlx::query(&format!("UPDATE {table} SET last_error = ? WHERE id = ?"))
-                .bind(e)
-                .bind(channel)
-                .execute(&state.db)
-                .await
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE {table} SET last_error = ? WHERE id = ?"
+            )))
+            .bind(e)
+            .bind(channel)
+            .execute(&state.db)
+            .await
         }
     };
     if let Err(e) = result {

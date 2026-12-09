@@ -103,13 +103,13 @@ impl From<InviteRow> for Invite {
 
 /// Pending invites (unused and unexpired), newest first; `id` narrows to one.
 async fn pending(state: &AppState, id: Option<i64>) -> Result<Vec<Invite>, ApiError> {
-    let rows: Vec<InviteRow> = sqlx::query_as(&format!(
+    let rows: Vec<InviteRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.role, i.note, u.display_name AS created_by, i.created_at, i.expires_at,
                 (SELECT group_concat(library_id) FROM invite_libraries WHERE invite_id = i.id) AS library_ids
          FROM invites i JOIN users u ON u.id = i.created_by
          WHERE i.used_at IS NULL AND i.expires_at > {NOW} AND (?1 IS NULL OR i.id = ?1)
          ORDER BY i.id DESC"
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;
@@ -172,10 +172,10 @@ pub async fn create(
 
     let code = auth::random_secret("inv_");
     let mut tx = crate::db::begin_write(&state.db).await?;
-    let (id,): (i64,) = sqlx::query_as(&format!(
+    let (id,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO invites (code_hash, created_by, role, note, created_at, expires_at)
          VALUES (?, ?, ?, ?, {NOW}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)) RETURNING id"
-    ))
+    )))
     .bind(auth::token_hash(&code))
     .bind(current.user.id)
     .bind(role)
@@ -259,13 +259,13 @@ pub(crate) struct CodeRow {
 
 /// Finds a usable invite by code: unknown, revoked and expired codes are `404`, used ones `409`.
 pub(crate) async fn by_code(state: &AppState, code: &str) -> Result<CodeRow, ApiError> {
-    let row: Option<CodeRow> = sqlx::query_as(&format!(
+    let row: Option<CodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.role, u.display_name AS invited_by, i.expires_at,
                 i.used_at IS NOT NULL AS used, i.expires_at <= {NOW} AS expired,
                 (SELECT count(*) FROM invite_libraries WHERE invite_id = i.id) AS library_count
          FROM invites i JOIN users u ON u.id = i.created_by
          WHERE i.code_hash = ?"
-    ))
+    )))
     .bind(auth::token_hash(code))
     .fetch_optional(&state.db)
     .await?;
@@ -363,20 +363,20 @@ async fn create_account(
 
     let used = || ApiError::Conflict("this invite was already used; sign in instead".into());
     let mut tx = crate::db::begin_write(&state.db).await?;
-    let claimed = sqlx::query(&format!(
+    let claimed = sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE invites SET used_at = {NOW}
          WHERE id = ? AND used_at IS NULL AND expires_at > {NOW}"
-    ))
+    )))
     .bind(invite.id)
     .execute(&mut *tx)
     .await?;
     if claimed.rows_affected() == 0 {
         return Err(used());
     }
-    let user: User = sqlx::query_as(&format!(
+    let user: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO users (username, display_name, password_hash, role, created_at)
          VALUES (?, ?, ?, ?, {NOW}) RETURNING {USER_COLUMNS}"
-    ))
+    )))
     .bind(&body.username)
     .bind(display_name)
     .bind(hash)

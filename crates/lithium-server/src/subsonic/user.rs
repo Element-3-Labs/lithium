@@ -19,10 +19,10 @@ const MAX_QUEUE: usize = 5000;
 /// Checks every id is music the person can see; code 70 otherwise.
 async fn visible_music(state: &AppState, user: &CurrentUser, ids: &[i64]) -> Result<(), Fail> {
     for id in ids {
-        let found: Option<i64> = sqlx::query_scalar(&format!(
+        let found: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT i.id FROM items i WHERE i.id = ? AND i.kind IN ('artist', 'album', 'track') AND {}",
             browse::music("i", user)
-        ))
+        )))
         .bind(id)
         .fetch_optional(&state.db)
         .await?;
@@ -81,10 +81,10 @@ pub(crate) async fn set_rating(state: &AppState, user: &CurrentUser, params: &Pa
             .execute(&state.db)
             .await?;
     } else {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO user_ratings (user_id, item_id, rating, rated_at) VALUES (?1, ?2, ?3, {NOW})
              ON CONFLICT (user_id, item_id) DO UPDATE SET rating = ?3, rated_at = {NOW}"
-        ))
+        )))
         .bind(user.user.id)
         .bind(id)
         .bind((rating * 2) as f64)
@@ -379,12 +379,12 @@ pub(crate) async fn save_play_queue(
         ));
     }
     let client: String = params.get("c").unwrap_or("").chars().take(100).collect();
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO subsonic_queues (user_id, items, current, position, changed_at, changed_by)
          VALUES (?1, ?2, ?3, ?4, {NOW}, ?5)
          ON CONFLICT (user_id) DO UPDATE SET items = ?2, current = ?3, position = ?4,
             changed_at = {NOW}, changed_by = ?5"
-    ))
+    )))
     .bind(user.user.id)
     .bind(serde_json::to_string(&ids).map_err(anyhow::Error::from)?)
     .bind(params.int("current")?)
@@ -400,10 +400,10 @@ pub(crate) async fn get_user(state: &AppState, user: &CurrentUser, params: &Para
     if params.required("username")? != user.user.username {
         return Err(Fail::new(NOT_ALLOWED, "Only your own account can be read"));
     }
-    let folders: Vec<i64> = sqlx::query_scalar(&format!(
+    let folders: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM libraries l WHERE kind = 'music' AND {} ORDER BY id",
         crate::library::library_access("l.id", user)
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     Ok(json!({ "user": {

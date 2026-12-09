@@ -119,7 +119,7 @@ async fn leaves_of(
     current: &CurrentUser,
     id: i64,
 ) -> Result<Vec<Playable>, ApiError> {
-    Ok(sqlx::query_as(&item_select_with(
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ALBUM_COLUMNS,
         &format!(
             "LEFT JOIN items pp ON pp.id = i.parent_id
@@ -132,7 +132,7 @@ async fn leaves_of(
              ORDER BY coalesce(pp.index_number, 0), pp.sort_title, coalesce(i.index_number, 0), i.sort_title",
             item_visible("i", current)
         ),
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)

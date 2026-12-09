@@ -339,11 +339,11 @@ pub async fn create(
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .map_or_else(|| format!("{}/{}", addr.host, addr.share), str::to_owned);
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO network_shares (name, host, port, share, username, domain, secret, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, {NOW})
          ON CONFLICT DO NOTHING RETURNING id"
-    ))
+    )))
     .bind(&name)
     .bind(&addr.host)
     .bind(addr.port)

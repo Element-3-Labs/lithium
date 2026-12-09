@@ -185,7 +185,7 @@ pub async fn link(
     }
     let age = age_filter("i", current.user.max_age);
     let rows: Vec<Row> = if collection(item.kind) {
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH RECURSIVE tree(id) AS (
                  SELECT id FROM items WHERE id = ?
                  UNION ALL SELECT i.id FROM items i JOIN tree t ON i.parent_id = t.id)
@@ -196,7 +196,7 @@ pub async fn link(
              JOIN media_files f ON f.id = (SELECT g.id FROM media_files g WHERE g.item_id = i.id ORDER BY g.path LIMIT 1)
              WHERE i.kind IN ('movie', 'episode', 'track', 'video') AND {age}
              ORDER BY coalesce(p.index_number, 0), p.sort_title, coalesce(i.index_number, 0), i.sort_title"
-        ))
+        )))
         .bind(item.id)
         .fetch_all(&state.db)
         .await?

@@ -170,7 +170,7 @@ fn view(row: Row, current: &CurrentUser) -> Channel {
 }
 
 async fn own(state: &AppState, current: &CurrentUser, id: i64) -> Result<Row, ApiError> {
-    sqlx::query_as(&format!("SELECT {CHANNEL_ROW}, last_error, last_ok_at FROM notification_channels WHERE id = ? AND user_id = ?"))
+    sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {CHANNEL_ROW}, last_error, last_ok_at FROM notification_channels WHERE id = ? AND user_id = ?")))
         .bind(id)
         .bind(current.user.id)
         .fetch_optional(&state.db)
@@ -185,9 +185,9 @@ pub async fn list(
     State(state): State<AppState>,
     current: CurrentUser,
 ) -> Result<Json<Vec<Channel>>, ApiError> {
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {CHANNEL_ROW}, last_error, last_ok_at FROM notification_channels WHERE user_id = ? ORDER BY id"
-    ))
+    )))
     .bind(current.user.id)
     .fetch_all(&state.db)
     .await?;
@@ -408,10 +408,10 @@ pub async fn create(
     } else {
         None
     };
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO notification_channels (user_id, kind, name, config, secret, session_id, overrides, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(current.user.id)
     .bind(kind)
     .bind(name)
@@ -683,9 +683,9 @@ fn server_view(row: ServerRow) -> ServerChannel {
 }
 
 async fn server_channel(state: &AppState, id: i64) -> Result<ServerRow, ApiError> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SERVER_CHANNEL_ROW}, last_error, last_ok_at FROM server_channels WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?
@@ -739,9 +739,9 @@ pub async fn list_server(
     State(state): State<AppState>,
     _: Admin,
 ) -> Result<Json<ServerChannels>, ApiError> {
-    let rows: Vec<ServerRow> = sqlx::query_as(&format!(
+    let rows: Vec<ServerRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SERVER_CHANNEL_ROW}, last_error, last_ok_at FROM server_channels ORDER BY id"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     Ok(Json(ServerChannels {
@@ -814,10 +814,10 @@ pub async fn create_server(
         )?,
     };
     let libraries = server_libraries(&state, &body.libraries).await?;
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO server_channels (kind, name, config, secret, kinds, libraries, created_at)
          VALUES (?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(kind)
     .bind(name)
     .bind(serde_json::to_string(&config).map_err(anyhow::Error::from)?)

@@ -111,11 +111,13 @@ fn view(row: RunRow, with_entries: bool) -> OrganizeRun {
 const COLUMNS: &str = "id, library_id, state, undo_of, entries, error, created_at, applied_at";
 
 async fn find(state: &AppState, id: i64) -> Result<RunRow, ApiError> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM organize_runs WHERE id = ?"))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM organize_runs WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)
 }
 
 async fn busy(state: &AppState, library_id: i64) -> Result<bool, ApiError> {
@@ -185,9 +187,9 @@ pub async fn list(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<OrganizeRun>>, ApiError> {
-    let rows: Vec<RunRow> = sqlx::query_as(&format!(
+    let rows: Vec<RunRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM organize_runs WHERE library_id = ? ORDER BY id DESC LIMIT 20"
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;

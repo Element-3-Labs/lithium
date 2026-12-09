@@ -100,7 +100,7 @@ pub(crate) async fn record_progress(
              ON CONFLICT (user_id, item_id) DO UPDATE SET position = ?3, duration = ?4, last_played_at = {NOW}"
         )
     };
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(user.id)
         .bind(id)
         .bind(position)
@@ -163,7 +163,7 @@ pub(crate) async fn record_offline(
                 last_played_at = max(coalesce(last_played_at, ''), ?5)"
         )
     };
-    sqlx::query(&sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(user.id)
         .bind(id)
         .bind(position)
@@ -207,21 +207,21 @@ async fn record_play(
     position: f64,
     duration: f64,
 ) -> Result<(), ApiError> {
-    let open: Option<(i64, f64, f64)> = sqlx::query_as(&format!(
+    let open: Option<(i64, f64, f64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, last_position, (julianday('now') - julianday(updated_at)) * 86400 FROM plays
          WHERE user_id = ? AND item_id = ? AND julianday(updated_at) > julianday('now', '{PLAY_GAP}')
          ORDER BY id DESC LIMIT 1"
-    ))
+    )))
     .bind(user_id)
     .bind(item_id)
     .fetch_optional(&state.db)
     .await?;
     match open {
         Some((id, last, elapsed)) => {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE plays SET seconds = seconds + ?, last_position = ?, duration = ?,
                  updated_at = {NOW} WHERE id = ?"
-            ))
+            )))
             .bind(advance(last, position, elapsed))
             .bind(position)
             .bind(duration)
@@ -230,10 +230,10 @@ async fn record_play(
             .await?;
         }
         None => {
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
                  VALUES (?, ?, {NOW}, {NOW}, ?, ?)"
-            ))
+            )))
             .bind(user_id)
             .bind(item_id)
             .bind(position)
@@ -252,7 +252,7 @@ async fn set_watched(
     watched: bool,
 ) -> Result<Item, ApiError> {
     visible_item(state, current, id).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO user_item_state (user_id, item_id, position, watched, play_count)
          SELECT ?1, d.id, 0, ?3, ?3 FROM items d
          WHERE d.kind IN {PLAYABLE}
@@ -261,7 +261,7 @@ async fn set_watched(
             position = 0,
             play_count = play_count + (excluded.watched AND NOT user_item_state.watched),
             watched = excluded.watched"
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .bind(watched)
@@ -313,10 +313,10 @@ pub async fn continue_watching(
     current: CurrentUser,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     let visible = crate::library::item_visible("i", &current);
-    let items = sqlx::query_as(&item_select(&format!(
+    let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE {visible} AND s.position > 0 AND s.watched = 0 AND i.kind != 'track'
          ORDER BY s.last_played_at DESC, i.id LIMIT ?2"
-    )))
+    ))))
     .bind(current.user.id)
     .bind(CONTINUE_LIMIT)
     .fetch_all(&state.db)

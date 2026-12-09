@@ -439,10 +439,10 @@ async fn make(state: &AppState, root: &Path, id: i64, path: &Path) -> Result<()>
         Err(error) => {
             tokio::fs::remove_dir_all(&tmp).await.ok();
             warn!(file_id = id, path = %path.display(), error, "no preview thumbnails");
-            sqlx::query(&format!(
+            sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT OR REPLACE INTO thumbnails (file_id, state, error, created_at)
                  VALUES (?, 'failed', ?, {NOW})"
-            ))
+            )))
             .bind(id)
             .bind(error)
             .execute(&state.db)
@@ -452,11 +452,11 @@ async fn make(state: &AppState, root: &Path, id: i64, path: &Path) -> Result<()>
     };
     tokio::fs::remove_dir_all(&target).await.ok();
     tokio::fs::rename(&tmp, &target).await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT OR REPLACE INTO thumbnails
          (file_id, state, interval, width, height, columns, rows, count, sheets, created_at)
          VALUES (?, 'ready', ?, ?, ?, ?, ?, ?, ?, {NOW})"
-    ))
+    )))
     .bind(id)
     .bind(INTERVAL)
     .bind(made.width)

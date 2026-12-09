@@ -273,11 +273,11 @@ pub async fn add(
     };
     let mut tx = crate::db::begin_write(&state.db).await?;
     // Never matched nor given details: a station's info is what was entered or found.
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO items (library_id, kind, title, sort_title, match_key, genres, metadata_status,
              details_status, added_at)
          VALUES (?, 'station', ?, ?, ?, ?, 'none', 'none', {NOW}) RETURNING id"
-    ))
+    )))
     .bind(library_id)
     .bind(&station.name)
     .bind(library::parse::sort_title(&station.name))

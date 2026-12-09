@@ -230,9 +230,9 @@ fn changed(state: &AppState, id: i64) {
 }
 
 pub(crate) async fn touch(state: &AppState, id: i64) -> Result<(), ApiError> {
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE playlists SET updated_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .execute(&state.db)
     .await?;
@@ -289,7 +289,7 @@ async fn summaries(
     id: Option<i64>,
 ) -> Result<Vec<PlaylistSummary>, ApiError> {
     let visible = item_visible("i", current);
-    let rows: Vec<SummaryRow> = sqlx::query_as(&format!(
+    let rows: Vec<SummaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT p.id, p.name, p.description, p.kind, p.owner_id, o.display_name AS owner_name,
             m.role, p.allowed_kinds, m.pinned, m.on_home, p.updated_at, p.rules,
             (SELECT count(*) FROM playlist_items e JOIN items i ON i.id = e.item_id
@@ -302,7 +302,7 @@ async fn summaries(
          JOIN users o ON o.id = p.owner_id
          WHERE ?2 IS NULL OR p.id = ?2
          ORDER BY p.kind = 'favorites' DESC, p.kind = 'later' DESC, lower(p.name), p.id"
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -346,11 +346,11 @@ async fn summaries(
 /// Up to four posters of the first items the caller can see: the playlist's cover.
 // shortcut: one query per playlist; fine for a person's few dozen playlists, batch it if lists grow.
 async fn covers(state: &AppState, current: &CurrentUser, id: i64) -> Result<Vec<String>, ApiError> {
-    let items: Vec<Item> = sqlx::query_as(&item_select(&format!(
+    let items: Vec<Item> = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "JOIN playlist_items e ON e.item_id = i.id WHERE e.playlist_id = ?2 AND {}
          ORDER BY e.position, e.id LIMIT 12",
         item_visible("i", current)
-    )))
+    ))))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -443,10 +443,10 @@ pub(crate) async fn insert(
     rules: Option<&str>,
 ) -> Result<i64, ApiError> {
     let mut tx = state.db.begin().await?;
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO playlists (owner_id, name, description, kind, allowed_kinds, rules, sync_id, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(owner)
     .bind(name)
     .bind(description)
@@ -456,9 +456,9 @@ pub(crate) async fn insert(
     .bind(uuid::Uuid::new_v4().simple().to_string())
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO playlist_members (playlist_id, user_id, role, seen_at) VALUES (?, ?, 'owner', {NOW_MS})"
-    ))
+    )))
     .bind(id)
     .bind(owner)
     .execute(&mut *tx)
@@ -477,11 +477,11 @@ pub async fn get(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Playlist>, ApiError> {
     let playlist = access(&state, &current, id, "view").await?;
-    let members: Vec<PlaylistMember> = sqlx::query_as(&format!(
+    let members: Vec<PlaylistMember> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT u.id AS user_id, u.display_name AS name, {AVATAR} AS avatar_url, m.role
          FROM playlist_members m JOIN users u ON u.id = m.user_id
          WHERE m.playlist_id = ? ORDER BY m.role = 'owner' DESC, lower(u.display_name)"
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;
@@ -497,14 +497,14 @@ pub async fn get(
             entries,
         }));
     }
-    let entries: Vec<PlaylistEntry> = sqlx::query_as(&item_select_with(
+    let entries: Vec<PlaylistEntry> = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", e.id AS entry_id, e.added_by, u.display_name AS added_by_name, e.added_at AS entry_added_at",
         &format!(
             "JOIN playlist_items e ON e.item_id = i.id LEFT JOIN users u ON u.id = e.added_by
              WHERE e.playlist_id = ?2 AND {} ORDER BY e.position, e.id",
             item_visible("i", &current)
         ),
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -630,11 +630,11 @@ pub async fn update_me(
     ApiJson(input): ApiJson<MySettings>,
 ) -> Result<Json<PlaylistSummary>, ApiError> {
     access(&state, &current, id, "view").await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE playlist_members SET pinned = coalesce(?, pinned), on_home = coalesce(?, on_home),
             seen_at = CASE WHEN ? THEN {NOW_MS} ELSE seen_at END
          WHERE playlist_id = ? AND user_id = ?"
-    ))
+    )))
     .bind(input.pinned)
     .bind(input.on_home)
     .bind(input.seen)
@@ -656,14 +656,14 @@ pub(crate) async fn leaves(
     let mut seen = HashSet::new();
     for &id in ids {
         visible_item(state, current, id).await?;
-        let rows: Vec<(i64, String)> = sqlx::query_as(&format!(
+        let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT i.id, i.kind FROM items i LEFT JOIN items p ON p.id = i.parent_id
              WHERE i.kind IN ('track', 'movie', 'episode', 'video')
                AND (i.id = ?1 OR i.parent_id = ?1 OR p.parent_id = ?1) AND {}
              ORDER BY p.year IS NULL, p.year, p.index_number, p.sort_title,
                       i.index_number IS NULL, i.index_number, i.sort_title, i.id",
             item_visible("i", current)
-        ))
+        )))
         .bind(id)
         .fetch_all(&state.db)
         .await?;
@@ -744,10 +744,10 @@ pub(crate) async fn append(
     let mut added = 0;
     for item in items {
         position += 1;
-        added += sqlx::query(&format!(
+        added += sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT OR IGNORE INTO playlist_items (playlist_id, item_id, position, added_by, added_at)
              VALUES (?, ?, ?, ?, {NOW_MS})"
-        ))
+        )))
         .bind(id)
         .bind(item)
         .bind(position)
@@ -795,11 +795,11 @@ pub async fn reorder(
     ApiJson(input): ApiJson<Entries>,
 ) -> Result<StatusCode, ApiError> {
     refuse_smart(access(&state, &current, id, "edit").await?)?;
-    let visible: Vec<(i64, i64)> = sqlx::query_as(&format!(
+    let visible: Vec<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT e.id, e.position FROM playlist_items e JOIN items i ON i.id = e.item_id
          WHERE e.playlist_id = ? AND {} ORDER BY e.position, e.id",
         item_visible("i", &current)
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;
@@ -858,7 +858,7 @@ pub async fn playable(
     } else {
         "e.position, e.id"
     };
-    let rows = sqlx::query_as(&item_select_with(
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
         &format!(
             "JOIN playlist_items e ON e.item_id = i.id
@@ -867,7 +867,7 @@ pub async fn playable(
              WHERE e.playlist_id = ?2 AND {} ORDER BY {order}",
             item_visible("i", &current)
         ),
-    ))
+    )))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -889,12 +889,12 @@ pub async fn candidates(
         return Ok(Json(Vec::new()));
     }
     Ok(Json(
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT u.id AS user_id, u.display_name AS name, {AVATAR} AS avatar_url FROM users u
              WHERE u.kind = 'local'
                AND NOT EXISTS (SELECT 1 FROM playlist_members m WHERE m.playlist_id = ? AND m.user_id = u.id)
              ORDER BY lower(u.display_name)"
-        ))
+        )))
         .bind(id)
         .fetch_all(&state.db)
         .await?,
@@ -941,10 +941,10 @@ pub async fn set_member(
     .bind(input.user_id)
     .fetch_one(&state.db)
     .await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO playlist_members (playlist_id, user_id, role, seen_at) VALUES (?, ?, ?, {NOW_MS})
          ON CONFLICT (playlist_id, user_id) DO UPDATE SET role = excluded.role"
-    ))
+    )))
     .bind(id)
     .bind(input.user_id)
     .bind(&input.role)
@@ -1188,7 +1188,7 @@ where
 {
     let (rest, binds) = smart_sql(rules, current);
     let sql = item_select_with(extra, &rest);
-    let mut query = sqlx::query_as::<_, T>(&sql).bind(current.user.id);
+    let mut query = sqlx::query_as::<_, T>(sqlx::AssertSqlSafe(sql)).bind(current.user.id);
     for bound in binds {
         query = match bound {
             Bound::Int(v) => query.bind(v),
@@ -1260,11 +1260,11 @@ pub(crate) async fn home_rows(
                     .collect()
             }
             _ => {
-                sqlx::query_as(&item_select(&format!(
+                sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
                     "JOIN playlist_items e ON e.item_id = i.id WHERE e.playlist_id = ?2 AND {}
                  ORDER BY e.position, e.id LIMIT ?3 OFFSET ?4",
                     item_visible("i", current)
-                )))
+                ))))
                 .bind(current.user.id)
                 .bind(id)
                 .bind(limit)
@@ -1337,11 +1337,11 @@ pub async fn builtin_playlist(
         return Err(ApiError::NotFound);
     }
     let id = builtin_id(&state, current.user.id, &kind).await?;
-    let entries = sqlx::query_as(&format!(
+    let entries = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT e.item_id, e.id AS entry_id FROM playlist_items e JOIN items i ON i.id = e.item_id
          WHERE e.playlist_id = ? AND {} ORDER BY e.position, e.id",
         item_visible("i", &current)
-    ))
+    )))
     .bind(id)
     .fetch_all(&state.db)
     .await?;

@@ -266,11 +266,11 @@ pub async fn save(
     tokio::fs::write(&path, &bytes)
         .await
         .map_err(anyhow::Error::from)?;
-    let id = sqlx::query_scalar(&format!(
+    let id = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO subtitles (file_id, language, forced, hearing_impaired, provider, provider_file_id, release, path, added_at)
          VALUES (?, ?, ?, ?, 'opensubtitles', ?, ?, ?, {}) RETURNING id",
         crate::auth::NOW
-    ))
+    )))
     .bind(file_id)
     .bind(language)
     .bind(found.forced)

@@ -228,12 +228,12 @@ pub async fn create(
     };
 
     let mut tx = crate::db::begin_write(&state.db).await?;
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, icon, languages, created_at, replace_upgrades, quality_profile_id)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NOW}, 1, coalesce(
              CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
              (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
-    ))
+    )))
     .bind(&name)
     .bind(body.kind)
     .bind(body.source)
@@ -471,10 +471,10 @@ pub async fn update(
     if languages_changed {
         // Its titles are checked again for the languages now offered; people's choices keep
         // only those still offered.
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE availability SET next_check_at = {NOW}
              WHERE item_id IN (SELECT id FROM items WHERE library_id = ?)"
-        ))
+        )))
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -636,10 +636,10 @@ async fn library_languages(
     let offered = library::visible_library(state, current, id)
         .await?
         .languages;
-    let (chosen, own_choice): (String, bool) = sqlx::query_as(&format!(
+    let (chosen, own_choice): (String, bool) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {}, EXISTS (SELECT 1 FROM library_languages WHERE user_id = ? AND library_id = ?)",
         library::chosen_languages("?", current)
-    ))
+    )))
     .bind(id)
     .bind(current.user.id)
     .bind(id)

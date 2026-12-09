@@ -23,7 +23,7 @@ pub(crate) async fn fetch<T>(state: &AppState, sql: &str, binds: Vec<Bind>) -> R
 where
     T: for<'r> sqlx::FromRow<'r, SqliteRow> + Send + Unpin,
 {
-    let mut query = sqlx::query_as::<_, T>(sql);
+    let mut query = sqlx::query_as::<_, T>(sqlx::AssertSqlSafe(sql));
     for bind in binds {
         query = match bind {
             Bind::Int(v) => query.bind(v),
@@ -521,16 +521,16 @@ async fn artist_albums(
 // ---- Methods ----
 
 pub(crate) async fn scan_status(state: &AppState, user: &CurrentUser) -> Reply {
-    let libraries: Vec<i64> = sqlx::query_scalar(&format!(
+    let libraries: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT id FROM libraries l WHERE kind = 'music' AND {}",
         library_access("l.id", user)
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
-    let count: i64 = sqlx::query_scalar(&format!(
+    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) FROM items i WHERE i.kind = 'track' AND {}",
         music("i", user)
-    ))
+    )))
     .fetch_one(&state.db)
     .await?;
     let scanning = libraries.iter().any(|id| state.scanner.is_scanning(*id));
@@ -538,11 +538,11 @@ pub(crate) async fn scan_status(state: &AppState, user: &CurrentUser) -> Reply {
 }
 
 pub(crate) async fn music_folders(state: &AppState, user: &CurrentUser) -> Reply {
-    let rows: Vec<(i64, String)> = sqlx::query_as(&format!(
+    let rows: Vec<(i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, name FROM libraries l WHERE kind = 'music' AND {}
          ORDER BY name COLLATE NOCASE, id",
         library_access("l.id", user)
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     let folders: Vec<Value> = rows
@@ -661,13 +661,13 @@ pub(crate) async fn directory(state: &AppState, user: &CurrentUser, params: &Par
 }
 
 pub(crate) async fn genres(state: &AppState, user: &CurrentUser) -> Reply {
-    let rows: Vec<(String, i64, i64)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT g.value, count(DISTINCT i.id), count(DISTINCT i.parent_id)
          FROM items i, json_each({MUSIC_GENRES}) g
          WHERE i.kind = 'track' AND {}
          GROUP BY g.value ORDER BY g.value COLLATE NOCASE",
         music("i", user)
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     let genres: Vec<Value> = rows

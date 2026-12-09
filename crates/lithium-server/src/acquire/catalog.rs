@@ -105,11 +105,11 @@ pub async fn add_title(
     }
     // Hidden until a release is found; the metadata agent fills in the title by its id, which a
     // provider gave, so it isn't weighed against other candidates (match_confidence set).
-    let item: i64 = sqlx::query_scalar(&format!(
+    let item: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO items (library_id, kind, title, sort_title, match_key, provider_id, external_ids,
                             metadata_status, match_confidence, unavailable, added_at)
          VALUES (?, ?, ?, ?, ?, ?, json_object(?, ?), 'pending', 100, 1, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(library_id)
     .bind(item_kind)
     .bind(format!("{label} {id}"))
@@ -120,9 +120,9 @@ pub async fn add_title(
     .bind(&id)
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO availability (item_id, next_check_at) VALUES (?, {NOW})"
-    ))
+    )))
     .bind(item)
     .execute(&mut *tx)
     .await?;
@@ -219,11 +219,11 @@ async fn child(
     if let Some(id) = existing {
         return Ok(id);
     }
-    Ok(sqlx::query_scalar(&format!(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, index_number, air_date,
                             metadata_status, added_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', {NOW}) RETURNING id"
-    ))
+    )))
     .bind(library_id)
     .bind(parent)
     .bind(kind)
@@ -291,10 +291,10 @@ impl Catalog {
                 ),
             }
             // The last refresh is the library's "last scan" (streaming libraries aren't scanned).
-            let recorded = sqlx::query(&format!(
+            let recorded = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE libraries SET last_scan_at = CASE WHEN ?1 IS NULL THEN {NOW} ELSE last_scan_at END,
                     last_scan_error = ?1 WHERE id = ?2"
-            ))
+            )))
             .bind(error)
             .bind(library_id)
             .execute(&state.db)
@@ -468,10 +468,10 @@ async fn remember_show(
     let Some((provider, id)) = key.split_once(':') else {
         return Ok(());
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT OR REPLACE INTO catalog_names (kind, name, year, provider, provider_id, looked_at)
          VALUES ('show', ?, 0, ?, ?, {NOW})"
-    ))
+    )))
     .bind(format!("tmdb:{}", title.id))
     .bind(provider)
     .bind(id)
@@ -612,10 +612,10 @@ async fn named(
     };
     // shortcut: names are only ever replaced, never removed; dropping rows older than 30 days
     // would keep the table small on a busy feed.
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT OR REPLACE INTO catalog_names (kind, name, year, provider, provider_id, looked_at)
          VALUES (?, ?, ?, ?, ?, {NOW})"
-    ))
+    )))
     .bind(label)
     .bind(name)
     .bind(year)

@@ -175,10 +175,10 @@ async fn upsert(
         None => {
             // A profile signs in only through its family: no password anyone knows.
             let unusable = auth::hash_password(auth::new_token()).await?;
-            sqlx::query_scalar(&format!(
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO users (uid, username, display_name, password_hash, role, profile_of, created_at)
                  VALUES (?, ?, ?, ?, 'user', ?, {NOW}) RETURNING id"
-            ))
+            )))
             .bind(uid)
             .bind(format!("profile-{uid}"))
             .bind(name)
@@ -355,10 +355,10 @@ pub async fn list(
     if current.user.kind != UserKind::Local {
         return Ok(Json(Vec::new()));
     }
-    let users: Vec<User> = sqlx::query_as(&format!(
+    let users: Vec<User> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {USER_COLUMNS} FROM users WHERE users.id = ?1 OR users.profile_of = ?1
          ORDER BY users.profile_of IS NOT NULL, users.display_name COLLATE NOCASE"
-    ))
+    )))
     .bind(family(&current.user))
     .fetch_all(&state.db)
     .await?;

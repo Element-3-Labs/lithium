@@ -217,7 +217,7 @@ pub async fn resolve(conn: &mut SqliteConnection, text: &str) -> Result<Vec<i64>
             0,
         ),
     };
-    sqlx::query_scalar(&sql)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
         .bind(&r.id)
         .bind(a)
         .bind(b)
@@ -292,10 +292,12 @@ pub async fn stamp_settings(state: &AppState, user: i64, names: &[&str]) -> Resu
             .iter()
             .find(|(n, _)| n == name)
             .expect("a synced setting");
-        let value: String = sqlx::query_scalar(&format!("SELECT {expr} FROM users WHERE id = ?"))
-            .bind(user)
-            .fetch_one(&mut *conn)
-            .await?;
+        let value: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT {expr} FROM users WHERE id = ?"
+        )))
+        .bind(user)
+        .fetch_one(&mut *conn)
+        .await?;
         touch(&mut conn, user, &format!("setting:{name}"), &value, false).await?;
     }
     drop(conn);
@@ -334,7 +336,7 @@ struct StateValue {
 /// other copies of each title on this server.
 pub async fn stamp_state(state: &AppState, user: i64, item: i64) -> Result<(), ApiError> {
     let mut tx = crate::db::begin_write(&state.db).await?;
-    let rows: Vec<(String, String)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT ref, value FROM (
             SELECT {REF} AS ref,
                 json_object('position', e.position, 'watched', json(CASE WHEN e.watched THEN 'true' ELSE 'false' END),
@@ -342,7 +344,7 @@ pub async fn stamp_state(state: &AppState, user: i64, item: i64) -> Result<(), A
             FROM user_item_state e {FAMILY}
             WHERE e.user_id = ?1 AND (i.id = ?2 OR i.parent_id = ?2 OR p.parent_id = ?2))
          WHERE ref IS NOT NULL"
-    ))
+    )))
     .bind(user)
     .bind(item)
     .fetch_all(&mut *tx)
@@ -364,11 +366,11 @@ async fn playlist_refs(
     conn: &mut SqliteConnection,
     playlist: i64,
 ) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar(&format!(
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT ref FROM (SELECT {REF} AS ref, e.position, e.id FROM playlist_items e {FAMILY}
                           WHERE e.playlist_id = ?)
          WHERE ref IS NOT NULL ORDER BY position, id"
-    ))
+    )))
     .bind(playlist)
     .fetch_all(conn)
     .await
@@ -686,19 +688,19 @@ async fn create_playlist(
     kind: &str,
     sync_id: &str,
 ) -> Result<i64, sqlx::Error> {
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO playlists (owner_id, name, kind, sync_id, created_at, updated_at)
          VALUES (?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(owner)
     .bind(name)
     .bind(kind)
     .bind(sync_id)
     .fetch_one(&mut *conn)
     .await?;
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO playlist_members (playlist_id, user_id, role, seen_at) VALUES (?, ?, 'owner', {NOW_MS})"
-    ))
+    )))
     .bind(id)
     .bind(owner)
     .execute(&mut *conn)
@@ -732,11 +734,11 @@ async fn apply_saved(
         .execute(&mut *conn)
         .await?;
     } else {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO playlist_items (playlist_id, item_id, position, added_by, added_at)
              SELECT ?1, ?2, coalesce((SELECT max(position) FROM playlist_items WHERE playlist_id = ?1), 0) + 1, ?3, {NOW_MS}
              WHERE NOT EXISTS (SELECT 1 FROM playlist_items WHERE playlist_id = ?1 AND item_id IN (SELECT value FROM json_each(?4)))"
-        ))
+        )))
         .bind(list)
         .bind(first)
         .bind(user)
@@ -744,9 +746,9 @@ async fn apply_saved(
         .execute(&mut *conn)
         .await?;
     }
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE playlists SET updated_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(list)
     .execute(&mut *conn)
     .await?;
@@ -792,9 +794,9 @@ async fn apply_playlist(
         Some((id, _)) => id,
         None => create_playlist(conn, user, &name, "manual", sync_id).await?,
     };
-    sqlx::query(&format!(
+    sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE playlists SET name = ?, description = ?, updated_at = {NOW} WHERE id = ?"
-    ))
+    )))
     .bind(&name)
     .bind(&description)
     .bind(id)
@@ -810,10 +812,10 @@ async fn apply_playlist(
         }
     }
     // (entry id, item id, has a ref) in the playlist's order.
-    let current: Vec<(i64, i64, bool)> = sqlx::query_as(&format!(
+    let current: Vec<(i64, i64, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT e.id, e.item_id, ({REF}) IS NOT NULL FROM playlist_items e {FAMILY}
          WHERE e.playlist_id = ? ORDER BY e.position, e.id"
-    ))
+    )))
     .bind(id)
     .fetch_all(&mut *conn)
     .await?;
@@ -826,11 +828,11 @@ async fn apply_playlist(
         }
     }
     for (position, item) in wanted.iter().enumerate() {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO playlist_items (playlist_id, item_id, position, added_by, added_at)
              VALUES (?1, ?2, ?3, ?4, {NOW_MS})
              ON CONFLICT (playlist_id, item_id) DO UPDATE SET position = excluded.position"
-        ))
+        )))
         .bind(id)
         .bind(item)
         .bind(position as i64 + 1)
@@ -894,7 +896,7 @@ async fn apply_setting(
             let on = value
                 .as_bool()
                 .ok_or_else(|| bad("expected true or false"))?;
-            sqlx::query(&json_column(name))
+            sqlx::query(sqlx::AssertSqlSafe(json_column(name)))
                 .bind(on)
                 .bind(user.id)
                 .execute(conn)
@@ -934,7 +936,7 @@ async fn apply_setting(
                     }
                 }),
             };
-            sqlx::query(&json_column(name))
+            sqlx::query(sqlx::AssertSqlSafe(json_column(name)))
                 .bind(stored)
                 .bind(user.id)
                 .execute(conn)
@@ -1053,12 +1055,12 @@ pub async fn read(db: &SqlitePool, user: i64, after: i64) -> Result<Vec<Entry>, 
 
 /// The account, for applying settings.
 pub async fn user(db: &SqlitePool, id: i64) -> Result<User, ApiError> {
-    Ok(
-        sqlx::query_as(&format!("SELECT {USER_COLUMNS} FROM users WHERE id = ?"))
-            .bind(id)
-            .fetch_one(db)
-            .await?,
-    )
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {USER_COLUMNS} FROM users WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(db)
+    .await?)
 }
 
 #[cfg(test)]

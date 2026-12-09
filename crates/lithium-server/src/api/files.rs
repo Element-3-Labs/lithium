@@ -38,11 +38,11 @@ pub(crate) async fn visible_file(
     user: &CurrentUser,
     id: i64,
 ) -> Result<File, ApiError> {
-    let row: Option<(String, i64, Option<String>)> = sqlx::query_as(&format!(
+    let row: Option<(String, i64, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT f.path, f.library_id, f.probe FROM media_files f JOIN items i ON i.id = f.item_id
          WHERE f.id = ? AND {}",
         library::age_filter("i", user.user.max_age)
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?;
@@ -271,11 +271,11 @@ pub async fn warm(
     let mut seen = Vec::new();
     for id in body.item_ids {
         // Only what the person may see; the first file, as playback takes.
-        let path: Option<String> = sqlx::query_scalar(&format!(
+        let path: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT f.path FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.id = ?2 AND {}
              ORDER BY f.path LIMIT 1",
             library::item_visible("i", &current)
-        ))
+        )))
         .bind(current.user.id)
         .bind(id)
         .fetch_optional(&state.db)

@@ -102,9 +102,9 @@ async fn requests_available(state: &AppState) -> sqlx::Result<()> {
     .await?;
     let mut announced = std::collections::HashSet::new();
     for (id, user, title, item) in arrived {
-        let marked = sqlx::query(&format!(
+        let marked = sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE requests SET available_told_at = {NOW} WHERE id = ? AND available_told_at IS NULL"
-        ))
+        )))
         .bind(id)
         .execute(&state.db)
         .await?;
@@ -317,7 +317,7 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
         new_show = show_of("e"),
         played_show = show_of("pe"),
     );
-    let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(&sql)
+    let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(library)
         .bind(after)
         .fetch_all(&state.db)
@@ -330,12 +330,12 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
     .fetch_one(&state.db)
     .await?;
     // The public twin for the server's channels: every show with new episodes, followed or not.
-    let shows: Vec<(i64, String, i64)> = sqlx::query_as(&format!(
+    let shows: Vec<(i64, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH new AS (SELECT {new_show} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2)
          SELECT n.show, t.title, count(*) FROM new n JOIN items t ON t.id = n.show
          GROUP BY n.show ORDER BY t.sort_title",
         new_show = show_of("e"),
-    ))
+    )))
     .bind(library)
     .bind(after)
     .fetch_all(&state.db)

@@ -187,9 +187,9 @@ pub async fn follow_artist(
     quality_profile_id: Option<i64>,
 ) -> Result<bool, ApiError> {
     wanted::check_library(state, library_id, "album").await?;
-    let added = sqlx::query(&format!(
+    let added = sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO monitored_artists (library_id, mbid, name, quality_profile_id, monitor, added_at) VALUES (?, ?, ?, ?, ?, {NOW})"
-    ))
+    )))
     .bind(library_id)
     .bind(mbid)
     .bind(name)

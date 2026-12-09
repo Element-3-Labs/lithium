@@ -68,10 +68,12 @@ pub async fn list(
          AND (i.metadata_status IN ('unmatched', 'failed')
               OR (i.metadata_status = 'matched'
                   AND (i.match_confidence < 60 OR coalesce(i.match_notes, '[]') != '[]')))";
-    let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
-        .bind(query.library)
-        .fetch_one(&state.db)
-        .await?;
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM items i WHERE {filter}"
+    )))
+    .bind(query.library)
+    .fetch_one(&state.db)
+    .await?;
     let (unmatched, matching, checking): (i64, i64, i64) = sqlx::query_as(
         "SELECT coalesce(sum(metadata_status = 'unmatched'), 0),
                 coalesce(sum(metadata_status = 'pending' AND match_check = 0), 0),
@@ -227,7 +229,7 @@ async fn titles(
     let poster = crate::api::items::poster_url("i");
     #[allow(clippy::type_complexity)]
     let rows: Vec<(i64, String, i64, String, String, Option<i64>, Option<String>, Option<String>, String, Option<i64>, Option<String>, Option<String>)> =
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT i.id, i.kind, i.library_id, l.name, i.title, i.year,
                 {poster},
                 (SELECT f.path FROM media_files f WHERE f.item_id = i.id
@@ -238,7 +240,7 @@ async fn titles(
              FROM items i JOIN libraries l ON l.id = i.library_id
              WHERE {filter}
              ORDER BY {order} LIMIT ?2 OFFSET ?3"
-        ))
+        )))
         .bind(query.library)
         .bind(query.limit.unwrap_or(50).clamp(1, 200))
         .bind(query.offset.unwrap_or(0).max(0))
@@ -304,9 +306,9 @@ pub async fn ai_matches(
     _: Admin,
     ApiQuery(query): ApiQuery<MatchesQuery>,
 ) -> Result<Json<AiMatches>, ApiError> {
-    let confidences: Vec<i64> = sqlx::query_scalar(&format!(
+    let confidences: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT i.ai_confidence FROM items i WHERE {AI_MATCHED} ORDER BY i.ai_confidence DESC"
-    ))
+    )))
     .bind(query.library)
     .fetch_all(&state.db)
     .await?;
@@ -348,11 +350,11 @@ pub async fn validate_ai(
     _: Admin,
     ApiJson(body): ApiJson<ValidateAiMatches>,
 ) -> Result<Json<Validated>, ApiError> {
-    let ids: Vec<i64> = sqlx::query_scalar(&format!(
+    let ids: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "UPDATE items SET match_checked = 1
          WHERE id IN (SELECT i.id FROM items i WHERE {AI_MATCHED} AND i.ai_confidence >= ?2)
          RETURNING id"
-    ))
+    )))
     .bind(body.library)
     .bind(body.at_least)
     .fetch_all(&state.db)

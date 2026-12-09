@@ -64,9 +64,9 @@ fn connection(state: &AppState, row: Row) -> AppConnection {
 }
 
 async fn found(state: &AppState, id: i64) -> Result<AppConnection, ApiError> {
-    let row: Row = sqlx::query_as(&format!(
+    let row: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM app_connections WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(&state.db)
     .await?
@@ -108,9 +108,9 @@ pub async fn list(
     State(state): State<AppState>,
     _: Admin,
 ) -> Result<Json<Vec<AppConnection>>, ApiError> {
-    let rows: Vec<Row> = sqlx::query_as(&format!(
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM app_connections ORDER BY kind, name"
-    ))
+    )))
     .fetch_all(&state.db)
     .await?;
     Ok(Json(
@@ -152,9 +152,9 @@ pub async fn create(
         .map(str::trim)
         .filter(|n| !n.is_empty())
         .unwrap_or(default_name);
-    let id: i64 = sqlx::query_scalar(&format!(
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO app_connections (kind, name, url, secret, options, created_at) VALUES (?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    ))
+    )))
     .bind(body.kind)
     .bind(name)
     .bind(url)
@@ -434,9 +434,9 @@ pub async fn plex_pin_status(
                 .await?;
             id
         }
-        None => sqlx::query_scalar(&format!(
+        None => sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "INSERT INTO app_connections (kind, name, url, secret, options, created_at) VALUES ('plex', ?, ?, ?, ?, {NOW}) RETURNING id"
-        ))
+        )))
         .bind(name)
         .bind(&url)
         .bind(seal(&state, &token)?)
