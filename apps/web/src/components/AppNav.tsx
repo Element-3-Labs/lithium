@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
+import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -187,10 +187,20 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
               <ChevronsUpDown className="size-4 flex-none" />
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="start" className="w-60">
-              {switchProfile && (
-                <MenuLink to="/profiles" icon={Repeat} onNavigate={onNavigate}>
-                  Switch profile
-                </MenuLink>
+              <MenuLink to="/about" icon={Info} onNavigate={onNavigate}>
+                About {__APP_VERSION__}
+              </MenuLink>
+              <DropdownMenuSeparator />
+              {administered.length > 0 && (
+                <>
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">Servers you manage</DropdownMenuLabel>
+                  {administered.map((server) => (
+                    <MenuLink key={server.key} to={serverPath(server.key, '')} icon={Server} onNavigate={onNavigate}>
+                      {server.name || 'Unnamed server'}
+                    </MenuLink>
+                  ))}
+                  <DropdownMenuSeparator />
+                </>
               )}
               <MenuLink to="/settings" icon={Settings} onNavigate={onNavigate}>
                 Settings
@@ -229,15 +239,12 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
               <FeedbackItem kind="issue" icon={Bug} opener={menuTrigger} onNavigate={onNavigate}>
                 Declare an issue
               </FeedbackItem>
-              {administered.length > 0 && (
+              {switchProfile && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-xs text-muted-foreground">Servers you manage</DropdownMenuLabel>
-                  {administered.map((server) => (
-                    <MenuLink key={server.key} to={serverPath(server.key, '')} icon={Server} onNavigate={onNavigate}>
-                      {server.name || 'Unnamed server'}
-                    </MenuLink>
-                  ))}
+                  <MenuLink to="/profiles" icon={Repeat} onNavigate={onNavigate}>
+                    Switch profile
+                  </MenuLink>
                 </>
               )}
             </DropdownMenuContent>

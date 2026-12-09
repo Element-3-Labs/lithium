@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, ChevronRight, Inbox, Lightbulb, MonitorSmartphone, Repeat, Server, Settings } from 'lucide-react'
+import { ArrowDownToLine, Bug, ChevronRight, Inbox, Info, Lightbulb, MonitorSmartphone, Repeat, Server, Settings } from 'lucide-react'
 import { type ComponentType, type ReactNode, useRef } from 'react'
 import { useCanSwitchProfile } from '@/components/AppNav'
 import { hubRow } from '@/components/hub/HubLibraries'
@@ -39,7 +39,6 @@ export default function Page() {
         </header>
       )}
       <ul className="flex flex-col gap-1" aria-label="You">
-        {switchProfile && <Row to="/profiles" icon={Repeat}>Switch profile</Row>}
         <Row to="/settings" icon={Settings} arrival>
           Settings
         </Row>
@@ -84,6 +83,13 @@ export default function Page() {
             <span className="font-medium">Declare an issue</span>
           </button>
         </li>
+      </ul>
+
+      <ul className="flex flex-col gap-1" aria-label="About">
+        <Row to="/about" icon={Info}>
+          About {__APP_VERSION__}
+        </Row>
+        {switchProfile && <Row to="/profiles" icon={Repeat}>Switch profile</Row>}
       </ul>
     </div>
   )
