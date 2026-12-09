@@ -33,6 +33,26 @@ pub struct EventBus {
     tx: broadcast::Sender<Arc<str>>,
     targeted: broadcast::Sender<Targeted>,
     shutdown: Arc<watch::Sender<bool>>,
+    /// Open connections per device session.
+    open: Arc<std::sync::Mutex<std::collections::HashMap<i64, usize>>>,
+}
+
+/// Counts a connection of a device session while it lasts.
+struct Open {
+    open: Arc<std::sync::Mutex<std::collections::HashMap<i64, usize>>>,
+    session: i64,
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let mut open = self.open.lock().expect("open lock");
+        if let Some(n) = open.get_mut(&self.session) {
+            *n -= 1;
+            if *n == 0 {
+                open.remove(&self.session);
+            }
+        }
+    }
 }
 
 impl Default for EventBus {
@@ -41,6 +61,7 @@ impl Default for EventBus {
             tx: broadcast::channel(CAPACITY).0,
             targeted: broadcast::channel(CAPACITY).0,
             shutdown: Arc::new(watch::channel(false).0),
+            open: Arc::default(),
         }
     }
 }
@@ -57,6 +78,24 @@ impl EventBus {
     pub fn publish_to(&self, sessions: &[i64], kind: &str, data: Value) {
         let message = json!({ "type": kind, "data": data }).to_string();
         let _ = self.targeted.send((sessions.into(), message.into()));
+    }
+
+    /// Whether a device session has its app connected now.
+    pub fn is_open(&self, session: i64) -> bool {
+        self.open.lock().expect("open lock").contains_key(&session)
+    }
+
+    fn opened(&self, session: i64) -> Open {
+        *self
+            .open
+            .lock()
+            .expect("open lock")
+            .entry(session)
+            .or_default() += 1;
+        Open {
+            open: self.open.clone(),
+            session,
+        }
     }
 
     /// A receiver of every event published from now on (serialized JSON messages).
@@ -96,6 +135,7 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
     let mut rx = state.events.tx.subscribe();
     let mut targeted = state.events.targeted.subscribe();
     let session = current.session_id;
+    let _open = state.events.opened(session);
     // Withdraws this connection's announcement however the loop ends.
     let mut receiver = Announced {
         receivers: state.receivers.clone(),

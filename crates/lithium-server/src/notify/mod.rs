@@ -9,11 +9,13 @@ pub mod preview;
 pub mod sources;
 pub mod whatsapp;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::auth::{CurrentUser, NOW, Role, USER_COLUMNS, User};
@@ -97,12 +99,16 @@ pub fn kind(key: &str) -> Option<&'static Kind> {
     CATALOG.iter().find(|k| k.key == key)
 }
 
-/// A person's switches: the main one, and per notification (absent = its default).
+/// A person's switches: the main one, per notification (absent = its default), and which new
+/// titles they're told about. Saved as JSON in `users.notifications`, synced to their other
+/// servers; their libraries are kept apart (`users.notify_libraries`), as ids are this server's.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Prefs {
     pub on: bool,
     #[serde(default)]
     pub kinds: HashMap<String, bool>,
+    #[serde(flatten)]
+    pub filters: Filters,
 }
 
 impl Default for Prefs {
@@ -110,19 +116,178 @@ impl Default for Prefs {
         Self {
             on: true,
             kinds: HashMap::new(),
+            filters: Filters::default(),
         }
     }
 }
 
 impl Prefs {
+    /// From `users.notifications` and `users.notify_libraries`.
     pub fn parse(saved: Option<&str>) -> Self {
         saved
             .and_then(|s| serde_json::from_str(s).ok())
             .unwrap_or_default()
     }
+    /// With the person's libraries (`users.notify_libraries`).
+    pub fn with_libraries(mut self, libraries: Option<&str>) -> Self {
+        self.filters.libraries = libraries.and_then(|l| serde_json::from_str(l).ok());
+        self
+    }
     /// The person's switch for `key`.
     pub fn enabled(&self, kind: &Kind) -> bool {
         self.kinds.get(kind.key).copied().unwrap_or(kind.default)
+    }
+}
+
+/// What a new title is, for "what counts as new".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Movie,
+    /// A show new to the library.
+    Show,
+    /// A season of a show already there.
+    Season,
+    /// Season 0 of a show already there.
+    Special,
+    Album,
+    Video,
+    /// New episodes of a show the person follows: always told.
+    Episodes,
+}
+
+/// What counts as new: everything but specials, unless chosen otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(default)]
+pub struct Announce {
+    pub movies: bool,
+    pub shows: bool,
+    pub seasons: bool,
+    pub specials: bool,
+    pub albums: bool,
+    pub videos: bool,
+}
+
+impl Default for Announce {
+    fn default() -> Self {
+        Self {
+            movies: true,
+            shows: true,
+            seasons: true,
+            specials: false,
+            albums: true,
+            videos: true,
+        }
+    }
+}
+
+impl Announce {
+    pub fn has(&self, part: Part) -> bool {
+        match part {
+            Part::Movie => self.movies,
+            Part::Show => self.shows,
+            Part::Season => self.seasons,
+            Part::Special => self.specials,
+            Part::Album => self.albums,
+            Part::Video => self.videos,
+            Part::Episodes => true,
+        }
+    }
+}
+
+/// Which new titles are told. A field left out leaves the choice to the level above: a channel's
+/// to its person's, a person's to the defaults (every library, no genre skipped, [`Announce`]).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Filters {
+    /// Library ids; absent: as above (for a person: every library); empty: every library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub libraries: Option<Vec<i64>>,
+    /// Genres whose titles aren't told (any case).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skip_genres: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub announce: Option<Announce>,
+}
+
+impl Filters {
+    pub fn parse(saved: &str) -> Self {
+        serde_json::from_str(saved).unwrap_or_default()
+    }
+
+    /// These choices, with `base`'s where none was made.
+    pub fn over(&self, base: &Filters) -> Filters {
+        Filters {
+            libraries: self.libraries.clone().or_else(|| base.libraries.clone()),
+            skip_genres: self
+                .skip_genres
+                .clone()
+                .or_else(|| base.skip_genres.clone()),
+            announce: self.announce.or(base.announce),
+        }
+    }
+
+    pub fn keeps_library(&self, library: i64) -> bool {
+        self.libraries
+            .as_ref()
+            .is_none_or(|only| only.is_empty() || only.contains(&library))
+    }
+
+    /// Whether `title` is told under these choices.
+    pub fn keeps(&self, title: &NewTitle) -> bool {
+        let skipped = self.skip_genres.as_deref().unwrap_or_default();
+        self.keeps_library(title.library)
+            && self.announce.unwrap_or_default().has(title.part)
+            && !title
+                .genres
+                .iter()
+                .any(|g| skipped.iter().any(|s| s.eq_ignore_ascii_case(g)))
+    }
+}
+
+/// A title in a new-titles notice.
+#[derive(Debug, Clone)]
+pub struct NewTitle {
+    /// The item told about (pictured, and checked for who may see it).
+    pub id: i64,
+    pub library: i64,
+    /// As listed: "Dune", "Severance, season 2", "Discovery (Daft Punk)".
+    pub title: String,
+    pub part: Part,
+    pub genres: Vec<String>,
+    /// New episodes of a show, in an episodes summary.
+    pub episodes: i64,
+}
+
+/// A notice listing new titles: worded again for each person and channel, from what they keep.
+#[derive(Debug, Clone)]
+pub struct Listing {
+    pub titles: Vec<NewTitle>,
+    pub heading: Heading,
+}
+
+#[derive(Debug, Clone)]
+pub enum Heading {
+    /// "3 new in Movies".
+    NewIn(String),
+    /// "12 new episodes".
+    Episodes,
+}
+
+impl Listing {
+    /// The title and body for `kept`.
+    pub fn words(&self, kept: &[&NewTitle]) -> (String, String) {
+        let names: Vec<String> = kept.iter().map(|t| t.title.clone()).collect();
+        let heading = match &self.heading {
+            Heading::NewIn(library) => format!("{} new in {library}", kept.len()),
+            Heading::Episodes => {
+                let n: i64 = kept.iter().map(|t| t.episodes).sum();
+                if n == 1 {
+                    "New episode".into()
+                } else {
+                    format!("{n} new episodes")
+                }
+            }
+        };
+        (heading, sources::listed(&names))
     }
 }
 
@@ -147,6 +312,7 @@ pub fn wants(
 
 /// Who a notice is for. Server channels get `Admins`, `Everyone` and `Server` notices (as they
 /// chose), never `Users` ones.
+#[derive(Clone)]
 pub enum Audience {
     Users(Vec<i64>),
     Admins,
@@ -156,6 +322,7 @@ pub enum Audience {
 }
 
 /// A notification, worded.
+#[derive(Clone)]
 pub struct Notice {
     pub key: &'static str,
     pub audience: Audience,
@@ -173,6 +340,9 @@ pub struct Notice {
     pub pictures: Vec<i64>,
     /// The picture, made once before delivery (see [`preview::picture`]).
     pub image: Option<Vec<u8>>,
+    /// New titles: each person and channel is told only those they may see and keep, the title,
+    /// body and pictures worded from them.
+    pub listing: Option<Listing>,
 }
 
 impl Notice {
@@ -195,7 +365,7 @@ pub fn emoji(key: &str) -> &'static str {
         "request.decided" => "📬",
         "request.new" => "🙋",
         "download.done" => "✅",
-        "download.failed" | "download.stalled" => "⚠️",
+        "download.failed" => "⚠️",
         "shared.with_you" => "🔗",
         "update.available" => "🆕",
         "server.problem" => "🩺",
@@ -211,13 +381,17 @@ pub struct Notifier {
     pub ntfy_server: String,
     pub update_feed: String,
     pub retry_after: Duration,
+    /// Every channel may write to local addresses (tests, whose receivers are local).
+    pub local_ok: bool,
 }
 
 impl Default for Notifier {
     fn default() -> Self {
         Self {
+            // No redirects: they could lead a person's webhook onto the server's own network.
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .unwrap_or_default(),
             telegram_api: "https://api.telegram.org".into(),
@@ -226,6 +400,7 @@ impl Default for Notifier {
                 "https://github.com/Element-3-Labs/lithium/releases/latest/download/latest.json"
                     .into(),
             retry_after: Duration::from_secs(30),
+            local_ok: false,
         }
     }
 }
@@ -242,10 +417,15 @@ pub struct ChannelRow {
     pub session_id: Option<i64>,
     pub enabled: bool,
     pub overrides: String,
+    /// JSON [`Filters`]: the channel's own, over its person's.
+    pub filters: String,
+    /// It may write to the server's own network: an admin's or the server's channel.
+    #[sqlx(skip)]
+    pub local_ok: bool,
 }
 
 pub const CHANNEL_ROW: &str =
-    "id, user_id, kind, name, config, secret, session_id, enabled, overrides";
+    "id, user_id, kind, name, config, secret, session_id, enabled, overrides, filters";
 
 /// Where a channel is kept: a person's, or the server's.
 #[derive(Debug, Clone, Copy)]
@@ -276,9 +456,12 @@ pub struct ServerChannelRow {
     pub kinds: String,
     /// JSON array of library ids; `None` = every library.
     pub libraries: Option<String>,
+    /// JSON [`Filters`]: genres to skip and what counts as new (libraries are the column above).
+    pub filters: String,
 }
 
-pub const SERVER_CHANNEL_ROW: &str = "id, kind, name, config, secret, enabled, kinds, libraries";
+pub const SERVER_CHANNEL_ROW: &str =
+    "id, kind, name, config, secret, enabled, kinds, libraries, filters";
 
 impl ServerChannelRow {
     /// As a channel to deliver on (it has no person, session or overrides).
@@ -293,6 +476,19 @@ impl ServerChannelRow {
             session_id: None,
             enabled: self.enabled,
             overrides: "{}".into(),
+            filters: "{}".into(),
+            local_ok: true,
+        }
+    }
+
+    /// Its choices of new titles.
+    pub fn new_filters(&self) -> Filters {
+        Filters {
+            libraries: self
+                .libraries
+                .as_deref()
+                .and_then(|l| serde_json::from_str(l).ok()),
+            ..Filters::parse(&self.filters)
         }
     }
 
@@ -355,6 +551,79 @@ async fn may_see(state: &AppState, user: &CurrentUser, notice: &Notice) -> sqlx:
     Ok(true)
 }
 
+/// The listed titles `user` may see; for server channels (`None`), the shown ones.
+async fn visible_titles(
+    state: &AppState,
+    listing: &Listing,
+    user: Option<&CurrentUser>,
+) -> sqlx::Result<HashSet<i64>> {
+    let ids: Vec<i64> = listing.titles.iter().map(|t| t.id).collect();
+    let rule = match user {
+        Some(user) => crate::library::item_visible("i", user),
+        None => crate::library::shown("i"),
+    };
+    let visible: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT i.id FROM items i WHERE i.id IN (SELECT value FROM json_each(?)) AND {rule}"
+    )))
+    .bind(serde_json::to_string(&ids).unwrap_or_default())
+    .fetch_all(&state.db)
+    .await?;
+    Ok(visible.into_iter().collect())
+}
+
+/// Notifications about new titles, which people and channels filter (see [`Filters`]).
+fn about_new_titles(key: &str) -> bool {
+    matches!(key, "library.new" | "episode.new")
+}
+
+/// Notices worded for the titles a person or channel keeps, by those titles' ids: made once.
+type Variants = HashMap<Vec<i64>, Arc<Notice>>;
+
+/// What `filters` let through of `notice`: itself, a version worded for the titles kept (of those
+/// `visible`), or nothing.
+async fn told(
+    state: &AppState,
+    notice: &Arc<Notice>,
+    filters: &Filters,
+    visible: Option<&HashSet<i64>>,
+    variants: &mut Variants,
+) -> Option<Arc<Notice>> {
+    if !about_new_titles(notice.key) {
+        return Some(notice.clone());
+    }
+    let Some(listing) = &notice.listing else {
+        // About a whole library (its first scan): its choice of libraries.
+        return notice
+            .library
+            .is_none_or(|l| filters.keeps_library(l))
+            .then(|| notice.clone());
+    };
+    let kept: Vec<&NewTitle> = listing
+        .titles
+        .iter()
+        .filter(|t| visible.is_none_or(|v| v.contains(&t.id)) && filters.keeps(t))
+        .collect();
+    if kept.is_empty() {
+        return None;
+    }
+    let ids: Vec<i64> = kept.iter().map(|t| t.id).collect();
+    if let Some(variant) = variants.get(&ids) {
+        return Some(variant.clone());
+    }
+    let (title, body) = listing.words(&kept);
+    let mut variant = Notice {
+        title,
+        body,
+        pictures: ids.clone(),
+        listing: None,
+        ..(**notice).clone()
+    };
+    variant.image = preview::picture(state, &variant.pictures).await;
+    let variant = Arc::new(variant);
+    variants.insert(ids, variant.clone());
+    Some(variant)
+}
+
 /// Delivers `notice` to every channel that wants it, in the background.
 pub async fn send(state: &AppState, notice: Notice) {
     if let Err(e) = route(state, notice).await {
@@ -362,50 +631,60 @@ pub async fn send(state: &AppState, notice: Notice) {
     }
 }
 
-async fn route(state: &AppState, mut notice: Notice) -> sqlx::Result<()> {
-    let people: Vec<(i64, Role, Option<String>)> = match &notice.audience {
+/// A delivery to make: where, and the notice as worded for it.
+type Delivery = (Table, ChannelRow, Arc<Notice>);
+
+async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
+    type Person = (i64, Role, Option<String>, Option<String>);
+    const COLUMNS: &str = "id, role, notifications, notify_libraries";
+    let people: Vec<Person> = match &notice.audience {
         Audience::Users(ids) if ids.is_empty() => return Ok(()),
         Audience::Users(ids) => {
-            let marks = vec!["?"; ids.len()].join(",");
-            let sql = format!("SELECT id, role, notifications FROM users WHERE id IN ({marks})");
-            let mut query = sqlx::query_as(sqlx::AssertSqlSafe(sql));
-            for id in ids {
-                query = query.bind(id);
-            }
-            query.fetch_all(&state.db).await?
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT {COLUMNS} FROM users WHERE id IN (SELECT value FROM json_each(?))"
+            )))
+            .bind(serde_json::to_string(ids).unwrap_or_default())
+            .fetch_all(&state.db)
+            .await?
         }
         Audience::Admins => {
-            sqlx::query_as(
-                "SELECT id, role, notifications FROM users WHERE role IN ('owner', 'admin')",
-            )
+            sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                "SELECT {COLUMNS} FROM users WHERE role IN ('owner', 'admin')"
+            )))
             .fetch_all(&state.db)
             .await?
         }
         Audience::Everyone => {
-            sqlx::query_as("SELECT id, role, notifications FROM users")
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {COLUMNS} FROM users")))
                 .fetch_all(&state.db)
                 .await?
         }
         Audience::Server => Vec::new(),
     };
-    if notice.image.is_none() {
-        notice.image = preview::picture(state, &notice.pictures).await;
-    }
-    let notice = std::sync::Arc::new(notice);
+    let notice = Arc::new(notice);
+    let mut variants = Variants::new();
+    let mut deliveries: Vec<Delivery> = Vec::new();
     if !matches!(notice.audience, Audience::Users(_)) {
-        to_server_channels(state, &notice).await?;
+        to_server_channels(state, &notice, &mut variants, &mut deliveries).await?;
     }
-    for (id, role, saved) in people {
-        let prefs = Prefs::parse(saved.as_deref());
+    let about = notice.item.is_some() || notice.library.is_some() || notice.listing.is_some();
+    for (id, role, saved, libraries) in people {
+        let prefs = Prefs::parse(saved.as_deref()).with_libraries(libraries.as_deref());
         if !prefs.on {
             continue;
         }
-        if notice.item.is_some() || notice.library.is_some() {
+        let user = if about {
             match as_user(state, id).await? {
-                Some(user) if may_see(state, &user, &notice).await? => {}
+                Some(user) if may_see(state, &user, &notice).await? => Some(user),
                 _ => continue,
             }
-        }
+        } else {
+            None
+        };
+        let visible = match &notice.listing {
+            Some(listing) => Some(visible_titles(state, listing, user.as_ref()).await?),
+            None => None,
+        };
         let rows: Vec<ChannelRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {CHANNEL_ROW} FROM notification_channels WHERE user_id = ?"
         )))
@@ -413,22 +692,49 @@ async fn route(state: &AppState, mut notice: Notice) -> sqlx::Result<()> {
         .fetch_all(&state.db)
         .await?;
         let is_admin = matches!(role, Role::Owner | Role::Admin);
-        for channel in rows {
+        for mut channel in rows {
             let overrides: HashMap<String, bool> =
                 serde_json::from_str(&channel.overrides).unwrap_or_default();
-            if wants(&prefs, channel.enabled, &overrides, notice.key, is_admin) {
-                let (state, notice) = (state.clone(), notice.clone());
-                tokio::spawn(async move {
-                    deliver_twice(&state, Table::People, &channel, &notice).await
-                });
+            if !wants(&prefs, channel.enabled, &overrides, notice.key, is_admin) {
+                continue;
+            }
+            let filters = Filters::parse(&channel.filters).over(&prefs.filters);
+            if let Some(told) =
+                told(state, &notice, &filters, visible.as_ref(), &mut variants).await
+            {
+                channel.local_ok = is_admin;
+                deliveries.push((Table::People, channel, told));
             }
         }
     }
+    deliver_all(state, &notice, deliveries).await;
     Ok(())
 }
 
-/// Delivers `notice` to the server channels that carry it.
-async fn to_server_channels(state: &AppState, notice: &std::sync::Arc<Notice>) -> sqlx::Result<()> {
+/// Spawns the deliveries; the notice as it came gets its picture once, if anyone gets it.
+async fn deliver_all(state: &AppState, notice: &Arc<Notice>, deliveries: Vec<Delivery>) {
+    let mut pictured: Option<Arc<Notice>> = None;
+    for (table, channel, mut told) in deliveries {
+        if Arc::ptr_eq(&told, notice) && notice.image.is_none() && !notice.pictures.is_empty() {
+            if pictured.is_none() {
+                let mut with = (**notice).clone();
+                with.image = preview::picture(state, &notice.pictures).await;
+                pictured = Some(Arc::new(with));
+            }
+            told = pictured.clone().unwrap_or(told);
+        }
+        let state = state.clone();
+        tokio::spawn(async move { deliver_twice(&state, table, &channel, &told).await });
+    }
+}
+
+/// The server channels that carry `notice`, with what they keep of it.
+async fn to_server_channels(
+    state: &AppState,
+    notice: &Arc<Notice>,
+    variants: &mut Variants,
+    deliveries: &mut Vec<Delivery>,
+) -> sqlx::Result<()> {
     let rows: Vec<ServerChannelRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SERVER_CHANNEL_ROW} FROM server_channels WHERE enabled = 1"
     )))
@@ -447,12 +753,17 @@ async fn to_server_channels(state: &AppState, notice: &std::sync::Arc<Notice>) -
         }
         (None, None) => None,
     };
+    let shown = match &notice.listing {
+        Some(listing) => Some(visible_titles(state, listing, None).await?),
+        None => None,
+    };
     for row in rows {
-        if row.wants(notice.key, library) {
-            let (state, notice, channel) = (state.clone(), notice.clone(), row.channel());
-            tokio::spawn(
-                async move { deliver_twice(&state, Table::Server, &channel, &notice).await },
-            );
+        if !row.wants(notice.key, library) {
+            continue;
+        }
+        if let Some(told) = told(state, notice, &row.new_filters(), shown.as_ref(), variants).await
+        {
+            deliveries.push((Table::Server, row.channel(), told));
         }
     }
     Ok(())
@@ -513,6 +824,7 @@ mod tests {
         Prefs {
             on,
             kinds: kinds.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+            filters: Filters::default(),
         }
     }
 
@@ -559,6 +871,90 @@ mod tests {
         assert!(wants(&defaults, true, &none, "download.failed", true));
         // Unknown keys go nowhere.
         assert!(!wants(&defaults, true, &none, "nope", true));
+    }
+
+    fn title(library: i64, part: Part, genres: &[&str]) -> NewTitle {
+        NewTitle {
+            id: 1,
+            library,
+            title: "A".into(),
+            part,
+            genres: genres.iter().map(|g| g.to_string()).collect(),
+            episodes: 0,
+        }
+    }
+
+    #[test]
+    fn filters_keep_what_was_chosen() {
+        let every = Filters::default();
+        assert!(every.keeps(&title(1, Part::Movie, &["Horror"])));
+        // Specials only when asked for; a followed show's episodes always.
+        assert!(!every.keeps(&title(1, Part::Special, &[])));
+        assert!(every.keeps(&title(1, Part::Episodes, &[])));
+        let person = Filters {
+            libraries: Some(vec![1]),
+            skip_genres: Some(vec!["horror".into()]),
+            announce: Some(Announce {
+                seasons: false,
+                ..Announce::default()
+            }),
+        };
+        assert!(!person.keeps(&title(2, Part::Movie, &[])));
+        assert!(!person.keeps(&title(1, Part::Movie, &["Drama", "Horror"])));
+        assert!(!person.keeps(&title(1, Part::Season, &[])));
+        assert!(person.keeps(&title(1, Part::Show, &["Drama"])));
+        // A channel's own choice wins; what it leaves out is its person's.
+        let channel = Filters {
+            libraries: Some(vec![2]),
+            ..Filters::default()
+        }
+        .over(&person);
+        assert!(channel.keeps(&title(2, Part::Movie, &[])));
+        assert!(!channel.keeps(&title(1, Part::Movie, &[])));
+        assert!(!channel.keeps(&title(2, Part::Movie, &["Horror"])));
+        // A channel's own "every library" wins over its person's few.
+        let every = Filters {
+            libraries: Some(vec![]),
+            ..Filters::default()
+        }
+        .over(&person);
+        assert!(every.keeps(&title(3, Part::Movie, &[])));
+        // Saved choices without the newer fields still read.
+        assert_eq!(Filters::parse("{}"), Filters::default());
+        let old = Prefs::parse(Some(r#"{"on":true,"kinds":{"library.new":false}}"#));
+        assert_eq!(old.filters, Filters::default());
+        let saved = Prefs::parse(Some(r#"{"on":true,"announce":{"seasons":false}}"#));
+        assert_eq!(
+            saved.filters.announce.map(|a| (a.seasons, a.movies)),
+            Some((false, true))
+        );
+    }
+
+    #[test]
+    fn listings_are_worded_from_what_is_kept() {
+        let listing = Listing {
+            titles: Vec::new(),
+            heading: Heading::NewIn("Movies".into()),
+        };
+        let (a, b) = (title(1, Part::Movie, &[]), title(1, Part::Movie, &[]));
+        assert_eq!(
+            listing.words(&[&a, &b]),
+            ("2 new in Movies".into(), "A, A".into())
+        );
+        let episodes = Listing {
+            titles: Vec::new(),
+            heading: Heading::Episodes,
+        };
+        let show = NewTitle {
+            episodes: 1,
+            ..title(1, Part::Episodes, &[])
+        };
+        assert_eq!(episodes.words(&[&show]).0, "New episode");
+        let more = NewTitle {
+            episodes: 3,
+            ..show.clone()
+        };
+        assert_eq!(episodes.words(&[&show, &more]).0, "4 new episodes");
     }
 
     #[test]

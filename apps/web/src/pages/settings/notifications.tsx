@@ -1,11 +1,12 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { Bell, Monitor, Send } from 'lucide-react'
+import { Bell, Filter, Monitor, Send } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import { CardGrid } from '@/components/SettingsCard'
 import { AddChannel, Fields, ICONS } from '@/components/settings/ChannelDialog'
+import NewTitleFilters, { useGenres } from '@/components/settings/NewTitleFilters'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { NotificationSettings, NotificationsSwitch } from '@/components/settings/DeviceControls'
 import SettingsSection from '@/components/settings/SettingsSection'
@@ -31,10 +32,13 @@ export default function Page() {
   const popups = notifications.use().on
   const [settings, setSettings] = useState<Settings | null>(null)
   const [channels, setChannels] = useState<Channel[]>([])
+  const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
   const [adding, setAdding] = useState(false)
+  const genres = useGenres(libraries)
   const loadChannels = async () => setChannels(await unwrap(api().GET('/api/v1/me/channels')))
   useEffect(() => {
     void unwrap(api().GET('/api/v1/me/notifications')).then(setSettings)
+    void unwrap(api().GET('/api/v1/libraries')).then(setLibraries)
     void loadChannels()
   }, [])
 
@@ -50,6 +54,8 @@ export default function Page() {
   const kinds = Object.fromEntries(settings.kinds.map((k) => [k.key, k.enabled]))
   const { everyone, admins } = groups(settings.kinds, isAdmin)
   const shown = [...everyone, ...admins]
+  const newTitles = { libraries, genres, person: settings.filters }
+  const chosen = [settings.filters.libraries?.length, settings.filters.skip_genres?.length, settings.filters.announce].filter(Boolean).length
 
   return (
     <SettingsLayout title="Notifications" description="What Lithium tells you, and where: on this device, Telegram, Discord, Slack, WhatsApp, email, ntfy or a webhook." cards>
@@ -73,6 +79,22 @@ export default function Page() {
         </SettingsSection>
 
         <SettingsSection
+          icon={Filter}
+          title="New titles"
+          scope="account"
+          status={chosen ? 'Your choice' : 'Everything new'}
+          description="What “New in libraries” and “New episode” tell you about. Each channel follows this unless you choose otherwise for it."
+        >
+          <NewTitleFilters
+            filters={settings.filters}
+            libraries={libraries}
+            genres={genres}
+            disabled={!settings.on}
+            onChange={(filters) => void choose({ on: settings.on, kinds, filters: { ...filters, libraries: filters.libraries?.length ? filters.libraries : null } })}
+          />
+        </SettingsSection>
+
+        <SettingsSection
           icon={Send}
           title="Where they go"
           scope="account"
@@ -86,7 +108,7 @@ export default function Page() {
           ) : (
             <ul className="flex flex-col gap-2">
               {channels.map((channel) => (
-                <ChannelCard key={channel.id} channel={channel} kinds={shown} onChange={loadChannels} />
+                <ChannelCard key={channel.id} channel={channel} kinds={shown} newTitles={newTitles} onChange={loadChannels} />
               ))}
             </ul>
           )}
@@ -159,7 +181,9 @@ const OVERRIDES = [
   { value: 'off', label: 'Off' },
 ]
 
-function ChannelCard({ channel, kinds, onChange }: { channel: Channel; kinds: Schemas['NotificationKind'][]; onChange: () => Promise<void> }) {
+type NewTitles = { libraries: Schemas['Library'][]; genres: string[]; person: Schemas['Filters'] }
+
+function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel; kinds: Schemas['NotificationKind'][]; newTitles: NewTitles; onChange: () => Promise<void> }) {
   const Icon = ICONS[channel.kind] ?? Bell
   const [testing, setTesting] = useState(false)
   const path = { params: { path: { id: channel.id } } }
@@ -190,7 +214,9 @@ function ChannelCard({ channel, kinds, onChange }: { channel: Channel; kinds: Sc
     await onChange()
   }
 
-  const custom = kinds.filter((k) => overrideOf(channel.overrides, k.key) !== 'same').length
+  const custom =
+    kinds.filter((k) => overrideOf(channel.overrides, k.key) !== 'same').length +
+    (['libraries', 'skip_genres', 'announce'] as const).filter((k) => channel.filters[k] != null).length
   return (
     <li className="flex flex-col gap-3 rounded-lg bg-background px-5 py-4">
       <div className="flex flex-wrap items-center gap-4">
@@ -230,6 +256,17 @@ function ChannelCard({ channel, kinds, onChange }: { channel: Channel; kinds: Sc
               />
             </div>
           ))}
+          <div className="mt-3 border-t pt-4">
+            <p className="mb-4 text-sm font-medium">New titles</p>
+            <NewTitleFilters
+              filters={channel.filters}
+              inherit={newTitles.person}
+              libraries={newTitles.libraries}
+              genres={newTitles.genres}
+              name={channel.name}
+              onChange={(filters) => void patch({ filters })}
+            />
+          </div>
           <EditChannel channel={channel} onSave={patch} />
           <Button variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void remove()}>
             Remove {channel.name}

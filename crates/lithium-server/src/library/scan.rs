@@ -538,6 +538,12 @@ impl Scanner {
         let shown = self.shown.lock().expect("shown lock").remove(&library_id);
         match scanned {
             Ok(report) => {
+                // Its first scan is told in one line (notifications).
+                let first: bool =
+                    sqlx::query_scalar("SELECT last_scan_at IS NULL FROM libraries WHERE id = ?")
+                        .bind(library_id)
+                        .fetch_one(&self.db)
+                        .await?;
                 sqlx::query(sqlx::AssertSqlSafe(format!(
                     "UPDATE libraries SET last_scan_at = {NOW}, last_scan_error = ?,
                         last_deep_scan_at = CASE WHEN ? THEN {NOW} ELSE last_deep_scan_at END
@@ -565,6 +571,7 @@ impl Scanner {
                     data["library_id"] = json!(library_id);
                     data["state"] = json!("finished");
                     data["after_item"] = json!(before);
+                    data["first"] = json!(first);
                     self.events.publish("library.scan", data);
                 }
                 // Always: unfinished metadata (e.g. cut short by a restart) resumes; the agent

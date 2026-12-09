@@ -4562,6 +4562,21 @@ export interface components {
             message?: string | null;
             ok: boolean;
         };
+        /** @description What counts as new: everything but specials, unless chosen otherwise. */
+        Announce: {
+            /** @default true */
+            albums: boolean;
+            /** @default true */
+            movies: boolean;
+            /** @default true */
+            seasons: boolean;
+            /** @default true */
+            shows: boolean;
+            /** @default false */
+            specials: boolean;
+            /** @default true */
+            videos: boolean;
+        };
         ApiToken: {
             created_at: string;
             /** @description When it stops working; null: never. */
@@ -5114,6 +5129,8 @@ export interface components {
         Channel: {
             config: components["schemas"]["ChannelConfig"];
             enabled: boolean;
+            /** @description Its own choice of new titles; absent fields follow the person's. */
+            filters: components["schemas"]["Filters"];
             /** Format: int64 */
             id: number;
             /** @description `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook`, `whatsapp` or `device`. */
@@ -5133,6 +5150,7 @@ export interface components {
         ChannelChange: {
             config?: null | components["schemas"]["ChannelConfig"];
             enabled?: boolean | null;
+            filters?: null | components["schemas"]["Filters"];
             name?: string | null;
             overrides?: {
                 [key: string]: boolean;
@@ -5785,6 +5803,17 @@ export interface components {
             ffprobe_works: boolean;
             /** @description The first line of `ffmpeg -version`, or None when it doesn't run. */
             version?: string | null;
+        };
+        /**
+         * @description Which new titles are told. A field left out leaves the choice to the level above: a channel's
+         *     to its person's, a person's to the defaults (every library, no genre skipped, [`Announce`]).
+         */
+        Filters: {
+            announce?: null | components["schemas"]["Announce"];
+            /** @description Library ids; absent: every library. */
+            libraries?: number[] | null;
+            /** @description Genres whose titles aren't told (any case). */
+            skip_genres?: string[] | null;
         };
         /** @description A run that ended in the last day. */
         Finished: {
@@ -6795,6 +6824,7 @@ export interface components {
         };
         NewChannel: {
             config?: components["schemas"]["ChannelConfig"];
+            filters?: components["schemas"]["Filters"];
             kind: string;
             /** @description Shown on its card (default: the kind's name). */
             name?: string | null;
@@ -6849,6 +6879,8 @@ export interface components {
         };
         NewServerChannel: {
             config?: components["schemas"]["ChannelConfig"];
+            /** @description Genres to skip and what counts as new (`libraries` is ignored here). */
+            filters?: components["schemas"]["Filters"];
             /** @description Any channel kind but `device`. */
             kind: string;
             /** @description The notifications it carries (absent: new in libraries, new episodes, request available). */
@@ -6900,6 +6932,8 @@ export interface components {
             source: components["schemas"]["RadioSource"];
         };
         NotificationChoice: {
+            /** @description Which new titles they're told about. */
+            filters?: components["schemas"]["Filters"];
             /** @description Per notification key; absent keys keep their default. */
             kinds?: {
                 [key: string]: boolean;
@@ -6919,6 +6953,11 @@ export interface components {
         NotificationSettings: {
             /** @description The server's email is set up (an Email channel can be added). */
             email_ready: boolean;
+            /**
+             * @description Which new titles they're told about (absent fields: every library, no genre skipped, the
+             *     default of what counts as new).
+             */
+            filters: components["schemas"]["Filters"];
             /** @description What this person can get, in order. */
             kinds: components["schemas"]["NotificationKind"][];
             /** @description The main switch. */
@@ -7765,6 +7804,8 @@ export interface components {
         ServerChannel: {
             config: components["schemas"]["ChannelConfig"];
             enabled: boolean;
+            /** @description Genres to skip and what counts as new (its libraries are above). */
+            filters: components["schemas"]["Filters"];
             /** Format: int64 */
             id: number;
             /** @description `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `whatsapp`. */
@@ -7782,6 +7823,7 @@ export interface components {
         ServerChannelChange: {
             config?: null | components["schemas"]["ChannelConfig"];
             enabled?: boolean | null;
+            filters?: null | components["schemas"]["Filters"];
             kinds?: string[] | null;
             /** @description Empty = every library; absent keeps the saved choice. */
             libraries?: number[] | null;

@@ -66,6 +66,7 @@ async fn setup() -> (
         ntfy_server: url.clone(),
         update_feed: format!("{url}/latest.json"),
         retry_after: Duration::ZERO,
+        local_ok: true,
         ..Notifier::default()
     });
     state.whatsapp = WhatsApp::fake(data.path(), state.events.clone());
@@ -377,6 +378,7 @@ async fn a_notice_reaches_who_may_see_it_as_they_chose() {
         emoji: "",
         pictures: Vec::new(),
         image: None,
+        listing: None,
     };
     let paths = |got: &[(String, Option<String>, String)]| {
         got.iter()
@@ -537,8 +539,8 @@ async fn item(
     ids: Value,
 ) -> i64 {
     sqlx::query_scalar(
-        "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, external_ids, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, '2026-01-01T00:00:00Z') RETURNING id",
+        "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, external_ids, metadata_status, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'matched', '2026-01-01T00:00:00Z') RETURNING id",
     )
     .bind(library)
     .bind(parent)
@@ -1301,4 +1303,293 @@ async fn whatsapp_is_linked_by_admins_and_sends_to_people_and_groups() {
     let (_, listed) = send(&app, Method::GET, "/api/v1/me/channels", &lee, None).await;
     assert_eq!(listed[0]["last_error"], "No WhatsApp number is linked");
     assert_eq!(state.whatsapp.sent().len(), 2);
+}
+
+/// The stand-in's webhook posts as "path title: body", sorted, once `n` arrived.
+async fn worded(got: &Received, n: usize) -> Vec<String> {
+    let got = received(got, n).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    let mut seen: Vec<String> = got
+        .iter()
+        .filter(|(p, ..)| p != "/latest.json")
+        .filter_map(|(p, _, b)| {
+            let b: Value = serde_json::from_str(b).ok()?;
+            Some(format!(
+                "{p} {}: {}",
+                b["title"].as_str()?,
+                b["body"].as_str()?
+            ))
+        })
+        .collect();
+    seen.sort();
+    seen
+}
+
+async fn scan_finished(state: &AppState, library: i64, after: i64, first: bool) {
+    notify::sources::on_event(
+        state,
+        &json!({ "type": "library.scan", "data": { "library_id": library, "state": "finished", "added": 1, "after_item": after, "first": first } }),
+    )
+    .await;
+}
+
+async fn sql(state: &AppState, query: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(query.to_owned()))
+        .execute(&state.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn new_titles_are_told_as_each_may_see_and_chose() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let movies = create_library(&app, &owner, "movies", tempfile::tempdir().unwrap().path()).await
+        ["id"]
+        .as_i64()
+        .unwrap();
+    let shows =
+        create_library(&app, &owner, "shows", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    let music =
+        create_library(&app, &owner, "music", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    // Lee sees Movies and Shows, up to age 12, and skips horror; the owner keeps every default
+    // but his own channel takes only Music.
+    let lee = two_people(&state, &app, &owner, &url, movies).await;
+    sql(&state, &format!("INSERT INTO library_access (library_id, user_id) VALUES ({shows}, {lee}), ({music}, {lee})")).await;
+    sql(
+        &state,
+        &format!("UPDATE users SET max_age = 12 WHERE id = {lee}"),
+    )
+    .await;
+    let lee_token = common::login(&app, "lee", common::PASSWORD).await;
+    let lees_choice = json!({ "on": true, "kinds": { "library.new": true },
+        "filters": { "skip_genres": ["Horror"], "libraries": [movies, music] } });
+    let (status, saved) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/me/notifications",
+        &lee_token,
+        Some(lees_choice),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["filters"]["libraries"], json!([movies, music]));
+    // Libraries stay off what is synced; another person's library is refused.
+    let synced: String = sqlx::query_scalar("SELECT notifications FROM users WHERE id = ?")
+        .bind(lee)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert!(!synced.contains("libraries"), "{synced}");
+    let hidden =
+        create_library(&app, &owner, "other", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/me/notifications",
+        &lee_token,
+        Some(json!({ "on": true, "filters": { "libraries": [hidden] } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let owners: Value = send(&app, Method::GET, "/api/v1/me/channels", &owner, None)
+        .await
+        .1;
+    let owners = owners[0]["id"].as_i64().unwrap();
+    let (status, _) = send(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/me/channels/{owners}"),
+        &owner,
+        Some(json!({ "filters": { "libraries": [music] } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Movies: one for all ages, one rated 16, one horror; the 16 waits for its details.
+    let after = item(&state, movies, None, "movie", "Before", json!({})).await;
+    let family = item(&state, movies, None, "movie", "Paddington", json!({})).await;
+    let older = item(&state, movies, None, "movie", "Heat", json!({})).await;
+    let scary = item(&state, movies, None, "movie", "Alien", json!({})).await;
+    sql(&state, &format!("UPDATE items SET min_age = 6 WHERE id IN ({family}, {scary}); UPDATE items SET min_age = 16, metadata_status = 'pending' WHERE id = {older}; UPDATE items SET genres = '[\"Horror\"]' WHERE id = {scary}")).await;
+    scan_finished(&state, movies, after, false).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        worded(&got, 0).await.is_empty(),
+        "nothing before Heat's details are in"
+    );
+    sql(
+        &state,
+        &format!("UPDATE items SET metadata_status = 'matched' WHERE id = {older}"),
+    )
+    .await;
+    notify::sources::on_event(&state, &json!({ "type": "metadata.updated", "data": {} })).await;
+    // Music: a new album by an artist already there.
+    let artist = item(&state, music, None, "artist", "Daft Punk", json!({})).await;
+    let album = item(&state, music, Some(artist), "album", "Discovery", json!({})).await;
+    scan_finished(&state, music, album - 1, false).await;
+    assert_eq!(
+        worded(&got, 3).await,
+        [
+            "/lee 1 new in My movies: Paddington",
+            "/lee 1 new in My music: Discovery (Daft Punk)",
+            "/owner 1 new in My music: Discovery (Daft Punk)",
+        ]
+    );
+    // Found again (moved files): not told twice.
+    got.lock().unwrap().clear();
+    sql(&state, &format!("DELETE FROM items WHERE id = {family}")).await;
+    let again: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, metadata_status, min_age, added_at)
+         VALUES (?, 'movie', 'Paddington', 'Paddington', 'moved', 'matched', 6, '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .bind(movies)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    scan_finished(&state, movies, again - 1, false).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(worded(&got, 0).await.is_empty());
+    // A first scan, in one line, to those who keep that library.
+    let first = item(&state, music, Some(artist), "album", "Homework", json!({})).await;
+    item(
+        &state,
+        music,
+        Some(artist),
+        "album",
+        "Human After All",
+        json!({}),
+    )
+    .await;
+    scan_finished(&state, music, first - 1, true).await;
+    assert_eq!(
+        worded(&got, 2).await,
+        [
+            "/lee My music is ready: 2 titles",
+            "/owner My music is ready: 2 titles"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn server_channels_choose_genres_and_what_is_new() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let shows =
+        create_library(&app, &owner, "shows", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    let created = server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/server"), "kinds": ["library.new"],
+                "filters": { "skip_genres": ["Reality"], "announce": { "seasons": false } } }),
+    )
+    .await;
+    assert_eq!(created["filters"]["skip_genres"], json!(["Reality"]));
+    let old = item(&state, shows, None, "show", "Severance", json!({})).await;
+    let after = item(&state, shows, Some(old), "season", "Season 1", json!({})).await;
+    item(&state, shows, Some(old), "season", "Season 2", json!({})).await;
+    let reality = item(&state, shows, None, "show", "Love Island", json!({})).await;
+    sql(
+        &state,
+        &format!("UPDATE items SET genres = '[\"Reality\"]' WHERE id = {reality}"),
+    )
+    .await;
+    item(&state, shows, None, "show", "Andor", json!({})).await;
+    scan_finished(&state, shows, after, false).await;
+    assert_eq!(worded(&got, 1).await, ["/server 1 new in My shows: Andor"]);
+}
+
+#[tokio::test]
+async fn a_persons_channels_stay_off_the_servers_network() {
+    let (mut state, _data) = common::state().await;
+    state.notify = Arc::new(Notifier {
+        retry_after: Duration::ZERO,
+        ..Notifier::default()
+    });
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (_, user) = create_user(&app, &owner, "lee", "user").await;
+    for address in [
+        "http://192.168.1.1/hook",
+        "http://127.0.0.1:9/x",
+        "http://[::1]/x",
+        "http://localhost/x",
+    ] {
+        let (status, body) = send(
+            &app,
+            Method::POST,
+            "/api/v1/me/channels",
+            &user,
+            Some(json!({ "kind": "webhook", "secret": address })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{address}");
+        assert!(
+            body["detail"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("own network"),
+            "{body}"
+        );
+    }
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/api/v1/me/channels",
+        &user,
+        Some(json!({ "kind": "ntfy", "config": { "topic": "t", "server": "http://10.0.0.2" } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Admins may (a home ntfy, for one).
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/api/v1/me/channels",
+        &owner,
+        Some(json!({ "kind": "webhook", "secret": "http://192.168.1.1/hook" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    // Saved before (or a name that resolves elsewhere later): not sent to either.
+    let id = channel(
+        &app,
+        &user,
+        json!({ "kind": "webhook", "secret": "https://example.com/hook" }),
+    )
+    .await;
+    let sealed = state.shares.secrets.seal("http://127.0.0.1:9/x").unwrap();
+    sqlx::query("UPDATE notification_channels SET secret = ? WHERE id = ?")
+        .bind(sealed)
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let (_, tested) = send(
+        &app,
+        Method::POST,
+        &format!("/api/v1/me/channels/{id}/test"),
+        &user,
+        None,
+    )
+    .await;
+    assert_eq!(tested["ok"], false);
+    assert_eq!(tested["error"], notify::channels::OWN_NETWORK);
+    // "This device" with no app open says so.
+    let device = channel(&app, &user, json!({ "kind": "device" })).await;
+    let (_, tested) = send(
+        &app,
+        Method::POST,
+        &format!("/api/v1/me/channels/{device}/test"),
+        &user,
+        None,
+    )
+    .await;
+    assert_eq!(tested["error"], "No app open on this device");
 }

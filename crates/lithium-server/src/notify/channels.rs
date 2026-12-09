@@ -85,6 +85,56 @@ pub async fn deliver(
     }
 }
 
+/// Why a person's channel can't write to an address on the server's own network.
+pub const OWN_NETWORK: &str = "The address points at the server's own network";
+
+/// Whether `url`'s host is, or resolves to, an address of the server's own network: loopback,
+/// private, link-local, unique-local, shared (CGNAT) or unspecified.
+// shortcut: checked before connecting, so a name that resolves differently a moment later still
+// passes; pinning the checked address into the connection would close that gap.
+pub async fn on_own_network(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let Some(host) = parsed.host_str() else {
+        return false;
+    };
+    let addresses: Vec<std::net::IpAddr> =
+        match host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
+            Ok(ip) => vec![ip],
+            Err(_) => match tokio::net::lookup_host((host, port)).await {
+                Ok(found) => found.map(|a| a.ip()).collect(),
+                Err(_) => return false,
+            },
+        };
+    addresses.into_iter().any(local_address)
+}
+
+fn local_address(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || (a == 100 && (64..128).contains(&b))
+        }
+        std::net::IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (first & 0xfe00) == 0xfc00
+                || (first & 0xffc0) == 0xfe80
+                || v6
+                    .to_ipv4_mapped()
+                    .is_some_and(|v4| local_address(v4.into()))
+        }
+    }
+}
+
 async fn deliver_as(
     state: &AppState,
     channel: &ChannelRow,
@@ -103,6 +153,24 @@ async fn deliver_as(
             .open(sealed)
             .map_err(|_| "Its saved token can't be read: enter it again".to_string())
     };
+    // A person's channel (not an admin's) writes only outside the server's network.
+    if !(channel.local_ok || state.notify.local_ok) {
+        let target = match channel.kind.as_str() {
+            "discord" | "slack" | "webhook" => Some(secret()?),
+            "ntfy" => Some(
+                config
+                    .server
+                    .clone()
+                    .unwrap_or_else(|| state.notify.ntfy_server.clone()),
+            ),
+            _ => None,
+        };
+        if let Some(target) = target
+            && on_own_network(&target).await
+        {
+            return Err(OWN_NETWORK.into());
+        }
+    }
     let http = &state.notify.http;
     let response = match (channel.kind.as_str(), image) {
         ("telegram", None) => {

@@ -16822,6 +16822,36 @@
           }
         }
       },
+      "Announce": {
+        "type": "object",
+        "description": "What counts as new: everything but specials, unless chosen otherwise.",
+        "properties": {
+          "albums": {
+            "type": "boolean",
+            "default": true
+          },
+          "movies": {
+            "type": "boolean",
+            "default": true
+          },
+          "seasons": {
+            "type": "boolean",
+            "default": true
+          },
+          "shows": {
+            "type": "boolean",
+            "default": true
+          },
+          "specials": {
+            "type": "boolean",
+            "default": false
+          },
+          "videos": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
       "ApiToken": {
         "type": "object",
         "required": [
@@ -18510,6 +18540,7 @@
           "secret_set",
           "enabled",
           "overrides",
+          "filters",
           "this_device"
         ],
         "properties": {
@@ -18518,6 +18549,10 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/Filters",
+            "description": "Its own choice of new titles; absent fields follow the person's."
           },
           "id": {
             "type": "integer",
@@ -18579,6 +18614,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Filters",
+                "description": "Replaces its own choice of new titles; absent keeps it."
+              }
             ]
           },
           "name": {
@@ -20449,6 +20495,43 @@
               "null"
             ],
             "description": "The first line of `ffmpeg -version`, or None when it doesn't run."
+          }
+        }
+      },
+      "Filters": {
+        "type": "object",
+        "description": "Which new titles are told. A field left out leaves the choice to the level above: a channel's\nto its person's, a person's to the defaults (every library, no genre skipped, [`Announce`]).",
+        "properties": {
+          "announce": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Announce"
+              }
+            ]
+          },
+          "libraries": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Library ids; absent: every library."
+          },
+          "skip_genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Genres whose titles aren't told (any case)."
           }
         }
       },
@@ -23204,6 +23287,9 @@
           "config": {
             "$ref": "#/components/schemas/ChannelConfig"
           },
+          "filters": {
+            "$ref": "#/components/schemas/Filters"
+          },
           "kind": {
             "type": "string"
           },
@@ -23378,6 +23464,10 @@
           "config": {
             "$ref": "#/components/schemas/ChannelConfig"
           },
+          "filters": {
+            "$ref": "#/components/schemas/Filters",
+            "description": "Genres to skip and what counts as new (`libraries` is ignored here)."
+          },
           "kind": {
             "type": "string",
             "description": "Any channel kind but `device`."
@@ -23551,6 +23641,10 @@
           "on"
         ],
         "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/Filters",
+            "description": "Which new titles they're told about."
+          },
           "kinds": {
             "type": "object",
             "description": "Per notification key; absent keys keep their default.",
@@ -23598,6 +23692,7 @@
         "required": [
           "on",
           "kinds",
+          "filters",
           "email_ready",
           "whatsapp_ready"
         ],
@@ -23605,6 +23700,10 @@
           "email_ready": {
             "type": "boolean",
             "description": "The server's email is set up (an Email channel can be added)."
+          },
+          "filters": {
+            "$ref": "#/components/schemas/Filters",
+            "description": "Which new titles they're told about (absent fields: every library, no genre skipped, the\ndefault of what counts as new)."
           },
           "kinds": {
             "type": "array",
@@ -26052,7 +26151,8 @@
           "secret_set",
           "enabled",
           "kinds",
-          "libraries"
+          "libraries",
+          "filters"
         ],
         "properties": {
           "config": {
@@ -26060,6 +26160,10 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/Filters",
+            "description": "Genres to skip and what counts as new (its libraries are above)."
           },
           "id": {
             "type": "integer",
@@ -26122,6 +26226,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "filters": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Filters",
+                "description": "Genres to skip and what counts as new; absent keeps them."
+              }
             ]
           },
           "kinds": {

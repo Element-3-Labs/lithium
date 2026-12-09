@@ -87,12 +87,17 @@ await card.getByText('Webhook · 4 notifications').waitFor()
 await failed.click()
 await card.getByText('Webhook · 3 notifications').waitFor()
 await card.getByRole('switch', { name: 'Every library on Public channel' }).waitFor()
+// What counts as new is its own too: new seasons off, kept by the server.
+await card.getByRole('switch', { name: 'New seasons on Public channel' }).click()
+await until('new seasons off', async () => (await admin.get('/server/channels')).channels[0]?.filters?.announce?.seasons === false)
+await until('its switch off', async () => !(await card.getByRole('switch', { name: 'New seasons on Public channel' }).isChecked()))
+if (await card.getByRole('switch', { name: 'Specials on Public channel' }).isChecked()) fail('specials start on')
 await page.screenshot({ path: `${out}/server-channels-chrome.png`, fullPage: true })
 
-step('a scan posts "1 new in …" to it')
+step('a new library posts "… is ready" to it, in one line')
 cpSync(join(media, 'Movies/Heat (1995)'), join(folder, 'Heat (1995)'), { recursive: true })
 const library = await admin.post('/libraries', { name: 'Fresh', kind: 'movies', folders: [folder] })
-await until('the scan', () => got.some((m) => m.key === 'library.new' && m.title === '1 new in Fresh'))
+await until('the scan', () => got.some((m) => m.key === 'library.new' && m.title === 'Fresh is ready' && m.body === '1 title'))
 
 step('turned off, nothing more arrives')
 const before = got.length

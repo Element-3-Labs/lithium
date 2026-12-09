@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{Audience, Notice, send};
+use super::{Audience, Heading, Listing, NewTitle, Notice, Part, send};
 use crate::AppState;
 use crate::auth::NOW;
 
@@ -28,7 +28,25 @@ fn notice(
         emoji: super::emoji(key),
         pictures: Vec::new(),
         image: None,
+        listing: None,
     }
+}
+
+/// A notice listing new titles, worded for all of them (each person gets their own wording).
+fn listing(
+    key: &'static str,
+    audience: Audience,
+    library: i64,
+    titles: Vec<NewTitle>,
+    heading: Heading,
+) -> Notice {
+    let listing = Listing { titles, heading };
+    let (title, body) = listing.words(&listing.titles.iter().collect::<Vec<_>>());
+    let mut told = notice(key, audience, title, body);
+    told.library = Some(library);
+    told.pictures = listing.titles.iter().map(|t| t.id).collect();
+    told.listing = Some(listing);
+    told
 }
 
 fn logged(what: &str, result: sqlx::Result<()>) {
@@ -64,6 +82,9 @@ pub async fn request_decided(state: &AppState, id: i64) {
         heading,
         body,
     );
+    if status == "refused" {
+        told.emoji = "🚫";
+    }
     told.link = Some("/requests".into());
     send(state, told).await;
 }
@@ -190,7 +211,10 @@ pub async fn on_event(state: &AppState, event: &Value) {
             .await;
             Ok(())
         }
-        Some("metadata.updated") => requests_available(state).await,
+        Some("metadata.updated") => {
+            logged("new titles", flush_new(state).await);
+            requests_available(state).await
+        }
         Some("share.status") => share_status(state, data["id"].as_i64()).await,
         _ => Ok(()),
     };
@@ -262,66 +286,280 @@ async fn download(state: &AppState, kind: &str, data: &Value) -> sqlx::Result<()
 /// At most this many episodes are told one show at a time; past it, one summary per person.
 const EPISODES_ONE_BY_ONE: i64 = 200;
 
+/// New titles wait this long at most for their details (genres, age rating) before being told.
+const DETAILS_WAIT_MINUTES: i64 = 30;
+
+/// A scan finished: requests now available are told; its new titles wait for their details.
 async fn scanned(state: &AppState, data: &Value) -> sqlx::Result<()> {
     requests_available(state).await?;
     let (Some(library), Some(after)) = (data["library_id"].as_i64(), data["after_item"].as_i64())
     else {
         return Ok(());
     };
-    // New in libraries: the titles this scan added, one summary.
-    let added: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, title FROM items WHERE library_id = ? AND id > ? AND parent_id IS NULL ORDER BY id",
-    )
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO new_titles_pending (library_id, after_item, first, since) VALUES (?, ?, ?, {NOW})
+         ON CONFLICT (library_id) DO UPDATE SET after_item = min(after_item, excluded.after_item),
+           first = first OR excluded.first"
+    )))
     .bind(library)
     .bind(after)
+    .bind(data["first"].as_bool().unwrap_or(false))
+    .execute(&state.db)
+    .await?;
+    flush_new(state).await
+}
+
+/// Tells the new titles whose details are in (or that waited long enough): a library's first scan
+/// in one line, else what's new, then new episodes. Several scans waiting together are told once.
+pub async fn flush_new(state: &AppState) -> sqlx::Result<()> {
+    let waiting: Vec<(i64, i64, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT w.library_id, w.after_item, w.first FROM new_titles_pending w
+         WHERE w.first OR w.since < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{DETAILS_WAIT_MINUTES} minutes')
+            OR NOT EXISTS (SELECT 1 FROM items i WHERE i.library_id = w.library_id AND i.id > w.after_item
+                 AND i.kind IN ('movie', 'show', 'album') AND i.metadata_status = 'pending')"
+    )))
     .fetch_all(&state.db)
     .await?;
-    if !added.is_empty() {
-        let name = library_name(state, Some(library)).await;
-        let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
+    for (library, after, first) in waiting {
+        let upto: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM items")
+            .fetch_one(&state.db)
+            .await?;
+        // Taken once, even with two flushes at the same time.
+        let taken = sqlx::query(
+            "DELETE FROM new_titles_pending WHERE library_id = ? AND after_item = ? AND first = ?",
+        )
+        .bind(library)
+        .bind(after)
+        .bind(first)
+        .execute(&state.db)
+        .await?;
+        if taken.rows_affected() == 0 {
+            continue;
+        }
+        if first {
+            ready(state, library, after, upto).await?;
+        } else {
+            new_titles(state, library, after, upto).await?;
+            new_episodes(state, library, after, upto).await?;
+        }
+    }
+    Ok(())
+}
+
+/// The emoji of new titles in a library of `kind`.
+fn library_emoji(kind: Option<&str>) -> &'static str {
+    match kind {
+        Some("movies") => "🍿",
+        Some("shows") => "📺",
+        Some("music") => "🎵",
+        _ => super::emoji("library.new"),
+    }
+}
+
+/// A library's titles in its list: movies, shows, albums, videos.
+const LISTED: &str =
+    "((i.parent_id IS NULL AND i.kind IN ('movie', 'show', 'video')) OR i.kind = 'album')";
+
+/// How a title is known again when its files move: kind, title and year.
+const TITLE_KEY: &str = "i.kind || '|' || lower(i.title) || '|' || coalesce(i.year, '')";
+
+/// "Movies is ready: 2,000 titles", for a library's first scan; its titles count as told.
+async fn ready(state: &AppState, library: i64, after: i64, upto: i64) -> sqlx::Result<()> {
+    let (name, kind): (String, String) =
+        match sqlx::query_as("SELECT name, kind FROM libraries WHERE id = ?")
             .bind(library)
             .fetch_optional(&state.db)
-            .await?;
-        let (pictures, titles): (Vec<i64>, Vec<String>) = added.into_iter().unzip();
-        let mut told = notice(
-            "library.new",
-            Audience::Everyone,
-            format!("{} new in {name}", titles.len()),
-            listed(&titles),
-        );
-        told.emoji = match kind.as_deref() {
-            Some("movies") => "🍿",
-            Some("shows") => "📺",
-            Some("music") => "🎵",
-            Some("radio") => "📻",
-            _ => told.emoji,
+            .await?
+        {
+            Some(found) => found,
+            None => return Ok(()),
         };
-        told.library = Some(library);
-        told.pictures = pictures;
-        send(state, told).await;
+    let titles: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT i.id FROM items i WHERE i.library_id = ? AND i.id > ? AND i.id <= ? AND {LISTED}
+         AND {} ORDER BY i.id DESC",
+        crate::library::shown("i")
+    )))
+    .bind(library)
+    .bind(after)
+    .bind(upto)
+    .fetch_all(&state.db)
+    .await?;
+    if titles.is_empty() {
+        return Ok(());
     }
-    new_episodes(state, library, after).await
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO announced_titles (library_id, key, at)
+         SELECT ?1, {TITLE_KEY}, {NOW} FROM items i WHERE i.library_id = ?1 AND i.id > ?2 AND i.id <= ?3 AND {LISTED}
+         ON CONFLICT DO UPDATE SET at = excluded.at"
+    )))
+    .bind(library)
+    .bind(after)
+    .bind(upto)
+    .execute(&state.db)
+    .await?;
+    let count = titles.len();
+    let mut told = notice(
+        "library.new",
+        Audience::Everyone,
+        format!("{name} is ready"),
+        if count == 1 {
+            "1 title".to_owned()
+        } else {
+            format!("{} titles", thousands(count))
+        },
+    );
+    told.emoji = library_emoji(Some(&kind));
+    told.library = Some(library);
+    told.pictures = titles.into_iter().take(4).collect();
+    send(state, told).await;
+    Ok(())
+}
+
+/// "2,000".
+fn thousands(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// A new title as listed: its row.
+type NewRow = (
+    i64,
+    String,
+    String,
+    Option<i64>,
+    String,
+    Option<String>,
+    Option<String>,
+);
+
+/// "N new in <library>": movies, shows, new seasons of shows already there, albums and videos
+/// added in (`after`, `upto`], except those told in the last 30 days (moved files).
+async fn new_titles(state: &AppState, library: i64, after: i64, upto: i64) -> sqlx::Result<()> {
+    let rows: Vec<NewRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT i.id, i.kind, i.title, i.index_number, i.genres, p.title, p.genres
+         FROM items i LEFT JOIN items p ON p.id = i.parent_id
+         WHERE i.library_id = ?1 AND i.id > ?2 AND i.id <= ?3
+           AND ({LISTED} OR (i.kind = 'season' AND i.parent_id <= ?2))
+           AND NOT EXISTS (SELECT 1 FROM announced_titles a WHERE a.library_id = ?1
+                 AND a.key = {TITLE_KEY} AND a.at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days'))
+         ORDER BY i.id"
+    )))
+    .bind(library)
+    .bind(after)
+    .bind(upto)
+    .fetch_all(&state.db)
+    .await?;
+    sqlx::query(
+        "DELETE FROM announced_titles WHERE at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')",
+    )
+    .execute(&state.db)
+    .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO announced_titles (library_id, key, at)
+         SELECT ?1, {TITLE_KEY}, {NOW} FROM items i WHERE i.library_id = ?1 AND i.id > ?2 AND i.id <= ?3 AND {LISTED}
+         ON CONFLICT DO UPDATE SET at = excluded.at"
+    )))
+    .bind(library)
+    .bind(after)
+    .bind(upto)
+    .execute(&state.db)
+    .await?;
+    let genres = |json: &str| serde_json::from_str::<Vec<String>>(json).unwrap_or_default();
+    let titles: Vec<NewTitle> = rows
+        .into_iter()
+        .filter_map(|(id, kind, title, index, own, parent, parent_genres)| {
+            let parent_genres = parent_genres.as_deref().map(genres).unwrap_or_default();
+            let (title, part, genres) = match kind.as_str() {
+                "movie" => (title, Part::Movie, genres(&own)),
+                "show" => (title, Part::Show, genres(&own)),
+                "video" => (title, Part::Video, genres(&own)),
+                "album" => {
+                    let own = genres(&own);
+                    let named = match parent {
+                        Some(artist) => format!("{title} ({artist})"),
+                        None => title,
+                    };
+                    (
+                        named,
+                        Part::Album,
+                        if own.is_empty() { parent_genres } else { own },
+                    )
+                }
+                "season" if index == Some(0) => (
+                    format!("{}, specials", parent.unwrap_or(title)),
+                    Part::Special,
+                    parent_genres,
+                ),
+                "season" => (
+                    format!("{}, {}", parent.unwrap_or_default(), title.to_lowercase()),
+                    Part::Season,
+                    parent_genres,
+                ),
+                _ => return None,
+            };
+            Some(NewTitle {
+                id,
+                library,
+                title,
+                part,
+                genres,
+                episodes: 0,
+            })
+        })
+        .collect();
+    if titles.is_empty() {
+        return Ok(());
+    }
+    let (name, kind): (String, String) =
+        sqlx::query_as("SELECT name, kind FROM libraries WHERE id = ?")
+            .bind(library)
+            .fetch_one(&state.db)
+            .await?;
+    let mut told = listing(
+        "library.new",
+        Audience::Everyone,
+        library,
+        titles,
+        Heading::NewIn(name),
+    );
+    told.emoji = library_emoji(Some(&kind));
+    send(state, told).await;
+    Ok(())
 }
 
 /// "A, B, C and 4 more".
-fn listed(names: &[String]) -> String {
+pub fn listed(names: &[String]) -> String {
     match names.len() {
         0..=3 => names.join(", "),
         n => format!("{} and {} more", names[..3].join(", "), n - 3),
     }
 }
 
-/// New episodes, to the people who follow their show.
+/// A show with new episodes: its id, title, genres and how many.
+type NewShow = (i64, String, String, i64);
+
+/// New episodes, to the people who follow their show, and to the server's channels.
 // shortcut: "follows" means played an episode in the last 90 days or had the show requested; a
 // per-person "follow" switch would replace that guess.
-async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Result<()> {
+async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> sqlx::Result<()> {
     let show_of = |alias: &str| {
         format!(
             "coalesce((SELECT s.parent_id FROM items s WHERE s.id = {alias}.parent_id AND s.kind = 'season'), {alias}.parent_id)"
         )
     };
+    let new = format!(
+        "new AS (SELECT {} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2 AND e.id <= ?3)",
+        show_of("e")
+    );
     let sql = format!(
-        "WITH new AS (SELECT {new_show} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2),
+        "WITH {new},
               counted AS (SELECT show, count(*) AS n FROM new GROUP BY show),
               fans AS (
                 SELECT p.user_id, {played_show} AS show FROM plays p JOIN items pe ON pe.id = p.item_id
@@ -330,100 +568,95 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
                 SELECT r.user_id, i.id FROM requests r JOIN items i ON i.kind = 'show'
                    AND json_extract(i.external_ids, '$.' || r.provider) = r.provider_id
                  WHERE r.kind = 'show' AND r.status = 'accepted')
-         SELECT f.user_id, c.show, t.title, c.n FROM counted c JOIN fans f ON f.show = c.show
+         SELECT f.user_id, c.show, t.title, t.genres, c.n FROM counted c JOIN fans f ON f.show = c.show
            JOIN items t ON t.id = c.show ORDER BY f.user_id, t.sort_title",
-        new_show = show_of("e"),
         played_show = show_of("pe"),
     );
-    let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+    let rows: Vec<(i64, i64, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(library)
         .bind(after)
+        .bind(upto)
         .fetch_all(&state.db)
         .await?;
-    let total: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM items WHERE library_id = ? AND kind = 'episode' AND id > ?",
-    )
-    .bind(library)
-    .bind(after)
-    .fetch_one(&state.db)
-    .await?;
     // The public twin for the server's channels: every show with new episodes, followed or not.
-    let shows: Vec<(i64, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "WITH new AS (SELECT {new_show} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2)
-         SELECT n.show, t.title, count(*) FROM new n JOIN items t ON t.id = n.show
-         GROUP BY n.show ORDER BY t.sort_title",
-        new_show = show_of("e"),
+    let shows: Vec<NewShow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH {new}
+         SELECT n.show, t.title, t.genres, count(*) FROM new n JOIN items t ON t.id = n.show
+         GROUP BY n.show ORDER BY t.sort_title"
     )))
     .bind(library)
     .bind(after)
+    .bind(upto)
     .fetch_all(&state.db)
     .await?;
-    if total > EPISODES_ONE_BY_ONE {
-        let (pictures, titles): (Vec<i64>, Vec<String>) = shows
-            .into_iter()
-            .map(|(show, title, _)| (show, title))
-            .unzip();
-        let mut told = notice(
+    let total: i64 = shows.iter().map(|s| s.3).sum();
+    let title = |(show, title, genres, n): NewShow| NewTitle {
+        id: show,
+        library,
+        title,
+        part: Part::Episodes,
+        genres: serde_json::from_str(&genres).unwrap_or_default(),
+        episodes: n,
+    };
+    let one_show = |audience: Audience, show: NewTitle| {
+        let id = show.id;
+        let mut told = listing(
             "episode.new",
-            Audience::Server,
-            format!("{total} new episodes"),
-            listed(&titles),
+            audience,
+            library,
+            vec![show],
+            Heading::Episodes,
         );
-        told.library = Some(library);
-        told.pictures = pictures;
-        send(state, told).await;
-    } else {
-        for (show, title, n) in shows {
-            let mut told = notice("episode.new", Audience::Server, episodes(n), title);
-            told.link = Some(format!("/items/{show}"));
-            told.item = Some(show);
-            told.pictures = vec![show];
-            send(state, told).await;
-        }
-    }
+        told.link = Some(format!("/items/{id}"));
+        told.item = Some(id);
+        told
+    };
     if total > EPISODES_ONE_BY_ONE {
-        let mut per_person: BTreeMap<i64, (i64, Vec<String>, Vec<i64>)> = BTreeMap::new();
-        for (user, show, title, n) in rows {
-            let entry = per_person.entry(user).or_default();
-            entry.0 += n;
-            entry.1.push(title);
-            entry.2.push(show);
-        }
-        for (user, (n, shows, pictures)) in per_person {
-            let mut told = notice(
+        let all = shows.into_iter().map(title).collect();
+        send(
+            state,
+            listing(
                 "episode.new",
-                Audience::Users(vec![user]),
-                format!("{n} new episodes"),
-                listed(&shows),
-            );
-            told.library = Some(library);
-            told.pictures = pictures;
-            send(state, told).await;
+                Audience::Server,
+                library,
+                all,
+                Heading::Episodes,
+            ),
+        )
+        .await;
+        let mut per_person: BTreeMap<i64, Vec<NewTitle>> = BTreeMap::new();
+        for (user, show, name, genres, n) in rows {
+            per_person
+                .entry(user)
+                .or_default()
+                .push(title((show, name, genres, n)));
+        }
+        for (user, shows) in per_person {
+            send(
+                state,
+                listing(
+                    "episode.new",
+                    Audience::Users(vec![user]),
+                    library,
+                    shows,
+                    Heading::Episodes,
+                ),
+            )
+            .await;
         }
         return Ok(());
     }
-    for (user, show, title, n) in rows {
-        let mut told = notice(
-            "episode.new",
-            Audience::Users(vec![user]),
-            episodes(n),
-            title,
-        );
-        told.link = Some(format!("/items/{show}"));
-        told.item = Some(show);
-        told.pictures = vec![show];
-        send(state, told).await;
+    for show in shows {
+        send(state, one_show(Audience::Server, title(show))).await;
+    }
+    for (user, show, name, genres, n) in rows {
+        send(
+            state,
+            one_show(Audience::Users(vec![user]), title((show, name, genres, n))),
+        )
+        .await;
     }
     Ok(())
-}
-
-/// "New episode" or "3 new episodes".
-fn episodes(n: i64) -> String {
-    if n == 1 {
-        "New episode".into()
-    } else {
-        format!("{n} new episodes")
-    }
 }
 
 /// Whether `latest` (`v1.2.3` or `1.2.3`) is newer than `current`.
@@ -536,7 +769,9 @@ async fn update(state: &AppState) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// Listens to the event bus, and runs the daily checks (the first a minute after start).
+/// Listens to the event bus (each event handled on its own, so a slow one doesn't make the
+/// listener fall behind), tells waiting new titles every minute, and runs the daily checks (the
+/// first a minute after start).
 pub fn spawn(state: AppState) {
     let mut events = state.events.subscribe();
     let listener = state.clone();
@@ -545,12 +780,23 @@ pub fn spawn(state: AppState) {
             match events.recv().await {
                 Ok(message) => {
                     if let Ok(event) = serde_json::from_str::<Value>(&message) {
-                        on_event(&listener, &event).await;
+                        let state = listener.clone();
+                        tokio::spawn(async move { on_event(&state, &event).await });
                     }
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(missed)) => {
+                    tracing::warn!(missed, "notifications fell behind the server's events");
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             }
+        }
+    });
+    let flusher = state.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(Duration::from_secs(60));
+        loop {
+            every.tick().await;
+            logged("new titles", flush_new(&flusher).await);
         }
     });
     tokio::spawn(async move {

@@ -9,6 +9,7 @@ import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
 import { AddChannel, Fields, ICONS } from '@/components/settings/ChannelDialog'
+import NewTitleFilters, { LibraryChoice, useGenres } from '@/components/settings/NewTitleFilters'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -165,6 +166,7 @@ function ServerChannels({ emailReady, whatsappReady }: { emailReady: boolean; wh
   const [list, setList] = useState<Schemas['ServerChannels'] | null>(null)
   const [libraries, setLibraries] = useState<Library[]>([])
   const [adding, setAdding] = useState(false)
+  const genres = useGenres(libraries)
   const load = async () => setList(await unwrap(api().GET('/api/v1/server/channels')))
   useEffect(() => {
     void load().catch(() => {})
@@ -188,7 +190,7 @@ function ServerChannels({ emailReady, whatsappReady }: { emailReady: boolean; wh
       ) : (
         <ul className="flex flex-col gap-2">
           {channels.map((channel) => (
-            <ChannelCard key={channel.id} channel={channel} kinds={list.kinds} libraries={libraries} onChange={load} />
+            <ChannelCard key={channel.id} channel={channel} kinds={list.kinds} libraries={libraries} genres={genres} onChange={load} />
           ))}
         </ul>
       )}
@@ -215,7 +217,19 @@ function ServerChannels({ emailReady, whatsappReady }: { emailReady: boolean; wh
   )
 }
 
-function ChannelCard({ channel, kinds, libraries, onChange }: { channel: ServerChannel; kinds: ServerKind[]; libraries: Library[]; onChange: () => Promise<void> }) {
+function ChannelCard({
+  channel,
+  kinds,
+  libraries,
+  genres,
+  onChange,
+}: {
+  channel: ServerChannel
+  kinds: ServerKind[]
+  libraries: Library[]
+  genres: string[]
+  onChange: () => Promise<void>
+}) {
   const Icon = ICONS[channel.kind] ?? Bell
   const [testing, setTesting] = useState(false)
   const path = { params: { path: { id: channel.id } } }
@@ -247,7 +261,6 @@ function ChannelCard({ channel, kinds, libraries, onChange }: { channel: ServerC
   }
 
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key))
-  const every = channel.libraries.length === 0
   const kindList = (title: string, shown: ServerKind[]) => (
     <fieldset className="flex flex-col gap-3">
       <legend className="mb-3 text-sm font-medium text-muted-foreground">{title}</legend>
@@ -296,33 +309,14 @@ function ChannelCard({ channel, kinds, libraries, onChange }: { channel: ServerC
           {kindList('For admins', kinds.filter((k) => k.admin))}
           <fieldset className="flex flex-col gap-3">
             <legend className="mb-3 text-sm font-medium text-muted-foreground">Libraries</legend>
-            <label className="flex cursor-pointer items-start justify-between gap-6 text-sm">
-              <span>
-                <span className="block">Every library</span>
-                <span className="block text-muted-foreground">Turn off to leave out a private one.</span>
-              </span>
-              <Switch
-                checked={every}
-                onCheckedChange={(on) => void patch({ libraries: on ? [] : libraries.map((l) => l.id) })}
-                aria-label={`Every library on ${channel.name}`}
-              />
-            </label>
-            {!every &&
-              libraries.map((library) => (
-                <label key={library.id} className="flex cursor-pointer items-center justify-between gap-6 pl-4 text-sm">
-                  <span>{library.name}</span>
-                  <Switch
-                    checked={channel.libraries.includes(library.id)}
-                    // The last one off means none: keep at least one (every library is the switch above).
-                    disabled={channel.libraries.length === 1 && channel.libraries.includes(library.id)}
-                    onCheckedChange={(on) =>
-                      void patch({ libraries: on ? [...channel.libraries, library.id] : channel.libraries.filter((id) => id !== library.id) })
-                    }
-                    aria-label={`${library.name} on ${channel.name}`}
-                  />
-                </label>
-              ))}
+            <LibraryChoice
+              libraries={libraries}
+              chosen={channel.libraries.length ? channel.libraries : null}
+              on={` on ${channel.name}`}
+              onChange={(ids) => void patch({ libraries: ids ?? [] })}
+            />
           </fieldset>
+          <NewTitleFilters filters={channel.filters} genres={genres} name={channel.name} onChange={(filters) => void patch({ filters })} />
           <EditChannel channel={channel} onSave={patch} />
           <Button variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void remove()}>
             Remove {channel.name}

@@ -16,7 +16,7 @@ use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::notify::channels::{self, ChannelConfig, Smtp};
 use crate::notify::whatsapp::{WhatsAppGroup, WhatsAppStatus};
 use crate::notify::{
-    self, Audience, CATALOG, CHANNEL_ROW, ChannelRow, Notice, Prefs, SERVER_CHANNEL_ROW,
+    self, Audience, CATALOG, CHANNEL_ROW, ChannelRow, Filters, Notice, Prefs, SERVER_CHANNEL_ROW,
     ServerChannelRow, Table,
 };
 
@@ -38,6 +38,9 @@ pub struct NotificationSettings {
     pub on: bool,
     /// What this person can get, in order.
     pub kinds: Vec<NotificationKind>,
+    /// Which new titles they're told about (absent fields: every library, no genre skipped, the
+    /// default of what counts as new).
+    pub filters: Filters,
     /// The server's email is set up (an Email channel can be added).
     pub email_ready: bool,
     /// The server has a WhatsApp number linked (a WhatsApp channel can be added).
@@ -50,6 +53,81 @@ pub struct NotificationChoice {
     /// Per notification key; absent keys keep their default.
     #[serde(default)]
     pub kinds: HashMap<String, bool>,
+    /// Which new titles they're told about; absent keeps the saved choice.
+    pub filters: Option<Filters>,
+}
+
+/// Filters as given, checked: libraries `current` may see (any existing one for a server channel,
+/// `current` = `None`), sorted; genres trimmed, without repeats, at most 100 of 60 characters.
+async fn checked_filters(
+    state: &AppState,
+    current: Option<&CurrentUser>,
+    mut filters: Filters,
+) -> Result<Filters, ApiError> {
+    if let Some(ids) = &mut filters.libraries {
+        let access = current.map_or_else(
+            || "1".to_owned(),
+            |user| crate::library::library_access("l.id", user),
+        );
+        for id in ids.iter() {
+            let known: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT count(*) FROM libraries l WHERE l.id = ? AND {access}"
+            )))
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+            if known == 0 {
+                return Err(ApiError::BadRequest(format!("no library {id}")));
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+    }
+    if let Some(genres) = &mut filters.skip_genres {
+        let mut kept: Vec<String> = Vec::new();
+        for genre in genres.iter().map(|g| g.trim()).filter(|g| !g.is_empty()) {
+            if genre.chars().count() > 60 {
+                return Err(ApiError::BadRequest(
+                    "a genre is at most 60 characters".into(),
+                ));
+            }
+            if !kept.iter().any(|k| k.eq_ignore_ascii_case(genre)) {
+                kept.push(genre.to_owned());
+            }
+        }
+        if kept.len() > 100 {
+            return Err(ApiError::BadRequest("at most 100 genres".into()));
+        }
+        *genres = kept;
+    }
+    Ok(filters)
+}
+
+/// A person's (not an admin's) webhook, Discord, Slack or ntfy address must be outside the
+/// server's own network.
+async fn checked_reach(
+    state: &AppState,
+    admin: bool,
+    kind: &str,
+    secret: Option<&str>,
+    config: Option<&ChannelConfig>,
+) -> Result<(), ApiError> {
+    if admin || state.notify.local_ok {
+        return Ok(());
+    }
+    let target = match kind {
+        "discord" | "slack" | "webhook" => secret.map(str::trim).filter(|s| !s.is_empty()),
+        "ntfy" => config.and_then(|c| c.server.as_deref()),
+        _ => None,
+    };
+    if let Some(target) = target
+        && channels::on_own_network(target).await
+    {
+        return Err(ApiError::BadRequest(
+            "the address points at the server's own network".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Keys `current` may set: the catalog's, admin ones for admins only.
@@ -75,11 +153,12 @@ async fn settings(
     state: &AppState,
     current: &CurrentUser,
 ) -> Result<NotificationSettings, ApiError> {
-    let saved: Option<String> = sqlx::query_scalar("SELECT notifications FROM users WHERE id = ?")
-        .bind(current.user.id)
-        .fetch_one(&state.db)
-        .await?;
-    let prefs = Prefs::parse(saved.as_deref());
+    let (saved, libraries): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT notifications, notify_libraries FROM users WHERE id = ?")
+            .bind(current.user.id)
+            .fetch_one(&state.db)
+            .await?;
+    let prefs = Prefs::parse(saved.as_deref()).with_libraries(libraries.as_deref());
     Ok(NotificationSettings {
         on: prefs.on,
         kinds: CATALOG
@@ -92,6 +171,7 @@ async fn settings(
                 default: k.default,
             })
             .collect(),
+        filters: prefs.filters,
         email_ready: channels::smtp(state).await?.is_some(),
         whatsapp_ready: state.whatsapp.linked(),
     })
@@ -117,12 +197,25 @@ pub async fn put(
     ApiJson(body): ApiJson<NotificationChoice>,
 ) -> Result<Json<NotificationSettings>, ApiError> {
     checked_keys(&current, body.kinds.keys())?;
+    let mut filters = match body.filters {
+        Some(filters) => checked_filters(&state, Some(&current), filters).await?,
+        None => settings(&state, &current).await?.filters,
+    };
+    // Library ids are this server's: kept apart from what is synced.
+    let libraries = filters.libraries.take();
     let prefs = Prefs {
         on: body.on,
         kinds: body.kinds,
+        filters,
     };
-    sqlx::query("UPDATE users SET notifications = ? WHERE id = ?")
+    sqlx::query("UPDATE users SET notifications = ?, notify_libraries = ? WHERE id = ?")
         .bind(serde_json::to_string(&prefs).map_err(anyhow::Error::from)?)
+        .bind(
+            libraries
+                .map(|l| serde_json::to_string(&l))
+                .transpose()
+                .map_err(anyhow::Error::from)?,
+        )
         .bind(current.user.id)
         .execute(&state.db)
         .await?;
@@ -143,6 +236,8 @@ pub struct Channel {
     pub enabled: bool,
     /// Per notification key: on or off over the person's switch.
     pub overrides: HashMap<String, bool>,
+    /// Its own choice of new titles; absent fields follow the person's.
+    pub filters: Filters,
     pub last_error: Option<String>,
     pub last_ok_at: Option<String>,
     /// "This device": the device asking.
@@ -168,6 +263,7 @@ fn view(row: Row, current: &CurrentUser) -> Channel {
         secret_set: c.secret.is_some(),
         enabled: c.enabled,
         overrides: serde_json::from_str(&c.overrides).unwrap_or_default(),
+        filters: Filters::parse(&c.filters),
         last_error: row.last_error,
         last_ok_at: row.last_ok_at,
     }
@@ -210,6 +306,8 @@ pub struct NewChannel {
     pub secret: Option<String>,
     #[serde(default)]
     pub overrides: HashMap<String, bool>,
+    #[serde(default)]
+    pub filters: Filters,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -220,6 +318,8 @@ pub struct ChannelChange {
     pub secret: Option<String>,
     pub enabled: Option<bool>,
     pub overrides: Option<HashMap<String, bool>>,
+    /// Replaces its own choice of new titles; absent keeps it.
+    pub filters: Option<Filters>,
 }
 
 const KINDS: &[(&str, &str)] = &[
@@ -446,6 +546,15 @@ pub async fn create(
     checked_keys(&current, body.overrides.keys())?;
     let name = checked_name(body.name, kind)?;
     let config = checked_config(kind, body.config, false)?;
+    checked_reach(
+        &state,
+        current.is_admin(),
+        kind,
+        body.secret.as_deref(),
+        Some(&config),
+    )
+    .await?;
+    let filters = checked_filters(&state, Some(&current), body.filters).await?;
     let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
     needs(&state, kind, &secret).await?;
     let session = if kind == "device" {
@@ -463,8 +572,8 @@ pub async fn create(
         None
     };
     let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO notification_channels (user_id, kind, name, config, secret, session_id, overrides, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+        "INSERT INTO notification_channels (user_id, kind, name, config, secret, session_id, overrides, filters, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     )))
     .bind(current.user.id)
     .bind(kind)
@@ -473,6 +582,7 @@ pub async fn create(
     .bind(secret)
     .bind(session)
     .bind(serde_json::to_string(&body.overrides).map_err(anyhow::Error::from)?)
+    .bind(serde_json::to_string(&filters).map_err(anyhow::Error::from)?)
     .fetch_one(&state.db)
     .await?;
     Ok((
@@ -501,13 +611,26 @@ pub async fn update(
         .config
         .map(|c| checked_config(&kind, c, false))
         .transpose()?;
+    checked_reach(
+        &state,
+        current.is_admin(),
+        &kind,
+        body.secret.as_deref(),
+        config.as_ref(),
+    )
+    .await?;
     let secret = sealed_secret(&state, &kind, body.secret.as_deref())?;
     if let Some(overrides) = &body.overrides {
         checked_keys(&current, overrides.keys())?;
     }
+    let filters = match body.filters {
+        Some(f) => Some(checked_filters(&state, Some(&current), f).await?),
+        None => None,
+    };
     sqlx::query(
         "UPDATE notification_channels SET name = coalesce(?, name), config = coalesce(?, config),
-           secret = coalesce(?, secret), enabled = coalesce(?, enabled), overrides = coalesce(?, overrides)
+           secret = coalesce(?, secret), enabled = coalesce(?, enabled), overrides = coalesce(?, overrides),
+           filters = coalesce(?, filters)
          WHERE id = ?",
     )
     .bind(name)
@@ -515,6 +638,7 @@ pub async fn update(
     .bind(secret)
     .bind(body.enabled)
     .bind(body.overrides.map(|o| serde_json::to_string(&o)).transpose().map_err(anyhow::Error::from)?)
+    .bind(filters.map(|f| serde_json::to_string(&f)).transpose().map_err(anyhow::Error::from)?)
     .bind(id)
     .execute(&state.db)
     .await?;
@@ -562,7 +686,21 @@ pub async fn test(
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<DeliveryTest>, ApiError> {
-    let row = own(&state, &current, id).await?;
+    let mut row = own(&state, &current, id).await?;
+    row.channel.local_ok = current.is_admin();
+    if row.channel.kind == "device"
+        && !row
+            .channel
+            .session_id
+            .is_some_and(|s| state.events.is_open(s))
+    {
+        let outcome = Err("No app open on this device".to_string());
+        notify::keep_outcome(&state, Table::People, id, &outcome).await;
+        return Ok(Json(DeliveryTest {
+            ok: false,
+            error: outcome.err(),
+        }));
+    }
     let latest = latest_titles(&state, Some(&current)).await?;
     let notice = Notice {
         key: "test",
@@ -575,6 +713,7 @@ pub async fn test(
         emoji: notify::emoji("test"),
         image: notify::preview::picture(&state, &latest).await,
         pictures: latest,
+        listing: None,
     };
     let outcome = channels::deliver(&state, &row.channel, &notice).await;
     notify::keep_outcome(&state, Table::People, id, &outcome).await;
@@ -719,6 +858,8 @@ pub struct ServerChannel {
     pub kinds: Vec<String>,
     /// The libraries it is told about; empty = every library.
     pub libraries: Vec<i64>,
+    /// Genres to skip and what counts as new (its libraries are above).
+    pub filters: Filters,
     pub last_error: Option<String>,
     pub last_ok_at: Option<String>,
 }
@@ -752,9 +893,20 @@ fn server_view(row: ServerRow) -> ServerChannel {
             .libraries
             .and_then(|l| serde_json::from_str(&l).ok())
             .unwrap_or_default(),
+        filters: Filters::parse(&c.filters),
         last_error: row.last_error,
         last_ok_at: row.last_ok_at,
     }
+}
+
+/// A server channel's genres to skip and what counts as new, as stored (libraries have their
+/// own column).
+async fn server_filters(state: &AppState, filters: Filters) -> Result<String, ApiError> {
+    let filters = Filters {
+        libraries: None,
+        ..checked_filters(state, None, filters).await?
+    };
+    Ok(serde_json::to_string(&filters).map_err(anyhow::Error::from)?)
 }
 
 async fn server_channel(state: &AppState, id: i64) -> Result<ServerRow, ApiError> {
@@ -849,6 +1001,9 @@ pub struct NewServerChannel {
     /// The libraries it is told about; absent or empty = every library.
     #[serde(default)]
     pub libraries: Vec<i64>,
+    /// Genres to skip and what counts as new (`libraries` is ignored here).
+    #[serde(default)]
+    pub filters: Filters,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -861,6 +1016,8 @@ pub struct ServerChannelChange {
     pub kinds: Option<Vec<String>>,
     /// Empty = every library; absent keeps the saved choice.
     pub libraries: Option<Vec<i64>>,
+    /// Genres to skip and what counts as new; absent keeps them.
+    pub filters: Option<Filters>,
 }
 
 /// Adds a server channel.
@@ -889,9 +1046,10 @@ pub async fn create_server(
         )?,
     };
     let libraries = server_libraries(&state, &body.libraries).await?;
+    let filters = server_filters(&state, body.filters).await?;
     let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO server_channels (kind, name, config, secret, kinds, libraries, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+        "INSERT INTO server_channels (kind, name, config, secret, kinds, libraries, filters, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     )))
     .bind(kind)
     .bind(name)
@@ -899,6 +1057,7 @@ pub async fn create_server(
     .bind(secret)
     .bind(kinds)
     .bind(libraries)
+    .bind(filters)
     .fetch_one(&state.db)
     .await?;
     Ok((
@@ -933,10 +1092,14 @@ pub async fn update_server(
         Some(ids) => Some(server_libraries(&state, ids).await?),
         None => None,
     };
+    let filters = match body.filters {
+        Some(f) => Some(server_filters(&state, f).await?),
+        None => None,
+    };
     sqlx::query(
         "UPDATE server_channels SET name = coalesce(?, name), config = coalesce(?, config),
            secret = coalesce(?, secret), enabled = coalesce(?, enabled), kinds = coalesce(?, kinds),
-           libraries = CASE WHEN ? THEN ? ELSE libraries END
+           libraries = CASE WHEN ? THEN ? ELSE libraries END, filters = coalesce(?, filters)
          WHERE id = ?",
     )
     .bind(name)
@@ -951,6 +1114,7 @@ pub async fn update_server(
     .bind(kinds)
     .bind(libraries.is_some())
     .bind(libraries.flatten())
+    .bind(filters)
     .bind(id)
     .execute(&state.db)
     .await?;
@@ -994,6 +1158,7 @@ pub async fn test_server(
         emoji: notify::emoji("test"),
         image: notify::preview::picture(&state, &latest).await,
         pictures: latest,
+        listing: None,
     };
     let outcome = channels::deliver(&state, &row.channel.channel(), &notice).await;
     notify::keep_outcome(&state, Table::Server, id, &outcome).await;
