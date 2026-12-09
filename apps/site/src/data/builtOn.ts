@@ -27,6 +27,7 @@ export const projects = {
   mdns: { name: 'mdns-sd', url: 'https://github.com/keepsimple1/mdns-sd', license: 'MIT or Apache 2.0', does: 'Finds servers and apps on your network.' },
   smb2: { name: 'smb2', url: 'https://github.com/vdavid/smb2', license: 'MIT or Apache 2.0', does: 'Reads libraries on network shares (SMB).' },
   lettre: { name: 'Lettre', url: 'https://lettre.rs/', license: 'MIT', does: 'Sends notification emails.' },
+  whatsappRust: { name: 'whatsapp-rust', url: 'https://github.com/oxidezap/whatsapp-rust', license: 'MIT', does: 'Sends WhatsApp notifications from the number a server links.' },
   igdNext: { name: 'igd-next', url: 'https://github.com/dariusc93/rust-igd', license: 'MIT', does: 'Opens the torrent port on your router (UPnP).' },
   hickory: { name: 'Hickory DNS', url: 'https://github.com/hickory-dns/hickory-dns', license: 'MIT or Apache 2.0', does: 'Checks your server’s own domain name.' },
   zip: { name: 'zip', url: 'https://github.com/zip-rs/zip2', license: 'MIT', does: 'Backup archives, encrypted.' },
@@ -54,7 +55,7 @@ export const projectIds = Object.keys(projects) as [ProjectId, ...ProjectId[]]
 export const projectGroups: { title: string; ids: ProjectId[] }[] = [
   { title: 'The server', ids: ['rust', 'tokio', 'axum', 'hyper', 'reqwest', 'sqlite', 'sqlx', 'utoipa', 'notify', 'rustCrypto', 'dalek', 'sysinfo'] },
   { title: 'Media and playback', ids: ['ffmpeg', 'openh264', 'libwebp', 'lofty', 'image', 'hlsjs', 'quickXml'] },
-  { title: 'Downloads and networking', ids: ['librqbit', 'iroh', 'mdns', 'smb2', 'lettre', 'igdNext', 'hickory'] },
+  { title: 'Downloads and networking', ids: ['librqbit', 'iroh', 'mdns', 'smb2', 'lettre', 'whatsappRust', 'igdNext', 'hickory'] },
   { title: 'Backups', ids: ['zip', 'rustyS3', 'russh'] },
   { title: 'The apps', ids: ['react', 'reactRouter', 'tailwind', 'shadcn', 'radix', 'lucide', 'sonner', 'spaceGrotesk', 'vite', 'tauri', 'capacitor', 'reactNativeTvos', 'expo'] },
 ]

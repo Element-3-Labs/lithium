@@ -20,13 +20,13 @@
 
 ## 3. Web
 
-- [ ] 3.1 `pnpm generate:api`.
-- [ ] 3.2 Server → Settings → Notifications: WhatsApp card (QR shown and refreshed, or pairing code; connected number; Unlink), D-pad usable.
-- [ ] 3.3 The `whatsapp` kind in `lib/channels.ts` and `ChannelDialog.tsx`: phone number (personal), group picker (server); greyed out with why until linked. Vitest for the phone check.
+- [x] 3.1 `pnpm generate:api`.
+- [x] 3.2 Server → Settings → Notifications: WhatsApp card (QR shown and refreshed, or pairing code; connected number; Unlink), D-pad usable.
+- [x] 3.3 The `whatsapp` kind in `lib/channels.ts` and `ChannelDialog.tsx`: phone number (personal), group picker (server); greyed out with why until linked. Vitest for the phone check.
 
 ## 4. Docs
 
-- [ ] 4.1 PRD FR-17; site `notifications.md`: linking a spare number, the risk of an unofficial client.
+- [x] 4.1 PRD FR-17; site `notifications.md`: linking a spare number, the risk of an unofficial client.
 
 ## 5. e2e
 
