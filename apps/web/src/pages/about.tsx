@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Heart, Share2 } from 'lucide-react'
+import { Heart, RotateCw, Share2 } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/head'
 import { shell } from '@/lib/connection'
+import { checkDesktopUpdate, desktopUpdate, isDesktop, type DesktopUpdate } from '@/lib/desktop'
 import { feedbackPlatform, serverDiagnostics } from '@/lib/feedback'
 import { useServers } from '@/lib/servers'
 import { openShare } from '@/lib/shareLithium'
+import { isNewer, latestVersion } from '@/lib/latestRelease'
 import { canSponsor, openSponsor } from '@/lib/sponsor'
+import { cn } from '@/lib/utils'
 
 const repo = 'https://github.com/Element-3-Labs/lithium'
 
@@ -68,6 +71,7 @@ export default function Page() {
             </div>
           ))}
         </dl>
+        <Updates />
         <p className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm">
           <a data-arrival href={`https://lithium.stream/changelog/#v${__APP_VERSION__}`} target="_blank" rel="noopener" className={link}>
             What’s new in {__APP_VERSION__}
@@ -95,6 +99,53 @@ export default function Page() {
           </dl>
         </section>
       )}
+    </div>
+  )
+}
+
+/**
+ * "Check for updates": the desktop app asks its updater, which offers to install in a note; any other app or
+ * page asks GitHub for the newest release and says where the update comes from.
+ */
+function Updates() {
+  const desktop = desktopUpdate.use()
+  const [other, setOther] = useState<DesktopUpdate>({ state: 'idle' })
+  const update = isDesktop ? desktop : other
+  async function check() {
+    if (isDesktop) return void checkDesktopUpdate(true)
+    setOther({ state: 'checking' })
+    try {
+      const latest = await latestVersion()
+      setOther(latest && isNewer(latest, __APP_VERSION__) ? { state: 'available', version: latest } : { state: 'current' })
+    } catch (e) {
+      setOther({ state: 'failed', message: e instanceof Error ? e.message : String(e) })
+    }
+  }
+  // Where a newer version comes from: the desktop app installs it itself (its note), a page served by the
+  // server comes with the server, a TV or phone app from where it was installed.
+  const from = isDesktop ? '' : shell() ? ' Update this app where you installed it from.' : ' This page comes with your server: it updates when the server does.'
+  const status =
+    update.state === 'checking' ? 'Checking for updates…'
+    : update.state === 'available' ? `Lithium ${update.version} is available.${from}`
+    : update.state === 'current' ? 'Lithium is up to date.'
+    : update.state === 'failed' ? `Couldn’t check for updates: ${update.message}`
+    : null
+  return (
+    <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <Button variant="secondary" disabled={update.state === 'checking'} onClick={() => void check()}>
+        <RotateCw className={cn(update.state === 'checking' && 'motion-safe:animate-spin')} /> Check for updates
+      </Button>
+      <p role="status" className={cn('text-sm text-muted-foreground', update.state === 'failed' && 'text-danger')}>
+        {status}
+        {update.state === 'available' && (
+          <>
+            {' '}
+            <a href={`https://lithium.stream/changelog/#v${update.version}`} target="_blank" rel="noopener" className="text-primary underline underline-offset-2">
+              What’s new in {update.version}
+            </a>
+          </>
+        )}
+      </p>
     </div>
   )
 }
