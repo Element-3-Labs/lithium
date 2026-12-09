@@ -8,9 +8,10 @@ import { DIAGNOSTICS_MAX, PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX } from '@l
 
 export { DIAGNOSTICS_MAX, PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX }
 
+/** `github`: the sender ticked "Post it on GitHub" (absent from older apps, which then only email). */
 export type Feedback =
-  | { kind: 'feature'; title: string; description: string; email: string }
-  | { kind: 'issue'; what: string; steps: string; platform: string; version: string; email: string; diagnostics?: string }
+  | { kind: 'feature'; title: string; description: string; email: string; github?: true }
+  | { kind: 'issue'; what: string; steps: string; platform: string; version: string; email: string; diagnostics?: string; github?: true }
 /** Which form it came from: the website's (robot-checked) or the app's (rate-limited). */
 export type Source = 'website' | 'app'
 export type Checked = { ok: true; feedback: Feedback } | { ok: false; error: string }
@@ -38,7 +39,7 @@ export function checkFeedback(input: unknown, { diagnostics: takesDiagnostics = 
     if (len(title) > TITLE_MAX) return { ok: false, error: `Keep the title under ${TITLE_MAX} characters.` }
     if (!description) return { ok: false, error: 'Describe what you would like Lithium to do.' }
     if (len(description) > TEXT_MAX) return { ok: false, error: `Keep the description under ${TEXT_MAX} characters.` }
-    return { ok: true, feedback: { kind: 'feature', title, description, email } }
+    return { ok: true, feedback: { kind: 'feature', title, description, email, ...(body.github === true && { github: true as const }) } }
   }
 
   if (body.kind === 'issue') {
@@ -50,7 +51,7 @@ export function checkFeedback(input: unknown, { diagnostics: takesDiagnostics = 
     if (len(what) > TEXT_MAX || len(steps) > TEXT_MAX) return { ok: false, error: `Keep each answer under ${TEXT_MAX} characters.` }
     if (!(PLATFORMS as readonly string[]).includes(platform)) return { ok: false, error: 'Choose where it happened.' }
     if (len(version) > VERSION_MAX) return { ok: false, error: `Keep the version under ${VERSION_MAX} characters.` }
-    const feedback: Feedback = { kind: 'issue', what, steps, platform, version, email }
+    const feedback: Feedback = { kind: 'issue', what, steps, platform, version, email, ...(body.github === true && { github: true as const }) }
     const report = body.diagnostics
     if (takesDiagnostics && report !== undefined && report !== null) {
       if (typeof report !== 'object' || Array.isArray(report)) return { ok: false, error: 'The diagnostic report is not valid.' }
@@ -91,12 +92,34 @@ export function diagnosticsSummary(json: string): [string, string][] {
   return rows.filter(([, v]) => v)
 }
 
+export const REPO = 'Element-3-Labs/lithium'
+export type Issue = { number: number; url: string }
+/** What became of the GitHub issue: opened, not asked for, or not opened (no token, GitHub failed). */
+export type Posted = Issue | 'private' | 'failed'
+
+/** Stops GitHub linking (and notifying) an account named in the sender's text. */
+const defuse = (s: string) => s.replace(/@(?=[A-Za-z0-9])/g, '@​')
+
+/** The public GitHub issue: only what the sender wrote, plus platform and version. Never the email or diagnostics. */
+export function feedbackIssue(f: Feedback, source: Source): { title: string; body: string; labels: string[] } {
+  const footer = `\n\n---\n_Sent through ${source === 'app' ? 'the Lithium app' : 'the form on lithium.stream'}._`
+  const labels = [f.kind === 'feature' ? 'feature request' : 'bug', source === 'app' ? 'from app' : 'from website']
+  if (f.kind === 'feature') return { title: defuse(f.title), body: defuse(f.description) + footer, labels }
+  const parts = [`### What happened\n\n${f.what}`]
+  if (f.steps) parts.push(`### Steps to reproduce\n\n${f.steps}`)
+  parts.push(`**Where:** ${f.platform}${f.version ? ` · version ${f.version}` : ''}`)
+  return { title: defuse([...f.what.split('\n')[0]!].slice(0, TITLE_MAX).join('')), body: defuse(parts.join('\n\n')) + footer, labels }
+}
+
+const postedLine = (posted: Posted) =>
+  posted === 'private' ? 'GitHub: kept private by the sender' : posted === 'failed' ? 'GitHub: the issue could not be opened' : `GitHub: #${posted.number} ${posted.url}`
+
 /** The email the team receives. */
-export function feedbackEmail(f: Feedback, id: string, source: Source = 'website'): { subject: string; text: string; html: string; attachments?: Attachment[] } {
-  const from = `${f.email ? `From: ${f.email}` : 'From: anonymous (no email given)'}${source === 'app' ? '\nSent from the app' : ''}`
+export function feedbackEmail(f: Feedback, id: string, source: Source = 'website', posted?: Posted): { subject: string; text: string; html: string; attachments?: Attachment[] } {
+  const from = `${f.email ? `From: ${f.email}` : 'From: anonymous (no email given)'}${source === 'app' ? '\nSent from the app' : ''}${posted ? `\n${postedLine(posted)}` : ''}`
   const tag = source === 'app' ? '[App] ' : ''
   if (f.kind === 'feature') {
-    return { subject: `${tag}[Feature] ${f.title}`, text: `${f.title}\n\n${f.description}\n\n--\n${from}\nRef: ${id}\n`, html: feedbackHtml(f, id, source) }
+    return { subject: `${tag}[Feature] ${f.title}`, text: `${f.title}\n\n${f.description}\n\n--\n${from}\nRef: ${id}\n`, html: feedbackHtml(f, id, source, [], posted) }
   }
   const summary = f.diagnostics ? diagnosticsSummary(f.diagnostics) : []
   const lines = [`What happened:\n${f.what}`]
@@ -106,29 +129,60 @@ export function feedbackEmail(f: Feedback, id: string, source: Source = 'website
   return {
     subject: `${tag}[Issue] ${f.platform}: ${f.what.split('\n')[0]!.slice(0, 80)}`,
     text: `${lines.join('\n\n')}\n\n--\n${from}\nRef: ${id}\n`,
-    html: feedbackHtml(f, id, source, summary),
+    html: feedbackHtml(f, id, source, summary, posted),
     attachments: f.diagnostics ? [{ filename: `diagnostics-${id}.json`, contentType: 'application/json', content: f.diagnostics }] : undefined,
   }
 }
 
-/** Emails a checked message to the team through the mailer Worker. Nothing is stored. */
-export async function sendFeedback(env: Env, f: Feedback, source: Source, headers: Record<string, string> = {}): Promise<Response> {
-  const id = crypto.randomUUID()
-  const unsent = json({ error: 'Your message couldn’t be sent right now. Please try again in a few minutes.' }, 502, headers)
-  if (!env.MAILER) return unsent
+/** Opens the public issue; null when GitHub refuses or takes more than 10 s. */
+export async function openIssue(token: string, f: Feedback, source: Source, fetchImpl: typeof fetch = fetch): Promise<Issue | null> {
   try {
-    const res = await env.MAILER.fetch('https://mailer/send', {
+    const res = await fetchImpl(`https://api.github.com/repos/${REPO}/issues`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id, ...feedbackEmail(f, id, source), replyTo: f.email || undefined }),
+      headers: {
+        accept: 'application/vnd.github+json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        'user-agent': 'lithium.stream',
+        'x-github-api-version': '2022-11-28',
+      },
+      body: JSON.stringify(feedbackIssue(f, source)),
+      signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) {
-      console.error('mailer refused', res.status, await res.text())
-      return unsent
+      console.error('github refused the issue', res.status, await res.text())
+      return null
     }
+    const issue = (await res.json()) as { number?: unknown; html_url?: unknown }
+    return typeof issue.number === 'number' && typeof issue.html_url === 'string' ? { number: issue.number, url: issue.html_url } : null
   } catch (e) {
-    console.error('mailer unreachable', e)
-    return unsent
+    console.error('github unreachable', e)
+    return null
   }
-  return json({ ok: true }, 200, headers)
+}
+
+/**
+ * Opens the GitHub issue when the sender asked for it, then emails the team (with the issue's link).
+ * Succeeds when either went out: a message is lost only when both fail. Nothing is stored.
+ */
+export async function sendFeedback(env: Env, f: Feedback, source: Source, headers: Record<string, string> = {}, fetchImpl: typeof fetch = fetch): Promise<Response> {
+  const id = crypto.randomUUID()
+  const issue = f.github && env.GITHUB_ISSUES_TOKEN ? await openIssue(env.GITHUB_ISSUES_TOKEN, f, source, fetchImpl) : null
+  const posted: Posted = !f.github ? 'private' : (issue ?? 'failed')
+  let mailed = false
+  if (env.MAILER) {
+    try {
+      const res = await env.MAILER.fetch('https://mailer/send', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id, ...feedbackEmail(f, id, source, posted), replyTo: f.email || undefined }),
+      })
+      mailed = res.ok
+      if (!res.ok) console.error('mailer refused', res.status, await res.text())
+    } catch (e) {
+      console.error('mailer unreachable', e)
+    }
+  }
+  if (!mailed && !issue) return json({ error: 'Your message couldn’t be sent right now. Please try again in a few minutes.' }, 502, headers)
+  return json(issue ? { ok: true, issue } : { ok: true }, 200, headers)
 }

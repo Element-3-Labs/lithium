@@ -71,12 +71,18 @@ try {
   await dialog.getByRole('alert').filter({ hasText: 'try again later' }).waitFor()
   if ((await title.inputValue()) !== 'Lyrics while a song plays') fail('the title was lost')
 
-  step('sending reaches the endpoint; Escape closes and focus returns to the menu button')
-  answer = { status: 200, body: { ok: true } }
+  step('"Post it on GitHub" is on; sending reaches the endpoint and links to the issue it became')
+  if (!(await dialog.getByRole('switch', { name: 'Post it on GitHub' }).isChecked())) fail('"Post it on GitHub" is not on by default')
+  const issueUrl = 'https://github.com/Element-3-Labs/lithium/issues/42'
+  answer = { status: 200, body: { ok: true, issue: { number: 42, url: issueUrl } } }
   await dialog.getByRole('button', { name: 'Send' }).click()
   await dialog.getByText('Thanks, it reached the team').waitFor()
   const last = sent.at(-1)
-  if (last.kind !== 'feature' || last.title !== 'Lyrics while a song plays' || last.description !== 'Show the words.') fail(`unexpected message ${JSON.stringify(last)}`)
+  if (last.kind !== 'feature' || last.title !== 'Lyrics while a song plays' || last.description !== 'Show the words.' || last.github !== true) fail(`unexpected message ${JSON.stringify(last)}`)
+  if ((await dialog.getByRole('link', { name: 'Follow it on GitHub: #42' }).getAttribute('href')) !== issueUrl) fail('no link to the issue')
+  await page.screenshot({ path: `${out}/feedback-${engine}-github.png` })
+
+  step('Escape closes and focus returns to the menu button')
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('profile, settings'), null, { timeout: 2000 }).catch(() => fail('focus did not return to the menu button'))
@@ -123,7 +129,8 @@ try {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
 
-  step('with "Include diagnostics" off, only the text is sent')
+  step('with "Include diagnostics" and "Post it on GitHub" off (Space), only the text is sent, to the team alone')
+  answer = { status: 200, body: { ok: true } }
   await page.keyboard.press(`${mod}+Shift+p`)
   await palette.getByRole('combobox').fill('declare')
   // Clicked: Enter can come before the list has picked the option (seen on slow CI runners).
@@ -131,9 +138,17 @@ try {
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   await page.keyboard.type('Second issue')
   await dialog.getByRole('switch', { name: 'Include diagnostics' }).click()
+  const github = dialog.getByRole('switch', { name: 'Post it on GitHub' })
+  if (!(await github.isChecked())) fail('"Post it on GitHub" is not back on when the dialog reopens')
+  await github.focus()
+  await page.keyboard.press('Space')
+  if (await github.isChecked()) fail('Space did not switch "Post it on GitHub" off')
+  await dialog.getByText('Only the team will see it.').waitFor()
   await dialog.getByRole('button', { name: 'Send' }).click()
   await dialog.getByText('Thanks, it reached the team').waitFor()
   if ('diagnostics' in sent.at(-1)) fail('diagnostics sent although switched off')
+  if (sent.at(-1).github !== false) fail('github not false although switched off')
+  if (await dialog.getByRole('link', { name: /Follow it on GitHub/ }).count()) fail('a GitHub link shown without an issue')
   if (sent.at(-1).platform !== 'Web browser' || !sent.at(-1).version) fail('platform and version not sent without diagnostics')
 
   console.log(`✓ [${engine}] feedback`)

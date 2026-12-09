@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { handle, onRequestOptions } from '../functions/api/app-feedback'
 import type { Env } from '../functions/lib/env'
 import { LIMIT } from '../functions/lib/limit'
@@ -29,6 +29,19 @@ describe('POST /api/app-feedback', () => {
     expect(res.status).toBe(200)
     expect(res.headers.get('access-control-allow-origin')).toBe('*')
     expect(sent[0]!.subject).toBe('[App] [Issue] LG TV: The TV app freezes')
+  })
+
+  it('returns the GitHub issue, with CORS, when the sender asked to post it', async () => {
+    const { env } = mailer()
+    env.GITHUB_ISSUES_TOKEN = 'tok'
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ number: 7, html_url: 'https://github.com/Element-3-Labs/lithium/issues/7' }), { status: 201 }))
+    try {
+      const res = await handle(post({ ...issue, github: true }), env, cache())
+      expect(res.headers.get('access-control-allow-origin')).toBe('*')
+      expect(await res.json()).toEqual({ ok: true, issue: { number: 7, url: 'https://github.com/Element-3-Labs/lithium/issues/7' } })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('refuses an invalid message with the field to fix, and sends nothing', async () => {

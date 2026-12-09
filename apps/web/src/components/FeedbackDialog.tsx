@@ -1,4 +1,4 @@
-import { TEXT_MAX, TITLE_MAX } from '@lithium/core'
+import { type FeedbackIssue, TEXT_MAX, TITLE_MAX } from '@lithium/core'
 import { Check } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -20,7 +20,9 @@ export default function FeedbackDialog() {
   const set = (patch: Partial<ReturnType<typeof fresh>>) => setForm((f) => ({ ...f, ...patch }))
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
-  const [sent, setSent] = useState(false)
+  /** Sent: true, or the GitHub issue the message became. */
+  const [sent, setSent] = useState<false | true | FeedbackIssue>(false)
+  const [github, setGithub] = useState(true)
   const [includeReport, setIncludeReport] = useState(true)
   const [showReport, setShowReport] = useState(false)
   /** Built when the dialog opens (then again with the servers' answers): what "See what's sent" shows is what's sent. */
@@ -36,6 +38,7 @@ export default function FeedbackDialog() {
       setForm({ ...fresh(), email: session.user.get()?.email ?? '' })
       setError('')
       setSent(false)
+      setGithub(true)
       setIncludeReport(true)
       setShowReport(false)
       setReport(open.kind === 'issue' ? buildReport() : null)
@@ -54,10 +57,10 @@ export default function FeedbackDialog() {
     setSending(true)
     setError('')
     const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, platform: feedbackPlatform(), version: __APP_VERSION__ }
-    const failed = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
+    const result = await sendFeedback({ kind, ...fields, email: form.email, github, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
     setSending(false)
-    if (failed) setError(failed)
-    else setSent(true)
+    if ('error' in result) setError(result.error)
+    else setSent(result.issue ?? true)
   }
 
   return (
@@ -83,6 +86,14 @@ export default function FeedbackDialog() {
             </span>
             <DialogTitle className="text-xl">Thanks, it reached the team</DialogTitle>
             <DialogDescription>If you left your email, we’ll get back to you.</DialogDescription>
+            {sent !== true && (
+              <p className="flex flex-col items-center gap-1">
+                <a href={sent.url} target="_blank" rel="noopener" className="font-medium text-primary underline underline-offset-4">
+                  Follow it on GitHub: #{sent.number}
+                </a>
+                <span className="text-xs break-all text-muted-foreground">{sent.url.replace('https://', '')}</span>
+              </p>
+            )}
             <Button className="mt-3" variant="secondary" autoFocus onClick={() => feedbackOpen.set(null)}>
               Close
             </Button>
@@ -140,6 +151,20 @@ export default function FeedbackDialog() {
                 )}
               </div>
             )}
+
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-3">
+                <Switch id="fb-github" checked={github} onCheckedChange={setGithub} aria-describedby="fb-github-note" />
+                <Label htmlFor="fb-github">Post it on GitHub</Label>
+              </div>
+              <p id="fb-github-note" className="text-sm text-muted-foreground">
+                {!github
+                  ? 'Only the team will see it.'
+                  : kind === 'feature'
+                    ? 'What you wrote becomes a public GitHub issue you can follow. Your email never does.'
+                    : 'What you wrote, your device and app version become a public GitHub issue you can follow. Your email and the diagnostics never do.'}
+              </p>
+            </div>
 
             {error && (
               <p className="text-sm text-danger" role="alert">

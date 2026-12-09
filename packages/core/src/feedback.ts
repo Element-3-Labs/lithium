@@ -10,15 +10,19 @@ export const DIAGNOSTICS_MAX = 256 * 1024
 /** Where the apps' forms go. */
 export const FEEDBACK_URL = 'https://lithium.stream/api/app-feedback'
 
-/** Sends to lithium.stream; resolves to an error message, or null once it reached the team. */
-export async function sendFeedback(body: Record<string, unknown>, fetchImpl: typeof fetch = fetch, url = FEEDBACK_URL): Promise<string | null> {
+/** The public GitHub issue a message was posted as. */
+export type FeedbackIssue = { number: number; url: string }
+
+/** Sends to lithium.stream; resolves to why it failed, or, once it reached the team, the GitHub issue it became (if any). */
+export async function sendFeedback(body: Record<string, unknown>, fetchImpl: typeof fetch = fetch, url = FEEDBACK_URL): Promise<{ error: string } | { issue?: FeedbackIssue }> {
   let res: Response
   try {
     res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   } catch {
-    return 'Couldn’t send. Check your connection and try again.'
+    return { error: 'Couldn’t send. Check your connection and try again.' }
   }
-  if (res.ok) return null
-  const data = (await res.json().catch(() => ({}))) as { error?: string }
-  return data.error ?? 'Something went wrong. Please try again.'
+  const data = (await res.json().catch(() => ({}))) as { error?: string; issue?: { number?: unknown; url?: unknown } }
+  if (!res.ok) return { error: data.error ?? 'Something went wrong. Please try again.' }
+  const issue = data.issue
+  return typeof issue?.number === 'number' && typeof issue.url === 'string' && issue.url.startsWith('https://github.com/') ? { issue: { number: issue.number, url: issue.url } } : {}
 }

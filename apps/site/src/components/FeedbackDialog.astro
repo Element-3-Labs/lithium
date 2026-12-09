@@ -68,6 +68,14 @@ const field = 'block text-sm font-medium'
       <input id="fb-email" name="email" type="email" maxlength="254" autocomplete="email" class="input" />
     </div>
 
+    <div class="space-y-1">
+      <label class="flex items-center gap-3 text-sm font-medium">
+        <input id="fb-github" name="github" type="checkbox" checked aria-describedby="fb-github-note" class="size-4 accent-primary" />
+        Post it on GitHub
+      </label>
+      <p id="fb-github-note" class="text-sm text-muted-foreground">What you wrote becomes a public GitHub issue you can follow. Your email never does.</p>
+    </div>
+
     <!-- Turnstile shows here only when Cloudflare needs the visitor to tick a box. -->
     <div id="fb-turnstile" class="empty:hidden"></div>
     <p id="fb-error" role="alert" class="text-sm text-danger empty:hidden"></p>
@@ -83,6 +91,9 @@ const field = 'block text-sm font-medium'
     <span class="mx-auto grid size-12 place-items-center rounded-full bg-primary text-primary-foreground"><Icon name="check" class="size-6" /></span>
     <p class="mt-4 text-xl font-semibold">Thanks, it reached the team</p>
     <p class="mt-2 text-muted-foreground">If you left your email, we’ll get back to you.</p>
+    <p id="fb-issue" class="mt-4 hidden">
+      <a target="_blank" rel="noopener" class="font-medium text-primary underline underline-offset-4"></a>
+    </p>
     <button type="button" class="btn btn-secondary mt-6" data-close>Close</button>
   </div>
 </dialog>
@@ -196,11 +207,19 @@ const field = 'block text-sm font-medium'
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...data, kind, turnstile: check }),
+        body: JSON.stringify({ ...data, kind, github: form.querySelector<HTMLInputElement>('#fb-github')!.checked, turnstile: check }),
       })
-      const body = (await res.json().catch(() => ({}))) as { error?: string; check?: boolean }
+      const body = (await res.json().catch(() => ({}))) as { error?: string; check?: boolean; issue?: { number?: unknown; url?: unknown } }
       track('feedback_sent', { kind, ok: res.ok })
       if (res.ok) {
+        const issue = body.issue
+        const posted = typeof issue?.number === 'number' && typeof issue.url === 'string' && issue.url.startsWith('https://github.com/')
+        const link = done.querySelector<HTMLAnchorElement>('#fb-issue a')!
+        done.querySelector('#fb-issue')!.classList.toggle('hidden', !posted)
+        if (posted) {
+          link.href = issue.url as string
+          link.textContent = `Follow it on GitHub: #${issue.number}`
+        }
         form.classList.add('hidden')
         done.classList.remove('hidden')
         done.querySelector<HTMLButtonElement>('[data-close]')!.focus()

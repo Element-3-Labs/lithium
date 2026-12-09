@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { checkFeedback, cleanText, DIAGNOSTICS_MAX, diagnosticsSummary, feedbackEmail } from '../functions/lib/feedback'
+import { checkFeedback, cleanText, DIAGNOSTICS_MAX, diagnosticsSummary, feedbackEmail, feedbackIssue, sendFeedback, type Feedback } from '../functions/lib/feedback'
+import type { Env } from '../functions/lib/env'
 import { buildMime } from '../functions/lib/mime'
 import { feedbackHtml } from '../functions/lib/emailHtml'
 import { verifyTurnstile } from '../functions/lib/turnstile'
@@ -182,5 +183,107 @@ describe('buildMime attachments', () => {
     expect(raw.endsWith(`--${mixed}--`)).toBe(true)
     const file = raw.split('Content-Transfer-Encoding: base64\r\n\r\n').at(-1)!.split('\r\n--')[0]!
     expect(atob(file.replace(/\r\n/g, ''))).toBe('{"a":1}')
+  })
+})
+
+describe('GitHub issues', () => {
+  const checked = (input: object) => {
+    const r = checkFeedback(input, { diagnostics: true })
+    if (!r.ok) throw new Error(r.error)
+    return r.feedback
+  }
+
+  it('posts only when the sender asked, with github: true exactly', () => {
+    expect(checked({ ...feature, github: true }).github).toBe(true)
+    expect(checked({ ...feature, github: 'yes' }).github).toBeUndefined()
+    expect(checked(feature).github).toBeUndefined()
+  })
+
+  it('builds a feature request from what the sender wrote', () => {
+    const i = feedbackIssue(checked(feature), 'website')
+    expect(i.title).toBe('Lyrics')
+    expect(i.body).toContain('Show lyrics\nwhile a song plays.')
+    expect(i.body).toContain('Sent through the form on lithium.stream')
+    expect(i.labels).toEqual(['feature request', 'from website'])
+  })
+
+  it('builds a bug report without the email or the diagnostics', () => {
+    const f = checked({ ...issue, diagnostics: { app: { version: '0.4.1', route: '/secret-route' } } })
+    const i = feedbackIssue(f, 'app')
+    expect(i.title).toBe('The TV app freezes')
+    expect(i.body).toContain('### Steps to reproduce\n\n1. Open')
+    expect(i.body).toContain('**Where:** LG TV · version 0.4.1')
+    expect(i.labels).toEqual(['bug', 'from app'])
+    const all = JSON.stringify(i)
+    expect(all).not.toContain('mia@example.org')
+    expect(all).not.toContain('secret-route')
+  })
+
+  it('cuts a long first line to the title limit', () => {
+    const i = feedbackIssue(checked({ ...issue, what: 'x'.repeat(300) + '\nmore' }), 'app')
+    expect([...i.title]).toHaveLength(120)
+  })
+
+  it('defuses mentions but keeps issue references', () => {
+    const i = feedbackIssue(checked({ ...feature, description: 'like @octocat said, see #12; mail a@b' }), 'website')
+    expect(i.body).toContain('@\u200Boctocat')
+    expect(i.body).not.toMatch(/@octocat/)
+    expect(i.body).toContain('#12')
+  })
+})
+
+describe('sendFeedback with GitHub', () => {
+  const f = { kind: 'feature', title: 'Lyrics', description: 'Please', email: 'mia@example.org', github: true } as Feedback
+  function setup({ mail = 204, gh = 201 as number | 'throw', token = 'tok' as string | undefined } = {}) {
+    const mails: { text: string; html: string }[] = []
+    const calls: { url: string; init: RequestInit }[] = []
+    const env = { GITHUB_ISSUES_TOKEN: token, MAILER: { fetch: async (_: string, init: RequestInit) => (mails.push(JSON.parse(init.body as string)), new Response(null, { status: mail })) } } as unknown as Env
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push({ url, init })
+      if (gh === 'throw') throw new Error('timeout')
+      return new Response(JSON.stringify({ number: 42, html_url: 'https://github.com/Element-3-Labs/lithium/issues/42' }), { status: gh })
+    }) as unknown as typeof fetch
+    return { env, fetchImpl, mails, calls }
+  }
+  const body = async (res: Response) => (await res.json()) as { ok?: true; issue?: { number: number; url: string }; error?: string }
+
+  it('opens the issue, then emails the team with its link', async () => {
+    const { env, fetchImpl, mails, calls } = setup()
+    const res = await sendFeedback(env, f, 'website', {}, fetchImpl)
+    expect(res.status).toBe(200)
+    expect(await body(res)).toEqual({ ok: true, issue: { number: 42, url: 'https://github.com/Element-3-Labs/lithium/issues/42' } })
+    expect(calls[0]!.url).toBe('https://api.github.com/repos/Element-3-Labs/lithium/issues')
+    expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer tok')
+    expect(calls[0]!.init.body).not.toContain('mia@example.org')
+    expect(mails[0]!.text).toContain('GitHub: #42 https://github.com/Element-3-Labs/lithium/issues/42')
+    expect(mails[0]!.html).toContain('#42</a>')
+  })
+
+  it('keeps a private message off GitHub', async () => {
+    const { env, fetchImpl, mails, calls } = setup()
+    const res = await sendFeedback(env, { ...f, github: undefined }, 'website', {}, fetchImpl)
+    expect(await body(res)).toEqual({ ok: true })
+    expect(calls).toHaveLength(0)
+    expect(mails[0]!.text).toContain('GitHub: kept private by the sender')
+  })
+
+  it.each([['no token', { token: '' }], ['GitHub 503', { gh: 503 }], ['GitHub timeout', { gh: 'throw' as const }]])('emails alone on %s', async (_, opts) => {
+    const { env, fetchImpl, mails } = setup(opts)
+    const res = await sendFeedback(env, f, 'app', {}, fetchImpl)
+    expect(res.status).toBe(200)
+    expect(await body(res)).toEqual({ ok: true })
+    expect(mails[0]!.text).toContain('GitHub: the issue could not be opened')
+  })
+
+  it('succeeds with the issue when only the mailer fails', async () => {
+    const { env, fetchImpl } = setup({ mail: 500 })
+    const res = await sendFeedback(env, f, 'app', {}, fetchImpl)
+    expect(res.status).toBe(200)
+    expect((await body(res)).issue?.number).toBe(42)
+  })
+
+  it('fails when neither went out', async () => {
+    const { env, fetchImpl } = setup({ mail: 500, gh: 503 })
+    expect((await sendFeedback(env, f, 'app', {}, fetchImpl)).status).toBe(502)
   })
 })

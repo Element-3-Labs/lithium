@@ -49,9 +49,9 @@ export function FeedbackDialog() {
     setSending(true)
     setError('')
     const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, platform: 'Apple TV', version: appVersion() }
-    const failed = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
+    const result = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
     setSending(false)
-    if (failed) setError(failed)
+    if ('error' in result) setError(result.error)
     else setSent(true)
   }
 

@@ -44,7 +44,7 @@ sections:
     diagram: NotifyChannels
     alt: A notice that Sintel is ready to watch, going to Alex on ntfy and Telegram, Sam by email and the admins on Discord
   - heading: Tell us from the app
-    body: Something missing, or not working? Request a feature or declare an issue right from the app. An issue report can carry a diagnostic report, the app and device, what was playing and recent errors, that you can read before it's sent, and switch off.
+    body: Something missing, or not working? Request a feature or declare an issue right from the app. An issue report can carry a diagnostic report, the app and device, what was playing and recent errors, that you can read before it's sent, and switch off. Leave "Post it on GitHub" ticked and you get a public issue to follow; your email and the report stay with the team.
     points:
       - Never passwords or what you typed elsewhere
       - Only sent when you press Send

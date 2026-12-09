@@ -1,6 +1,6 @@
 // The HTML version of the feedback email: logo, content, footer. Inline styles and tables only,
 // since mail clients strip <style> and most layout CSS.
-import type { Feedback, Source } from './feedback'
+import type { Feedback, Posted, Source } from './feedback'
 
 export const LOGO_URL = 'https://lithium.stream/email/logo.png'
 
@@ -19,7 +19,7 @@ const section = (label: string, body: string) =>
 <div style="font-size:15px;line-height:1.6;color:${C.text}">${para(body)}</div>
 </td></tr>`
 
-export function feedbackHtml(f: Feedback, id: string, source: Source = 'website', diagnostics: [string, string][] = []): string {
+export function feedbackHtml(f: Feedback, id: string, source: Source = 'website', diagnostics: [string, string][] = [], posted?: Posted): string {
   const kind = f.kind === 'feature' ? 'Feature request' : 'Issue'
   const title = f.kind === 'feature' ? f.title : f.what.split('\n')[0]!
   const sections =
@@ -31,6 +31,13 @@ export function feedbackHtml(f: Feedback, id: string, source: Source = 'website'
           section('Where', `${f.platform}${f.version ? ` · version ${f.version}` : ''}`),
           diagnostics.length ? section('Diagnostics (attached)', diagnostics.map(([k, v]) => `${k}: ${v}`).join('\n')) : '',
         ].join('')
+  const github = !posted
+    ? ''
+    : posted === 'private'
+      ? 'Kept off GitHub by the sender.<br>'
+      : posted === 'failed'
+        ? 'The GitHub issue could not be opened.<br>'
+        : `On GitHub: <a href="${escapeHtml(posted.url)}" style="color:${C.amber};text-decoration:none">#${posted.number}</a><br>`
   const reply = f.email
     ? `Reply to this email to answer ${escapeHtml(f.email)}.`
     : 'No email given: this person can’t be answered.'
@@ -57,7 +64,7 @@ ${sections}
 </table>
 </td></tr>
 <tr><td style="padding:24px 4px 0;font-size:12px;line-height:1.7;color:${C.muted}">
-${reply}<br>
+${github}${reply}<br>
 ${source === 'app' ? 'Sent from the app' : `Sent from the form on <a href="https://lithium.stream" style="color:${C.amber};text-decoration:none">lithium.stream</a>`} · Ref ${escapeHtml(id)}
 </td></tr>
 </table>

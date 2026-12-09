@@ -4,6 +4,8 @@ export type Env = {
   MAILER?: Fetcher
   /** A classic token of an Element-3-Labs owner (read:org, read:user), to read the sponsors for the board. */
   GITHUB_SPONSORS_TOKEN?: string
+  /** A fine-grained token with Issues: read and write on Element-3-Labs/lithium only, to post feedback as issues. */
+  GITHUB_ISSUES_TOKEN?: string
   /** GitHub logins kept off the supporters board. */
   HIDDEN_SPONSORS?: string
 }
