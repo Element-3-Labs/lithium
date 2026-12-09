@@ -172,6 +172,7 @@ const READ_POSTS: &[&str] = &[
     "/items/presence",
     "/items/present",
     "/playlists/smart/preview",
+    "/radio/next",
 ];
 
 /// Writes a `control` token may make, as `METHOD path` with `*` for one path segment.

@@ -16,7 +16,7 @@ import { itemActions, openMenu, openTitle } from './ItemMenu'
 
 type Item = Schemas['Item']
 
-const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio } as const
+const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio, mix: Radio } as const
 const MUSIC = ['artist', 'album', 'track', 'station']
 
 /**

@@ -14,7 +14,7 @@ export const NEW_RULES: SmartRules = { kinds: ['movie'], unwatched: true, sort: 
 const ALL_KINDS = ['music', 'movie', 'episode', 'video']
 
 /** A number field that's empty for "no limit". */
-function NumberField({ label, value, onChange, min, max }: { label: string; value: number | null | undefined; onChange: (value: number | null) => void; min: number; max: number }) {
+export function NumberField({ label, value, onChange, min, max }: { label: string; value: number | null | undefined; onChange: (value: number | null) => void; min: number; max: number }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm">
       {label}

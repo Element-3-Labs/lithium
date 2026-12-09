@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
@@ -12,7 +12,7 @@ import { useLongPress } from '@/lib/longPress'
 import { canDownload, download } from '@/lib/mediaDownloads'
 import { useNav } from '@/lib/nav'
 import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBuiltin } from '@/lib/playlists'
-import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
+import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
 import { noteWatchState } from '@/lib/watchState'
 
@@ -127,6 +127,9 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   return itemActions(item, server, ref, { navigate, admin })
 }
 
+/** What a radio can start from. */
+const RADIO_SEEDS = ['artist', 'album', 'track']
+
 const OFFLINE_KINDS = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
 
 /** `useItemActions` outside React (the command palette's actions on a result). */
@@ -160,6 +163,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
     const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null
     return [
       ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
+      ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(server, { seed: item.id }, item.title) }] : []),
       ...(item.kind === 'video' ? watchedActions(true) : []),
       ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
       ...playlistActions(item, server),

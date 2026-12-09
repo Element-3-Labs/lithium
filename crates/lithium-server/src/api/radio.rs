@@ -1,20 +1,22 @@
-//! Radio libraries' stations: searching the station directory, and adding, editing and removing
-//! stations (owners and admins). Everyone who sees the library lists them as its items.
+//! Radio libraries' stations and radios: searching the station directory, adding, editing and
+//! removing stations and radios (owners and admins), and the next tracks of a radio. Everyone who
+//! sees the library lists them as its items.
 
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::api::items::{Item, visible_item};
+use crate::api::items::{Item, Playable, visible_item};
 use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
-use crate::library::{self, LibraryKind};
+use crate::library::{self, ItemKind, LibraryKind};
+use crate::radio::mix::{self, MixRules, SuggestedRadio};
 use crate::radio::{self, DirectoryStation};
 
 const MAX_NAME: usize = 200;
@@ -495,6 +497,271 @@ pub async fn delete(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     station_library(&state, &current, id).await?;
+    sqlx::query("DELETE FROM items WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    let _ = tokio::fs::remove_dir_all(state.metadata.images_dir.join(id.to_string())).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to
+/// start from (`seed`), a ready-made radio (`suggested`, its key) or rules not saved yet
+/// (`rules`, to preview them).
+#[derive(Debug, Clone, Default, Deserialize, Serialize, ToSchema)]
+pub struct RadioSource {
+    pub mix: Option<i64>,
+    pub seed: Option<i64>,
+    pub suggested: Option<String>,
+    pub rules: Option<MixRules>,
+}
+
+/// A radio's next tracks: its source, and the tracks just played (newest last, at most 500).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NextTracks {
+    pub source: RadioSource,
+    #[serde(default)]
+    pub exclude: Vec<i64>,
+}
+
+/// The rules `source` plays, for the caller.
+async fn source_rules(
+    state: &AppState,
+    current: &CurrentUser,
+    source: &RadioSource,
+) -> Result<MixRules, ApiError> {
+    let given = [
+        source.mix.is_some(),
+        source.seed.is_some(),
+        source.suggested.is_some(),
+        source.rules.is_some(),
+    ];
+    if given.iter().filter(|g| **g).count() != 1 {
+        return Err(ApiError::BadRequest(
+            "a radio's source is one of mix, seed, suggested or rules".into(),
+        ));
+    }
+    if let Some(id) = source.mix {
+        let item = visible_item(state, current, id).await?;
+        return item
+            .mix_rules
+            .map(|rules| rules.0)
+            .ok_or(ApiError::NotFound);
+    }
+    if let Some(id) = source.seed {
+        let item = visible_item(state, current, id).await?;
+        if !matches!(
+            item.kind,
+            ItemKind::Artist | ItemKind::Album | ItemKind::Track
+        ) {
+            return Err(ApiError::BadRequest(
+                "a radio starts from an artist, an album or a track".into(),
+            ));
+        }
+        return Ok(MixRules {
+            seeds: vec![id],
+            ..MixRules::default()
+        });
+    }
+    if let Some(key) = &source.suggested {
+        return mix::suggested_rules(key)
+            .map(|(_, rules)| rules)
+            .ok_or(ApiError::NotFound);
+    }
+    let rules = source.rules.clone().unwrap_or_default();
+    rules.check()?;
+    Ok(rules)
+}
+
+/// The next tracks of a radio (up to 10), for the caller: at random, weighted by its dial, the same
+/// artist kept apart, and none of `exclude` while other tracks match.
+#[utoipa::path(operation_id = "radio_next", post, path = "/radio/next", tag = "radio",
+    request_body = NextTracks,
+    responses((status = 200, body = Vec<Playable>), (status = 400, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem)))]
+pub async fn next(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<NextTracks>,
+) -> Result<Json<Vec<Playable>>, ApiError> {
+    let rules = source_rules(&state, &current, &body.source).await?;
+    let exclude = mix::trim_exclude(&body.exclude);
+    Ok(Json(
+        mix::next_tracks(&state, &current, &rules, &exclude).await?,
+    ))
+}
+
+/// Ready-made radios for the caller ("Made for you"), from what they play.
+#[utoipa::path(operation_id = "suggested_radios", get, path = "/radio/suggested", tag = "radio",
+    responses((status = 200, body = Vec<SuggestedRadio>)))]
+pub async fn suggested(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Vec<SuggestedRadio>>, ApiError> {
+    Ok(Json(mix::suggested(&state, &current).await?))
+}
+
+/// The genres of the caller's music (a track's, else its album's or artist's), commonest first:
+/// what a radio can be made of.
+#[utoipa::path(operation_id = "radio_genres", get, path = "/radio/genres", tag = "radio",
+    responses((status = 200, body = Vec<String>)))]
+pub async fn genres(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Vec<String>>, ApiError> {
+    Ok(Json(mix::music_genres(&state, &current, false, 500).await?))
+}
+
+/// A radio to make: its name and rules.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewMix {
+    pub name: String,
+    pub rules: MixRules,
+}
+
+/// Changes to a radio; fields left out keep their value.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MixChange {
+    pub name: Option<String>,
+    pub rules: Option<MixRules>,
+}
+
+/// Composes the radio's mosaic poster (the albums it plays for `current`), or removes it.
+async fn set_mosaic(
+    state: &AppState,
+    current: &CurrentUser,
+    id: i64,
+    rules: &MixRules,
+) -> Result<(), ApiError> {
+    let poster = mix::mosaic(state, current, rules).await?;
+    store_logo(state, id, poster.map(|jpeg| (jpeg, "jpg".into()))).await
+}
+
+/// Makes a radio in a radio library (owners and admins), with its mosaic poster.
+#[utoipa::path(operation_id = "add_mix", post, path = "/libraries/{id}/mixes", tag = "radio",
+    params(("id" = i64, Path, description = "Radio library id")),
+    request_body = NewMix,
+    responses((status = 201, body = Item), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn add_mix(
+    State(state): State<AppState>,
+    Admin(current): Admin,
+    ApiPath(library_id): ApiPath<i64>,
+    ApiJson(body): ApiJson<NewMix>,
+) -> Result<(StatusCode, Json<Item>), ApiError> {
+    if library::visible_library(&state, &current, library_id)
+        .await?
+        .kind
+        != LibraryKind::Radio
+    {
+        return Err(ApiError::BadRequest("radios go in a radio library".into()));
+    }
+    let name = check_mix_name(&body.name)?;
+    body.rules.check()?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    let id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, genres, metadata_status,
+             details_status, added_at)
+         VALUES (?, 'mix', ?, ?, ?, ?, 'none', 'none', {NOW}) RETURNING id"
+    ))
+    .bind(library_id)
+    .bind(&name)
+    .bind(library::parse::sort_title(&name))
+    .bind(format!("mix:{}", uuid::Uuid::new_v4()))
+    .bind(sqlx::types::Json(&body.rules.genres))
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO mixes (item_id, rules) VALUES (?, ?)")
+        .bind(id)
+        .bind(sqlx::types::Json(&body.rules))
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    set_mosaic(&state, &current, id, &body.rules).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(visible_item(&state, &current, id).await?),
+    ))
+}
+
+fn check_mix_name(name: &str) -> Result<String, ApiError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        return Err(ApiError::BadRequest(format!(
+            "a radio's name has 1 to {MAX_NAME} characters"
+        )));
+    }
+    Ok(name.to_owned())
+}
+
+/// A radio the caller (an admin) may change; 404 otherwise.
+async fn mix_item(state: &AppState, current: &CurrentUser, id: i64) -> Result<(), ApiError> {
+    let library_id: i64 =
+        sqlx::query_scalar("SELECT library_id FROM items WHERE id = ? AND kind = 'mix'")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    library::visible_library(state, current, library_id).await?;
+    Ok(())
+}
+
+/// Changes a radio's name or rules (owners and admins); new rules compose its poster again.
+#[utoipa::path(operation_id = "update_mix", patch, path = "/mixes/{id}", tag = "radio",
+    params(("id" = i64, Path, description = "Radio (item) id")),
+    request_body = MixChange,
+    responses((status = 200, body = Item), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn update_mix(
+    State(state): State<AppState>,
+    Admin(current): Admin,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<MixChange>,
+) -> Result<Json<Item>, ApiError> {
+    mix_item(&state, &current, id).await?;
+    let name = body.name.as_deref().map(check_mix_name).transpose()?;
+    if let Some(rules) = &body.rules {
+        rules.check()?;
+    }
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    if let Some(name) = &name {
+        sqlx::query("UPDATE items SET title = ?, sort_title = ? WHERE id = ?")
+            .bind(name)
+            .bind(library::parse::sort_title(name))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(rules) = &body.rules {
+        sqlx::query("UPDATE items SET genres = ? WHERE id = ?")
+            .bind(sqlx::types::Json(&rules.genres))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE mixes SET rules = ? WHERE item_id = ?")
+            .bind(sqlx::types::Json(rules))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    if let Some(rules) = &body.rules {
+        set_mosaic(&state, &current, id, rules).await?;
+    }
+    Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+/// Removes a radio (owners and admins).
+#[utoipa::path(operation_id = "delete_mix", delete, path = "/mixes/{id}", tag = "radio",
+    params(("id" = i64, Path, description = "Radio (item) id")),
+    responses((status = 204), (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem)))]
+pub async fn delete_mix(
+    State(state): State<AppState>,
+    Admin(current): Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    mix_item(&state, &current, id).await?;
     sqlx::query("DELETE FROM items WHERE id = ?")
         .bind(id)
         .execute(&state.db)

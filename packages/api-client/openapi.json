@@ -6768,6 +6768,81 @@
         "x-admin": true
       }
     },
+    "/api/v1/libraries/{id}/mixes": {
+      "post": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Makes a radio in a radio library (owners and admins), with its mosaic poster.",
+        "operationId": "add_mix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Radio library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewMix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/libraries/{id}/organize": {
       "get": {
         "tags": [
@@ -9028,6 +9103,127 @@
           }
         },
         "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/mixes/{id}": {
+      "delete": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Removes a radio (owners and admins).",
+        "operationId": "delete_mix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Radio (item) id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      },
+      "patch": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Changes a radio's name or rules (owners and admins); new rules compose its poster again.",
+        "operationId": "update_mix",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Radio (item) id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MixChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
         "x-admin": true
       }
     },
@@ -11494,6 +11690,86 @@
         "x-admin": true
       }
     },
+    "/api/v1/radio/genres": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "The genres of the caller's music (a track's, else its album's or artist's), commonest first:\nwhat a radio can be made of.",
+        "operationId": "radio_genres",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/radio/next": {
+      "post": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "The next tracks of a radio (up to 10), for the caller: at random, weighted by its dial, the same\nartist kept apart, and none of `exclude` while other tracks match.",
+        "operationId": "radio_next",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NextTracks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Playable"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/radio/search": {
       "get": {
         "tags": [
@@ -11567,6 +11843,31 @@
         },
         "x-scope": "read",
         "x-admin": true
+      }
+    },
+    "/api/v1/radio/suggested": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Ready-made radios for the caller (\"Made for you\"), from what they play.",
+        "operationId": "suggested_radios",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SuggestedRadio"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/releases/identify": {
@@ -21099,6 +21400,17 @@
             "format": "int64",
             "description": "Minimum age derived from the rating; null when unrated."
           },
+          "mix_rules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MixRules",
+                "description": "A radio (kind `mix`): what it plays. Null for everything else."
+              }
+            ]
+          },
           "overview": {
             "type": [
               "string",
@@ -21332,7 +21644,8 @@
           "album",
           "track",
           "video",
-          "station"
+          "station",
+          "mix"
         ]
       },
       "ItemMonitoring": {
@@ -22447,6 +22760,91 @@
           "transcode"
         ]
       },
+      "MixChange": {
+        "type": "object",
+        "description": "Changes to a radio; fields left out keep their value.",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MixRules"
+              }
+            ]
+          }
+        }
+      },
+      "MixRules": {
+        "type": "object",
+        "description": "What a radio plays. Lists left empty don't filter.",
+        "properties": {
+          "discovery": {
+            "type": "integer",
+            "format": "int64",
+            "description": "0 (familiar: what the listener plays most) to 100 (new to them)."
+          },
+          "favorites_only": {
+            "type": "boolean",
+            "description": "Only the listener's favorites (the track, its album or its artist)."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Any of these genres (a track without its own has its album's, else its artist's)."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Music libraries it draws from; empty: every music library the listener can see."
+          },
+          "min_own_rating": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "At least this own rating (0–10) of the listener, on the track or its album."
+          },
+          "played": {
+            "$ref": "#/components/schemas/Played"
+          },
+          "seeds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Artists, albums or tracks it starts from: their artists, similar artists, and music of\ntheir genres within 5 years."
+          },
+          "year_from": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "year_to": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ModelCatalog": {
         "type": "object",
         "required": [
@@ -22685,6 +23083,22 @@
           }
         }
       },
+      "NewMix": {
+        "type": "object",
+        "description": "A radio to make: its name and rules.",
+        "required": [
+          "name",
+          "rules"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/MixRules"
+          }
+        }
+      },
       "NewPlaylist": {
         "type": "object",
         "required": [
@@ -22913,6 +23327,25 @@
           },
           "show": {
             "$ref": "#/components/schemas/Item"
+          }
+        }
+      },
+      "NextTracks": {
+        "type": "object",
+        "description": "A radio's next tracks: its source, and the tracks just played (newest last, at most 500).",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "source": {
+            "$ref": "#/components/schemas/RadioSource"
           }
         }
       },
@@ -23835,6 +24268,15 @@
           }
         }
       },
+      "Played": {
+        "type": "string",
+        "description": "Which plays count: any, never played, or played before but not in the last 90 days.",
+        "enum": [
+          "any",
+          "never",
+          "not_lately"
+        ]
+      },
       "Playing": {
         "type": "object",
         "description": "A cast title playing on a receiver.",
@@ -24722,6 +25164,42 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "RadioSource": {
+        "type": "object",
+        "description": "What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to\nstart from (`seed`), a ready-made radio (`suggested`, its key) or rules not saved yet\n(`rules`, to preview them).",
+        "properties": {
+          "mix": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rules": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MixRules"
+              }
+            ]
+          },
+          "seed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "suggested": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -26670,6 +27148,36 @@
           "forced",
           "chosen"
         ]
+      },
+      "SuggestedRadio": {
+        "type": "object",
+        "description": "A ready-made radio: computed for the listener, never stored (Save makes it a radio).",
+        "required": [
+          "key",
+          "title",
+          "rules",
+          "cover_ids"
+        ],
+        "properties": {
+          "cover_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Up to 4 albums it plays, for its cover."
+          },
+          "key": {
+            "type": "string",
+            "description": "What `{ suggested: key }` plays: `genre:<name>`, `decade:<year>`, `rediscover`, `new` or `favorites`."
+          },
+          "rules": {
+            "$ref": "#/components/schemas/MixRules"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "SyncEntry": {
         "type": "object",

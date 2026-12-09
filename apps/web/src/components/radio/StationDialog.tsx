@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import MixForm from '@/components/radio/MixForm'
 import { ServerImg } from '@/lib/image'
 import { isSquare, splitGenres } from '@/lib/radio'
 import { api } from '@/lib/servers'
@@ -16,14 +17,17 @@ type Item = Schemas['Item']
 type Found = Schemas['DirectoryStation']
 
 /**
- * Adds stations to a radio library (searching the station directory, or entered by hand), or
- * edits one (`station`). `stations` are the library's, to mark the results already added.
+ * Adds stations to a radio library (searching the station directory, or entered by hand) or makes
+ * a radio of music (`tab` "radio"), or edits a station (`station`) or a radio (`mix`). `stations`
+ * are the library's, to mark the results already added.
  */
 export default function StationDialog({
   server,
   library,
   stations,
   station,
+  mix,
+  tab: firstTab = 'search',
   open,
   onOpenChange,
   onSaved,
@@ -32,11 +36,13 @@ export default function StationDialog({
   library: number
   stations: Item[]
   station?: Item | null
+  mix?: Item | null
+  tab?: 'search' | 'hand' | 'radio'
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved: (station: Item) => void
 }) {
-  const [tab, setTab] = useState('search')
+  const [tab, setTab] = useState<string>(firstTab)
   const [query, setQuery] = useState('')
   const [country, setCountry] = useState('')
   const [results, setResults] = useState<Found[] | null>(null)
@@ -148,6 +154,11 @@ export default function StationDialog({
     }
   }
 
+  function madeRadio(saved: Item) {
+    onSaved(saved)
+    onOpenChange(false)
+  }
+
   const byHand = (
     <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
       <div className="flex flex-col gap-2">
@@ -215,8 +226,10 @@ export default function StationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="text-xl">{station ? `Edit ${station.title}` : 'Add stations'}</DialogTitle>
-          <DialogDescription>{station ? 'Its name, stream, logo, country and details.' : 'Find stations in the station directory, or enter one by its address.'}</DialogDescription>
+          <DialogTitle className="text-xl">{station ? `Edit ${station.title}` : mix ? `Edit ${mix.title}` : 'Add stations'}</DialogTitle>
+          <DialogDescription>
+            {station ? 'Its name, stream, logo, country and details.' : mix ? 'Its name, the music it plays, and how familiar.' : 'Find stations in the station directory, enter one by its address, or make an endless radio of your music.'}
+          </DialogDescription>
         </DialogHeader>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -225,11 +238,14 @@ export default function StationDialog({
         )}
         {station ? (
           byHand
+        ) : mix ? (
+          <MixForm server={server} library={library} mix={mix} onSaved={madeRadio} />
         ) : (
           <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-5">
             <TabsList>
               <TabsTrigger value="search">Search</TabsTrigger>
               <TabsTrigger value="hand">Enter it yourself</TabsTrigger>
+              <TabsTrigger value="radio">Make a radio</TabsTrigger>
             </TabsList>
             <TabsContent value="search" className="flex flex-col gap-4">
               <form className="flex flex-wrap gap-3" onSubmit={(e) => void search(e)}>
@@ -272,6 +288,9 @@ export default function StationDialog({
               )}
             </TabsContent>
             <TabsContent value="hand">{byHand}</TabsContent>
+            <TabsContent value="radio">
+              <MixForm server={server} library={library} onSaved={madeRadio} />
+            </TabsContent>
           </Tabs>
         )}
       </DialogContent>

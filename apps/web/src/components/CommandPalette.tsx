@@ -245,7 +245,7 @@ export default function CommandPalette() {
 }
 
 const kindName: Record<string, string> = { movie: 'Movie', show: 'Show', artist: 'Artist', album: 'Album', video: 'Video', track: 'Track', episode: 'Episode', season: 'Season' }
-const verbLabel: Record<Verb, string> = { 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', download: 'Download', request: 'Request', open: 'Open' }
+const verbLabel: Record<Verb, string> = { 'start radio': 'Start radio from', 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', download: 'Download', request: 'Request', open: 'Open' }
 
 /** The action of a title's menu a verb stands for; none when the title can't take it. */
 function verbAction(verb: Verb, menu: MenuAction[]): MenuAction | undefined {
@@ -261,6 +261,8 @@ function verbAction(verb: Verb, menu: MenuAction[]): MenuAction | undefined {
       return by('Add to queue')
     case 'play next':
       return by('Play next')
+    case 'start radio':
+      return by('Start radio')
     case 'download':
       return by('Download')
     default:
@@ -503,7 +505,7 @@ function Palette({
       const commands = found.flatMap((row): Row[] => {
         if (!row.subject) return []
         const action = verbAction(verb.verb, menuOf(row.subject))
-        return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined, said: { key: verb.verb === 'play next' ? 'play-next' : verb.verb, subject: row.label } }] : []
+        return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined, said: { key: verb.verb === 'play next' ? 'play-next' : verb.verb === 'start radio' ? 'radio' : verb.verb, subject: row.label } }] : []
       })
       return commands.slice(0, PER_GROUP)
     }

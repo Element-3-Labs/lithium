@@ -1836,6 +1836,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/mixes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a radio in a radio library (owners and admins), with its mosaic poster. */
+        post: operations["add_mix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/organize": {
         parameters: {
             query?: never;
@@ -2468,6 +2485,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mixes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a radio (owners and admins). */
+        delete: operations["delete_mix"];
+        options?: never;
+        head?: never;
+        /** Changes a radio's name or rules (owners and admins); new rules compose its poster again. */
+        patch: operations["update_mix"];
         trace?: never;
     };
     "/api/v1/models": {
@@ -3150,6 +3185,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/radio/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The genres of the caller's music (a track's, else its album's or artist's), commonest first:
+         *     what a radio can be made of.
+         */
+        get: operations["radio_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/radio/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The next tracks of a radio (up to 10), for the caller: at random, weighted by its dial, the same
+         *     artist kept apart, and none of `exclude` while other tracks match.
+         */
+        post: operations["radio_next"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/radio/search": {
         parameters: {
             query?: never;
@@ -3162,6 +3237,23 @@ export interface paths {
          *     admins, who pick the ones to add).
          */
         get: operations["search_radio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/radio/suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ready-made radios for the caller ("Made for you"), from what they play. */
+        get: operations["suggested_radios"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6042,6 +6134,7 @@ export interface components {
              * @description Minimum age derived from the rating; null when unrated.
              */
             min_age?: number | null;
+            mix_rules?: null | components["schemas"]["MixRules"];
             overview?: string | null;
             /** Format: int64 */
             parent_id?: number | null;
@@ -6133,7 +6226,7 @@ export interface components {
             stream?: null | components["schemas"]["StreamInfo"];
         };
         /** @enum {string} */
-        ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video" | "station";
+        ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video" | "station" | "mix";
         /** @description Whether an item is monitored. */
         ItemMonitoring: {
             monitored: boolean;
@@ -6552,6 +6645,40 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        /** @description Changes to a radio; fields left out keep their value. */
+        MixChange: {
+            name?: string | null;
+            rules?: null | components["schemas"]["MixRules"];
+        };
+        /** @description What a radio plays. Lists left empty don't filter. */
+        MixRules: {
+            /**
+             * Format: int64
+             * @description 0 (familiar: what the listener plays most) to 100 (new to them).
+             */
+            discovery?: number;
+            /** @description Only the listener's favorites (the track, its album or its artist). */
+            favorites_only?: boolean;
+            /** @description Any of these genres (a track without its own has its album's, else its artist's). */
+            genres?: string[];
+            /** @description Music libraries it draws from; empty: every music library the listener can see. */
+            libraries?: number[];
+            /**
+             * Format: double
+             * @description At least this own rating (0–10) of the listener, on the track or its album.
+             */
+            min_own_rating?: number | null;
+            played?: components["schemas"]["Played"];
+            /**
+             * @description Artists, albums or tracks it starts from: their artists, similar artists, and music of
+             *     their genres within 5 years.
+             */
+            seeds?: number[];
+            /** Format: int64 */
+            year_from?: number | null;
+            /** Format: int64 */
+            year_to?: number | null;
+        };
         ModelCatalog: {
             /** @description Why the service didn't list them, in its words. */
             error?: string | null;
@@ -6627,6 +6754,11 @@ export interface components {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
         };
+        /** @description A radio to make: its name and rules. */
+        NewMix: {
+            name: string;
+            rules: components["schemas"]["MixRules"];
+        };
         NewPlaylist: {
             /** @description Kinds it accepts; omitted or null accepts any. */
             allowed_kinds?: string[] | null;
@@ -6695,6 +6827,11 @@ export interface components {
              */
             season: number;
             show: components["schemas"]["Item"];
+        };
+        /** @description A radio's next tracks: its source, and the tracks just played (newest last, at most 500). */
+        NextTracks: {
+            exclude?: number[];
+            source: components["schemas"]["RadioSource"];
         };
         NotificationChoice: {
             /** @description Per notification key; absent keys keep their default. */
@@ -7029,6 +7166,11 @@ export interface components {
             /** @description `…/file` for direct play, `…/index.m3u8` (HLS media playlist) otherwise. Authorized by the session id. */
             url: string;
         };
+        /**
+         * @description Which plays count: any, never played, or played before but not in the last 90 days.
+         * @enum {string}
+         */
+        Played: "any" | "never" | "not_lately";
         /** @description A cast title playing on a receiver. */
         Playing: {
             /** Format: double */
@@ -7324,6 +7466,19 @@ export interface components {
         Queued: {
             /** Format: int64 */
             items: number;
+        };
+        /**
+         * @description What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to
+         *     start from (`seed`), a ready-made radio (`suggested`, its key) or rules not saved yet
+         *     (`rules`, to preview them).
+         */
+        RadioSource: {
+            /** Format: int64 */
+            mix?: number | null;
+            rules?: null | components["schemas"]["MixRules"];
+            /** Format: int64 */
+            seed?: number | null;
+            suggested?: string | null;
         };
         /** @description A screen in the household that can be cast to. */
         Receiver: {
@@ -7950,6 +8105,15 @@ export interface components {
          * @enum {string}
          */
         Subtitles: "none" | "forced" | "chosen";
+        /** @description A ready-made radio: computed for the listener, never stored (Save makes it a radio). */
+        SuggestedRadio: {
+            /** @description Up to 4 albums it plays, for its cover. */
+            cover_ids: number[];
+            /** @description What `{ suggested: key }` plays: `genre:<name>`, `decade:<year>`, `rediscover`, `new` or `favorites`. */
+            key: string;
+            rules: components["schemas"]["MixRules"];
+            title: string;
+        };
         /** @description One stamped entry, as the API carries it. */
         SyncEntry: {
             /**
@@ -13304,6 +13468,56 @@ export interface operations {
             };
         };
     };
+    add_mix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Radio library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewMix"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_organize_runs: {
         parameters: {
             query?: never;
@@ -14970,6 +15184,92 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_mix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Radio (item) id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_mix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Radio (item) id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MixChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16731,6 +17031,64 @@ export interface operations {
             };
         };
     };
+    radio_genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+        };
+    };
+    radio_next: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NextTracks"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     search_radio: {
         parameters: {
             query?: {
@@ -16769,6 +17127,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    suggested_radios: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestedRadio"][];
                 };
             };
         };

@@ -376,3 +376,681 @@ async fn radio_library_stations_from_the_directory_or_by_hand() {
     .await;
     assert_eq!(left["items"].as_array().unwrap().len(), 1);
 }
+
+/// A music library made by hand (never scanned): artists, albums and tracks with genres, years
+/// and MusicBrainz ids, a second library Robin can't see, a radio library, and Robin's plays.
+struct Music {
+    state: lithium_server::AppState,
+    app: axum::Router,
+    owner: String,
+    robin: String,
+    robin_id: i64,
+    radio: i64,
+    hidden: i64,
+    /// Track ids by title.
+    tracks: std::collections::HashMap<&'static str, i64>,
+    albums: std::collections::HashMap<&'static str, i64>,
+    _data: tempfile::TempDir,
+}
+
+/// Provider URLs all offline, but ListenBrainz at `listenbrainz`.
+fn urls(listenbrainz: &str) -> lithium_server::metadata::ProviderUrls {
+    let offline = "http://127.0.0.1:9".to_owned();
+    lithium_server::metadata::ProviderUrls {
+        tmdb_api: offline.clone(),
+        tmdb_images: offline.clone(),
+        tvmaze_api: offline.clone(),
+        musicbrainz_api: offline.clone(),
+        cover_art: offline.clone(),
+        tvdb_api: offline.clone(),
+        omdb_api: offline.clone(),
+        opensubtitles_api: offline.clone(),
+        listenbrainz_api: listenbrainz.to_owned(),
+        lrclib_api: offline.clone(),
+        radio_browser: offline,
+    }
+}
+
+async fn music(listenbrainz: &str) -> Music {
+    let data = tempfile::tempdir().unwrap();
+    let state = lithium_server::AppState::open_with(data.path(), urls(listenbrainz))
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (robin_id, robin) = create_user(&app, &owner, "robin", "user").await;
+    let library = |name: &'static str| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO libraries (name, kind, created_at, last_scan_at)
+                 VALUES (?, 'music', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+            )
+            .bind(name)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let (shared, hidden) = (library("Music").await, library("Private").await);
+    let created = call(
+        &app,
+        Method::POST,
+        "/api/v1/libraries",
+        Some(&owner),
+        Some(json!({ "name": "Radio", "kind": "radio", "folders": [] })),
+    )
+    .await;
+    let radio = json(created).await["id"].as_i64().unwrap();
+    for library in [shared, radio] {
+        sqlx::query("INSERT INTO library_access (library_id, user_id) VALUES (?, ?)")
+            .bind(library)
+            .bind(robin_id)
+            .execute(&state.db)
+            .await
+            .unwrap();
+    }
+    let insert = |library: i64,
+                  parent: Option<i64>,
+                  kind: &'static str,
+                  title: &'static str,
+                  year: Option<i64>,
+                  genre: Option<&'static str>,
+                  mbid: Option<&'static str>| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, year,
+                     genres, external_ids, metadata_status, details_status, added_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? IS NULL THEN '[]' ELSE json_array(?) END,
+                     CASE WHEN ? IS NULL THEN '{}' ELSE json_object('musicbrainz', ?) END,
+                     'local', 'none', '2026-01-01T00:00:00Z') RETURNING id",
+            )
+            .bind(library)
+            .bind(parent)
+            .bind(kind)
+            .bind(title)
+            .bind(title)
+            .bind(format!("{kind}:{title}"))
+            .bind(year)
+            .bind(genre)
+            .bind(genre)
+            .bind(mbid)
+            .bind(mbid)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let mut tracks = std::collections::HashMap::new();
+    let mut albums = std::collections::HashMap::new();
+    #[allow(clippy::type_complexity)]
+    let catalog: [(i64, &str, &str, &str, i64, &str, &[&str]); 5] = [
+        (
+            shared,
+            "Daft Punk",
+            "aaaaaaaa-0000-0000-0000-000000000001",
+            "Discovery",
+            2001,
+            "House",
+            &["a1", "a2", "a3", "a4"],
+        ),
+        (
+            shared,
+            "Justice",
+            "bbbbbbbb-0000-0000-0000-000000000002",
+            "Cross",
+            2007,
+            "House",
+            &["b1", "b2", "b3"],
+        ),
+        (
+            shared,
+            "Muse",
+            "cccccccc-0000-0000-0000-000000000003",
+            "Origin",
+            2001,
+            "Rock",
+            &["c1", "c2", "c3"],
+        ),
+        (
+            shared,
+            "Miles Davis",
+            "dddddddd-0000-0000-0000-000000000004",
+            "Kind of Blue",
+            1959,
+            "Jazz",
+            &["d1", "d2"],
+        ),
+        (
+            hidden,
+            "Secret",
+            "eeeeeeee-0000-0000-0000-000000000005",
+            "Hidden",
+            2001,
+            "House",
+            &["e1", "e2"],
+        ),
+    ];
+    for (library, artist, mbid, album, year, genre, titles) in catalog {
+        let artist = insert(
+            library,
+            None,
+            "artist",
+            leak(artist),
+            None,
+            None,
+            Some(leak(mbid)),
+        )
+        .await;
+        let album_id = insert(
+            library,
+            Some(artist),
+            "album",
+            leak(album),
+            Some(year),
+            Some(leak(genre)),
+            None,
+        )
+        .await;
+        albums.insert(leak(album), album_id);
+        for title in titles {
+            let id = insert(
+                library,
+                Some(album_id),
+                "track",
+                leak(title),
+                None,
+                None,
+                None,
+            )
+            .await;
+            tracks.insert(leak(title), id);
+        }
+    }
+    Music {
+        state,
+        app,
+        owner,
+        robin,
+        robin_id,
+        radio,
+        hidden,
+        tracks,
+        albums,
+        _data: data,
+    }
+}
+
+fn leak(text: &str) -> &'static str {
+    Box::leak(text.to_owned().into_boxed_str())
+}
+
+impl Music {
+    /// `POST /radio/next` as `token`: the status, and the tracks' (title, artist).
+    async fn next(
+        &self,
+        token: &str,
+        source: Value,
+        exclude: &[i64],
+    ) -> (StatusCode, Vec<(String, String)>) {
+        let response = call(
+            &self.app,
+            Method::POST,
+            "/api/v1/radio/next",
+            Some(token),
+            Some(json!({ "source": source, "exclude": exclude })),
+        )
+        .await;
+        let status = response.status();
+        if status != StatusCode::OK {
+            return (status, Vec::new());
+        }
+        let tracks = json(response)
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["title"].as_str().unwrap().to_owned(),
+                    t["artist"].as_str().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect();
+        (status, tracks)
+    }
+
+    async fn sql(&self, sql: &str) {
+        sqlx::query(sql).execute(&self.state.db).await.unwrap();
+    }
+
+    /// Robin played `title` `count` times, last `days_ago`.
+    async fn played(&self, title: &str, count: i64, days_ago: i64) {
+        sqlx::query(
+            "INSERT INTO user_item_state (user_id, item_id, watched, play_count, last_played_at)
+             VALUES (?, ?, 1, ?, datetime('now', ?))",
+        )
+        .bind(self.robin_id)
+        .bind(self.tracks[title])
+        .bind(count)
+        .bind(format!("-{days_ago} days"))
+        .execute(&self.state.db)
+        .await
+        .unwrap();
+    }
+}
+
+fn titles(tracks: &[(String, String)]) -> std::collections::BTreeSet<&str> {
+    tracks.iter().map(|(t, _)| t.as_str()).collect()
+}
+fn artists(tracks: &[(String, String)]) -> std::collections::BTreeSet<&str> {
+    tracks.iter().map(|(_, a)| a.as_str()).collect()
+}
+
+#[tokio::test]
+async fn radio_sources_and_rules_are_checked() {
+    let m = music("http://127.0.0.1:9").await;
+    for source in [
+        json!({}),
+        json!({ "seed": m.tracks["a1"], "suggested": "new" }),
+        json!({ "rules": { "discovery": 101 } }),
+        json!({ "rules": { "year_from": 2000, "year_to": 1990 } }),
+        json!({ "rules": { "min_own_rating": 12 } }),
+        json!({ "seed": 999_999 }),
+    ] {
+        let (status, _) = m.next(&m.robin, source.clone(), &[]).await;
+        assert!(
+            status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND,
+            "{source}: {status}"
+        );
+    }
+    let (status, _) = m
+        .next(&m.robin, json!({ "suggested": "nothing" }), &[])
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // A seed Robin can't see is missing.
+    let (status, _) = m
+        .next(&m.robin, json!({ "seed": m.tracks["e1"] }), &[])
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn radio_filters_exclude_spacing_and_access() {
+    let m = music("http://127.0.0.1:9").await;
+    let house = json!({ "rules": { "genres": ["house"] } });
+    // Genres (any case), only what the listener may see.
+    let (_, owner) = m.next(&m.owner, house.clone(), &[]).await;
+    assert_eq!(artists(&owner), ["Daft Punk", "Justice", "Secret"].into());
+    let (_, robin) = m.next(&m.robin, house.clone(), &[]).await;
+    assert_eq!(robin.len(), 7);
+    assert_eq!(artists(&robin), ["Daft Punk", "Justice"].into());
+    let (_, hidden) = m
+        .next(
+            &m.robin,
+            json!({ "rules": { "libraries": [m.hidden] } }),
+            &[],
+        )
+        .await;
+    assert!(hidden.is_empty());
+    // Years.
+    let (_, years) = m
+        .next(
+            &m.robin,
+            json!({ "rules": { "year_from": 2000, "year_to": 2002 } }),
+            &[],
+        )
+        .await;
+    assert_eq!(artists(&years), ["Daft Punk", "Muse"].into());
+
+    // Excluded tracks stay out while others match, then come back.
+    let excluded: Vec<i64> = ["a1", "a2", "a3", "a4", "b2", "b3"]
+        .iter()
+        .map(|t| m.tracks[t])
+        .collect();
+    let (_, after) = m.next(&m.robin, house.clone(), &excluded).await;
+    assert_eq!(after.len(), 7);
+    assert_eq!(after[0].0, "b1");
+
+    // Artists apart: never the last one played first, and three artists in a row.
+    let everything = json!({ "rules": {} });
+    for _ in 0..10 {
+        let (_, picks) = m
+            .next(&m.robin, everything.clone(), &[m.tracks["a1"]])
+            .await;
+        assert_eq!(picks.len(), 10);
+        assert_ne!(picks[0].1, "Daft Punk");
+        assert_eq!(artists(&picks[..3]).len(), 3, "{picks:?}");
+    }
+
+    // Played: never, and not lately (played before, not in 90 days).
+    m.played("a1", 5, 200).await;
+    m.played("a2", 3, 1).await;
+    let (_, never) = m
+        .next(
+            &m.robin,
+            json!({ "rules": { "genres": ["House"], "played": "never" } }),
+            &[],
+        )
+        .await;
+    assert_eq!(titles(&never), ["a3", "a4", "b1", "b2", "b3"].into());
+    let (_, lately) = m
+        .next(
+            &m.robin,
+            json!({ "rules": { "played": "not_lately" } }),
+            &[],
+        )
+        .await;
+    assert_eq!(titles(&lately), ["a1"].into());
+
+    // Favorites (an album counts for its tracks) and own ratings.
+    m.sql(&format!(
+        "INSERT INTO playlists (owner_id, name, kind, created_at, updated_at)
+         VALUES ({}, 'Favorites', 'favorites', datetime('now'), datetime('now'))",
+        m.robin_id
+    ))
+    .await;
+    m.sql(&format!(
+        "INSERT INTO playlist_items (playlist_id, item_id, position, added_at)
+         SELECT id, {}, 0, datetime('now') FROM playlists WHERE kind = 'favorites'",
+        m.albums["Kind of Blue"]
+    ))
+    .await;
+    let (_, favorites) = m
+        .next(
+            &m.robin,
+            json!({ "rules": { "favorites_only": true } }),
+            &[],
+        )
+        .await;
+    assert_eq!(titles(&favorites), ["d1", "d2"].into());
+    m.sql(&format!(
+        "INSERT INTO user_ratings (user_id, item_id, rating, rated_at) VALUES ({}, {}, 9, datetime('now'))",
+        m.robin_id, m.tracks["c2"]
+    ))
+    .await;
+    let (_, rated) = m
+        .next(&m.robin, json!({ "rules": { "min_own_rating": 8 } }), &[])
+        .await;
+    assert_eq!(titles(&rated), ["c2"].into());
+}
+
+#[tokio::test]
+async fn the_dial_goes_from_familiar_to_new() {
+    let m = music("http://127.0.0.1:9").await;
+    // a1 and a2: played a lot, favorites and rated 10.
+    for title in ["a1", "a2"] {
+        m.played(title, 10, 1).await;
+        m.sql(&format!(
+            "INSERT INTO user_ratings (user_id, item_id, rating, rated_at) VALUES ({}, {}, 10, datetime('now'))",
+            m.robin_id, m.tracks[title]
+        ))
+        .await;
+    }
+    m.sql(&format!(
+        "INSERT INTO playlists (owner_id, name, kind, created_at, updated_at)
+         VALUES ({}, 'Favorites', 'favorites', datetime('now'), datetime('now'))",
+        m.robin_id
+    ))
+    .await;
+    m.sql(&format!(
+        "INSERT INTO playlist_items (playlist_id, item_id, position, added_at)
+         SELECT p.id, i.id, 0, datetime('now') FROM playlists p, items i
+         WHERE p.kind = 'favorites' AND i.id IN ({}, {})",
+        m.tracks["a1"], m.tracks["a2"]
+    ))
+    .await;
+    let first_played = |discovery: i64| {
+        let m = &m;
+        async move {
+            let mut count = 0;
+            for _ in 0..40 {
+                let (_, picks) = m
+                    .next(
+                        &m.robin,
+                        json!({ "rules": { "genres": ["House"], "discovery": discovery } }),
+                        &[],
+                    )
+                    .await;
+                if ["a1", "a2"].contains(&picks[0].0.as_str()) {
+                    count += 1;
+                }
+            }
+            count
+        }
+    };
+    let familiar = first_played(0).await;
+    let new = first_played(100).await;
+    assert!(
+        familiar > 24,
+        "familiar: {familiar} of 40 start with a played track"
+    );
+    assert!(new < 12, "new: {new} of 40 start with a played track");
+}
+
+/// A fake ListenBrainz: Justice is like Daft Punk; it counts its answers.
+async fn fake_listenbrainz(asked: std::sync::Arc<std::sync::atomic::AtomicUsize>) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = axum::Router::new().route(
+        "/1/lb-radio/artist/{mbid}",
+        axum::routing::get(move |axum::extract::Path(mbid): axum::extract::Path<String>| {
+            let asked = asked.clone();
+            async move {
+                asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                axum::Json(if mbid == "aaaaaaaa-0000-0000-0000-000000000001" {
+                    json!({ "bbbbbbbb-0000-0000-0000-000000000002": [
+                        { "similar_artist_mbid": "bbbbbbbb-0000-0000-0000-000000000002", "total_listen_count": 10 }] })
+                } else {
+                    json!({})
+                })
+            }
+        }),
+    );
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+#[tokio::test]
+async fn seeds_use_genres_and_years_offline_and_similar_artists_online() {
+    // Offline: the album's artist, and House within 5 years of 2001 (not Justice's 2007).
+    let m = music("http://127.0.0.1:9").await;
+    let album = json!({ "seed": m.albums["Discovery"] });
+    let (_, offline) = m.next(&m.owner, album.clone(), &[]).await;
+    assert_eq!(artists(&offline), ["Daft Punk", "Secret"].into());
+    let (_, robin) = m.next(&m.robin, album, &[]).await;
+    assert_eq!(artists(&robin), ["Daft Punk"].into());
+    let (status, _) = m
+        .next(&m.robin, json!({ "seed": m.tracks["c1"] }), &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Online: ListenBrainz's similar artists join, asked once and kept.
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let m = music(&fake_listenbrainz(asked.clone()).await).await;
+    let track = json!({ "seed": m.tracks["a2"] });
+    let (_, online) = m.next(&m.robin, track.clone(), &[]).await;
+    assert_eq!(artists(&online), ["Daft Punk", "Justice"].into());
+    m.next(&m.robin, track, &[]).await;
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn suggested_radios_follow_play_history() {
+    let m = music("http://127.0.0.1:9").await;
+    let suggested = |token: String| {
+        let app = m.app.clone();
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::GET,
+                    "/api/v1/radio/suggested",
+                    Some(&token),
+                    None,
+                )
+                .await,
+            )
+            .await
+        }
+    };
+    // What radios can be made of: the genres of the music Robin sees.
+    let genres = json(
+        call(
+            &m.app,
+            Method::GET,
+            "/api/v1/radio/genres",
+            Some(&m.robin),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(genres, json!(["House", "Rock", "Jazz"]));
+    // Before any play: the library's commonest genres first.
+    let first = suggested(m.robin.clone()).await;
+    let keys: Vec<&str> = first
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys[0], "genre:House");
+    assert!(keys.contains(&"new"));
+    assert!(!keys.contains(&"rediscover") && !keys.contains(&"favorites"));
+
+    // Rock played most, long ago: Rock first, Rediscover, and the 2000s.
+    m.played("c1", 20, 120).await;
+    m.played("c2", 5, 120).await;
+    let later = suggested(m.robin.clone()).await;
+    let keys: Vec<&str> = later
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys[0], "genre:Rock");
+    assert!(keys.contains(&"rediscover") && keys.contains(&"decade:2000"));
+    let rock = &later[0];
+    assert_eq!(rock["title"], "Rock");
+    assert_eq!(rock["cover_ids"], json!([m.albums["Origin"]]));
+    let (_, played) = m
+        .next(&m.robin, json!({ "suggested": "genre:Rock" }), &[])
+        .await;
+    assert_eq!(artists(&played), ["Muse"].into());
+}
+
+#[tokio::test]
+async fn radios_are_made_by_admins_with_a_mosaic() {
+    let m = music("http://127.0.0.1:9").await;
+    // Discovery has a cover: the mosaic uses it.
+    let cover = m._data.path().join("discovery.jpg");
+    image::RgbImage::from_pixel(64, 64, image::Rgb([200, 40, 40]))
+        .save(&cover)
+        .unwrap();
+    sqlx::query("UPDATE items SET local_poster = ? WHERE id = ?")
+        .bind(cover.to_string_lossy().into_owned())
+        .bind(m.albums["Discovery"])
+        .execute(&m.state.db)
+        .await
+        .unwrap();
+    let body = json!({ "name": " House ", "rules": { "genres": ["House"], "discovery": 60 } });
+    let mixes = format!("/api/v1/libraries/{}/mixes", m.radio);
+    let refused = call(
+        &m.app,
+        Method::POST,
+        &mixes,
+        Some(&m.robin),
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let elsewhere = call(
+        &m.app,
+        Method::POST,
+        &format!("/api/v1/libraries/{}/mixes", m.hidden),
+        Some(&m.owner),
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(elsewhere.status(), StatusCode::BAD_REQUEST);
+    let bad = call(
+        &m.app,
+        Method::POST,
+        &mixes,
+        Some(&m.owner),
+        Some(json!({ "name": "x", "rules": { "discovery": -1 } })),
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+    let created = call(&m.app, Method::POST, &mixes, Some(&m.owner), Some(body)).await;
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let mix = json(created).await;
+    let id = mix["id"].as_i64().unwrap();
+    assert_eq!(
+        (mix["kind"].as_str(), mix["title"].as_str()),
+        (Some("mix"), Some("House"))
+    );
+    assert_eq!(mix["mix_rules"]["discovery"], 60);
+    assert_eq!(mix["genres"], json!(["House"]));
+    let poster = mix["poster_url"].as_str().expect("a mosaic poster");
+    let image = call(&m.app, Method::GET, poster, Some(&m.robin), None).await;
+    assert_eq!(image.status(), StatusCode::OK);
+    let bytes = common::text_bytes(image).await;
+    let mosaic = image::load_from_memory(&bytes).unwrap();
+    assert_eq!((mosaic.width(), mosaic.height()), (512, 512));
+
+    // Robin sees and plays it (without what she can't see), but can't change it.
+    let listed = json(
+        call(
+            &m.app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", m.radio),
+            Some(&m.robin),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        listed["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["id"] == id)
+    );
+    let (_, played) = m.next(&m.robin, json!({ "mix": id }), &[]).await;
+    assert_eq!(artists(&played), ["Daft Punk", "Justice"].into());
+    let one = format!("/api/v1/mixes/{id}");
+    for method in [Method::PATCH, Method::DELETE] {
+        let response = call(
+            &m.app,
+            method,
+            &one,
+            Some(&m.robin),
+            Some(json!({ "name": "Mine" })),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+    let renamed = call(
+        &m.app,
+        Method::PATCH,
+        &one,
+        Some(&m.owner),
+        Some(json!({ "name": "Deep House", "rules": { "genres": ["Rock"] } })),
+    )
+    .await;
+    assert_eq!(renamed.status(), StatusCode::OK);
+    let renamed = json(renamed).await;
+    assert_eq!(renamed["title"], "Deep House");
+    assert_eq!(renamed["mix_rules"]["genres"], json!(["Rock"]));
+    // No Rock album has a cover: the mosaic goes.
+    assert!(renamed["poster_url"].is_null());
+    let gone = call(&m.app, Method::DELETE, &one, Some(&m.owner), None).await;
+    assert_eq!(gone.status(), StatusCode::NO_CONTENT);
+    let (status, _) = m.next(&m.robin, json!({ "mix": id }), &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

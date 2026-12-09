@@ -17,6 +17,10 @@ export type Entry = {
   preview?: { url: string; ref: string }
 }
 export type Repeat = 'off' | 'all' | 'one'
+/** A radio's source, as `POST /radio/next` takes it. */
+export type RadioSource = Schemas['RadioSource']
+/** The radio a queue plays: it asks `server` for more tracks as it runs low. */
+export type QueueRadio = { server: string; source: RadioSource; title: string }
 /** What plays: the queue, where in it, and how it goes on. */
 export type Queue = {
   items: Entry[]
@@ -29,6 +33,10 @@ export type Queue = {
   closed?: boolean
   /** Bumped to start the current entry over (Repeat one). */
   round?: number
+  /** A radio: endless, refilled as it runs low; anything played in its place ends it. */
+  radio?: QueueRadio
+  /** A radio's last track ended before more came: the next one appended plays at once. */
+  waiting?: boolean
 }
 /** Where the current song was: `{ key, seconds }` of its entry. */
 export type QueuePosition = { key: string; seconds: number }
@@ -141,11 +149,36 @@ export function previousIndex(state: Queue): number | null {
   return state.repeat === 'all' ? state.items.length - 1 : null
 }
 
-/** After the current entry played to its end: again (Repeat one), the next, or stop there, paused. */
+/** After the current entry played to its end: again (Repeat one), the next, or stop there, paused (a radio waits for more instead). */
 export function afterEnd(state: Queue): Queue {
   if (state.repeat === 'one') return { ...state, round: (state.round ?? 0) + 1, paused: false }
   const next = nextIndex(state)
-  return next == null ? { ...state, paused: true } : { ...state, index: next, paused: false }
+  if (next == null) return state.radio ? { ...state, waiting: true } : { ...state, paused: true }
+  return { ...state, index: next, paused: false }
+}
+
+// Radios.
+
+/** A radio asks for more when this many tracks or fewer are left after the current one. */
+export const RADIO_LOW = 3
+/** The tracks a radio sends back as just played (newest last). */
+export const RADIO_EXCLUDE = 100
+
+/** A queue playing a radio's first `entries`: no shuffle or repeat. Null when empty. */
+export const radioQueue = (entries: Entry[], radio: QueueRadio): Queue | null => (entries.length ? { items: entries, index: 0, paused: false, repeat: 'off', radio } : null)
+
+/** Whether a radio queue should ask for more now. */
+export const radioLow = (state: Queue | null): boolean => !!state?.radio && state.items.length - state.index - 1 <= RADIO_LOW
+
+/** The track ids a radio's next tracks must avoid: its last ones, newest last. */
+export const radioExclude = (state: Queue): number[] => state.items.slice(-RADIO_EXCLUDE).map((e) => e.item.id)
+
+/** The radio's next `entries` appended; a radio that was waiting moves on to the first of them (none: it stops, paused). */
+export function refilled(state: Queue, entries: Entry[]): Queue {
+  if (!entries.length) return state.waiting ? { ...state, waiting: false, paused: true } : state
+  const items = [...state.items, ...entries]
+  // Waiting at its last track (not moved back since): on to the first new one.
+  return state.waiting && state.index === state.items.length - 1 ? { ...state, items, index: state.items.length, paused: false, waiting: false } : { ...state, items }
 }
 
 /** Under the title: artist and album. */
@@ -169,7 +202,7 @@ export function restore(saved: string | null, known: (server: string) => boolean
     const value = JSON.parse(saved ?? 'null') as (Queue & { position?: QueuePosition }) | null
     if (!value || !Array.isArray(value.items) || !value.items.length || typeof value.index !== 'number') return { queue: null, position: null }
     if (!known(value.items[value.index]?.server ?? '')) return { queue: null, position: null }
-    const restored = { ...freshQueue(value.items, value.index)!, repeat: value.repeat ?? 'off', original: value.original, paused: true, closed: true }
+    const restored = { ...freshQueue(value.items, value.index)!, repeat: value.repeat ?? 'off', original: value.original, paused: true, closed: true, ...(value.radio && { radio: value.radio }) }
     const at = value.position
     const position = at && typeof at.seconds === 'number' && at.seconds >= 0 && currentEntry(restored)?.key === at.key ? { key: at.key, seconds: at.seconds } : null
     return { queue: restored, position }
