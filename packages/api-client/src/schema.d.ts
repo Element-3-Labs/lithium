@@ -1068,7 +1068,10 @@ export interface paths {
         /** The connections, for admins. */
         get: operations["list_integrations"];
         put?: never;
-        /** Adds a connection; Plex syncs within the hour, or now when asked. */
+        /**
+         * Adds a connection; Plex syncs within the hour, or now when asked; Jellyfin and Navidrome import
+         *     when asked.
+         */
         post: operations["create_integration"];
         delete?: never;
         options?: never;
@@ -1179,9 +1182,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A Plex connection's people and the Lithium accounts they map to (read from Plex again). */
+        /**
+         * A connection's people and the Lithium accounts they map to (read from Plex or Jellyfin again;
+         *     Navidrome's are the accounts entered).
+         */
         get: operations["integration_people"];
-        /** Maps a connection's person to a Lithium account (or to none). */
+        /**
+         * Maps a connection's person to a Lithium account (or to none). Navidrome: adds or changes a
+         *     person's Navidrome account (one per person).
+         */
         put: operations["map_integration_person"];
         post?: never;
         delete?: never;
@@ -1216,7 +1225,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Syncs a Plex connection now (in the background); its card follows. The *arr apps import instead. */
+        /**
+         * Syncs a Plex connection, or imports from Jellyfin or Navidrome, now (in the background); its
+         *     card follows (`syncing`, then `last_result` or `last_error`). The *arr apps import by choice
+         *     instead.
+         */
         post: operations["sync_integration"];
         delete?: never;
         options?: never;
@@ -4725,7 +4738,7 @@ export interface components {
             url: string;
         };
         /** @enum {string} */
-        AppKind: "plex" | "sonarr" | "radarr" | "lidarr";
+        AppKind: "plex" | "sonarr" | "radarr" | "lidarr" | "jellyfin" | "navidrome";
         /** @description What an app plays, as a remote shows it. */
         AppPlaying: {
             /**
@@ -5320,6 +5333,8 @@ export interface components {
             /** @description The person's id in the other app. */
             external_id: string;
             external_name: string;
+            /** @description Navidrome: whether their password is saved (it's never sent back). */
+            secret_set: boolean;
             /**
              * Format: int64
              * @description The Lithium account their state goes to; null: not synced.
@@ -6798,10 +6813,7 @@ export interface components {
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
             language: string;
-            /**
-             * @description Whether the server uses its own Last.fm API key and secret (scrobbling); without
-             *     them, the one Lithium's builds carry, if any.
-             */
+            /** @description Whether a Last.fm API key and secret are configured (people can then link Last.fm). */
             lastfm_api_key_set: boolean;
             /** @description Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores). */
             omdb_api_key_set: boolean;
@@ -6928,7 +6940,10 @@ export interface components {
             /** @description Shown on its card (default: the app's name). */
             name?: string | null;
             options?: Record<string, never> | null;
-            /** @description The API key (the *arr apps) or token (Plex). */
+            /**
+             * @description The API key (the *arr apps, Jellyfin) or token (Plex). Navidrome has none: each person
+             *     signs in with their own (see the people).
+             */
             secret?: string | null;
             url: string;
         };
@@ -7266,10 +7281,16 @@ export interface components {
             roles: components["schemas"]["PersonRole"][];
         };
         PersonMapping: {
+            /** @description Their id in the other app; Navidrome: their username there. */
             external_id: string;
             /**
+             * @description Navidrome: their password there (checked with Navidrome, then sealed); absent keeps the
+             *     saved one.
+             */
+            password?: string | null;
+            /**
              * Format: int64
-             * @description A local Lithium account, or null to not sync this person.
+             * @description A local Lithium account, or null to not sync this person (Navidrome: removes the account).
              */
             user_id?: number | null;
         };

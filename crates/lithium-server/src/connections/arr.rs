@@ -267,7 +267,7 @@ async fn candidates(state: &AppState, connection: &Connection) -> Result<Vec<Can
         AppKind::Radarr => "movie",
         AppKind::Sonarr => "show",
         AppKind::Lidarr => "artist",
-        AppKind::Plex => bail!("not an *arr app"),
+        AppKind::Plex | AppKind::Jellyfin | AppKind::Navidrome => bail!("not an *arr app"),
     };
     let records: Vec<Record> = get(connection, records_path(connection.kind)).await?;
     let libraries = placement::libraries(state, kind)

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
 
+use super::matching::{Track, Tracks, normal};
 use super::{Connection, SyncResult, client};
 use crate::AppState;
 
@@ -296,22 +297,7 @@ pub async fn refresh_people(state: &AppState, connection: &Connection) -> Result
         .clone()
         .unwrap_or_else(|| "lithium".into());
     for (uuid, name, _) in people(&options, &connection.secret, &client_id).await? {
-        let user: Option<i64> = sqlx::query_scalar(
-            "SELECT id FROM users WHERE kind = 'local' AND (lower(username) = lower(?1) OR lower(display_name) = lower(?1)) LIMIT 1",
-        )
-        .bind(&name)
-        .fetch_optional(&state.db)
-        .await?;
-        sqlx::query(
-            "INSERT INTO app_connection_users (connection_id, external_id, external_name, user_id) VALUES (?, ?, ?, ?)
-             ON CONFLICT (connection_id, external_id) DO UPDATE SET external_name = excluded.external_name",
-        )
-        .bind(connection.id)
-        .bind(&uuid)
-        .bind(&name)
-        .bind(user)
-        .execute(&state.db)
-        .await?;
+        super::add_person(state, connection.id, &uuid, &name).await?;
     }
     Ok(())
 }
@@ -385,29 +371,20 @@ pub fn guid_ids(item: &Value) -> Vec<(&'static str, String)> {
     ids
 }
 
-/// Lowercase letters and digits only: "The Matrix: Reloaded" → "thematrixreloaded".
-pub fn normal(title: &str) -> String {
-    title
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
-}
-
 /// Lithium's items, ready to match Plex's.
 #[derive(Default)]
 pub struct Index {
     by_id: HashMap<(String, &'static str, String), i64>,
     by_title: HashMap<(String, String, Option<i64>), i64>,
     episodes: HashMap<(i64, i64, i64), i64>,
-    tracks: HashMap<(String, String, String), i64>,
+    tracks: Tracks,
 }
 
 impl Index {
     pub async fn load(state: &AppState) -> Result<Self> {
         let mut index = Self::default();
         let rows: Vec<(i64, String, String, Option<i64>, String)> = sqlx::query_as(
-            "SELECT id, kind, title, year, coalesce(external_ids, '{}') FROM items WHERE kind IN ('movie', 'show', 'track')",
+            "SELECT id, kind, title, year, coalesce(external_ids, '{}') FROM items WHERE kind IN ('movie', 'show')",
         )
         .fetch_all(&state.db)
         .await?;
@@ -435,38 +412,34 @@ impl Index {
         for (id, show, season, episode) in episodes {
             index.episodes.insert((show, season, episode), id);
         }
-        let tracks: Vec<(i64, String, String, String)> = sqlx::query_as(
-            "SELECT t.id, ar.title, al.title, t.title FROM items t JOIN items al ON al.id = t.parent_id JOIN items ar ON ar.id = al.parent_id
-             WHERE t.kind = 'track'",
-        )
-        .fetch_all(&state.db)
-        .await?;
-        for (id, artist, album, title) in tracks {
-            index
-                .tracks
-                .insert((normal(&artist), normal(&album), normal(&title)), id);
-        }
+        index.tracks = Tracks::load(&state.db).await?;
         Ok(index)
     }
 
     /// A Plex movie, show or track (by its ids, then its names).
     pub fn find(&self, kind: &str, item: &Value) -> Option<i64> {
-        for (provider, id) in guid_ids(item) {
+        let ids = guid_ids(item);
+        if kind == "track" {
+            return self.tracks.find(&Track {
+                mbids: ids
+                    .iter()
+                    .filter(|(provider, _)| *provider == "musicbrainz")
+                    .map(|(_, id)| id.as_str())
+                    .collect(),
+                artists: [&item["grandparentTitle"], &item["originalTitle"]]
+                    .into_iter()
+                    .filter_map(Value::as_str)
+                    .collect(),
+                album: item["parentTitle"].as_str().unwrap_or_default(),
+                title: item["title"].as_str().unwrap_or_default(),
+            });
+        }
+        for (provider, id) in ids {
             if let Some(found) = self.by_id.get(&(kind.to_owned(), provider, id)) {
                 return Some(*found);
             }
         }
         let title = normal(item["title"].as_str().unwrap_or_default());
-        if kind == "track" {
-            let artist = normal(
-                item["grandparentTitle"]
-                    .as_str()
-                    .or(item["originalTitle"].as_str())
-                    .unwrap_or_default(),
-            );
-            let album = normal(item["parentTitle"].as_str().unwrap_or_default());
-            return self.tracks.get(&(artist, album, title)).copied();
-        }
         // By title only with the year: the same title of another year is another title.
         let year = item["year"].as_i64();
         year.and_then(|y| {
@@ -1161,14 +1134,6 @@ mod tests {
     }
 
     #[test]
-    fn titles_compare_without_case_or_punctuation() {
-        assert_eq!(
-            normal("The Matrix: Reloaded!"),
-            normal("the matrix reloaded")
-        );
-    }
-
-    #[test]
     fn the_index_matches_by_id_then_by_title_and_year() {
         let mut index = Index::default();
         index
@@ -1177,14 +1142,9 @@ mod tests {
         index
             .by_title
             .insert(("movie".into(), normal("Heat"), Some(1995)), 2);
-        index.tracks.insert(
-            (
-                normal("Daft Punk"),
-                normal("Discovery"),
-                normal("One More Time"),
-            ),
-            3,
-        );
+        index
+            .tracks
+            .insert("Daft Punk", "Discovery", "One More Time", 3);
         assert_eq!(
             index.find(
                 "movie",

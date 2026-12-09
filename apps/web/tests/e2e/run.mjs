@@ -99,6 +99,8 @@ const SCRIPTS = {
   },
   music: golden1,
   'music-apps': golden1,
+  // Stand-in Jellyfin and Navidrome (never real ones), at the addresses the script enters.
+  'music-imports': { servers: ['golden'], env: () => ({ JELLYFIN_URL: process.env.E2E_JELLYFIN_URL, NAVIDROME_URL: process.env.E2E_NAVIDROME_URL }) },
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'desktop-updates': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'notification-channels': golden1,
@@ -379,6 +381,69 @@ async function fakeListening() {
   process.env.E2E_LISTENING_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeListening()
+/**
+ * Stand-in Jellyfin (E2E_JELLYFIN_URL, API key `jf-e2e-key`, users alex and Kim) and Navidrome
+ * (E2E_NAVIDROME_URL, `alex-nd` / `nd-secret`) for the music-imports script: alex's favorites,
+ * plays, ratings and a playlist of the fixture's Discovery, and a track Lithium doesn't have.
+ */
+async function fakeMusicServers() {
+  const { createHash } = await import('node:crypto')
+  const answer = (res, status, body) => {
+    res.statusCode = status
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(body))
+  }
+  const listen = async (handler) => {
+    const server = createHttpServer(handler)
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+    server.unref()
+    return `http://127.0.0.1:${server.address().port}`
+  }
+  const jf = (name, artist, data) => ({ Id: `j-${name}`, Name: name, Album: artist === 'Daft Punk' ? 'Discovery' : 'Somewhere', AlbumArtist: artist, Artists: [artist], ProviderIds: {}, UserData: data })
+  const songs = [
+    jf('One More Time', 'Daft Punk', { IsFavorite: true, PlayCount: 4, Played: true, LastPlayedDate: '2026-01-02T10:00:00.0000000Z', Rating: 8 }),
+    jf('Aerodynamic', 'Daft Punk', { IsFavorite: false, PlayCount: 1, Played: true, LastPlayedDate: '2026-01-03T10:00:00Z' }),
+    jf('Nowhere', 'Nobody', { IsFavorite: true, PlayCount: 0 }),
+  ]
+  process.env.E2E_JELLYFIN_URL = await listen((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    if (!(req.headers.authorization ?? '').includes('Token="jf-e2e-key"')) return answer(res, 401, {})
+    if (url.pathname === '/System/Info') return answer(res, 200, { ServerName: 'Stand-in', Version: '10.10.3' })
+    if (url.pathname === '/Users') return answer(res, 200, [{ Id: 'u-alex', Name: 'alex' }, { Id: 'u-kim', Name: 'Kim' }])
+    if (url.pathname === '/Users/u-alex/Items') {
+      const audio = url.searchParams.get('IncludeItemTypes') === 'Audio'
+      return answer(res, 200, { Items: audio ? songs : [{ Id: 'pl1', Name: 'Road trip', MediaType: 'Audio' }] })
+    }
+    if (url.pathname === '/Playlists/pl1/Items') return answer(res, 200, { Items: [jf('Digital Love', 'Daft Punk', {}), songs[1]] })
+    if (url.pathname.startsWith('/Users/')) return answer(res, 200, { Items: [] })
+    answer(res, 404, {})
+  })
+  const nd = (title, extra = {}) => ({ id: `n-${title}`, title, album: 'Discovery', artist: 'Daft Punk', displayAlbumArtist: 'Daft Punk', ...extra })
+  process.env.E2E_NAVIDROME_URL = await listen((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const q = url.searchParams
+    const ok = (body) => answer(res, 200, { 'subsonic-response': { status: 'ok', version: '1.16.1', type: 'navidrome', serverVersion: '0.53.3', ...body } })
+    const failed = (code) => answer(res, 200, { 'subsonic-response': { status: 'failed', version: '1.16.1', type: 'navidrome', serverVersion: '0.53.3', error: { code, message: 'Wrong username or password' } } })
+    if (!q.get('u')) return failed(10)
+    const token = createHash('md5').update(`nd-secret${q.get('s')}`).digest('hex')
+    if (q.get('u') !== 'alex-nd' || q.get('t') !== token) return failed(40)
+    switch (url.pathname.replace(/^\/rest\//, '').replace(/\.view$/, '')) {
+      case 'ping':
+        return ok({})
+      case 'search3':
+        return ok({ searchResult3: q.get('songOffset') === '0' ? { song: [nd('One More Time', { playCount: 2, played: '2026-02-01T10:00:00Z', userRating: 5 }), nd('Elsewhere', { artist: 'Nobody', displayAlbumArtist: 'Nobody', playCount: 3, played: '2026-02-01T10:00:00Z' })] } : {} })
+      case 'getStarred2':
+        return ok({ starred2: { song: [nd('Aerodynamic')] } })
+      case 'getPlaylists':
+        return ok({ playlists: { playlist: [{ id: 'n1', name: 'Night drive', owner: 'alex-nd' }] } })
+      case 'getPlaylist':
+        return ok({ playlist: { entry: [nd('One More Time'), nd('Digital Love')] } })
+      default:
+        return failed(0)
+    }
+  })
+}
+await fakeMusicServers()
 // Never the real WhatsApp: every server started here links a stand-in number and sends nothing.
 process.env.LITHIUM_FAKE_WHATSAPP = '1'
 console.log('• building the web UI')

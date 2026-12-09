@@ -1,5 +1,6 @@
-//! Connections to other media apps (Plex, Sonarr, Radarr, Lidarr), for admins: their address
-//! and key (never sent back), a test, Plex's sync now and how it went, the *arr apps' import.
+//! Connections to other media apps (Plex, Sonarr, Radarr, Lidarr, Jellyfin, Navidrome), for
+//! admins: their address and key (never sent back), a test, Plex's sync or the music import now
+//! and how it went, the *arr apps' import.
 
 use axum::Json;
 use axum::extract::State;
@@ -74,9 +75,15 @@ async fn found(state: &AppState, id: i64) -> Result<AppConnection, ApiError> {
     Ok(connection(state, row))
 }
 
+/// The longest address, key or password taken.
+const MAX_FIELD: usize = 2000;
+
 /// An http(s) address without a trailing slash.
 fn checked_url(url: &str) -> Result<String, ApiError> {
     let url = url.trim().trim_end_matches('/');
+    if url.len() > MAX_FIELD {
+        return Err(ApiError::BadRequest("the address is too long".into()));
+    }
     match reqwest::Url::parse(url) {
         Ok(parsed) if matches!(parsed.scheme(), "http" | "https") && parsed.host().is_some() => {
             Ok(url.to_owned())
@@ -87,10 +94,23 @@ fn checked_url(url: &str) -> Result<String, ApiError> {
     }
 }
 
+/// A card's name: trimmed, none when empty, at most 100 characters.
+fn checked_name(name: Option<&str>) -> Result<Option<&str>, ApiError> {
+    match name.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) if n.chars().count() > 100 => {
+            Err(ApiError::BadRequest("the name is too long".into()))
+        }
+        name => Ok(name),
+    }
+}
+
 fn seal(state: &AppState, secret: &str) -> Result<Option<String>, ApiError> {
     let secret = secret.trim();
     if secret.is_empty() {
         return Ok(None);
+    }
+    if secret.len() > MAX_FIELD {
+        return Err(ApiError::BadRequest("the key is too long".into()));
     }
     Ok(Some(
         state
@@ -124,13 +144,15 @@ pub struct NewConnection {
     /// Shown on its card (default: the app's name).
     pub name: Option<String>,
     pub url: String,
-    /// The API key (the *arr apps) or token (Plex).
+    /// The API key (the *arr apps, Jellyfin) or token (Plex). Navidrome has none: each person
+    /// signs in with their own (see the people).
     pub secret: Option<String>,
     #[schema(value_type = Option<Object>)]
     pub options: Option<Value>,
 }
 
-/// Adds a connection; Plex syncs within the hour, or now when asked.
+/// Adds a connection; Plex syncs within the hour, or now when asked; Jellyfin and Navidrome import
+/// when asked.
 #[utoipa::path(post, path = "/integrations", operation_id = "create_integration", tag = "connections",
     request_body = NewConnection,
     responses((status = 201, body = AppConnection), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
@@ -140,25 +162,20 @@ pub async fn create(
     ApiJson(body): ApiJson<NewConnection>,
 ) -> Result<(StatusCode, Json<AppConnection>), ApiError> {
     let url = checked_url(&body.url)?;
-    let default_name = match body.kind {
-        AppKind::Plex => "Plex",
-        AppKind::Sonarr => "Sonarr",
-        AppKind::Radarr => "Radarr",
-        AppKind::Lidarr => "Lidarr",
-    };
-    let name = body
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .unwrap_or(default_name);
+    let secret = seal(&state, body.secret.as_deref().unwrap_or(""))?;
+    if body.kind == AppKind::Jellyfin && secret.is_none() {
+        return Err(ApiError::BadRequest(
+            "Jellyfin needs an API key (Dashboard → API Keys)".into(),
+        ));
+    }
+    let name = checked_name(body.name.as_deref())?.unwrap_or(body.kind.name());
     let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO app_connections (kind, name, url, secret, options, created_at) VALUES (?, ?, ?, ?, ?, {NOW}) RETURNING id"
     )))
     .bind(body.kind)
     .bind(name)
     .bind(url)
-    .bind(seal(&state, body.secret.as_deref().unwrap_or(""))?)
+    .bind(secret)
     .bind(body.options.unwrap_or_else(|| serde_json::json!({})).to_string())
     .fetch_one(&state.db)
     .await?;
@@ -187,12 +204,7 @@ pub async fn update(
     ApiJson(body): ApiJson<UpdateConnection>,
 ) -> Result<Json<AppConnection>, ApiError> {
     found(&state, id).await?;
-    if let Some(name) = body
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-    {
+    if let Some(name) = checked_name(body.name.as_deref())? {
         sqlx::query("UPDATE app_connections SET name = ? WHERE id = ?")
             .bind(name)
             .bind(id)
@@ -275,7 +287,9 @@ pub async fn test(
     }))
 }
 
-/// Syncs a Plex connection now (in the background); its card follows. The *arr apps import instead.
+/// Syncs a Plex connection, or imports from Jellyfin or Navidrome, now (in the background); its
+/// card follows (`syncing`, then `last_result` or `last_error`). The *arr apps import by choice
+/// instead.
 #[utoipa::path(post, path = "/integrations/{id}/sync", operation_id = "sync_integration", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 202, body = AppConnection), (status = 404, body = crate::error::Problem)))]
@@ -284,7 +298,7 @@ pub async fn sync(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<(StatusCode, Json<AppConnection>), ApiError> {
-    if found(&state, id).await?.kind != AppKind::Plex {
+    if found(&state, id).await?.kind.is_arr() {
         return Err(ApiError::BadRequest(
             "Sonarr, Radarr and Lidarr import instead".into(),
         ));
@@ -297,8 +311,11 @@ async fn arr_connection(state: &AppState, id: i64) -> Result<connections::Connec
     let connection = connections::load(state, id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    if connection.kind == AppKind::Plex {
-        return Err(ApiError::BadRequest("Plex syncs: it doesn't import".into()));
+    if !connection.kind.is_arr() {
+        return Err(ApiError::BadRequest(format!(
+            "{} doesn't import titles to monitor",
+            connection.kind.name()
+        )));
     }
     Ok(connection)
 }
@@ -485,9 +502,12 @@ pub struct ConnectionPerson {
     pub external_name: String,
     /// The Lithium account their state goes to; null: not synced.
     pub user_id: Option<i64>,
+    /// Navidrome: whether their password is saved (it's never sent back).
+    pub secret_set: bool,
 }
 
-/// A Plex connection's people and the Lithium accounts they map to (read from Plex again).
+/// A connection's people and the Lithium accounts they map to (read from Plex or Jellyfin again;
+/// Navidrome's are the accounts entered).
 #[utoipa::path(get, path = "/integrations/{id}/people", operation_id = "integration_people", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 200, body = Vec<ConnectionPerson>), (status = 404, body = crate::error::Problem)))]
@@ -499,13 +519,16 @@ pub async fn people(
     let connection = connections::load(&state, id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    if connection.kind == AppKind::Plex {
-        crate::connections::plex::refresh_people(&state, &connection)
-            .await
-            .map_err(|e| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
-    }
+    let refreshed = match connection.kind {
+        AppKind::Plex => crate::connections::plex::refresh_people(&state, &connection).await,
+        AppKind::Jellyfin => {
+            crate::connections::jellyfin::refresh_people(&state, &connection).await
+        }
+        _ => Ok(()),
+    };
+    refreshed.map_err(|e| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
     Ok(Json(
-        sqlx::query_as("SELECT external_id, external_name, user_id FROM app_connection_users WHERE connection_id = ? ORDER BY external_name")
+        sqlx::query_as("SELECT external_id, external_name, user_id, secret IS NOT NULL AS secret_set FROM app_connection_users WHERE connection_id = ? ORDER BY external_name")
             .bind(id)
             .fetch_all(&state.db)
             .await?,
@@ -514,12 +537,17 @@ pub async fn people(
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PersonMapping {
+    /// Their id in the other app; Navidrome: their username there.
     pub external_id: String,
-    /// A local Lithium account, or null to not sync this person.
+    /// A local Lithium account, or null to not sync this person (Navidrome: removes the account).
     pub user_id: Option<i64>,
+    /// Navidrome: their password there (checked with Navidrome, then sealed); absent keeps the
+    /// saved one.
+    pub password: Option<String>,
 }
 
-/// Maps a connection's person to a Lithium account (or to none).
+/// Maps a connection's person to a Lithium account (or to none). Navidrome: adds or changes a
+/// person's Navidrome account (one per person).
 #[utoipa::path(put, path = "/integrations/{id}/people", operation_id = "map_integration_person", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     request_body = PersonMapping,
@@ -530,6 +558,12 @@ pub async fn map_person(
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<PersonMapping>,
 ) -> Result<StatusCode, ApiError> {
+    let connection = found(&state, id).await?;
+    if body.password.is_some() && connection.kind != AppKind::Navidrome {
+        return Err(ApiError::BadRequest(
+            "only Navidrome takes a password".into(),
+        ));
+    }
     if let Some(user) = body.user_id {
         let local: bool =
             sqlx::query_scalar("SELECT count(*) > 0 FROM users WHERE id = ? AND kind = 'local'")
@@ -541,6 +575,9 @@ pub async fn map_person(
                 "map to an account of this server".into(),
             ));
         }
+    }
+    if connection.kind == AppKind::Navidrome {
+        return navidrome_account(&state, &connection, body).await;
     }
     let changed = sqlx::query(
         "UPDATE app_connection_users SET user_id = ? WHERE connection_id = ? AND external_id = ?",
@@ -554,5 +591,89 @@ pub async fn map_person(
     if changed == 0 {
         return Err(ApiError::NotFound);
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Saves (checked with Navidrome first) or removes a person's Navidrome account.
+async fn navidrome_account(
+    state: &AppState,
+    connection: &AppConnection,
+    body: PersonMapping,
+) -> Result<StatusCode, ApiError> {
+    let username = body.external_id.trim();
+    if username.is_empty() || username.chars().count() > 200 {
+        return Err(ApiError::BadRequest(
+            "the Navidrome username must be 1 to 200 characters".into(),
+        ));
+    }
+    let Some(user) = body.user_id else {
+        let gone = sqlx::query(
+            "DELETE FROM app_connection_users WHERE connection_id = ? AND external_id = ?",
+        )
+        .bind(connection.id)
+        .bind(username)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+        return if gone == 0 {
+            Err(ApiError::NotFound)
+        } else {
+            Ok(StatusCode::NO_CONTENT)
+        };
+    };
+    let password = body.password.as_deref().filter(|p| !p.is_empty());
+    let sealed = match password {
+        Some(password) => {
+            if password.len() > MAX_FIELD {
+                return Err(ApiError::BadRequest("the password is too long".into()));
+            }
+            let account = crate::connections::navidrome::Account { username, password };
+            crate::connections::navidrome::verify(&connection.url, &account)
+                .await
+                .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+            Some(
+                state
+                    .shares
+                    .secrets
+                    .seal(password)
+                    .map_err(anyhow::Error::from)?,
+            )
+        }
+        None => None,
+    };
+    let saved: bool = sqlx::query_scalar(
+        "SELECT count(*) > 0 FROM app_connection_users WHERE connection_id = ? AND external_id = ? AND secret IS NOT NULL",
+    )
+    .bind(connection.id)
+    .bind(username)
+    .fetch_one(&state.db)
+    .await?;
+    if sealed.is_none() && !saved {
+        return Err(ApiError::BadRequest(
+            "enter their Navidrome password".into(),
+        ));
+    }
+    let mut tx = state.db.begin().await?;
+    // One Navidrome account per person: a new username replaces their old one.
+    sqlx::query(
+        "DELETE FROM app_connection_users WHERE connection_id = ? AND user_id = ? AND external_id != ?",
+    )
+    .bind(connection.id)
+    .bind(user)
+    .bind(username)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO app_connection_users (connection_id, external_id, external_name, user_id, secret) VALUES (?1, ?2, ?2, ?3, ?4)
+         ON CONFLICT (connection_id, external_id) DO UPDATE SET user_id = excluded.user_id,
+             secret = coalesce(excluded.secret, app_connection_users.secret)",
+    )
+    .bind(connection.id)
+    .bind(username)
+    .bind(user)
+    .bind(sealed)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

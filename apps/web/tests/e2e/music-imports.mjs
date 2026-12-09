@@ -1,0 +1,93 @@
+// Music imports: an admin adds Jellyfin (address and API key), sees its users mapped to Lithium's
+// people, imports, and reads the counts and the track Lithium lacks; importing again adds nothing.
+// Then Navidrome: the address, a person's own sign-in there (a wrong password is refused), Import.
+// Usage: BASE_URL=http://localhost:18802 JELLYFIN_URL=… NAVIDROME_URL=… BROWSERS=chrome OUT_DIR=… node tests/e2e/music-imports.mjs
+// The server is the golden fixture (owner `alex`, Daft Punk's Discovery); the stand-in Jellyfin and
+// Navidrome are started by run.mjs.
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+import { PASSWORD } from './fixture.mjs'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const jellyfinUrl = process.env.JELLYFIN_URL
+const navidromeUrl = process.env.NAVIDROME_URL
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome').split(',')
+if (!jellyfinUrl || !navidromeUrl) throw new Error('JELLYFIN_URL and NAVIDROME_URL are needed (run.mjs starts them)')
+mkdirSync(out, { recursive: true })
+
+async function run(name) {
+  const step = (text) => console.log(`• [${name}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
+  const alex = await page.evaluate(async () => (await (await fetch('/api/v1/users')).json()).find((u) => u.username === 'alex').display_name)
+  const playlists = () => page.evaluate(async () => (await (await fetch('/api/v1/playlists')).json()).map((p) => p.name))
+
+  step('Jellyfin: the address and an API key')
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/settings/connections`)
+  await page.getByRole('button', { name: /^Jellyfin/ }).click()
+  await page.locator('#jellyfin-url').fill(jellyfinUrl)
+  await page.locator('#jellyfin-key').fill('jf-e2e-key')
+  await page.getByRole('button', { name: 'Connect Jellyfin' }).click()
+  await page.getByText('Connected: choose the people, then import.').waitFor()
+
+  step('its users: alex mapped by name, Kim not imported')
+  const alexChoice = page.getByRole('combobox', { name: 'Lithium account for alex' })
+  await alexChoice.waitFor()
+  if (!(await alexChoice.textContent()).includes(alex)) throw new Error(`alex isn't mapped to ${alex}`)
+  if (!(await page.getByRole('combobox', { name: 'Lithium account for Kim' }).textContent()).includes('Don’t import')) throw new Error('Kim is mapped')
+
+  step('Test, then Import from the keyboard')
+  await page.getByRole('button', { name: 'Test' }).first().click()
+  await page.getByText('Connected: Jellyfin 10.10.3 · Stand-in').waitFor()
+  const importButton = page.getByRole('button', { name: 'Import', exact: true }).first()
+  await importButton.focus()
+  await page.keyboard.press('Enter')
+  await page.getByText(/Imported .*: 1 favorites · 2 tracks played · 2 playlist items · 1 playlists · 1 ratings · 1 not in Lithium/).waitFor()
+  await page.getByText('Not in Lithium (1)').click()
+  await page.getByText('Nobody · Nowhere').waitFor()
+  if (!(await playlists()).includes('Road trip')) throw new Error('the Jellyfin playlist was not copied')
+  await page.screenshot({ path: `${out}/music-imports-jellyfin-${name}.png`, fullPage: true })
+
+  step('Import again: nothing twice')
+  await importButton.click()
+  await page.getByText(/^Imported [^·]*: 1 not in Lithium$/).waitFor()
+  if ((await playlists()).filter((p) => p === 'Road trip').length !== 1) throw new Error('the playlist was copied twice')
+
+  step('Navidrome: the address, then alex’s own sign-in there')
+  await page.getByRole('button', { name: /^Navidrome/ }).click()
+  await page.getByRole('button', { name: 'Connect Navidrome' }).waitFor()
+  await page.locator('#navidrome-url').fill(navidromeUrl)
+  await page.getByRole('button', { name: 'Connect Navidrome' }).click()
+  const account = page.getByRole('form', { name: `Navidrome account of ${alex}` })
+  await account.waitFor()
+  await account.getByLabel('Navidrome username').fill('alex-nd')
+  await account.getByLabel('Password').fill('wrong')
+  await account.getByRole('button', { name: 'Save' }).click()
+  await account.getByText(/Navidrome refused alex-nd.s username or password/).waitFor()
+  await account.getByLabel('Password').fill('nd-secret')
+  await account.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('form', { name: `Navidrome account of ${alex}` }).getByText('Saved').waitFor()
+
+  step('Navidrome: Import')
+  const navidromeImport = page.getByRole('button', { name: 'Import', exact: true }).nth(1)
+  await navidromeImport.click()
+  await page.getByText(/Imported .*: 1 favorites · 1 tracks played · 2 playlist items · 1 playlists · 1 not in Lithium/).waitFor()
+  if (!(await playlists()).includes('Night drive')) throw new Error('the Navidrome playlist was not copied')
+  if ((await page.getByRole('button', { name: /^Navidrome/ }).getAttribute('aria-expanded')) !== 'true') throw new Error('the Navidrome card folded')
+  await page.screenshot({ path: `${out}/music-imports-navidrome-${name}.png`, fullPage: true })
+
+  if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+  await browser.close()
+}
+
+for (const name of browsers) await run(name)
+console.log('music-imports: all passed')

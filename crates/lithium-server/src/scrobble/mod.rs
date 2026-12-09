@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::auth::{CurrentUser, NOW};
-use crate::connections::plex::normal;
+use crate::connections::matching::normal;
 
 /// Wakes the sender when something was queued (it also looks every minute).
 static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();

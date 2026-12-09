@@ -483,8 +483,8 @@ async fn plex_brings_each_persons_state_history_playlists_and_ratings() {
     assert_eq!(
         people,
         json!([
-            { "external_id": "u-owner", "external_name": "Owner", "user_id": owner_id },
-            { "external_id": "u-sam", "external_name": "Sam", "user_id": sam },
+            { "external_id": "u-owner", "external_name": "Owner", "user_id": owner_id, "secret_set": false },
+            { "external_id": "u-sam", "external_name": "Sam", "user_id": sam, "secret_set": false },
         ])
     );
 
@@ -664,4 +664,529 @@ async fn plex_copies_only_the_playlists_chosen() {
     .await;
     sync().await;
     assert_eq!(copies().await, 1);
+}
+
+/// A music library made directly (no scan removes its items): Daft Punk's Discovery with One More
+/// Time (MusicBrainz id `mb-omt`), Aerodynamic and Digital Love. Returns the three tracks.
+async fn discovery(state: &AppState) -> [i64; 3] {
+    let library: i64 = sqlx::query_scalar(
+        "INSERT INTO libraries (name, kind, created_at, last_scan_at)
+         VALUES ('Music', 'music', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let insert = async |parent: Option<i64>, kind: &str, title: &str, ids: &str| -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, metadata_status, added_at, external_ids)
+             VALUES (?, ?, ?, ?, ?, ?, 'matched', '2026-01-01T00:00:00Z', ?) RETURNING id",
+        )
+        .bind(library)
+        .bind(parent)
+        .bind(kind)
+        .bind(title)
+        .bind(title)
+        .bind(format!("{kind}:{title}"))
+        .bind(ids)
+        .fetch_one(&state.db)
+        .await
+        .unwrap()
+    };
+    let artist = insert(None, "artist", "Daft Punk", "{}").await;
+    let album = insert(Some(artist), "album", "Discovery", "{}").await;
+    [
+        insert(
+            Some(album),
+            "track",
+            "One More Time",
+            r#"{"musicbrainz":"mb-omt"}"#,
+        )
+        .await,
+        insert(Some(album), "track", "Aerodynamic", "{}").await,
+        insert(Some(album), "track", "Digital Love", "{}").await,
+    ]
+}
+
+/// Runs a connection's import and returns its card once done.
+async fn import(app: &Router, state: &AppState, owner: &str, id: i64) -> Value {
+    let (status, _) = post(
+        app,
+        owner,
+        &format!("/api/v1/integrations/{id}/sync"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    state.connections.wait_idle().await;
+    let cards = json(call(app, Method::GET, "/api/v1/integrations", Some(owner), None).await).await;
+    cards
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id)
+        .cloned()
+        .unwrap()
+}
+
+async fn favorites(state: &AppState, user: i64) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT i.item_id FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id
+         WHERE p.owner_id = ? AND p.kind = 'favorites' ORDER BY i.item_id",
+    )
+    .bind(user)
+    .fetch_all(&state.db)
+    .await
+    .unwrap()
+}
+
+async fn copied(state: &AppState, from: &str) -> Vec<(String, i64)> {
+    sqlx::query_as(
+        "SELECT p.name, (SELECT count(*) FROM playlist_items i WHERE i.playlist_id = p.id) FROM playlists p
+         WHERE p.description = ? ORDER BY p.name",
+    )
+    .bind(from)
+    .fetch_all(&state.db)
+    .await
+    .unwrap()
+}
+
+async fn plays_of(state: &AppState, user: i64, item: i64) -> (i64, String) {
+    sqlx::query_as(
+        "SELECT play_count, last_played_at FROM user_item_state WHERE user_id = ? AND item_id = ?",
+    )
+    .bind(user)
+    .bind(item)
+    .fetch_one(&state.db)
+    .await
+    .unwrap()
+}
+
+/// Jellyfin as the import reads it, with API key "jf-key": users Owner and Sam; Owner's songs
+/// (one renamed but with its MusicBrainz id, one by name, one Lithium lacks, one untouched) and
+/// playlists (music and video).
+async fn jellyfin() -> String {
+    use axum::extract::{Path, RawQuery};
+    fn allowed(headers: &HeaderMap) -> bool {
+        headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("Token=\"jf-key\""))
+    }
+    let song = |name: &str, artist: &str, ids: Value, data: Value| json!({ "Id": format!("j-{name}"), "Name": name, "Album": "Discovery", "AlbumArtist": artist, "Artists": [artist], "ProviderIds": ids, "UserData": data });
+    let songs = json!([
+        song(
+            "One More Time (Radio Edit)",
+            "Daft Punk",
+            json!({ "MusicBrainzTrack": "mb-omt" }),
+            json!({ "IsFavorite": true, "PlayCount": 3, "Played": true, "LastPlayedDate": "2026-01-02T10:00:00.0000000Z", "Rating": 8.0 })
+        ),
+        song(
+            "Aerodynamic",
+            "Daft Punk",
+            json!({}),
+            json!({ "IsFavorite": false, "PlayCount": 1, "Played": true, "LastPlayedDate": "2026-01-03T10:00:00Z" })
+        ),
+        song(
+            "Nowhere Song",
+            "Nobody",
+            json!({}),
+            json!({ "IsFavorite": true, "PlayCount": 0 })
+        ),
+        song(
+            "Digital Love",
+            "Daft Punk",
+            json!({}),
+            json!({ "IsFavorite": false, "PlayCount": 0 })
+        ),
+    ]);
+    let entries = json!([songs[1], songs[3], songs[2]]);
+    let app = Router::new()
+        .route("/System/Info", get(|headers: HeaderMap| async move {
+            if !allowed(&headers) { return StatusCode::UNAUTHORIZED.into_response(); }
+            axum::Json(json!({ "ServerName": "Den", "Version": "10.10.3" })).into_response()
+        }))
+        .route("/Users", get(|headers: HeaderMap| async move {
+            if !allowed(&headers) { return StatusCode::UNAUTHORIZED.into_response(); }
+            axum::Json(json!([{ "Id": "u-owner", "Name": "Owner" }, { "Id": "u-sam", "Name": "Sam" }])).into_response()
+        }))
+        .route("/Users/{id}/Items", get(move |Path(id): Path<String>, RawQuery(q): RawQuery, headers: HeaderMap| {
+            let songs = songs.clone();
+            async move {
+                if !allowed(&headers) { return StatusCode::UNAUTHORIZED.into_response(); }
+                let q = q.unwrap_or_default();
+                let items = match (id.as_str(), q.contains("IncludeItemTypes=Audio")) {
+                    ("u-owner", true) => songs,
+                    ("u-owner", false) => json!([{ "Id": "pl1", "Name": "Mix", "MediaType": "Audio" }, { "Id": "pl2", "Name": "Films", "MediaType": "Video" }]),
+                    _ => json!([]),
+                };
+                axum::Json(json!({ "Items": items, "TotalRecordCount": items.as_array().unwrap().len() })).into_response()
+            }
+        }))
+        .route("/Playlists/{id}/Items", get(move |Path(id): Path<String>| {
+            let entries = entries.clone();
+            async move { axum::Json(json!({ "Items": if id == "pl1" { entries } else { json!([{ "Id": "x" }]) } })) }
+        }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    url
+}
+
+#[tokio::test]
+async fn jellyfin_brings_each_persons_favorites_ratings_plays_and_playlists_once() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (sam, sam_token) = common::create_user(&app, &owner, "sam", "user").await;
+    let owner_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let [one_more_time, aerodynamic, digital_love] = discovery(&state).await;
+    let url = jellyfin().await;
+
+    // A key is needed; then it's never sent back.
+    let (status, _) = post(
+        &app,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "jellyfin", "url": url }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, created) = post(
+        &app,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "jellyfin", "url": url, "secret": "jf-key" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["name"], "Jellyfin");
+    assert!(!created.to_string().contains("jf-key"), "{created}");
+    let id = created["id"].as_i64().unwrap();
+    let (_, test) = post(
+        &app,
+        &owner,
+        &format!("/api/v1/integrations/{id}/test"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(test["app"], "Jellyfin 10.10.3 · Den", "{test}");
+
+    // Not for people who aren't admins.
+    let (status, _) = post(
+        &app,
+        &sam_token,
+        &format!("/api/v1/integrations/{id}/sync"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let status = call(
+        &app,
+        Method::GET,
+        "/api/v1/integrations",
+        Some(&sam_token),
+        None,
+    )
+    .await
+    .status();
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Jellyfin's users, mapped by name.
+    let people = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/integrations/{id}/people"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        people,
+        json!([
+            { "external_id": "u-owner", "external_name": "Owner", "user_id": owner_id, "secret_set": false },
+            { "external_id": "u-sam", "external_name": "Sam", "user_id": sam, "secret_set": false },
+        ])
+    );
+
+    let card = import(&app, &state, &owner, id).await;
+    assert!(card["last_error"].is_null(), "{card}");
+    assert_eq!(
+        card["last_result"]["unmatched"],
+        json!(["Nobody · Nowhere Song"]),
+        "{card}"
+    );
+    assert_eq!(
+        card["last_result"]["counts"],
+        json!({ "favorites": 1, "played": 2, "playlists": 1, "playlist items": 2, "ratings": 1, "unmatched": 1 }),
+        "{card}"
+    );
+    // By MusicBrainz id though renamed; by artist, album and title.
+    assert_eq!(favorites(&state, owner_id).await, vec![one_more_time]);
+    assert_eq!(
+        plays_of(&state, owner_id, one_more_time).await,
+        (3, "2026-01-02T10:00:00Z".into())
+    );
+    assert_eq!(
+        plays_of(&state, owner_id, aerodynamic).await,
+        (1, "2026-01-03T10:00:00Z".into())
+    );
+    let rating: f64 =
+        sqlx::query_scalar("SELECT rating FROM user_ratings WHERE user_id = ? AND item_id = ?")
+            .bind(owner_id)
+            .bind(one_more_time)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(rating, 8.0);
+    // The music playlist only, with what Lithium has, in Jellyfin's order.
+    assert_eq!(
+        copied(&state, "From Jellyfin").await,
+        vec![("Mix".to_owned(), 2)]
+    );
+    let order: Vec<i64> = sqlx::query_scalar(
+        "SELECT i.item_id FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id WHERE p.name = 'Mix' ORDER BY i.position",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(order, vec![aerodynamic, digital_love]);
+    // Nothing imported is sent on to a listening service.
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM scrobble_queue")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
+
+    // Again: nothing twice; a favorite removed in Lithium stays removed; Lithium's newer play stays.
+    sqlx::query("DELETE FROM playlist_items WHERE item_id = ? AND playlist_id IN (SELECT id FROM playlists WHERE kind = 'favorites')")
+        .bind(one_more_time)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE user_item_state SET last_played_at = '2026-06-01T00:00:00Z' WHERE item_id = ?",
+    )
+    .bind(aerodynamic)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let card = import(&app, &state, &owner, id).await;
+    assert_eq!(
+        card["last_result"]["counts"],
+        json!({ "unmatched": 1 }),
+        "{card}"
+    );
+    assert!(favorites(&state, owner_id).await.is_empty());
+    assert_eq!(copied(&state, "From Jellyfin").await.len(), 1);
+    assert_eq!(
+        plays_of(&state, owner_id, aerodynamic).await,
+        (1, "2026-06-01T00:00:00Z".into())
+    );
+}
+
+/// Navidrome over Subsonic, for "owner" with password "nd-pass": songs played and rated, starred
+/// songs, and playlists (their own and someone else's).
+async fn navidrome() -> String {
+    use axum::extract::{Path, Query};
+    use std::collections::HashMap;
+    fn md5_hex(text: &str) -> String {
+        use md5::{Digest, Md5};
+        Md5::digest(text.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    }
+    let song = |title: &str, extra: Value| {
+        let mut song = json!({ "id": format!("n-{title}"), "title": title, "album": "Discovery", "artist": "Daft Punk", "displayAlbumArtist": "Daft Punk" });
+        song.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        song
+    };
+    let app = Router::new().route(
+        "/rest/{method}",
+        get(move |Path(method): Path<String>, Query(q): Query<HashMap<String, String>>| async move {
+            let answer = |body: Value| {
+                let mut response = json!({ "status": "ok", "version": "1.16.1", "type": "navidrome", "serverVersion": "0.53.3" });
+                response.as_object_mut().unwrap().extend(body.as_object().unwrap().clone());
+                axum::Json(json!({ "subsonic-response": response }))
+            };
+            let failed = |code: i64| answer(json!({ "status": "failed", "error": { "code": code, "message": "no" } }));
+            let Some(user) = q.get("u") else { return failed(10) };
+            let signed = q.get("t").zip(q.get("s")).is_some_and(|(t, s)| *t == md5_hex(&format!("nd-pass{s}")));
+            if user != "owner" || !signed {
+                return failed(40);
+            }
+            match method.as_str() {
+                "ping" => answer(json!({})),
+                "search3" if q.get("songOffset").map(String::as_str) == Some("0") => answer(json!({ "searchResult3": { "song": [
+                    song("One More Time", json!({ "playCount": 2, "played": "2026-01-05T10:00:00Z", "userRating": 4 })),
+                    song("Digital Love", json!({ "playCount": 0 })),
+                    song("Elsewhere", json!({ "playCount": 5, "played": "2026-01-05T10:00:00Z", "artist": "Nobody", "displayAlbumArtist": "Nobody" })),
+                ] } })),
+                "search3" => answer(json!({ "searchResult3": {} })),
+                "getStarred2" => answer(json!({ "starred2": { "song": [song("Digital Love", json!({}))] } })),
+                "getPlaylists" => answer(json!({ "playlists": { "playlist": [
+                    { "id": "n1", "name": "Night", "owner": "owner" },
+                    { "id": "n2", "name": "Theirs", "owner": "bob" },
+                ] } })),
+                "getPlaylist" => answer(json!({ "playlist": { "entry": [song("One More Time", json!({})), song("Aerodynamic", json!({}))] } })),
+                _ => failed(0),
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    url
+}
+
+#[tokio::test]
+async fn navidrome_imports_each_person_with_their_own_password() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (_, sam_token) = common::create_user(&app, &owner, "sam", "user").await;
+    let owner_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let [one_more_time, _, digital_love] = discovery(&state).await;
+    let url = navidrome().await;
+
+    let (status, _) = post(
+        &app,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "navidrome", "url": "ftp://music" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, created) = post(
+        &app,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "navidrome", "url": url }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = created["id"].as_i64().unwrap();
+    // Who answers, without signing in.
+    let (_, test) = post(
+        &app,
+        &owner,
+        &format!("/api/v1/integrations/{id}/test"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(test["app"], "Navidrome 0.53.3", "{test}");
+
+    let people = format!("/api/v1/integrations/{id}/people");
+    let put = |token: &str, body: Value| {
+        let (app, people, token) = (app.clone(), people.clone(), token.to_owned());
+        async move {
+            call(&app, Method::PUT, &people, Some(&token), Some(body))
+                .await
+                .status()
+        }
+    };
+    // Only admins; a wrong password or none isn't saved.
+    assert_eq!(
+        put(
+            &sam_token,
+            json!({ "external_id": "owner", "user_id": owner_id, "password": "nd-pass" })
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        put(
+            &owner,
+            json!({ "external_id": "owner", "user_id": owner_id, "password": "wrong" })
+        )
+        .await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        put(
+            &owner,
+            json!({ "external_id": "owner", "user_id": owner_id })
+        )
+        .await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        put(
+            &owner,
+            json!({ "external_id": "owner", "user_id": owner_id, "password": "nd-pass" })
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    // Saved, never sent back; kept when changed without a new one.
+    assert_eq!(
+        put(
+            &owner,
+            json!({ "external_id": "owner", "user_id": owner_id })
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let listed = json(call(&app, Method::GET, &people, Some(&owner), None).await).await;
+    assert_eq!(
+        listed,
+        json!([{ "external_id": "owner", "external_name": "owner", "user_id": owner_id, "secret_set": true }])
+    );
+    let stored: String = sqlx::query_scalar("SELECT secret FROM app_connection_users")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert!(!stored.contains("nd-pass"), "sealed");
+
+    let card = import(&app, &state, &owner, id).await;
+    assert!(card["last_error"].is_null(), "{card}");
+    assert_eq!(
+        card["last_result"]["unmatched"],
+        json!(["Nobody · Elsewhere"]),
+        "{card}"
+    );
+    assert_eq!(favorites(&state, owner_id).await, vec![digital_love]);
+    assert_eq!(
+        plays_of(&state, owner_id, one_more_time).await,
+        (2, "2026-01-05T10:00:00Z".into())
+    );
+    let rating: f64 = sqlx::query_scalar("SELECT rating FROM user_ratings WHERE item_id = ?")
+        .bind(one_more_time)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(rating, 8.0, "4 stars of 5");
+    // Their own playlist only.
+    assert_eq!(
+        copied(&state, "From Navidrome").await,
+        vec![("Night".to_owned(), 2)]
+    );
+
+    let card = import(&app, &state, &owner, id).await;
+    assert_eq!(
+        card["last_result"]["counts"],
+        json!({ "unmatched": 1 }),
+        "{card}"
+    );
+    assert_eq!(copied(&state, "From Navidrome").await.len(), 1);
+    assert_eq!(favorites(&state, owner_id).await, vec![digital_love]);
+
+    // Removing the account.
+    assert_eq!(
+        put(&owner, json!({ "external_id": "owner", "user_id": null })).await,
+        StatusCode::NO_CONTENT
+    );
+    let listed = json(call(&app, Method::GET, &people, Some(&owner), None).await).await;
+    assert_eq!(listed, json!([]));
 }

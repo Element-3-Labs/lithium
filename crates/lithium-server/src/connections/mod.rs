@@ -1,8 +1,13 @@
 //! Other media apps Lithium reads, one way: Plex syncs (people's watch state, history, playlists,
-//! ratings); Sonarr, Radarr and Lidarr are imported once, when an admin asks (`arr`). Nothing is
-//! written to them, and nothing they brought is removed when it leaves them.
+//! ratings); Sonarr, Radarr and Lidarr are imported once, when an admin asks (`arr`); so are each
+//! person's music favorites, ratings, plays and playlists from Jellyfin and Navidrome (`music`).
+//! Nothing is written to them, and nothing they brought is removed when it leaves them.
 
 pub mod arr;
+pub mod jellyfin;
+pub mod matching;
+pub mod music;
+pub mod navidrome;
 pub mod placement;
 pub mod plex;
 
@@ -26,6 +31,27 @@ pub enum AppKind {
     Sonarr,
     Radarr,
     Lidarr,
+    Jellyfin,
+    Navidrome,
+}
+
+impl AppKind {
+    /// Its name, as shown.
+    pub fn name(self) -> &'static str {
+        match self {
+            AppKind::Plex => "Plex",
+            AppKind::Sonarr => "Sonarr",
+            AppKind::Radarr => "Radarr",
+            AppKind::Lidarr => "Lidarr",
+            AppKind::Jellyfin => "Jellyfin",
+            AppKind::Navidrome => "Navidrome",
+        }
+    }
+
+    /// Sonarr, Radarr or Lidarr: titles to monitor, imported by choice.
+    pub fn is_arr(self) -> bool {
+        matches!(self, AppKind::Sonarr | AppKind::Radarr | AppKind::Lidarr)
+    }
 }
 
 /// A connection as the sync reads it (its secret opened).
@@ -97,11 +123,40 @@ pub async fn load(state: &AppState, id: i64) -> Result<Option<Connection>> {
 pub async fn check(connection: &Connection) -> Result<String> {
     match connection.kind {
         AppKind::Plex => plex::check(connection).await,
-        _ => arr::check(connection).await,
+        AppKind::Jellyfin => jellyfin::check(connection).await,
+        AppKind::Navidrome => navidrome::check(connection).await,
+        AppKind::Sonarr | AppKind::Radarr | AppKind::Lidarr => arr::check(connection).await,
     }
 }
 
-/// Runs the Plex syncs: one at a time per connection, hourly, and when asked.
+/// Adds or renames another app's person; a new one maps to the Lithium account of the same name.
+pub async fn add_person(
+    state: &AppState,
+    connection: i64,
+    external_id: &str,
+    name: &str,
+) -> Result<()> {
+    let user: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM users WHERE kind = 'local' AND (lower(username) = lower(?1) OR lower(display_name) = lower(?1)) LIMIT 1",
+    )
+    .bind(name)
+    .fetch_optional(&state.db)
+    .await?;
+    sqlx::query(
+        "INSERT INTO app_connection_users (connection_id, external_id, external_name, user_id) VALUES (?, ?, ?, ?)
+         ON CONFLICT (connection_id, external_id) DO UPDATE SET external_name = excluded.external_name",
+    )
+    .bind(connection)
+    .bind(external_id)
+    .bind(name)
+    .bind(user)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Runs the Plex syncs (hourly, and when asked) and the music imports (when asked): one at a
+/// time per connection.
 #[derive(Default)]
 pub struct Syncer {
     running: Mutex<HashSet<i64>>,
@@ -117,14 +172,20 @@ impl Syncer {
         let (this, state) = (Arc::clone(self), state.clone());
         tokio::spawn(async move {
             let job = format!("sync:{id}");
-            let name: String = sqlx::query_scalar("SELECT name FROM app_connections WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&state.db)
-                .await
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| "a connection".into());
-            state.jobs.start(&job, &format!("Syncing {name}"), 0, &[]);
+            let (name, kind): (String, AppKind) =
+                sqlx::query_as("SELECT name, kind FROM app_connections WHERE id = ?")
+                    .bind(id)
+                    .fetch_optional(&state.db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| ("a connection".into(), AppKind::Plex));
+            let doing = if kind == AppKind::Plex {
+                "Syncing"
+            } else {
+                "Importing from"
+            };
+            state.jobs.start(&job, &format!("{doing} {name}"), 0, &[]);
             let outcome = sync_one(&state, id).await;
             state
                 .jobs
@@ -137,7 +198,7 @@ impl Syncer {
                 );
                 crate::notify::sources::problem(
                     &state,
-                    format!("Syncing {name} failed"),
+                    format!("{doing} {name} failed"),
                     format!("{e:#}"),
                 )
                 .await;
@@ -164,10 +225,12 @@ async fn sync_one(state: &AppState, id: i64) -> Result<()> {
     let Some(connection) = load(state, id).await? else {
         return Ok(());
     };
-    if connection.kind != AppKind::Plex {
-        return Ok(());
-    }
-    let outcome = plex::sync(state, &connection).await;
+    let outcome = match connection.kind {
+        AppKind::Plex => plex::sync(state, &connection).await,
+        AppKind::Jellyfin => jellyfin::import(state, &connection).await,
+        AppKind::Navidrome => navidrome::import(state, &connection).await,
+        AppKind::Sonarr | AppKind::Radarr | AppKind::Lidarr => return Ok(()),
+    };
     let (result, error) = match &outcome {
         Ok(result) => (Some(serde_json::to_string(result)?), None),
         Err(e) => (None, Some(format!("{e:#}"))),

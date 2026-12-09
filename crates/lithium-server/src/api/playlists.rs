@@ -26,7 +26,7 @@ const ROLES: [&str; 5] = ["view", "add", "edit", "manage", "owner"];
 const KINDS: [&str; 4] = ["music", "movie", "episode", "video"];
 /// Most items one request may add (after albums, artists, shows and seasons are expanded).
 const MAX_ADD: usize = 1000;
-const MAX_NAME: usize = 100;
+pub(crate) const MAX_NAME: usize = 100;
 /// Now, to the millisecond: what's added and when it was seen compare on it.
 const NOW_MS: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const MAX_DESCRIPTION: usize = 1000;

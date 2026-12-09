@@ -14,16 +14,19 @@ import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { cn } from '@/lib/utils'
+import jellyfin from '@/assets/apps/jellyfin.svg'
 import lidarr from '@/assets/apps/lidarr.svg'
+import navidrome from '@/assets/apps/navidrome.svg'
 import plex from '@/assets/apps/plex.svg'
 import radarr from '@/assets/apps/radarr.svg'
 import sonarr from '@/assets/apps/sonarr.svg'
 
 type Connection = Schemas['AppConnection']
 type Kind = Connection['kind']
+type MusicKind = 'jellyfin' | 'navidrome'
 
 const ARR: {
-  kind: Exclude<Kind, 'plex'>
+  kind: Exclude<Kind, 'plex' | MusicKind>
   name: string
   library: string
   what: string
@@ -48,7 +51,14 @@ const ARR: {
   },
 ]
 
-const ICONS: Record<Kind, string> = { plex, sonarr, radarr, lidarr }
+const ICONS: Record<Kind, string> = { plex, sonarr, radarr, lidarr, jellyfin, navidrome }
+
+/** The music servers imported once: each person's favorites, ratings, plays and playlists. */
+const MUSIC: Record<MusicKind, { name: string; port: number }> = {
+  jellyfin: { name: 'Jellyfin', port: 8096 },
+  navidrome: { name: 'Navidrome', port: 4533 },
+}
+const isMusic = (kind: Kind): kind is MusicKind => kind in MUSIC
 
 const PLEX_SYNC = [
   { key: 'watched', label: 'Watched and where each person stopped' },
@@ -66,6 +76,8 @@ const COUNT_WORDS: Record<string, string> = {
   playlists: 'playlists',
   'playlist items': 'playlist items',
   ratings: 'ratings',
+  favorites: 'favorites',
+  played: 'tracks played',
 }
 
 /** "35 added · 5 already wanted · 2 not in Lithium" */
@@ -87,6 +99,12 @@ const when = (at: string) =>
 /** How a connection is doing, in a line (the card's header). */
 function statusText(connection: Connection | undefined): string {
   if (!connection) return 'Not connected'
+  if (isMusic(connection.kind)) {
+    if (connection.syncing) return 'Importing now…'
+    if (connection.last_error) return `Last import failed: ${connection.last_error}.`
+    if (connection.last_sync_at) return `Imported ${when(connection.last_sync_at)}: ${summary(connection)}`
+    return 'Connected: choose the people, then import.'
+  }
   if (connection.kind !== 'plex') return 'Connected: import its titles any time.'
   if (connection.syncing) return 'Syncing now…'
   if (connection.last_error) return `Last sync failed: ${connection.last_error}.`
@@ -103,8 +121,8 @@ function AppCard({ kind, name, connection, open, children }: { kind: Kind; name:
   )
 }
 
-/** A connection's last titles not found, and its buttons: Test, Sync now (Plex) or Import… (the *arr apps), Remove. */
-function Actions({ connection, onChange, onImport }: { connection: Connection; onChange: () => void; onImport?: () => void }) {
+/** A connection's last titles not found, and its buttons: Test, Sync now (Plex), Import (music) or Import… (the *arr apps), Remove. */
+function Actions({ connection, onChange, onImport, run = 'Sync now' }: { connection: Connection; onChange: () => void; onImport?: () => void; run?: string }) {
   const [tested, setTested] = useState<Schemas['ConnectionTest'] | null>(null)
   const client = api()
   const path = { params: { path: { id: connection.id } } }
@@ -133,8 +151,8 @@ function Actions({ connection, onChange, onImport }: { connection: Connection; o
         {onImport ? (
           <Button onClick={onImport}>Import…</Button>
         ) : (
-          <Button variant="secondary" disabled={connection.syncing} onClick={() => void unwrap(client.POST('/api/v1/integrations/{id}/sync', path)).then(onChange)}>
-            Sync now
+          <Button variant="secondary" disabled={connection.syncing} onClick={() => void unwrap(client.POST('/api/v1/integrations/{id}/sync', path)).then(onChange, (e: Error) => toast.error(e.message))}>
+            {run}
           </Button>
         )}
         <Button variant="ghost" onClick={() => void remove()}>
@@ -191,30 +209,58 @@ function PlexPlaylists({ connection, chosen, onChoose }: { connection: Connectio
   )
 }
 
-/** Plex once connected: map its people to Lithium's, and choose what comes over. */
-function PlexSettings({ connection, users, onChange }: { connection: Connection; users: Schemas['User'][]; onChange: () => void }) {
+/** A connection's people (read from the other app) and the Lithium account each maps to. */
+function usePeople(connection: Connection) {
   const [people, setPeople] = useState<Schemas['ConnectionPerson'][]>([])
+  const [error, setError] = useState('')
   const client = api()
-  const options = (connection.options ?? {}) as Record<string, unknown>
-
-  useEffect(() => {
-    void unwrap(
-      client.GET('/api/v1/integrations/{id}/people', {
-        params: { path: { id: connection.id } },
-      }),
-    ).then(setPeople, () => {})
-  }, [connection.id])
+  const path = { params: { path: { id: connection.id } } }
+  const reload = () => void unwrap(client.GET('/api/v1/integrations/{id}/people', path)).then(setPeople, (e: Error) => setError(e.message))
+  useEffect(reload, [connection.id])
 
   async function mapPerson(external_id: string, user: string) {
     const user_id = user ? Number(user) : null
-    await unwrap(
-      client.PUT('/api/v1/integrations/{id}/people', {
-        params: { path: { id: connection.id } },
-        body: { external_id, user_id },
-      }),
-    )
+    await unwrap(client.PUT('/api/v1/integrations/{id}/people', { ...path, body: { external_id, user_id } }))
     setPeople((list) => list.map((p) => (p.external_id === external_id ? { ...p, user_id } : p)))
   }
+  return { people, error, mapPerson, reload }
+}
+
+/** Each person of the other app, with a choice of Lithium account (or none). */
+function People({ people, users, none, onMap }: { people: Schemas['ConnectionPerson'][]; users: Schemas['User'][]; none: string; onMap: (external_id: string, user: string) => void }) {
+  if (!people.length) return null
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-sm font-medium">People</h4>
+      {people.map((person) => (
+        <label key={person.external_id} className="flex items-center justify-between gap-4 text-sm">
+          <span>{person.external_name}</span>
+          <Choice
+            className="w-56"
+            value={person.user_id == null ? '' : String(person.user_id)}
+            onChange={(user) => onMap(person.external_id, user)}
+            options={[
+              { value: '', label: none },
+              ...users
+                .filter((u) => u.kind === 'local')
+                .map((u) => ({
+                  value: String(u.id),
+                  label: u.display_name,
+                })),
+            ]}
+            aria-label={`Lithium account for ${person.external_name}`}
+          />
+        </label>
+      ))}
+    </div>
+  )
+}
+
+/** Plex once connected: map its people to Lithium's, and choose what comes over. */
+function PlexSettings({ connection, users, onChange }: { connection: Connection; users: Schemas['User'][]; onChange: () => void }) {
+  const { people, mapPerson } = usePeople(connection)
+  const client = api()
+  const options = (connection.options ?? {}) as Record<string, unknown>
 
   async function setOption(key: string, value: unknown) {
     await unwrap(
@@ -231,31 +277,7 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
       <p className="text-sm">
         Connected to <span className="font-medium">{connection.name}</span> at {connection.url}.
       </p>
-      {people.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <h4 className="text-sm font-medium">People</h4>
-          {people.map((person) => (
-            <label key={person.external_id} className="flex items-center justify-between gap-4 text-sm">
-              <span>{person.external_name}</span>
-              <Choice
-                className="w-56"
-                value={person.user_id == null ? '' : String(person.user_id)}
-                onChange={(user) => void mapPerson(person.external_id, user)}
-                options={[
-                  { value: '', label: 'Don’t sync' },
-                  ...users
-                    .filter((u) => u.kind === 'local')
-                    .map((u) => ({
-                      value: String(u.id),
-                      label: u.display_name,
-                    })),
-                ]}
-                aria-label={`Lithium account for ${person.external_name}`}
-              />
-            </label>
-          ))}
-        </div>
-      )}
+      <People people={people} users={users} none="Don’t sync" onMap={(id, user) => void mapPerson(id, user)} />
       <div className="flex flex-col gap-2">
         <h4 className="text-sm font-medium">What comes over</h4>
         {PLEX_SYNC.map(({ key, label }) => (
@@ -408,17 +430,136 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
   )
 }
 
+/** One Lithium person's Navidrome account: their username and password there (checked by Navidrome). */
+function NavidromeAccount({ connection, user, account, onChange }: { connection: Connection; user: Schemas['User']; account: Schemas['ConnectionPerson'] | undefined; onChange: () => void }) {
+  const [username, setUsername] = useState(account?.external_id ?? '')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const client = api()
+  const path = { params: { path: { id: connection.id } } }
+
+  async function put(body: Schemas['PersonMapping']) {
+    setError('')
+    try {
+      await unwrap(client.PUT('/api/v1/integrations/{id}/people', { ...path, body }))
+      setPassword('')
+      onChange()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  function save(e: FormEvent) {
+    e.preventDefault()
+    void put({ external_id: username.trim(), user_id: user.id, ...(password ? { password } : {}) })
+  }
+  const field = `navidrome-${connection.id}-${user.id}`
+  return (
+    <form className="grid gap-2 rounded-md border border-border p-3 sm:grid-cols-2" onSubmit={save} aria-label={`Navidrome account of ${user.display_name}`}>
+      <p className="text-sm font-medium sm:col-span-2">{user.display_name}</p>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${field}-user`}>Navidrome username</Label>
+        <Input id={`${field}-user`} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" spellCheck={false} maxLength={200} required />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={`${field}-password`}>Password</Label>
+        <SecretField id={`${field}-password`} value={password} onChange={setPassword} saved={!!account?.secret_set} what={`Navidrome password of ${user.display_name}`} required={!account?.secret_set} />
+      </div>
+      {error && <p className="text-sm text-warning sm:col-span-2">{sentence(error)}</p>}
+      <div className="flex gap-2 sm:col-span-2">
+        <Button type="submit" variant="secondary" size="sm">
+          Save
+        </Button>
+        {account && (
+          <Button type="button" variant="ghost" size="sm" onClick={() => void put({ external_id: account.external_id, user_id: null })}>
+            Remove
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+/** Jellyfin or Navidrome: its address (and Jellyfin's API key), who's imported, and Import. */
+function MusicCard({ kind, connection, users, onChange }: { kind: MusicKind; connection: Connection | undefined; users: Schemas['User'][]; onChange: () => void }) {
+  const app = MUSIC[kind]
+  const [url, setUrl] = useState(connection?.url ?? '')
+  const [key, setKey] = useState('')
+  const [error, setError] = useState('')
+  const client = api()
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    setError('')
+    const body = { url: url.trim(), ...(key.trim() ? { secret: key.trim() } : {}) }
+    try {
+      if (connection) await unwrap(client.PATCH('/api/v1/integrations/{id}', { params: { path: { id: connection.id } }, body }))
+      else await unwrap(client.POST('/api/v1/integrations', { body: { kind, ...body } }))
+      setKey('')
+      onChange()
+    } catch (err) {
+      setError(sentence((err as Error).message))
+    }
+  }
+
+  return (
+    <AppCard kind={kind} name={app.name} connection={connection}>
+      <p className="text-sm text-muted-foreground">Each person’s music favorites, ratings, play counts and playlists, imported once. Importing again adds only what’s new.</p>
+      <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => void save(e)}>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={`${kind}-url`}>Address</Label>
+          <Input id={`${kind}-url`} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={(e) => setUrl(withScheme(e.target.value))} placeholder={`http://192.168.1.10:${app.port}`} required />
+        </div>
+        {kind === 'jellyfin' && (
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={`${kind}-key`}>API key</Label>
+            <SecretField id={`${kind}-key`} value={key} onChange={setKey} saved={!!connection?.secret_set} what="Jellyfin API key" placeholder="From Jellyfin: Dashboard → API Keys" required={!connection?.secret_set} />
+          </div>
+        )}
+        {error && <p className="text-sm text-warning sm:col-span-2">{error}</p>}
+        <Button type="submit" className="self-start sm:col-start-1">
+          {connection ? 'Save' : `Connect ${app.name}`}
+        </Button>
+      </form>
+      {connection && (kind === 'jellyfin' ? <JellyfinPeople connection={connection} users={users} /> : <NavidromeAccounts connection={connection} users={users} />)}
+      {connection && <Actions connection={connection} onChange={onChange} run="Import" />}
+    </AppCard>
+  )
+}
+
+function JellyfinPeople({ connection, users }: { connection: Connection; users: Schemas['User'][] }) {
+  const { people, error, mapPerson } = usePeople(connection)
+  if (error) return <p className="text-sm text-warning">{sentence(error)}</p>
+  return <People people={people} users={users} none="Don’t import" onMap={(id, user) => void mapPerson(id, user)} />
+}
+
+/** Navidrome reads each person with their own sign-in: one account per Lithium person. */
+function NavidromeAccounts({ connection, users }: { connection: Connection; users: Schemas['User'][] }) {
+  const { people, reload } = usePeople(connection)
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-sm font-medium">People</h4>
+      <p className="text-sm text-muted-foreground">Navidrome shares each person’s music only with their own sign-in. Enter it for each person to import; leave the others empty.</p>
+      {users
+        .filter((u) => u.kind === 'local')
+        .map((user) => {
+          const account = people.find((p) => p.user_id === user.id)
+          return <NavidromeAccount key={`${user.id}-${account?.external_id ?? ''}`} connection={connection} user={user} account={account} onChange={reload} />
+        })}
+    </div>
+  )
+}
+
 export default function Page() {
   useTitle('Connections · Lithium')
   return (
-    <ServerSettingsLayout title="Connections" description="Bring what Plex, Sonarr, Radarr and Lidarr know into Lithium. Lithium reads them every hour and never changes them." cards>
+    <ServerSettingsLayout title="Connections" description="Bring what Plex, Jellyfin, Navidrome, Sonarr, Radarr and Lidarr know into Lithium. Lithium only reads them: it never changes them." cards>
       <Connections />
     </ServerSettingsLayout>
   )
 }
 
 /**
- * Plex and the *arr apps, each in its card. `setup`: one column with Plex open (the setup wizard);
+ * Plex, the music servers and the *arr apps, each in its card. `setup`: one column with Plex open (the setup wizard);
  * `onConnected` hears whether any is connected.
  */
 export function Connections({ setup, onConnected }: { setup?: boolean; onConnected?: (connected: boolean) => void }) {
@@ -452,6 +593,10 @@ export function Connections({ setup, onConnected }: { setup?: boolean; onConnect
         // Setup: one app per row (a grid would grow a column for the open card's span).
         <div className={setup ? 'flex flex-col gap-3' : 'grid grid-cols-1 items-start gap-4 lg:grid-cols-2'}>
           <PlexCard connection={of('plex')} users={users} onChange={load} open={setup} />
+          {(['jellyfin', 'navidrome'] as const).map((kind) => (
+            // Not keyed by the connection: the card stays open once connected.
+            <MusicCard key={kind} kind={kind} connection={of(kind)} users={users} onChange={load} />
+          ))}
           {ARR.map((app) => (
             <ArrCard key={`${app.kind}-${of(app.kind)?.id ?? 'new'}`} app={app} connection={of(app.kind)} libraries={libraries} onChange={load} />
           ))}

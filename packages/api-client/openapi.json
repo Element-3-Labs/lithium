@@ -3417,7 +3417,7 @@
         "tags": [
           "connections"
         ],
-        "summary": "Adds a connection; Plex syncs within the hour, or now when asked.",
+        "summary": "Adds a connection; Plex syncs within the hour, or now when asked; Jellyfin and Navidrome import\nwhen asked.",
         "operationId": "create_integration",
         "requestBody": {
           "content": {
@@ -3853,7 +3853,7 @@
         "tags": [
           "connections"
         ],
-        "summary": "A Plex connection's people and the Lithium accounts they map to (read from Plex again).",
+        "summary": "A connection's people and the Lithium accounts they map to (read from Plex or Jellyfin again;\nNavidrome's are the accounts entered).",
         "operationId": "integration_people",
         "parameters": [
           {
@@ -3899,7 +3899,7 @@
         "tags": [
           "connections"
         ],
-        "summary": "Maps a connection's person to a Lithium account (or to none).",
+        "summary": "Maps a connection's person to a Lithium account (or to none). Navidrome: adds or changes a\nperson's Navidrome account (one per person).",
         "operationId": "map_integration_person",
         "parameters": [
           {
@@ -4015,7 +4015,7 @@
         "tags": [
           "connections"
         ],
-        "summary": "Syncs a Plex connection now (in the background); its card follows. The *arr apps import instead.",
+        "summary": "Syncs a Plex connection, or imports from Jellyfin or Navidrome, now (in the background); its\ncard follows (`syncing`, then `last_result` or `last_error`). The *arr apps import by choice\ninstead.",
         "operationId": "sync_integration",
         "parameters": [
           {
@@ -17437,7 +17437,9 @@
           "plex",
           "sonarr",
           "radarr",
-          "lidarr"
+          "lidarr",
+          "jellyfin",
+          "navidrome"
         ]
       },
       "AppPlaying": {
@@ -19193,7 +19195,8 @@
         "type": "object",
         "required": [
           "external_id",
-          "external_name"
+          "external_name",
+          "secret_set"
         ],
         "properties": {
           "external_id": {
@@ -19202,6 +19205,10 @@
           },
           "external_name": {
             "type": "string"
+          },
+          "secret_set": {
+            "type": "boolean",
+            "description": "Navidrome: whether their password is saved (it's never sent back)."
           },
           "user_id": {
             "type": [
@@ -23300,7 +23307,7 @@
           },
           "lastfm_api_key_set": {
             "type": "boolean",
-            "description": "Whether the server uses its own Last.fm API key and secret (scrobbling); without\nthem, the one Lithium's builds carry, if any."
+            "description": "Whether a Last.fm API key and secret are configured (people can then link Last.fm)."
           },
           "omdb_api_key_set": {
             "type": "boolean",
@@ -23652,7 +23659,7 @@
               "string",
               "null"
             ],
-            "description": "The API key (the *arr apps) or token (Plex)."
+            "description": "The API key (the *arr apps, Jellyfin) or token (Plex). Navidrome has none: each person\nsigns in with their own (see the people)."
           },
           "url": {
             "type": "string"
@@ -24652,7 +24659,15 @@
         ],
         "properties": {
           "external_id": {
-            "type": "string"
+            "type": "string",
+            "description": "Their id in the other app; Navidrome: their username there."
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Navidrome: their password there (checked with Navidrome, then sealed); absent keeps the\nsaved one."
           },
           "user_id": {
             "type": [
@@ -24660,7 +24675,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "A local Lithium account, or null to not sync this person."
+            "description": "A local Lithium account, or null to not sync this person (Navidrome: removes the account)."
           }
         }
       },
