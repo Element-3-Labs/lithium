@@ -5,6 +5,7 @@
 
 pub mod channels;
 mod email;
+pub mod preview;
 pub mod sources;
 
 use std::collections::HashMap;
@@ -165,6 +166,41 @@ pub struct Notice {
     pub item: Option<i64>,
     /// …or this library.
     pub library: Option<i64>,
+    /// Put before the title on chat channels, ntfy and email subjects.
+    pub emoji: &'static str,
+    /// The titles to picture: one poster, or a preview of the first four.
+    pub pictures: Vec<i64>,
+    /// The picture, made once before delivery (see [`preview::picture`]).
+    pub image: Option<Vec<u8>>,
+}
+
+impl Notice {
+    /// The title with its emoji, as chat channels show it.
+    pub fn heading(&self) -> String {
+        if self.emoji.is_empty() {
+            self.title.clone()
+        } else {
+            format!("{} {}", self.emoji, self.title)
+        }
+    }
+}
+
+/// The emoji for a notification kind (`library.new` picks by library, see `sources`).
+pub fn emoji(key: &str) -> &'static str {
+    match key {
+        "library.new" => "🆕",
+        "episode.new" => "📺",
+        "request.available" => "🎉",
+        "request.decided" => "📬",
+        "request.new" => "🙋",
+        "download.done" => "✅",
+        "download.failed" | "download.stalled" => "⚠️",
+        "shared.with_you" => "🔗",
+        "update.available" => "🆕",
+        "server.problem" => "🩺",
+        "test" => "🔔",
+        _ => "",
+    }
 }
 
 /// Where deliveries go (tests point them at a local receiver) and how they retry.
@@ -325,7 +361,7 @@ pub async fn send(state: &AppState, notice: Notice) {
     }
 }
 
-async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
+async fn route(state: &AppState, mut notice: Notice) -> sqlx::Result<()> {
     let people: Vec<(i64, Role, Option<String>)> = match &notice.audience {
         Audience::Users(ids) if ids.is_empty() => return Ok(()),
         Audience::Users(ids) => {
@@ -351,6 +387,9 @@ async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
         }
         Audience::Server => Vec::new(),
     };
+    if notice.image.is_none() {
+        notice.image = preview::picture(state, &notice.pictures).await;
+    }
     let notice = std::sync::Arc::new(notice);
     if !matches!(notice.audience, Audience::Users(_)) {
         to_server_channels(state, &notice).await?;

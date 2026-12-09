@@ -28,22 +28,62 @@ pub struct ChannelConfig {
     pub server: Option<String>,
 }
 
-/// The text of a message: its title, then its body.
+/// The text of a message: its title (with its emoji), then its body.
 // shortcut: no link in chat or email messages, as the server knows no public web address to make
 // `notice.link` absolute; add one once a server URL setting exists (webhooks and devices get the path).
 fn text(notice: &Notice) -> String {
     if notice.body.is_empty() {
-        notice.title.clone()
+        notice.heading()
     } else {
-        format!("{}\n{}", notice.title, notice.body)
+        format!("{}\n{}", notice.heading(), notice.body)
     }
 }
 
-/// Delivers `notice` on `channel`.
+/// A header value: plain ASCII as is, anything else as an RFC 2047 encoded word (ntfy decodes it).
+fn header_text(text: &str) -> String {
+    use base64::Engine;
+    if text.chars().all(|c| c.is_ascii() && !c.is_ascii_control()) {
+        return text.to_owned();
+    }
+    let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+    format!(
+        "=?UTF-8?B?{}?=",
+        base64::engine::general_purpose::STANDARD.encode(clean)
+    )
+}
+
+/// The picture as a multipart file.
+fn jpeg(image: &[u8]) -> reqwest::multipart::Part {
+    reqwest::multipart::Part::bytes(image.to_vec())
+        .file_name("lithium.jpg")
+        .mime_str("image/jpeg")
+        .expect("a valid type")
+}
+
+/// Delivers `notice` on `channel`, with its picture where the channel takes one; when sending the
+/// picture fails, once more as text.
 pub async fn deliver(
     state: &AppState,
     channel: &ChannelRow,
     notice: &Notice,
+) -> Result<(), String> {
+    match notice.image.as_deref() {
+        Some(image) => match deliver_as(state, channel, notice, Some(image)).await {
+            Err(e) => {
+                tracing::debug!(error = e, "picture not sent: as text");
+                deliver_as(state, channel, notice, None).await
+            }
+            ok => ok,
+        },
+        None => deliver_as(state, channel, notice, None).await,
+    }
+}
+
+async fn deliver_as(
+    state: &AppState,
+    channel: &ChannelRow,
+    notice: &Notice,
+    image: Option<&[u8]>,
 ) -> Result<(), String> {
     let config: ChannelConfig = serde_json::from_str(&channel.config).unwrap_or_default();
     let secret = || -> Result<String, String> {
@@ -58,8 +98,8 @@ pub async fn deliver(
             .map_err(|_| "Its saved token can't be read: enter it again".to_string())
     };
     let http = &state.notify.http;
-    let response = match channel.kind.as_str() {
-        "telegram" => {
+    let response = match (channel.kind.as_str(), image) {
+        ("telegram", None) => {
             let url = format!("{}/bot{}/sendMessage", state.notify.telegram_api, secret()?);
             let chat = config.chat_id.as_deref().unwrap_or_default();
             http.post(url)
@@ -67,44 +107,75 @@ pub async fn deliver(
                 .send()
                 .await
         }
-        "discord" => {
+        ("telegram", Some(image)) => {
+            let url = format!("{}/bot{}/sendPhoto", state.notify.telegram_api, secret()?);
+            let chat = config.chat_id.clone().unwrap_or_default();
+            // Captions hold 1024 characters.
+            let mut caption = text(notice);
+            if caption.chars().count() > 1024 {
+                caption = format!("{}…", truncate(&caption, 1023));
+            }
+            let form = reqwest::multipart::Form::new()
+                .text("chat_id", chat)
+                .text("caption", caption)
+                .part("photo", jpeg(image));
+            http.post(url).multipart(form).send().await
+        }
+        ("discord", None) => {
             http.post(secret()?)
                 .json(&serde_json::json!({ "content": text(notice) }))
                 .send()
                 .await
         }
-        "slack" => {
+        ("discord", Some(image)) => {
+            let form = reqwest::multipart::Form::new()
+                .text(
+                    "payload_json",
+                    serde_json::json!({ "content": text(notice) }).to_string(),
+                )
+                .part("files[0]", jpeg(image));
+            http.post(secret()?).multipart(form).send().await
+        }
+        ("slack", _) => {
             http.post(secret()?)
                 .json(&serde_json::json!({ "text": text(notice) }))
                 .send()
                 .await
         }
-        "webhook" => http.post(secret()?).json(&payload(notice)).send().await,
-        "ntfy" => {
+        ("webhook", _) => http.post(secret()?).json(&payload(notice)).send().await,
+        ("ntfy", image) => {
             let server = config
                 .server
                 .as_deref()
                 .unwrap_or(&state.notify.ntfy_server);
             let topic = config.topic.as_deref().unwrap_or_default();
-            let mut request = http
-                .post(format!("{}/{topic}", server.trim_end_matches('/')))
-                .header("Title", ascii(&notice.title))
-                .body(notice.body.clone());
+            let url = format!("{}/{topic}", server.trim_end_matches('/'));
+            let mut request = match image {
+                // An attachment is the body; the text goes in the Message header.
+                Some(image) => http
+                    .put(url)
+                    .header("Filename", "lithium.jpg")
+                    .header("Message", header_text(&notice.body))
+                    .body(image.to_vec()),
+                None => http.post(url).body(notice.body.clone()),
+            }
+            .header("Title", header_text(&notice.heading()));
             if channel.secret.is_some() {
                 request = request.bearer_auth(secret()?);
             }
             request.send().await
         }
-        "email" => {
+        ("email", image) => {
             return email(
                 state,
                 config.address.as_deref().unwrap_or_default(),
-                &notice.title,
+                &notice.heading(),
                 &notice.body,
+                image,
             )
             .await;
         }
-        "device" => {
+        ("device", _) => {
             // Shown while the device's app is open; nothing to report otherwise.
             if let Some(session) = channel.session_id {
                 state
@@ -113,7 +184,7 @@ pub async fn deliver(
             }
             return Ok(());
         }
-        other => return Err(format!("Unknown channel {other}")),
+        (other, _) => return Err(format!("Unknown channel {other}")),
     };
     let response = response.map_err(|e| {
         if e.is_timeout() {
@@ -138,19 +209,6 @@ pub async fn deliver(
         })
         .unwrap_or_else(|| status.canonical_reason().unwrap_or("refused").to_owned());
     Err(format!("{} ({})", truncate(&reason, 200), status.as_u16()))
-}
-
-/// HTTP headers carry ASCII only.
-fn ascii(text: &str) -> String {
-    text.chars()
-        .map(|c| {
-            if c.is_ascii() && !c.is_ascii_control() {
-                c
-            } else {
-                '?'
-            }
-        })
-        .collect()
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -224,7 +282,13 @@ pub async fn save_smtp(
 }
 
 /// The message an email channel sends.
-pub fn message(from: &str, to: &str, title: &str, body: &str) -> Result<Message, String> {
+pub fn message(
+    from: &str,
+    to: &str,
+    title: &str,
+    body: &str,
+    image: Option<&[u8]>,
+) -> Result<Message, String> {
     let from: Mailbox = from
         .parse()
         .map_err(|_| "The server's sender address isn't valid".to_string())?;
@@ -236,6 +300,21 @@ pub fn message(from: &str, to: &str, title: &str, body: &str) -> Result<Message,
         super::email::LOGO.to_vec(),
         ContentType::parse("image/png").expect("a valid type"),
     );
+    let mut related = MultiPart::related()
+        .singlepart(SinglePart::html(super::email::html(
+            title,
+            body,
+            image.is_some(),
+        )))
+        .singlepart(logo);
+    if let Some(image) = image {
+        related = related.singlepart(
+            Attachment::new_inline(super::email::PICTURE_ID.to_owned()).body(
+                image.to_vec(),
+                ContentType::parse("image/jpeg").expect("a valid type"),
+            ),
+        );
+    }
     Message::builder()
         .from(from)
         .to(to)
@@ -243,22 +322,24 @@ pub fn message(from: &str, to: &str, title: &str, body: &str) -> Result<Message,
         .multipart(
             MultiPart::alternative()
                 .singlepart(SinglePart::plain(text.to_owned()))
-                .multipart(
-                    MultiPart::related()
-                        .singlepart(SinglePart::html(super::email::html(title, body)))
-                        .singlepart(logo),
-                ),
+                .multipart(related),
         )
         .map_err(|e| e.to_string())
 }
 
 /// Sends one email through the server's SMTP settings.
-pub async fn email(state: &AppState, to: &str, title: &str, body: &str) -> Result<(), String> {
+pub async fn email(
+    state: &AppState,
+    to: &str,
+    title: &str,
+    body: &str,
+    image: Option<&[u8]>,
+) -> Result<(), String> {
     let smtp = smtp(state)
         .await
         .map_err(|e| e.to_string())?
         .ok_or("The server's email isn't set up")?;
-    let message = message(&smtp.from, to, title, body)?;
+    let message = message(&smtp.from, to, title, body, image)?;
     let tls = || TlsParameters::new(smtp.host.clone()).map_err(|e| e.to_string());
     let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&smtp.host)
         .port(smtp.port)
@@ -302,6 +383,7 @@ mod tests {
             "alex@example.com",
             "Request available",
             "Dune is here",
+            None,
         )
         .unwrap();
         let raw = String::from_utf8(built.formatted()).unwrap();
@@ -313,12 +395,27 @@ mod tests {
         assert!(raw.contains("multipart/alternative"));
         assert!(raw.contains("text/html"));
         assert!(raw.contains("Content-ID: <logo>"));
-        assert!(message("nope", "alex@example.com", "t", "b").is_err());
-        assert!(message("lithium@example.com", "not an address", "t", "b").is_err());
+        assert!(!raw.contains("Content-ID: <picture>"));
+        assert!(message("nope", "alex@example.com", "t", "b", None).is_err());
+        assert!(message("lithium@example.com", "not an address", "t", "b", None).is_err());
+        // With a poster: inline, next to the logo.
+        let with = message(
+            "lithium@example.com",
+            "a@example.com",
+            "t",
+            "b",
+            Some(&[1, 2, 3]),
+        )
+        .unwrap();
+        let raw = String::from_utf8(with.formatted()).unwrap();
+        assert!(raw.contains("Content-ID: <picture>"));
+        assert!(raw.contains("cid:picture"));
     }
 
     #[test]
-    fn headers_stay_ascii() {
-        assert_eq!(ascii("Amélie\n"), "Am?lie?");
+    fn headers_carry_utf8_as_encoded_words() {
+        assert_eq!(header_text("Dune"), "Dune");
+        // "🍿 Amélie", control characters dropped.
+        assert_eq!(header_text("🍿 Amélie\n"), "=?UTF-8?B?8J+NvyBBbcOpbGll?=");
     }
 }

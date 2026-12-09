@@ -25,6 +25,9 @@ fn notice(
         link: None,
         item: None,
         library: None,
+        emoji: super::emoji(key),
+        pictures: Vec::new(),
+        image: None,
     }
 }
 
@@ -117,6 +120,7 @@ async fn requests_available(state: &AppState) -> sqlx::Result<()> {
             );
             told.link = Some(format!("/items/{item}"));
             told.item = Some(item);
+            told.pictures = vec![item];
             send(state, told).await;
             // Its public twin for the server's channels, once per title, without who asked.
             if announced.insert(item) {
@@ -128,6 +132,7 @@ async fn requests_available(state: &AppState) -> sqlx::Result<()> {
                 );
                 public.link = Some(format!("/items/{item}"));
                 public.item = Some(item);
+                public.pictures = vec![item];
                 send(state, public).await;
             }
         }
@@ -264,22 +269,35 @@ async fn scanned(state: &AppState, data: &Value) -> sqlx::Result<()> {
         return Ok(());
     };
     // New in libraries: the titles this scan added, one summary.
-    let titles: Vec<String> = sqlx::query_scalar(
-        "SELECT title FROM items WHERE library_id = ? AND id > ? AND parent_id IS NULL ORDER BY id",
+    let added: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT id, title FROM items WHERE library_id = ? AND id > ? AND parent_id IS NULL ORDER BY id",
     )
     .bind(library)
     .bind(after)
     .fetch_all(&state.db)
     .await?;
-    if !titles.is_empty() {
+    if !added.is_empty() {
         let name = library_name(state, Some(library)).await;
+        let kind: Option<String> = sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
+            .bind(library)
+            .fetch_optional(&state.db)
+            .await?;
+        let (pictures, titles): (Vec<i64>, Vec<String>) = added.into_iter().unzip();
         let mut told = notice(
             "library.new",
             Audience::Everyone,
             format!("{} new in {name}", titles.len()),
             listed(&titles),
         );
+        told.emoji = match kind.as_deref() {
+            Some("movies") => "🍿",
+            Some("shows") => "📺",
+            Some("music") => "🎵",
+            Some("radio") => "📻",
+            _ => told.emoji,
+        };
         told.library = Some(library);
+        told.pictures = pictures;
         send(state, told).await;
     }
     new_episodes(state, library, after).await
@@ -341,7 +359,10 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
     .fetch_all(&state.db)
     .await?;
     if total > EPISODES_ONE_BY_ONE {
-        let titles: Vec<String> = shows.into_iter().map(|(_, title, _)| title).collect();
+        let (pictures, titles): (Vec<i64>, Vec<String>) = shows
+            .into_iter()
+            .map(|(show, title, _)| (show, title))
+            .unzip();
         let mut told = notice(
             "episode.new",
             Audience::Server,
@@ -349,23 +370,26 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
             listed(&titles),
         );
         told.library = Some(library);
+        told.pictures = pictures;
         send(state, told).await;
     } else {
         for (show, title, n) in shows {
             let mut told = notice("episode.new", Audience::Server, episodes(n), title);
             told.link = Some(format!("/items/{show}"));
             told.item = Some(show);
+            told.pictures = vec![show];
             send(state, told).await;
         }
     }
     if total > EPISODES_ONE_BY_ONE {
-        let mut per_person: BTreeMap<i64, (i64, Vec<String>)> = BTreeMap::new();
-        for (user, _, title, n) in rows {
+        let mut per_person: BTreeMap<i64, (i64, Vec<String>, Vec<i64>)> = BTreeMap::new();
+        for (user, show, title, n) in rows {
             let entry = per_person.entry(user).or_default();
             entry.0 += n;
             entry.1.push(title);
+            entry.2.push(show);
         }
-        for (user, (n, shows)) in per_person {
+        for (user, (n, shows, pictures)) in per_person {
             let mut told = notice(
                 "episode.new",
                 Audience::Users(vec![user]),
@@ -373,6 +397,7 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
                 listed(&shows),
             );
             told.library = Some(library);
+            told.pictures = pictures;
             send(state, told).await;
         }
         return Ok(());
@@ -386,6 +411,7 @@ async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Resul
         );
         told.link = Some(format!("/items/{show}"));
         told.item = Some(show);
+        told.pictures = vec![show];
         send(state, told).await;
     }
     Ok(())

@@ -5,6 +5,8 @@
 /// The logo, sent inside the email (`cid:logo`): it shows without loading anything from elsewhere.
 pub const LOGO: &[u8] = include_bytes!("logo.png");
 pub const LOGO_ID: &str = "logo";
+/// The inline poster or preview, when the notice has one.
+pub const PICTURE_ID: &str = "picture";
 
 const GROUND: &str = "#141518";
 const CARD: &str = "#1c1d21";
@@ -30,8 +32,15 @@ fn escape(text: &str) -> String {
 }
 
 /// The email's HTML: `title` as its heading, `body` (plain text, line breaks kept) under it.
-pub fn html(title: &str, body: &str) -> String {
+pub fn html(title: &str, body: &str, picture: bool) -> String {
     let title = escape(title);
+    let picture = if picture {
+        format!(
+            r#"<tr><td style="padding-bottom:20px"><img src="cid:{PICTURE_ID}" alt="" style="display:block;max-width:100%;height:auto;border:0;border-radius:8px"></td></tr>"#
+        )
+    } else {
+        String::new()
+    };
     let body = if body.is_empty() {
         String::new()
     } else {
@@ -57,7 +66,7 @@ pub fn html(title: &str, body: &str) -> String {
 </td></tr>
 <tr><td bgcolor="{CARD}" style="background:{CARD};border:1px solid {BORDER};border-radius:12px;padding:28px 28px 32px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-<tr><td style="font-size:22px;line-height:1.3;font-weight:600;color:{TEXT}">{title}</td></tr>
+{picture}<tr><td style="font-size:22px;line-height:1.3;font-weight:600;color:{TEXT}">{title}</td></tr>
 {body}
 </table>
 </td></tr>
@@ -78,10 +87,12 @@ mod tests {
 
     #[test]
     fn escapes_the_text_and_keeps_its_lines() {
-        let page = html("Dune <2021>", "Ready to watch\n& more");
+        let page = html("Dune <2021>", "Ready to watch\n& more", false);
         assert!(page.contains("Dune &lt;2021&gt;"));
         assert!(page.contains("Ready to watch<br>&amp; more"));
         assert!(page.contains("cid:logo"));
-        assert!(!html("Only a title", "").contains("line-height:1.6;color"));
+        assert!(!html("Only a title", "", false).contains("line-height:1.6;color"));
+        assert!(!page.contains("cid:picture"));
+        assert!(html("t", "", true).contains("cid:picture"));
     }
 }

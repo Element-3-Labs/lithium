@@ -18,28 +18,32 @@ type Received = Arc<Mutex<Vec<(String, Option<String>, String)>>>;
 async fn receiver() -> (String, Received) {
     let got: Received = Arc::default();
     let kept = got.clone();
-    let app = axum::Router::new().fallback(move |uri: Uri, headers: HeaderMap, body: String| {
-        let kept = kept.clone();
-        async move {
-            let title = headers
-                .get("title")
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_owned);
-            kept.lock()
-                .unwrap()
-                .push((uri.path().to_owned(), title, body));
-            if uri.path() == "/latest.json" {
-                return (StatusCode::OK, r#"{"version":"v99.0.0"}"#);
+    let app = axum::Router::new().fallback(
+        move |uri: Uri, headers: HeaderMap, body: axum::body::Bytes| {
+            // Photos come as multipart with JPEG bytes: kept as lossy text.
+            let body = String::from_utf8_lossy(&body).into_owned();
+            let kept = kept.clone();
+            async move {
+                let title = headers
+                    .get("title")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned);
+                kept.lock()
+                    .unwrap()
+                    .push((uri.path().to_owned(), title, body));
+                if uri.path() == "/latest.json" {
+                    return (StatusCode::OK, r#"{"version":"v99.0.0"}"#);
+                }
+                if uri.path().starts_with("/botbad/") {
+                    return (
+                        StatusCode::UNAUTHORIZED,
+                        r#"{"ok":false,"description":"Unauthorized"}"#,
+                    );
+                }
+                (StatusCode::OK, r#"{"ok":true}"#)
             }
-            if uri.path().starts_with("/botbad/") {
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    r#"{"ok":false,"description":"Unauthorized"}"#,
-                );
-            }
-            (StatusCode::OK, r#"{"ok":true}"#)
-        }
-    });
+        },
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(axum::serve(listener, app).into_future());
@@ -246,7 +250,7 @@ async fn channels_are_checked_kept_private_and_tested() {
         telegram_body["text"]
             .as_str()
             .unwrap()
-            .starts_with("Test from Lithium")
+            .starts_with("🔔 Test from Lithium")
     );
     let discord_body: Value = serde_json::from_str(&at("/discord").2).unwrap();
     assert!(
@@ -261,7 +265,11 @@ async fn channels_are_checked_kept_private_and_tested() {
     assert_eq!(hook["key"], "test");
     assert_eq!(hook["title"], "Test from Lithium");
     let ntfy_request = at("/lithium-alex");
-    assert_eq!(ntfy_request.1.as_deref(), Some("Test from Lithium"));
+    // "🔔 Test from Lithium", as an RFC 2047 encoded word.
+    assert_eq!(
+        ntfy_request.1.as_deref(),
+        Some("=?UTF-8?B?8J+UlCBUZXN0IGZyb20gTGl0aGl1bQ==?=")
+    );
 
     // A wrong token: the error is said and kept on the channel; a blank secret keeps the saved one.
     let path = format!("/api/v1/me/channels/{telegram}");
@@ -364,6 +372,9 @@ async fn a_notice_reaches_who_may_see_it_as_they_chose() {
         link: None,
         item: None,
         library,
+        emoji: "",
+        pictures: Vec::new(),
+        image: None,
     };
     let paths = |got: &[(String, Option<String>, String)]| {
         got.iter()
@@ -1026,4 +1037,88 @@ async fn server_channels_carry_what_they_chose_once() {
         .map(|(.., b)| b.to_lowercase())
         .collect();
     assert!(server.iter().all(|b| !b.contains("lee")), "{server:?}");
+}
+
+/// Gives `item` a stored poster of one colour, as artwork fetching would.
+async fn poster(state: &AppState, item: i64, color: [u8; 3]) {
+    let dir = state.metadata.images_dir.join(item.to_string());
+    std::fs::create_dir_all(&dir).unwrap();
+    image::RgbImage::from_pixel(200, 300, image::Rgb(color))
+        .save(dir.join("poster.jpg"))
+        .unwrap();
+    sqlx::query("UPDATE items SET poster = 'poster.jpg' WHERE id = ?")
+        .bind(item)
+        .execute(&state.db)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn new_titles_come_with_their_posters_and_an_emoji() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let movies = create_library(&app, &owner, "movies", tempfile::tempdir().unwrap().path()).await
+        ["id"]
+        .as_i64()
+        .unwrap();
+    channel(
+        &app,
+        &owner,
+        json!({ "kind": "telegram", "secret": "good", "config": { "chat_id": "42" } }),
+    )
+    .await;
+    channel(
+        &app,
+        &owner,
+        json!({ "kind": "discord", "secret": format!("{url}/discord") }),
+    )
+    .await;
+    channel(
+        &app,
+        &owner,
+        json!({ "kind": "ntfy", "config": { "topic": "films" } }),
+    )
+    .await;
+    let scanned = |after: i64| json!({ "type": "library.scan", "data": { "library_id": movies, "state": "finished", "added": 1, "after_item": after } });
+
+    // Six movies, five with a poster: one preview, the text as caption.
+    let mut after = 0;
+    for (i, title) in ["Dune", "Arrival", "Heat", "Alien", "Ronin", "Up"]
+        .iter()
+        .enumerate()
+    {
+        let id = item(&state, movies, None, "movie", title, json!({})).await;
+        if i != 1 {
+            poster(&state, id, [40 * i as u8, 90, 200]).await;
+        }
+        if i == 0 {
+            after = id - 1;
+        }
+    }
+    notify::sources::on_event(&state, &scanned(after)).await;
+    let first = received(&got, 3).await;
+    let at = |got: &[(String, Option<String>, String)], path: &str| {
+        got.iter()
+            .find(|(p, ..)| p == path)
+            .unwrap_or_else(|| panic!("nothing at {path}: {got:?}"))
+            .clone()
+    };
+    let photo = at(&first, "/botgood/sendPhoto").2;
+    assert!(photo.contains("name=\"caption\""), "{photo}");
+    assert!(photo.contains("🍿 6 new in My movies\nDune, Arrival, Heat and 3 more"));
+    assert!(photo.contains("filename=\"lithium.jpg\""));
+    assert!(photo.contains("Content-Type: image/jpeg"));
+    let discord = at(&first, "/discord").2;
+    assert!(discord.contains("name=\"files[0]\""));
+    assert!(discord.contains("🍿 6 new in My movies"));
+    // ntfy: the picture is the body, the title an encoded word.
+    let ntfy = at(&first, "/films");
+    assert!(ntfy.1.unwrap().starts_with("=?UTF-8?B?"));
+
+    // One movie with no poster: text, still with its emoji.
+    got.lock().unwrap().clear();
+    let bare = item(&state, movies, None, "movie", "Tenet", json!({})).await;
+    notify::sources::on_event(&state, &scanned(bare - 1)).await;
+    let second = received(&got, 3).await;
+    let text: Value = serde_json::from_str(&at(&second, "/botgood/sendMessage").2).unwrap();
+    assert_eq!(text["text"], "🍿 1 new in My movies\nTenet");
 }

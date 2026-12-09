@@ -273,7 +273,7 @@ fn checked_config(kind: &str, config: ChannelConfig) -> Result<ChannelConfig, Ap
         "email" => {
             let address = field(config.address).unwrap_or_default();
             if address.len() > 254
-                || channels::message("a@example.com", &address, "t", "b").is_err()
+                || channels::message("a@example.com", &address, "t", "b", None).is_err()
             {
                 return bad("the email address isn't valid");
             }
@@ -486,7 +486,18 @@ pub struct DeliveryTest {
     pub error: Option<String>,
 }
 
-/// Sends a test message on one of the person's channels, now.
+/// The titles added last (that `who` may see), pictured in a test message as new titles would be.
+async fn latest_titles(state: &AppState, who: Option<&CurrentUser>) -> Result<Vec<i64>, ApiError> {
+    let visible = who.map_or_else(|| "1".to_owned(), |u| crate::library::item_visible("i", u));
+    Ok(sqlx::query_scalar(&format!(
+        "SELECT i.id FROM items i WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show', 'album')
+           AND {visible} ORDER BY i.id DESC LIMIT 6"
+    ))
+    .fetch_all(&state.db)
+    .await?)
+}
+
+/// Sends a test message on one of the person's channels, now: with a preview of the latest titles.
 #[utoipa::path(post, path = "/me/channels/{id}/test", operation_id = "test_my_channel", tag = "notifications",
     params(("id" = i64, Path)), responses((status = 200, body = DeliveryTest), (status = 404, body = crate::error::Problem)))]
 pub async fn test(
@@ -495,6 +506,7 @@ pub async fn test(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<DeliveryTest>, ApiError> {
     let row = own(&state, &current, id).await?;
+    let latest = latest_titles(&state, Some(&current)).await?;
     let notice = Notice {
         key: "test",
         audience: Audience::Users(vec![]),
@@ -503,6 +515,9 @@ pub async fn test(
         link: Some("/settings/notifications".into()),
         item: None,
         library: None,
+        emoji: notify::emoji("test"),
+        image: notify::preview::picture(&state, &latest).await,
+        pictures: latest,
     };
     let outcome = channels::deliver(&state, &row.channel, &notice).await;
     notify::keep_outcome(&state, Table::People, id, &outcome).await;
@@ -575,7 +590,9 @@ pub async fn put_email(
             "security is starttls, tls or none".into(),
         ));
     }
-    if smtp.from.len() > 254 || channels::message(&smtp.from, "a@example.com", "t", "b").is_err() {
+    if smtp.from.len() > 254
+        || channels::message(&smtp.from, "a@example.com", "t", "b", None).is_err()
+    {
         return Err(ApiError::BadRequest(
             "the sender address isn't valid".into(),
         ));
@@ -611,6 +628,7 @@ pub async fn test_email(
         body.to.trim(),
         "Test from Lithium",
         "The server's email works.",
+        None,
     )
     .await;
     Ok(Json(DeliveryTest {
@@ -904,6 +922,7 @@ pub async fn test_server(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<DeliveryTest>, ApiError> {
     let row = server_channel(&state, id).await?;
+    let latest = latest_titles(&state, None).await?;
     let notice = Notice {
         key: "test",
         audience: Audience::Server,
@@ -912,6 +931,9 @@ pub async fn test_server(
         link: None,
         item: None,
         library: None,
+        emoji: notify::emoji("test"),
+        image: notify::preview::picture(&state, &latest).await,
+        pictures: latest,
     };
     let outcome = channels::deliver(&state, &row.channel.channel(), &notice).await;
     notify::keep_outcome(&state, Table::Server, id, &outcome).await;
