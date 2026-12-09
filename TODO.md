@@ -12,6 +12,7 @@
 - web player subtitles does not display
 - other videos: thumbnail?
 - tile size
+- radio (same style "playlist")
 
 # Later
 
