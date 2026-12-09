@@ -2,6 +2,18 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.5.2 — 2026-12-09
+
+### New
+- **Check for updates** in the desktop app and the Server app: in Settings and in the tray menu. Both also check every hour, so an app left running in the tray still updates.
+- **The website** shows the current version in its header and on the download page.
+- **The API reference** marks every admin-only endpoint, as the server itself reports them.
+
+### Fixed
+- An admin-only request from someone else is refused with a clear message: "Only the server's owners and admins can do this".
+- The REST API sidebar starts at its overview.
+- The docs say who appears as an app to agents, and that servers connect directly or through a relay.
+
 ## 0.5.1 — 2026-12-08
 
 ### New
