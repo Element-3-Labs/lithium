@@ -153,7 +153,9 @@ pub async fn start_lastfm(
 
 async fn lastfm_keys(state: &AppState) -> Result<lastfm::Keys, ApiError> {
     lastfm::keys(&state.db).await?.ok_or_else(|| {
-        ApiError::Conflict("Last.fm needs an API key: an admin can add one in Metadata".into())
+        ApiError::Conflict(
+            "Last.fm needs an API key: an admin can add one in Posters and info".into(),
+        )
     })
 }
 

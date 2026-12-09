@@ -8,7 +8,7 @@ use sqlx::SqlitePool;
 use super::{Listen, Track};
 use crate::metadata::Http;
 
-/// The server's own Last.fm API account (admins, under Advanced); builds carry Lithium's.
+/// The server's Last.fm API account, which an admin enters: without it, Last.fm can't be linked.
 pub const SETTING_KEY: &str = "lastfm_api_key";
 pub const SETTING_SECRET: &str = "lastfm_api_secret";
 
@@ -20,27 +20,16 @@ pub struct Keys {
     pub secret: String,
 }
 
-/// The API key and secret: the admin's, else the environment's, else the build's.
+/// The API key and secret the admin entered (else the environment's: the e2e runner's stand-in).
 pub async fn keys(db: &SqlitePool) -> Result<Option<Keys>> {
-    let pick = async |setting: &str, env: &str, built: Option<&str>| -> Result<Option<String>> {
+    let pick = async |setting: &str, env: &str| -> Result<Option<String>> {
         Ok(crate::metadata::setting(db, setting)
             .await?
             .or_else(|| std::env::var(env).ok())
-            .or(built.map(str::to_owned))
             .filter(|v| !v.trim().is_empty()))
     };
-    let key = pick(
-        SETTING_KEY,
-        "LITHIUM_LASTFM_KEY",
-        option_env!("LITHIUM_LASTFM_KEY"),
-    )
-    .await?;
-    let secret = pick(
-        SETTING_SECRET,
-        "LITHIUM_LASTFM_SECRET",
-        option_env!("LITHIUM_LASTFM_SECRET"),
-    )
-    .await?;
+    let key = pick(SETTING_KEY, "LITHIUM_LASTFM_KEY").await?;
+    let secret = pick(SETTING_SECRET, "LITHIUM_LASTFM_SECRET").await?;
     Ok(key.zip(secret).map(|(key, secret)| Keys { key, secret }))
 }
 

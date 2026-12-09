@@ -31,8 +31,7 @@ pub struct MetadataSettings {
     pub omdb_scored: i64,
     /// Until when OMDb is paused after refusing the key or reaching its daily limit (RFC 3339).
     pub omdb_paused_until: Option<String>,
-    /// Whether the server uses its own Last.fm API key and secret (scrobbling); without
-    /// them, the one Lithium's builds carry, if any.
+    /// Whether a Last.fm API key and secret are configured (people can then link Last.fm).
     pub lastfm_api_key_set: bool,
 }
 

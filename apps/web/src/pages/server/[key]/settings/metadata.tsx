@@ -168,54 +168,52 @@ export default function Page() {
           )}
         </form>
       </SettingsSection>
-      {advanced && (
-        <SettingsSection
-          icon={AudioLines}
-          title="Last.fm (listening history)"
-          status={settings?.lastfm_api_key_set ? 'This server’s key' : 'Lithium’s key'}
-          description="Who links Last.fm sends their plays through an API account. Lithium has its own; use yours to see the calls under your account. It stays on this server and is never shown again."
+      <SettingsSection
+        icon={AudioLines}
+        title="Listening history (Last.fm)"
+        status={settings?.lastfm_api_key_set ? 'Key saved' : 'Optional'}
+        description="Lets people send what they play to their Last.fm account. ListenBrainz needs nothing here. The key stays on this server and is never shown again."
+      >
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={submit(() => ({ lastfm_api_key: extra.lastfm_api_key.trim() || undefined, lastfm_api_secret: extra.lastfm_api_secret.trim() || undefined }))}
         >
-          <form
-            className="flex flex-col gap-3"
-            onSubmit={submit(() => ({ lastfm_api_key: extra.lastfm_api_key.trim() || undefined, lastfm_api_secret: extra.lastfm_api_secret.trim() || undefined }))}
-          >
-            <Label htmlFor="lastfm-key">Last.fm API key and shared secret</Label>
-            <p className="text-sm text-muted-foreground">
-              <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener" className={linkClass}>
-                Make a Last.fm API account
-              </a>
-              , then paste both. People who linked Last.fm with the other key link it again.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <SecretField
-                id="lastfm-key"
-                value={extra.lastfm_api_key}
-                onChange={(lastfm_api_key) => setExtra({ ...extra, lastfm_api_key })}
-                saved={!!settings?.lastfm_api_key_set}
-                what="Last.fm API key"
-                placeholder="API key"
-                className="min-w-48 flex-1"
-              />
-              <SecretField
-                value={extra.lastfm_api_secret}
-                onChange={(lastfm_api_secret) => setExtra({ ...extra, lastfm_api_secret })}
-                saved={!!settings?.lastfm_api_key_set}
-                what="Last.fm shared secret"
-                placeholder="Shared secret"
-                className="min-w-48 flex-1"
-              />
-              <Button type="submit" variant="secondary" className="h-11" disabled={!extra.lastfm_api_key.trim() || !extra.lastfm_api_secret.trim()}>
-                Save
-              </Button>
-            </div>
-            {settings?.lastfm_api_key_set && (
-              <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ lastfm_api_key: '', lastfm_api_secret: '' })}>
-                Use Lithium’s key
-              </Button>
-            )}
-          </form>
-        </SettingsSection>
-      )}
+          <Label htmlFor="lastfm-key">Last.fm API key and shared secret</Label>
+          <p className="text-sm text-muted-foreground">
+            <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener" className={linkClass}>
+              Make a Last.fm API account
+            </a>
+            , then paste its API key and shared secret. A new key asks everyone who linked Last.fm to link it again.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <SecretField
+              id="lastfm-key"
+              value={extra.lastfm_api_key}
+              onChange={(lastfm_api_key) => setExtra({ ...extra, lastfm_api_key })}
+              saved={!!settings?.lastfm_api_key_set}
+              what="Last.fm API key"
+              placeholder="API key"
+              className="min-w-48 flex-1"
+            />
+            <SecretField
+              value={extra.lastfm_api_secret}
+              onChange={(lastfm_api_secret) => setExtra({ ...extra, lastfm_api_secret })}
+              saved={!!settings?.lastfm_api_key_set}
+              what="Last.fm shared secret"
+              placeholder="Shared secret"
+              className="min-w-48 flex-1"
+            />
+            <Button type="submit" variant="secondary" className="h-11" disabled={!extra.lastfm_api_key.trim() || !extra.lastfm_api_secret.trim()}>
+              Save
+            </Button>
+          </div>
+          {settings?.lastfm_api_key_set && (
+            <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ lastfm_api_key: '', lastfm_api_secret: '' })}>
+              Remove key
+            </Button>
+          )}
+        </form>
+      </SettingsSection>
       {advanced && (
         <SettingsSection icon={Languages} title="Language for movie info" status={settings?.language ?? language}>
         <form className="flex flex-col gap-3" onSubmit={submit(() => ({ language }))}>

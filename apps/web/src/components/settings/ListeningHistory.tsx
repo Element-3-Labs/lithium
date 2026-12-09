@@ -131,7 +131,7 @@ function Service({ kind, linked, available = true, onChange }: { kind: Kind; lin
       ) : available ? (
         <LastfmLink onLinked={(s) => void run(async () => s, 'Last.fm linked')} />
       ) : (
-        <p className="text-sm text-muted-foreground">Last.fm needs an API key on this server: an admin can add one in the server’s Metadata settings, under Advanced.</p>
+        <p className="text-sm text-muted-foreground">Last.fm needs an API key on this server: an admin can add one in the server’s settings, under Posters and info.</p>
       )}
     </section>
   )

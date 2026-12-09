@@ -17,7 +17,7 @@ A person SHALL be able to link ListenBrainz with their user token (checked befor
 - **THEN** Last.fm shows as linked with their Last.fm name
 
 #### Scenario: Last.fm without a key
-- **WHEN** neither the build nor the admin provides a Last.fm API key
+- **WHEN** no admin has entered a Last.fm API key
 - **THEN** Last.fm can't be connected and the page says an admin can add a key
 
 ### Requirement: Plays are sent once

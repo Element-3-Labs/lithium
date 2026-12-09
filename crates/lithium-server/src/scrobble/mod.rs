@@ -323,7 +323,7 @@ async fn send(
         Service::Lastfm => {
             let keys = lastfm::keys(&state.db)
                 .await?
-                .context("Last.fm needs an API key (server settings → Metadata)")?;
+                .context("Last.fm needs an API key (server settings → Posters and info)")?;
             match action {
                 "love" => lastfm::love(http, &keys, &secret, track, true).await,
                 "unlove" => lastfm::love(http, &keys, &secret, track, false).await,
@@ -444,7 +444,7 @@ async fn import_all(state: &AppState, user: &CurrentUser, service: Service) -> R
         Service::Lastfm => {
             let keys = lastfm::keys(&state.db)
                 .await?
-                .context("Last.fm needs an API key (server settings → Metadata)")?;
+                .context("Last.fm needs an API key (server settings → Posters and info)")?;
             let mut page = 1;
             loop {
                 let (listens, pages) = lastfm::recent(http, &keys, &name, page).await?;
