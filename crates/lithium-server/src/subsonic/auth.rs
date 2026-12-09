@@ -3,9 +3,10 @@
 
 use md5::{Digest, Md5};
 
-use super::{Fail, MISSING, Params, WRONG_CREDENTIALS};
+use super::{Fail, MISSING, Params};
 use crate::AppState;
-use crate::auth::{CurrentUser, NOW, USER_COLUMNS, User};
+use crate::auth::CurrentUser;
+use crate::music_api::password;
 use crate::share::secrets::same;
 
 /// Lowercase hex of `md5(text)`.
@@ -52,56 +53,12 @@ fn matches(params: &Params, secret: &str) -> Result<bool, Fail> {
 /// The person the call acts as; code 40 for a wrong or missing app password.
 pub(crate) async fn sign_in(state: &AppState, params: &Params) -> Result<CurrentUser, Fail> {
     let username = params.required("u")?;
-    // Its own count: a client with an old password doesn't lock the person's web sign-in.
-    let key = format!("subsonic:{username}");
-    state.throttle.check(&key)?;
-    let row: Option<(i64, String)> = sqlx::query_as(
-        "SELECT u.id, p.secret FROM users u JOIN subsonic_passwords p ON p.user_id = u.id
-         WHERE u.username = ? AND u.kind = 'local'",
-    )
-    .bind(username)
-    .fetch_optional(&state.db)
-    .await?;
-    let secret = row.as_ref().and_then(|(_, sealed)| {
-        state
-            .shares
-            .secrets
-            .open(sealed)
-            .inspect_err(|_| tracing::warn!("a Subsonic app password can't be read anymore"))
-            .ok()
-    });
-    let signed_in = match &secret {
-        Some(secret) => matches(params, secret)?,
-        None => {
-            // Same answer as a wrong password, after checking the parameters are there.
-            matches(params, "")?;
-            false
-        }
-    };
-    let Some((id, _)) = row.filter(|_| signed_in) else {
-        state.throttle.failed(&key);
-        return Err(Fail::new(WRONG_CREDENTIALS, "Wrong username or password"));
-    };
-    state.throttle.succeeded(&key);
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE subsonic_passwords SET last_used_at = {NOW}
-         WHERE user_id = ? AND (last_used_at IS NULL
-           OR last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 minutes'))"
-    )))
-    .bind(id)
-    .execute(&state.db)
-    .await?;
-    let user: User = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {USER_COLUMNS} FROM users WHERE users.id = ?"
-    )))
-    .bind(id)
-    .fetch_one(&state.db)
-    .await?;
-    Ok(CurrentUser {
-        user,
-        session_id: 0,
-        scope: None,
+    // The credentials must be there, whoever the username is.
+    matches(params, "")?;
+    Ok(password::sign_in(state, username, |secret| {
+        matches(params, secret).unwrap_or(false)
     })
+    .await?)
 }
 
 #[cfg(test)]

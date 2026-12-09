@@ -1,5 +1,7 @@
-// Music apps: Settings → Music apps makes an app password, a Subsonic client signs in with it (md5
-// token and salt), lists artists and streams a song, then "Turn off" shuts it out (error 40).
+// Music apps: Settings → Music apps shows the Subsonic and Jellyfin addresses and makes a music app
+// password; a Subsonic client signs in with it (md5 token and salt), lists artists and streams a
+// song; a Jellyfin client signs in with the same password, lists albums and streams a track; then
+// "Turn off" shuts both out (Subsonic error 40, Jellyfin 401).
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome OUT_DIR=… node tests/e2e/music-apps.mjs
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
 import { createHash, randomBytes } from 'node:crypto'
@@ -36,17 +38,20 @@ await page.goto(`${base}/settings`)
 await page.getByRole('link', { name: 'Music apps' }).first().click()
 await page.waitForURL(`${base}/settings/music-apps`)
 await page.getByText('Off', { exact: true }).waitFor()
-const address = await page.getByRole('textbox', { name: 'Server address' }).inputValue()
-if (address !== base) fail(`server address: ${address}`)
+for (const label of ['Subsonic server address', 'Jellyfin server address']) {
+  const address = await page.getByRole('textbox', { name: label }).inputValue()
+  if (address !== base) fail(`${label}: ${address}`)
+}
+await page.getByText('Works with Finamp, Manet, Feishin and Music Assistant').waitFor()
 const username = await page.getByRole('textbox', { name: 'Username' }).inputValue()
 if (username !== 'alex') fail(`username: ${username}`)
 
-step('make a password: shown once, with Copy')
+step('make a music app password: shown once, with Copy')
 await page.getByRole('button', { name: 'Make a password' }).click()
-const password = await page.getByRole('textbox', { name: 'Password' }).inputValue()
+const password = await page.getByRole('textbox', { name: 'Music app password' }).inputValue()
 if (!/^[a-z2-9]{24}$/.test(password)) fail(`password: ${password}`)
 await page.getByText('shown only this once').waitFor()
-await page.getByRole('button', { name: 'Copy password' }).click()
+await page.getByRole('button', { name: 'Copy music app password' }).click()
 if (name === 'chrome' && (await page.evaluate(() => navigator.clipboard.readText())) !== password) fail('Copy didn’t copy the password')
 await page.screenshot({ path: `${out}/music-apps-${name}.png`, fullPage: true })
 
@@ -74,16 +79,51 @@ const stream = await rest('stream', { id: song.id })
 const bytes = (await stream.arrayBuffer()).byteLength
 if (!stream.headers.get('content-type')?.startsWith('audio/') || bytes === 0) fail(`stream: ${stream.headers.get('content-type')}, ${bytes} bytes`)
 
+/** A Jellyfin call as an app makes it: its token in the MediaBrowser authorization header. */
+const device = 'MediaBrowser Client="e2e", Device="Chrome", DeviceId="e2e-1", Version="1.0"'
+async function jellyfin(path, { method = 'GET', body, token } = {}) {
+  return fetch(`${base}${path}`, {
+    method,
+    headers: { authorization: token ? `${device}, Token="${token}"` : device, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+}
+
+step('a Jellyfin client signs in with the same password, lists albums and streams a track')
+const info = await (await jellyfin('/System/Info/Public')).json()
+if (info.ProductName !== 'Jellyfin Server' || !info.Id) fail(`public info: ${JSON.stringify(info)}`)
+const signIn = await jellyfin('/Users/AuthenticateByName', { method: 'POST', body: { Username: username, Pw: password } })
+if (!signIn.ok) fail(`Jellyfin sign-in: HTTP ${signIn.status}`)
+const session = await signIn.json()
+const token = session.AccessToken
+const userId = session.User?.Id
+if (!token || !userId) fail(`Jellyfin sign-in: ${JSON.stringify(session)}`)
+const views = await (await jellyfin(`/Users/${userId}/Views`, { token })).json()
+const view = views.Items.find((v) => v.CollectionType === 'music')
+if (!view) fail(`no music view: ${JSON.stringify(views)}`)
+const albums = await (await jellyfin(`/Users/${userId}/Items?ParentId=${view.Id}&IncludeItemTypes=MusicAlbum&Recursive=true&SortBy=SortName`, { token })).json()
+if (!albums.Items?.length || albums.TotalRecordCount < albums.Items.length) fail(`no albums: ${JSON.stringify(albums)}`)
+const tracks = await (await jellyfin(`/Users/${userId}/Items?ParentId=${albums.Items[0].Id}&IncludeItemTypes=Audio`, { token })).json()
+const track = tracks.Items?.[0]
+if (track?.Type !== 'Audio') fail(`no track: ${JSON.stringify(tracks)}`)
+const audio = await jellyfin(`/Audio/${track.Id}/universal?UserId=${userId}&Container=mp3,flac,m4a|aac,ogg,opus&api_key=${token}`)
+const audioBytes = (await audio.arrayBuffer()).byteLength
+if (!audio.ok || !audio.headers.get('content-type')?.startsWith('audio/') || audioBytes === 0) fail(`Jellyfin stream: HTTP ${audio.status}, ${audio.headers.get('content-type')}, ${audioBytes} bytes`)
+
 step('the page says it was used')
 await page.reload()
 await page.getByText(/last used/).first().waitFor()
-if (await page.getByRole('textbox', { name: 'Password' }).count()) fail('the password is shown again after a reload')
+if (await page.getByRole('textbox', { name: 'Music app password' }).count()) fail('the password is shown again after a reload')
 
-step('Turn off: the client is refused with error 40')
+step('Turn off: the Subsonic client is refused with error 40, the Jellyfin one with 401')
 await page.getByRole('button', { name: 'Turn off' }).click()
 await page.getByText('Off', { exact: true }).waitFor()
 const refused = await body(await rest('ping'))
 if (refused.status !== 'failed' || refused.error?.code !== 40) fail(`after Turn off: ${JSON.stringify(refused)}`)
+const signedOut = await jellyfin('/Users/Me', { token })
+if (signedOut.status !== 401) fail(`Jellyfin token after Turn off: HTTP ${signedOut.status}`)
+const noSignIn = await jellyfin('/Users/AuthenticateByName', { method: 'POST', body: { Username: username, Pw: password } })
+if (noSignIn.status !== 401) fail(`Jellyfin sign-in after Turn off: HTTP ${noSignIn.status}`)
 await page.getByRole('button', { name: 'Make a password' }).waitFor()
 
 if (errors.length) fail(`page errors: ${errors.join('\n')}`)

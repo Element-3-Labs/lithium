@@ -143,7 +143,7 @@ pub(crate) fn parse_id(value: &str) -> Result<i64, Fail> {
 }
 
 /// `application/x-www-form-urlencoded` pairs.
-fn parse_form(text: &str) -> Vec<(String, String)> {
+pub(crate) fn parse_form(text: &str) -> Vec<(String, String)> {
     let decode = |s: &str| {
         percent_decode_str(&s.replace('+', " "))
             .decode_utf8_lossy()

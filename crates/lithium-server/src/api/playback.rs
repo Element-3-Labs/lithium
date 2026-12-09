@@ -12,7 +12,7 @@ use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::library::ItemKind;
 
 /// Share of the duration after which an item counts as watched.
-const WATCHED_RATIO: f64 = 0.9;
+pub(crate) const WATCHED_RATIO: f64 = 0.9;
 const CONTINUE_LIMIT: i64 = 20;
 const PLAYABLE: &str = "('movie', 'episode', 'track', 'video')";
 

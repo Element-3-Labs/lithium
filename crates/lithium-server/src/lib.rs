@@ -14,12 +14,14 @@ pub mod dlna;
 pub mod error;
 pub mod events;
 pub mod identity;
+mod jellyfin;
 pub mod jobs;
 pub mod library;
 pub mod logbuffer;
 pub mod mcp;
 pub mod media;
 pub mod metadata;
+mod music_api;
 pub mod notify;
 pub mod playback;
 pub mod public_name;
@@ -269,9 +271,10 @@ pub fn build_router(state: AppState, ui_dir: Option<&Path>) -> Router {
                         .get("x-request-id")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or_default();
-                    // Subsonic calls carry the app password (or a token for it) in the query.
+                    // Subsonic calls carry the app password (or a token for it) in the query, and
+                    // Jellyfin calls can carry their token there (`api_key`).
                     let uri = request.uri();
-                    let uri = if uri.path().starts_with("/rest/") {
+                    let uri = if uri.path().starts_with("/rest/") || jellyfin::is_jellyfin_path(uri.path()) {
                         uri.path().to_owned()
                     } else {
                         uri.to_string()
@@ -296,7 +299,15 @@ fn cors() -> tower_http::cors::CorsLayer {
             Method::PATCH,
             Method::DELETE,
         ])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::RANGE])
+        .allow_headers([
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            header::RANGE,
+            // Jellyfin apps on the web (Feishin) send their token in these.
+            header::HeaderName::from_static("x-emby-authorization"),
+            header::HeaderName::from_static("x-emby-token"),
+            header::HeaderName::from_static("x-mediabrowser-token"),
+        ])
         .expose_headers([
             header::CONTENT_RANGE,
             header::ACCEPT_RANGES,

@@ -5,31 +5,16 @@
 use axum::extract::State;
 use serde_json::{Value, json};
 
-use super::browse::{self, SongRow, song_json};
+use super::browse::song_json;
 use super::{Fail, GENERIC, MISSING, NOT_ALLOWED, Params, Reply};
 use crate::AppState;
 use crate::api::playlists::{self as lists, AddItems, Entries, NewPlaylist, PlaylistUpdate};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiJson, ApiPath};
-use crate::library::ItemKind;
+use crate::music_api::{self, SongRow};
 
 /// Most songs a saved play queue holds.
 const MAX_QUEUE: usize = 5000;
-
-/// Checks every id is music the person can see; code 70 otherwise.
-async fn visible_music(state: &AppState, user: &CurrentUser, ids: &[i64]) -> Result<(), Fail> {
-    for id in ids {
-        let found: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT i.id FROM items i WHERE i.id = ? AND i.kind IN ('artist', 'album', 'track') AND {}",
-            browse::music("i", user)
-        )))
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?;
-        found.ok_or_else(Fail::not_found)?;
-    }
-    Ok(())
-}
 
 /// `star` (`on`) and `unstar`: songs go in or out of the person's Favorites; an album or an
 /// artist, all its songs (it counts as starred while they all are).
@@ -40,29 +25,7 @@ pub(crate) async fn star(state: &AppState, user: &CurrentUser, params: &Params, 
     if ids.is_empty() {
         return Err(Fail::new(MISSING, "Required parameter is missing: id"));
     }
-    visible_music(state, user, &ids).await?;
-    let songs = lists::leaves(state, user, &ids).await?;
-    let favorites = lists::builtin_id(state, user.user.id, "favorites").await?;
-    let tracks: Vec<i64> = songs.iter().map(|(id, _)| *id).collect();
-    crate::scrobble::loved(state, user.user.id, &tracks, on).await?;
-    if on {
-        lists::append(
-            state,
-            favorites,
-            user.user.id,
-            songs.iter().map(|(id, _)| *id),
-        )
-        .await?;
-    } else {
-        for (id, _) in &songs {
-            sqlx::query("DELETE FROM playlist_items WHERE playlist_id = ? AND item_id = ?")
-                .bind(favorites)
-                .bind(id)
-                .execute(&state.db)
-                .await?;
-        }
-    }
-    lists::touch(state, favorites).await?;
+    music_api::set_favorite(state, user, &ids, on).await?;
     Ok(json!({}))
 }
 
@@ -75,7 +38,7 @@ pub(crate) async fn set_rating(state: &AppState, user: &CurrentUser, params: &Pa
     if !(0..=5).contains(&rating) {
         return Err(Fail::new(GENERIC, "rating must be 0 to 5"));
     }
-    visible_music(state, user, &[id]).await?;
+    music_api::visible_music(state, user, &[id]).await?;
     if rating == 0 {
         sqlx::query("DELETE FROM user_ratings WHERE user_id = ? AND item_id = ?")
             .bind(user.user.id)
@@ -105,14 +68,14 @@ pub(crate) async fn scrobble(state: &AppState, user: &CurrentUser, params: &Para
     }
     if params.flag("submission") == Some(false) {
         for id in &ids {
-            browse::one_song(state, user, *id).await?;
+            music_api::one_song(state, user, *id).await?;
             crate::scrobble::now_playing(state, user.user.id, *id);
         }
         return Ok(json!({}));
     }
     let times = params.all("time");
     for (n, id) in ids.iter().enumerate() {
-        let song = browse::one_song(state, user, *id).await?;
+        let song = music_api::one_song(state, user, *id).await?;
         let length = song.duration.filter(|d| *d > 0.0).unwrap_or(1.0);
         let at = times
             .get(n)
@@ -142,23 +105,6 @@ pub(crate) async fn scrobble(state: &AppState, user: &CurrentUser, params: &Para
         }
     }
     Ok(json!({}))
-}
-
-/// A playlist as the person sees it, and its songs (smart playlists filled now).
-async fn read_playlist(
-    state: &AppState,
-    user: &CurrentUser,
-    id: i64,
-) -> Result<(lists::Playlist, Vec<SongRow>), Fail> {
-    let axum::Json(playlist) = lists::get(State(state.clone()), user.clone(), ApiPath(id)).await?;
-    let ids: Vec<i64> = playlist
-        .entries
-        .iter()
-        .filter(|e| e.item.kind == ItemKind::Track)
-        .map(|e| e.item.id)
-        .collect();
-    let songs = browse::songs_by_ids(state, user, &ids).await?;
-    Ok((playlist, songs))
 }
 
 /// Subsonic's `Playlist`, with its songs as `entry` when `entries`.
@@ -209,14 +155,14 @@ pub(crate) async fn playlists(state: &AppState, user: &CurrentUser) -> Reply {
         if !music {
             continue;
         }
-        let (playlist, songs) = read_playlist(state, user, summary.id).await?;
+        let (playlist, songs) = music_api::read_playlist(state, user, summary.id).await?;
         out.push(playlist_json(state, &playlist, &songs, false).await?);
     }
     Ok(json!({ "playlists": { "playlist": out } }))
 }
 
 pub(crate) async fn playlist(state: &AppState, user: &CurrentUser, id: i64) -> Reply {
-    let (playlist, songs) = read_playlist(state, user, id).await?;
+    let (playlist, songs) = music_api::read_playlist(state, user, id).await?;
     Ok(json!({ "playlist": playlist_json(state, &playlist, &songs, true).await? }))
 }
 
@@ -230,7 +176,7 @@ async fn remove_at(
     if indexes.is_empty() {
         return Ok(());
     }
-    let (playlist, songs) = read_playlist(state, user, id).await?;
+    let (playlist, songs) = music_api::read_playlist(state, user, id).await?;
     let entry_ids: Vec<i64> = indexes
         .iter()
         .filter_map(|n| songs.get(*n))
@@ -271,7 +217,7 @@ pub(crate) async fn create_playlist(
     let songs = params.ids("songId")?;
     let id = match params.int("playlistId")? {
         Some(id) => {
-            let (_, current) = read_playlist(state, user, id).await?;
+            let (_, current) = music_api::read_playlist(state, user, id).await?;
             remove_at(state, user, id, &(0..current.len()).collect::<Vec<_>>()).await?;
             id
         }
@@ -352,7 +298,7 @@ pub(crate) async fn play_queue(state: &AppState, user: &CurrentUser) -> Reply {
         return Ok(json!({}));
     };
     let ids: Vec<i64> = serde_json::from_str(&items).unwrap_or_default();
-    let songs = browse::songs_by_ids(state, user, &ids).await?;
+    let songs = music_api::songs_by_ids(state, user, &ids).await?;
     Ok(json!({ "playQueue": {
         "current": current.map(|c| c.to_string()),
         "position": position,

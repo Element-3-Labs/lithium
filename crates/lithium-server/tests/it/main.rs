@@ -19,6 +19,7 @@ mod home;
 mod indexer_catalog;
 mod indexers;
 mod invites;
+mod jellyfin;
 mod libraries;
 mod library_sort;
 mod links;

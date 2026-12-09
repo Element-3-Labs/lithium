@@ -685,6 +685,8 @@ pub fn router(state: AppState) -> Router<AppState> {
     let inner = router.clone().with_state(state.clone());
     // The Subsonic API for music apps: each call signs in with its own parameters.
     let router = router.merge(crate::subsonic::routes());
+    // The Jellyfin API for music apps: each call carries the token its sign-in gave.
+    let router = router.merge(crate::jellyfin::routes());
     router.route(
         "/mcp",
         axum::routing::post(move |headers, body| crate::mcp::handle(inner.clone(), headers, body))

@@ -1,5 +1,5 @@
-//! The signed-in person's app password for music apps that speak the Subsonic API (see
-//! `crate::subsonic`): made (shown once), its state, turned off.
+//! The signed-in person's music app password, for music apps that speak the Subsonic API (see
+//! `crate::subsonic`) or Jellyfin's (`crate::jellyfin`): made (shown once), its state, turned off.
 
 use axum::Json;
 use axum::extract::State;
@@ -57,6 +57,15 @@ async fn access(state: &AppState, current: &CurrentUser) -> Result<SubsonicAcces
     })
 }
 
+/// Jellyfin apps signed in with the old password are signed out.
+async fn revoke_jellyfin(state: &AppState, user_id: i64) -> Result<(), ApiError> {
+    sqlx::query("DELETE FROM jellyfin_tokens WHERE user_id = ?")
+        .bind(user_id)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
 /// App passwords are managed from a signed-in app, never with an API token.
 fn from_device(current: &CurrentUser) -> Result<(), ApiError> {
     match current.scope {
@@ -107,6 +116,7 @@ pub async fn create(
     .bind(sealed)
     .execute(&state.db)
     .await?;
+    revoke_jellyfin(&state, current.user.id).await?;
     Ok((
         StatusCode::CREATED,
         Json(NewSubsonicPassword {
@@ -128,6 +138,7 @@ pub async fn delete(
         .bind(current.user.id)
         .execute(&state.db)
         .await?;
+    revoke_jellyfin(&state, current.user.id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

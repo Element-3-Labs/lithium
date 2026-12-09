@@ -343,11 +343,10 @@ struct Library {
 
 impl Library {
     async fn load(state: &AppState, user: &CurrentUser) -> Result<Self> {
-        let songs: Vec<crate::subsonic::browse::SongRow> = sqlx::query_as(sqlx::AssertSqlSafe(
-            crate::subsonic::browse::song_sql(user, ""),
-        ))
-        .fetch_all(&state.db)
-        .await?;
+        let songs: Vec<crate::music_api::SongRow> =
+            sqlx::query_as(sqlx::AssertSqlSafe(crate::music_api::song_sql(user, "")))
+                .fetch_all(&state.db)
+                .await?;
         let mut library = Library {
             by_mbid: HashMap::new(),
             by_name: HashMap::new(),

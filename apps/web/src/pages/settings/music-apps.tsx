@@ -14,7 +14,7 @@ import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { entry } from '@/lib/servers'
 
-/** Each server's app password is its own: choosing another server reloads the page. */
+/** Each server's music app password is its own: choosing another server reloads the page. */
 export const keyByFullPath = true
 
 /** The server's address as an app on this network reaches it. */
@@ -84,7 +84,7 @@ export default function Page() {
   return (
     <SettingsLayout
       title="Music apps"
-      description="Play your music in apps made for Subsonic servers, like Symfonium, Feishin, Tempo, Substreamer or Amperfy. They sign in with an app password, never your Lithium password."
+      description="Play your music in apps made for Subsonic or Jellyfin servers. They sign in with a music app password, never your Lithium password."
       cards
     >
       <CardGrid>
@@ -97,22 +97,29 @@ export default function Page() {
           {access && (
             <div className="flex flex-col gap-6" data-arrival>
               <p className="text-sm text-muted-foreground">
-                In the app, add a Subsonic (or Navidrome) server with these details. It works on your home network, or through your own web address for this server. Lithium’s remote access doesn’t reach these apps.
+                In the app, add a server with these details. It works on your home network, or through your own web address for this server. Lithium’s remote access doesn’t reach these apps.
               </p>
-              <Detail id="music-server" label="Server address" value={serverUrl(key)} />
+              <div className="flex flex-col gap-2">
+                <Detail id="music-subsonic" label="Subsonic server address" value={serverUrl(key)} />
+                <p className="text-sm text-muted-foreground">Works with Symfonium, Feishin, Tempo, Substreamer and Amperfy: add a Subsonic (or Navidrome) server.</p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Detail id="music-jellyfin" label="Jellyfin server address" value={serverUrl(key)} />
+                <p className="text-sm text-muted-foreground">Works with Finamp, Manet, Feishin and Music Assistant: add a Jellyfin server.</p>
+              </div>
               <Detail id="music-username" label="Username" value={access.username} />
               {password ? (
                 <div className="flex flex-col gap-2 rounded-lg bg-background p-5">
-                  <Detail id="music-password" label="Password" value={password} mono />
+                  <Detail id="music-password" label="Music app password" value={password} mono />
                   <p className="text-sm text-muted-foreground">Copy it now: it’s shown only this once. Anyone who has it can play your music.</p>
                 </div>
               ) : access.enabled ? (
                 <p className="text-sm text-muted-foreground">
-                  Your app password was made {timeAgo(access.created_at ?? '')}
+                  Your music app password was made {timeAgo(access.created_at ?? '')}
                   {access.last_used_at ? `, and an app last used it ${timeAgo(access.last_used_at)}.` : '. No app has used it yet.'} Lost it? Make a new one: apps using the old one need the new one.
                 </p>
               ) : (
-                <p className="text-sm text-muted-foreground">Make a password, then enter it in the app.</p>
+                <p className="text-sm text-muted-foreground">Make a music app password, then enter it in the app. Subsonic and Jellyfin apps use the same one.</p>
               )}
               <div className="flex flex-wrap gap-3">
                 <Button onClick={() => void make()} variant={access.enabled ? 'secondary' : 'default'}>
