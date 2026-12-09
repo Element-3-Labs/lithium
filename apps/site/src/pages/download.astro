@@ -3,6 +3,7 @@ import Icon from '../components/Icon.astro'
 import Base from '../layouts/Base.astro'
 import { downloads } from '../data/downloads'
 import { repoUrl } from '../data/site'
+import { releaseNotes, version } from '../data/version'
 
 const groups = [
   { kind: 'desktop', icon: 'laptop', title: 'Computers', text: 'The desktop app can run your server too.' },
@@ -14,6 +15,12 @@ const groups = [
 <Base title="Download for every screen" description="Get Lithium for macOS, Windows, Linux, Android TV, Fire TV, Apple TV, Samsung, LG and Xbox. Free, with no account.">
   <header class="wrap pt-16 pb-6">
     <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">Download Lithium</h1>
+    {version && (
+      <p class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="beta px-3 py-1 font-mono text-sm">Version {version}</span>
+        {releaseNotes && <a href={releaseNotes} class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">What’s new in {version}</a>}
+      </p>
+    )}
     <p class="mt-5 max-w-[60ch] text-lg leading-relaxed text-muted-foreground">Free on every platform, with no account. Start with the desktop app: it runs your server, and your TVs find it on their own.</p>
   </header>
 

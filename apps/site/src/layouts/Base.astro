@@ -7,6 +7,7 @@ import CookieBanner from '../components/CookieBanner.astro'
 import FeedbackDialog from '../components/FeedbackDialog.astro'
 import Icon from '../components/Icon.astro'
 import { devices, docs, media, nav, product, repoUrl } from '../data/site'
+import { releaseNotes, version } from '../data/version'
 
 interface Props {
   title: string
@@ -89,6 +90,9 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           Lithium
           <span class="beta ml-1.5">Beta</span>
         </a>
+        {version && (releaseNotes
+          ? <a href={releaseNotes} class="beta -ml-3 mr-4 shrink-0 font-mono hover:bg-primary/10" aria-label={`Version ${version}: what's new`}>v{version}</a>
+          : <span class="beta -ml-3 mr-4 shrink-0 font-mono">v{version}</span>)}
         <nav aria-label="Main" class="hidden items-center gap-1 lg:flex">
           {header.map((menu) => 'items' in menu ? (
             <div class="relative" data-menu>
