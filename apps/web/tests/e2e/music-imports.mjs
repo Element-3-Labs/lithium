@@ -51,7 +51,7 @@ async function run(name) {
   const importButton = page.getByRole('button', { name: 'Import', exact: true }).first()
   await importButton.focus()
   await page.keyboard.press('Enter')
-  await page.getByText(/Imported .*: 1 favorites · 2 tracks played · 2 playlist items · 1 playlists · 1 ratings · 1 not in Lithium/).waitFor()
+  await page.getByText(/Imported .*: 1 favorite · 2 tracks played · 2 playlist items · 1 playlist · 1 rating · 1 not in Lithium/).waitFor()
   await page.getByText('Not in Lithium (1)').click()
   await page.getByText('Nobody · Nowhere').waitFor()
   if (!(await playlists()).includes('Road trip')) throw new Error('the Jellyfin playlist was not copied')
@@ -59,7 +59,7 @@ async function run(name) {
 
   step('Import again: nothing twice')
   await importButton.click()
-  await page.getByText(/^Imported [^·]*: 1 not in Lithium$/).waitFor()
+  await page.getByText(/^Imported [^·]*: Nothing new · 1 not in Lithium$/).waitFor()
   if ((await playlists()).filter((p) => p === 'Road trip').length !== 1) throw new Error('the playlist was copied twice')
 
   step('Navidrome: the address, then alex’s own sign-in there')
@@ -80,7 +80,7 @@ async function run(name) {
   step('Navidrome: Import')
   const navidromeImport = page.getByRole('button', { name: 'Import', exact: true }).nth(1)
   await navidromeImport.click()
-  await page.getByText(/Imported .*: 1 favorites · 1 tracks played · 2 playlist items · 1 playlists · 1 not in Lithium/).waitFor()
+  await page.getByText(/Imported .*: 1 favorite · 1 track played · 2 playlist items · 1 playlist · 1 not in Lithium/).waitFor()
   if (!(await playlists()).includes('Night drive')) throw new Error('the Navidrome playlist was not copied')
   if ((await page.getByRole('button', { name: /^Navidrome/ }).getAttribute('aria-expanded')) !== 'true') throw new Error('the Navidrome card folded')
   await page.screenshot({ path: `${out}/music-imports-navidrome-${name}.png`, fullPage: true })

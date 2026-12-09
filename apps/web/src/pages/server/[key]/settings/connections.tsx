@@ -67,24 +67,26 @@ const PLEX_SYNC = [
   { key: 'ratings', label: 'Ratings' },
 ] as const
 
-const COUNT_WORDS: Record<string, string> = {
-  added: 'added',
-  already: 'already wanted',
-  unmatched: 'not in Lithium',
-  'watched or resumed': 'watched or resumed',
-  plays: 'plays',
-  playlists: 'playlists',
-  'playlist items': 'playlist items',
-  ratings: 'ratings',
-  favorites: 'favorites',
-  played: 'tracks played',
+/** How each count reads, for one and for several. */
+const COUNT_WORDS: Record<string, [string, string]> = {
+  added: ['added', 'added'],
+  already: ['already wanted', 'already wanted'],
+  unmatched: ['not in Lithium', 'not in Lithium'],
+  'watched or resumed': ['watched or resumed', 'watched or resumed'],
+  plays: ['play', 'plays'],
+  playlists: ['playlist', 'playlists'],
+  'playlist items': ['playlist item', 'playlist items'],
+  ratings: ['rating', 'ratings'],
+  favorites: ['favorite', 'favorites'],
+  played: ['track played', 'tracks played'],
 }
 
-/** "35 added · 5 already wanted · 2 not in Lithium" */
+/** "35 added · 5 already wanted · 2 not in Lithium"; "Nothing new · 1 not in Lithium" */
 function summary(connection: Connection): string {
   const counts = connection.last_result?.counts ?? {}
-  const parts = Object.entries(counts).map(([key, n]) => `${n} ${COUNT_WORDS[key] ?? key}`)
-  return parts.length ? parts.join(' · ') : 'Nothing new.'
+  const parts = Object.entries(counts).map(([key, n]) => `${n} ${COUNT_WORDS[key]?.[n === 1 ? 0 : 1] ?? key}`)
+  if (Object.keys(counts).every((key) => key === 'unmatched')) parts.unshift('Nothing new')
+  return parts.join(' · ')
 }
 
 /** The server's message as a sentence (it sends lowercase fragments). */
