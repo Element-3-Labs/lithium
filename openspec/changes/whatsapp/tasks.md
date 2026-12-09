@@ -30,4 +30,4 @@
 
 ## 5. e2e
 
-- [ ] 5.1 `apps/web/tests/e2e/whatsapp.mjs` (registered in `run.mjs`, fake WhatsApp): greyed out before linking; admin links (fake QR) and sees the number; a person adds their number and tests it; an admin adds a group channel; unlink greys it out again. `server-channels.mjs` and `notification-channels.mjs` still pass.
+- [x] 5.1 `apps/web/tests/e2e/whatsapp.mjs` (registered in `run.mjs`, fake WhatsApp): greyed out before linking; admin links (fake QR) and sees the number; a person adds their number and tests it; an admin adds a group channel; unlink greys it out again. `server-channels.mjs` and `notification-channels.mjs` still pass.
