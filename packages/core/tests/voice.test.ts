@@ -51,6 +51,9 @@ describe('voice commands', () => {
     ['coupe le son', { kind: 'player', command: 'mute' }],
     ['play this song', { kind: 'here', action: 'play' }],
     ['start', { kind: 'here', action: 'play' }],
+    ['start radio from Daft Punk', { kind: 'find', text: 'start radio daft punk' }],
+    ['start a radio from the album Discovery', { kind: 'find', text: 'start radio discovery' }],
+    ['lance une radio de Muse', { kind: 'find', text: 'start radio muse' }],
   ])('%s', (said, expected) => {
     expect(interpret(said)).toEqual(expected)
   })

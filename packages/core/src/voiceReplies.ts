@@ -4,7 +4,7 @@ export type ReplyKey =
   | 'repeat-all' | 'repeat-one' | 'repeat-off' | 'louder' | 'softer' | 'muted' | 'nothing-playing'
   | 'playing' | 'queue-shuffled' | 'nothing-to-play' | 'nothing-to-shuffle' | 'nothing-here'
   | 'failed' | 'choose-one' | 'still-working' | 'done' | 'title'
-  | 'play' | 'shuffle' | 'queue' | 'play-next' | 'resume' | 'watch' | 'download' | 'request' | 'open' | 'from-start' | 'watched' | 'favorite' | 'later'
+  | 'play' | 'shuffle' | 'queue' | 'play-next' | 'resume' | 'watch' | 'download' | 'request' | 'open' | 'from-start' | 'watched' | 'favorite' | 'later' | 'radio'
 export type Reply = { key: ReplyKey; subject?: string }
 
 /** What's said aloud: only when nothing happened (or not yet), and why. What was done shows, unsaid. */
@@ -42,6 +42,7 @@ const TEXTS: Record<'en' | 'fr', Record<ReplyKey, (s?: string) => string>> = {
     shuffle: (s) => of(s, 'Shuffling', (x) => `Shuffling ${x}`),
     queue: (s) => of(s, 'Added to the queue', (x) => `${x} added to the queue`),
     'play-next': (s) => of(s, 'Playing next', (x) => `${x} plays next`),
+    radio: (s) => of(s, 'Radio started', (x) => `Radio from ${x}`),
     resume: (s) => of(s, 'Resuming', (x) => `Resuming ${x}`),
     watch: (s) => of(s, 'Playing', (x) => `Playing ${x}`),
     download: (s) => of(s, 'Downloading', (x) => `Downloading ${x}`),
@@ -80,6 +81,7 @@ const TEXTS: Record<'en' | 'fr', Record<ReplyKey, (s?: string) => string>> = {
     shuffle: (s) => of(s, 'Lecture aléatoire', (x) => `Lecture aléatoire de ${x}`),
     queue: (s) => of(s, 'Ajouté à la file', (x) => `${x} ajouté à la file`),
     'play-next': (s) => of(s, 'Lu ensuite', (x) => `${x} sera lu ensuite`),
+    radio: (s) => of(s, 'Radio lancée', (x) => `Radio à partir de ${x}`),
     resume: (s) => of(s, 'Reprise', (x) => `Reprise de ${x}`),
     watch: (s) => of(s, 'Lecture', (x) => `Lecture de ${x}`),
     download: (s) => of(s, 'Téléchargement', (x) => `Téléchargement de ${x}`),

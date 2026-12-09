@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Plus, Search, Shuffle } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, AudioLines, Play, Plus, Search, Shuffle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
@@ -8,6 +8,7 @@ import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import JumpBar from '@/components/JumpBar'
 import LibraryLanguages from '@/components/LibraryLanguages'
 import PosterTile from '@/components/PosterTile'
+import MadeForYou from '@/components/radio/MadeForYou'
 import StationDialog from '@/components/radio/StationDialog'
 import StationTile from '@/components/radio/StationTile'
 import { ServerDownState } from '@/components/ServerDown'
@@ -22,7 +23,7 @@ import { RATING_SOURCES, ratingSource } from '@/lib/ratingPrefs'
 import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
 import { unreachable } from '@/lib/offline/progress'
-import { playableOf, playNow, toEntries } from '@/lib/queue'
+import { playableOf, playNow, startRadio, toEntries } from '@/lib/queue'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { api } from '@/lib/servers'
 import { useAdministered } from '@/lib/session'
@@ -67,14 +68,16 @@ export default function Page() {
   const source = ratingSource.use()
   const viewKey = JSON.stringify(view) + unavailable + source
   const filtered = view.unwatched || view.fresh || !!view.genre
-  /** Radio: the station dialog, to add stations (`null`) or edit one. */
-  const [stationDialog, setStationDialog] = useState<{ station: Schemas['Item'] | null } | null>(null)
-  const stations = items.filter((item): item is Schemas['Item'] => !!item)
-  /** Plays the loaded stations from `index`: next and previous move between them. */
-  const playStation = (index: number) => playNow(toEntries(server, stations), index)
+  /** Radio: the station dialog, to add stations or make a radio (`null`, on `tab`), or edit a station or a radio. */
+  const [stationDialog, setStationDialog] = useState<{ station: Schemas['Item'] | null; tab?: 'radio' } | null>(null)
+  const shownItems = items.filter((item): item is Schemas['Item'] => !!item)
+  const stations = shownItems.filter((item) => item.kind === 'station')
+  const mixes = shownItems.length - stations.length
+  /** Plays a station, the loaded stations around it (next and previous move between them), or a radio. */
+  const playTile = (item: Schemas['Item']) => (item.kind === 'mix' ? startRadio(server, { mix: item.id }, item.title) : playNow(toEntries(server, stations), stations.indexOf(item)))
   async function removeStation(station: Schemas['Item']) {
     try {
-      await unwrap(api(server).DELETE('/api/v1/stations/{id}', { params: { path: { id: station.id } } }))
+      await unwrap(station.kind === 'mix' ? api(server).DELETE('/api/v1/mixes/{id}', { params: { path: { id: station.id } } }) : api(server).DELETE('/api/v1/stations/{id}', { params: { path: { id: station.id } } }))
       toast(`${station.title} removed`)
       void load()
     } catch (e) {
@@ -257,7 +260,9 @@ export default function Page() {
           <h1 className="text-3xl font-semibold tracking-tight">{library?.name}</h1>
           <p className="mt-2 text-muted-foreground">
             {[
-              `${total.toLocaleString('en-US')} ${query || filtered ? 'found' : radio ? (total === 1 ? 'station' : 'stations') : 'items'}`,
+              radio && !query && !filtered && mixes
+                ? [stations.length && `${stations.length} ${stations.length === 1 ? 'station' : 'stations'}`, `${mixes} ${mixes === 1 ? 'radio' : 'radios'}`].filter(Boolean).join(' · ')
+                : `${total.toLocaleString('en-US')} ${query || filtered ? 'found' : radio ? (total === 1 ? 'station' : 'stations') : 'items'}`,
               view.genre,
               view.unwatched && 'Unwatched',
               view.fresh && 'Fresh',
@@ -269,6 +274,9 @@ export default function Page() {
             <div className="mt-5 flex gap-3">
               <Button size="lg" data-arrival={!total || undefined} onClick={() => setStationDialog({ station: null })}>
                 <Plus /> Add stations
+              </Button>
+              <Button size="lg" variant="secondary" onClick={() => setStationDialog({ station: null, tab: 'radio' })}>
+                <AudioLines /> Make a radio
               </Button>
             </div>
           )}
@@ -370,6 +378,7 @@ export default function Page() {
         </div>
       </header>
 
+      {radio && <MadeForYou server={server} library={id} admin={admin} onSaved={() => void load()} />}
       {/* Clips (16:9 frames) get tiles half again as wide as posters. */}
       <div ref={grid} className={cn('grid gap-x-6 gap-y-10', library?.kind === 'other' ? 'grid-cols-[repeat(auto-fill,minmax(14.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]')}>
         {items.map((item, i) =>
@@ -379,7 +388,7 @@ export default function Page() {
                 <StationTile
                   station={item}
                   server={server}
-                  onPlay={() => playStation(stations.indexOf(item))}
+                  onPlay={() => playTile(item)}
                   onEdit={admin ? () => setStationDialog({ station: item }) : undefined}
                   onRemove={admin ? () => void removeStation(item) : undefined}
                 />
@@ -401,11 +410,13 @@ export default function Page() {
       {stationDialog && (
         <StationDialog
           // A new dialog for each station: the form starts from it.
-          key={stationDialog.station?.id ?? 'new'}
+          key={stationDialog.station?.id ?? `new-${stationDialog.tab ?? ''}`}
           server={server}
           library={id}
           stations={stations}
-          station={stationDialog.station}
+          station={stationDialog.station?.kind === 'station' ? stationDialog.station : null}
+          mix={stationDialog.station?.kind === 'mix' ? stationDialog.station : null}
+          tab={stationDialog.tab}
           open
           onOpenChange={(open) => !open && setStationDialog(null)}
           onSaved={() => void load()}

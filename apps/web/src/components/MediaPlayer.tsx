@@ -957,6 +957,7 @@ export default function MediaPlayer(props: Props) {
         to: meta?.album?.to,
         links: [meta?.artist, meta?.album].filter((part) => !!part),
         subtitle: meta?.subtitle,
+        source: meta?.source,
         paused,
         loading,
         error: error && (

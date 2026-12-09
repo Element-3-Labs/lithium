@@ -1,6 +1,8 @@
 // Web radio: the owner adds a Radio library, finds a station in the station directory and adds it,
 // adds another by its address, plays one (live, in the bar: no time, no scrubber) and moves to the
-// next, edits and removes one; a user with the library listens but can't add or change stations.
+// next, edits and removes one; plays a "Made for you" radio (no shuffle or repeat, Skip, the queue
+// refills), makes a radio of a genre with the dial (preview, mosaic tile) and plays it, starts a radio
+// from an album's menu; a user with the library listens but can't add or change stations.
 // Usage: BASE_URL=http://localhost:18802 E2E_RADIO_URL=<fake directory and station> BROWSER=chrome OUT_DIR=… node tests/e2e/radio.mjs
 // The server has an `alex` / "a long password" owner and reads the fake directory (LITHIUM_RADIO_BROWSER_URL).
 import { mkdirSync } from 'node:fs'
@@ -128,6 +130,77 @@ await page.getByRole('menuitem', { name: 'Remove' }).waitFor()
 await page.keyboard.up('Enter')
 await page.getByRole('menuitem', { name: 'Remove' }).click()
 await page.getByRole('button', { name: 'Play Talk Radio' }).waitFor({ state: 'detached' })
+
+step('Made for you: a ready-made radio plays in the bar as a radio, with no shuffle or repeat')
+const suggested = await owner('GET', '/radio/suggested')
+const genreRadio = suggested.find((s) => s.key.startsWith('genre:'))
+if (!genreRadio) throw new Error(`no genre radio among ${suggested.map((s) => s.key)}`)
+await page.goto(`${base}/libraries/${encodeURIComponent(key)}/${library.id}`)
+const madeForYou = page.getByRole('region', { name: 'Made for you' })
+await madeForYou.getByRole('button', { name: `Play ${genreRadio.title}`, exact: true }).click()
+const music = page.getByRole('region', { name: /^Now playing: / })
+await music.getByText(`Radio · ${genreRadio.title}`).waitFor({ timeout: 15000 })
+await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 0.3), null, { timeout: 15000 })
+for (const label of [/shuffle/i, /repeat/i]) if (await music.getByRole('button', { name: label }).count()) throw new Error(`a radio shows ${label}`)
+await page.screenshot({ path: `${out}/radio-made-for-you-${name}.png` })
+
+step('Skip moves on, and the queue refills past its end')
+await music.getByRole('button', { name: 'Queue (Q)' }).click()
+const queuePanel = page.getByRole('dialog', { name: 'Queue' })
+const queued = () => queuePanel.locator('[data-queue-key]').count()
+await queuePanel.locator('[data-queue-key]').first().waitFor()
+const first = await queued()
+await page.keyboard.press('Escape')
+await queuePanel.waitFor({ state: 'hidden' })
+let longer = false
+for (let i = 0; i < 10 && !longer; i++) {
+  await music.getByRole('button', { name: 'Next track' }).click()
+  await page.waitForTimeout(600)
+  await music.getByRole('button', { name: 'Queue (Q)' }).click()
+  await queuePanel.locator('[data-queue-key]').first().waitFor()
+  longer = (await queued()) > first
+  await page.keyboard.press('Escape')
+  await queuePanel.waitFor({ state: 'hidden' })
+}
+if (!longer) throw new Error(`the radio's queue stayed at ${first} tracks`)
+await page.getByRole('button', { name: 'Stop and close the player' }).click()
+
+step('a radio made of a genre, with the dial: the preview, then its mosaic tile, and it plays')
+const muse = (await owner('GET', `/libraries/${(await owner('GET', '/libraries')).find((l) => l.kind === 'music').id}/items?q=Muse`)).items.find((i) => i.kind === 'artist')
+const origin = (await owner('GET', `/items/${muse.id}/children`)).find((i) => i.kind === 'album')
+const rock = origin.genres[0]
+if (!rock) throw new Error('Muse’s album has no genre')
+await page.getByRole('button', { name: 'Make a radio' }).click()
+const make = page.getByRole('dialog')
+await make.getByRole('tab', { name: 'Make a radio', selected: true }).waitFor()
+await make.getByLabel('Name').fill('E2E Rock radio')
+await make.getByRole('button', { name: rock, exact: true }).click()
+await make.getByLabel('Familiar or new to you').fill('80')
+await make.getByRole('list', { name: 'It would play' }).getByText(/New Born|Bliss/).first().waitFor()
+await page.screenshot({ path: `${out}/radio-make-${name}.png` })
+await make.getByRole('button', { name: 'Make radio' }).click()
+await make.waitFor({ state: 'hidden' })
+const rockTile = page.getByRole('button', { name: 'Play E2E Rock radio' })
+await rockTile.getByText(/^Radio/).waitFor()
+await page.waitForFunction(() => {
+  const img = document.querySelector('button[aria-label="Play E2E Rock radio"] img')
+  return img?.complete && img.naturalWidth > 0
+}, null, { timeout: 10000 })
+await page.screenshot({ path: `${out}/radio-mosaic-${name}.png` })
+await rockTile.click()
+await music.getByText('Radio · E2E Rock radio').waitFor({ timeout: 15000 })
+const playing = await music.getAttribute('aria-label')
+if (!/New Born|Bliss/.test(playing)) throw new Error(`the rock radio plays ${playing}`)
+await page.getByRole('button', { name: 'Stop and close the player' }).click()
+
+step('Start radio from an album’s menu')
+await page.goto(`${base}/title/s-${encodeURIComponent(key)}-${muse.id}`)
+await page.getByRole('link', { name: /Origin of Symmetry/ }).first().click({ button: 'right' })
+await page.getByRole('menuitem', { name: 'Start radio' }).click()
+await music.getByText('Radio · Origin of Symmetry').waitFor({ timeout: 15000 })
+for (const label of [/shuffle/i, /repeat/i]) if (await music.getByRole('button', { name: label }).count()) throw new Error(`a radio shows ${label}`)
+await page.screenshot({ path: `${out}/radio-start-${name}.png` })
+await page.getByRole('button', { name: 'Stop and close the player' }).click()
 
 step('a user with the library listens, but adds and changes nothing')
 const user = await signIn('robin')

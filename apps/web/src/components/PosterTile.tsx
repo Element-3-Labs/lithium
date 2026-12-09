@@ -20,7 +20,7 @@ import { useWatchState } from '@/lib/watchState'
 
 type Item = Schemas['Item']
 
-const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio } as const
+const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio, mix: Radio } as const
 
 /**
  * A focusable artwork tile linking to a title page, with progress and watched marks. `server` is the
@@ -53,7 +53,7 @@ export default memo(function PosterTile({
   const asShow = item.kind === 'episode' && !!item.show_title
   const poster = asShow ? item.show_poster_url : item.poster_url
   const name = asShow ? item.show_title! : item.title
-  const shape = ['artist', 'album', 'track', 'station'].includes(item.kind) ? 'aspect-square' : !asShow && ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
+  const shape = ['artist', 'album', 'track', 'station', 'mix'].includes(item.kind) ? 'aspect-square' : !asShow && ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
   const Fallback = FALLBACK[item.kind]
   /** Resume progress 0–100, when a player reported the duration. */
   const { position, duration, watched } = item

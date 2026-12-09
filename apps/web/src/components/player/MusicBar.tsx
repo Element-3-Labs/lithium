@@ -22,6 +22,8 @@ export type MusicBarProps = {
   /** Artist and album, each opening its page; else `subtitle` as plain text. */
   links?: { name: string; to: string }[]
   subtitle?: string
+  /** What plays the song ("Radio · House"), first on the line under the title. */
+  source?: string
   /** Shown on hover or focus of the song (`cardId` describes the title). */
   card?: ReactNode
   cardId?: string
@@ -103,9 +105,10 @@ export default function MusicBar(props: MusicBarProps) {
             )}
             {props.links?.length ? (
               <span className="block truncate text-sm text-muted-foreground">
+                {props.source && <span className="text-foreground/80">{props.source}</span>}
                 {props.links.map((part, index) => (
                   <Fragment key={part.to}>
-                    {index > 0 && ' · '}
+                    {(index > 0 || props.source) && ' · '}
                     <Link to={part.to} className="rounded-sm hover:text-foreground hover:underline">
                       {part.name}
                     </Link>
@@ -113,7 +116,7 @@ export default function MusicBar(props: MusicBarProps) {
                 ))}
               </span>
             ) : (
-              props.subtitle && <span className="block truncate text-sm text-muted-foreground">{props.subtitle}</span>
+              (props.source || props.subtitle) && <span className="block truncate text-sm text-muted-foreground">{[props.source, props.subtitle].filter(Boolean).join(' · ')}</span>
             )}
           </span>
           {props.card}
