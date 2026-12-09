@@ -186,15 +186,16 @@ impl Pool {
         format!("{ARTIST_PLAYS} SELECT {select} {JOINS} WHERE {conditions} {order} LIMIT {limit}")
     }
 
-    fn query<'q, T>(
+    fn query<T>(
         &self,
-        sql: &'q str,
+        sql: &str,
         user: i64,
-    ) -> sqlx::query::QueryAs<'q, sqlx::Sqlite, T, sqlx::sqlite::SqliteArguments<'q>>
+    ) -> sqlx::query::QueryAs<'static, sqlx::Sqlite, T, sqlx::sqlite::SqliteArguments>
     where
         T: for<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow>,
     {
-        let mut query = sqlx::query_as::<_, T>(sql).bind(user);
+        // Built by `sql`: constants and `?n` placeholders, every rule value bound.
+        let mut query = sqlx::query_as::<_, T>(sqlx::AssertSqlSafe(sql)).bind(user);
         for bound in &self.binds {
             query = match bound {
                 Bound::Int(v) => query.bind(*v),
@@ -228,7 +229,7 @@ type SeedRow = (
 async fn seeds(state: &AppState, current: &CurrentUser, ids: &[i64]) -> Result<Seeds, ApiError> {
     let mut seeds = Seeds::default();
     for &id in ids {
-        let row: Option<SeedRow> = sqlx::query_as(&format!(
+        let row: Option<SeedRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT i.kind,
                  CASE i.kind WHEN 'artist' THEN i.id WHEN 'album' THEN i.parent_id
                      WHEN 'track' THEN (SELECT a.parent_id FROM items a WHERE a.id = i.parent_id) END,
@@ -236,7 +237,7 @@ async fn seeds(state: &AppState, current: &CurrentUser, ids: &[i64]) -> Result<S
                  CASE WHEN i.kind != 'artist' THEN coalesce(i.year, (SELECT a.year FROM items a WHERE a.id = i.parent_id)) END
              FROM items i WHERE i.id = ? AND i.kind IN ('artist', 'album', 'track') AND {}",
             item_visible("i", current)
-        ))
+        )))
         .bind(id)
         .fetch_optional(&state.db)
         .await?;
@@ -287,11 +288,11 @@ async fn similar_in_library(state: &AppState, artist: i64) -> Result<Vec<i64>, A
 /// MusicBrainz ids of the artists similar to `mbid`: kept 30 days; a failed ask (offline) gives
 /// none and is tried again an hour later.
 pub async fn similar_mbids(state: &AppState, mbid: &str) -> Result<Vec<String>, ApiError> {
-    let kept: Option<(Option<String>,)> = sqlx::query_as(&format!(
+    let kept: Option<(Option<String>,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT similar FROM similar_artists WHERE mbid = ?
          AND ((similar IS NOT NULL AND fetched_at > datetime('now', '-{SIMILAR_DAYS} days'))
            OR (similar IS NULL AND fetched_at > datetime('now', '-1 hour')))"
-    ))
+    )))
     .bind(mbid)
     .fetch_optional(&state.db)
     .await?;
@@ -469,12 +470,12 @@ pub async fn next_tracks(
     }
     // Step 2: the picks, in their order, as the queue shows them.
     let ids: Vec<i64> = taken.iter().map(|(id, _)| *id).collect();
-    let rows: Vec<Playable> = sqlx::query_as(&item_select_with(
+    let rows: Vec<Playable> = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
         "LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
          LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
          WHERE i.id IN (SELECT value FROM json_each(?2))",
-    ))
+    )))
     .bind(user)
     .bind(serde_json::to_string(&ids).expect("ids serialize"))
     .fetch_all(&state.db)
@@ -618,12 +619,12 @@ pub async fn music_genres(
     } else {
         ("", "count(*)")
     };
-    Ok(sqlx::query_scalar(&format!(
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT g.value FROM (SELECT {GENRES} AS genres, coalesce(s.play_count, 0) AS plays {} {filter}) t,
              json_each(t.genres) g
          GROUP BY lower(g.value) ORDER BY {order} DESC, g.value LIMIT {limit}",
         visible_music(current),
-    ))
+    )))
     .bind(current.user.id)
     .fetch_all(&state.db)
     .await?)
@@ -640,11 +641,11 @@ pub async fn suggested(
     if top.is_empty() {
         top = music_genres(state, current, false, 6).await?;
     }
-    let decades: Vec<i64> = sqlx::query_scalar(&format!(
+    let decades: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT ({YEAR} / 10) * 10 AS decade {} AND s.play_count > 0 AND {YEAR} IS NOT NULL
          GROUP BY decade ORDER BY sum(s.play_count) DESC, decade LIMIT 2",
         visible_music(current)
-    ))
+    )))
     .bind(current.user.id)
     .fetch_all(&state.db)
     .await?;
