@@ -53,6 +53,11 @@ export default function LibraryStatus({ library }: { library: Library }) {
         return { tone: 'text-muted-foreground', text: library.last_scan_at ? 'No title with a release yet: they show up as your indexers have them.' : 'Gathering titles…' }
       return { tone: 'text-success', text: library.last_scan_at ? `Up to date · titles refreshed ${timeAgo(library.last_scan_at)}` : 'Up to date' }
     }
+    // Radio has no folders: it is never scanned, its stations play live.
+    if (library.kind === 'radio')
+      return library.stats.item_count === 0
+        ? { tone: 'text-muted-foreground', text: 'No stations yet: add one from the library.' }
+        : { tone: 'text-success', text: 'Ready to listen' }
     // e.g. "Offline: can't reach /Volumes/Walter/Movies"; the server retries on its own.
     if (library.last_scan_error) return { tone: 'text-danger', text: `${library.last_scan_error}. Its items are kept.` }
     if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }

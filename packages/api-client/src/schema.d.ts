@@ -2156,7 +2156,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sends a test message on one of the person's channels, now. */
+        /** Sends a test message on one of the person's channels, now: with a preview of the latest titles. */
         post: operations["test_my_channel"];
         delete?: never;
         options?: never;
@@ -5056,7 +5056,7 @@ export interface components {
             chat_id?: string | null;
             /** @description WhatsApp (the server's): the group's id, `…@g.us`. */
             group?: string | null;
-            /** @description WhatsApp (a person's): the phone number, international digits without `+`. */
+            /** @description WhatsApp (a person's): the phone number, `+` and its digits. */
             phone?: string | null;
             /** @description ntfy: a server of its own (default ntfy.sh). */
             server?: string | null;

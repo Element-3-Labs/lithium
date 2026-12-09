@@ -1,7 +1,9 @@
 import { defineCollection } from 'astro:content'
 import { glob } from 'astro/loaders'
 import { z } from 'astro/zod'
+import { readFile } from 'node:fs/promises'
 import { projectIds } from './data/builtOn'
+import { releases } from './lib/changelog'
 
 /** The open-source projects behind a page (src/data/builtOn.ts): an unknown one fails the build. */
 const builtOn = z.array(z.enum(projectIds)).default([])
@@ -25,6 +27,27 @@ const legal = defineCollection({
   schema: z.object({ title: z.string(), description: z.string(), updated: z.coerce.date() }),
 })
 
+
+/** The releases of the root CHANGELOG.md, rendered as markdown, in file order (newest first). */
+const changelogFile = new URL('../../../CHANGELOG.md', import.meta.url)
+const changelog = defineCollection({
+  loader: {
+    name: 'changelog',
+    load: async ({ store, renderMarkdown, watcher }) => {
+      const load = async () => {
+        store.clear()
+        for (const [order, r] of releases(await readFile(changelogFile, 'utf8')).entries()) {
+          store.set({ id: r.version, data: { version: r.version, date: r.date, order }, body: r.body, rendered: await renderMarkdown(r.body) })
+        }
+      }
+      await load()
+      // In dev, an edit to the file shows without a restart.
+      watcher?.add(changelogFile.pathname)
+      watcher?.on('change', (path) => path === changelogFile.pathname && void load())
+    },
+  },
+  schema: z.object({ version: z.string(), date: z.string(), order: z.number() }),
+})
 
 /** A page of the Media or Devices menus: sections with a screenshot (in a device's frame if `frame`), a diagram, or neither. */
 const topic = (folder: string) => defineCollection({
@@ -58,4 +81,4 @@ const docs = defineCollection({
   schema: z.object({ title: z.string(), description: z.string(), group: z.enum(['Get started', 'The big picture', 'Watching', 'Getting new media', 'Looking after the library', 'Run it', 'Build on it']), order: z.number(), builtOn }),
 })
 
-export const collections = { features, legal, media, devices, docs }
+export const collections = { features, legal, media, devices, docs, changelog }

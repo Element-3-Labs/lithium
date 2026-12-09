@@ -21,6 +21,7 @@ export const GET: APIRoute = async () => {
     { title: 'Features', url: '/features/', context: 'Everything it does, all free', icon: 'features' },
     ...(await getCollection('features')).sort(byOrder).map((e) => ({ title: e.data.title, url: `/features/${e.id}/`, context: 'Features', icon: e.id, keywords: e.data.description })),
     { title: 'Compare', url: '/compare/', context: 'With Plex, Jellyfin, Sonarr and Radarr', icon: 'compare', keywords: 'plex|jellyfin|sonarr|radarr|lidarr|alternative' },
+    { title: 'Changelog', url: '/changelog/', context: 'What changed in each release', icon: 'docs', keywords: 'release notes|what’s new|version|updates' },
     { title: 'Donate', url: '/donate/', context: 'Support Lithium on GitHub Sponsors', icon: 'heart', keywords: 'sponsor|support' },
     ...(await getCollection('legal')).map((e) => ({ title: e.data.title, url: `/${e.id}/`, context: 'Legal', icon: 'shield' })),
   ]

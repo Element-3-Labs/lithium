@@ -1,9 +1,10 @@
-import { ArrowDownToLine, Bug, ChevronRight, Inbox, Lightbulb, MonitorSmartphone, Repeat, Server, Settings } from 'lucide-react'
+import { ArrowDownToLine, Bug, ChevronRight, Heart, Inbox, Info, Lightbulb, MonitorSmartphone, Repeat, Server, Settings } from 'lucide-react'
 import { type ComponentType, type ReactNode, useRef } from 'react'
 import { useCanSwitchProfile } from '@/components/AppNav'
 import { hubRow } from '@/components/hub/HubLibraries'
 import UserAvatar from '@/components/UserAvatar'
 import { openFeedback } from '@/lib/feedback'
+import { canSponsor, openSponsor } from '@/lib/sponsor'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { catalog } from '@/lib/offline/catalog'
@@ -29,6 +30,7 @@ export default function Page() {
   const held = controlling.use()
   const feedback = useRef<HTMLButtonElement>(null)
   const issue = useRef<HTMLButtonElement>(null)
+  const sponsor = useRef<HTMLButtonElement>(null)
 
   return (
     <div className="flex flex-col gap-8">
@@ -39,7 +41,6 @@ export default function Page() {
         </header>
       )}
       <ul className="flex flex-col gap-1" aria-label="You">
-        {switchProfile && <Row to="/profiles" icon={Repeat}>Switch profile</Row>}
         <Row to="/settings" icon={Settings} arrival>
           Settings
         </Row>
@@ -84,6 +85,21 @@ export default function Page() {
             <span className="font-medium">Declare an issue</span>
           </button>
         </li>
+      </ul>
+
+      <ul className="flex flex-col gap-1" aria-label="About">
+        {canSponsor() && (
+          <li>
+            <button ref={sponsor} type="button" className={cn(hubRow, 'w-full text-left')} onClick={() => openSponsor(sponsor.current)}>
+              <RowIcon icon={Heart} />
+              <span className="font-medium">Sponsor Lithium</span>
+            </button>
+          </li>
+        )}
+        <Row to="/about" icon={Info}>
+          About {__APP_VERSION__}
+        </Row>
+        {switchProfile && <Row to="/profiles" icon={Repeat}>Switch profile</Row>}
       </ul>
     </div>
   )

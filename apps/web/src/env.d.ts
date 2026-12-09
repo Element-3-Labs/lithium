@@ -7,6 +7,9 @@ interface ImportMetaEnv {
 
 /** The app's release version, from the root Cargo.toml at build time. */
 declare const __APP_VERSION__: string
+/** The short commit and the time (ISO) this build was made. */
+declare const __APP_COMMIT__: string
+declare const __APP_BUILT__: string
 
 interface ImportMeta {
   readonly env: ImportMetaEnv

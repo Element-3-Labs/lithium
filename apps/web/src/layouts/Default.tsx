@@ -21,6 +21,8 @@ import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
+import { canSponsor } from '@/lib/sponsor'
+import SponsorDialog from '@/components/SponsorDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import JobsPill from '@/components/JobsPill'
 import TorrentDrop from '@/components/TorrentDrop'
@@ -171,6 +173,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <RemotePanel />
       <CommandPalette />
       <FeedbackDialog />
+      {canSponsor() && <SponsorDialog />}
       <AddToPlaylistDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />

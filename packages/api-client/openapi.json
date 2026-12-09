@@ -7954,7 +7954,7 @@
         "tags": [
           "notifications"
         ],
-        "summary": "Sends a test message on one of the person's channels, now.",
+        "summary": "Sends a test message on one of the person's channels, now: with a preview of the latest titles.",
         "operationId": "test_my_channel",
         "parameters": [
           {
@@ -18337,7 +18337,7 @@
               "string",
               "null"
             ],
-            "description": "WhatsApp (a person's): the phone number, international digits without `+`."
+            "description": "WhatsApp (a person's): the phone number, `+` and its digits."
           },
           "server": {
             "type": [
