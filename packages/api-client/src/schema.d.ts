@@ -2377,6 +2377,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/scrobblers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The services the person linked, and whether Last.fm can be linked. */
+        get: operations["get_scrobblers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/scrobblers/lastfm/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts linking Last.fm: the page where the person approves Lithium, and its token. */
+        post: operations["start_lastfm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/scrobblers/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Links a service: ListenBrainz with the person's user token, once ListenBrainz accepts it;
+         *     Last.fm with the token they approved there (`409` while they haven't).
+         */
+        put: operations["link_scrobbler"];
+        post?: never;
+        /** Unlinks a service and drops what was waiting to be sent to it. */
+        delete: operations["delete_scrobbler"];
+        options?: never;
+        head?: never;
+        /** Turns sending to a linked service on or off. */
+        patch: operations["update_scrobbler"];
+        trace?: never;
+    };
+    "/api/v1/me/scrobblers/{kind}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts importing the person's past plays from a linked service (Last.fm: and loved tracks
+         *     into Favorites); the link shows it running, then what it did.
+         */
+        post: operations["import_scrobbles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/sidebar": {
         parameters: {
             query?: never;
@@ -5810,7 +5886,7 @@ export interface components {
          */
         Filters: {
             announce?: null | components["schemas"]["Announce"];
-            /** @description Library ids; absent: every library. */
+            /** @description Library ids; absent: as above (for a person: every library); empty: every library. */
             libraries?: number[] | null;
             /** @description Genres whose titles aren't told (any case). */
             skip_genres?: string[] | null;
@@ -6417,6 +6493,11 @@ export interface components {
          * @enum {string}
          */
         KeepScope: "item" | "season";
+        LastfmApproval: {
+            token: string;
+            /** @description Open this page to approve Lithium, then link Last.fm with `token`. */
+            url: string;
+        };
         Library: {
             /** @description People may download this library's media (when the server and their own permission allow it). */
             allow_downloads: boolean;
@@ -6717,6 +6798,11 @@ export interface components {
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
             language: string;
+            /**
+             * @description Whether the server uses its own Last.fm API key and secret (scrobbling); without
+             *     them, the one Lithium's builds carry, if any.
+             */
+            lastfm_api_key_set: boolean;
             /** @description Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores). */
             omdb_api_key_set: boolean;
             /** @description Until when OMDb is paused after refusing the key or reaching its daily limit (RFC 3339). */
@@ -6932,8 +7018,7 @@ export interface components {
             source: components["schemas"]["RadioSource"];
         };
         NotificationChoice: {
-            /** @description Which new titles they're told about. */
-            filters?: components["schemas"]["Filters"];
+            filters?: null | components["schemas"]["Filters"];
             /** @description Per notification key; absent keys keep their default. */
             kinds?: {
                 [key: string]: boolean;
@@ -7758,6 +7843,39 @@ export interface components {
             value: number;
             /** Format: int64 */
             votes?: number | null;
+        };
+        Scrobbler: {
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Plays the last import added, and listens of tracks that aren't in the library.
+             */
+            import_added?: number | null;
+            /** Format: int64 */
+            import_missing?: number | null;
+            imported_at?: string | null;
+            /** @description A past plays import is running. */
+            importing: boolean;
+            /** @description `listenbrainz` or `lastfm`. */
+            kind: string;
+            last_error?: string | null;
+            /** @description When a play was last taken (ISO 8601, UTC). */
+            last_ok_at?: string | null;
+            /** @description The account name there. */
+            name: string;
+        };
+        ScrobblerLink: {
+            /** @description ListenBrainz: the user token from listenbrainz.org/settings; Last.fm: the token approved. */
+            token: string;
+        };
+        ScrobblerUpdate: {
+            enabled: boolean;
+        };
+        Scrobblers: {
+            /** @description Whether Last.fm can be linked (the server has a Last.fm API key). */
+            lastfm_available: boolean;
+            /** @description The linked services. */
+            linked: components["schemas"]["Scrobbler"][];
         };
         /**
          * @description An item of any kind, with what places it: the artist and album of a track, the show and code
@@ -8697,6 +8815,8 @@ export interface components {
         /** @description Keys are write-only: send one to set it, an empty string to remove it. */
         UpdateMetadataSettings: {
             language?: string | null;
+            lastfm_api_key?: string | null;
+            lastfm_api_secret?: string | null;
             omdb_api_key?: string | null;
             /** @description TMDB API key (v3 key or v4 read token). */
             tmdb_api_key?: string | null;
@@ -15018,6 +15138,218 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_scrobblers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scrobblers"];
+                };
+            };
+        };
+    };
+    start_lastfm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastfmApproval"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    link_scrobbler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `listenbrainz` or `lastfm` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScrobblerLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scrobblers"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_scrobbler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `listenbrainz` or `lastfm` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_scrobbler: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `listenbrainz` or `lastfm` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScrobblerUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scrobblers"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_scrobbles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `listenbrainz` or `lastfm` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Scrobblers"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

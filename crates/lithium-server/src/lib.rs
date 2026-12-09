@@ -25,6 +25,7 @@ pub mod playback;
 pub mod public_name;
 pub mod radio;
 pub mod remote;
+pub mod scrobble;
 pub mod share;
 mod subsonic;
 pub mod subtitles;
@@ -372,6 +373,7 @@ pub async fn run_until(
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());
     notify::sources::spawn(state.clone());
+    scrobble::spawn(state.clone());
     state.whatsapp.start();
     backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.

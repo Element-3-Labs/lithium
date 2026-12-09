@@ -3,8 +3,8 @@
 //! ([`auth`]) and acts as them, so their access rules apply. Methods return a JSON value, sent as
 //! JSON with `f=json`, else as XML ([`xml`]).
 
-mod auth;
-mod browse;
+pub(crate) mod auth;
+pub(crate) mod browse;
 mod media;
 mod user;
 mod xml;

@@ -42,6 +42,7 @@ mod remote;
 mod requests;
 mod scan;
 mod scan_hooks;
+mod scrobble;
 mod search;
 mod server_settings;
 mod sidebar;

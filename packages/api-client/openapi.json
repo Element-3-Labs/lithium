@@ -8724,6 +8724,291 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/me/scrobblers": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The services the person linked, and whether Last.fm can be linked.",
+        "operationId": "get_scrobblers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scrobblers"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/scrobblers/lastfm/approval": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Starts linking Last.fm: the page where the person approves Lithium, and its token.",
+        "operationId": "start_lastfm",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LastfmApproval"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/scrobblers/{kind}": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Links a service: ListenBrainz with the person's user token, once ListenBrainz accepts it;\nLast.fm with the token they approved there (`409` while they haven't).",
+        "operationId": "link_scrobbler",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`listenbrainz` or `lastfm`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScrobblerLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scrobblers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Unlinks a service and drops what was waiting to be sent to it.",
+        "operationId": "delete_scrobbler",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`listenbrainz` or `lastfm`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Turns sending to a linked service on or off.",
+        "operationId": "update_scrobbler",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`listenbrainz` or `lastfm`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScrobblerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scrobblers"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/scrobblers/{kind}/import": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Starts importing the person's past plays from a linked service (Last.fm: and loved tracks\ninto Favorites); the link shows it running, then what it did.",
+        "operationId": "import_scrobbles",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`listenbrainz` or `lastfm`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scrobblers"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/me/sidebar": {
       "get": {
         "tags": [
@@ -20521,7 +20806,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Library ids; absent: every library."
+            "description": "Library ids; absent: as above (for a person: every library); empty: every library."
           },
           "skip_genres": {
             "type": [
@@ -22165,6 +22450,22 @@
           "season"
         ]
       },
+      "LastfmApproval": {
+        "type": "object",
+        "required": [
+          "url",
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "Open this page to approve Lithium, then link Last.fm with `token`."
+          }
+        }
+      },
       "Library": {
         "type": "object",
         "required": [
@@ -22989,12 +23290,17 @@
           "tvdb_pin_set",
           "omdb_api_key_set",
           "omdb_total",
-          "omdb_scored"
+          "omdb_scored",
+          "lastfm_api_key_set"
         ],
         "properties": {
           "language": {
             "type": "string",
             "description": "Metadata language, e.g. `en-US` (used by TMDB)."
+          },
+          "lastfm_api_key_set": {
+            "type": "boolean",
+            "description": "Whether the server uses its own Last.fm API key and secret (scrobbling); without\nthem, the one Lithium's builds carry, if any."
           },
           "omdb_api_key_set": {
             "type": "boolean",
@@ -23642,8 +23948,15 @@
         ],
         "properties": {
           "filters": {
-            "$ref": "#/components/schemas/Filters",
-            "description": "Which new titles they're told about."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Filters",
+                "description": "Which new titles they're told about; absent keeps the saved choice."
+              }
+            ]
           },
           "kinds": {
             "type": "object",
@@ -26028,6 +26341,109 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "Scrobbler": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "enabled",
+          "importing"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "import_added": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Plays the last import added, and listens of tracks that aren't in the library."
+          },
+          "import_missing": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "imported_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "importing": {
+            "type": "boolean",
+            "description": "A past plays import is running."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`listenbrainz` or `lastfm`."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_ok_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a play was last taken (ISO 8601, UTC)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The account name there."
+          }
+        }
+      },
+      "ScrobblerLink": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "ListenBrainz: the user token from listenbrainz.org/settings; Last.fm: the token approved."
+          }
+        }
+      },
+      "ScrobblerUpdate": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Scrobblers": {
+        "type": "object",
+        "required": [
+          "lastfm_available",
+          "linked"
+        ],
+        "properties": {
+          "lastfm_available": {
+            "type": "boolean",
+            "description": "Whether Last.fm can be linked (the server has a Last.fm API key)."
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Scrobbler"
+            },
+            "description": "The linked services."
           }
         }
       },
@@ -28786,6 +29202,18 @@
         "description": "Keys are write-only: send one to set it, an empty string to remove it.",
         "properties": {
           "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastfm_api_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastfm_api_secret": {
             "type": [
               "string",
               "null"

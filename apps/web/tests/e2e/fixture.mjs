@@ -85,7 +85,7 @@ export async function freePort() {
 }
 
 /** Starts a server on `dataDir`; resolves once it answers. `restart`: started again on exit code 75. */
-export async function startServer(dataDir, uiDir, { port, log, restart = false, tries = 3 } = {}) {
+export async function startServer(dataDir, uiDir, { port, log, restart = false, tries = 3, env } = {}) {
   // A port picked here can be taken before the server binds it: then another one is tried.
   const picked = port == null
   port ??= await freePort()
@@ -93,7 +93,7 @@ export async function startServer(dataDir, uiDir, { port, log, restart = false, 
   const args = ['--data-dir', dataDir, '--port', String(port), '--ui-dir', uiDir, ...(serverFfmpeg ? ['--ffmpeg', serverFfmpeg] : [])]
   const server = { url: `http://localhost:${port}`, port, dataDir, process: null, stopped: false }
   const launch = () => {
-    server.process = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+    server.process = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } })
     if (log) {
       server.process.stdout.on('data', (d) => log.write(d))
       server.process.stderr.on('data', (d) => log.write(d))

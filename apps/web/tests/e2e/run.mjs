@@ -18,7 +18,8 @@ const one = browsers.split(',')[0]
 
 /**
  * What each script needs. `servers`: how many, each `golden` (the fixture) or `blank`; `env(ctx)`:
- * its variables; `app`: a separate web origin (a static server of the build) as APP_URL; `skip`: why it can't run here.
+ * its variables; `serverEnv()`: the servers' own; `app`: a separate web origin (a static server of the build) as APP_URL;
+ * `skip`: why it can't run here.
  */
 const golden1 = { servers: ['golden'] }
 const appletvApp = process.env.APPLETV_APP ?? join(repo, 'apps/appletv/ios/build/dd/Build/Products/Release-appletvsimulator/Lithium.app')
@@ -128,6 +129,14 @@ const SCRIPTS = {
   'remove-completed': golden1,
   requests: golden1,
   'server-down': golden1,
+  // Its server sends plays to the stand-in listening services (never the real ones).
+  scrobbling: {
+    servers: ['golden'],
+    serverEnv: () => {
+      const fake = process.env.E2E_LISTENING_URL
+      return { LITHIUM_LISTENBRAINZ_URL: fake, LITHIUM_LASTFM_URL: `${fake}/lastfm`, LITHIUM_LASTFM_AUTH_URL: `${fake}/lastfm-approve`, LITHIUM_LASTFM_KEY: 'e2e-key', LITHIUM_LASTFM_SECRET: 'e2e-secret' }
+    },
+  },
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
@@ -214,7 +223,7 @@ async function runOne(name, ui, fixture) {
     for (const [i, kind] of spec.servers.entries()) {
       const dir = join(out, `data-${i}`)
       if (kind === 'golden') copyGolden(fixture.data, dir)
-      const server = await startServer(dir, ui, { log, restart: kind === 'blank-restart' })
+      const server = await startServer(dir, ui, { log, restart: kind === 'blank-restart', env: spec.serverEnv?.() })
       stops.push(server.stop)
       if (kind === 'owner' || kind === 'first-episode') await setupOwner(server.url)
       if (kind === 'first-episode') {
@@ -311,6 +320,65 @@ async function fakeRadio() {
   process.env.E2E_RADIO_URL = base
 }
 await fakeRadio()
+/**
+ * Stand-in ListenBrainz and Last.fm for the scrobbling script (E2E_LISTENING_URL): they take the
+ * token `e2e-token` (ListenBrainz `alex-lb`), approve Last.fm tokens at `/lastfm-approve` (`alex-fm`),
+ * keep what they're sent (`/received`) and know a few past plays of the fixture's "Aerodynamic".
+ */
+async function fakeListening() {
+  const received = { listens: [], lastfm: [] }
+  let approved = false
+  const answer = (res, status, body) => {
+    res.statusCode = status
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(body))
+  }
+  const lastfm = (params) => {
+    received.lastfm.push(params)
+    const track = (name, artist, uts) => ({ name, artist: { '#text': artist, name: artist }, date: { uts: String(uts) } })
+    switch (params.method) {
+      case 'auth.getToken':
+        return { token: 'e2e-tok' }
+      case 'auth.getSession':
+        return approved ? { session: { name: 'alex-fm', key: 'e2e-session' } } : { error: 14, message: 'Unauthorized Token' }
+      case 'user.getRecentTracks':
+        return { recenttracks: { track: [track('Aerodynamic', 'Daft Punk', 1600000000)], '@attr': { totalPages: '1' } } }
+      case 'user.getLovedTracks':
+        return { lovedtracks: { track: [], '@attr': { totalPages: '1' } } }
+      default:
+        return {}
+    }
+  }
+  const server = createHttpServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    let body = ''
+    for await (const chunk of req) body += chunk
+    if (url.pathname === '/received') return answer(res, 200, received)
+    if (url.pathname === '/lastfm-approve') {
+      approved = url.searchParams.get('token') === 'e2e-tok'
+      res.setHeader('content-type', 'text/html')
+      return res.end('<h1>Lithium is approved</h1>')
+    }
+    if (url.pathname === '/lastfm') return answer(res, 200, lastfm(Object.fromEntries(req.method === 'POST' ? new URLSearchParams(body) : url.searchParams)))
+    const token = req.headers.authorization === 'Token e2e-token'
+    if (url.pathname === '/1/validate-token') return answer(res, token ? 200 : 401, token ? { valid: true, user_name: 'alex-lb' } : { valid: false })
+    if (!token) return answer(res, 401, { error: 'Invalid token' })
+    if (url.pathname === '/1/submit-listens') {
+      received.listens.push(JSON.parse(body))
+      return answer(res, 200, { status: 'ok' })
+    }
+    if (url.pathname === '/1/user/alex-lb/listens') {
+      const listen = (at, artist, title) => ({ listened_at: at, track_metadata: { artist_name: artist, track_name: title } })
+      const listens = url.searchParams.has('max_ts') ? [] : [listen(1700000200, 'Daft Punk', 'Aerodynamic'), listen(1700000100, 'Daft Punk', 'Aerodynamic'), listen(1700000000, 'Nobody', 'Elsewhere')]
+      return answer(res, 200, { payload: { listens } })
+    }
+    answer(res, 404, { error: 'not found' })
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.E2E_LISTENING_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeListening()
 // Never the real WhatsApp: every server started here links a stand-in number and sends nothing.
 process.env.LITHIUM_FAKE_WHATSAPP = '1'
 console.log('• building the web UI')

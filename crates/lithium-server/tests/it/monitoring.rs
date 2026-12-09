@@ -388,6 +388,8 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         listenbrainz_api: format!("{base}/lb"),
         lrclib_api: "http://127.0.0.1:9".into(),
         radio_browser: "http://127.0.0.1:9".into(),
+        lastfm_api: "http://127.0.0.1:9".into(),
+        lastfm_auth: "http://127.0.0.1:9".into(),
     };
     let data = tempfile::tempdir().unwrap();
     let mut state = AppState::open_with(data.path(), urls).await.unwrap();

@@ -107,10 +107,11 @@ pub(crate) async fn record_progress(
         .bind(duration)
         .execute(&state.db)
         .await?;
-    record_play(state, user.id, id, position, duration).await?;
+    let play = record_play(state, user.id, id, position, duration).await?;
     crate::sync::stamp_state(state, user.id, id).await?;
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
+        crate::scrobble::played(state, user.id, id, play, None).await?;
     }
     Ok(())
 }
@@ -171,7 +172,7 @@ pub(crate) async fn record_offline(
         .bind(&at)
         .execute(&state.db)
         .await?;
-    sqlx::query(
+    let play = sqlx::query(
         "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration, seconds)
          VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', julianday(?3) - ?6 / 86400.0), ?3, ?4, ?5, ?6)",
     )
@@ -182,10 +183,12 @@ pub(crate) async fn record_offline(
     .bind(duration)
     .bind(seconds)
     .execute(&state.db)
-    .await?;
+    .await?
+    .last_insert_rowid();
     crate::sync::stamp_state(state, user.id, id).await?;
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
+        crate::scrobble::played(state, user.id, id, play, Some(&at)).await?;
     }
     Ok(())
 }
@@ -199,14 +202,15 @@ pub fn advance(last_position: f64, position: f64, elapsed: f64) -> f64 {
     (position - last_position).clamp(0.0, elapsed.max(0.0) + 5.0)
 }
 
-/// Adds a progress report to the person's current play of the item, or starts a new play.
+/// Adds a progress report to the person's current play of the item, or starts a new play
+/// (telling their listening histories it's playing); the play's id.
 async fn record_play(
     state: &AppState,
     user_id: i64,
     item_id: i64,
     position: f64,
     duration: f64,
-) -> Result<(), ApiError> {
+) -> Result<i64, ApiError> {
     let open: Option<(i64, f64, f64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, last_position, (julianday('now') - julianday(updated_at)) * 86400 FROM plays
          WHERE user_id = ? AND item_id = ? AND julianday(updated_at) > julianday('now', '{PLAY_GAP}')
@@ -228,9 +232,10 @@ async fn record_play(
             .bind(id)
             .execute(&state.db)
             .await?;
+            Ok(id)
         }
         None => {
-            sqlx::query(sqlx::AssertSqlSafe(format!(
+            let id = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
                  VALUES (?, ?, {NOW}, {NOW}, ?, ?)"
             )))
@@ -239,10 +244,14 @@ async fn record_play(
             .bind(position)
             .bind(duration)
             .execute(&state.db)
-            .await?;
+            .await?
+            .last_insert_rowid();
+            if position < duration * WATCHED_RATIO {
+                crate::scrobble::now_playing(state, user_id, item_id);
+            }
+            Ok(id)
         }
     }
-    Ok(())
 }
 
 async fn set_watched(

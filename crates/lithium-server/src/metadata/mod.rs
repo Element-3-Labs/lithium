@@ -82,6 +82,9 @@ pub struct ProviderUrls {
     pub opensubtitles_api: String,
     pub listenbrainz_api: String,
     pub lrclib_api: String,
+    /// Last.fm's API, and the page where people approve Lithium (scrobbling).
+    pub lastfm_api: String,
+    pub lastfm_auth: String,
     pub radio_browser: String,
 }
 
@@ -96,7 +99,13 @@ impl Default for ProviderUrls {
             tvdb_api: "https://api4.thetvdb.com/v4".into(),
             omdb_api: "https://www.omdbapi.com".into(),
             opensubtitles_api: "https://api.opensubtitles.com/api/v1".into(),
-            listenbrainz_api: "https://api.listenbrainz.org".into(),
+            // Overridable so test servers (the e2e runner) scrobble to a fake service.
+            listenbrainz_api: std::env::var("LITHIUM_LISTENBRAINZ_URL")
+                .unwrap_or_else(|_| "https://api.listenbrainz.org".into()),
+            lastfm_api: std::env::var("LITHIUM_LASTFM_URL")
+                .unwrap_or_else(|_| "https://ws.audioscrobbler.com/2.0/".into()),
+            lastfm_auth: std::env::var("LITHIUM_LASTFM_AUTH_URL")
+                .unwrap_or_else(|_| "https://www.last.fm/api/auth/".into()),
             // Overridable so test servers (the e2e runner) talk to a fake LRCLIB.
             lrclib_api: std::env::var("LITHIUM_LRCLIB_URL")
                 .unwrap_or_else(|_| "https://lrclib.net/api".into()),

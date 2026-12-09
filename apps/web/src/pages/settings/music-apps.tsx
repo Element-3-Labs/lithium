@@ -4,6 +4,7 @@ import { KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CardGrid } from '@/components/SettingsCard'
+import ListeningHistory from '@/components/settings/ListeningHistory'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
@@ -126,6 +127,7 @@ export default function Page() {
             </div>
           )}
         </SettingsSection>
+        <ListeningHistory />
       </CardGrid>
 
       <p className="mt-8 text-sm text-muted-foreground">

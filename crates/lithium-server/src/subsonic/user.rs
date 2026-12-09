@@ -43,6 +43,8 @@ pub(crate) async fn star(state: &AppState, user: &CurrentUser, params: &Params, 
     visible_music(state, user, &ids).await?;
     let songs = lists::leaves(state, user, &ids).await?;
     let favorites = lists::builtin_id(state, user.user.id, "favorites").await?;
+    let tracks: Vec<i64> = songs.iter().map(|(id, _)| *id).collect();
+    crate::scrobble::loved(state, user.user.id, &tracks, on).await?;
     if on {
         lists::append(
             state,
@@ -102,6 +104,10 @@ pub(crate) async fn scrobble(state: &AppState, user: &CurrentUser, params: &Para
         return Err(Fail::new(MISSING, "Required parameter is missing: id"));
     }
     if params.flag("submission") == Some(false) {
+        for id in &ids {
+            browse::one_song(state, user, *id).await?;
+            crate::scrobble::now_playing(state, user.user.id, *id);
+        }
         return Ok(json!({}));
     }
     let times = params.all("time");

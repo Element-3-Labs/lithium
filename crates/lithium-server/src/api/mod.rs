@@ -40,6 +40,7 @@ pub(crate) mod quality_profiles;
 mod radio;
 pub(crate) mod requests;
 mod scores;
+mod scrobblers;
 mod search;
 mod server_about;
 mod server_settings;
@@ -214,6 +215,14 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(tokens::list, tokens::create))
         .routes(routes!(tokens::revoke))
         .routes(routes!(subsonic::get, subsonic::create, subsonic::delete))
+        .routes(routes!(scrobblers::get))
+        .routes(routes!(scrobblers::start_lastfm))
+        .routes(routes!(
+            scrobblers::link,
+            scrobblers::update,
+            scrobblers::delete
+        ))
+        .routes(routes!(scrobblers::import))
         .routes(routes!(apps::list))
         .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))

@@ -161,6 +161,8 @@ async fn lyrics_downloaded_from_lrclib_and_kept_where_artwork_goes() {
         listenbrainz_api: offline.clone(),
         lrclib_api: base,
         radio_browser: offline,
+        lastfm_api: "http://127.0.0.1:9".into(),
+        lastfm_auth: "http://127.0.0.1:9".into(),
     };
     let data = tempfile::tempdir().unwrap();
     let state = lithium_server::AppState::open_with(data.path(), urls)

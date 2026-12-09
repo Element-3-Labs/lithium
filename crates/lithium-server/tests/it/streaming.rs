@@ -123,6 +123,8 @@ pub(crate) async fn providers() -> ProviderUrls {
         listenbrainz_api: "http://127.0.0.1:9".into(),
         lrclib_api: "http://127.0.0.1:9".into(),
         radio_browser: "http://127.0.0.1:9".into(),
+        lastfm_api: "http://127.0.0.1:9".into(),
+        lastfm_auth: "http://127.0.0.1:9".into(),
     }
 }
 

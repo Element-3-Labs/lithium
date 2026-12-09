@@ -31,6 +31,9 @@ pub struct MetadataSettings {
     pub omdb_scored: i64,
     /// Until when OMDb is paused after refusing the key or reaching its daily limit (RFC 3339).
     pub omdb_paused_until: Option<String>,
+    /// Whether the server uses its own Last.fm API key and secret (scrobbling); without
+    /// them, the one Lithium's builds carry, if any.
+    pub lastfm_api_key_set: bool,
 }
 
 /// Keys are write-only: send one to set it, an empty string to remove it.
@@ -42,6 +45,8 @@ pub struct UpdateMetadataSettings {
     pub tvdb_api_key: Option<String>,
     pub tvdb_pin: Option<String>,
     pub omdb_api_key: Option<String>,
+    pub lastfm_api_key: Option<String>,
+    pub lastfm_api_secret: Option<String>,
 }
 
 async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
@@ -65,6 +70,9 @@ async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
             .metadata
             .omdb_paused_until()
             .map(|until| until.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
+        lastfm_api_key_set: metadata::setting(&state.db, crate::scrobble::lastfm::SETTING_KEY)
+            .await?
+            .is_some(),
     })
 }
 
@@ -113,6 +121,11 @@ pub async fn update_metadata(
         (SETTING_TVDB_KEY, &body.tvdb_api_key),
         (SETTING_TVDB_PIN, &body.tvdb_pin),
         (SETTING_OMDB_KEY, &body.omdb_api_key),
+        (crate::scrobble::lastfm::SETTING_KEY, &body.lastfm_api_key),
+        (
+            crate::scrobble::lastfm::SETTING_SECRET,
+            &body.lastfm_api_secret,
+        ),
     ];
     let mut added = false;
     for (setting, value) in keys {
@@ -125,7 +138,8 @@ pub async fn update_metadata(
         }
         // shortcut: stored in plain text in the database (never returned by the API); see add-metadata design risks.
         metadata::set_setting(&state.db, setting, Some(value).filter(|v| !v.is_empty())).await?;
-        added |= !value.is_empty();
+        // Last.fm's key is for scrobbling, not details.
+        added |= !value.is_empty() && !setting.starts_with("lastfm");
     }
     if body
         .omdb_api_key

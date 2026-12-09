@@ -91,6 +91,8 @@ async fn radio_library_stations_from_the_directory_or_by_hand() {
         listenbrainz_api: offline.clone(),
         lrclib_api: offline,
         radio_browser: base.clone(),
+        lastfm_api: "http://127.0.0.1:9".into(),
+        lastfm_auth: "http://127.0.0.1:9".into(),
     };
     let data = tempfile::tempdir().unwrap();
     let state = lithium_server::AppState::open_with(data.path(), urls)
@@ -408,6 +410,8 @@ fn urls(listenbrainz: &str) -> lithium_server::metadata::ProviderUrls {
         listenbrainz_api: listenbrainz.to_owned(),
         lrclib_api: offline.clone(),
         radio_browser: offline,
+        lastfm_api: "http://127.0.0.1:9".into(),
+        lastfm_auth: "http://127.0.0.1:9".into(),
     }
 }
 

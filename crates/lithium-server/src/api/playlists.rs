@@ -720,6 +720,10 @@ pub async fn add_items(
         ));
     }
     let added = append(&state, id, current.user.id, leaves.iter().map(|(i, _)| *i)).await?;
+    if playlist.kind == "favorites" {
+        let items: Vec<i64> = leaves.iter().map(|(i, _)| *i).collect();
+        crate::scrobble::loved(&state, current.user.id, &items, true).await?;
+    }
     touch(&state, id).await?;
     Ok(Json(Added {
         added,
@@ -770,8 +774,26 @@ pub async fn remove_items(
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<Entries>,
 ) -> Result<StatusCode, ApiError> {
-    refuse_smart(access(&state, &current, id, "edit").await?)?;
+    let playlist = access(&state, &current, id, "edit").await?;
+    let favorites = playlist.kind == "favorites";
+    refuse_smart(playlist)?;
     for entry in &input.entry_ids {
+        if favorites {
+            let item: Option<i64> = sqlx::query_scalar(
+                "SELECT item_id FROM playlist_items WHERE id = ? AND playlist_id = ?",
+            )
+            .bind(entry)
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
+            crate::scrobble::loved(
+                &state,
+                current.user.id,
+                &item.into_iter().collect::<Vec<_>>(),
+                false,
+            )
+            .await?;
+        }
         sqlx::query("DELETE FROM playlist_items WHERE id = ? AND playlist_id = ?")
             .bind(entry)
             .bind(id)
