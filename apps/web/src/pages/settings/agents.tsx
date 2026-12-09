@@ -13,7 +13,6 @@ import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { entry, isAdminOf } from '@/lib/servers'
-import { useAdvanced } from '@/lib/session'
 
 /** Each server's tokens are their own: choosing another server reloads the page. */
 export const keyByFullPath = true
@@ -29,6 +28,7 @@ const EXPIRY = [
   { value: '30', label: '30 days' },
   { value: '90', label: '90 days' },
   { value: '365', label: 'A year' },
+  { value: 'never', label: 'Never' },
 ]
 
 /** The server's address as an agent on this network reaches it. */
@@ -37,7 +37,6 @@ const serverUrl = (key: string | null) => entry(key)?.url || location.origin
 export default function Page() {
   const key = usePersonalServer()
   useTitle('Agents & API · Lithium')
-  const [advanced] = useAdvanced()
   const [tokens, setTokens] = useState<Schemas['ApiToken'][]>([])
   const [name, setName] = useState('')
   const [scope, setScope] = useState<Scope>('control')
@@ -104,7 +103,7 @@ export default function Page() {
         </fieldset>
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium">Stops working after</span>
-          <Choice value={expiry} onChange={setExpiry} options={advanced ? [...EXPIRY, { value: 'never', label: 'Never' }] : EXPIRY} aria-label="Stops working after" />
+          <Choice value={expiry} onChange={setExpiry} options={EXPIRY} aria-label="Stops working after" />
         </div>
         <Button type="submit" className="self-start" disabled={!name.trim()}>
           Make a token

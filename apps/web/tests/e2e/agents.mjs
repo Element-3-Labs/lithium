@@ -36,11 +36,14 @@ step('make a token in Settings → Agents & API')
 await page.goto(`${base}/settings/agents`)
 await page.getByLabel('What it’s for').fill('E2E agent')
 await page.getByRole('radio', { name: /Everyday use/ }).check()
+// A token that never stops is offered without Advanced settings.
+await page.getByRole('combobox', { name: 'Stops working after' }).click()
+await page.getByRole('option', { name: 'Never', exact: true }).click()
 await page.getByRole('button', { name: 'Make a token' }).click()
 const token = await page.getByRole('textbox', { name: 'Token', exact: true }).inputValue()
 if (!token.startsWith('lit_')) fail(`no token shown: ${token}`)
 await page.getByText('claude mcp add --transport http lithium').waitFor()
-await page.getByRole('listitem').filter({ hasText: 'E2E agent' }).waitFor()
+await page.getByRole('listitem').filter({ hasText: 'E2E agent' }).filter({ hasText: 'never stops' }).waitFor()
 await page.screenshot({ path: `${out}/agents-settings-${name}.png`, fullPage: true })
 
 let id = 0
