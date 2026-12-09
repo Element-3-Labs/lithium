@@ -1,5 +1,5 @@
 import { formatDuration } from '@lithium/core'
-import { Music, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronUp, Music, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { type ComponentProps, type CSSProperties, Fragment, type ReactNode, type Ref } from 'react'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
@@ -86,6 +86,13 @@ export default function MusicBar(props: MusicBarProps) {
             return onExpand ? (
               <button type="button" tabIndex={-1} aria-hidden className={cn(coverClass, 'cursor-pointer')} onClick={onExpand}>
                 {cover}
+                {/* On hover, or while the title has keyboard focus: the full-screen player comes up from here. */}
+                <span
+                  data-expand-hint
+                  className="absolute inset-0 grid place-items-center bg-black/55 text-white opacity-0 transition-opacity duration-150 group-hover/song:opacity-100 group-has-[[data-expand]:focus-visible]/song:opacity-100 motion-reduce:transition-none"
+                >
+                  <ChevronUp className="size-6" strokeWidth={2.5} />
+                </span>
               </button>
             ) : (
               <MaybeLink to={props.to} tabIndex={-1} aria-hidden className={coverClass}>
@@ -95,7 +102,7 @@ export default function MusicBar(props: MusicBarProps) {
           })()}
           <span className="min-w-0">
             {onExpand ? (
-              <button type="button" aria-haspopup="dialog" aria-describedby={props.cardId} className="block max-w-full cursor-pointer truncate rounded-sm text-left font-medium hover:underline" onClick={onExpand}>
+              <button type="button" data-expand aria-haspopup="dialog" aria-describedby={props.cardId} className="block max-w-full cursor-pointer truncate rounded-sm text-left font-medium hover:underline" onClick={onExpand}>
                 {title}
               </button>
             ) : (

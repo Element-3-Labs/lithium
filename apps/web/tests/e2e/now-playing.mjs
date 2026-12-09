@@ -105,6 +105,18 @@ async function run(name) {
   await page.waitForTimeout(400)
   await page.screenshot({ path: `${out}/now-playing-${name}-wide.png` })
   await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
+
+  step('the bar’s cover shows an up arrow while its title has keyboard focus, none otherwise')
+  const hint = bar.locator('[data-expand-hint]')
+  const shown = () => hint.evaluate((el) => getComputedStyle(el).opacity)
+  await bar.locator('[data-expand]').blur()
+  await page.waitForTimeout(300)
+  if ((await shown()) !== '0') throw new Error(`the arrow shows without focus (opacity ${await shown()})`)
+  // After a key press, focus is keyboard focus (focus-visible).
+  await bar.locator('[data-expand]').focus()
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-expand-hint]')).opacity === '1')
+  await page.screenshot({ path: `${out}/now-playing-${name}-cover-hint.png`, clip: { x: 0, y: 780, width: 500, height: 120 } })
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   await browser.close()
