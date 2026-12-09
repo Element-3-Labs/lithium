@@ -1021,6 +1021,31 @@ async fn radios_are_made_by_admins_with_a_mosaic() {
             .iter()
             .any(|i| i["id"] == id)
     );
+    // The library counts its radios apart from its stations.
+    let library = json(
+        call(
+            &m.app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}", m.radio),
+            Some(&m.robin),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let stations: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM items WHERE library_id = ? AND kind = 'station'")
+            .bind(m.radio)
+            .fetch_one(&m.state.db)
+            .await
+            .unwrap();
+    assert_eq!(
+        (
+            library["stats"]["item_count"].as_i64(),
+            library["stats"]["mix_count"].as_i64()
+        ),
+        (Some(stations), Some(1))
+    );
     let (_, played) = m.next(&m.robin, json!({ "mix": id }), &[]).await;
     assert_eq!(artists(&played), ["Daft Punk", "Justice"].into());
     let one = format!("/api/v1/mixes/{id}");

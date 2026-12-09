@@ -84,17 +84,27 @@ export function watchedBy(names: string[], viewers: number, verb = 'Watched'): s
   return `${verb} by ${shown.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
 }
 
-const STAT_WORDS = { movies: 'movie', shows: 'show', music: 'artist', other: 'video', radio: 'station' } as const
+const STAT_WORDS = { movies: 'movie', shows: 'show', music: 'artist', other: 'video', radio: 'station', mixes: 'radio' } as const
 
 /** The collection in one line's parts: "1,204 movies", "87 shows"…, then the total size. Empty kinds are left out. */
 export function homeStats(libraries: Pick<Schemas['Library'], 'kind' | 'stats'>[]): string[] {
   if (!libraries.length) return []
-  const counts = { movies: 0, shows: 0, music: 0, other: 0, radio: 0 }
+  const counts = { movies: 0, shows: 0, music: 0, other: 0, radio: 0, mixes: 0 }
   let size = 0
   for (const library of libraries) {
     counts[library.kind] += library.stats.item_count
+    // Servers before radios don't send mix_count.
+    counts.mixes += library.stats.mix_count ?? 0
     size += library.stats.total_size
   }
   const kinds = (Object.keys(STAT_WORDS) as (keyof typeof STAT_WORDS)[]).filter((kind) => counts[kind] > 0)
   return [...kinds.map((kind) => plural(counts[kind], STAT_WORDS[kind])), ...(size > 0 ? [formatBytes(size)] : [])]
+}
+
+/** What a library holds, in words: "1,204 movies"; a Radio library's radios after its stations ("2 stations · 1 radio"). */
+export function libraryCount(library: Pick<Schemas['Library'], 'kind' | 'stats'>): string {
+  const items = plural(library.stats.item_count, STAT_WORDS[library.kind])
+  const mixes = library.stats.mix_count ?? 0
+  if (!mixes) return items
+  return library.stats.item_count ? `${items} · ${plural(mixes, 'radio')}` : plural(mixes, 'radio')
 }

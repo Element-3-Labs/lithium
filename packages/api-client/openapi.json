@@ -8029,7 +8029,7 @@
         "tags": [
           "notifications"
         ],
-        "summary": "Sends a test message on one of the person's channels, now.",
+        "summary": "Sends a test message on one of the person's channels, now: with a preview of the latest titles.",
         "operationId": "test_my_channel",
         "parameters": [
           {
@@ -22142,6 +22142,7 @@
         "type": "object",
         "required": [
           "item_count",
+          "mix_count",
           "file_count",
           "total_size",
           "metadata_pending",
@@ -22175,7 +22176,7 @@
           "item_count": {
             "type": "integer",
             "format": "int64",
-            "description": "Top-level items: movies, shows, artists or videos."
+            "description": "Top-level items: movies, shows, artists, videos or stations (radios are in `mix_count`)."
           },
           "metadata_fetching": {
             "type": "integer",
@@ -22191,6 +22192,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Items still queued by a metadata refresh."
+          },
+          "mix_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Radios: endless music picked by rules (Radio libraries only)."
           },
           "samples": {
             "type": "array",

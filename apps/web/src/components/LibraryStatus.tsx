@@ -55,8 +55,8 @@ export default function LibraryStatus({ library }: { library: Library }) {
     }
     // Radio has no folders: it is never scanned, its stations play live.
     if (library.kind === 'radio')
-      return library.stats.item_count === 0
-        ? { tone: 'text-muted-foreground', text: 'No stations yet: add one from the library.' }
+      return library.stats.item_count + (library.stats.mix_count ?? 0) === 0
+        ? { tone: 'text-muted-foreground', text: 'No stations or radios yet: add one from the library.' }
         : { tone: 'text-success', text: 'Ready to listen' }
     // e.g. "Offline: can't reach /Volumes/Walter/Movies"; the server retries on its own.
     if (library.last_scan_error) return { tone: 'text-danger', text: `${library.last_scan_error}. Its items are kept.` }

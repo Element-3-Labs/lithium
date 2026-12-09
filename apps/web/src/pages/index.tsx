@@ -428,7 +428,7 @@ export default function Page() {
         const name = signedIn.length > 1 ? `${library.name} · ${signedIn.find((s) => s.key === library.server)?.name ?? ''}` : library.name
         const all = (
           <Link to={`/libraries/${encodeURIComponent(library.server)}/${library.id}`} className={link}>
-            Show all {library.stats.item_count.toLocaleString('en-US')}
+            Show all {(library.stats.item_count + (library.stats.mix_count ?? 0)).toLocaleString('en-US')}
           </Link>
         )
         if (shelf && !shelf.length)

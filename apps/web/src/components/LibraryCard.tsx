@@ -1,4 +1,4 @@
-import { formatBytes, plural } from '@lithium/core'
+import { formatBytes, libraryCount } from '@lithium/core'
 import { Ellipsis } from 'lucide-react'
 import { libraryIcon } from '@/lib/libraryIcons'
 import LibraryStatus from '@/components/LibraryStatus'
@@ -32,8 +32,7 @@ export default function LibraryCard({
   const Icon = libraryIcon(library)
   const square = library.kind === 'music' || library.kind === 'radio'
   const firstPoster = library.stats.samples.find((s) => s.poster_url)?.poster_url ?? null
-  const n = library.stats.item_count
-  const count = { movies: plural(n, 'movie'), shows: plural(n, 'show'), music: plural(n, 'artist'), other: plural(n, 'video'), radio: plural(n, 'station') }[library.kind]
+  const count = libraryCount(library)
 
   return (
     <article className={cn('flex flex-col overflow-hidden rounded-xl bg-surface', library.last_scan_error && 'opacity-80')}>

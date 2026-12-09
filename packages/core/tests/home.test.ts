@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { homeStats, interleave, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/home'
+import { homeStats, interleave, libraryCount, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/home'
 import { parseSections } from '../src/homeSections'
 
 type Item = Schemas['Item']
@@ -72,12 +72,27 @@ describe('home sections on this device', () => {
 })
 
 describe('homeStats', () => {
-  const lib = (kind: Schemas['Library']['kind'], item_count: number, total_size = 0) => ({ kind, stats: { item_count, total_size } }) as Schemas['Library']
+  const lib = (kind: Schemas['Library']['kind'], item_count: number, total_size = 0, mix_count = 0) => ({ kind, stats: { item_count, total_size, mix_count } }) as Schemas['Library']
   it('adds up libraries of every server by kind, then the size', () => {
     expect(homeStats([lib('movies', 1200, 2 ** 40), lib('shows', 1), lib('movies', 4, 2 ** 40)])).toEqual(['1,204 movies', '1 show', '2.0 TB'])
   })
   it('leaves out empty kinds and a zero size', () => {
     expect(homeStats([lib('music', 0), lib('other', 3)])).toEqual(['3 videos'])
     expect(homeStats([])).toEqual([])
+  })
+  it('counts radios after stations', () => {
+    expect(homeStats([lib('radio', 2, 0, 3), lib('music', 448)])).toEqual(['448 artists', '2 stations', '3 radios'])
+    expect(homeStats([lib('radio', 0, 0, 1)])).toEqual(['1 radio'])
+  })
+})
+
+describe('libraryCount', () => {
+  const lib = (kind: Schemas['Library']['kind'], item_count: number, mix_count?: number) => ({ kind, stats: { item_count, mix_count } }) as Schemas['Library']
+  it('names what a library holds, radios after stations', () => {
+    expect(libraryCount(lib('movies', 1204))).toBe('1,204 movies')
+    expect(libraryCount(lib('radio', 2, 1))).toBe('2 stations · 1 radio')
+    expect(libraryCount(lib('radio', 0, 2))).toBe('2 radios')
+    expect(libraryCount(lib('radio', 0))).toBe('0 stations')
+    expect(libraryCount(lib('radio', 1, undefined))).toBe('1 station')
   })
 })
