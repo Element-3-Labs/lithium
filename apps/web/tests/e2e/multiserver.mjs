@@ -90,7 +90,15 @@ step('Settings → Servers lists both')
 await page.goto(`${A}/settings/servers`)
 await page.getByText('Claudy').first().waitFor()
 await page.getByText('This server').first().waitFor()
-await page.screenshot({ path: `${out}/multi-servers.png` })
+// A card's details keep their width: the controls wrap below them instead of squeezing them.
+for (const width of [1280, 760]) {
+  await page.setViewportSize({ width, height: 900 })
+  const narrowest = await page.locator('li').filter({ has: page.getByRole('switch') }).evaluateAll((cards) =>
+    Math.min(...cards.map((li) => li.firstElementChild.getBoundingClientRect().width)))
+  if (narrowest < 240) throw new Error(`a server card's details are squeezed to ${narrowest}px at ${width}px`)
+  await page.screenshot({ path: `${out}/multi-servers-${width}.png` })
+}
+await page.setViewportSize({ width: 1440, height: 900 })
 
 step('Claudy turned off: its libraries leave the app; turned on, they come back')
 await page.getByRole('switch', { name: 'Use Claudy' }).click()

@@ -110,8 +110,10 @@ pub struct Library {
 
 #[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct LibraryStats {
-    /// Top-level items: movies, shows, artists or videos.
+    /// Top-level items: movies, shows, artists, videos or stations (radios are in `mix_count`).
     pub item_count: i64,
+    /// Radios: endless music picked by rules (Radio libraries only).
+    pub mix_count: i64,
     pub file_count: i64,
     /// Total size of the media files in bytes.
     pub total_size: i64,
@@ -183,7 +185,8 @@ async fn with_folders(
     let mut stats: LibraryStats = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT
             (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND {shown_item}
-                AND {age}) AS item_count,
+                AND {age} AND kind != 'mix') AS item_count,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND kind = 'mix' AND {shown_item}) AS mix_count,
             (SELECT count(*) FROM media_files WHERE library_id = ?1) AS file_count,
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
             (SELECT count(*) FROM items WHERE library_id = ?1

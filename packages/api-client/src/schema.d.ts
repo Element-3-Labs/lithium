@@ -6490,7 +6490,7 @@ export interface components {
             images_generating: number;
             /**
              * Format: int64
-             * @description Top-level items: movies, shows, artists or videos.
+             * @description Top-level items: movies, shows, artists, videos or stations (radios are in `mix_count`).
              */
             item_count: number;
             /**
@@ -6508,6 +6508,11 @@ export interface components {
              * @description Items still queued by a metadata refresh.
              */
             metadata_refreshing: number;
+            /**
+             * Format: int64
+             * @description Radios: endless music picked by rules (Radio libraries only).
+             */
+            mix_count: number;
             /** @description Up to eight top-level items for card artwork: items with posters first, newest matches first. */
             samples: components["schemas"]["LibrarySample"][];
             /**

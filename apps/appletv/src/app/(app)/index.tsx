@@ -403,7 +403,7 @@ export default function Home() {
                     <Text style={[type.body, { color: colors.muted }]}>Nothing here yet. Lithium adds items as it finds them.</Text>
                   </View>
                 )
-              const count = library.stats.item_count.toLocaleString('en-US')
+              const count = (library.stats.item_count + (library.stats.mix_count ?? 0)).toLocaleString('en-US')
               return (
                 <Row
                   key={library.id}

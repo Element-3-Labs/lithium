@@ -12,7 +12,6 @@ import { syncOffline } from '@/lib/offline/sync'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import logo from '@/assets/logo.png'
-import BetaBadge from '@/components/BetaBadge'
 import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
 import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
@@ -146,10 +145,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         </Sheet>
         <Link to="/" className="flex items-center gap-2 font-logo text-lg font-medium">
           <img src={logo} alt="" className="size-7" />
-          <span className="flex items-center gap-2">
-            Lithium
-            <BetaBadge />
-          </span>
+          Lithium
         </Link>
       </header>
 

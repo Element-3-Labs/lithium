@@ -1,4 +1,4 @@
-import { plural } from '@lithium/core'
+import { libraryCount } from '@lithium/core'
 import { ChevronRight, Unplug } from 'lucide-react'
 import type { Schemas } from '@lithium/api-client'
 import { type Library, useLibraries } from '@/lib/libraries'
@@ -11,8 +11,6 @@ import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 
 /** A phone list row: big enough for a thumb, with a chevron when it opens a page. */
 export const hubRow = 'flex min-h-14 items-center gap-4 rounded-lg px-3 py-2 text-base transition-colors hover:bg-foreground/10'
-
-const COUNT = { movies: 'movie', shows: 'show', music: 'artist', other: 'video', radio: 'station' } as const
 
 /** The person's libraries of `kinds`, in their sidebar order (the ones they hid left out). */
 export function useHubLibraries(kinds: Schemas['LibraryKind'][]): Library[] {
@@ -44,7 +42,7 @@ export default function HubLibraries({ libraries }: { libraries: Library[] }) {
                 <span className="block truncate font-medium">{library.name}</span>
                 <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground tabular-nums">
                   {down && <Unplug className="size-3.5 flex-none" aria-hidden />}
-                  {down ? downText(serverName) : plural(library.stats.item_count, COUNT[library.kind])}
+                  {down ? downText(serverName) : libraryCount(library)}
                   {several && !down && ` · ${serverName}`}
                 </span>
               </span>

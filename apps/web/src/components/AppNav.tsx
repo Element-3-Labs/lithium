@@ -3,7 +3,6 @@ import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, 
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
-import BetaBadge from '@/components/BetaBadge'
 import { paletteShortcut } from '@/components/CommandPalette'
 import PlaylistNav from '@/components/playlists/PlaylistNav'
 import { downText } from '@/components/ServerDown'
@@ -126,10 +125,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       {/* The logo (32 px, 6 px in) is centred on the entries' icons below (centres 22 px in); the name starts where their labels do (44 px in). */}
       <Link to="/" className="mb-5 ml-1.5 flex items-center gap-1.5 self-start rounded-md py-1 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-8" />
-        <span className="flex items-center gap-2">
-          Lithium
-          <BetaBadge />
-        </span>
+        Lithium
       </Link>
 
       {/* Search and the places beside the libraries: equal icon buttons, named in their tooltips; keys enter the row at Search. */}
