@@ -58,6 +58,29 @@ pub async fn picture(state: &AppState, ids: &[i64]) -> Option<Vec<u8>> {
     .flatten()
 }
 
+/// The test message's picture: Lithium's logo on a poster-shaped card, as JPEG (made once).
+pub fn logo_poster() -> Option<Vec<u8>> {
+    static POSTER: std::sync::OnceLock<Option<Vec<u8>>> = std::sync::OnceLock::new();
+    POSTER
+        .get_or_init(|| {
+            let logo = image::load_from_memory(include_bytes!("mark.png")).ok()?;
+            let side = TILE_W * 2 * 2 / 3;
+            let logo = logo.resize(side, side, imageops::FilterType::CatmullRom);
+            let (w, h) = (TILE_W * 2, TILE_H * 2);
+            let mut card =
+                image::RgbaImage::from_pixel(w, h, image::Rgba([CARD[0], CARD[1], CARD[2], 255]));
+            let x = i64::from((w - logo.width()) / 2);
+            let y = i64::from((h - logo.height()) / 2);
+            imageops::overlay(&mut card, &logo.to_rgba8(), x, y);
+            let mut out = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 85)
+                .encode_image(&DynamicImage::ImageRgba8(card).to_rgb8())
+                .ok()?;
+            Some(out)
+        })
+        .clone()
+}
+
 /// Posters side by side, each cropped to 2:3 with rounded corners, on the card colour; the last
 /// one dimmed under "+`more`" when `more` > 0.
 pub fn compose(posters: &[DynamicImage], more: usize) -> RgbImage {
@@ -194,6 +217,21 @@ fn draw_text(tile: &mut RgbImage, text: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_test_picture_is_the_logo_on_a_poster() {
+        let jpeg = logo_poster().expect("a picture");
+        let picture = image::load_from_memory(&jpeg).unwrap().to_rgb8();
+        assert_eq!(
+            (picture.width(), picture.height()),
+            (TILE_W * 2, TILE_H * 2)
+        );
+        // The card colour at the corner.
+        let near = |p: &Rgb<u8>, q: Rgb<u8>| p.0.iter().zip(q.0).all(|(a, b)| a.abs_diff(b) <= 3);
+        assert!(near(picture.get_pixel(2, 2), CARD));
+        // The centre is the logo's open triangle: look for the logo anywhere.
+        assert!(picture.pixels().any(|p| !near(p, CARD)));
+    }
+
     use super::*;
 
     fn plain(color: [u8; 3]) -> DynamicImage {

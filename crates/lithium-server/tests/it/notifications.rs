@@ -246,21 +246,14 @@ async fn channels_are_checked_kept_private_and_tested() {
             .unwrap_or_else(|| panic!("nothing at {path}: {got:?}"))
             .clone()
     };
-    let telegram_body: Value = serde_json::from_str(&at("/botgood/sendMessage").2).unwrap();
-    assert_eq!(telegram_body["chat_id"], "-100123");
-    assert!(
-        telegram_body["text"]
-            .as_str()
-            .unwrap()
-            .starts_with("🔔 Test from Lithium")
-    );
-    let discord_body: Value = serde_json::from_str(&at("/discord").2).unwrap();
-    assert!(
-        discord_body["content"]
-            .as_str()
-            .unwrap()
-            .contains("Test from Lithium")
-    );
+    // A test carries Lithium's logo on a poster: a photo, the text as its caption.
+    let photo = at("/botgood/sendPhoto").2;
+    assert!(photo.contains("-100123"), "{photo}");
+    assert!(photo.contains("🔔 Test from Lithium"));
+    assert!(photo.contains("Content-Type: image/jpeg"));
+    let upload = at("/discord").2;
+    assert!(upload.contains("name=\"files[0]\""));
+    assert!(upload.contains("Test from Lithium"));
     let slack_body: Value = serde_json::from_str(&at("/slack").2).unwrap();
     assert!(slack_body["text"].is_string());
     let hook: Value = serde_json::from_str(&at("/hook").2).unwrap();
