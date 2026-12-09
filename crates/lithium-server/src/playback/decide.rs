@@ -123,8 +123,17 @@ pub enum VideoPlan {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioPlan {
     Copy,
-    Flac { channels: i64 },
-    Aac { channels: i64, bitrate: i64 },
+    Flac {
+        channels: i64,
+    },
+    Aac {
+        channels: i64,
+        bitrate: i64,
+    },
+    /// Music to a device that takes no FLAC (a progressive stream only).
+    Mp3 {
+        channels: i64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -303,10 +312,13 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
     }
 
     let audio_plan = audio.map(|a| {
-        (
-            a.index,
-            audio_plan(a, caps, cap, max_channels, audio_fits, &mut reasons),
-        )
+        let plan = if request.progressive && video.is_none() {
+            // Streamed music is a plain audio file: FLAC, else MP3.
+            music_stream(a, caps, max_channels, &mut reasons)
+        } else {
+            audio_plan(a, caps, cap, max_channels, audio_fits, &mut reasons)
+        };
+        (a.index, plan)
     });
     let video_plan = video.map(|v| {
         let plan = if video_fits {
@@ -426,6 +438,27 @@ fn audio_plan(
         layout(channels)
     ));
     AudioPlan::Aac { channels, bitrate }
+}
+
+/// A progressive stream of music: FLAC when the device takes it, else MP3 (stereo at most).
+fn music_stream(
+    a: &AudioStream,
+    caps: &Capabilities,
+    max_channels: i64,
+    reasons: &mut Vec<String>,
+) -> AudioPlan {
+    let from = codec_name(&a.codec);
+    let channels = a.channels.unwrap_or(2).min(max_channels);
+    if has(&caps.audio_codecs, "flac") {
+        reasons.push(format!(
+            "{from} converted to FLAC (lossless) for this device."
+        ));
+        return AudioPlan::Flac { channels };
+    }
+    reasons.push(format!("{from} converted to MP3 for this device."));
+    AudioPlan::Mp3 {
+        channels: channels.min(2),
+    }
 }
 
 fn encode_plan(
@@ -641,6 +674,27 @@ mod tests {
         let mut plain = request(req.capabilities.clone());
         plain.progressive = true;
         assert_eq!(decide(&mp4, &plain).unwrap().method, Method::Direct);
+    }
+
+    #[test]
+    fn music_streamed_to_a_speaker_is_flac_else_mp3() {
+        let speaker = |codecs: &[&str]| Capabilities {
+            containers: vec!["mp3".into()],
+            audio_codecs: codecs.iter().map(|c| (*c).into()).collect(),
+            max_audio_channels: Some(2),
+            ..Capabilities::default()
+        };
+        let flac = info("flac", None, vec![audio(0, "flac", 6, true)]);
+        let mut req = request(speaker(&["flac", "mp3"]));
+        req.progressive = true;
+        let d = decide(&flac, &req).unwrap();
+        assert_eq!(d.audio, Some((0, AudioPlan::Flac { channels: 2 })));
+        req.capabilities = speaker(&["mp3", "aac"]);
+        let d = decide(&flac, &req).unwrap();
+        assert_eq!(d.audio, Some((0, AudioPlan::Mp3 { channels: 2 })));
+        // A file it takes plays as it is.
+        let mp3 = info("mp3", None, vec![audio(0, "mp3", 2, true)]);
+        assert_eq!(decide(&mp3, &req).unwrap().method, Method::Direct);
     }
 
     #[test]

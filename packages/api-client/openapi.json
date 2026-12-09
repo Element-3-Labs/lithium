@@ -18579,6 +18579,57 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The queue's next track (DLNA receivers).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "next"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The queue's previous track (DLNA receivers).",
+            "required": [
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "previous"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A place in the queue (DLNA receivers).",
+            "required": [
+              "value",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "jump"
+                ]
+              },
+              "value": {
+                "type": "integer",
+                "description": "A place in the queue (DLNA receivers).",
+                "minimum": 0
+              }
+            }
           }
         ],
         "description": "A command for a receiver's player."
@@ -18616,6 +18667,17 @@
             "format": "int64",
             "description": "A movie, episode, track or video the caller can see."
           },
+          "queue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CastQueue",
+                "description": "Music for a DLNA receiver: the queue to play through, `item_id` at `index`. Tracks the\ncaller can't see are left out."
+              }
+            ]
+          },
           "start": {
             "type": [
               "number",
@@ -18631,6 +18693,29 @@
             ],
             "format": "int64",
             "description": "Subtitle stream index."
+          }
+        }
+      },
+      "CastQueue": {
+        "type": "object",
+        "description": "A queue of tracks to play on a DLNA receiver.",
+        "required": [
+          "items",
+          "index"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "description": "Where `item_id` is in `items`.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "1 to 500 track ids, in order."
           }
         }
       },
@@ -25876,7 +25961,8 @@
           "tv",
           "desktop",
           "browser",
-          "dlna"
+          "dlna",
+          "speaker"
         ]
       },
       "RecentTitle": {

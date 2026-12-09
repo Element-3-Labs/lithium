@@ -1169,29 +1169,33 @@ pub async fn playable_by_ids(
     if !(1..=500).contains(&body.ids.len()) {
         return Err(ApiError::BadRequest("ids must hold 1 to 500 items".into()));
     }
-    let ids = serde_json::to_string(&body.ids).expect("ids serialize");
+    Ok(Json(playable_ids(&state, &current, &body.ids).await?))
+}
+
+/// These tracks and videos in the order given, without the ones `current` may not see.
+pub(crate) async fn playable_ids(
+    state: &AppState,
+    current: &CurrentUser,
+    ids: &[i64],
+) -> Result<Vec<Playable>, ApiError> {
+    let json = serde_json::to_string(ids).expect("ids serialize");
     let rows: Vec<Playable> = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
         &format!(
             "LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
              LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
              WHERE i.kind IN ('track', 'video') AND i.id IN (SELECT value FROM json_each(?2)) AND {}",
-            library::item_visible("i", &current)
+            library::item_visible("i", current)
         ),
     )))
     .bind(current.user.id)
-    .bind(ids)
+    .bind(json)
     .fetch_all(&state.db)
     .await?;
     let found: std::collections::HashMap<i64, Playable> =
         rows.into_iter().map(|p| (p.item.id, p)).collect();
     // The queue's order, an item queued twice included.
-    Ok(Json(
-        body.ids
-            .iter()
-            .filter_map(|id| found.get(id).cloned())
-            .collect(),
-    ))
+    Ok(ids.iter().filter_map(|id| found.get(id).cloned()).collect())
 }
 
 #[derive(Debug, Deserialize, IntoParams)]

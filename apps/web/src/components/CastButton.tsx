@@ -1,9 +1,9 @@
-import { Airplay, Cast, Globe, Monitor, Tv } from 'lucide-react'
+import { Airplay, Cast, Globe, Monitor, Speaker, Tv } from 'lucide-react'
 import { type ComponentType, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { type CastItem, type CastOptions, castTo, type Receiver, receivers } from '@/lib/cast'
+import { type CastItem, type CastOptions, type CastQueue, castTo, type Receiver, receivers } from '@/lib/cast'
 import { createStore } from '@/lib/store'
 import {
   airPlaySupported,
@@ -24,8 +24,11 @@ import {
 /** "Play on…" asked from the command palette: the title page's picker or the player's. */
 export const castPickerOpen = createStore<'page' | 'player' | null>(null)
 
-const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv }
-const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)' }
+const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv, speaker: Speaker }
+const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)', speaker: 'Speaker' }
+
+/** Who can play it: speakers play music only, and a queue goes to the server's renderers (speakers, DLNA TVs) only. */
+const plays = (receiver: Receiver, item: CastItem, queue?: CastQueue) => (queue ? receiver.kind === 'dlna' || receiver.kind === 'speaker' : receiver.kind !== 'speaker' || item.kind === 'track')
 
 type Device = 'airplay' | 'googlecast' | 'remote'
 
@@ -71,8 +74,9 @@ const DEVICE: Record<Device, { name: string; label: string; icon: ComponentType<
  * "Play on…": shown when the household has another Lithium screen accepting casts, or this
  * platform sees an AirPlay or Cast device. Picking one plays `item` there, from what `options()`
  * says (read when picked), and this device becomes the remote. Devices need the file (`fileId`).
+ * Music from the queue (`queue`) goes to speakers and DLNA TVs, which play the whole queue.
  */
-export default function CastButton({ server, item, fileId, options, onCast, compact, pickerKey }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; onCast?: () => void; compact?: boolean; pickerKey?: 'page' | 'player' }) {
+export default function CastButton({ server, item, fileId, options, queue, onCast, compact, pickerKey }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; queue?: CastQueue; onCast?: () => void; compact?: boolean; pickerKey?: 'page' | 'player' }) {
   const [screens, setScreens] = useState<Receiver[]>([])
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState<string | null>(null)
@@ -83,7 +87,7 @@ export default function CastButton({ server, item, fileId, options, onCast, comp
   const devices = useDevices(server, fileId != null)
   const refresh = () =>
     receivers(server).then(
-      (list) => setScreens(list.filter((r) => !r.this_device)),
+      (list) => setScreens(list.filter((r) => !r.this_device && plays(r, item, queue))),
       () => setScreens([]),
     )
   useEffect(() => {
@@ -191,7 +195,7 @@ export default function CastButton({ server, item, fileId, options, onCast, comp
                 const key = `screen-${receiver.id}`
                 return (
                   <li key={key}>
-                    <Row icon={Icon} name={receiver.name} label={sending === key ? 'Starting…' : playingIt ? 'Playing this now' : KIND_LABELS[receiver.kind]} busy={sending === key} onClick={() => void run(key, receiver.name, () => castTo(server, receiver, item, options()))} />
+                    <Row icon={Icon} name={receiver.name} label={sending === key ? 'Starting…' : playingIt ? 'Playing this now' : KIND_LABELS[receiver.kind]} busy={sending === key} onClick={() => void run(key, receiver.name, () => castTo(server, receiver, item, options(), queue))} />
                   </li>
                 )
               })}

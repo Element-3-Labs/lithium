@@ -45,6 +45,7 @@ Every setting is optional. Sources, from lowest to highest precedence:
 | `hardware_acceleration` | `LITHIUM_HARDWARE_ACCELERATION` | `--hardware-acceleration` | `auto` (or `none`) |
 | `max_transcodes` | `LITHIUM_MAX_TRANSCODES` | `--max-transcodes` | `4` |
 | — | `LITHIUM_CONFIG` | `--config` | `<data dir>/lithium.toml` |
+| — | `LITHIUM_DLNA_RENDERERS` | — | none: DLNA renderer description URLs (comma-separated) added at start without SSDP, for tests; naming any lets the server talk to loopback renderers |
 
 Example `lithium.toml`:
 

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Cast, Globe, Monitor, Tv } from 'lucide-react-native'
+import { Cast, Globe, Monitor, Speaker, Tv } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useSession } from '@/lib/session'
@@ -10,14 +10,14 @@ import { IconButton } from './player/Controls'
 import { Button, Dialog, ErrorText } from './ui'
 
 type Receiver = Schemas['Receiver']
-const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv }
-const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)' }
+const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv, speaker: Speaker }
+const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)', speaker: 'Speaker' }
 
 /**
  * "Play on…" (web components/CastButton.tsx): shown when the household has another Lithium screen
  * accepting casts; picking one plays the title there, from where `start` says.
  * shortcut: the TV only sends it: the web's remote for what it cast (and AirPlay or Cast devices)
- * aren't here; the other screen is controlled from itself.
+ * aren't here; the other screen is controlled from itself. Speakers aren't offered: the web's music bar hands them its queue.
  */
 export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: number; title: string }; start: () => number; tracks?: () => { audio_stream: number | null; subtitle_stream: number | null }; compact?: boolean; onCast?: () => void }) {
   const { api } = useSession()
@@ -25,7 +25,7 @@ export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: n
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState<number | null>(null)
   const [error, setError] = useState('')
-  const refresh = () => unwrap(api.GET('/api/v1/cast/receivers')).then((list) => setScreens(list.filter((r) => !r.this_device)), () => setScreens([]))
+  const refresh = () => unwrap(api.GET('/api/v1/cast/receivers')).then((list) => setScreens(list.filter((r) => !r.this_device && r.kind !== 'speaker')), () => setScreens([]))
   useEffect(() => {
     void refresh()
   }, [api])

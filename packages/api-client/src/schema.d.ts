@@ -5125,6 +5125,17 @@ export interface components {
         } | {
             /** @enum {string} */
             action: "stop";
+        } | {
+            /** @enum {string} */
+            action: "next";
+        } | {
+            /** @enum {string} */
+            action: "previous";
+        } | {
+            /** @enum {string} */
+            action: "jump";
+            /** @description A place in the queue (DLNA receivers). */
+            value: number;
         };
         /** @description Where casting devices fetch streams from. */
         CastLan: {
@@ -5143,6 +5154,7 @@ export interface components {
              * @description A movie, episode, track or video the caller can see.
              */
             item_id: number;
+            queue?: null | components["schemas"]["CastQueue"];
             /**
              * Format: double
              * @description Start position in seconds.
@@ -5153,6 +5165,13 @@ export interface components {
              * @description Subtitle stream index.
              */
             subtitle_stream?: number | null;
+        };
+        /** @description A queue of tracks to play on a DLNA receiver. */
+        CastQueue: {
+            /** @description Where `item_id` is in `items`. */
+            index: number;
+            /** @description 1 to 500 track ids, in order. */
+            items: number[];
         };
         /** @description A receiver's report on what it plays for its caster. */
         CastState: {
@@ -7710,7 +7729,7 @@ export interface components {
          * @description What kind of screen a receiver is.
          * @enum {string}
          */
-        ReceiverKind: "tv" | "desktop" | "browser" | "dlna";
+        ReceiverKind: "tv" | "desktop" | "browser" | "dlna" | "speaker";
         RecentTitle: {
             /** @description When it last got something new (a show: its newest episode). */
             added_at: string;

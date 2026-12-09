@@ -31,8 +31,8 @@ pub struct Session {
     pub input: PathBuf,
     /// HLS output folder (remux and transcode).
     pub dir: Option<PathBuf>,
-    /// Progressive output: FFmpeg's arguments, run when the device opens `stream.ts`.
-    ts_args: Option<Vec<String>>,
+    /// Progressive output: FFmpeg's arguments, run when the device opens the stream, and its format.
+    ts_args: Option<(Vec<String>, command::Format)>,
     child: Mutex<Option<Child>>,
     last_access: Mutex<Instant>,
     /// Last error line FFmpeg printed, if it failed.
@@ -60,14 +60,14 @@ impl Session {
         }
     }
 
-    /// Whether this session streams one MPEG-TS (`stream.ts`) instead of HLS.
-    pub fn progressive(&self) -> bool {
-        self.ts_args.is_some()
+    /// A progressive session's stream format (`stream.ts`, or `stream.flac`/`.mp3` for music).
+    pub fn stream_format(&self) -> Option<command::Format> {
+        self.ts_args.as_ref().map(|(_, format)| *format)
     }
 
     /// Starts (or restarts, for a device that reconnects) the progressive stream; FFmpeg's output.
     pub fn open_stream(&self, ffmpeg: &Path) -> Result<tokio::process::ChildStdout, StartError> {
-        let args = self
+        let (args, _) = self
             .ts_args
             .as_ref()
             .ok_or(StartError::Spawn("not a progressive session".into()))?;
@@ -243,11 +243,9 @@ impl Transcoder {
             let encoders = self.encoders().await.clone();
             if decision.progressive {
                 // FFmpeg runs when the device opens the stream (see `open_stream`).
-                session.ts_args = Some(command::ts_args(
-                    Path::new(tool_input),
-                    start,
-                    decision,
-                    &encoders,
+                session.ts_args = Some((
+                    command::ts_args(Path::new(tool_input), start, decision, &encoders),
+                    command::progressive_format(decision),
                 ));
                 info!(session = id, method = ?decision.method, start, "progressive playback session ready");
                 let session = Arc::new(session);

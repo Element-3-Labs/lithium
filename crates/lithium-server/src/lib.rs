@@ -195,7 +195,7 @@ impl AppState {
             availability: Arc::default(),
             receivers: Arc::default(),
             apps: Arc::default(),
-            dlna: Arc::default(),
+            dlna: Arc::new(dlna::Dlna::from_env()),
             media_downloads: Arc::default(),
             offline_copies: playback::offline::Copies::new(
                 data_dir.join("offline-cache"),
@@ -424,6 +424,7 @@ pub async fn run_until(
         "lithium-server listening"
     );
 
+    state.dlna.spawn_fixed();
     if config.discovery {
         // TVs and other DLNA renderers, for "Play on…".
         state.dlna.spawn();

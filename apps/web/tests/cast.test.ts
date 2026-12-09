@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { allowedByDefault, casting, control, deviceState, livePosition, progressSaver, REPORT_EVERY, reportDue, stopCasting } from '../src/lib/cast'
+import { allowedByDefault, casting, control, deviceState, livePosition, progressSaver, REPORT_EVERY, reportDue, speakerQueue, stopCasting } from '../src/lib/cast'
 
 describe('drivers', () => {
   it('sends the remote’s commands to the active driver, and stop closes the cast', async () => {
@@ -51,5 +51,24 @@ describe('the remote', () => {
     expect(livePosition(state, 1000, 3000)).toBe(12)
     expect(livePosition({ ...state, paused: true }, 1000, 3000)).toBe(10)
     expect(livePosition(state, 0, 100_000)).toBe(60)
+  })
+})
+
+describe('a queue for a speaker', () => {
+  const entry = (id: number, kind = 'track', server = 's') => ({ key: `k${id}`, server, item: { id, kind, title: `T${id}` } }) as unknown as Parameters<typeof speakerQueue>[1]['entries'][number]
+  it('keeps this server’s tracks, and where the playing one is', () => {
+    const entries = [entry(1), entry(2, 'video'), entry(3, 'track', 'other'), entry(4), entry(5)]
+    const queue = speakerQueue('s', { entries, index: 3 }, { id: 4, kind: 'track', title: 'T4' })
+    expect(queue?.entries.map((e) => e.item.id)).toEqual([1, 4, 5])
+    expect(queue?.index).toBe(1)
+    // Not the playing track: nothing to hand over.
+    expect(speakerQueue('s', { entries, index: 3 }, { id: 5, kind: 'track', title: 'T5' })).toBeUndefined()
+  })
+
+  it('sends at most 500 tracks, from the playing one on', () => {
+    const entries = Array.from({ length: 800 }, (_, n) => entry(n + 1))
+    const queue = speakerQueue('s', { entries, index: 600 }, { id: 601, kind: 'track', title: 'T601' })
+    expect(queue?.entries.length).toBe(500)
+    expect(queue?.entries[queue!.index]?.item.id).toBe(601)
   })
 })

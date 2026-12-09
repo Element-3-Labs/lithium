@@ -30,8 +30,20 @@ pub struct Renderer {
     pub name: String,
     pub av_transport: Url,
     pub rendering: Option<Url>,
+    pub manager: Option<Url>,
     /// What it declares it plays (`GetProtocolInfo`'s sink), e.g. `http-get:*:video/mp4:*`.
     pub sinks: Vec<String>,
+    /// A Sonos player.
+    pub sonos: Option<Sonos>,
+}
+
+/// A Sonos player: its id in the household's groups, and where to read them.
+#[derive(Debug, Clone)]
+pub struct Sonos {
+    /// `RINCON_…`, its root device's UDN.
+    pub player: String,
+    /// `ZoneGroupTopology`'s control URL.
+    pub topology: Url,
 }
 
 impl Renderer {
@@ -42,6 +54,30 @@ impl Renderer {
             .iter()
             .any(|s| s.to_lowercase().contains(&needle))
     }
+
+    /// The first of `mimes` it declares exactly (a sink's third field), e.g. `audio/x-flac`.
+    pub fn declared_mime<'a>(&self, mimes: &[&'a str]) -> Option<&'a str> {
+        mimes.iter().copied().find(|mime| {
+            self.sinks.iter().any(|s| {
+                s.split(':')
+                    .nth(2)
+                    .is_some_and(|m| m.trim().eq_ignore_ascii_case(mime))
+            })
+        })
+    }
+
+    /// A speaker: a Sonos, or a renderer that declares no video.
+    pub fn speaker(&self) -> bool {
+        self.sonos.is_some() || (!self.sinks.is_empty() && !self.declares("video/"))
+    }
+}
+
+/// A Sonos group: its coordinator (which plays for the group) and its rooms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Group {
+    pub coordinator: String,
+    /// Each member's player id, and its room when it is visible (not a bonded sub or surround).
+    pub members: Vec<(String, Option<String>)>,
 }
 
 struct Known {
@@ -56,7 +92,11 @@ struct Known {
 pub struct Dlna {
     /// Tests run fake renderers on loopback; the server only talks to LAN addresses.
     allow_loopback: bool,
+    /// Description URLs added without SSDP (`LITHIUM_DLNA_RENDERERS`).
+    fixed: Vec<String>,
     found: Mutex<HashMap<String, Known>>,
+    /// The Sonos groups, as last read.
+    groups: Mutex<Vec<Group>>,
     ids: Mutex<HashMap<String, i64>>,
     next: AtomicI64,
     http: reqwest::Client,
@@ -72,13 +112,123 @@ impl Dlna {
     pub fn new(allow_loopback: bool) -> Self {
         Self {
             allow_loopback,
+            fixed: Vec::new(),
             found: Mutex::default(),
+            groups: Mutex::default(),
             ids: Mutex::default(),
             next: AtomicI64::new(-1),
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(5))
                 .build()
                 .expect("http client"),
+        }
+    }
+
+    /// With the renderers `LITHIUM_DLNA_RENDERERS` names (description URLs, comma-separated):
+    /// for tests and networks where SSDP doesn't reach them. Naming any lets the server talk to
+    /// loopback renderers too.
+    pub fn from_env() -> Self {
+        let fixed: Vec<String> = std::env::var("LITHIUM_DLNA_RENDERERS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect();
+        Self {
+            fixed,
+            ..Self::new(std::env::var_os("LITHIUM_DLNA_RENDERERS").is_some())
+        }
+    }
+
+    /// Adds the renderers named in `LITHIUM_DLNA_RENDERERS`.
+    async fn add_fixed(&self) {
+        for location in &self.fixed {
+            if let Err(e) = self.add_location(location).await {
+                warn!(
+                    location,
+                    error = format!("{e:#}"),
+                    "DLNA renderer unreadable"
+                );
+            }
+        }
+    }
+
+    /// Adds the renderers named in `LITHIUM_DLNA_RENDERERS` now (with or without discovery).
+    pub fn spawn_fixed(self: &Arc<Self>) {
+        if self.fixed.is_empty() {
+            return;
+        }
+        let this = Arc::clone(self);
+        tokio::spawn(async move { this.add_fixed().await });
+    }
+
+    /// The renderers to offer, by id, with the name to show: one per Sonos group (on its
+    /// coordinator, named after its rooms), every other renderer as itself.
+    pub fn listed(&self) -> Vec<(i64, Arc<Renderer>, String)> {
+        let list = self.list();
+        let groups = self.groups.lock().expect("dlna lock");
+        let known: HashSet<&str> = list
+            .iter()
+            .filter_map(|(_, r)| r.sonos.as_ref().map(|s| s.player.as_str()))
+            .collect();
+        list.iter()
+            .filter_map(|(id, r)| {
+                let Some(sonos) = &r.sonos else {
+                    return Some((*id, Arc::clone(r), r.name.clone()));
+                };
+                let group = groups
+                    .iter()
+                    .find(|g| g.members.iter().any(|(p, _)| *p == sonos.player));
+                let rooms = match group {
+                    // Grouped under another speaker that is listed: that one plays for both.
+                    Some(g) if g.coordinator != sonos.player => {
+                        if known.contains(g.coordinator.as_str()) {
+                            return None;
+                        }
+                        r.name.clone()
+                    }
+                    Some(g) => {
+                        let mut rooms: Vec<&str> = Vec::new();
+                        for room in g.members.iter().filter_map(|(_, room)| room.as_deref()) {
+                            if !rooms.contains(&room) {
+                                rooms.push(room);
+                            }
+                        }
+                        if rooms.is_empty() {
+                            r.name.clone()
+                        } else {
+                            rooms.join(" + ")
+                        }
+                    }
+                    None => r.name.clone(),
+                };
+                Some((*id, Arc::clone(r), format!("Sonos · {rooms}")))
+            })
+            .collect()
+    }
+
+    /// Reads the Sonos groups again from one of the players (kept as they were when it fails).
+    pub async fn refresh_groups(&self) {
+        let Some(topology) = self
+            .list()
+            .into_iter()
+            .find_map(|(_, r)| r.sonos.as_ref().map(|s| s.topology.clone()))
+        else {
+            return;
+        };
+        match self
+            .action(&topology, "ZoneGroupTopology", "GetZoneGroupState", &[])
+            .await
+        {
+            Ok(answer) => {
+                let groups = answer
+                    .get("ZoneGroupState")
+                    .map(|xml| parse_zone_groups(xml))
+                    .unwrap_or_default();
+                *self.groups.lock().expect("dlna lock") = groups;
+            }
+            Err(e) => debug!(error = format!("{e:#}"), "Sonos groups unreadable"),
         }
     }
 
@@ -133,7 +283,14 @@ impl Dlna {
         {
             return Ok(None);
         }
-        if let Some(manager) = connection_manager(&xml, &url).filter(|u| self.allowed(u))
+        if renderer
+            .sonos
+            .as_ref()
+            .is_some_and(|s| !self.allowed(&s.topology))
+        {
+            renderer.sonos = None;
+        }
+        if let Some(manager) = renderer.manager.clone().filter(|u| self.allowed(u))
             && let Ok(answer) = self
                 .action(&manager, "ConnectionManager", "GetProtocolInfo", &[])
                 .await
@@ -252,6 +409,8 @@ impl Dlna {
             }
         }
         self.end_search(&seen);
+        // Named renderers don't answer searches: they stay.
+        self.add_fixed().await;
         Ok(())
     }
 
@@ -401,18 +560,26 @@ fn leaves(xml: &str) -> Vec<(String, String)> {
     }
 }
 
-/// The control URL of each service type (`AVTransport` → URL), resolved against the description.
-fn services(xml: &str, location: &Url) -> (Vec<(String, String)>, HashMap<String, Url>) {
+/// A service: its device's UDN, its type (`AVTransport`) and its control URL.
+type Service = (String, String, Url);
+
+/// Every service's device (the UDN before it), type (`AVTransport`) and control URL, resolved
+/// against the description. A device's UDN comes before its services, and its own services
+/// before its embedded devices (a Sonos keeps its renderer in one).
+fn services(xml: &str, location: &Url) -> (Vec<(String, String)>, Vec<Service>) {
     let leaves = leaves(xml);
     let base = leaves
         .iter()
         .find(|(p, _)| p.ends_with("/URLBase"))
         .and_then(|(_, t)| Url::parse(t).ok())
         .unwrap_or_else(|| location.clone());
-    let mut controls = HashMap::new();
+    let mut controls = Vec::new();
+    let mut device = String::new();
     let mut current: Option<String> = None;
     for (path, text) in &leaves {
-        if path.ends_with("service/serviceType") {
+        if path.ends_with("device/UDN") {
+            device = text.clone();
+        } else if path.ends_with("service/serviceType") {
             current = text
                 .strip_prefix("urn:schemas-upnp-org:service:")
                 .and_then(|t| t.split(':').next())
@@ -420,32 +587,99 @@ fn services(xml: &str, location: &Url) -> (Vec<(String, String)>, HashMap<String
         } else if path.ends_with("service/controlURL")
             && let (Some(kind), Ok(url)) = (current.take(), base.join(text))
         {
-            controls.entry(kind).or_insert(url);
+            controls.push((device.clone(), kind, url));
         }
     }
     (leaves, controls)
 }
 
-/// A media renderer's name, UDN and controls from its device description.
+/// A media renderer's name, UDN and controls from its device description: the device with
+/// AVTransport, its other services, and a Sonos player's room and groups.
 pub fn parse_description(xml: &str, location: &Url) -> Option<Renderer> {
-    let (leaves, mut controls) = services(xml, location);
+    let (leaves, controls) = services(xml, location);
     let first = |name: &str| {
         leaves
             .iter()
             .find(|(p, _)| p.rsplit('/').next() == Some(name))
             .map(|(_, t)| t.clone())
     };
+    let (udn, _, av_transport) = controls.iter().find(|(_, k, _)| k == "AVTransport")?;
+    // The renderer's own service first, else the first anywhere.
+    let control = |kind: &str| {
+        controls
+            .iter()
+            .find(|(d, k, _)| d == udn && k == kind)
+            .or_else(|| controls.iter().find(|(_, k, _)| k == kind))
+            .map(|(_, _, url)| url.clone())
+    };
+    let sonos = control("ZoneGroupTopology").and_then(|topology| {
+        Some(Sonos {
+            player: first("UDN")?.trim_start_matches("uuid:").to_owned(),
+            topology,
+        })
+    });
+    let name = sonos
+        .as_ref()
+        .and_then(|_| first("roomName"))
+        .or_else(|| first("friendlyName"))
+        .unwrap_or_else(|| "TV".into());
     Some(Renderer {
-        udn: first("UDN")?,
-        name: first("friendlyName").unwrap_or_else(|| "TV".into()),
-        av_transport: controls.remove("AVTransport")?,
-        rendering: controls.remove("RenderingControl"),
+        udn: if udn.is_empty() {
+            first("UDN")?
+        } else {
+            udn.clone()
+        },
+        name,
+        av_transport: av_transport.clone(),
+        rendering: control("RenderingControl"),
+        manager: control("ConnectionManager"),
         sinks: Vec::new(),
+        sonos,
     })
 }
 
-fn connection_manager(xml: &str, location: &Url) -> Option<Url> {
-    services(xml, location).1.remove("ConnectionManager")
+/// The groups in Sonos's `ZoneGroupState` (the XML inside `GetZoneGroupState`'s answer).
+pub fn parse_zone_groups(xml: &str) -> Vec<Group> {
+    let mut reader = Reader::from_str(xml);
+    let mut groups: Vec<Group> = Vec::new();
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e) | Event::Empty(e)) => {
+                let attr = |name: &str| {
+                    e.attributes()
+                        .flatten()
+                        .find(|a| a.key.local_name().as_ref() == name.as_bytes())
+                        .and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok())
+                        .map(|v| v.into_owned())
+                };
+                match e.local_name().as_ref() {
+                    b"ZoneGroup" => {
+                        if let Some(coordinator) = attr("Coordinator") {
+                            groups.push(Group {
+                                coordinator,
+                                members: Vec::new(),
+                            });
+                        }
+                    }
+                    b"ZoneGroupMember" => {
+                        if let (Some(group), Some(player)) = (groups.last_mut(), attr("UUID")) {
+                            let visible = attr("Invisible").as_deref() != Some("1");
+                            let room = attr("ZoneName").filter(|_| visible);
+                            // The coordinator's room first.
+                            if player == group.coordinator {
+                                group.members.insert(0, (player, room));
+                            } else {
+                                group.members.push((player, room));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Ok(Event::Eof) | Err(_) => return groups,
+            _ => {}
+        }
+    }
 }
 
 /// Text for XML content and attributes.
@@ -476,13 +710,53 @@ pub const STREAMING_FLAGS: &str =
 pub const FILE_FLAGS: &str =
     "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
-/// The DIDL-Lite metadata `SetAVTransportURI` carries: the title, and the stream's type.
-pub fn didl(title: &str, url: &str, mime: &str, flags: &str) -> String {
+/// What `SetAVTransportURI`'s metadata says about a title.
+#[derive(Debug, Default)]
+pub struct Metadata<'a> {
+    pub title: &'a str,
+    /// A music track (else a video).
+    pub music: bool,
+    pub artist: Option<&'a str>,
+    pub album: Option<&'a str>,
+    /// The cover's URL, readable by the renderer.
+    pub cover: Option<&'a str>,
+    /// Seconds.
+    pub duration: Option<f64>,
+}
+
+/// The DIDL-Lite metadata `SetAVTransportURI` carries: the title (a music track's artist,
+/// album and cover), and the stream's type and length.
+pub fn didl(meta: &Metadata, url: &str, mime: &str, flags: &str) -> String {
+    let tag = |name: &str, value: Option<&str>| {
+        value
+            .map(|v| format!("<{name}>{}</{name}>", escape(v)))
+            .unwrap_or_default()
+    };
+    let (class, music) = if meta.music {
+        (
+            "object.item.audioItem.musicTrack",
+            [
+                tag("dc:creator", meta.artist),
+                tag("upnp:artist", meta.artist),
+                tag("upnp:album", meta.album),
+                tag("upnp:albumArtURI", meta.cover),
+            ]
+            .concat(),
+        )
+    } else {
+        ("object.item.videoItem", String::new())
+    };
+    let duration = meta
+        .duration
+        .filter(|d| *d > 0.0)
+        .map(|d| format!(" duration=\"{}.000\"", time(d)))
+        .unwrap_or_default();
     format!(
         "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">\
-<item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>{}</dc:title><upnp:class>object.item.videoItem</upnp:class>\
-<res protocolInfo=\"http-get:*:{mime}:{flags}\">{}</res></item></DIDL-Lite>",
-        escape(title),
+<item id=\"0\" parentID=\"-1\" restricted=\"1\"><dc:title>{}</dc:title>{music}<upnp:class>{class}</upnp:class>\
+<res protocolInfo=\"http-get:*:{}:{flags}\"{duration}>{}</res></item></DIDL-Lite>",
+        escape(meta.title),
+        escape(mime),
         escape(url)
     )
 }
@@ -545,7 +819,7 @@ mod tests {
             "http://192.168.1.40:9197/upnp/control/RenderingControl1"
         );
         assert_eq!(
-            connection_manager(DESCRIPTION, &location).unwrap().as_str(),
+            r.manager.as_ref().unwrap().as_str(),
             "http://192.168.1.40:9197/upnp/control/ConnectionManager1"
         );
         // URLBase wins over the location.
@@ -644,7 +918,10 @@ mod tests {
     #[test]
     fn didl_metadata_is_escaped() {
         let d = didl(
-            "Fast & <Furious>",
+            &Metadata {
+                title: "Fast & <Furious>",
+                ..Metadata::default()
+            },
             "http://10.0.0.5:8096/api/v1/playback/a/stream.ts",
             "video/mp2t",
             STREAMING_FLAGS,
@@ -666,5 +943,122 @@ mod tests {
             )
             .contains("&lt;DIDL-Lite")
         );
+    }
+
+    #[test]
+    fn music_metadata_names_the_artist_album_and_cover() {
+        let d = didl(
+            &Metadata {
+                title: "One <More> Time",
+                music: true,
+                artist: Some("Daft & Punk"),
+                album: Some("Discovery"),
+                cover: Some("http://10.0.0.5:8096/api/v1/playback/a/poster.jpg?x=1&y=2"),
+                duration: Some(320.4),
+            },
+            "http://10.0.0.5:8096/api/v1/playback/a/file.flac",
+            "audio/flac",
+            FILE_FLAGS,
+        );
+        for part in [
+            "<dc:title>One &lt;More&gt; Time</dc:title>",
+            "<upnp:artist>Daft &amp; Punk</upnp:artist>",
+            "<dc:creator>Daft &amp; Punk</dc:creator>",
+            "<upnp:album>Discovery</upnp:album>",
+            "<upnp:albumArtURI>http://10.0.0.5:8096/api/v1/playback/a/poster.jpg?x=1&amp;y=2</upnp:albumArtURI>",
+            "<upnp:class>object.item.audioItem.musicTrack</upnp:class>",
+            "protocolInfo=\"http-get:*:audio/flac:DLNA.ORG_OP=01;",
+            "duration=\"0:05:20.000\"",
+        ] {
+            assert!(d.contains(part), "{part} in {d}");
+        }
+    }
+
+    const SONOS: &str = r#"<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
+<deviceType>urn:schemas-upnp-org:device:ZonePlayer:1</deviceType>
+<friendlyName>192.168.1.50 - Sonos One - RINCON_A01400</friendlyName><roomName>Living room</roomName>
+<UDN>uuid:RINCON_A01400</UDN>
+<serviceList>
+<service><serviceType>urn:schemas-upnp-org:service:ZoneGroupTopology:1</serviceType><controlURL>/ZoneGroupTopology/Control</controlURL></service>
+</serviceList>
+<deviceList>
+<device><deviceType>urn:schemas-upnp-org:device:MediaServer:1</deviceType><UDN>uuid:RINCON_A01400_MS</UDN>
+<serviceList><service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/MediaServer/ConnectionManager/Control</controlURL></service></serviceList></device>
+<device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><UDN>uuid:RINCON_A01400_MR</UDN>
+<serviceList>
+<service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/MediaRenderer/RenderingControl/Control</controlURL></service>
+<service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/MediaRenderer/ConnectionManager/Control</controlURL></service>
+<service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/MediaRenderer/AVTransport/Control</controlURL></service>
+</serviceList></device>
+</deviceList></device></root>"#;
+
+    #[test]
+    fn a_sonos_is_its_embedded_renderer_named_after_its_room() {
+        let location = Url::parse("http://192.168.1.50:1400/xml/device_description.xml").unwrap();
+        let r = parse_description(SONOS, &location).unwrap();
+        assert_eq!(r.name, "Living room");
+        assert_eq!(r.udn, "uuid:RINCON_A01400_MR");
+        assert_eq!(
+            r.av_transport.as_str(),
+            "http://192.168.1.50:1400/MediaRenderer/AVTransport/Control"
+        );
+        // The renderer's connection manager, not the media server's.
+        assert_eq!(
+            r.manager.unwrap().as_str(),
+            "http://192.168.1.50:1400/MediaRenderer/ConnectionManager/Control"
+        );
+        let sonos = r.sonos.unwrap();
+        assert_eq!(sonos.player, "RINCON_A01400");
+        assert_eq!(
+            sonos.topology.as_str(),
+            "http://192.168.1.50:1400/ZoneGroupTopology/Control"
+        );
+    }
+
+    #[test]
+    fn zone_groups_list_rooms_coordinator_first() {
+        let state = r#"<ZoneGroupState><ZoneGroups>
+<ZoneGroup Coordinator="RINCON_B01400" ID="RINCON_B01400:1">
+<ZoneGroupMember UUID="RINCON_A01400" ZoneName="Living room" Location="http://192.168.1.50:1400/xml/device_description.xml"/>
+<ZoneGroupMember UUID="RINCON_B01400" ZoneName="Kitchen &amp; bar"><Satellite UUID="RINCON_S01400" ZoneName="Kitchen &amp; bar" Invisible="1"/></ZoneGroupMember>
+<ZoneGroupMember UUID="RINCON_C01400" ZoneName="Living room" Invisible="1"/>
+</ZoneGroup>
+<ZoneGroup Coordinator="RINCON_D01400" ID="RINCON_D01400:2"><ZoneGroupMember UUID="RINCON_D01400" ZoneName="Office"/></ZoneGroup>
+</ZoneGroups></ZoneGroupState>"#;
+        let groups = parse_zone_groups(state);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].coordinator, "RINCON_B01400");
+        assert_eq!(
+            groups[0].members,
+            [
+                ("RINCON_B01400".into(), Some("Kitchen & bar".into())),
+                ("RINCON_A01400".into(), Some("Living room".into())),
+                ("RINCON_C01400".into(), None),
+            ]
+        );
+        assert_eq!(
+            groups[1].members,
+            [("RINCON_D01400".into(), Some("Office".into()))]
+        );
+    }
+
+    #[test]
+    fn speakers_declare_no_video() {
+        let location = Url::parse("http://192.168.1.40:9197/dmr").unwrap();
+        let mut r = parse_description(DESCRIPTION, &location).unwrap();
+        assert!(!r.speaker(), "unknown sinks: a TV");
+        r.sinks = vec![
+            "http-get:*:audio/x-flac:*".into(),
+            "http-get:*:audio/mpeg:*".into(),
+        ];
+        assert!(r.speaker());
+        assert_eq!(
+            r.declared_mime(&["audio/flac", "audio/x-flac"]),
+            Some("audio/x-flac")
+        );
+        assert_eq!(r.declared_mime(&["audio/mp4"]), None);
+        r.sinks.push("http-get:*:video/mp4:*".into());
+        assert!(!r.speaker());
     }
 }

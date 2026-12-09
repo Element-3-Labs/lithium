@@ -272,6 +272,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       }}
       next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
       previous={previousIndex(state) == null ? undefined : () => step(-1)}
+      castQueue={entry.item.kind === 'track' ? { entries: state.items, index: state.index } : undefined}
       // The sleep timer, at the end of this song or album: the queue moves on, paused.
       onEnded={() => (sleepsAfter(sleepTimer.get(), entry, following) ? (sleepTimer.set(null), queue.set((s) => s && { ...afterEnd(s), paused: true })) : ended())}
       nextUpKey={entry.key}

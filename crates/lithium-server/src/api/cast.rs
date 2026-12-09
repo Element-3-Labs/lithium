@@ -35,6 +35,8 @@ pub enum ReceiverKind {
     Browser,
     /// A DLNA/UPnP renderer (a smart TV, console or Kodi) the server drives itself.
     Dlna,
+    /// A DLNA renderer that plays music only (a Sonos group, a speaker), driven by the server.
+    Speaker,
 }
 
 /// A receiver's announcement on its event connection (`{"type": "receiver", "data": …}`).
@@ -244,15 +246,20 @@ pub async fn receivers(
             }),
         })
         .collect();
+    state.dlna.refresh_groups().await;
     out.extend(
         state
             .dlna
-            .list()
+            .listed()
             .into_iter()
-            .map(|(id, renderer)| Receiver {
+            .map(|(id, renderer, name)| Receiver {
                 id,
-                name: renderer.name.clone(),
-                kind: ReceiverKind::Dlna,
+                name,
+                kind: if renderer.speaker() {
+                    ReceiverKind::Speaker
+                } else {
+                    ReceiverKind::Dlna
+                },
                 this_device: false,
                 playing: state.receivers.dlna.playing(id),
             }),
@@ -277,6 +284,18 @@ pub struct CastPlay {
     pub audio_stream: Option<i64>,
     /// Subtitle stream index.
     pub subtitle_stream: Option<i64>,
+    /// Music for a DLNA receiver: the queue to play through, `item_id` at `index`. Tracks the
+    /// caller can't see are left out.
+    pub queue: Option<CastQueue>,
+}
+
+/// A queue of tracks to play on a DLNA receiver.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CastQueue {
+    /// 1 to 500 track ids, in order.
+    pub items: Vec<i64>,
+    /// Where `item_id` is in `items`.
+    pub index: usize,
 }
 
 /// Plays an item on a receiver of the household, for the caller: the receiver gets a targeted
@@ -335,8 +354,15 @@ pub async fn play(
         let base = lan_base(host(&headers)).ok_or_else(|| {
             ApiError::BadRequest("the server has no address on the local network".into())
         })?;
-        crate::api::cast_dlna::play(&state, &current, receiver, &item, file, &body, base).await?;
+        let queue =
+            crate::api::cast_dlna::queue_of(&state, &current, &item, body.queue.as_ref()).await?;
+        crate::api::cast_dlna::play(&state, &current, receiver, queue, &body, base).await?;
         return Ok(StatusCode::NO_CONTENT);
+    }
+    if body.queue.is_some() {
+        return Err(ApiError::BadRequest(
+            "only speakers and DLNA TVs play a queue".into(),
+        ));
     }
     let device: String = sqlx::query_scalar("SELECT name FROM sessions WHERE id = ?")
         .bind(current.session_id)
@@ -503,6 +529,12 @@ pub enum CastControl {
     /// 0 to 1.
     Volume(f64),
     Stop,
+    /// The queue's next track (DLNA receivers).
+    Next,
+    /// The queue's previous track (DLNA receivers).
+    Previous,
+    /// A place in the queue (DLNA receivers).
+    Jump(usize),
 }
 
 /// Controls what the caller cast to a receiver; sent to it as a targeted `cast.control` event.
@@ -548,6 +580,14 @@ pub async fn control(
         .ok_or(ApiError::NotFound)?;
     if grant.caster_user != current.user.id {
         return Err(ApiError::Forbidden);
+    }
+    if matches!(
+        body,
+        CastControl::Next | CastControl::Previous | CastControl::Jump(_)
+    ) {
+        return Err(ApiError::BadRequest(
+            "only speakers and DLNA TVs play a queue".into(),
+        ));
     }
     state
         .events

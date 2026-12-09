@@ -53,6 +53,12 @@ const SCRIPTS = {
   backups: { servers: ['golden', 'blank-restart'], dav: true, env: (c) => ({ NEW_URL: c.urls[1], DAV_URL: c.dav }) },
   calendar: golden1,
   cast: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  // A stand-in Sonos (never a real one), named to the server at start; no SSDP on the real network.
+  'cast-speaker': {
+    servers: ['golden'],
+    serverEnv: () => ({ LITHIUM_DLNA_RENDERERS: `${process.env.E2E_SPEAKER_URL}/xml/device_description.xml`, LITHIUM_DISCOVERY: 'false' }),
+    env: () => ({ SPEAKER_URL: process.env.E2E_SPEAKER_URL }),
+  },
   dictation: golden1,
   // Built without Lithium's TMDB key: Discover reads TMDB through the server.
   'discover-server-key': { servers: ['golden'], keylessUi: true },
@@ -444,6 +450,82 @@ async function fakeMusicServers() {
   })
 }
 await fakeMusicServers()
+/**
+ * A stand-in Sonos (E2E_SPEAKER_URL) for the cast-speaker script, never a real one: a player in
+ * the "Kitchen", grouped alone, that answers the server's UPnP calls. It plays what it's sent
+ * (its position runs, short of the end), keeps what it was sent (`/received`), and `/end` plays
+ * the current track to its end.
+ */
+async function fakeSpeaker() {
+  const player = 'RINCON_E2E000000001400'
+  const description = `<?xml version="1.0"?>
+<root xmlns="urn:schemas-upnp-org:device-1-0"><device>
+<deviceType>urn:schemas-upnp-org:device:ZonePlayer:1</deviceType><friendlyName>Sonos One</friendlyName><roomName>Kitchen</roomName><UDN>uuid:${player}</UDN>
+<serviceList><service><serviceType>urn:schemas-upnp-org:service:ZoneGroupTopology:1</serviceType><controlURL>/zgt</controlURL></service></serviceList>
+<deviceList><device><deviceType>urn:schemas-upnp-org:device:MediaRenderer:1</deviceType><UDN>uuid:${player}_MR</UDN><serviceList>
+<service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/rc</controlURL></service>
+<service><serviceType>urn:schemas-upnp-org:service:ConnectionManager:1</serviceType><controlURL>/cm</controlURL></service>
+<service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/av</controlURL></service>
+</serviceList></device></deviceList></device></root>`
+  const zones = `<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="${player}" ID="${player}:1"><ZoneGroupMember UUID="${player}" ZoneName="Kitchen"/></ZoneGroup></ZoneGroups></ZoneGroupState>`
+  const escape = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const unescape = (text) => text.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+  const field = (body, name) => unescape(body.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1] ?? '')
+  const time = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+  const seconds = (t) => t.split(':').reduce((total, part) => total * 60 + Number(part), 0)
+  const state = { transport: 'NO_MEDIA_PRESENT', at: 0, since: 0, duration: 0, volume: 30, sent: [], actions: [] }
+  const position = () => Math.min(state.at + (state.transport === 'PLAYING' ? (Date.now() - state.since) / 1000 : 0), Math.max(0, state.duration - 2))
+  const move = (transport) => {
+    state.at = position()
+    state.since = Date.now()
+    state.transport = transport
+  }
+  const server = createHttpServer(async (req, res) => {
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const url = new URL(req.url, 'http://x')
+    if (url.pathname === '/received') {
+      res.setHeader('content-type', 'application/json')
+      return res.end(JSON.stringify({ sent: state.sent, actions: state.actions, transport: state.transport }))
+    }
+    if (url.pathname === '/end') {
+      // At the end, then stopped a poll later: the track played to its end.
+      state.at = state.duration - 1
+      state.since = Date.now()
+      setTimeout(() => move('STOPPED'), 2500)
+      return res.end('ok')
+    }
+    if (req.method === 'GET') {
+      res.setHeader('content-type', 'text/xml')
+      return res.end(description)
+    }
+    const action = (req.headers.soapaction ?? '').replace(/"/g, '').split('#')[1] ?? ''
+    state.actions.push(action)
+    let fields = ''
+    if (action === 'SetAVTransportURI') {
+      const metadata = field(body, 'CurrentURIMetaData')
+      state.sent.push({ uri: field(body, 'CurrentURI'), metadata })
+      state.duration = seconds(metadata.match(/duration="([^"]+)"/)?.[1] ?? '0')
+      state.at = 0
+      move('STOPPED')
+    } else if (action === 'Play') move('PLAYING')
+    else if (action === 'Pause') move('PAUSED_PLAYBACK')
+    else if (action === 'Stop') move('STOPPED')
+    else if (action === 'Seek') state.at = seconds(field(body, 'Target'))
+    else if (action === 'SetVolume') state.volume = Number(field(body, 'DesiredVolume'))
+    else if (action === 'GetPositionInfo') fields = `<RelTime>${time(position())}</RelTime><TrackDuration>${time(state.duration)}</TrackDuration>`
+    else if (action === 'GetTransportInfo') fields = `<CurrentTransportState>${state.transport}</CurrentTransportState>`
+    else if (action === 'GetVolume') fields = `<CurrentVolume>${state.volume}</CurrentVolume>`
+    else if (action === 'GetProtocolInfo') fields = '<Source></Source><Sink>http-get:*:audio/flac:*,http-get:*:audio/mpeg:*,http-get:*:audio/mp4:*,http-get:*:audio/x-m4a:*</Sink>'
+    else if (action === 'GetZoneGroupState') fields = `<ZoneGroupState>${escape(zones)}</ZoneGroupState>`
+    res.setHeader('content-type', 'text/xml; charset="utf-8"')
+    res.end(`<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:${action}Response xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">${fields}</u:${action}Response></s:Body></s:Envelope>`)
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.E2E_SPEAKER_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeSpeaker()
 // Never the real WhatsApp: every server started here links a stand-in number and sends nothing.
 process.env.LITHIUM_FAKE_WHATSAPP = '1'
 console.log('• building the web UI')

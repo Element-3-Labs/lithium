@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { type Entry, unwrap } from '@lithium/core'
 import { useEffect } from 'react'
 import { shell } from './connection'
 import { announce, useEvents } from './events'
@@ -48,8 +48,11 @@ export type CastDriver = {
   reports: boolean
 }
 
+/** A queue of tracks cast to a speaker: its tracks, and the one playing. */
+export type CastQueue = { entries: Entry[]; index: number }
+
 /** What this device cast elsewhere, and its last state. */
-export type Outgoing = { kind: CastKind; server: string; receiver: { id: number | null; name: string }; item: CastItem; state: RemoteState | null; heard: number; driver: CastDriver }
+export type Outgoing = { kind: CastKind; server: string; receiver: { id: number | null; name: string }; item: CastItem; queue?: CastQueue; state: RemoteState | null; heard: number; driver: CastDriver }
 export const casting = createStore<Outgoing | null>(null)
 
 /** A device's new state, for the bar (ignored once another cast replaced `driver`'s). */
@@ -136,9 +139,9 @@ export function useCasting() {
     if (event.type === 'cast.play') incoming.set({ ...(event.data as Omit<Incoming, 'server'>), server: event.server })
     else if (event.type === 'cast.control') castControl.current?.(event.data as CastControl)
     else if (event.type === 'cast.state') {
-      const data = event.data as { receiver: number; state: CastState }
+      const data = event.data as { receiver: number; index?: number; state: CastState }
       const ours = (now: Outgoing | null) => now?.kind === 'lithium' && now.server === event.server && now.receiver.id === data.receiver
-      casting.set((now) => (now && ours(now) ? { ...now, state: data.state, heard: Date.now() } : now))
+      casting.set((now) => (now && ours(now) ? { ...now, ...atIndex(now, data.index), state: data.state, heard: Date.now() } : now))
       if (data.state.stopped) casting.set((now) => (ours(now) ? null : now))
     }
   })
@@ -149,12 +152,31 @@ export const receivers = (server: string) => unwrap(api(server).GET('/api/v1/cas
 
 export type CastOptions = { start?: number; audio_stream?: number | null; subtitle_stream?: number | null }
 
-/** Plays `item` on Lithium screen `receiver`; this device becomes the remote. */
-export async function castTo(server: string, receiver: Receiver, item: CastItem, options: CastOptions = {}) {
-  await unwrap(api(server).POST('/api/v1/cast/{receiver}/play', { params: { path: { receiver: receiver.id } }, body: { item_id: item.id, ...options } }))
+/** The queue at `index` (a speaker moved to another track): that track is the item shown. */
+function atIndex(now: Outgoing, index: number | undefined): Partial<Outgoing> {
+  const entry = index == null ? undefined : now.queue?.entries[index]
+  return entry && now.queue ? { queue: { ...now.queue, index: index! }, item: entry.item } : {}
+}
+
+/** The tracks of `queue` a speaker on `server` plays (this server's, no previews), and where `item` is among them. */
+export function speakerQueue(server: string, queue: CastQueue, item: CastItem): CastQueue | undefined {
+  const entries = queue.entries.filter((e) => e.server === server && e.item.kind === 'track' && !e.preview)
+  const current = queue.entries[queue.index]
+  const index = current ? entries.indexOf(current) : -1
+  if (!current || index < 0 || current.item.id !== item.id) return undefined
+  // The server takes 500 tracks: from this one on, after as many before it as fit.
+  const from = Math.max(0, Math.min(index, entries.length - 500))
+  return { entries: entries.slice(from, from + 500), index: index - from }
+}
+
+/** Plays `item` on receiver `receiver` (a speaker: the whole `queue`); this device becomes the remote. */
+export async function castTo(server: string, receiver: Receiver, item: CastItem, options: CastOptions = {}, queue?: CastQueue) {
+  const tracks = queue && speakerQueue(server, queue, item)
+  const body = { item_id: item.id, ...options, ...(tracks ? { queue: { items: tracks.entries.map((e) => e.item.id), index: tracks.index } } : {}) }
+  await unwrap(api(server).POST('/api/v1/cast/{receiver}/play', { params: { path: { receiver: receiver.id } }, body }))
   const send = (body: CastControl) => unwrap(api(server).POST('/api/v1/cast/{receiver}/control', { params: { path: { receiver: receiver.id } }, body })).then(() => {})
   const driver: CastDriver = { send, stop: () => send({ action: 'stop' }), reports: true }
-  casting.set({ kind: 'lithium', server, receiver: { id: receiver.id, name: receiver.name }, item, state: null, heard: Date.now(), driver })
+  casting.set({ kind: 'lithium', server, receiver: { id: receiver.id, name: receiver.name }, item, queue: tracks, state: null, heard: Date.now(), driver })
 }
 
 /** Sends a command to what this device cast. */

@@ -203,8 +203,8 @@ pub(crate) fn session_response(
     let base = format!("/api/v1/playback/{}", session.id);
     let url = if decision.method == Method::Direct {
         format!("{base}/file")
-    } else if session.progressive() {
-        format!("{base}/stream.ts")
+    } else if let Some(format) = session.stream_format() {
+        format!("{base}/{}", format.name)
     } else {
         // The media playlist: Apple's player rejects HEVC copied from MKV through the master playlist.
         format!("{base}/index.m3u8")
@@ -363,22 +363,29 @@ pub async fn session_file(
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
     if name == "poster.jpg" {
-        // For casting devices, which have no sign-in: the session authorizes its title's poster.
-        let item: i64 = sqlx::query_scalar("SELECT item_id FROM media_files WHERE id = ?")
-            .bind(session.file_id)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or(ApiError::NotFound)?;
+        // For casting devices, which have no sign-in: the session authorizes its title's poster
+        // (a song without its own, its album's cover).
+        let item: i64 = sqlx::query_scalar(
+            "SELECT CASE WHEN i.kind = 'track' AND i.parent_id IS NOT NULL
+                 AND coalesce(i.local_poster, i.poster, i.poster_remote) IS NULL
+                 THEN i.parent_id ELSE i.id END
+             FROM media_files f JOIN items i ON i.id = f.item_id WHERE f.id = ?",
+        )
+        .bind(session.file_id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
         let (bytes, content_type) =
             crate::api::items::image_file(&state, item, "poster", Some(640), false)
                 .await?
                 .ok_or(ApiError::NotFound)?;
         return Ok(([(header::CONTENT_TYPE, content_type)], bytes).into_response());
     }
-    if name == "stream.ts" && session.progressive() {
-        return Ok(progressive_stream(&state, session, &request));
+    if let Some(format) = session.stream_format().filter(|f| f.name == name) {
+        return Ok(progressive_stream(&state, session, &request, format.mime));
     }
-    if name == "file" {
+    // `file.flac` and the like: some speakers go by the name's extension.
+    if name == "file" || name.starts_with("file.") {
         let response = serve_original(&state, &session.input, request).await?;
         // Gone since it was known (playback starts without checking): its library looks again.
         if response.status() == StatusCode::NOT_FOUND
@@ -715,12 +722,18 @@ pub async fn status(
 const TS_FEATURES: &str =
     "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
-/// A progressive session's one MPEG-TS stream, straight from FFmpeg, for as long as the device
-/// reads it (which keeps the session alive). A device that reconnects restarts it.
-fn progressive_stream(state: &AppState, session: Arc<Session>, request: &Request) -> Response {
+/// A progressive session's one stream (MPEG-TS, or FLAC or MP3 for music), straight from FFmpeg,
+/// for as long as the device reads it (which keeps the session alive). A device that reconnects
+/// restarts it.
+fn progressive_stream(
+    state: &AppState,
+    session: Arc<Session>,
+    request: &Request,
+    mime: &'static str,
+) -> Response {
     use futures_util::StreamExt;
     let headers = [
-        (header::CONTENT_TYPE, "video/mp2t"),
+        (header::CONTENT_TYPE, mime),
         (header::ACCEPT_RANGES, "none"),
         (
             header::HeaderName::from_static("transfermode.dlna.org"),

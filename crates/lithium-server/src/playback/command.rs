@@ -12,23 +12,41 @@ fn s(value: impl ToString) -> String {
     value.to_string()
 }
 
-/// FFmpeg's arguments for a progressive session: one MPEG-TS stream on stdout.
+/// A progressive session's output: FFmpeg's muxer, the file name it's served as, its type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Format {
+    pub muxer: &'static str,
+    pub name: &'static str,
+    pub mime: &'static str,
+}
+
+/// MPEG-TS for video; music converted to FLAC or MP3 is a plain FLAC or MP3 stream.
+pub fn progressive_format(decision: &Decision) -> Format {
+    match (&decision.video, &decision.audio) {
+        (None, Some((_, AudioPlan::Flac { .. }))) => Format {
+            muxer: "flac",
+            name: "stream.flac",
+            mime: "audio/flac",
+        },
+        (None, Some((_, AudioPlan::Mp3 { .. }))) => Format {
+            muxer: "mp3",
+            name: "stream.mp3",
+            mime: "audio/mpeg",
+        },
+        _ => Format {
+            muxer: "mpegts",
+            name: "stream.ts",
+            mime: "video/mp2t",
+        },
+    }
+}
+
+/// FFmpeg's arguments for a progressive session: one stream on stdout (see [`progressive_format`]).
 pub fn ts_args(input: &Path, start: f64, decision: &Decision, encoders: &Encoders) -> Vec<String> {
     let mut args = stream_args(input, start, decision, encoders, true);
-    args.extend(
-        [
-            "-sn",
-            "-dn",
-            "-max_muxing_queue_size",
-            "4096",
-            "-f",
-            "mpegts",
-            "-muxdelay",
-            "0",
-            "pipe:1",
-        ]
-        .map(s),
-    );
+    args.extend(["-sn", "-dn", "-max_muxing_queue_size", "4096", "-f"].map(s));
+    args.push(s(progressive_format(decision).muxer));
+    args.extend(["-muxdelay", "0", "pipe:1"].map(s));
     args
 }
 
@@ -297,6 +315,14 @@ fn audio_args(n: usize, index: i64, plan: &AudioPlan, pad: bool) -> Vec<String> 
             format!("-ac:a:{n}"),
             s(channels),
         ]),
+        AudioPlan::Mp3 { channels } => args.extend([
+            format!("-c:a:{n}"),
+            s("libmp3lame"),
+            format!("-b:a:{n}"),
+            s("320k"),
+            format!("-ac:a:{n}"),
+            s(channels),
+        ]),
     }
     args
 }
@@ -403,6 +429,31 @@ mod tests {
             Path::new("/t/abc"),
         )
         .join(" ")
+    }
+
+    #[test]
+    fn streamed_music_is_a_plain_flac_or_mp3_stream() {
+        let mut decision = Decision {
+            method: Method::Remux,
+            video: None,
+            audio: Some((0, AudioPlan::Flac { channels: 2 })),
+            burn_subtitle: None,
+            burn_text: None,
+            progressive: true,
+            reasons: vec![],
+        };
+        let args = ts_args(Path::new("/m/a.flac"), 0.0, &decision, &encoders()).join(" ");
+        assert!(args.contains("-c:a:0 flac"), "{args}");
+        assert!(args.contains("-f flac -muxdelay 0 pipe:1"), "{args}");
+        assert_eq!(progressive_format(&decision).name, "stream.flac");
+        decision.audio = Some((0, AudioPlan::Mp3 { channels: 2 }));
+        let args = ts_args(Path::new("/m/a.flac"), 0.0, &decision, &encoders()).join(" ");
+        assert!(
+            args.contains("-c:a:0 libmp3lame -b:a:0 320k -ac:a:0 2"),
+            "{args}"
+        );
+        assert!(args.contains("-f mp3 "), "{args}");
+        assert_eq!(progressive_format(&decision).mime, "audio/mpeg");
     }
 
     #[test]

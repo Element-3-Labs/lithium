@@ -24,7 +24,7 @@ import TileBadge from '@/components/TileBadge'
 import { Button } from '@/components/ui/button'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { browserCapabilities } from '@/lib/capabilities'
-import { type CastControl, type Incoming, REPORT_EVERY, reportDue } from '@/lib/cast'
+import { type CastControl, type CastQueue, type Incoming, REPORT_EVERY, reportDue } from '@/lib/cast'
 import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
@@ -71,6 +71,8 @@ type Props = {
   markers?: PlayerMarkers
   /** Music: the track before this one in the queue. */
   previous?: () => void
+  /** Music: the queue this track plays in, handed to a speaker by "Play on…". */
+  castQueue?: CastQueue
   /** Music: load without playing (a queue restored after a restart). */
   startPaused?: boolean
   /** Music: follows play and pause, for the track rows. */
@@ -985,6 +987,10 @@ export default function MediaPlayer(props: Props) {
           <>
             {props.actions}
             <AppPicker />
+            {server && item && !download && props.castQueue && (
+              // Hands the queue over, at this song and where it is; the music stops here.
+              <CastButton compact pickerKey="player" server={server} item={item} queue={props.castQueue} options={() => ({ start: positionRef.current })} onCast={close} />
+            )}
           </>
         ),
     }
