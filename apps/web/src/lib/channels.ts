@@ -15,11 +15,10 @@ export const SERVER_HINTS: Record<string, string> = {
   'update.available': 'A newer Lithium is out.',
 }
 
+export type Kind = 'telegram' | 'discord' | 'slack' | 'email' | 'ntfy' | 'webhook' | 'whatsapp' | 'device'
 
-
-export type Kind = 'telegram' | 'discord' | 'slack' | 'email' | 'ntfy' | 'webhook' | 'device'
-
-type Field = { name: 'secret' | 'chat_id' | 'address' | 'topic' | 'server'; label: string; placeholder?: string; secret?: boolean; optional?: boolean; advanced?: boolean }
+/** `group`: picked among the linked WhatsApp number's groups. */
+type Field = { name: 'secret' | 'chat_id' | 'address' | 'topic' | 'server' | 'phone' | 'group'; label: string; placeholder?: string; secret?: boolean; optional?: boolean; advanced?: boolean }
 
 /** Each kind of channel: its fields and how to get them. */
 export const KINDS: { kind: Kind; label: string; how: string; fields: Field[] }[] = [
@@ -67,6 +66,12 @@ export const KINDS: { kind: Kind; label: string; how: string; fields: Field[] }[
     ],
   },
   {
+    kind: 'whatsapp',
+    label: 'WhatsApp',
+    how: 'Sent from the WhatsApp number the server’s admin linked, to yours.',
+    fields: [{ name: 'phone', label: 'Your number', placeholder: '+41 79 123 45 67' }],
+  },
+  {
     kind: 'webhook',
     label: 'Webhook',
     how: 'Lithium posts JSON to it: {key, title, body, link}. Home Assistant, n8n and others take it.',
@@ -75,6 +80,21 @@ export const KINDS: { kind: Kind; label: string; how: string; fields: Field[] }[
 ]
 
 export const kindOf = (kind: string) => KINDS.find((k) => k.kind === kind)
+
+/** The kinds a server channel can be: not "this device"; WhatsApp posts in a group. */
+export const SERVER_KINDS: typeof KINDS = KINDS.filter((k) => k.kind !== 'device').map((k) =>
+  k.kind === 'whatsapp' ? { ...k, how: 'Posts in one of the linked number’s groups.', fields: [{ name: 'group', label: 'Group' }] } : k,
+)
+
+export const serverKindOf = (kind: string) => SERVER_KINDS.find((k) => k.kind === kind)
+
+/** A phone number in international format (`+41 79 123 45 67`, `0041…`) as `+` and its digits; `null` if it isn't one. */
+export function phoneNumber(input: string): string | null {
+  const text = input.trim()
+  const rest = text.startsWith('+') ? text.slice(1) : text.startsWith('00') ? text.slice(2) : null
+  const digits = rest?.replace(/[\s.()-]/g, '')
+  return digits && /^[1-9]\d{7,14}$/.test(digits) ? `+${digits}` : null
+}
 
 /** A channel's choice for one notification: as the person's switch, or on or off here. */
 export type Override = 'same' | 'on' | 'off'
@@ -94,9 +114,10 @@ export type Form = Partial<Record<Field['name'], string>> & { name?: string }
 
 const config = (form: Form): Schemas['ChannelConfig'] => {
   const out: Schemas['ChannelConfig'] = {}
-  for (const name of ['chat_id', 'address', 'topic', 'server'] as const) {
+  for (const name of ['chat_id', 'address', 'topic', 'server', 'phone', 'group'] as const) {
     const value = form[name]?.trim()
-    if (value) out[name] = name === 'server' ? withScheme(value) : value
+    // A number not in international format goes as typed: the server says what's wrong.
+    if (value) out[name] = name === 'server' ? withScheme(value) : name === 'phone' ? (phoneNumber(value) ?? value) : value
   }
   return out
 }

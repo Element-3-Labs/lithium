@@ -3688,6 +3688,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's linked WhatsApp number (admins). */
+        get: operations["get_server_whatsapp"];
+        put?: never;
+        post?: never;
+        /** Unlinks the WhatsApp number: the server logs out and forgets the session. */
+        delete: operations["unlink_server_whatsapp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/whatsapp/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The linked number's groups, for a server channel to post in. */
+        get: operations["list_server_whatsapp_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/whatsapp/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts linking a WhatsApp number; the status then holds the QR code or the pairing code. */
+        post: operations["link_server_whatsapp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -4972,7 +5024,7 @@ export interface components {
             enabled: boolean;
             /** Format: int64 */
             id: number;
-            /** @description `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `device`. */
+            /** @description `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook`, `whatsapp` or `device`. */
             kind: string;
             last_error?: string | null;
             last_ok_at?: string | null;
@@ -5002,6 +5054,10 @@ export interface components {
             address?: string | null;
             /** @description Telegram: the chat to write to. */
             chat_id?: string | null;
+            /** @description WhatsApp (the server's): the group's id, `…@g.us`. */
+            group?: string | null;
+            /** @description WhatsApp (a person's): the phone number, international digits without `+`. */
+            phone?: string | null;
             /** @description ntfy: a server of its own (default ntfy.sh). */
             server?: string | null;
             /** @description ntfy: the topic. */
@@ -6411,6 +6467,11 @@ export interface components {
         LinkOffer: {
             servers: components["schemas"]["LinkedServer"][];
         };
+        /**
+         * @description Where the linked number stands.
+         * @enum {string}
+         */
+        LinkState: "unlinked" | "linking" | "connected" | "disconnected";
         /** @description A server handed to another device, with that device's own token there. */
         LinkedServer: {
             /** @description The server's public key. */
@@ -6720,6 +6781,8 @@ export interface components {
             kinds: components["schemas"]["NotificationKind"][];
             /** @description The main switch. */
             on: boolean;
+            /** @description The server has a WhatsApp number linked (a WhatsApp channel can be added). */
+            whatsapp_ready: boolean;
         };
         /** @description Someone playing something now. */
         NowPlaying: {
@@ -7544,7 +7607,7 @@ export interface components {
             enabled: boolean;
             /** Format: int64 */
             id: number;
-            /** @description `telegram`, `discord`, `slack`, `email`, `ntfy` or `webhook`. */
+            /** @description `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `whatsapp`. */
             kind: string;
             /** @description The notifications it carries. */
             kinds: string[];
@@ -8659,6 +8722,30 @@ export interface components {
              * @description People who played it, including those who don't share it.
              */
             viewers: number;
+        };
+        /** @description A group of the linked number. */
+        WhatsAppGroup: {
+            /** @description Its id (`…@g.us`). */
+            id: string;
+            name: string;
+        };
+        WhatsAppLink: {
+            /**
+             * @description The number to link, international format: WhatsApp then gives a pairing code to type
+             *     on the phone. Absent: a QR code to scan.
+             */
+            phone?: string | null;
+        };
+        /** @description The linked number as admins see it. */
+        WhatsAppStatus: {
+            /** @description The pairing code to type in WhatsApp. */
+            code?: string | null;
+            error?: string | null;
+            /** @description The linked number: `+` and digits. */
+            number?: string | null;
+            /** @description The QR code's text, to draw and scan (it changes every few seconds). */
+            qr?: string | null;
+            state: components["schemas"]["LinkState"];
         };
     };
     responses: never;
@@ -18142,6 +18229,140 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_server_whatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    unlink_server_whatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_server_whatsapp_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppGroup"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    link_server_whatsapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatsAppLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatsAppStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
