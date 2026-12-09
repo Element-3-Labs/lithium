@@ -67,10 +67,11 @@ export default function Page() {
         {list.map((server) => {
           const s = status(server)
           return (
-            <li key={server.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-background px-5 py-4">
-              <div className="min-w-0 flex-1">
+            <li key={server.key} className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-background px-5 py-4">
+              {/* The details keep 16rem: past that, the controls wrap below them rather than squeeze them. */}
+              <div className="min-w-0 flex-[1_1_16rem]">
                 <span className="block font-medium">{server.name || 'Unnamed server'}</span>
-                <span className="block truncate text-sm text-muted-foreground">{server.url === '' ? 'This server' : server.url}</span>
+                <span className="block truncate text-sm text-muted-foreground" title={server.url || undefined}>{server.url === '' ? 'This server' : server.url}</span>
                 <span className={cn('flex items-center gap-1.5 text-sm', s.tone)}>
                   {isDown(server.key) && <Unplug className="size-3.5 flex-none" aria-hidden />}
                   {s.text}
@@ -78,30 +79,32 @@ export default function Page() {
                 {server.user && !server.disabled && <span className="block text-sm text-muted-foreground">{dataText(server.key, copies)}</span>}
                 {isDown(server.key) && said[server.key] && <div className="mt-2"><OwnerMessage>{said[server.key]}</OwnerMessage></div>}
               </div>
-              <label className="flex cursor-pointer items-center gap-2 text-sm">
-                <Switch
-                  checked={!server.disabled}
-                  // The last server in use stays on: the app would have nothing to show.
-                  disabled={!server.disabled && list.filter((s) => s.user && !s.disabled).length <= 1 && !!server.user}
-                  onCheckedChange={(on) => void toggle(server, on)}
-                  aria-label={`Use ${server.name || 'this server'}`}
-                />
-                {server.disabled ? 'Off' : 'On'}
-              </label>
-              {server.disabled ? null : server.user ? (
-                <Button variant="ghost" size="sm" onClick={() => void leave(server)}>
-                  Sign out of this server
-                </Button>
-              ) : (
-                <Button variant="secondary" size="sm" asChild>
-                  <Link to={`/login?server=${encodeURIComponent(server.key)}`}>Sign in again</Link>
-                </Button>
-              )}
-              {server.url !== '' && (
-                <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => setRemoving(server)}>
-                  Remove from this device
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="mr-2 flex cursor-pointer items-center gap-2 text-sm">
+                  <Switch
+                    checked={!server.disabled}
+                    // The last server in use stays on: the app would have nothing to show.
+                    disabled={!server.disabled && list.filter((s) => s.user && !s.disabled).length <= 1 && !!server.user}
+                    onCheckedChange={(on) => void toggle(server, on)}
+                    aria-label={`Use ${server.name || 'this server'}`}
+                  />
+                  Use this server
+                </label>
+                {server.disabled ? null : server.user ? (
+                  <Button variant="ghost" size="sm" onClick={() => void leave(server)}>
+                    Sign out of this server
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" asChild>
+                    <Link to={`/login?server=${encodeURIComponent(server.key)}`}>Sign in again</Link>
+                  </Button>
+                )}
+                {server.url !== '' && (
+                  <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => setRemoving(server)}>
+                    Remove from this device
+                  </Button>
+                )}
+              </div>
             </li>
           )
         })}
