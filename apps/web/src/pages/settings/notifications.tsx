@@ -55,7 +55,7 @@ export default function Page() {
   const { everyone, admins } = groups(settings.kinds, isAdmin)
   const shown = [...everyone, ...admins]
   const newTitles = { libraries, genres, person: settings.filters }
-  const chosen = [settings.filters.libraries?.length, settings.filters.skip_genres?.length, settings.filters.announce].filter(Boolean).length
+  const chosen = [settings.filters?.libraries?.length, settings.filters?.skip_genres?.length, settings.filters?.announce].filter(Boolean).length
 
   return (
     <SettingsLayout title="Notifications" description="What Lithium tells you, and where: on this device, Telegram, Discord, Slack, WhatsApp, email, ntfy or a webhook." cards>
@@ -216,7 +216,7 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
 
   const custom =
     kinds.filter((k) => overrideOf(channel.overrides, k.key) !== 'same').length +
-    (['libraries', 'skip_genres', 'announce'] as const).filter((k) => channel.filters[k] != null).length
+    (['libraries', 'skip_genres', 'announce'] as const).filter((k) => channel.filters?.[k] != null).length
   return (
     <li className="flex flex-col gap-3 rounded-lg bg-background px-5 py-4">
       <div className="flex flex-wrap items-center gap-4">

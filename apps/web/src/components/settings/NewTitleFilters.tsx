@@ -51,7 +51,8 @@ const SAME = [
  * channel), each part is "As above" (the person's) or chosen here.
  */
 export default function NewTitleFilters({
-  filters,
+  // A server from before these filters sends none: everything new, as there.
+  filters = {},
   onChange,
   libraries,
   genres,
@@ -59,7 +60,7 @@ export default function NewTitleFilters({
   name,
   disabled,
 }: {
-  filters: Filters
+  filters?: Filters
   onChange: (filters: Filters) => void
   /** Libraries to choose from; none: no library choice here (server channels have their own). */
   libraries?: Library[]
