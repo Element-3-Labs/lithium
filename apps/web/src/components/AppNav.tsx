@@ -195,7 +195,9 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
               align="start"
               className="w-60"
               onCloseAutoFocus={(e) => {
-                if (toDialog.current) e.preventDefault()
+                // Focus goes back to the menu's button without scrolling the page (the default does).
+                e.preventDefault()
+                if (!toDialog.current) menuTrigger.current?.focus({ preventScroll: true })
                 toDialog.current = false
               }}
             >

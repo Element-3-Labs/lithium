@@ -32,11 +32,31 @@ try {
   if (names.indexOf('Settings') < 2) throw new Error(`no server between About and Settings: ${names.join(' | ')}`)
   if (names.includes('Switch profile')) throw new Error('Switch profile offered with nobody to switch to')
 
+  step('closing the menu leaves the page where it was (no scroll)')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  const before = await page.evaluate(() => scrollY)
+  const box = await menu.boundingBox()
+  for (let i = 0; i < 2; i++) {
+    // Real clicks at the button, open then closed: Playwright's own click could scroll it into view.
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(400)
+  }
+  const scrolled = (await page.evaluate(() => scrollY)) - before
+  if (scrolled !== 0) throw new Error(`the page scrolled ${scrolled}px when the menu closed`)
+  await menu.focus()
+  await page.keyboard.press('Enter')
+  await items.first().waitFor()
+
   step('About opens with the keyboard; its first link has focus')
-  // Arrows, like a remote, up to About.
+  // Opened from the keyboard, the menu puts focus on its first item, About; arrows down and back, like a
+  // remote, waiting for each move.
+  const focusOn = (name) => page.waitForFunction((n) => document.activeElement?.textContent === n, name)
+  await focusOn(`About ${version}`)
   await page.keyboard.press('ArrowDown')
-  for (let i = 0; i < 20 && !(await items.first().evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowUp')
-  if (!(await items.first().evaluate((el) => el === document.activeElement))) throw new Error('About does not have focus')
+  await focusOn('Request a feature')
+  await page.keyboard.press('ArrowUp')
+  await focusOn(`About ${version}`)
   await page.keyboard.press('Enter')
   await page.waitForURL(`${base}/about`)
   await page.getByRole('heading', { name: `Lithium ${version}` }).waitFor()
