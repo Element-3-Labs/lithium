@@ -42,7 +42,7 @@
     <ApplicationDefinition Include="App.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></ApplicationDefinition>
     <Page Include="MainPage.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
     <Content Include="Assets\*.png" />
-    <!-- The web UI's file build (pnpm --filter web build:file), copied by build.ps1. -->
+    <!-- The web UI's file build (the web package's build:file script), copied by build.ps1. -->
     <Content Include="web\**\*" />
     <EmbeddedResource Include="shell.js" />
   </ItemGroup>
