@@ -1,8 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { timeAgo } from '@lithium/core'
-import { Bell, MailCheck, Megaphone, MessageCircle, Server } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { Bell, ChevronDown, MailCheck, Megaphone, MessageCircle, Server, Settings2 } from 'lucide-react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import SecretField from '@/components/SecretField'
@@ -16,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { type Form, channelChange, kindOf, label, newChannel, phoneNumber, SERVER_HINTS, SERVER_KINDS } from '@/lib/channels'
 import { api } from '@/lib/connection'
+import { cn } from '@/lib/utils'
 import { useTitle } from '@/lib/head'
 import { useAdvanced } from '@/lib/session'
 import { useEvents } from '@/lib/events'
@@ -260,6 +261,8 @@ function ChannelCard({
     await onChange()
   }
 
+  const [open, setOpen] = useState(false)
+  const panel = useId()
   const toggle = (list: string[], key: string, on: boolean) => (on ? [...list, key] : list.filter((k) => k !== key))
   const kindList = (title: string, shown: ServerKind[]) => (
     <fieldset className="flex flex-col gap-3">
@@ -290,6 +293,10 @@ function ChannelCard({
             {channel.last_ok_at ? ` · last sent ${timeAgo(channel.last_ok_at)}` : ''}
           </p>
         </div>
+        <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+          <Settings2 aria-hidden /> Settings
+          <ChevronDown className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+        </Button>
         <Button variant="secondary" size="sm" disabled={testing || !channel.enabled} onClick={() => void test()}>
           Test
         </Button>
@@ -300,11 +307,8 @@ function ChannelCard({
           Last try failed: {channel.last_error}
         </p>
       )}
-      <details className="group">
-        <summary className="cursor-pointer rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:outline-ring">
-          Notifications, libraries · settings
-        </summary>
-        <div className="mt-4 flex flex-col gap-6">
+      {open && (
+        <div id={panel} className="flex flex-col border-t pt-4 gap-6">
           {kindList('For everyone', kinds.filter((k) => !k.admin))}
           {kindList('For admins', kinds.filter((k) => k.admin))}
           <fieldset className="flex flex-col gap-3">
@@ -322,7 +326,7 @@ function ChannelCard({
             Remove {channel.name}
           </Button>
         </div>
-      </details>
+      )}
     </li>
   )
 }

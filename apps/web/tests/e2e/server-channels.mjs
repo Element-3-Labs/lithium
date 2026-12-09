@@ -76,7 +76,8 @@ const listed = await admin.get('/server/channels')
 if (JSON.stringify(listed).includes(hook)) fail('the webhook address came back')
 
 step('its notifications and libraries are its own')
-await card.getByText(/^Notifications, libraries/).click()
+await card.getByRole('button', { name: 'Settings' }).click()
+if ((await card.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')) !== 'true') fail('Settings did not open')
 for (const name of ['New in libraries', 'New episode', 'Request available']) {
   if (!(await card.getByRole('switch', { name: `${name} on Public channel` }).isChecked())) fail(`${name} starts off`)
 }

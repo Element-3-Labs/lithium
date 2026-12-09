@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { Bell, Filter, Monitor, Send } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { Bell, ChevronDown, Filter, Monitor, Send, Settings2 } from 'lucide-react'
+import { type FormEvent, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import { CardGrid } from '@/components/SettingsCard'
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { type Form, KINDS, channelChange, groups, kindOf, label, NOTIFICATIONS, newChannel, type Override, overrideOf, withOverride } from '@/lib/channels'
 import { api, deviceName } from '@/lib/connection'
+import { cn } from '@/lib/utils'
 import { useTitle } from '@/lib/head'
 import { notifications, notificationsSupported, requestNotificationPermission } from '@/lib/notifications'
 import { useSession } from '@/lib/session'
@@ -214,6 +215,8 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
     await onChange()
   }
 
+  const [open, setOpen] = useState(false)
+  const panel = useId()
   const custom =
     kinds.filter((k) => overrideOf(channel.overrides, k.key) !== 'same').length +
     (['libraries', 'skip_genres', 'announce'] as const).filter((k) => channel.filters?.[k] != null).length
@@ -227,9 +230,14 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
           </p>
           <p className="text-sm text-muted-foreground">
             {kindOf(channel.kind)?.label}
+            {custom > 0 ? ` · ${custom} chosen here` : ''}
             {channel.last_ok_at ? ` · last sent ${timeAgo(channel.last_ok_at)}` : ''}
           </p>
         </div>
+        <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+          <Settings2 aria-hidden /> Settings
+          <ChevronDown className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+        </Button>
         <Button variant="secondary" size="sm" disabled={testing || !channel.enabled} onClick={() => void test()}>
           Test
         </Button>
@@ -240,11 +248,8 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
           Last try failed: {channel.last_error}
         </p>
       )}
-      <details className="group">
-        <summary className="cursor-pointer rounded text-sm text-muted-foreground hover:text-foreground focus-visible:outline-3 focus-visible:outline-ring">
-          Notifications{custom > 0 ? `: ${custom} chosen here` : ': as above'} · settings
-        </summary>
-        <div className="mt-4 flex flex-col gap-3">
+      {open && (
+        <div id={panel} className="flex flex-col border-t pt-4 gap-3">
           {kinds.map((kind) => (
             <div key={kind.key} className="flex items-center justify-between gap-6 text-sm">
               <span>{label(kind.key)}</span>
@@ -272,7 +277,7 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
             Remove {channel.name}
           </Button>
         </div>
-      </details>
+      )}
     </li>
   )
 }
