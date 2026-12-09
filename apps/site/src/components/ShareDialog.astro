@@ -1,0 +1,102 @@
+---
+// "Share Lithium": one native <dialog>, opened by any [data-share] button. It shares the page it is
+// opened on: the device's share sheet where it has one, the link, or a network's own share page
+// (plain links: no scripts or trackers from them).
+import Icon from './Icon.astro'
+---
+<dialog id="share" aria-labelledby="share-title"
+  class="floating m-auto w-[min(32rem,calc(100vw-1.5rem))] bg-surface p-0 text-foreground backdrop:bg-black/60 backdrop:backdrop-blur-sm">
+  <div class="space-y-5 p-6 sm:p-8">
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h2 id="share-title" class="text-2xl font-semibold tracking-tight">Share Lithium</h2>
+        <p class="mt-1 text-sm text-muted-foreground">Know someone who’d like their own media server? Send them this page.</p>
+      </div>
+      <button type="button" class="btn btn-ghost -mt-1 -mr-2 px-2.5" aria-label="Close" data-close><Icon name="x" /></button>
+    </div>
+    <div class="flex gap-2">
+      <label for="share-url" class="sr-only">This page’s address</label>
+      <input id="share-url" readonly class="input min-w-0 flex-1" />
+      <button type="button" class="btn btn-secondary shrink-0" data-copy><span data-copy-icon><Icon name="link" class="size-4" /></span><span class="hidden" data-copied-icon><Icon name="check" class="size-4" /></span><span data-copy-label>Copy link</span></button>
+    </div>
+    <p class="hidden text-sm text-muted-foreground" data-copy-help>Press Ctrl+C (⌘C on a Mac) to copy it.</p>
+    <button type="button" class="btn btn-primary hidden w-full" data-native><Icon name="share" class="size-4" />Share…</button>
+    <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Share on" data-networks></ul>
+  </div>
+</dialog>
+
+<script>
+  import { SHARE_TEXT, shareLinks } from '@lithium/core/src/share'
+  import { track } from '../lib/track'
+
+  const dialog = document.getElementById('share') as HTMLDialogElement
+  const field = document.getElementById('share-url') as HTMLInputElement
+  const list = dialog.querySelector<HTMLElement>('[data-networks]')!
+  const copy = dialog.querySelector<HTMLButtonElement>('[data-copy]')!
+  const native = dialog.querySelector<HTMLButtonElement>('[data-native]')!
+  let opener: HTMLElement | null = null
+  let shared = { url: '', text: '' }
+
+  const copied = (yes: boolean) => {
+    copy.querySelector('[data-copy-icon]')!.classList.toggle('hidden', yes)
+    copy.querySelector('[data-copied-icon]')!.classList.toggle('hidden', !yes)
+    copy.querySelector('[data-copy-label]')!.textContent = yes ? 'Copied' : 'Copy link'
+  }
+
+  // Focus goes back to what opened the dialog, or to its menu's button when the item is hidden by then.
+  dialog.addEventListener('close', () => {
+    const target = opener?.offsetParent ? opener : document.getElementById('menu-button')
+    target?.focus()
+  })
+  dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close())
+  dialog.addEventListener('click', (e) => e.target === dialog && dialog.close())
+
+  document.addEventListener('click', (e) => {
+    const clicked = (e.target as HTMLElement).closest<HTMLElement>('[data-share]')
+    if (!clicked) return
+    e.preventDefault()
+    opener = clicked
+    // This page, without its query or hash; its own title, except on the home page.
+    const url = `${location.origin}${location.pathname}`
+    const text = location.pathname === '/' ? SHARE_TEXT : `${document.title.replace(/ [·|–-] Lithium$/, '')} · Lithium`
+    shared = { url, text }
+    field.value = url
+    copied(false)
+    dialog.querySelector('[data-copy-help]')!.classList.add('hidden')
+    native.classList.toggle('hidden', typeof navigator.share !== 'function')
+    list.replaceChildren(
+      ...shareLinks(url, text).map((link) => {
+        const li = document.createElement('li')
+        const a = Object.assign(document.createElement('a'), { href: link.href, target: '_blank', rel: 'noopener noreferrer', className: 'btn btn-secondary w-full px-0', textContent: link.label })
+        a.addEventListener('click', () => track('share', { network: link.id, page: location.pathname }, true))
+        li.append(a)
+        return li
+      }),
+    )
+    dialog.showModal()
+    track('share_opened', { page: location.pathname })
+  })
+
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(shared.url)
+      copied(true)
+      track('share', { network: 'copy', page: location.pathname })
+    } catch {
+      field.focus()
+      field.select()
+      dialog.querySelector('[data-copy-help]')!.classList.remove('hidden')
+    }
+  })
+  field.addEventListener('focus', () => field.select())
+
+  native.addEventListener('click', () => {
+    navigator.share({ title: 'Lithium', text: shared.text, url: shared.url }).then(
+      () => {
+        track('share', { network: 'native', page: location.pathname })
+        dialog.close()
+      },
+      () => {}, // Cancelled: the dialog stays.
+    )
+  })
+</script>
