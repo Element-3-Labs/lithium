@@ -87,10 +87,7 @@ export function Sidebar() {
       {/* The logo (32 px, 6 px in) sits over the entries' icons; the name starts where their labels do. */}
       <View style={{ marginBottom: space[5], marginLeft: space[1.5], flexDirection: 'row', alignItems: 'center', gap: space[1.5], paddingVertical: space[1] }}>
         <Image source={require('../../assets/images/logo.png')} style={{ width: px(32), height: px(32) }} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-          <Text style={{ fontFamily: logoFont, fontSize: type.logo.fontSize, lineHeight: type.logo.lineHeight, letterSpacing: type.logo.letterSpacing, color: colors.foreground }}>Lithium</Text>
-          <BetaBadge />
-        </View>
+        <Text style={{ fontFamily: logoFont, fontSize: type.logo.fontSize, lineHeight: type.logo.lineHeight, letterSpacing: type.logo.letterSpacing, color: colors.foreground }}>Lithium</Text>
       </View>
 
       <View accessibilityLabel="Explore" style={{ marginBottom: space[4], flexDirection: 'row', gap: space[0.5], borderRadius: radius.lg, backgroundColor: colors.foreground5, padding: space[1] }}>
@@ -125,16 +122,6 @@ function NavItem({ icon: Icon, label, current, accentIcon, dot, onPress }: { ico
       </Text>
       {dot && <View accessibilityLabel={dot} style={{ width: space[1.5], height: space[1.5], borderRadius: radius.full, backgroundColor: theme.accent }} />}
     </Focusable>
-  )
-}
-
-/** The small "Beta" tag beside the wordmark (its size is in CSS px, so it doesn't scale). */
-function BetaBadge() {
-  const theme = useTheme()
-  return (
-    <View style={{ borderRadius: radius.full, backgroundColor: `${theme.accent}26`, paddingHorizontal: space[1.5], paddingVertical: 3 }}>
-      <Text style={{ fontSize: 11, lineHeight: 11, fontWeight: '600', letterSpacing: 0.025 * 11, textTransform: 'uppercase', color: theme.accent }}>Beta</Text>
-    </View>
   )
 }
 
