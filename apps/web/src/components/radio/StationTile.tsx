@@ -3,9 +3,13 @@ import { Pencil, Radio, Trash2 } from 'lucide-react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { ServerImg } from '@/lib/image'
 
-/** A radio station: its logo (else a radio), name, country and genres. Selecting it plays it; admins also get Edit and Remove, in its context menu (right-click or long press). */
+/**
+ * A radio station (its logo, else a radio; its country and genres) or a radio of music (its mosaic,
+ * "Radio" and its genres). Selecting it plays it; admins also get Edit and Remove, in its context
+ * menu (right-click or long press).
+ */
 export default function StationTile({ station, server, onPlay, onEdit, onRemove }: { station: Schemas['Item']; server: string; onPlay: () => void; onEdit?: () => void; onRemove?: () => void }) {
-  const caption = [station.country, ...station.genres.slice(0, 2)].filter(Boolean).join(' · ')
+  const caption = [station.kind === 'mix' ? 'Radio' : station.country, ...station.genres.slice(0, 2)].filter(Boolean).join(' · ')
   const actions: MenuAction[] =
     onEdit && onRemove
       ? [

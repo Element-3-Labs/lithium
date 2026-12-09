@@ -1,6 +1,8 @@
 //! Web radio: the station directory (Radio Browser, or any server with its API) and checking a
 //! station's stream before it is kept. Stations play straight from their URL; the server never
-//! relays them.
+//! relays them. Radios of music picked by rules are in [`mix`].
+
+pub mod mix;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};

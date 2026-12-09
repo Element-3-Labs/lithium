@@ -5,8 +5,9 @@ import { Image } from 'astro:assets'
 import CommandPalette from '../components/CommandPalette.astro'
 import CookieBanner from '../components/CookieBanner.astro'
 import FeedbackDialog from '../components/FeedbackDialog.astro'
+import ShareDialog from '../components/ShareDialog.astro'
 import Icon from '../components/Icon.astro'
-import { devices, docs, media, nav, product, repoUrl } from '../data/site'
+import { devices, docs, media, product, repoUrl } from '../data/site'
 import { releaseNotes, version } from '../data/version'
 
 interface Props {
@@ -27,8 +28,6 @@ const menus = [
   { id: 'product', label: 'Product', icon: 'features', items: product },
   { id: 'docs', label: 'Docs', icon: 'docs', items: docs },
 ] as const
-// The desktop header's order: the menus, Download, then Docs.
-const header = [...menus.slice(0, 3), ...nav, menus[3]]
 /** A menu item's page is open ("All documentation" only on the docs index itself). */
 const current = (href: string) => (href === '/docs/' ? path === href : path.startsWith(href))
 const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
@@ -89,12 +88,12 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           <Image src={logo} alt="" width={112} height={112} class="-my-3 -mr-1 size-14" />
           Lithium
         </a>
-        {/* The version and the beta status in one pill, linking to what's new in it. */}
+        {/* The version, linking to what's new in it (beta: said to screen readers, the pill's colour shows it). */}
         {version && releaseNotes
-          ? <a href={releaseNotes} class="beta -ml-3 mr-4 shrink-0 font-mono hover:bg-primary/10" aria-label={`Version ${version}, beta: what's new`}>{version}-beta</a>
+          ? <a href={releaseNotes} class="beta -ml-3 mr-4 shrink-0 font-mono hover:bg-primary/10" aria-label={`Version ${version}, beta: what's new`}>{version}</a>
           : <span class="beta -ml-3 mr-4 shrink-0">Beta</span>}
         <nav aria-label="Main" class="hidden items-center gap-1 lg:flex">
-          {header.map((menu) => 'items' in menu ? (
+          {menus.map((menu) => (
             <div class="relative" data-menu>
               <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls={`${menu.id}-list`} aria-current={menu.items.some((m) => path.startsWith(m.href)) ? 'page' : undefined}>
                 <Icon name={menu.icon} class="hidden size-5 xl:block" />{menu.label}<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
@@ -110,16 +109,14 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
                 ))}
               </ul>
             </div>
-          ) : (
-            <a href={menu.href} class="nav-item py-2" aria-current={path.startsWith(menu.href) ? 'page' : undefined}><Icon name={menu.icon} class="hidden size-5 xl:block" />{menu.label}</a>
           ))}
         </nav>
-        <button type="button" data-palette class="ml-auto hidden h-9 items-center gap-2 rounded-md border border-white/10 bg-background/50 pr-2 pl-2.5 text-sm text-muted-foreground transition-colors hover:border-white/20 hover:text-foreground lg:inline-flex">
+        <button type="button" data-palette data-tip="Search" class="ml-auto hidden h-9 items-center gap-2 rounded-md border border-white/10 bg-background/50 pr-2 pl-2.5 text-sm text-muted-foreground transition-colors hover:border-white/20 hover:text-foreground lg:inline-flex">
           <Icon name="search" class="size-4" /><span class="sr-only">Search</span><kbd class="kbd hidden xl:inline-block" aria-hidden="true"><span data-mod>⌘</span>K</kbd>
         </button>
         <div class="relative hidden lg:block" data-menu>
-          <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="feedback-list">
-            <Icon name="inbox" /><span class="sr-only">Feedback</span><Icon name="chevron" class="hidden size-4 transition-transform xl:block [[aria-expanded=true]>&]:rotate-180" />
+          <button type="button" data-tip="Feedback" class="nav-item py-2" aria-expanded="false" aria-controls="feedback-list">
+            <Icon name="inbox" /><span class="sr-only">Feedback</span>
           </button>
           <ul id="feedback-list" class="floating absolute top-full right-0 mt-3 hidden w-max min-w-64 space-y-1 bg-surface p-2 whitespace-nowrap">
             <li>
@@ -136,24 +133,26 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
             </li>
           </ul>
         </div>
-        <a href="/donate/" class="btn btn-primary ml-1 hidden lg:inline-flex" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" class="size-4" />Donate</a>
+        <button type="button" data-share data-tip="Share Lithium" class="nav-item hidden py-2 lg:inline-flex"><Icon name="share" /><span class="sr-only">Share Lithium</span></button>
+        <a href="/donate/" data-tip="Donate" class="nav-item hidden py-2 lg:inline-flex" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" /><span class="sr-only">Donate</span></a>
+        <a href="/download/" class="btn btn-primary ml-1 hidden lg:inline-flex" aria-current={path.startsWith('/download') ? 'page' : undefined}><Icon name="download" class="size-4" />Download</a>
         <button type="button" data-palette class="btn btn-ghost ml-auto px-3 lg:hidden" aria-label="Search"><Icon name="search" class="size-5" /></button>
         <button type="button" class="btn btn-ghost px-3 lg:hidden" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu" id="menu-button">
           <Icon name="menu" class="size-5 [[aria-expanded=true]>&]:hidden" /><Icon name="x" class="hidden size-5 [[aria-expanded=true]>&]:block" />
         </button>
       </div>
-      <nav id="mobile-nav" aria-label="Main" class="floating mx-auto mt-2 hidden max-w-[1200px] flex-col gap-1 p-3 lg:hidden">
+      <nav id="mobile-nav" aria-label="Main" class="floating mx-auto mt-2 hidden max-h-[calc(100dvh-6.5rem)] max-w-[1200px] flex-col gap-1 overflow-y-auto overscroll-contain p-3 lg:hidden">
         {menus.map((menu) => (
           <>
             {menu.items.map((m) => <a href={m.href} class="nav-item" aria-current={current(m.href) ? 'page' : undefined}><Icon name={m.icon} />{m.label}</a>)}
             <hr class="my-1 border-border" />
           </>
         ))}
-        {nav.map((n) => <a href={n.href} class="nav-item" aria-current={path.startsWith(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>)}
-        <hr class="my-1 border-border" />
         <button type="button" data-feedback="feature" class="nav-item text-left"><Icon name="sparkles" />Request a feature</button>
         <button type="button" data-feedback="issue" class="nav-item text-left"><Icon name="shield" />Declare an issue</button>
-        <a href="/donate/" class="btn btn-primary mt-2"><Icon name="heart" class="size-4" />Donate</a>
+        <button type="button" data-share class="nav-item text-left"><Icon name="share" />Share Lithium</button>
+        <a href="/donate/" class="nav-item" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" />Donate</a>
+        <a href="/download/" class="btn btn-primary mt-2"><Icon name="download" class="size-4" />Download</a>
       </nav>
     </header>
 
@@ -183,6 +182,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           <a href="/changelog/" class="footer-link">Changelog</a>
           <button type="button" data-feedback="feature" class="footer-link text-left">Request a feature</button>
           <button type="button" data-feedback="issue" class="footer-link text-left">Declare an issue</button>
+          <button type="button" data-share class="footer-link text-left">Share Lithium</button>
           <a href="/credits/#built-on" class="footer-link">Open source</a>
           <a href="/credits/" class="footer-link">Credits</a>
         </nav>
@@ -203,6 +203,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
 
     <CookieBanner />
     <FeedbackDialog />
+    <ShareDialog />
     <CommandPalette />
 
     <!-- PostHog (EU), loaded only after Accept: page views, how far each page is read, and the

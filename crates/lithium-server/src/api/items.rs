@@ -113,6 +113,10 @@ pub struct Item {
     pub country: Option<String>,
     #[sqlx(default)]
     pub directory_id: Option<String>,
+    /// A radio (kind `mix`): what it plays. Null for everything else.
+    #[sqlx(default)]
+    #[schema(value_type = Option<crate::radio::mix::MixRules>)]
+    pub mix_rules: Option<DbJson<crate::radio::mix::MixRules>>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -542,7 +546,8 @@ fn item_columns() -> String {
     CASE WHEN i.kind = 'station' THEN (SELECT st.url FROM stations st WHERE st.item_id = i.id) END AS stream_url,
     CASE WHEN i.kind = 'station' THEN (SELECT st.homepage FROM stations st WHERE st.item_id = i.id) END AS homepage,
     CASE WHEN i.kind = 'station' THEN (SELECT st.country FROM stations st WHERE st.item_id = i.id) END AS country,
-    CASE WHEN i.kind = 'station' THEN (SELECT st.directory_id FROM stations st WHERE st.item_id = i.id) END AS directory_id, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.directory_id FROM stations st WHERE st.item_id = i.id) END AS directory_id,
+    CASE WHEN i.kind = 'mix' THEN (SELECT m.rules FROM mixes m WHERE m.item_id = i.id) END AS mix_rules, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
     {CAN_DOWNLOAD} AS can_download,
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,

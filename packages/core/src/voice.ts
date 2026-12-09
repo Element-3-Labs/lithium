@@ -46,6 +46,14 @@ const HERE: [HereAction, string[]][] = [
 
 /** Spoken verbs (longest first) and the finder's verb for each. */
 const VERBS: [string, string][] = [
+  ['start a radio from', 'start radio'],
+  ['start radio from', 'start radio'],
+  ['start a radio of', 'start radio'],
+  ['start radio', 'start radio'],
+  ['radio from', 'start radio'],
+  ['lance une radio de', 'start radio'],
+  ['lance la radio de', 'start radio'],
+  ['radio de', 'start radio'],
   ['ajoute à la suite', 'play next'],
   ['joue ensuite', 'play next'],
   ['play next', 'play next'],

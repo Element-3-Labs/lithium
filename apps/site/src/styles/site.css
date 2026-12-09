@@ -133,6 +133,15 @@
   .kbd { @apply inline-block min-w-5 rounded-sm border border-white/10 bg-background/60 px-1 text-center font-sans text-[0.7rem] leading-[1.125rem] font-medium text-muted-foreground; }
   /* The command palette (CommandPalette.astro) eases in; still for reduced motion (base layer). */
   .palette[open] { animation: palette-in 140ms ease-out; }
+  /* Icon-only buttons name themselves below, on hover and keyboard focus; hidden while their menu is open. */
+  [data-tip] { @apply relative; }
+  [data-tip]::after {
+    content: attr(data-tip);
+    @apply pointer-events-none absolute top-full left-1/2 z-50 mt-2 -translate-x-1/2 rounded-md border border-border bg-surface-raised px-2 py-1 text-xs font-medium whitespace-nowrap text-foreground opacity-0 shadow-lg transition-opacity delay-0 duration-150;
+  }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after { @apply opacity-100 delay-300; }
+  [data-tip]:focus-visible::after { @apply delay-0; }
+  [data-tip][aria-expanded='true']::after { @apply opacity-0; }
   .footer-link { @apply rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground; }
 }
 

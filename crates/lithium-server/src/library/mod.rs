@@ -44,6 +44,8 @@ pub enum ItemKind {
     Video,
     /// A web radio station (in a radio library), with its row in `stations`.
     Station,
+    /// A radio of music picked by rules (in a radio library), with its row in `mixes`.
+    Mix,
 }
 
 /// Where a library's titles come from.

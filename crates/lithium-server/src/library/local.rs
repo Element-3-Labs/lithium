@@ -129,7 +129,7 @@ pub fn find(kind: ItemKind, place: &Place) -> LocalFiles {
             image(place.here, &[with("fanart")]),
             nfo(place.here, std::slice::from_ref(&stem)),
         ),
-        ItemKind::Track | ItemKind::Station => (None, None, None),
+        ItemKind::Track | ItemKind::Station | ItemKind::Mix => (None, None, None),
     };
     LocalFiles {
         mtime: [poster, backdrop, nfo]

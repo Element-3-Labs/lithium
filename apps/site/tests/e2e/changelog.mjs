@@ -13,7 +13,7 @@ page.on('pageerror', (e) => errors.push(e.message))
 
 await page.goto(base + '/')
 const pill = page.getByRole('link', { name: /^Version .*, beta: what's new$/ })
-const version = (await pill.textContent()).trim().replace(/-beta$/, '')
+const version = (await pill.textContent()).trim()
 await page.getByRole('contentinfo').getByRole('link', { name: 'Changelog' }).click()
 await page.waitForURL(`${base}/changelog/`)
 assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'Changelog')

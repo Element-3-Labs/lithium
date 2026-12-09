@@ -14,6 +14,10 @@ import {
   previewEntry,
   previousIndex,
   type Queue,
+  radioExclude,
+  radioLow,
+  radioQueue,
+  refilled,
   restore,
   shuffleAll,
   sleepGain,
@@ -29,6 +33,35 @@ const item = (id: number, kind: Schemas['Item']['kind'] = 'track') => ({ id, tit
 const entries = (...ids: number[]): Entry[] => toEntries('a', ids.map((id) => item(id)))
 const ids = (state: Queue | null) => state?.items.map((e) => e.item.id)
 const at = (list: Entry[], index: number, extra: Partial<Queue> = {}): Queue => ({ items: list, index, paused: false, repeat: 'off', ...extra })
+
+describe('radios', () => {
+  const radio = { server: 'a', source: { mix: 7 }, title: 'House' }
+  it('starts without shuffle or repeat, and asks for more at 3 tracks left', () => {
+    const state = radioQueue(entries(1, 2, 3, 4, 5), radio)!
+    expect(state).toMatchObject({ index: 0, repeat: 'off', radio })
+    expect(radioQueue([], radio)).toBeNull()
+    expect(radioLow(state)).toBe(false)
+    expect(radioLow({ ...state, index: 1 })).toBe(true)
+    expect(radioLow(at(entries(1), 0))).toBe(false)
+    expect(radioExclude({ ...state, index: 1 })).toEqual([1, 2, 3, 4, 5])
+  })
+  it('never pauses at its end: the next tracks play once they come', () => {
+    const state = radioQueue(entries(1, 2), radio)!
+    const ended = afterEnd({ ...state, index: 1 })
+    expect(ended).toMatchObject({ index: 1, paused: false, waiting: true })
+    const more = refilled(ended, entries(3, 4))
+    expect(ids(more)).toEqual([1, 2, 3, 4])
+    expect(more).toMatchObject({ index: 2, paused: false, waiting: false })
+    // Refilled ahead of time: the current track plays on.
+    expect(refilled(state, entries(3))).toMatchObject({ index: 0 })
+    // Nothing more to play: it stops there, paused.
+    expect(refilled(ended, [])).toMatchObject({ index: 1, paused: true, waiting: false })
+  })
+  it('comes back from storage still a radio', () => {
+    const saved = JSON.stringify({ ...radioQueue(entries(1, 2), radio), index: 1 })
+    expect(restore(saved).queue?.radio).toEqual(radio)
+  })
+})
 
 describe('queue steps', () => {
   it('plays from an entry, dropping the ones before it', () => {
