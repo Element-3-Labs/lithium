@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
+use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::library::{self, Library, LibraryKind, LibrarySource};
@@ -191,10 +192,9 @@ pub async fn list(
 )]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiJson(body): ApiJson<CreateLibrary>,
 ) -> Result<(StatusCode, Json<Library>), ApiError> {
-    current.require_admin()?;
     let name = library::validate_name(&body.name)?;
     if let Some(icon) = &body.icon {
         library::validate_icon(icon)?;
@@ -299,11 +299,10 @@ pub async fn get(
 )]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<UpdateLibrary>,
 ) -> Result<Json<Library>, ApiError> {
-    current.require_admin()?;
     let existing = library::visible_library(&state, &current, id).await?;
     if let Some(ids) = &body.indexer_ids {
         if existing.source != LibrarySource::Indexers {
@@ -550,11 +549,10 @@ pub async fn update(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     crate::error::ApiQuery(query): crate::error::ApiQuery<DeleteQuery>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if query.remove_written_files {
         let written: Vec<String> =
             sqlx::query_scalar("SELECT path FROM written_files WHERE library_id = ?")
@@ -593,10 +591,9 @@ pub async fn delete(
 )]
 pub async fn scan(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let existing = library::visible_library(&state, &current, id).await?;
     if existing.source == LibrarySource::Indexers {
         return Err(ApiError::Conflict(
@@ -732,10 +729,9 @@ pub async fn choose_languages(
 )]
 pub async fn get_access(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<LibraryAccess>, ApiError> {
-    current.require_admin()?;
     library::visible_library(&state, &current, id).await?;
     let user_ids = sqlx::query_scalar(
         "SELECT user_id FROM library_access WHERE library_id = ? ORDER BY user_id",
@@ -763,11 +759,10 @@ pub async fn get_access(
 )]
 pub async fn set_access(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(mut body): ApiJson<LibraryAccess>,
 ) -> Result<Json<LibraryAccess>, ApiError> {
-    current.require_admin()?;
     library::visible_library(&state, &current, id).await?;
     body.user_ids.sort_unstable();
     body.user_ids.dedup();
@@ -810,11 +805,10 @@ pub async fn set_access(
 )]
 pub async fn refresh_metadata(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     crate::error::ApiQuery(query): crate::error::ApiQuery<crate::api::items::RefreshQuery>,
 ) -> Result<(StatusCode, Json<crate::api::items::Queued>), ApiError> {
-    current.require_admin()?;
     library::visible_library(&state, &current, id).await?;
     crate::api::items::queue(&state, crate::metadata::RefreshScope::Library(id), query).await
 }
@@ -833,10 +827,9 @@ pub async fn refresh_metadata(
 )]
 pub async fn refresh_all_metadata(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     crate::error::ApiQuery(query): crate::error::ApiQuery<crate::api::items::RefreshQuery>,
 ) -> Result<(StatusCode, Json<crate::api::items::Queued>), ApiError> {
-    current.require_admin()?;
     crate::api::items::queue(&state, crate::metadata::RefreshScope::All, query).await
 }
 

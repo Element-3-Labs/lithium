@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { downloads, releaseLinks } from '../src/data/downloads'
-import { adminOperations, curlHtml, type Document, example, features, referenced, rows, textHtml, typeHtml, typeOf } from '../src/lib/openapi'
+import { curlHtml, type Document, example, features, referenced, rows, textHtml, typeHtml, typeOf } from '../src/lib/openapi'
 import { NAMES, detectPlatform, fillHtml, normalizeServer, values } from '../src/lib/docsVars'
 import { releaseAsset } from '../src/lib/releaseAsset'
 import { projectGroups, projects } from '../src/data/builtOn'
@@ -208,7 +208,7 @@ describe('API reference rendering', () => {
     paths: {
       '/api/v1/items/{id}': {
         get: { operationId: 'get_item', tags: ['items'], summary: 'One item.', 'x-scope': 'read', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }] },
-        patch: { operationId: 'update_item', tags: ['items'], 'x-scope': 'full', requestBody: { content: { 'application/json': { schema: ref('Patch') } } } },
+        patch: { operationId: 'update_item', tags: ['items'], 'x-scope': 'full', 'x-admin': true, requestBody: { content: { 'application/json': { schema: ref('Patch') } } } },
       },
       '/api/v1/health': { get: { operationId: 'health', tags: ['system'], security: [{}] } },
       '/api/v1/odd': { get: { operationId: 'odd', tags: ['zzz'], summary: 'Something (admins).' } },
@@ -253,21 +253,13 @@ describe('API reference rendering', () => {
   })
 
   it('orders features, names unknown tags after themselves, and reads scope and admin marks', () => {
-    const all = features(doc, new Set(['update_item']))
+    const all = features(doc)
     expect(all.map((f) => [f.tag, f.name])).toEqual([['items', 'Browsing & search'], ['system', 'System'], ['zzz', 'zzz']])
     const [get, patch] = all[0]!.operations
     expect([get!.scope, get!.admin, patch!.scope, patch!.admin]).toEqual(['read', false, 'full', true])
     expect(all[1]!.operations[0]).toMatchObject({ public: true, scope: undefined })
-    expect(all[2]!.operations[0]!.admin).toBe(true)
-  })
-
-  it('finds handlers that start with an admin check', () => {
-    const src = [
-      '#[utoipa::path(operation_id = "list_users", get)]\npub async fn list(current: CurrentUser) {\n    current.require_admin()?;\n    ok()\n}\n',
-      '#[utoipa::path(operation_id = "mine", get)]\npub async fn mine(current: CurrentUser) {\n    if all {\n        current.require_admin()?;\n    }\n}\n',
-      '#[utoipa::path(operation_id = "open", get)]\npub async fn open() {\n    ok()\n}\n',
-    ]
-    expect([...adminOperations(src)]).toEqual(['list_users'])
+    // Only the server's mark counts, not words in a summary.
+    expect(all[2]!.operations[0]!.admin).toBe(false)
   })
 })
 

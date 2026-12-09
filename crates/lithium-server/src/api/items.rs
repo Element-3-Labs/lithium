@@ -11,6 +11,7 @@ use sqlx::types::Json as DbJson;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
+use crate::auth::Admin;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::library::{self, ItemKind};
@@ -1516,11 +1517,10 @@ pub(crate) async fn queue(
 )]
 pub async fn refresh(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<RefreshQuery>,
 ) -> Result<(StatusCode, Json<Queued>), ApiError> {
-    current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     matchable(item.kind)?;
     queue(&state, metadata::RefreshScope::Item(id), query).await
@@ -1549,11 +1549,10 @@ pub struct MatchRequest {
 )]
 pub async fn match_item(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<MatchRequest>,
 ) -> Result<Json<ItemDetail>, ApiError> {
-    current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     matchable(item.kind)?;
     let provider_id = body.provider_id.trim();
@@ -1608,11 +1607,10 @@ pub struct CandidatesQuery {
 )]
 pub async fn candidates(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<CandidatesQuery>,
 ) -> Result<Json<Vec<MatchCandidate>>, ApiError> {
-    current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     matchable(item.kind)?;
     let q = query
@@ -1666,10 +1664,9 @@ pub async fn candidates(
 )]
 pub async fn confirm_match(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<ItemDetail>, ApiError> {
-    current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     matchable(item.kind)?;
     sqlx::query("UPDATE items SET match_checked = 1 WHERE id = ?")
@@ -1714,11 +1711,10 @@ fn ratable(kind: ItemKind) -> Result<(), ApiError> {
 )]
 pub async fn set_rating(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<SetRating>,
 ) -> Result<Json<Item>, ApiError> {
-    current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     ratable(item.kind)?;
     let rating = body.content_rating.trim();
@@ -1764,10 +1760,9 @@ pub async fn set_rating(
 )]
 pub async fn reset_rating(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Item>, ApiError> {
-    current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     ratable(item.kind)?;
     sqlx::query(

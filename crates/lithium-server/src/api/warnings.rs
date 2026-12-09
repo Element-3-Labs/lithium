@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::ApiError;
 use crate::metadata::setting;
 
@@ -38,9 +38,8 @@ fn warning(kind: &'static str, path: &'static str, text: impl Into<String>) -> W
     responses((status = 200, body = Vec<Warning>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
 ) -> Result<Json<Vec<Warning>>, ApiError> {
-    current.require_admin()?;
     let all = gather(&state).await?;
     let user = current.user.id;
     let acks: Vec<(String, String)> =
@@ -79,10 +78,9 @@ pub struct Ack {
     responses((status = 204), (status = 403, body = crate::error::Problem)))]
 pub async fn ack(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     Json(body): Json<Ack>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     sqlx::query("INSERT OR IGNORE INTO warning_acks (user_id, kind, text) VALUES (?, ?, ?)")
         .bind(current.user.id)
         .bind(&body.kind)

@@ -5,11 +5,11 @@ import ApiNav from '../../../components/api/ApiNav.astro'
 import DocsLayout from '../../../components/DocsLayout.astro'
 import Icon from '../../../components/Icon.astro'
 import { fillHtml, values } from '../../../lib/docsVars'
-import { adminOperations, features, readDocument, readServerSources } from '../../../lib/openapi'
+import { features, readDocument } from '../../../lib/openapi'
 
 const entry = (await getEntry('docs', 'api'))!
 const doc = readDocument()
-const all = features(doc, adminOperations(readServerSources()))
+const all = features(doc)
 const count = all.reduce((n, f) => n + f.operations.length, 0)
 const html = fillHtml(entry.rendered?.html ?? '', values({}, import.meta.env.PUBLIC_LITHIUM_VERSION))
 // The intro, then the features, then the rest (authentication, errors, paging…).

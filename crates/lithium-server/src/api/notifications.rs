@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
+use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::notify::channels::{self, ChannelConfig, Smtp};
@@ -529,9 +530,8 @@ pub struct EmailChange {
     responses((status = 200, body = EmailSettings), (status = 403, body = crate::error::Problem)))]
 pub async fn get_email(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<EmailSettings>, ApiError> {
-    current.require_admin()?;
     Ok(Json(EmailSettings {
         smtp: channels::smtp(&state).await?,
         password_set: channels::smtp_password_set(&state).await?,
@@ -543,10 +543,9 @@ pub async fn get_email(
     responses((status = 200, body = EmailSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn put_email(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiJson(mut body): ApiJson<EmailChange>,
 ) -> Result<Json<EmailSettings>, ApiError> {
-    current.require_admin()?;
     let smtp = &mut body.smtp;
     smtp.host = smtp.host.trim().to_owned();
     smtp.from = smtp.from.trim().to_owned();
@@ -589,7 +588,7 @@ pub async fn put_email(
         ));
     }
     channels::save_smtp(&state, smtp, body.password.as_deref()).await?;
-    get_email(State(state), current).await
+    get_email(State(state), Admin(current)).await
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -604,10 +603,9 @@ pub struct EmailTest {
     responses((status = 200, body = DeliveryTest), (status = 403, body = crate::error::Problem)))]
 pub async fn test_email(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<EmailTest>,
 ) -> Result<Json<DeliveryTest>, ApiError> {
-    current.require_admin()?;
     let outcome = channels::email(
         &state,
         body.to.trim(),
@@ -739,9 +737,8 @@ async fn server_libraries(state: &AppState, ids: &[i64]) -> Result<Option<String
     responses((status = 200, body = ServerChannels), (status = 403, body = crate::error::Problem)))]
 pub async fn list_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<ServerChannels>, ApiError> {
-    current.require_admin()?;
     let rows: Vec<ServerRow> = sqlx::query_as(&format!(
         "SELECT {SERVER_CHANNEL_ROW}, last_error, last_ok_at FROM server_channels ORDER BY id"
     ))
@@ -797,10 +794,9 @@ pub struct ServerChannelChange {
     responses((status = 201, body = ServerChannel), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn create_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<NewServerChannel>,
 ) -> Result<(StatusCode, Json<ServerChannel>), ApiError> {
-    current.require_admin()?;
     let kind = body.kind.as_str();
     checked_kind(kind, true)?;
     let name = checked_name(body.name, kind)?;
@@ -842,11 +838,10 @@ pub async fn create_server(
     responses((status = 200, body = ServerChannel), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn update_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<ServerChannelChange>,
 ) -> Result<Json<ServerChannel>, ApiError> {
-    current.require_admin()?;
     let row = server_channel(&state, id).await?;
     let kind = row.channel.kind.clone();
     let name = body
@@ -889,10 +884,9 @@ pub async fn update_server(
     params(("id" = i64, Path)), responses((status = 204), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn delete_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     server_channel(&state, id).await?;
     sqlx::query("DELETE FROM server_channels WHERE id = ?")
         .bind(id)
@@ -906,10 +900,9 @@ pub async fn delete_server(
     params(("id" = i64, Path)), responses((status = 200, body = DeliveryTest), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn test_server(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<DeliveryTest>, ApiError> {
-    current.require_admin()?;
     let row = server_channel(&state, id).await?;
     let notice = Notice {
         key: "test",

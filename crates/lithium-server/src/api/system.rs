@@ -11,7 +11,7 @@ use sysinfo::{Networks, Pid, ProcessRefreshKind, ProcessesToUpdate, RefreshKind,
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::ApiError;
 use crate::playback::decide::Method;
 
@@ -158,9 +158,8 @@ fn sample() -> (SystemCpu, SystemMemory, SystemNetwork, u64) {
     responses((status = 200, body = SystemStats), (status = 403, body = crate::error::Problem)))]
 pub async fn system(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<SystemStats>, ApiError> {
-    current.require_admin()?;
     let (cpu, memory, network, uptime_seconds) = tokio::task::spawn_blocking(sample)
         .await
         .map_err(anyhow::Error::from)?;

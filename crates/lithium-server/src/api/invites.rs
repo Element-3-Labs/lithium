@@ -10,7 +10,8 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::api::session::{is_unique_violation, start_session};
-use crate::auth::{self, CurrentUser, NOW, Role, USER_COLUMNS, User};
+use crate::auth::Admin;
+use crate::auth::{self, NOW, Role, USER_COLUMNS, User};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 const DEFAULT_DAYS: u32 = 7;
@@ -123,11 +124,7 @@ async fn pending(state: &AppState, id: Option<i64>) -> Result<Vec<Invite>, ApiEr
     tag = "users",
     responses((status = 200, body = Vec<Invite>), (status = 403, body = crate::error::Problem))
 )]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<Vec<Invite>>, ApiError> {
-    current.require_admin()?;
+pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<Invite>>, ApiError> {
     Ok(Json(pending(&state, None).await?))
 }
 
@@ -146,10 +143,9 @@ pub async fn list(
 )]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiJson(body): ApiJson<CreateInvite>,
 ) -> Result<(StatusCode, Json<Invite>), ApiError> {
-    current.require_admin()?;
     let role = body.role.unwrap_or(Role::User);
     if role == Role::Owner {
         return Err(ApiError::BadRequest("role must be admin or user".into()));
@@ -237,10 +233,9 @@ pub async fn create(
 )]
 pub async fn revoke(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let deleted = sqlx::query("DELETE FROM invites WHERE id = ? AND used_at IS NULL")
         .bind(id)
         .execute(&state.db)

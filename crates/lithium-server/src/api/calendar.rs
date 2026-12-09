@@ -9,7 +9,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::acquire::monitor::{self, Status, TargetStatus, WANTED_COLUMNS, WANTED_FROM, Wanted};
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiQuery};
 
 /// The longest range of my calendar, in days.
@@ -89,10 +89,9 @@ fn status(target: Option<&TargetStatus>, date: &str, today: &str) -> CalendarSta
     responses((status = 200, body = Vec<CalendarEntry>), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn mine(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(range): ApiQuery<Range>,
 ) -> Result<Json<Vec<CalendarEntry>>, ApiError> {
-    current.require_admin()?;
     days(&state, &range, MINE_MAX_DAYS).await?;
     let today: String = sqlx::query_scalar("SELECT date('now')")
         .fetch_one(&state.db)
@@ -282,10 +281,9 @@ fn shows_of_day(airings: Vec<crate::metadata::tvmaze::Airing>) -> Vec<Upcoming> 
     ))]
 pub async fn discover(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<DiscoverQuery>,
 ) -> Result<Json<Vec<Upcoming>>, ApiError> {
-    current.require_admin()?;
     let range = Range {
         from: query.from.clone(),
         to: query.to.clone(),

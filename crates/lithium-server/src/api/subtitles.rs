@@ -8,6 +8,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::api::files::visible_file;
+use crate::auth::Admin;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::{set_setting, setting};
@@ -254,9 +255,8 @@ async fn read_settings(state: &AppState) -> Result<SubtitleSettings, ApiError> {
     responses((status = 200, body = SubtitleSettings), (status = 403, body = crate::error::Problem)))]
 pub async fn get_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<SubtitleSettings>, ApiError> {
-    current.require_admin()?;
     Ok(Json(read_settings(&state).await?))
 }
 
@@ -264,10 +264,9 @@ pub async fn get_settings(
     responses((status = 200, body = SubtitleSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn update_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<UpdateSubtitleSettings>,
 ) -> Result<Json<SubtitleSettings>, ApiError> {
-    current.require_admin()?;
     let languages = match &body.languages {
         Some(codes) => {
             let mut normalized = Vec::new();

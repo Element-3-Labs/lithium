@@ -12,7 +12,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::api::items::poster_url as poster;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiQuery};
 use crate::playback::decide::Method;
 
@@ -192,11 +192,7 @@ async fn counts(db: &SqlitePool, sql: &str) -> Result<Vec<Count>, ApiError> {
 /// Collection statistics (administrators).
 #[utoipa::path(get, path = "/stats", operation_id = "server_stats", tag = "server",
     responses((status = 200, body = Stats), (status = 403, body = crate::error::Problem)))]
-pub async fn stats(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<Stats>, ApiError> {
-    current.require_admin()?;
+pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats>, ApiError> {
     let db = &state.db;
 
     let counts_by_kind = counts(
@@ -491,10 +487,9 @@ pub struct Activity {
     responses((status = 200, body = Activity), (status = 403, body = crate::error::Problem)))]
 pub async fn activity(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<ActivityQuery>,
 ) -> Result<Json<Activity>, ApiError> {
-    current.require_admin()?;
     let db = &state.db;
     let days = query.days.unwrap_or(30).clamp(1, 365);
     let since = format!("-{} days", days - 1);

@@ -16,6 +16,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::api::files::{media_info, visible_file};
+use crate::auth::Admin;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::playback::command;
@@ -702,9 +703,8 @@ pub struct TranscodingStatus {
 #[utoipa::path(get, path = "/system/transcoding", operation_id = "transcoding_status", tag = "playback", responses((status = 200, body = TranscodingStatus), (status = 403, body = crate::error::Problem)))]
 pub async fn status(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<TranscodingStatus>, ApiError> {
-    current.require_admin()?;
     Ok(Json(TranscodingStatus {
         encoders: state.transcoder.encoders().await.clone(),
         sessions: state.transcoder.active(),

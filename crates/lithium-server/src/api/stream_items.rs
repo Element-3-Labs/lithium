@@ -16,6 +16,7 @@ use crate::acquire::budget::Origin;
 use crate::acquire::release;
 use crate::acquire::torrents::{AddError, NewDownload, StreamError, TorrentFile};
 use crate::api::stream::{PlaybackSession, session_response, starting};
+use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::library::ItemKind;
@@ -471,11 +472,10 @@ pub struct Keep {
 )]
 pub async fn keep(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<Keep>,
 ) -> Result<Json<crate::acquire::torrents::Download>, ApiError> {
-    current.require_admin()?;
     let target = target(&state, &current, id).await?;
     let season = body.scope == Some(KeepScope::Season);
     if season && target.episode.is_none() {

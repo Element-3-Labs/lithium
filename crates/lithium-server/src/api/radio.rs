@@ -11,6 +11,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::api::items::{Item, visible_item};
+use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::library::{self, LibraryKind};
@@ -56,10 +57,9 @@ fn filled(text: Option<&str>) -> Option<&str> {
         (status = 502, body = crate::error::Problem)))]
 pub async fn search(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<SearchQuery>,
 ) -> Result<Json<Vec<DirectoryStation>>, ApiError> {
-    current.require_admin()?;
     let found = radio::search(
         &state.metadata.http,
         query.q.trim(),
@@ -230,11 +230,10 @@ async fn store_logo(
         (status = 409, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn add(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(library_id): ApiPath<i64>,
     ApiJson(body): ApiJson<NewStation>,
 ) -> Result<(StatusCode, Json<Item>), ApiError> {
-    current.require_admin()?;
     if library::visible_library(&state, &current, library_id)
         .await?
         .kind

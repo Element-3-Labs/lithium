@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiQuery};
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -54,10 +54,9 @@ pub struct Listing {
 )]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<FolderQuery>,
 ) -> Result<Json<Listing>, ApiError> {
-    current.require_admin()?;
     let path = match query.path {
         Some(path) => PathBuf::from(path),
         None => dirs::home_dir().unwrap_or_else(|| PathBuf::from("/")),

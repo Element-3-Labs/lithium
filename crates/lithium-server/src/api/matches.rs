@@ -7,7 +7,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::api::items::{MatchCandidate, match_verdict};
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiJson, ApiQuery};
 use crate::metadata::{SETTING_MATCHING_AI_MODEL, set_setting, setting};
 
@@ -60,10 +60,9 @@ pub struct DoubtfulMatches {
     responses((status = 200, body = DoubtfulMatches), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<MatchesQuery>,
 ) -> Result<Json<DoubtfulMatches>, ApiError> {
-    current.require_admin()?;
     let filter = "i.kind IN ('movie', 'show', 'artist', 'album') AND i.match_checked = 0
          AND (?1 IS NULL OR i.library_id = ?1)
          AND (i.metadata_status IN ('unmatched', 'failed')
@@ -112,10 +111,9 @@ pub struct Checking {
     responses((status = 202, body = Checking), (status = 403, body = crate::error::Problem)))]
 pub async fn check(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiQuery(query): ApiQuery<MatchesQuery>,
 ) -> Result<(axum::http::StatusCode, Json<Checking>), ApiError> {
-    current.require_admin()?;
     state
         .jobs
         .asked_by(crate::metadata::JOB_CHECKING, &current.user.display_name);
@@ -146,11 +144,7 @@ pub struct MatchingAi {
 /// Which AI model helps matching (admins).
 #[utoipa::path(get, path = "/matches/ai", operation_id = "get_matching_ai", tag = "items",
     responses((status = 200, body = MatchingAi), (status = 403, body = crate::error::Problem)))]
-pub async fn get_ai(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<MatchingAi>, ApiError> {
-    current.require_admin()?;
+pub async fn get_ai(State(state): State<AppState>, _: Admin) -> Result<Json<MatchingAi>, ApiError> {
     let model_id = setting(&state.db, SETTING_MATCHING_AI_MODEL)
         .await?
         .and_then(|id| id.parse().ok());
@@ -163,10 +157,9 @@ pub async fn get_ai(
     responses((status = 200, body = MatchingAi), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn set_ai(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<MatchingAi>,
 ) -> Result<Json<MatchingAi>, ApiError> {
-    current.require_admin()?;
     if let Some(id) = body.model_id {
         let exists: bool =
             sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ai_models WHERE id = ?)")
@@ -192,10 +185,9 @@ pub async fn set_ai(
     responses((status = 202, body = Checking), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn run_ai(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiQuery(query): ApiQuery<MatchesQuery>,
 ) -> Result<(axum::http::StatusCode, Json<Checking>), ApiError> {
-    current.require_admin()?;
     if setting(&state.db, SETTING_MATCHING_AI_MODEL)
         .await?
         .is_none()
@@ -309,10 +301,9 @@ const AI_MATCHED: &str =
     responses((status = 200, body = AiMatches), (status = 403, body = crate::error::Problem)))]
 pub async fn ai_matches(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<MatchesQuery>,
 ) -> Result<Json<AiMatches>, ApiError> {
-    current.require_admin()?;
     let confidences: Vec<i64> = sqlx::query_scalar(&format!(
         "SELECT i.ai_confidence FROM items i WHERE {AI_MATCHED} ORDER BY i.ai_confidence DESC"
     ))
@@ -354,10 +345,9 @@ pub struct Validated {
     responses((status = 200, body = Validated), (status = 403, body = crate::error::Problem)))]
 pub async fn validate_ai(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<ValidateAiMatches>,
 ) -> Result<Json<Validated>, ApiError> {
-    current.require_admin()?;
     let ids: Vec<i64> = sqlx::query_scalar(&format!(
         "UPDATE items SET match_checked = 1
          WHERE id IN (SELECT i.id FROM items i WHERE {AI_MATCHED} AND i.ai_confidence >= ?2)

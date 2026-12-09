@@ -9,7 +9,8 @@ use serde_json::Value;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::Admin;
+use crate::auth::NOW;
 use crate::connections::arr::{self, ImportChoice, ImportRow, Placement};
 use crate::connections::{self, AppKind, SyncResult};
 use crate::error::{ApiError, ApiJson, ApiPath};
@@ -105,9 +106,8 @@ fn seal(state: &AppState, secret: &str) -> Result<Option<String>, ApiError> {
     responses((status = 200, body = Vec<AppConnection>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<Vec<AppConnection>>, ApiError> {
-    current.require_admin()?;
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM app_connections ORDER BY kind, name"
     ))
@@ -136,10 +136,9 @@ pub struct NewConnection {
     responses((status = 201, body = AppConnection), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<NewConnection>,
 ) -> Result<(StatusCode, Json<AppConnection>), ApiError> {
-    current.require_admin()?;
     let url = checked_url(&body.url)?;
     let default_name = match body.kind {
         AppKind::Plex => "Plex",
@@ -183,11 +182,10 @@ pub struct UpdateConnection {
     responses((status = 200, body = AppConnection), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<UpdateConnection>,
 ) -> Result<Json<AppConnection>, ApiError> {
-    current.require_admin()?;
     found(&state, id).await?;
     if let Some(name) = body
         .name
@@ -231,10 +229,9 @@ pub async fn update(
     responses((status = 204), (status = 404, body = crate::error::Problem)))]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let gone = sqlx::query("DELETE FROM app_connections WHERE id = ?")
         .bind(id)
         .execute(&state.db)
@@ -260,10 +257,9 @@ pub struct ConnectionTest {
     responses((status = 200, body = ConnectionTest), (status = 404, body = crate::error::Problem)))]
 pub async fn test(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<ConnectionTest>, ApiError> {
-    current.require_admin()?;
     let connection = connections::load(&state, id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -285,10 +281,9 @@ pub async fn test(
     responses((status = 202, body = AppConnection), (status = 404, body = crate::error::Problem)))]
 pub async fn sync(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<(StatusCode, Json<AppConnection>), ApiError> {
-    current.require_admin()?;
     if found(&state, id).await?.kind != AppKind::Plex {
         return Err(ApiError::BadRequest(
             "Sonarr, Radarr and Lidarr import instead".into(),
@@ -314,10 +309,9 @@ async fn arr_connection(state: &AppState, id: i64) -> Result<connections::Connec
     responses((status = 200, body = Vec<ImportRow>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn import_list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<ImportRow>>, ApiError> {
-    current.require_admin()?;
     let connection = arr_connection(&state, id).await?;
     Ok(Json(
         arr::import_list(&state, &connection)
@@ -340,11 +334,10 @@ pub struct PlacementRequest {
     responses((status = 200, body = Vec<Placement>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn import_placement(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<PlacementRequest>,
 ) -> Result<Json<Vec<Placement>>, ApiError> {
-    current.require_admin()?;
     let connection = arr_connection(&state, id).await?;
     Ok(Json(arr::place(&state, &connection, body.model_id).await?))
 }
@@ -365,11 +358,10 @@ pub struct ImportRequest {
     responses((status = 200, body = SyncResult), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn import(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<ImportRequest>,
 ) -> Result<Json<SyncResult>, ApiError> {
-    current.require_admin()?;
     let connection = arr_connection(&state, id).await?;
     Ok(Json(
         arr::import(&state, &connection, &body.items, body.search).await?,
@@ -387,8 +379,7 @@ pub struct PlexSignIn {
 /// Starts signing in with Plex: open `url` (or enter `code` at plex.tv/link), then poll.
 #[utoipa::path(post, path = "/integrations/plex/pin", operation_id = "plex_sign_in", tag = "connections",
     responses((status = 200, body = PlexSignIn), (status = 403, body = crate::error::Problem)))]
-pub async fn plex_pin(current: CurrentUser) -> Result<Json<PlexSignIn>, ApiError> {
-    current.require_admin()?;
+pub async fn plex_pin(_: Admin) -> Result<Json<PlexSignIn>, ApiError> {
     let client_id = format!("lithium-{}", crate::auth::random_secret(""));
     let pin = crate::connections::plex::start_pin("https://plex.tv", &client_id)
         .await
@@ -409,11 +400,10 @@ pub struct PinQuery {
     responses((status = 200, body = Option<AppConnection>), (status = 400, body = crate::error::Problem)))]
 pub async fn plex_pin_status(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     crate::error::ApiQuery(query): crate::error::ApiQuery<PinQuery>,
 ) -> Result<Json<Option<AppConnection>>, ApiError> {
-    current.require_admin()?;
     let plex = |e: anyhow::Error| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}"));
     let Some(token) = crate::connections::plex::poll_pin("https://plex.tv", &query.client_id, id)
         .await
@@ -470,10 +460,9 @@ fn new_options(options: &Value) -> String {
     responses((status = 200, body = Vec<crate::connections::plex::PlexPlaylist>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn playlists(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<crate::connections::plex::PlexPlaylist>>, ApiError> {
-    current.require_admin()?;
     let connection = connections::load(&state, id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -504,10 +493,9 @@ pub struct ConnectionPerson {
     responses((status = 200, body = Vec<ConnectionPerson>), (status = 404, body = crate::error::Problem)))]
 pub async fn people(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<ConnectionPerson>>, ApiError> {
-    current.require_admin()?;
     let connection = connections::load(&state, id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -538,11 +526,10 @@ pub struct PersonMapping {
     responses((status = 204), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn map_person(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<PersonMapping>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if let Some(user) = body.user_id {
         let local: bool =
             sqlx::query_scalar("SELECT count(*) > 0 FROM users WHERE id = ? AND kind = 'local'")

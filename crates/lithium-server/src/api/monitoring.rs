@@ -14,7 +14,8 @@ use crate::AppState;
 use crate::acquire::monitor::Job;
 use crate::api::session::is_unique_violation;
 use crate::api::wanted::{self, monitor_title};
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::Admin;
+use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 /// Whether an item is monitored.
@@ -124,10 +125,9 @@ async fn current(state: &AppState, item: &Item) -> Result<ItemMonitoring, ApiErr
     responses((status = 200, body = ItemMonitoring), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn get(
     State(state): State<AppState>,
-    current_user: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<ItemMonitoring>, ApiError> {
-    current_user.require_admin()?;
     let item = item(&state, id).await?;
     Ok(Json(current(&state, &item).await?))
 }
@@ -140,11 +140,10 @@ pub async fn get(
     responses((status = 200, body = ItemMonitoring), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn set(
     State(state): State<AppState>,
-    current_user: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<SetMonitoring>,
 ) -> Result<Json<ItemMonitoring>, ApiError> {
-    current_user.require_admin()?;
     let item = item(&state, id).await?;
     if item.kind == "artist" {
         let mbid = item.ids.get("musicbrainz").ok_or_else(|| {
@@ -226,9 +225,8 @@ pub struct MonitoredArtist {
     responses((status = 200, body = Vec<MonitoredArtist>)))]
 pub async fn artists(
     State(state): State<AppState>,
-    current_user: CurrentUser,
+    _: Admin,
 ) -> Result<Json<Vec<MonitoredArtist>>, ApiError> {
-    current_user.require_admin()?;
     Ok(Json(
         sqlx::query_as("SELECT id, name, mbid, library_id, monitor, added_at, checked_at FROM monitored_artists ORDER BY name COLLATE NOCASE")
             .fetch_all(&state.db)
@@ -242,10 +240,9 @@ pub async fn artists(
     responses((status = 204, description = "Not followed any more"), (status = 404, body = crate::error::Problem)))]
 pub async fn remove_artist(
     State(state): State<AppState>,
-    current_user: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current_user.require_admin()?;
     let gone = sqlx::query("DELETE FROM monitored_artists WHERE id = ?")
         .bind(id)
         .execute(&state.db)

@@ -7,11 +7,11 @@ import Method from '../../../components/api/Method.astro'
 import DocsLayout from '../../../components/DocsLayout.astro'
 import Var from '../../../components/Var.astro'
 import { values as docsValues } from '../../../lib/docsVars'
-import { adminOperations, curlHtml, type Entry, facts, features, readDocument, readServerSources, reason, referenced, rows, type Schema, schemaAnchor, textHtml, typeHtml, values } from '../../../lib/openapi'
+import { curlHtml, type Entry, facts, features, readDocument, reason, referenced, rows, type Schema, schemaAnchor, textHtml, typeHtml, values } from '../../../lib/openapi'
 
 export function getStaticPaths() {
   const doc = readDocument()
-  const all = features(doc, adminOperations(readServerSources()))
+  const all = features(doc)
   return all.map((feature) => ({ params: { feature: feature.slug }, props: { feature, all } }))
 }
 

@@ -11,7 +11,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::AppState;
 use crate::acquire::naming::{self, Naming};
 use crate::acquire::torrents::{self, AddError, Download, DownloadSettings, NewDownload, Target};
-use crate::auth::CurrentUser;
+use crate::auth::Admin;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::set_setting;
 
@@ -205,11 +205,7 @@ fn adding(e: AddError) -> ApiError {
 /// All downloads, with live progress (streams, a cache, are left out).
 #[utoipa::path(operation_id = "list_downloads", get, path = "/downloads", tag = "acquisition",
     responses((status = 200, body = Downloads), (status = 403, body = crate::error::Problem)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<Downloads>, ApiError> {
-    current.require_admin()?;
+pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Downloads>, ApiError> {
     // Streams are a cache of what played (see `acquire::stream_cache`), not downloads.
     let streams: std::collections::HashSet<i64> =
         sqlx::query_scalar("SELECT id FROM downloads WHERE purpose = 'stream'")
@@ -267,10 +263,9 @@ pub async fn list(
     ))]
 pub async fn add(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<AddDownload>,
 ) -> Result<(StatusCode, Json<Download>), ApiError> {
-    current.require_admin()?;
     if body.protocol.as_deref() == Some("usenet") {
         return Err(ApiError::BadRequest(
             "Usenet releases need an external Usenet client, which isn't supported yet".into(),
@@ -337,10 +332,9 @@ pub struct TorrentInfo {
     ))]
 pub async fn inspect(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<Json<TorrentInfo>, ApiError> {
-    current.require_admin()?;
     let bytes = body.map_err(|e| ApiError::Rejected(e.status(), e.body_text()))?;
     let parsed = librqbit::torrent_from_bytes(&bytes)
         .map_err(|e| ApiError::BadRequest(format!("not a torrent file: {e}")))?;
@@ -392,11 +386,10 @@ pub struct UploadQuery {
     ))]
 pub async fn upload(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiQuery(query): ApiQuery<UploadQuery>,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<Download>), ApiError> {
-    current.require_admin()?;
     let bytes = body.map_err(|e| ApiError::Rejected(e.status(), e.body_text()))?;
     // A magnet, so a restart can re-add it before the engine has the file.
     let source = torrents::magnet_of(&bytes).map_err(adding)?;
@@ -453,11 +446,10 @@ pub async fn upload(
     ))]
 pub async fn set_destination(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<Option<Destination>>,
 ) -> Result<Json<Download>, ApiError> {
-    current.require_admin()?;
     let (imported, completed): (Option<String>, Option<String>) =
         sqlx::query_as("SELECT imported_at, completed_at FROM downloads WHERE id = ?")
             .bind(id)
@@ -513,10 +505,9 @@ pub async fn set_destination(
     ))]
 pub async fn import(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     let (wanted, completed): (Option<i64>, Option<String>) =
         sqlx::query_as("SELECT wanted_id, completed_at FROM downloads WHERE id = ?")
             .bind(id)
@@ -548,10 +539,9 @@ pub async fn import(
     responses((status = 200, body = crate::acquire::import::ImportPlan), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn import_plan(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<crate::acquire::import::ImportPlan>, ApiError> {
-    current.require_admin()?;
     sqlx::query_scalar::<_, i64>("SELECT id FROM downloads WHERE id = ?")
         .bind(id)
         .fetch_optional(&state.db)
@@ -592,10 +582,9 @@ fn streaming(e: torrents::StreamError) -> ApiError {
     ))]
 pub async fn files(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<torrents::TorrentFile>>, ApiError> {
-    current.require_admin()?;
     if state.torrents.get(id).await?.is_none() {
         return Err(ApiError::NotFound);
     }
@@ -617,11 +606,10 @@ pub async fn files(
     ))]
 pub async fn play(
     State(state): State<AppState>,
-    current: CurrentUser,
+    Admin(current): Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<DownloadPlayback>,
 ) -> Result<Json<crate::api::stream::PlaybackSession>, ApiError> {
-    current.require_admin()?;
     // Playing an unfinished download fetches pieces out of order, which some trackers forbid.
     let forbidden: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM downloads d JOIN indexers i ON i.id = d.indexer_id
@@ -694,10 +682,9 @@ pub async fn play(
     responses((status = 200, body = torrents::DownloadDetails), (status = 404, body = crate::error::Problem)))]
 pub async fn details(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<torrents::DownloadDetails>, ApiError> {
-    current.require_admin()?;
     state
         .torrents
         .details(id)
@@ -722,11 +709,10 @@ pub struct ChooseFiles {
     ))]
 pub async fn choose_files(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<ChooseFiles>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if state.torrents.get(id).await?.is_none() {
         return Err(ApiError::NotFound);
     }
@@ -745,10 +731,9 @@ pub async fn choose_files(
     responses((status = 204, description = "Rechecking"), (status = 404, body = crate::error::Problem)))]
 pub async fn recheck(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if state.torrents.recheck(id).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -768,11 +753,10 @@ pub struct QueuePosition {
     responses((status = 204, description = "Moved"), (status = 404, description = "No such unfinished download", body = crate::error::Problem)))]
 pub async fn set_position(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<QueuePosition>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if state.torrents.set_position(id, body.position).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -783,11 +767,7 @@ pub async fn set_position(
 /// Pauses every running download.
 #[utoipa::path(operation_id = "pause_all_downloads", post, path = "/downloads/pause-all", tag = "acquisition",
     responses((status = 204, description = "Paused")))]
-pub async fn pause_all(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
+pub async fn pause_all(State(state): State<AppState>, _: Admin) -> Result<StatusCode, ApiError> {
     state.torrents.pause_all().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -795,11 +775,7 @@ pub async fn pause_all(
 /// Resumes every paused download.
 #[utoipa::path(operation_id = "resume_all_downloads", post, path = "/downloads/resume-all", tag = "acquisition",
     responses((status = 204, description = "Resumed")))]
-pub async fn resume_all(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
+pub async fn resume_all(State(state): State<AppState>, _: Admin) -> Result<StatusCode, ApiError> {
     state.torrents.resume_all().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -814,9 +790,8 @@ pub struct Removed {
     responses((status = 200, body = Removed)))]
 pub async fn remove_finished(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<Removed>, ApiError> {
-    current.require_admin()?;
     Ok(Json(Removed {
         removed: state.torrents.remove_finished().await?,
     }))
@@ -828,10 +803,9 @@ pub async fn remove_finished(
     responses((status = 204, description = "Paused"), (status = 404, body = crate::error::Problem)))]
 pub async fn pause(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if state.torrents.pause(id).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -845,10 +819,9 @@ pub async fn pause(
     responses((status = 204, description = "Resumed"), (status = 404, body = crate::error::Problem)))]
 pub async fn resume(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if state.torrents.resume_download(id).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -862,11 +835,10 @@ pub async fn resume(
     responses((status = 204, description = "Removed"), (status = 404, body = crate::error::Problem)))]
 pub async fn remove(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<RemoveQuery>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     if state.torrents.remove(id, query.delete_files).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -879,9 +851,8 @@ pub async fn remove(
     responses((status = 200, body = DownloadSettings), (status = 403, body = crate::error::Problem)))]
 pub async fn get_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
 ) -> Result<Json<DownloadSettings>, ApiError> {
-    current.require_admin()?;
     Ok(Json(torrents::settings(&state.db, &state.data_dir).await?))
 }
 
@@ -890,10 +861,9 @@ pub async fn get_settings(
     responses((status = 200, body = DownloadSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn update_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<UpdateDownloadSettings>,
 ) -> Result<Json<DownloadSettings>, ApiError> {
-    current.require_admin()?;
     // Everything is checked first: a rejected request changes nothing.
     for (template, kind) in [
         (&body.movie_template, "movie"),
@@ -1206,10 +1176,9 @@ pub fn sample_episode() -> Naming {
 #[utoipa::path(operation_id = "preview_import_templates", post, path = "/settings/downloads/preview", tag = "settings", request_body = TemplatePreviewInput,
     responses((status = 200, body = TemplatePreview), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn preview_templates(
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<TemplatePreviewInput>,
 ) -> Result<Json<TemplatePreview>, ApiError> {
-    current.require_admin()?;
     let pick = |t: &Option<String>| {
         t.as_deref()
             .map(str::trim)

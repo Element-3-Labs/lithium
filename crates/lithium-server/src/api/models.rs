@@ -9,7 +9,8 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::ai::{self, AiKind};
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::Admin;
+use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::metadata::{SETTING_MATCHING_AI_MODEL, set_setting, setting};
 
@@ -132,11 +133,7 @@ fn seal(state: &AppState, key: &str) -> Result<Option<String>, ApiError> {
 /// The server's AI models.
 #[utoipa::path(get, path = "/models", operation_id = "list_ai_models", tag = "settings",
     responses((status = 200, body = Vec<AiModel>), (status = 403, body = crate::error::Problem)))]
-pub async fn list(
-    State(state): State<AppState>,
-    current: CurrentUser,
-) -> Result<Json<Vec<AiModel>>, ApiError> {
-    current.require_admin()?;
+pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<AiModel>>, ApiError> {
     let models = sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM ai_models ORDER BY name, id"
     ))
@@ -204,10 +201,9 @@ fn checked(
     responses((status = 201, body = AiModel), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn create(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<AiModelInput>,
 ) -> Result<(StatusCode, Json<AiModel>), ApiError> {
-    current.require_admin()?;
     let (name, endpoint, model, key) = checked(&state, &body)?;
     if key.is_none() && body.kind.needs_key() {
         return Err(ApiError::BadRequest("this service needs an API key".into()));
@@ -235,11 +231,10 @@ pub async fn create(
     responses((status = 200, body = AiModel), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn update(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<AiModelInput>,
 ) -> Result<Json<AiModel>, ApiError> {
-    current.require_admin()?;
     let before = found(&state, id).await?;
     let (name, endpoint, model, key) = checked(&state, &body)?;
     if key.is_none() && !before.key_set && body.kind.needs_key() {
@@ -268,10 +263,9 @@ pub async fn update(
     responses((status = 204), (status = 404, body = crate::error::Problem)))]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    current.require_admin()?;
     // Its spend goes with it (an id can come back for a new model).
     sqlx::query("DELETE FROM ai_usage WHERE model_id = ?")
         .bind(id)
@@ -308,10 +302,9 @@ pub struct AiModelTest {
     responses((status = 200, body = AiModelTest), (status = 404, body = crate::error::Problem)))]
 pub async fn test(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<AiModelTest>, ApiError> {
-    current.require_admin()?;
     let model = ai::load(&state.db, &state.shares.secrets, id)
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
@@ -356,10 +349,9 @@ pub struct ModelCatalog {
     responses((status = 200, body = ModelCatalog), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn catalog(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: Admin,
     ApiJson(body): ApiJson<CatalogQuery>,
 ) -> Result<Json<ModelCatalog>, ApiError> {
-    current.require_admin()?;
     let endpoint = match body
         .endpoint
         .as_deref()

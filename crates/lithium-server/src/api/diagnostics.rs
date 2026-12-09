@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::api::{server_settings, system};
-use crate::auth::CurrentUser;
+use crate::auth::{Admin, CurrentUser};
 use crate::error::ApiError;
 use crate::jobs::JobList;
 use crate::logbuffer::LogLine;
@@ -84,7 +84,7 @@ pub async fn diagnostics(
         ffprobe_works: crate::tools::works(&state.ffprobe).await,
     };
     let admin = if current.require_admin().is_ok() {
-        let Json(stats) = system::system(State(state.clone()), current.clone()).await?;
+        let Json(stats) = system::system(State(state.clone()), Admin(current.clone())).await?;
         let free = fs4::statvfs(&state.data_dir)
             .ok()
             .map(|s| s.available_space());
