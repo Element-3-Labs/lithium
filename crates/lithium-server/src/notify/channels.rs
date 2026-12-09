@@ -181,14 +181,13 @@ async fn deliver_as(
             )
             .await;
         }
-        // Text only: no poster (see notify::whatsapp).
-        ("whatsapp", _) => {
+        ("whatsapp", image) => {
             let to = config
                 .phone
                 .as_deref()
                 .or(config.group.as_deref())
                 .unwrap_or_default();
-            return state.whatsapp.send(to, &text(notice)).await;
+            return state.whatsapp.send(to, &text(notice), image).await;
         }
         ("device", _) => {
             // Shown while the device's app is open; nothing to report otherwise.

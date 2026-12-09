@@ -374,8 +374,9 @@ impl WhatsApp {
         Ok(groups)
     }
 
-    /// Sends `text` to `to`: a phone number (`+` and digits), or a group id (`…@g.us`).
-    pub async fn send(&self, to: &str, text: &str) -> Result<(), String> {
+    /// Sends `text` to `to`: a phone number (`+` and digits), or a group id (`…@g.us`); with
+    /// `image` (a JPEG), as the picture with `text` for its caption.
+    pub async fn send(&self, to: &str, text: &str, image: Option<&[u8]>) -> Result<(), String> {
         let jid: Jid = if to.ends_with("@g.us") {
             to.parse()
                 .map_err(|_| "This group id isn't valid".to_string())?
@@ -396,10 +397,24 @@ impl WhatsApp {
                 return Err("This number isn't on WhatsApp".into());
             }
         }
-        client
-            .send_text(jid, text)
-            .await
-            .map(|_| ())
+        let sent = match image {
+            None => client.send_text(jid, text).await,
+            Some(image) => {
+                let upload = client
+                    .upload(
+                        image.to_vec(),
+                        whatsapp_rust::download::MediaType::Image,
+                        whatsapp_rust::UploadOptions::new(),
+                    )
+                    .await
+                    .map_err(|e| format!("WhatsApp didn't take the picture: {e}"))?;
+                let mut options = whatsapp_rust::media::ImageOptions::default();
+                options.caption = Some(text.to_owned());
+                let message = whatsapp_rust::media::image_message(upload, options);
+                client.send_message(jid, message).await
+            }
+        };
+        sent.map(|_| ())
             .map_err(|e| format!("WhatsApp refused: {e}"))
     }
 }
