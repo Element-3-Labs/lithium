@@ -7,7 +7,7 @@
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
     },
-    "version": "0.5.1"
+    "version": "0.5.2"
   },
   "paths": {
     "/api/v1/activity": {
@@ -569,8 +569,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/cast/grants/{grant}/playback": {
@@ -1101,8 +1101,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/download/{token}": {
@@ -1236,8 +1236,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/pause-all": {
@@ -1252,8 +1252,8 @@
             "description": "Paused"
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/remove-finished": {
@@ -1419,8 +1419,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/torrent/inspect": {
@@ -1590,8 +1590,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -1714,8 +1714,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/{id}/files": {
@@ -1828,8 +1828,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/{id}/import": {
@@ -1914,8 +1914,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/{id}/playback": {
@@ -2009,8 +2009,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/{id}/position": {
@@ -2095,8 +2095,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/downloads/{id}/resume": {
@@ -2133,8 +2133,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/events": {
@@ -2805,8 +2805,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/health": {
@@ -3072,8 +3072,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/indexers/catalog": {
@@ -3108,8 +3108,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/indexers/catalog/refresh": {
@@ -3246,8 +3246,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       },
       "patch": {
         "tags": [
@@ -3494,8 +3494,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/integrations/plex/pin/{id}": {
@@ -3892,8 +3892,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -3948,8 +3948,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/integrations/{id}/playlists": {
@@ -4132,8 +4132,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "post": {
         "tags": [
@@ -6229,8 +6229,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/libraries/{id}/genres": {
@@ -6802,8 +6802,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "post": {
         "tags": [
@@ -6979,8 +6979,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/libraries/{id}/stations": {
@@ -7074,8 +7074,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/libraries/{id}/titles": {
@@ -7318,8 +7318,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/matches/ai": {
@@ -7583,8 +7583,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/matches/check": {
@@ -9063,8 +9063,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "post": {
         "tags": [
@@ -9114,8 +9114,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/models/catalog": {
@@ -9232,8 +9232,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       },
       "delete": {
         "tags": [
@@ -9339,8 +9339,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/monitored-artists/{id}": {
@@ -10079,8 +10079,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/organize/{run}/apply": {
@@ -10134,8 +10134,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/organize/{run}/undo": {
@@ -10189,8 +10189,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/people/{id}": {
@@ -12138,8 +12138,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/requests/{id}/refuse": {
@@ -12894,8 +12894,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "post": {
         "tags": [
@@ -13150,8 +13150,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -13563,8 +13563,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -13700,8 +13700,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -13783,8 +13783,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -13834,8 +13834,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/settings/remote": {
@@ -13920,8 +13920,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "post": {
         "tags": [
@@ -13951,8 +13951,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       },
       "delete": {
         "tags": [
@@ -14008,8 +14008,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -14125,8 +14125,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "put": {
         "tags": [
@@ -14472,8 +14472,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/stats": {
@@ -14551,8 +14551,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       }
     },
     "/api/v1/stats/server": {
@@ -14815,8 +14815,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/users/{id}": {
@@ -14870,8 +14870,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "read"
+        "x-scope": "read",
+        "x-admin": true
       },
       "delete": {
         "tags": [
@@ -14926,8 +14926,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       },
       "patch": {
         "tags": [
@@ -14999,8 +14999,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/users/{id}/avatar": {
@@ -15135,8 +15135,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "full"
+        "x-scope": "full",
+        "x-admin": true
       },
       "delete": {
         "tags": [
@@ -15513,8 +15513,8 @@
             }
           }
         },
-        "x-admin": true,
-        "x-scope": "manage"
+        "x-scope": "manage",
+        "x-admin": true
       },
       "patch": {
         "tags": [

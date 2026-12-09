@@ -423,7 +423,16 @@ pub fn openapi_document() -> String {
         .nest(PREFIX, public.merge(private))
         .split_for_parts();
     mark_scopes(&mut doc);
-    doc.to_pretty_json().expect("OpenAPI document serializes")
+    stable_extensions(&doc.to_pretty_json().expect("OpenAPI document serializes"))
+}
+
+/// utoipa keeps an operation's extensions in a `HashMap`, so `x-scope` and `x-admin` come out in
+/// either order: always `x-scope` first, so the document is the same on every build.
+fn stable_extensions(json: &str) -> String {
+    static ADMIN_FIRST: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r#"("x-admin": true),\n(\s+)("x-scope": "[a-z]+")"#).expect("valid regex")
+    });
+    ADMIN_FIRST.replace_all(json, "$3,\n$2$1").into_owned()
 }
 
 /// Marks each operation with `x-scope`: the narrowest API token scope that may call it, by
@@ -658,4 +667,15 @@ pub fn router(state: AppState) -> Router<AppState> {
 
 async fn not_found() -> ApiError {
     ApiError::NotFound
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn extensions_come_out_in_one_order() {
+        let admin_first = "{\n  \"x-admin\": true,\n  \"x-scope\": \"full\"\n}";
+        let scope_first = "{\n  \"x-scope\": \"full\",\n  \"x-admin\": true\n}";
+        assert_eq!(super::stable_extensions(admin_first), scope_first);
+        assert_eq!(super::stable_extensions(scope_first), scope_first);
+    }
 }
