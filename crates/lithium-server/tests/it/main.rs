@@ -6,6 +6,7 @@ mod diagnostics;
 
 mod agents;
 mod api;
+mod apps;
 mod auth;
 mod backups;
 mod cast;

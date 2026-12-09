@@ -1,8 +1,8 @@
 // Web radio: the owner adds a Radio library, finds a station in the station directory and adds it,
 // adds another by its address, plays one (live, in the bar: no time, no scrubber) and moves to the
-// next, edits and removes one; plays a "Made for you" radio (no shuffle or repeat, Skip, the queue
-// refills), makes a radio of a genre with the dial (preview, mosaic tile) and plays it, starts a radio
-// from an album's menu; a user with the library listens but can't add or change stations.
+// next, plays one sent by Home Assistant's token, edits and removes one; plays a "Made for you"
+// radio (no shuffle or repeat, Skip, the queue refills), makes a radio of a genre with the dial
+// (preview, mosaic tile) and plays it, starts a radio from an album's menu; a user with the library listens but can't add or change stations.
 // Usage: BASE_URL=http://localhost:18802 E2E_RADIO_URL=<fake directory and station> BROWSER=chrome OUT_DIR=… node tests/e2e/radio.mjs
 // The server has an `alex` / "a long password" owner and reads the fake directory (LITHIUM_RADIO_BROWSER_URL).
 import { mkdirSync } from 'node:fs'
@@ -99,6 +99,25 @@ for (const label of [/shuffle/i, /repeat/i, /queue/i]) if (await bar.getByRole('
 await page.screenshot({ path: `${out}/radio-playing-${name}.png` })
 await bar.getByRole('button', { name: 'Next station' }).click()
 await page.getByRole('region', { name: 'Now playing: Talk Live (live radio)' }).waitFor()
+await page.getByRole('button', { name: 'Stop and close the player' }).click()
+
+step('Home Assistant plays a station on this app: its token sends the station alone')
+const { secret } = await owner('POST', '/me/tokens', { name: 'Home Assistant', scope: 'control', expires_days: 30 })
+const hub = async (method, path, body) => {
+  const r = await fetch(`${base}/api/v1${path}`, { method, headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`)
+  return r.json()
+}
+const jazz = (await owner('GET', `/libraries/${library.id}/items`)).items.find((i) => i.title === 'E2E Jazz')
+let [open] = await hub('GET', '/apps')
+for (let i = 0; i < 50 && !open; i++) {
+  await page.waitForTimeout(100)
+  ;[open] = await hub('GET', '/apps')
+}
+if (!open) throw new Error('the app isn’t listed for the token')
+const played = await hub('POST', `/apps/${open.id}/command`, { type: 'play', items: [`s-${key}-${jazz.id}`], index: 0 })
+if (!played.ok) throw new Error(`the station didn’t play: ${JSON.stringify(played)}`)
+await page.getByRole('region', { name: 'Now playing: E2E Jazz (live radio)' }).waitFor()
 await page.getByRole('button', { name: 'Stop and close the player' }).click()
 
 step('a station is edited from its right-click menu (a logo uploaded, square only; its country), then removed with a long press (no ⋯ button)')

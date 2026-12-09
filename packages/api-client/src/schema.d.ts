@@ -716,6 +716,10 @@ export interface paths {
          * @description The first message is `hello`; every later message is `{"type": string, "data": object}`.
          *     Authenticated like the API: the session cookie, or (apps on another origin, which can't set
          *     headers on a WebSocket) the subprotocols `lithium` and `bearer.<token>`.
+         *
+         *     An API token with the `control` scope (or `manage`, `full`) also gets `app.report`,
+         *     `{"id": app id, "report": AppReport}`, each time one of its person's open apps reports what it
+         *     shows and plays; `report` is null when the app closes. See `/apps`.
          */
         get: operations["events"];
         put?: never;

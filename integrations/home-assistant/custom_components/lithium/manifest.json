@@ -1,0 +1,12 @@
+{
+  "domain": "lithium",
+  "name": "Lithium",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://lithium.stream/docs/home-assistant/",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Element-3-Labs/lithium/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

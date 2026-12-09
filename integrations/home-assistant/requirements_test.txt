@@ -1,0 +1,2 @@
+# Home Assistant and its pytest plugin, pinned together (the plugin pins its Home Assistant).
+pytest-homeassistant-custom-component==0.13.375

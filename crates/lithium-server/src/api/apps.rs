@@ -3,7 +3,9 @@
 //! there (`app.command`), answering with `reply`. A person's apps (signed-in devices) see and
 //! command that person's other apps only; agents (API tokens) their person's, and with a `full`
 //! token of the owner or an admin, those of every local account. Each report goes, as `app.report`,
-//! to the person's other apps, so their remote follows it live.
+//! to the person's other apps, so their remote follows it live, and to the event connections of the
+//! person's API tokens that may command apps (`control` and up), so a home automation hub follows
+//! it too.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -151,6 +153,9 @@ pub struct Apps {
     live: Mutex<HashMap<i64, Live>>,
     pending: Mutex<HashMap<u64, (i64, oneshot::Sender<Reply>)>>,
     next: AtomicU64,
+    /// Event connections of API tokens following their person's apps: token session to its user
+    /// and open connections.
+    watchers: Mutex<HashMap<i64, (i64, u32)>>,
 }
 
 impl Apps {
@@ -179,19 +184,54 @@ impl Apps {
             entry.connections += 1;
         }
         let report = entry.report.clone();
-        Self::tell_others(&live, events, session, report);
+        self.tell_others(&live, events, session, report);
     }
 
-    /// Sends `app.report` for `session` to its person's other apps.
-    fn tell_others(live: &HashMap<i64, Live>, events: &EventBus, session: i64, report: Value) {
+    /// API token `session` of `user` follows that person's apps on one more event connection.
+    pub fn watch(&self, session: i64, user: i64) {
+        self.watchers
+            .lock()
+            .expect("apps lock")
+            .entry(session)
+            .or_insert((user, 0))
+            .1 += 1;
+    }
+
+    /// One of token `session`'s following connections is gone.
+    pub fn unwatch(&self, session: i64) {
+        let mut watchers = self.watchers.lock().expect("apps lock");
+        if let Some((_, n)) = watchers.get_mut(&session) {
+            *n -= 1;
+            if *n == 0 {
+                watchers.remove(&session);
+            }
+        }
+    }
+
+    /// Sends `app.report` for `session` to its person's other apps and following API tokens.
+    fn tell_others(
+        &self,
+        live: &HashMap<i64, Live>,
+        events: &EventBus,
+        session: i64,
+        report: Value,
+    ) {
         let Some(user) = live.get(&session).map(|app| app.user_id) else {
             return;
         };
-        let others: Vec<i64> = live
+        let mut others: Vec<i64> = live
             .iter()
             .filter(|(id, app)| app.user_id == user && **id != session)
             .map(|(id, _)| *id)
             .collect();
+        others.extend(
+            self.watchers
+                .lock()
+                .expect("apps lock")
+                .iter()
+                .filter(|(_, (owner, _))| *owner == user)
+                .map(|(id, _)| *id),
+        );
         if !others.is_empty() {
             events.publish_to(
                 &others,
@@ -207,7 +247,7 @@ impl Apps {
         if let Some(entry) = live.get_mut(&session) {
             entry.connections = entry.connections.saturating_sub(1);
             if entry.connections == 0 {
-                Self::tell_others(&live, events, session, Value::Null);
+                self.tell_others(&live, events, session, Value::Null);
                 live.remove(&session);
             }
         }
@@ -228,7 +268,7 @@ impl Apps {
                 entry.report =
                     serde_json::to_value(settle(report.clone(), now_ms())).unwrap_or_default();
                 let report = entry.report.clone();
-                Self::tell_others(&live, events, session, report);
+                self.tell_others(&live, events, session, report);
             }
         }
         if let Some((_, tx)) = waiting {

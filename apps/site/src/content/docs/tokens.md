@@ -25,7 +25,7 @@ A token can never do more than its owner. The scope narrows that further:
 | Scope | For | May |
 |---|---|---|
 | **Read** | Dashboards, reports, an agent that only looks | Read everything its owner can see. Change nothing. |
-| **Control** | Everyday agents and automations | Read, plus everyday actions: playlists, watched state and ratings, playing, casting, requests, and commanding open apps. |
+| **Control** | Everyday agents and automations, [Home Assistant](/docs/home-assistant/) | Read, plus everyday actions: playlists, watched state and ratings, playing, casting, requests, and commanding open apps. |
 | **Manage** | [Raycast](/docs/raycast/), an admin's agent | Control, plus running the server: downloads, deciding requests, jobs, scans and info refreshes, the wanted list. For admins only. |
 | **Full** | Admin scripts, trusted agents | Everything its owner can do. An admin's full token can manage the server. |
 

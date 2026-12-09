@@ -20,7 +20,7 @@ export const keyByFullPath = true
 type Scope = Schemas['Scope']
 const LEVELS: { value: Scope; label: string; description: string }[] = [
   { value: 'read', label: 'Look only', description: 'See your libraries, playlists, requests and open apps.' },
-  { value: 'control', label: 'Everyday use', description: 'Also play, make playlists, rate, request titles and drive your open apps.' },
+  { value: 'control', label: 'Everyday use', description: 'Also play, make playlists, rate, request titles and drive your open apps. The one Home Assistant needs.' },
   { value: 'manage', label: 'Run the server', description: 'Also downloads, requests to decide, jobs, scans and the wanted list. Not settings, people or libraries.' },
   { value: 'full', label: 'Everything you can do', description: 'Also change settings, libraries and downloads, as you can.' },
 ]

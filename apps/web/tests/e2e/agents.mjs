@@ -1,6 +1,7 @@
 // Agents: a token made in Settings → Agents & API drives the open app through the MCP endpoint
 // (list_apps, app_navigate, app_command), the app shows that an agent is at work, and "Stop" turns
-// agent control off for this device (the app stays listed, closed to agents).
+// agent control off for this device (the app stays listed, closed to agents). The Everyday use
+// level says Home Assistant needs it, and such a token's event connection follows the app live.
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/agents.mjs
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
 import { chromium, webkit } from 'playwright-core'
@@ -36,6 +37,7 @@ step('make a token in Settings → Agents & API')
 await page.goto(`${base}/settings/agents`)
 await page.getByLabel('What it’s for').fill('E2E agent')
 await page.getByRole('radio', { name: /Everyday use/ }).check()
+await page.getByText('The one Home Assistant needs.').waitFor()
 // A token that never stops is offered without Advanced settings.
 await page.getByRole('combobox', { name: 'Stops working after' }).click()
 await page.getByRole('option', { name: 'Never', exact: true }).click()
@@ -71,6 +73,22 @@ step('it opens a page in the app')
 const opened = await tool('app_navigate', { app_id: app, path: '/search?q=sintel' })
 if (!opened.ok || !opened.report.page.startsWith('/search')) fail(`navigate: ${JSON.stringify(opened)}`)
 await page.waitForURL(`${base}/search?q=sintel`)
+
+step('the token’s event connection hears the app’s reports, as Home Assistant does')
+const events = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/events`, ['lithium', `bearer.${token}`])
+const reports = []
+events.addEventListener('message', (message) => {
+  const event = JSON.parse(message.data)
+  if (event.type === 'app.report' && event.data.id === app) reports.push(event.data.report)
+})
+await new Promise((resolve, reject) => {
+  events.addEventListener('message', resolve, { once: true })
+  events.addEventListener('error', () => reject(new Error('the event connection failed')), { once: true })
+})
+await tool('app_navigate', { app_id: app, path: '/search?q=followed' })
+for (let i = 0; i < 50 && !reports.some((r) => r?.page.startsWith('/search?q=followed')); i++) await page.waitForTimeout(100)
+if (!reports.some((r) => r?.page.startsWith('/search?q=followed'))) fail(`no app.report reached the token: ${JSON.stringify(reports)}`)
+events.close()
 
 step('the palette’s Go to and actions are its actions too, without sign out')
 const listed = (await tool('list_apps')).find((a) => a.id === app).report.actions.map((a) => a.id)

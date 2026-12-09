@@ -2143,7 +2143,7 @@
           "system"
         ],
         "summary": "Real-time server events over WebSocket.",
-        "description": "The first message is `hello`; every later message is `{\"type\": string, \"data\": object}`.\nAuthenticated like the API: the session cookie, or (apps on another origin, which can't set\nheaders on a WebSocket) the subprotocols `lithium` and `bearer.<token>`.",
+        "description": "The first message is `hello`; every later message is `{\"type\": string, \"data\": object}`.\nAuthenticated like the API: the session cookie, or (apps on another origin, which can't set\nheaders on a WebSocket) the subprotocols `lithium` and `bearer.<token>`.\n\nAn API token with the `control` scope (or `manage`, `full`) also gets `app.report`,\n`{\"id\": app id, \"report\": AppReport}`, each time one of its person's open apps reports what it\nshows and plays; `report` is null when the app closes. See `/apps`.",
         "operationId": "events",
         "responses": {
           "101": {

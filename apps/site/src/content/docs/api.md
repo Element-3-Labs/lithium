@@ -107,6 +107,8 @@ The first message is `hello`. Every later message has the same shape:
 
 Some events go only to the devices they concern: `cast.play`, `cast.control` and `cast.state` (casting between apps), and `app.command` (an [agent driving an app](/docs/mcp/#driving-open-apps)).
 
+`app.report` (`{"id": <app id>, "report": …}`, with `report` null when the app closes) tells what one of your open apps shows and plays, each time it changes. It goes to your other apps, and to your tokens of the Control scope or more, so [Home Assistant](/docs/home-assistant/) follows your apps without polling. A Read token doesn't get it, and nobody gets another person's.
+
 Ignore types you don't know: new ones are added over time.
 
 WebSocket clients can't always set headers, so the token travels as a subprotocol. Offer `lithium` and `bearer.<token>`:

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { editQueue, type Levers, mayRun, parseRef, remoteNotice, playerControl, playingReport, runCommand, sameServerSongs } from './agentControl'
+import { editQueue, type Levers, mayRun, parseRef, playHere, remoteNotice, playerControl, playingReport, runCommand, sameServerSongs } from './agentControl'
 import type { NowPlaying } from './mediaSession'
 import { type Entry, type Queue, queue } from './queue'
 import { servers } from './servers'
@@ -142,7 +142,24 @@ describe('what plays, for remotes', () => {
 
 describe('queue edits from another app', () => {
   const start = () => queue.set(queueOf([song(1, 'other'), song(2), song(3), song(4, 'key', true), song(5)], 1))
-  const titles = () => queue.get()!.items.map((e) => e.item.title)
+  describe('a station sent alone', () => {
+  it('plays live, and something that is neither a song nor a radio is refused', async () => {
+    servers.set([{ key: 'key', url: 'http://den.test', name: 'Den', token: 't', user: { id: 1 } as never }])
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+    const fetch = vi.fn(async (input: Request) => {
+      if (input.method === 'POST') return json([])
+      const id = Number(new URL(input.url).pathname.split('/').pop())
+      return json({ id, title: id === 5 ? 'FIP' : 'Sintel', kind: id === 5 ? 'station' : 'movie' })
+    })
+    vi.stubGlobal('fetch', fetch)
+    expect(await playHere(['s-key-5'], 0)).toEqual({ ok: true, message: 'Playing FIP' })
+    expect(current()).toBe('FIP')
+    expect(await playHere(['s-key-6'], 0)).toEqual({ ok: false, message: 'None of these can play here' })
+    vi.unstubAllGlobals()
+  })
+})
+
+const titles = () => queue.get()!.items.map((e) => e.item.title)
 
   it('lists the songs another app sees', () => {
     start()
@@ -193,6 +210,23 @@ describe('titles added to the queue from another app', () => {
     expect(titles()).toEqual(['Song 1', 'Song 8', 'Song 2', 'Song 9', 'Song 10'])
     expect(current()).toBe('Song 1')
     expect((await editQueue({ type: 'queue', action: 'append', refs: ['s-elsewhere-3'] }, queue.get())).ok).toBe(false)
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('a station sent alone', () => {
+  it('plays live, and something that is neither a song nor a radio is refused', async () => {
+    servers.set([{ key: 'key', url: 'http://den.test', name: 'Den', token: 't', user: { id: 1 } as never }])
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } })
+    const fetch = vi.fn(async (input: Request) => {
+      if (input.method === 'POST') return json([])
+      const id = Number(new URL(input.url).pathname.split('/').pop())
+      return json({ id, title: id === 5 ? 'FIP' : 'Sintel', kind: id === 5 ? 'station' : 'movie' })
+    })
+    vi.stubGlobal('fetch', fetch)
+    expect(await playHere(['s-key-5'], 0)).toEqual({ ok: true, message: 'Playing FIP' })
+    expect(current()).toBe('FIP')
+    expect(await playHere(['s-key-6'], 0)).toEqual({ ok: false, message: 'None of these can play here' })
     vi.unstubAllGlobals()
   })
 })

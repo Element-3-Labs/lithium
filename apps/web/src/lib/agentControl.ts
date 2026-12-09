@@ -7,7 +7,7 @@ import { bringToFront, isDesktop } from './desktop'
 import { reportApp, sendEvent, useEvents } from './events'
 import { useNav } from './nav'
 import { currentNow, type NowPlaying, nowPlaying, previous } from './mediaSession'
-import { addToQueue, clearUpcoming, current, type Entry, jump, move, playNext, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, toEntries, unshuffleQueue } from './queue'
+import { addToQueue, clearUpcoming, current, type Entry, jump, move, playNext, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, startRadio, toEntries, unshuffleQueue } from './queue'
 import { api, inUse, servers } from './servers'
 import { createStore } from './store'
 import { unwrap } from '@lithium/core'
@@ -205,12 +205,24 @@ async function findHere(refs: string[], server: string): Promise<Entry[]> {
 /** "3 of 4" when some were left out. */
 const outOf = (found: number, asked: number) => (found < asked ? ` (${found} of ${asked})` : '')
 
-/** Starts another app's queue here: the songs of one server this app is signed in to, from `index`. */
+/** A radio library's station (played live) or radio (its music), asked alone: `null` when it's neither. */
+async function playRadioHere(server: string, id: number): Promise<Result | null> {
+  const item = await unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id } } })).catch(() => null)
+  if (item?.kind === 'station') playNowFrom(toEntries(server, [item]), 0, 0)
+  else if (item?.kind === 'mix') startRadio(server, { mix: item.id }, item.title)
+  else return null
+  return { ok: true, message: `Playing ${item.title}` }
+}
+
+/**
+ * Starts another app's queue here: the songs of one server this app is signed in to, from `index`.
+ * A station or a radio, asked alone, plays as the radio library plays it (Home Assistant sends them).
+ */
 export async function playHere(items: string[], index: number, position = 0): Promise<Result> {
   const start = parseRef(items[index] ?? '')
   if (!start || !signedIn(start.server)) return { ok: false, message: "This app isn't signed in to that server" }
   const entries = await findHere(items, start.server)
-  if (!entries.length) return { ok: false, message: 'None of these can play here' }
+  if (!entries.length) return (items.length === 1 && (await playRadioHere(start.server, start.id))) || { ok: false, message: 'None of these can play here' }
   const at = Math.max(0, entries.findIndex((e) => e.item.id === start.id))
   playNowFrom(entries, at, position)
   return { ok: true, message: `Playing ${entries[at]!.item.title}${outOf(entries.length, items.length)}` }

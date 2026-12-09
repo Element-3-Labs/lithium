@@ -208,6 +208,7 @@ export const catalog: Group[] = [
       { title: 'Agents drive your apps', text: '“Play Sintel on the TV”: an agent can command the Lithium apps you have open, with a Stop button on screen.', href: '/features/agents/' },
       { title: 'Tokens with limits', text: 'Read, Control, Manage or Full, with an expiry; revoke any at once.', href: '/features/agents/' },
       { title: 'Agents fill your queue', text: 'An agent can add songs to the queue of an app you have open.', href: '/features/agents/' },
+      { title: 'Home Assistant', text: 'Your open apps and speakers as media players: what plays, live, the controls, and your music to play.', href: '/docs/home-assistant/' },
       { title: 'Open API', text: 'A documented API with live events and an OpenAPI description, for your own scripts and tools.', href: '/docs/api/' },
       { title: 'Docs for your server', text: 'Install, configuration, networking, API and MCP, with commands filled in for your server.', href: '/docs/' },
     ],

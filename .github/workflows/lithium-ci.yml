@@ -24,6 +24,7 @@ jobs:
       rust: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.rust == 'true' }}
       web: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.web == 'true' }}
       site: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.site == 'true' }}
+      home-assistant: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.home-assistant == 'true' }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -33,6 +34,7 @@ jobs:
           filters: |
             rust: ['crates/**', 'Cargo.*', 'rust-toolchain.toml', 'packages/api-client/**', '.github/**']
             web: ['apps/web/**', 'apps/appletv/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
+            home-assistant: ['integrations/home-assistant/**', '.github/**']
             site: ['apps/site/**', 'package.json', 'pnpm-lock.yaml', '.github/**', 'packages/api-client/openapi.json', 'crates/lithium-server/src/config.rs', 'crates/lithium-server/src/auth.rs', 'crates/lithium-server/src/mcp.rs']
 
   rust:
@@ -103,3 +105,22 @@ jobs:
       - run: pnpm --filter site typecheck
       # Builds the site, then its unit tests and link checks.
       - run: pnpm --filter site test
+
+  # The Home Assistant integration, against a stubbed Lithium.
+  home-assistant:
+    needs: changes
+    if: needs.changes.outputs.home-assistant == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: integrations/home-assistant
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: integrations/home-assistant/requirements_test.txt
+      - run: pip install -r requirements_test.txt
+      - run: python -m pytest -q

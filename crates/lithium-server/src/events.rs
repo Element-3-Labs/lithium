@@ -114,6 +114,10 @@ impl EventBus {
 /// The first message is `hello`; every later message is `{"type": string, "data": object}`.
 /// Authenticated like the API: the session cookie, or (apps on another origin, which can't set
 /// headers on a WebSocket) the subprotocols `lithium` and `bearer.<token>`.
+///
+/// An API token with the `control` scope (or `manage`, `full`) also gets `app.report`,
+/// `{"id": app id, "report": AppReport}`, each time one of its person's open apps reports what it
+/// shows and plays; `report` is null when the app closes. See `/apps`.
 #[utoipa::path(
     get,
     path = "/events",
@@ -151,6 +155,15 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
         on: false,
     };
     let controllable = local && current.scope.is_none();
+    // API tokens that may command apps (`control` and up) follow their person's apps' reports;
+    // `read` tokens don't.
+    use crate::auth::Scope;
+    let _watching = (local
+        && matches!(
+            current.scope,
+            Some(Scope::Control | Scope::Manage | Scope::Full)
+        ))
+    .then(|| Watching::new(state.apps.clone(), session, current.user.id));
     let mut shutdown = state.events.shutdown.subscribe();
     let hello = json!({
         "type": "hello",
@@ -279,6 +292,25 @@ impl Drop for Reported {
         if self.on {
             self.apps.withdraw(&self.events, self.session);
         }
+    }
+}
+
+/// An API token's connection following its person's apps, while it lasts.
+struct Watching {
+    apps: Arc<crate::api::apps::Apps>,
+    session: i64,
+}
+
+impl Watching {
+    fn new(apps: Arc<crate::api::apps::Apps>, session: i64, user: i64) -> Self {
+        apps.watch(session, user);
+        Self { apps, session }
+    }
+}
+
+impl Drop for Watching {
+    fn drop(&mut self) {
+        self.apps.unwatch(self.session);
     }
 }
 
