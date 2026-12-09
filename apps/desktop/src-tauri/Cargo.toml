@@ -32,6 +32,8 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 # The local server owner's generated password, in the system keychain (src/secret.rs).
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# Discord's "Listening to", over its local socket (src/discord.rs).
+discord-rich-presence = "1.1.0"
 
 # The mouse's back and forward buttons, which macOS's web view doesn't hand to the page.
 [target.'cfg(target_os = "macos")'.dependencies]

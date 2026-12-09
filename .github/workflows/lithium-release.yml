@@ -114,6 +114,8 @@ jobs:
           # Update signatures: without them the app can't trust its updates.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Discord's "Listening to" (src/discord.rs): the Discord application's public id. Unset: no Discord setting.
+          LITHIUM_DISCORD_APP_ID: ${{ vars.LITHIUM_DISCORD_APP_ID }}
         with:
           projectPath: apps/desktop
           # The app's package.json has no "tauri" script: run the CLI through pnpm.

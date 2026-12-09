@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+mod discord;
 mod download;
 mod media;
 mod nearby;
@@ -395,6 +396,9 @@ fn main() {
             voice::voice_pill,
             media::media_update,
             media::media_capture,
+            discord::discord_available,
+            discord::discord_update,
+            discord::discord_clear,
             offline::offline_put,
             offline::offline_cancel,
             offline::offline_bytes,
@@ -416,6 +420,9 @@ fn main() {
             #[cfg(target_os = "macos")]
             if let RunEvent::Reopen { .. } = event {
                 tray::open_main(app);
+            }
+            if let RunEvent::Exit = event {
+                discord::clear_on_exit();
             }
             if let RunEvent::Exit = event
                 && let Ok(mut running) = app.state::<Server>().0.lock()

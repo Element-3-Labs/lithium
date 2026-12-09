@@ -109,6 +109,7 @@ const SCRIPTS = {
   'music-imports': { servers: ['golden'], env: () => ({ JELLYFIN_URL: process.env.E2E_JELLYFIN_URL, NAVIDROME_URL: process.env.E2E_NAVIDROME_URL }) },
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'desktop-updates': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
+  'discord-presence': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, LIBRARY: 'Music' }) },
   'notification-channels': golden1,
   'server-channels': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'fresh'), MEDIA: c.fixture.media }), before: (c) => mkdirSync(join(c.out, 'fresh'), { recursive: true }) },
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },

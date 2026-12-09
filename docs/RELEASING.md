@@ -43,6 +43,12 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **Cloudflare Pages: Edit** | The website isn't deployed (the step fails) |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id (dashboard sidebar) | Same |
 
+And one variable (**Variables** tab; public, not a secret):
+
+| Variable | What | Without it |
+|---|---|---|
+| `LITHIUM_DISCORD_APP_ID` | The id of Lithium's Discord application ([discord.com/developers](https://discord.com/developers/applications)), built into the desktop app for Discord's "Listening to". Upload an art asset named `lithium` in its Rich Presence assets: the status shows it. Local builds take it from the environment too | The desktop app has no Discord setting |
+
 The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
 **Keep the private key and its password safe, outside the repository**: losing them means installed
 apps can't update any more (a new key needs a manual reinstall), and leaking them lets someone

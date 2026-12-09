@@ -1,18 +1,21 @@
-import { AppWindow, CloudDownload, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
+import { AppWindow, CloudDownload, Headphones, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout from '@/components/SettingsLayout'
 import { CrossfadeSettings, MediaKeysAlwaysSwitch, MediaKeysSwitch, OfflineSettings, RememberSettings } from '@/components/settings/DeviceControls'
 import EqualizerSettings from '@/components/settings/EqualizerSettings'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { TrayPlayerSwitch } from '@/components/settings/TrayPlayerSwitch'
+import { Switch } from '@/components/ui/switch'
 import { crossfade } from '@/lib/crossfade'
 import { trayPlayer } from '@/lib/desktopTray'
 import { isDesktop } from '@/lib/desktop'
+import { discordAvailable, discordPresence, loadDiscordAvailable, setDiscordPresence } from '@/lib/discordPresence'
 import { equalizers, OFF } from '@/lib/equalizer'
 import { useTitle } from '@/lib/head'
 import { mediaKeys } from '@/lib/mediaSession'
 import { offlineSupported } from '@/lib/offline/actions'
 import { activeKey } from '@/lib/servers'
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 
 const onOff = (on: boolean) => (on ? 'On' : 'Off')
@@ -21,6 +24,9 @@ export default function Page() {
   useTitle('Playback · Lithium')
   const keysOn = mediaKeys.use()
   const tray = trayPlayer.use()
+  const discord = discordAvailable.use()
+  const discordOn = discordPresence.use()
+  useEffect(() => void loadDiscordAvailable(), [])
   const { seconds } = crossfade.use()
   const eq = equalizers.use()[activeKey() ?? ''] ?? OFF
   // `?equalizer` (the setup checklist): the Equalizer opens.
@@ -40,6 +46,14 @@ export default function Page() {
             <label className="flex cursor-pointer items-center justify-between gap-6">
               <span id="tray-player-heading">Show the tray player</span>
               <TrayPlayerSwitch labelledBy="tray-player-heading" />
+            </label>
+          </SettingsSection>
+        )}
+        {discord && (
+          <SettingsSection icon={Headphones} title="Discord" scope="device" status={onOff(discordOn)} description="The song playing here shows as your Discord status, while Discord is open on this computer. Videos never show.">
+            <label className="flex cursor-pointer items-center justify-between gap-6">
+              <span id="discord-presence-heading">Show what I listen to on Discord</span>
+              <Switch checked={discordOn} onCheckedChange={setDiscordPresence} aria-labelledby="discord-presence-heading" />
             </label>
           </SettingsSection>
         )}
