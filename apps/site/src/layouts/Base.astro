@@ -88,11 +88,11 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
         <a href="/" class="mr-4 flex shrink-0 items-center gap-1.5 font-logo text-xl font-medium tracking-tight">
           <Image src={logo} alt="" width={112} height={112} class="-my-3 -mr-1 size-14" />
           Lithium
-          <span class="beta ml-1.5">Beta</span>
         </a>
-        {version && (releaseNotes
-          ? <a href={releaseNotes} class="beta -ml-3 mr-4 shrink-0 font-mono hover:bg-primary/10" aria-label={`Version ${version}: what's new`}>v{version}</a>
-          : <span class="beta -ml-3 mr-4 shrink-0 font-mono">v{version}</span>)}
+        {/* The version and the beta status in one pill, linking to what's new in it. */}
+        {version && releaseNotes
+          ? <a href={releaseNotes} class="beta -ml-3 mr-4 shrink-0 font-mono hover:bg-primary/10" aria-label={`Version ${version}, beta: what's new`}>{version}-beta</a>
+          : <span class="beta -ml-3 mr-4 shrink-0">Beta</span>}
         <nav aria-label="Main" class="hidden items-center gap-1 lg:flex">
           {header.map((menu) => 'items' in menu ? (
             <div class="relative" data-menu>
@@ -180,6 +180,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
         <nav aria-label="Project" class="flex flex-col items-start gap-2.5">
           <p class="font-medium text-foreground">Project</p>
           <a href={repoUrl} class="footer-link">Source code</a>
+          <a href="/changelog/" class="footer-link">Changelog</a>
           <button type="button" data-feedback="feature" class="footer-link text-left">Request a feature</button>
           <button type="button" data-feedback="issue" class="footer-link text-left">Declare an issue</button>
           <a href="/credits/#built-on" class="footer-link">Open source</a>
