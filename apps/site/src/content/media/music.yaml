@@ -37,6 +37,17 @@ sections:
       - Lyrics from your files, synced when they have timestamps (.lrc beside the song, or in its tags), or downloaded from LRCLIB when you open them and kept where the library keeps artwork
       - Sleep timer in minutes, at the end of the song or of the album
       - The whole app takes the album's colours while it plays
+  - heading: Radios that never end
+    body: A radio plays your own music without end, picked by a few rules. Choose genres, years, favorites or songs you haven't played lately, and turn a dial from familiar to new to you. Or press Start radio on any artist, album or song for more like it.
+    points:
+      - Made for you, radios from what each person plays
+      - Artists like the one you started from, from ListenBrainz
+      - The same artist never twice in a row
+  - heading: On your speakers
+    body: Send your queue to a Sonos group or another speaker on your network. It plays as the file is when the speaker can, and skips, jumps and pauses from Lithium.
+    points:
+      - Sonos groups listed once, named after their rooms
+      - The cover, title and artist on the speaker's app
   - heading: Playlists that fill themselves
     body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it.
     shot: playlist
@@ -46,11 +57,17 @@ sections:
     shot: music
     alt: An album page with its cover, Play and Shuffle
   - heading: In the music app you already like
-    body: Symfonium, Feishin, Amperfy, Tempo and other apps made for Subsonic servers play your Lithium music. Make an app password in Settings → Music apps, and the app sees your music libraries, playlists and lyrics, nothing more.
+    body: Symfonium, Finamp, Feishin, Amperfy, Tempo, Music Assistant and other apps made for Subsonic or Jellyfin servers play your Lithium music. Make a music app password in Settings → Music apps, and the app sees your music libraries, playlists and lyrics, nothing more.
     points:
       - Stars become Favorites in Lithium, and plays count in your history
       - A lighter format on mobile data, when the app asks for one
       - At home, or away through your own address for the server
+  - heading: Your listening history, kept
+    body: Link ListenBrainz or Last.fm and every song you play to the end goes there, from Lithium, your speakers and your music apps. Bring your past plays in once, and your Last.fm loves become Favorites.
+    points:
+      - Now playing on your profile as a song starts
+      - Favorites are loved on Last.fm
+      - Moving from Jellyfin or Navidrome? Your favorites, plays and playlists come with you
   - heading: Covers and credits from MusicBrainz
     body: Albums and artists are matched with MusicBrainz, with covers from the Cover Art Archive. Follow an artist and new albums arrive on their own.
     points: []

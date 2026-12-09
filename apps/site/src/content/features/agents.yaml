@@ -15,13 +15,19 @@ sections:
     diagram: AgentDrive
     alt: A chat asking to play Sintel on the living-room TV, and the TV app playing it
   - heading: Choose what it may do
-    body: Each agent gets its own token, made in Settings in a few seconds. Read only looks. Control adds everyday actions like playlists, playing and requests. Manage, for admins, adds running the server, downloads, requests and jobs. Full can do whatever you can. Set when it stops working, and revoke it at once.
+    body: Each agent gets its own token, made in Settings in a few seconds. Read only looks. Control adds everyday actions like playlists, playing and requests. Manage, for admins, adds running the server, downloads, requests and jobs. Full can do whatever you can. Set when it stops working, or let it run for good, and revoke it at once.
     points:
       - A token never does more than the person who made it
       - Tokens can't make other tokens
       - The secret is shown once and stored only as a hash
     diagram: TokenScopes
     alt: Four token levels, Read, Control, Manage and Full, with what each allows
+  - heading: Lithium in Home Assistant
+    body: Add Lithium to Home Assistant and each app you have open is a media player there, with what it plays, live, and its controls. Your Sonos and DLNA speakers are media players too. Browse your music, radios and playlists from Home Assistant and play them on an app or a speaker, from a dashboard or an automation.
+    points:
+      - Play, pause, skip, seek and volume
+      - Follows changes as they happen, no polling
+      - One Everyday use token per server
   - heading: An API for everything
     body: Every Lithium app is built on the same documented API, and so can your scripts be. Sign in or use a token, call any of its operations, and follow live events as they happen. The reference is generated from the server itself, so it's always current.
     points:

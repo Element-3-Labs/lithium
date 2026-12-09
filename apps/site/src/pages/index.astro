@@ -34,7 +34,11 @@ const highlightsMore = [
   { icon: 'laptop', label: 'Tray mini player' },
   { icon: 'inbox', label: 'Notifications' },
   { icon: 'music', label: 'Top listened' },
-  { icon: 'music', label: 'Subsonic apps' },
+  { icon: 'music', label: 'Subsonic and Jellyfin apps' },
+  { icon: 'music', label: 'Music radios' },
+  { icon: 'music', label: 'ListenBrainz and Last.fm' },
+  { icon: 'music', label: 'Sonos speakers' },
+  { icon: 'agents', label: 'Home Assistant' },
   { icon: 'raycast', label: 'Raycast', soon: true },
 ] as { icon: IconName; label: string; soon?: boolean }[]
 const pick = (names: readonly string[]) => names.find((n) => shot(n))
@@ -100,7 +104,7 @@ const highlights = [
     href: '/features/apps/', diagram: 'NotifyChannels' as const, alt: 'A notice that Sintel is ready to watch, going to Alex on ntfy and Telegram, Sam by email and the admins on Discord',
     title: 'Hear the moment it’s ready',
     text: 'Your request is in, a new episode landed, someone shared a playlist with you: Lithium tells each person on the channels they choose, even with every app closed.',
-    points: ['ntfy, Telegram, Discord, Slack, email or a webhook', 'Each person picks what they hear about', 'Admins hear about downloads and server problems'],
+    points: ['ntfy, Telegram, Discord, Slack, WhatsApp, email or a webhook', 'Posters with every new title', 'Each person picks what they hear about, and from which libraries'],
   },
   {
     href: '/features/downloads/', shot: 'downloads', alt: 'The Downloads page with torrents, their progress and speed',

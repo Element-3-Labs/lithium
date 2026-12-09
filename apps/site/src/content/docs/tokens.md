@@ -11,7 +11,7 @@ An API token lets a script or an agent use Lithium as you, without your password
 
 1. In the app, open **Settings → Agents & API**.
 2. Choose **Make a token**, and give it a name that says where it's used, like "Claude on my laptop".
-3. Pick its scope and when it expires: after 30 days, 90 days or a year, or never with **Advanced** settings on. Through the API, `expires_days` takes 1 to 3650.
+3. Pick its scope and when it expires: after 30 days, 90 days or a year, or **Never**, for a token that runs for good, like Home Assistant's. Through the API, `expires_days` takes 1 to 3650, or `null` for never.
 4. Copy the token. It is shown **once**. The server keeps only a hash of it, so a lost token can't be shown again: revoke it and make another.
 
 The same page lists your tokens with their scope, when each was last used and when it expires.

@@ -1,11 +1,11 @@
 ---
-title: "Connections: Plex and the *arr apps"
-description: "Bring your watch history from Plex, and the titles Sonarr, Radarr and Lidarr follow, into Lithium."
+title: "Connections: Plex, Jellyfin, Navidrome and the *arr apps"
+description: "Bring your watch history from Plex, your music favorites, plays and playlists from Jellyfin and Navidrome, and the titles Sonarr, Radarr and Lidarr follow, into Lithium."
 group: Looking after the library
 order: 4
 ---
 
-If you used Plex, Sonarr, Radarr or Lidarr before, you don't have to start over. Lithium can bring in what they know. It only reads from them: it never changes anything in those apps.
+If you used Plex, Jellyfin, Navidrome, Sonarr, Radarr or Lidarr before, you don't have to start over. Lithium can bring in what they know. It only reads from them: it never changes anything in those apps.
 
 Open your server's **Settings**, then **Connections**. Each app has a card that says whether it's connected.
 
@@ -28,6 +28,34 @@ Then choose what comes over:
 Lithium syncs every hour, and **Sync now** runs it at once. The card says when it last synced and what changed.
 
 Plex only brings information, not files. Your media must be in a Lithium library too. Lithium recognizes the same title in both apps, and lists the ones it can't find under **Not in Lithium**. When a title was watched in both, the most recent state wins.
+
+## Jellyfin and Navidrome
+
+From Jellyfin or Navidrome, Lithium brings each person's music, once: their favorites, ratings, play counts and when they last played each song, and their music playlists.
+
+To connect, open the **Jellyfin** or **Navidrome** card and fill in:
+
+- **Address**: where the server runs, as you open it in your browser, like `http://192.168.1.10:8096` for Jellyfin or `http://192.168.1.10:4533` for Navidrome.
+- **API key**, for Jellyfin only: in Jellyfin, under **Dashboard → API Keys**.
+
+Choose **Connect Jellyfin** (or Navidrome). **Test** checks that it answers.
+
+Then say whose music comes over:
+
+- **Jellyfin**: each Jellyfin user is matched to the Lithium person with the same name. Change any of them, or pick **Don't import** to leave someone out.
+- **Navidrome**: Navidrome shows a person's music only to their own sign-in. For each person to import, enter their **Navidrome username** and **Password**, and **Save**: Navidrome checks them. Leave the others empty. The password is stored encrypted, and never shown again.
+
+Choose **Import**. It runs in the background, and the card shows what was added, and lists the songs Lithium doesn't have under **Not in Lithium**.
+
+How it's merged:
+
+- Songs are matched by their MusicBrainz id, else by artist, album and title. Your music must be in a Lithium library too.
+- Favorites join each person's **Favorites**. A favorite removed in Lithium after an import stays removed.
+- A rating comes over only where the person hasn't rated the song in Lithium.
+- A song's play count keeps the higher of the two, and the newest last-played date wins.
+- Playlists are copied once. From Navidrome, only the playlists the person owns come over.
+
+Import again whenever you like: it adds only what's new. Imported plays are never sent to [ListenBrainz or Last.fm](/docs/listening-history/).
 
 ## Sonarr, Radarr and Lidarr
 
@@ -60,8 +88,8 @@ Turn on **Search for them now** to start looking for the new titles right away. 
 
 ## What changes, and what doesn't
 
-- Nothing is ever written to Plex, Sonarr, Radarr or Lidarr. Keep using them as long as you like.
-- Sonarr, Radarr and Lidarr are imported once, when you choose Import. Titles they add later don't come over on their own; import again to bring them.
+- Nothing is ever written to Plex, Jellyfin, Navidrome, Sonarr, Radarr or Lidarr. Keep using them as long as you like.
+- Jellyfin, Navidrome, Sonarr, Radarr and Lidarr are imported once, when you choose Import. What they add later doesn't come over on their own; import again to bring it.
 - Removing a connection keeps everything it brought into Lithium.
 
 ## Common questions

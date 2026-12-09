@@ -1,6 +1,6 @@
 ---
 title: Casting and remote control
-description: "Play a title on another screen at home and control it from your phone or computer."
+description: "Play a title on another screen at home, send your music to Sonos and other speakers, and control it all from your phone or computer."
 group: Watching
 order: 3
 ---
@@ -21,6 +21,8 @@ The button only shows when there is somewhere to play. If nothing is listed, no 
 
 **Smart TVs, consoles and Kodi.** The server finds devices on your home network that accept video this way (a standard called DLNA). They show as **Smart TV (DLNA)**. The server sends the video to the TV itself, converted when the TV can't play the file as it is. See [Playing as is, or converting](/docs/playback/).
 
+**Speakers and Sonos.** The server finds speakers on your network the same way, Sonos included, and lists them as **Speaker**. They play music only: see [Music on speakers](#music-on-speakers).
+
 **AirPlay and Chromecast.** Depending on your device, the list also offers:
 
 - **AirPlay** (Apple TV, Mac or AirPlay speaker), from Safari, an iPhone or iPad, or the Mac app.
@@ -28,6 +30,18 @@ The button only shows when there is somewhere to play. If nothing is listed, no 
 - **Cast**, from Chrome on an Android phone.
 
 Lithium gets the video ready, then your device's own list opens to choose the device. These only show when your device and the server are on the same home network.
+
+## Music on speakers
+
+Send your music to a Sonos or another speaker on your network (a DLNA speaker, sometimes called UPnP). In the music bar, press **Play on another screen** (the cast icon) and pick a speaker, or a smart TV. Your queue goes with it, from the song playing now, and plays there to its end.
+
+- **Sonos**: each group is listed once, named after its rooms, like "Living room + Kitchen", and plays in every room of it.
+- **Quality**: a speaker that plays the file's format (FLAC, MP3, AAC, WAV, Ogg or Opus) gets the file as it is. Otherwise the server converts it, to FLAC, or to MP3 when the speaker doesn't take FLAC.
+- **The speaker shows the song**: its title, artist, album, cover and length, on the speaker's own app or screen.
+
+The remote bar shows the song playing on the speaker, with **Previous**, **Next** and the **Queue**: pick any song in it to play it there. Each song played to the end counts in your history, and in your [listening history](/docs/listening-history/) if you linked one.
+
+There's a short silence between songs on a speaker: gapless playback and crossfade work in the apps only. Stopping the music from the speaker's own app ends the cast. Video never goes to a speaker.
 
 ## Letting a screen receive casts
 
@@ -72,6 +86,9 @@ The app you control shows a short notice, like "Paused from Office Mac". You onl
 The title plays as you, wherever it is cast. Your access and your age limit apply, and the audio starts in your language. Where you stop is saved to your account while it plays, on pause and at the end, as if you had watched on your own device. **Continue watching** picks up from there on any screen.
 
 ## Common questions
+
+**Why doesn't my speaker show up in the list?**
+It must be on the same network as the server, and play music over DLNA (UPnP). Speakers show only for music: open the list from the music bar. A Sonos in a group shows once, as the group.
 
 **Why doesn't my TV show up in the list?**
 Check that its Lithium app is open and signed in, and that **Allow casting to this screen** is on. For a smart TV, check that it is on and on the same network as the server.

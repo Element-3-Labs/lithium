@@ -13,10 +13,11 @@ sections:
     shot: player
     alt: The video player with its controls
   - heading: Cast to any screen
-    body: One Cast button reaches every screen in the house. Another Lithium app on the TV, an Apple TV over AirPlay, a Chromecast, or a smart TV or console over DLNA. Control it from where you are.
+    body: One Cast button reaches every screen in the house. Another Lithium app on the TV, an Apple TV over AirPlay, a Chromecast, or a smart TV or console over DLNA. Music goes to your speakers too, Sonos included, with its queue. Control it from where you are.
     points:
       - AirPlay, Chromecast and DLNA (Samsung, LG, Sony, Xbox)
       - Or a Lithium app on another screen of the household
+      - Sonos groups and DLNA speakers play your queue, skip and jump from Lithium
       - Pause, seek and volume from your phone or computer
     diagram: CastTargets
     alt: The Cast menu listing a Lithium TV app, an Apple TV, a Chromecast, a Samsung TV and an Xbox

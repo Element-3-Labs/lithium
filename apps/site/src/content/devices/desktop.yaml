@@ -31,6 +31,11 @@ sections:
       - The queue, one click from any song
     shot: desktop-tray
     alt: The tray's mini player, with the album cover, the controls and the songs coming next
+  - heading: Listening to, on Discord
+    body: Turn it on in Settings → Playback, and your friends on Discord see the song you're playing, with its artist and album, the way they see Spotify. Pause and it goes away.
+    points:
+      - Off until you turn it on
+      - Music only, never videos
   - heading: Keep it for the road
     body: On a film, a show, an album or a playlist, press Keep offline. It downloads to this computer and plays without a network, on the plane or the train.
     points:

@@ -1,6 +1,6 @@
 ---
 title: Listening to music
-description: "The music bar and the full-screen player, the queue, keys and gestures, the sleep timer, lyrics, crossfade and the equalizer."
+description: "The music bar and the full-screen player, the queue, radios, speakers, keys and gestures, the sleep timer, lyrics, crossfade, the equalizer, and your status on Discord."
 group: Watching
 order: 5
 builtOn: [ffmpeg, lofty, image, notify]
@@ -53,6 +53,14 @@ Every gesture has a button that does the same.
 
 **Shuffle** mixes the whole queue; turning it off puts the original order back. **Repeat** cycles through off, the whole queue, and this song.
 
+## Radios and Start radio
+
+**Start radio**, in the menu of an artist, an album or a song, plays music like it without end: that artist, artists like them, and songs of the same genres and years. Radio libraries also hold radios made from rules, and **Made for you** radios for each listener. See [Radio](/docs/radio/#radios).
+
+## On your speakers
+
+The music bar's cast button sends the queue to a Sonos or another speaker on your network, or to a smart TV. The remote bar then drives it: previous, next, and any song of the queue. See [Music on speakers](/docs/casting/#music-on-speakers).
+
 ## Sleep timer
 
 In the full player, the moon button stops the music:
@@ -102,6 +110,16 @@ Songs show their album's cover. An album or artist with no picture at all, in it
 
 While music plays, the whole app takes the colours of the album's cover, and keeps them from one song to the next. A song has its album's colours and cover. Pointing at or focusing an album or a song tints the page with its colours too, as a movie's poster does. A movie or album page you open shows its own colours while it's open. Turn this off in **Settings → Appearance → Colors from the artwork**. TV mode keeps its usual colours.
 
+## Your status on Discord
+
+In the desktop app, **Settings → Playback → Discord** shows the song playing as your Discord status, "Listening to", the way Spotify does: the song, its artist and album, and how far it is. Turn on **Show what I listen to on Discord**. It's off at first, and set for each computer.
+
+It works while Discord runs on the same computer. Videos never show. Pausing, stopping or quitting Lithium clears the status. The switch appears only in the desktop app.
+
+## Your listening history
+
+Link [ListenBrainz or Last.fm](/docs/listening-history/) and every song you play to the end goes to your account there, with what's playing now. Your past plays can come into Lithium too.
+
 ## Other music apps
 
-Prefer an app made for Subsonic servers, like Symfonium, Feishin or Amperfy? It can play your Lithium music too: see [Music apps](/docs/music-apps/).
+Prefer an app made for Subsonic or Jellyfin servers, like Symfonium, Finamp, Feishin, Amperfy or Music Assistant? It can play your Lithium music too: see [Music apps](/docs/music-apps/).

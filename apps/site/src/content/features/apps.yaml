@@ -34,11 +34,13 @@ sections:
       - Start typing to search for a song to add
       - Turn it off in Settings → Playback
   - heading: Hear about it where you are
-    body: Lithium tells each person what they care about, on the channels they choose. A request is ready, a new episode is in, someone shared a playlist with you. Admins also hear when a download finishes or fails, or the server has a problem. The server can post to channels of its own too, like a public Telegram channel of what's new.
+    body: Lithium tells each person what they care about, on the channels they choose. A request is ready, a new episode is in, someone shared a playlist with you. Admins also hear when a download finishes or fails, or the server has a problem. The server can post to channels of its own too, like a public Telegram channel or a WhatsApp group of what's new.
     points:
-      - ntfy, Telegram, Discord, Slack, email, a webhook, or this device
-      - Each person picks their own channels and what they hear about
-      - Server channels choose their notifications and libraries
+      - ntfy, Telegram, Discord, Slack, WhatsApp, email, a webhook, or this device
+      - New titles arrive with their poster, and an emoji for each kind
+      - Each person picks their channels, their libraries, genres to skip and what counts as new
+      - Only titles each person may see, so kids hear about kids' titles
+      - Server channels choose their notifications, libraries and genres
       - Emails with the Lithium logo, and a plain-text version
       - A test button for every channel, and its last error when one fails
     diagram: NotifyChannels
@@ -48,6 +50,12 @@ sections:
     points:
       - Never passwords or what you typed elsewhere
       - Only sent when you press Send
+      - About shows the app's version, commit and build, and each server's version
+  - heading: Pass it on
+    body: Like Lithium? Share it with a friend from the profile menu, by link, your device's share sheet, or the network you use. Or sponsor it on GitHub, once or every month, with the amount you choose.
+    points:
+      - Share links open each network's own page; none of their scripts load in Lithium
+      - Not offered on TVs, where a phone does it better
   - heading: Everything in one place
     body: Settings, libraries, users, downloads and requests live in the same app you watch in. Simple by default, with every expert option one Advanced switch away.
     points: []

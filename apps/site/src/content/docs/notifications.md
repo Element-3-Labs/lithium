@@ -1,6 +1,6 @@
 ---
 title: Notifications
-description: "Hear about requests, new episodes and downloads on Telegram, Discord, Slack, WhatsApp, email, ntfy, a webhook or this device. Each person chooses what and where, and the server can post to channels of its own."
+description: "Hear about requests, new episodes and downloads on Telegram, Discord, Slack, WhatsApp, email, ntfy, a webhook or this device, with posters. Each person chooses what, from which libraries and genres, and where; the server can post to channels of its own."
 group: The big picture
 order: 5
 builtOn: [lettre, whatsappRust]
@@ -24,6 +24,18 @@ Admins also get **For admins**: **New request**, **Download done**, **Download f
 
 The switch at the top turns them all off without losing your choices.
 
+## New titles
+
+**New titles** chooses what **New in libraries** and **New episode** tell you about:
+
+- **Libraries**: **Every library**, or turn that off and keep only some.
+- **Genres to skip**: tap a genre to leave it out, like Horror. Tap it again to bring it back.
+- **What counts as new**: **Movies**, **New shows**, **New seasons** (of shows already in the library), **Specials** (season 0: extras, behind the scenes), **Albums** and **Videos**. All are on except **Specials**.
+
+Each list is your own: it holds only titles you may see, so a kids profile never hears about a film above its age limit.
+
+Lithium waits for new titles' details (their genres and age rating) before it tells anyone, for up to 30 minutes. Several scans of a library in that time make one notification. New music comes by album, like "Discovery (Daft Punk)". A library's first scan sends one line, like "Movies is ready: 2,000 titles", instead of listing them all, and a title already announced in the last 30 days, say after its files moved, isn't announced again.
+
 ## Where they go
 
 Under **Where they go**, press **Add a channel** and pick one. Each channel gets the notifications turned on above, unless you choose otherwise for it.
@@ -39,7 +51,7 @@ Under **Where they go**, press **Add a channel** and pick one. Each channel gets
 | **ntfy** | A **Topic**: pick a name that's hard to guess, and subscribe to it in the ntfy app. With **Advanced** on, you can use your own ntfy server and an access token. |
 | **Webhook** | A **URL**. Lithium posts JSON to it: `{key, title, body, link}`. Home Assistant, n8n and others take it. |
 
-To choose otherwise for one channel, open its **Notifications** under the channel and set any notification to **On** or **Off**; **As above** follows the switches in **What you get**. For example: everything on this device, but only **Request available** on Telegram.
+To choose otherwise for one channel, press **Settings** on the channel and set any notification to **On** or **Off**; **As above** follows the switches in **What you get**. For example: everything on this device, but only **Request available** on Telegram. Under **New titles**, the channel can also choose its own libraries, genres and what counts as new, part by part, or keep **As above**.
 
 Each channel has a **Test** button, and says when it last sent something. When a delivery fails, it shows **Last try failed** with the reason.
 
@@ -49,10 +61,11 @@ Tokens and webhook URLs are kept on your server and never shown again.
 
 The server can post too, for everyone who follows it: new titles in a public Telegram channel, downloads and problems in an admins' Discord. People keep their own channels as they are.
 
-An admin opens the server's **Settings → Server → Notifications**, and under **Channels** presses **Add a channel**. The kinds are the same as above, except **This device**. Under each channel, **Notifications, libraries** chooses:
+An admin opens the server's **Settings → Server → Notifications**, and under **Channels** presses **Add a channel**. The kinds are the same as above, except **This device**. A channel's **Settings** choose:
 
 - **Which notifications** it carries. **For everyone**: **New in libraries**, **New episode** (one post per show) and **Request available** (the title, never who asked), all on for a new channel. **For admins**: **New request**, **Download done**, **Download failed**, **Server problem** and **Update available**, off until you switch them on.
 - **Which libraries** it is told about: **Every library**, or turn that off and keep only some (to leave out a private library).
+- **Genres to skip** and **What counts as new**, as for a person.
 
 Personal notifications (**Request accepted or declined**, **Shared with you**) never reach a server channel. Each channel has a **Test** button and a switch to turn it off, and shows its last error.
 
@@ -82,7 +95,21 @@ An admin opens the server's **Notifications** settings, and under **WhatsApp**:
 
 The card then shows **Linked to** and the number. The link stays when the server restarts (it lives in `whatsapp.db` in the data folder; backups don't keep it, so link again after a restore). **Unlink** logs the server out and forgets it; WhatsApp channels then fail with "No WhatsApp number is linked" until a number is linked again. Removing Lithium from **Linked devices** on the phone unlinks it too.
 
-Messages are text: the notification's title and its line.
+Messages carry the poster, with the text as its caption, like on Telegram.
+
+## What a notification looks like
+
+Each notification starts with an emoji for its kind: 🍿 new movies, 📺 new episodes or shows, 🎵 new music, 🎉 request available, 📬 request accepted, 🚫 request declined, 🙋 new request, ✅ download done, ⚠️ download failed, 🔗 shared with you, 🆕 update available, 🩺 server problem.
+
+Notifications about titles carry their artwork: the poster of one title, or a preview of the first four posters side by side when a scan added several. Each channel shows it as it can:
+
+- **Telegram** and **WhatsApp**: the picture, with the text as its caption.
+- **Discord** and **ntfy**: the picture, attached.
+- **Email**: the picture, above the text.
+- **Slack**: text only. Slack's webhooks don't take pictures.
+- **Webhook**: the same JSON as always, without a picture.
+
+When a picture can't be sent, the text still goes. **Test** sends 🔔 with a preview of your latest titles, so you see how it looks.
 
 ## Email for the server
 
@@ -99,6 +126,9 @@ Press **Test**. Telegram only delivers to a chat that has messaged the bot first
 
 **WhatsApp is greyed out.**
 The server has no WhatsApp number linked yet: an admin links one in the server's **Notifications** settings.
+
+**My webhook to a local address is refused.**
+Only admins can send to addresses on the server's own network, like `192.168.1.20` or `localhost`. Ask an admin to add it as a server channel, or use an address outside your network.
 
 **Can other people see my channels?**
 No. Each person's channels and choices are their own, admins included. Only the server's own channels are shared, and only admins manage them.

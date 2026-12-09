@@ -10,7 +10,7 @@ export const docs = [
   { href: '/docs/how-it-fits/', label: 'How it fits together', icon: 'navigation', blurb: 'One server, every app talking to it' },
   { href: '/docs/away-from-home/', label: 'Away from home', icon: 'streaming', blurb: 'Reach your server from anywhere' },
   { href: '/docs/wanted/', label: 'Wanted & monitoring', icon: 'downloads', blurb: 'Ask for a title, Lithium finds and files it' },
-  { href: '/docs/music-apps/', label: 'Music apps', icon: 'music', blurb: 'Your music in Subsonic apps' },
+  { href: '/docs/music-apps/', label: 'Music apps', icon: 'music', blurb: 'Your music in Subsonic and Jellyfin apps' },
   { href: '/docs/api/', label: 'REST API', icon: 'apps', blurb: 'Every endpoint, by feature' },
   { href: '/docs/mcp/', label: 'Agents & MCP', icon: 'agents', blurb: 'Let an AI agent use your server' },
   { href: '/docs/', label: 'All documentation', icon: 'docs', blurb: 'Every guide, from the first steps' },
