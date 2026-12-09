@@ -671,7 +671,8 @@ pub struct DeliveryTest {
 async fn latest_titles(state: &AppState, who: Option<&CurrentUser>) -> Result<Vec<i64>, ApiError> {
     let visible = who.map_or_else(|| "1".to_owned(), |u| crate::library::item_visible("i", u));
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT i.id FROM items i WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show', 'album')
+        "SELECT i.id FROM items i
+         WHERE ((i.parent_id IS NULL AND i.kind IN ('movie', 'show')) OR i.kind = 'album')
            AND {visible} ORDER BY i.id DESC LIMIT 6"
     )))
     .fetch_all(&state.db)
@@ -711,7 +712,7 @@ pub async fn test(
         item: None,
         library: None,
         emoji: notify::emoji("test"),
-        image: notify::preview::picture(&state, &latest).await,
+        image: notify::preview::logo_poster(),
         pictures: latest,
         listing: None,
     };
@@ -1156,7 +1157,7 @@ pub async fn test_server(
         item: None,
         library: None,
         emoji: notify::emoji("test"),
-        image: notify::preview::picture(&state, &latest).await,
+        image: notify::preview::logo_poster(),
         pictures: latest,
         listing: None,
     };
