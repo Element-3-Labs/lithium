@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
+import { ArrowDownToLine, Bug, Heart, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { type FeedbackKind, openFeedback } from '@/lib/feedback'
+import { canSponsor, openSponsor } from '@/lib/sponsor'
 import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
@@ -40,6 +41,9 @@ type Entry = { id: string; render: () => ReactNode }
 export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user: activeUser } = useSession()
   const menuTrigger = useRef<HTMLButtonElement>(null)
+  // Set when an item opens a dialog: the menu then leaves focus to it (taking it back would close the
+  // dialog), and the dialog gives it back to the menu's button when it closes.
+  const toDialog = useRef(false)
   const signedIn = useServers()
   const administered = useAdministered()
   const { libraries, progress } = useLibraries()
@@ -186,10 +190,42 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
               <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
               <ChevronsUpDown className="size-4 flex-none" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="w-60">
+            <DropdownMenuContent
+              side="top"
+              align="start"
+              className="w-60"
+              onCloseAutoFocus={(e) => {
+                if (toDialog.current) e.preventDefault()
+                toDialog.current = false
+              }}
+            >
               <MenuLink to="/about" icon={Info} onNavigate={onNavigate}>
                 About {__APP_VERSION__}
               </MenuLink>
+              <FeedbackItem kind="feature" icon={Lightbulb} opener={menuTrigger} onNavigate={() => {
+                  toDialog.current = true
+                  onNavigate?.()
+                }}>
+                Request a feature
+              </FeedbackItem>
+              <FeedbackItem kind="issue" icon={Bug} opener={menuTrigger} onNavigate={() => {
+                  toDialog.current = true
+                  onNavigate?.()
+                }}>
+                Declare an issue
+              </FeedbackItem>
+              {canSponsor() && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    onNavigate?.()
+                    toDialog.current = true
+                    openSponsor(menuTrigger.current)
+                  }}
+                >
+                  <Heart />
+                  Sponsor Lithium
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               {administered.length > 0 && (
                 <>
@@ -232,13 +268,6 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   )}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuSeparator />
-              <FeedbackItem kind="feature" icon={Lightbulb} opener={menuTrigger} onNavigate={onNavigate}>
-                Request a feature
-              </FeedbackItem>
-              <FeedbackItem kind="issue" icon={Bug} opener={menuTrigger} onNavigate={onNavigate}>
-                Declare an issue
-              </FeedbackItem>
               {switchProfile && (
                 <>
                   <DropdownMenuSeparator />
