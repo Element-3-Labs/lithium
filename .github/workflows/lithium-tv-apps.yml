@@ -109,7 +109,8 @@ jobs:
           if-no-files-found: error
 
   appletv:
-    runs-on: macos-15
+    # macOS 26: its Xcode 26.5 builds Expo's Swift for tvOS (macOS 15 stops at Xcode 26.3, which fails).
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -118,11 +119,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Xcode 26
+      - name: Xcode 26.5
+        # The version the app is built and tested with locally; else the newest Xcode 26 there.
         run: |
-          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          xcode=/Applications/Xcode_26.5.app
+          [ -d "$xcode" ] || xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
           if [ -z "$xcode" ]; then echo "::error::No Xcode 26 on this runner"; exit 1; fi
           sudo xcode-select -s "$xcode"
+          xcodebuild -version
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter appletv prebuild
       # Signed to run locally (ad hoc): the simulator then grants the keychain entitlement the app's
@@ -136,7 +140,13 @@ jobs:
           set -o pipefail
           xcodebuild -workspace Lithium.xcworkspace -scheme Lithium -configuration Release \
             -sdk appletvsimulator -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/dd \
-            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build | tail -40
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build > build.log 2>&1 || {
+            # The compiler's errors (the last lines alone only say which step failed).
+            grep -E "error:|fatal error|Undefined symbol" build.log | sort -u | head -60
+            tail -40 build.log
+            exit 1
+          }
+          tail -20 build.log
           ditto -c -k --keepParent build/dd/Build/Products/Release-appletvsimulator/Lithium.app Lithium-tvos-simulator.zip
       - uses: actions/upload-artifact@v4
         with:
