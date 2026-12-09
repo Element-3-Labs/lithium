@@ -23,6 +23,7 @@ import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
 import { canSponsor } from '@/lib/sponsor'
 import SponsorDialog from '@/components/SponsorDialog'
+import ShareDialog from '@/components/ShareDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import JobsPill from '@/components/JobsPill'
 import TorrentDrop from '@/components/TorrentDrop'
@@ -174,6 +175,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <CommandPalette />
       <FeedbackDialog />
       {canSponsor() && <SponsorDialog />}
+      {canSponsor() && <ShareDialog />}
       <AddToPlaylistDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />

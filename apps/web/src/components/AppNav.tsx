@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, Heart, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
+import { ArrowDownToLine, Bug, Heart, Share2, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -12,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { type FeedbackKind, openFeedback } from '@/lib/feedback'
+import { openShare } from '@/lib/shareLithium'
 import { canSponsor, openSponsor } from '@/lib/sponsor'
 import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
@@ -226,6 +227,18 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                 >
                   <Heart />
                   Sponsor Lithium
+                </DropdownMenuItem>
+              )}
+              {canSponsor() && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    onNavigate?.()
+                    toDialog.current = true
+                    openShare(menuTrigger.current)
+                  }}
+                >
+                  <Share2 />
+                  Share Lithium
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />

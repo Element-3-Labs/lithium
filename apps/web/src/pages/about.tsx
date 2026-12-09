@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Heart } from 'lucide-react'
+import { Heart, Share2 } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/head'
 import { shell } from '@/lib/connection'
 import { feedbackPlatform, serverDiagnostics } from '@/lib/feedback'
 import { useServers } from '@/lib/servers'
+import { openShare } from '@/lib/shareLithium'
 import { canSponsor, openSponsor } from '@/lib/sponsor'
 
 const repo = 'https://github.com/Element-3-Labs/lithium'
@@ -48,10 +49,16 @@ export default function Page() {
         <h1 className="text-xl font-semibold">Lithium {__APP_VERSION__}</h1>
         <p className="mt-1 text-muted-foreground">Beta · your media, your server.</p>
         {canSponsor() && (
-          <Button className="mt-5" onClick={(e) => openSponsor(e.currentTarget)}>
-            <Heart />
-            Sponsor Lithium
-          </Button>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Button onClick={(e) => openSponsor(e.currentTarget)}>
+              <Heart />
+              Sponsor Lithium
+            </Button>
+            <Button variant="secondary" onClick={(e) => openShare(e.currentTarget)}>
+              <Share2 />
+              Share Lithium
+            </Button>
+          </div>
         )}
         <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           {app.map(([term, value]) => (

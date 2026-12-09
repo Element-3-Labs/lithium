@@ -1,9 +1,10 @@
-import { ArrowDownToLine, Bug, ChevronRight, Heart, Inbox, Info, Lightbulb, MonitorSmartphone, Repeat, Server, Settings } from 'lucide-react'
+import { ArrowDownToLine, Bug, ChevronRight, Heart, Inbox, Info, Lightbulb, MonitorSmartphone, Repeat, Server, Settings, Share2 } from 'lucide-react'
 import { type ComponentType, type ReactNode, useRef } from 'react'
 import { useCanSwitchProfile } from '@/components/AppNav'
 import { hubRow } from '@/components/hub/HubLibraries'
 import UserAvatar from '@/components/UserAvatar'
 import { openFeedback } from '@/lib/feedback'
+import { openShare } from '@/lib/shareLithium'
 import { canSponsor, openSponsor } from '@/lib/sponsor'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
@@ -31,6 +32,7 @@ export default function Page() {
   const feedback = useRef<HTMLButtonElement>(null)
   const issue = useRef<HTMLButtonElement>(null)
   const sponsor = useRef<HTMLButtonElement>(null)
+  const share = useRef<HTMLButtonElement>(null)
 
   return (
     <div className="flex flex-col gap-8">
@@ -93,6 +95,14 @@ export default function Page() {
             <button ref={sponsor} type="button" className={cn(hubRow, 'w-full text-left')} onClick={() => openSponsor(sponsor.current)}>
               <RowIcon icon={Heart} />
               <span className="font-medium">Sponsor Lithium</span>
+            </button>
+          </li>
+        )}
+        {canSponsor() && (
+          <li>
+            <button ref={share} type="button" className={cn(hubRow, 'w-full text-left')} onClick={() => openShare(share.current)}>
+              <RowIcon icon={Share2} />
+              <span className="font-medium">Share Lithium</span>
             </button>
           </li>
         )}
