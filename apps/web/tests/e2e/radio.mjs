@@ -77,6 +77,15 @@ await add.waitFor({ state: 'hidden' })
 await page.getByRole('button', { name: 'Play Talk Live' }).waitFor()
 await page.screenshot({ path: `${out}/radio-library-${name}.png` })
 
+step('its card on the server’s libraries says it is ready, with no scan and no size')
+// In a tab of its own: the library page stays as the steps below expect it.
+const cards = await page.context().newPage()
+await cards.goto(`${base}/server/${encodeURIComponent(key)}/libraries`)
+const card = cards.locator('article').filter({ has: cards.getByRole('heading', { name: library.name }) })
+await card.getByText('Ready to listen').waitFor()
+if (await card.getByText(/first scan|0 B/).count()) throw new Error('the radio card talks of scans or sizes')
+await cards.close()
+
 step('a station plays live in the bar: no time, scrubber, shuffle, repeat or queue, and Next goes to the other station')
 await page.getByRole('button', { name: 'Play E2E Jazz' }).click()
 const bar = page.getByRole('region', { name: 'Now playing: E2E Jazz (live radio)' })

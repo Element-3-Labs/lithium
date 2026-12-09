@@ -84,7 +84,8 @@ export default function LibraryCard({
               </Link>
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {count} · {library.source === 'indexers' ? 'Streaming' : formatBytes(library.stats.total_size)}
+              {count}
+              {library.kind === 'radio' ? '' : ` · ${library.source === 'indexers' ? 'Streaming' : formatBytes(library.stats.total_size)}`}
             </p>
             {advanced && <p className="mt-1 truncate text-xs text-muted-foreground">{library.folders.join(' · ')}</p>}
           </div>
