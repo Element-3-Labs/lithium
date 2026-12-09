@@ -4,7 +4,7 @@ import { getCollection } from 'astro:content'
 import { icons } from '../components/icons'
 import { catalog } from '../data/catalog'
 import { devices, docs as docsMenu, media } from '../data/site'
-import { adminOperations, features, readDocument, readServerSources } from '../lib/openapi'
+import { features, readDocument } from '../lib/openapi'
 import { buildIndex, type DocPage, type Index, KINDS, type Page } from '../lib/search'
 
 export const GET: APIRoute = async () => {
@@ -40,7 +40,7 @@ export const GET: APIRoute = async () => {
     }
   })
 
-  const api = features(readDocument(), adminOperations(readServerSources()))
+  const api = features(readDocument())
   const entries = buildIndex({ pages, docs, api, cards: catalog })
 
   // Only the icons the palette shows, so the page itself carries none.

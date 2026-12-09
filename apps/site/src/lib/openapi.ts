@@ -1,7 +1,7 @@
 // The API reference, read from the server's OpenAPI document (packages/api-client/openapi.json,
 // committed and checked against the server in CI). Pure functions over the document, so tests
 // can feed them small ones.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export type Schema = {
@@ -33,6 +33,8 @@ export type Operation = {
   responses?: Record<string, { description?: string; content?: Content }>
   security?: Record<string, string[]>[]
   'x-scope'?: Scope
+  /** Only owners and admins may call it (the server marks it, and a server test keeps the marks true). */
+  'x-admin'?: boolean
 }
 export type Document = {
   info: { version: string }
@@ -92,41 +94,9 @@ export const FEATURES: { tag: string; name: string; blurb: string; admin?: boole
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options']
 const isPublic = (op: Operation) => op.security?.some((s) => Object.keys(s).length === 0) ?? false
-const ADMIN_TEXT = /\((?:owners? and )?admin(?:istrator)?s(?: only)?\)|, for admins\./i
-
-/**
- * The operations whose handler starts by checking that the caller is an admin, from the server's
- * source: `operation_id = "…"`, the next `async fn`, and `….require_admin()?;` at its top level.
- * shortcut: a source scan; a full solution would have the server mark admin-only routes itself
- * (an `x-admin` extension), which needs the checks moved out of the handlers into a route layer.
- */
-export function adminOperations(sources: string[]): Set<string> {
-  const ids = new Set<string>()
-  for (const src of sources) {
-    for (const m of src.matchAll(/operation_id = "([a-z0-9_]+)"/g)) {
-      const rest = src.slice(m.index)
-      const fn = rest.search(/\basync fn /)
-      if (fn < 0) continue
-      const end = rest.slice(fn).search(/\n\}\n/)
-      const body = rest.slice(fn, end < 0 ? undefined : fn + end)
-      if (/\n {4}[a-z_.]+\.require_admin\(\)\?;/.test(body)) ids.add(m[1]!)
-    }
-  }
-  return ids
-}
-
-/** The server's Rust sources, or none when the site is built without them. */
-export function readServerSources(): string[] {
-  const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : f.endsWith('.rs') ? [join(dir, f)] : []))
-  try {
-    return walk(join(process.cwd(), '../../crates/lithium-server/src')).map((f) => readFileSync(f, 'utf8'))
-  } catch {
-    return []
-  }
-}
 
 /** Every operation under its first tag, as features in reading order; operations keep the document's order. */
-export function features(doc: Document, admin: Set<string> = new Set()): Feature[] {
+export function features(doc: Document): Feature[] {
   const byTag = new Map<string, Entry[]>()
   for (const [path, item] of Object.entries(doc.paths)) {
     for (const method of METHODS) {
@@ -142,7 +112,7 @@ export function features(doc: Document, admin: Set<string> = new Set()): Feature
         description: op.description ?? '',
         public: open,
         scope: open ? undefined : op['x-scope'],
-        admin: admin.has(op.operationId) || ADMIN_TEXT.test(`${op.summary ?? ''} ${op.description ?? ''}`),
+        admin: op['x-admin'] === true,
         parameters: op.parameters ?? [],
         body: body ? { mime: body[0], schema: body[1].schema, required: op.requestBody?.required ?? false } : undefined,
         responses: Object.entries(op.responses ?? {}).map(([status, r]) => {
