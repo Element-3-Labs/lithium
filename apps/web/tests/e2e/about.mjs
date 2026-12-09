@@ -1,5 +1,5 @@
 // The profile menu (About first, then the servers; Switch profile last) and the About page it opens: the app's version,
-// commit and build time, and each signed-in server's version. Keyboard only.
+// commit and build time, each signed-in server’s version, and Check for updates (GitHub stubbed). Keyboard only.
 // Usage: BASE_URL=http://localhost:18891 OUT_DIR=… node tests/e2e/about.mjs
 // The server's owner is `alex` ("a long password").
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -72,6 +72,37 @@ try {
   if (!/^[0-9a-f]{7,}$|^unknown$/.test(commit)) throw new Error(`odd commit: ${commit}`)
   const servers = page.getByRole('region', { name: 'Your servers' })
   await servers.locator('dd').filter({ hasText: / · / }).first().waitFor({ timeout: 5000 })
+
+  step('Check for updates asks GitHub: a newer release, up to date, and a refusal')
+  // GitHub stands in: what the next check answers.
+  let releases = { status: 200, body: [] }
+  await page.route('https://api.github.com/repos/Element-3-Labs/lithium/releases*', (route) =>
+    route.fulfill({ status: releases.status, contentType: 'application/json', body: JSON.stringify(releases.body) }),
+  )
+  const [major, minor] = version.split('.').map(Number)
+  const newer = `${major}.${minor + 1}.0`
+  releases.body = [
+    { tag_name: `v${major + 1}.0.0`, draft: true, prerelease: false },
+    { tag_name: 'ffmpeg-9.1-2', draft: false, prerelease: false },
+    { tag_name: `v${newer}`, draft: false, prerelease: false },
+    { tag_name: `v${version}`, draft: false, prerelease: false },
+  ]
+  const check = page.getByRole('button', { name: 'Check for updates' })
+  const status = main.getByRole('status').filter({ hasText: /Lithium .* (available|up to date)|check for updates/ })
+  await check.focus()
+  await page.keyboard.press('Enter')
+  await status.filter({ hasText: `Lithium ${newer} is available. This page comes with your server` }).waitFor({ timeout: 5000 })
+  const whatsNew = main.getByRole('link', { name: `What’s new in ${newer}` })
+  if ((await whatsNew.getAttribute('href')) !== `https://lithium.stream/changelog/#v${newer}`) throw new Error('the new version’s link is wrong')
+  await page.screenshot({ path: `${out}/about-update.png` })
+
+  releases.body = [{ tag_name: `v${version}`, draft: false, prerelease: false }]
+  await check.click()
+  await status.filter({ hasText: 'Lithium is up to date.' }).waitFor({ timeout: 5000 })
+
+  releases = { status: 403, body: { message: 'rate limited' } }
+  await check.click()
+  await status.filter({ hasText: 'Couldn’t check for updates: too many checks, try again later' }).waitFor({ timeout: 5000 })
   await page.screenshot({ path: `${out}/about.png` })
   step('passed')
 } finally {
