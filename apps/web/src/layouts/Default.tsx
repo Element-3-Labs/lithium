@@ -21,6 +21,7 @@ import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
+import SidebarDialog from '@/components/settings/SidebarDialog'
 import { canSponsor } from '@/lib/sponsor'
 import SponsorDialog from '@/components/SponsorDialog'
 import ShareDialog from '@/components/ShareDialog'
@@ -176,6 +177,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <RemotePanel />
       <CommandPalette />
       <FeedbackDialog />
+      <SidebarDialog />
       {canSponsor() && <SponsorDialog />}
       {canSponsor() && <ShareDialog />}
       <AddToPlaylistDialog />

@@ -2,7 +2,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import PlaylistHomeSettings from '@/components/playlists/PlaylistHomeSettings'
 import { Switch } from '@/components/ui/switch'
 import { homeSections, PER_ROW, setHomeSections } from '@/lib/homeSections'
-import { Link } from '@/lib/nav'
+import { openSidebarSettings } from '@/lib/sidebar'
 import { cn } from '@/lib/utils'
 
 const ROWS = [
@@ -68,9 +68,18 @@ export default function HomeSettings({ open, onOpenChange }: { open: boolean; on
         <h3 className={heading}>Library shelves</h3>
         <p className="text-sm text-muted-foreground">
           In the sidebar’s order, without the libraries it hides.{' '}
-          <Link to="/settings/appearance" className="text-primary underline underline-offset-4" onClick={() => onOpenChange(false)}>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            className="text-primary underline underline-offset-4"
+            // One dialog at a time: Home's closes, and the sidebar's gives the focus back to the page.
+            onClick={() => {
+              onOpenChange(false)
+              openSidebarSettings(null)
+            }}
+          >
             Customize the sidebar
-          </Link>
+          </button>
         </p>
         <PlaylistHomeSettings />
       </DialogContent>
