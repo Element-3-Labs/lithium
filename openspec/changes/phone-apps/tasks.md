@@ -2,12 +2,12 @@
 
 ## 1. Web UI: shells that aren't TVs
 
-- [ ] 1.1 `lib/connection.ts`:
+- [x] 1.1 `lib/connection.ts`:
   - `Shell` gains `platform: 'ios'` and an optional `form: 'phone' | 'tablet' | 'tv'`;
   - `shell()` keeps `window.lithiumShell` first; for a Capacitor iOS shell it returns `{ platform: 'ios', tv: false }`;
   - `deviceName()` gives "iPhone", "iPad", "Android phone", "Android tablet" or "Android TV".
   Verify: vitest `lib/connection.test.ts` covers each shell and form, and `pnpm --filter web exec vitest run src/lib/connection.test.ts` passes.
-- [ ] 1.2 Check that nothing else assumes "Capacitor means TV" (grep `getPlatform`, `shell()?.platform === 'android'`). Android-only native bridges (`nativePlayer`, Cast, Nearby, Speech) stay on for Android phones; iOS gets none of them. Verify: `pnpm typecheck && pnpm test` passes.
+- [x] 1.2 Check that nothing else assumes "Capacitor means TV" (grep `getPlatform`, `shell()?.platform === 'android'`). Android-only native bridges (`nativePlayer`, Cast, Nearby, Speech) stay on for Android phones; iOS gets none of them. Verify: `pnpm typecheck && pnpm test` passes.
 - [ ] 1.3 e2e `apps/web/tests/e2e/phone-apps.mjs`, in Chrome with phone emulation:
   - with a fake `window.lithiumShell` for iOS and for an Android phone, check that the tab bar shows, TV mode is off, and signing in with an address and token lands on Home;
   - check that Settings → Devices names the device "iPhone" / "Android phone".

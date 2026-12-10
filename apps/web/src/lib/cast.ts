@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { type Entry, unwrap } from '@lithium/core'
 import { useEffect } from 'react'
-import { shell } from './connection'
+import { appKind } from './connection'
 import { announce, useEvents } from './events'
 import { api } from './servers'
 import { createStore } from './store'
@@ -82,7 +82,7 @@ export function progressSaver(save: (position: number, duration: number) => void
 const ALLOW_KEY = 'lithium-cast-receiver'
 const NAME_KEY = 'lithium-cast-name'
 
-/** Casting to this screen: on in the TV and desktop apps, off in browsers, unless the person chose. */
+/** Casting to this screen: on in the TV and desktop apps, off in browsers and on phones, unless the person chose. */
 export function allowedByDefault(stored: string | null, inShell: boolean): boolean {
   return stored === null ? inShell : stored === 'true'
 }
@@ -103,16 +103,11 @@ function write(key: string, value: string) {
 }
 
 /** "Allow casting to this screen" and the screen's name (empty: the device's own name). */
-export const receiverSettings = createStore({ allow: allowedByDefault(read(ALLOW_KEY), !!shell()), name: read(NAME_KEY) ?? '' })
+export const receiverSettings = createStore({ allow: allowedByDefault(read(ALLOW_KEY), appKind() === 'tv' || appKind() === 'desktop'), name: read(NAME_KEY) ?? '' })
 export function setReceiverSettings(next: { allow: boolean; name: string }) {
   write(ALLOW_KEY, String(next.allow))
   write(NAME_KEY, next.name)
   receiverSettings.set(next)
-}
-
-function receiverKind(): 'tv' | 'desktop' | 'browser' {
-  const current = shell()
-  return !current ? 'browser' : current.tv ? 'tv' : 'desktop'
 }
 
 /** A receiver reports at least this often while playing (and at once on a change). */
@@ -134,7 +129,7 @@ export function livePosition(state: { position: number; duration: number; paused
  */
 export function useCasting() {
   const { allow, name } = receiverSettings.use()
-  useEffect(() => announce(allow ? { name, kind: receiverKind() } : null), [allow, name])
+  useEffect(() => announce(allow ? { name, kind: appKind() } : null), [allow, name])
   useEvents((event) => {
     if (event.type === 'cast.play') incoming.set({ ...(event.data as Omit<Incoming, 'server'>), server: event.server })
     else if (event.type === 'cast.control') castControl.current?.(event.data as CastControl)

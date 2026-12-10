@@ -1,5 +1,5 @@
 // Feature requests and issue reports: what the website's and the app's forms accept (checked again by lithium.stream).
-export const PLATFORMS = ['Web browser', 'macOS', 'Windows', 'Linux', 'Android TV / Google TV', 'Fire TV', 'Apple TV', 'Samsung TV', 'LG TV', 'Xbox', 'Server'] as const
+export const PLATFORMS = ['Web browser', 'macOS', 'Windows', 'Linux', 'iPhone / iPad', 'Android phone / tablet', 'Android TV / Google TV', 'Fire TV', 'Apple TV', 'Samsung TV', 'LG TV', 'Xbox', 'Server'] as const
 export type Platform = (typeof PLATFORMS)[number]
 export const TITLE_MAX = 120
 export const TEXT_MAX = 4000

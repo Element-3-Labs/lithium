@@ -73,7 +73,7 @@ function sync() {
 let announcement: string | null = null
 
 /** Offers this device for casting on every server's socket (`null` withdraws it); reconnects repeat it. */
-export function announce(data: { name: string; kind: 'tv' | 'desktop' | 'browser' } | null) {
+export function announce(data: { name: string; kind: 'tv' | 'desktop' | 'phone' | 'browser' } | null) {
   const message = JSON.stringify({ type: 'receiver', data })
   if (!data && !announcement) return
   announcement = data ? message : null

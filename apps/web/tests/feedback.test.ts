@@ -9,6 +9,8 @@ describe('feedbackPlatform', () => {
     [{ platform: 'desktop', tv: false }, 'Mozilla/5.0 (X11; Linux x86_64)', 'Linux'],
     [{ platform: 'android', tv: true }, 'Mozilla/5.0 (Linux; Android 11; AFTKA Build/RS8101)', 'Fire TV'],
     [{ platform: 'android', tv: true }, 'Mozilla/5.0 (Linux; Android 12; Chromecast)', 'Android TV / Google TV'],
+    [{ platform: 'android', tv: false }, 'Mozilla/5.0 (Linux; Android 15; Pixel 9)', 'Android phone / tablet'],
+    [{ platform: 'ios', tv: false }, '', 'iPhone / iPad'],
     [{ platform: 'tizen', tv: true }, '', 'Samsung TV'],
     [{ platform: 'webos', tv: true }, '', 'LG TV'],
     [{ platform: 'xbox', tv: true }, '', 'Xbox'],
