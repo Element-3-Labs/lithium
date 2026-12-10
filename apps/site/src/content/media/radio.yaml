@@ -1,0 +1,34 @@
+title: Radio
+seoTitle: "Radio: web stations and endless music from your library"
+description: A Radio library in Lithium holds live web radio stations and radios, endless music from your own library picked by a few rules, with radios made for each listener.
+lead: Live stations from around the world, and radios that play your own music without end. Pick a few rules, turn a dial from familiar to new, or start a radio from any song you like.
+order: 4
+builtOn: [ffmpeg, image, reqwest, sqlite, rust]
+sections:
+  - heading: Radios that never end
+    body: A radio plays music from your own libraries, ten songs at a time, and adds more before the queue runs out. Choose genres, years, your favorites or songs you haven't played lately, and it keeps going for as long as you listen.
+    points:
+      - The same artist never comes back too soon
+      - Nothing it just played comes back
+      - A cover made of its first albums
+    shot: radio
+    alt: A Radio library with radios made for you and three saved radios, each with a cover of four albums
+  - heading: From familiar to new to you
+    body: One dial sets what a radio leans to. Familiar plays the songs you play often, love or rate highly. New to you plays songs you've never heard and artists you rarely listen to.
+    points:
+      - Each listener gets their own picks from the same radio
+      - A sample of what it would play while you set it up
+  - heading: Made for you
+    body: Every Radio library opens with radios picked from what each person plays, by their favorite genres and decades, their favorites, songs to rediscover, and music new to them. Play one, or keep it in the library.
+  - heading: Start radio from anything
+    body: On an artist, an album or a song, choose Start radio for more like it. It plays that artist, artists like them, and songs of the same genres from around the same years. Say it or type it too, "start radio Josh Woodward".
+    points:
+      - Similar artists from ListenBrainz, kept for a month
+      - Without internet, genres and years still pick the music
+  - heading: Web stations, live
+    body: Add stations from a directory of more than 50,000, with their logo, country and format, or by their stream address. The music bar shows Live, and Next moves to the library's next station.
+    points:
+      - Search by name and country
+      - .pls and .m3u addresses work too
+      - Media keys and your system's controls, as for music
+      - Everyone with the library listens; owners and admins choose what's in it

@@ -1,4 +1,4 @@
-// The header's Media menu: opens with Enter, lists the three pages, closes with Escape back on its button.
+// The header's Media menu: opens with Enter, lists the four pages, closes with Escape back on its button.
 // The Docs menu: key guides and the REST API, marked current on the API pages.
 // Usage: pnpm build, serve dist (e.g. wrangler pages dev dist --port 8788), then BASE_URL=… node tests/e2e/media-menu.mjs
 import assert from 'node:assert/strict'
@@ -14,8 +14,8 @@ const button = page.getByRole('button', { name: 'Media' })
 await button.focus()
 await page.keyboard.press('Enter')
 assert.equal(await button.getAttribute('aria-expanded'), 'true')
-for (const name of ['Movies', 'TV Shows', 'Music']) await page.locator('#media-list').getByRole('link', { name: new RegExp(`^${name}`) }).waitFor()
-console.log('• Enter opens the menu with Movies, TV Shows and Music')
+for (const name of ['Movies', 'TV Shows', 'Music', 'Radio']) await page.locator('#media-list').getByRole('link', { name: new RegExp(`^${name}`) }).waitFor()
+console.log('• Enter opens the menu with Movies, TV Shows, Music and Radio')
 
 await page.keyboard.press('Tab')
 assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /^Movies/)
@@ -25,10 +25,7 @@ assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim
 console.log('• Tab moves into it; Escape closes it and focus returns to Media')
 
 await page.keyboard.press('Enter')
-await page.keyboard.press('Tab')
-await page.keyboard.press('Tab')
-await page.keyboard.press('Tab')
-await page.keyboard.press('Tab')
+for (let i = 0; i < 5; i++) await page.keyboard.press('Tab')
 assert.equal(await button.getAttribute('aria-expanded'), 'false')
 console.log('• tabbing past the last link closes it')
 

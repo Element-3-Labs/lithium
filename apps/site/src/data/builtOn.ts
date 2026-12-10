@@ -17,7 +17,7 @@ export const projects = {
   sysinfo: { name: 'sysinfo', url: 'https://github.com/GuillaumeGomez/sysinfo', license: 'MIT', does: 'The server’s CPU, memory and network figures.' },
   ffmpeg: { name: 'FFmpeg', url: 'https://ffmpeg.org/', license: 'LGPL 2.1', does: 'Reads media files and converts what a device can’t play.' },
   openh264: { name: 'OpenH264', url: 'https://www.openh264.org/', license: 'BSD 2-Clause', does: 'H.264 video encoding in Lithium’s FFmpeg.' },
-  libwebp: { name: 'libwebp', url: 'https://chromium.googlesource.com/webm/libwebp', license: 'BSD 3-Clause', does: 'WebP images in Lithium’s FFmpeg: artwork and previews.' },
+  libwebp: { name: 'libwebp', url: 'https://chromium.googlesource.com/webm/libwebp', license: 'BSD 3-Clause', does: 'WebP images in Lithium’s FFmpeg: artwork.' },
   lofty: { name: 'Lofty', url: 'https://github.com/Serial-ATA/lofty-rs', license: 'MIT or Apache 2.0', does: 'Reads music tags.' },
   image: { name: 'image', url: 'https://github.com/image-rs/image', license: 'MIT or Apache 2.0', does: 'Resizes posters and artwork.' },
   hlsjs: { name: 'hls.js', url: 'https://github.com/video-dev/hls.js', license: 'Apache 2.0', does: 'Plays streams in web browsers.' },
