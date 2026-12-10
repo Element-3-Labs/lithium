@@ -1,5 +1,4 @@
 import { createStore } from './store'
-import { isTv } from './tv'
 
 const KEY = 'lithium-floating-ui'
 function read(): boolean {
@@ -22,9 +21,9 @@ export function setFloatingUi(on: boolean) {
   }
 }
 
-/** Keeps `html.floating` (the `floating:` variant) in step with the choice; never on a TV. */
+/** Keeps `html.floating` (the `floating:` variant) in step with the choice. */
 export function installFloatingUi() {
-  const apply = (on: boolean) => document.documentElement.classList.toggle('floating', on && !isTv())
+  const apply = (on: boolean) => document.documentElement.classList.toggle('floating', on)
   apply(floatingUi.get())
   return floatingUi.subscribe(() => apply(floatingUi.get()))
 }

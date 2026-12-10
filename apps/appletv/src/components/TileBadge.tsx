@@ -41,3 +41,8 @@ export function WatchedMark() {
     </View>
   )
 }
+
+/** A library item's pill: streaming titles say whether they stream or are being checked (web `streamState`). */
+export function streamState(item: { stream_state?: string | null }): TileState | null {
+  return item.stream_state === 'available' ? 'stream' : item.stream_state === 'pending' ? 'checking' : null
+}

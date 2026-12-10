@@ -4,9 +4,10 @@ import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from '../Focusable'
+import { PreviewTag } from '../music/QueueSheet'
 
-/** One track as a list shows it. */
-export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; quality?: string }
+/** One track as a list shows it; `playable: false` is a Discover track without a preview (out of the remote's way). */
+export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; quality?: string; preview?: boolean; playable?: boolean }
 
 /**
  * An album's tracks (web components/title/TrackList.tsx): each row one control that plays the album
@@ -23,13 +24,16 @@ export function TrackList({ rows, current = null, sounding = false, onActivate, 
         const isCurrent = current === index
         const playing = isCurrent && sounding
         const Icon = playing ? Pause : Play
+        const disabled = row.playable === false
         return (
           <Focusable
             key={row.key}
             ref={(view: View | null) => void (self = view)}
             accessibilityRole="button"
-            accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${row.title}`}
-            accessibilityState={{ selected: isCurrent }}
+            accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${row.title}${row.preview ? ' (preview)' : ''}`}
+            accessibilityState={{ selected: isCurrent, disabled }}
+            focusable={!disabled}
+            disabled={disabled}
             onPress={() => onActivate(index)}
             onLongPress={() => onMenu(index, self)}
             radius={radius.lg}
@@ -42,6 +46,8 @@ export function TrackList({ rows, current = null, sounding = false, onActivate, 
                 <Text numberOfLines={1} style={[type.body, { flex: 1, fontWeight: '500', color: colors.foreground }]}>
                   {row.title}
                 </Text>
+                {row.preview && <PreviewTag />}
+                {disabled && <Text style={[type.bodySm, { color: colors.muted }]}>No preview</Text>}
                 {row.quality ? <Text style={[type.bodySm, { color: colors.muted }]}>{row.quality}</Text> : null}
                 {(row.length ?? 0) >= 1 ? <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(row.length!)}</Text> : null}
               </View>

@@ -149,6 +149,7 @@ export default function Discover() {
                   key={k.value}
                   label={k.label}
                   on={k.value === kind}
+                  onFocus={arrive}
                   onPress={() => {
                     setKind(k.value)
                     setGenre(undefined)
@@ -156,22 +157,24 @@ export default function Discover() {
                 />
               ))}
             </View>
-            <SearchField value={typed} onChangeText={setTyped} onSubmitEditing={() => setQuery(typed.trim())} placeholder={PLACEHOLDER[kind]} width={px(448)} />
-            {typed ? (
-              <TextButton
-                label="Clear search"
-                onPress={() => {
-                  setTyped('')
-                  setQuery('')
-                }}
-              />
-            ) : null}
+            <SearchField
+              value={typed}
+              onChangeText={setTyped}
+              onSubmitEditing={() => setQuery(typed.trim())}
+              placeholder={PLACEHOLDER[kind]}
+              width={px(448)}
+              onFocus={arrive}
+              onClear={() => {
+                setTyped('')
+                setQuery('')
+              }}
+            />
           </View>
           {!query && genres.length > 0 && (
             <View accessibilityLabel="Genre" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-              <Pill label="All genres" on={genre === undefined} onPress={() => setGenre(undefined)} />
+              <Pill label="All genres" on={genre === undefined} onFocus={arrive} onPress={() => setGenre(undefined)} />
               {genres.map((g) => (
-                <Pill key={g.id} label={g.name} on={g.id === genre} onPress={() => setGenre(g.id)} />
+                <Pill key={g.id} label={g.name} on={g.id === genre} onFocus={arrive} onPress={() => setGenre(g.id)} />
               ))}
             </View>
           )}

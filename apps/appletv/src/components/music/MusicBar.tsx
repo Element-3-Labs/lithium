@@ -8,6 +8,7 @@ import { Focusable } from '@/components/Focusable'
 import { IconButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { useTheme } from '@/lib/artwork'
+import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import { queue, queuePanel, setRepeat, shuffleQueue, unshuffleQueue } from '@/lib/queue'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 
@@ -122,7 +123,7 @@ export function MusicBar(props: MusicBarProps) {
   const { title, paused, position, duration, live } = props
   const timeline = (props.timeline ?? true) && !live
   return (
-    <View accessibilityLabel={`Now playing: ${title}`} style={{ borderTopWidth: 1, borderColor: theme.border, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.95) }}>
+    <View accessibilityLabel={`Now playing: ${title}`} style={[{ borderTopWidth: 1, borderColor: theme.border, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.95) }, floatingUi.use() && floatingPanel]}>
       <View style={{ width: '100%', maxWidth: 1600, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space[5], paddingHorizontal: space[8], paddingVertical: space[3] }}>
         <View style={{ width: px(256), flexDirection: 'row', alignItems: 'center', gap: space[3], flex: timeline ? undefined : 1 }}>
           <Cover poster={props.poster} size={px(48)} live={live} />

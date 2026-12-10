@@ -1,25 +1,33 @@
 import type { Schemas } from '@lithium/api-client'
 import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
-import { type Href, router, usePathname } from 'expo-router'
-import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Share2, Sparkles } from 'lucide-react-native'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Image, Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
+import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings } from 'lucide-react-native'
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
+import { Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { appVersion, feedbackOpen } from '@/lib/feedback'
 import { useAllLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
-import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
-import { useServers, useSession } from '@/lib/session'
+import { floatingPanel, floatingUi } from '@/lib/floatingUi'
+import { loadPlaylists, playlistHref, playlists as playlistStore } from '@/lib/playlists'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { loadSidebar, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
-import { shareOpen, sponsorOpen } from '@/lib/sponsor'
-import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
+import { canRequest } from '@/lib/requests'
+import { controlling } from '@/lib/remote'
+import { listen, voice } from '@/lib/voice'
+import { colors, layout, px, radius, space, type } from '@/theme'
+import { Wordmark } from './ui'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
-import { MenuItem } from './ItemMenu'
+import { MenuItem, openMenu } from './ItemMenu'
+import { PLAYLIST_ICONS, PlaylistCover } from './PlaylistCover'
+import { usePlaylistMenu } from './PlaylistMenu'
+import { toTop } from './Page'
 
-const PLAYLIST_ICONS: Record<string, LucideIcon> = { favorites: Heart, later: Clock, smart: Sparkles, manual: ListMusic }
+/** Room for the focus ring (3 pt, 3 pt out) inside the scrolling list. */
+const RING_ROOM = layout.ring + layout.ringOffset + space[1]
 /** Pinned playlists shown before "All playlists". */
 const SHOWN = 3
 
@@ -35,51 +43,67 @@ export function Sidebar() {
   // Every server's libraries; the order, hidden entries and playlists are the primary server's (the person's account).
   const libraries = useAllLibraries()
   // With several servers, each library says whose it is (web AppNav "Movies · Friend's server").
-  const { inUse } = useServers()
+  const { inUse, apiFor } = useServers()
   const several = inUse.length > 1
   const serverName = (key: string) => inUse.find((s) => s.key === key)?.name ?? ''
   const prefs = sidebarPrefs.use()
+  const floating = floatingUi.use()
   const playlists = playlistStore.use()
+  const servers = inUse.map((s) => `${s.key}:${s.token}`).join(' ')
+  useEffect(() => void loadSidebar(api), [api])
+  // Every server's playlists (web AppNav): pinned ones from a friend's server show here too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `servers` names the signed-in servers.
   useEffect(() => {
-    loadSidebar(api)
-    void loadPlaylists(api)
-  }, [api])
+    for (const s of inUse) void loadPlaylists(apiFor(s.key), s.key)
+  }, [servers])
+  const shownServer = useGlobalSearchParams<{ server?: string }>().server
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
-  const go = (to: string) => () => (active(to) ? undefined : router.navigate(to as Href))
+  const top = () => toTop.set((n) => n + 1)
+  // The page in front, chosen again, goes back to its top (web AppNav).
+  const go = (to: string) => () => (active(to) ? top() : router.navigate(to as Href))
 
-  const explore: { to: string; label: string; icon: LucideIcon }[] = [
+  const [entry, setEntry] = useState<View | null>(null)
+  const listening = voice.use()?.phase === 'listening'
+  const explore: { to: string; label: string; icon: LucideIcon; press?: () => void; on?: boolean }[] = [
     { to: '/search', label: 'Search', icon: Search },
-    // The web's voice button: holding Siri dictates into that page's field (tvOS gives apps no microphone).
-    { to: '/voice', label: 'Speak a command', icon: Mic },
+    // The web's voice button: the system keyboard opens, where holding Siri dictates (tvOS gives apps no microphone).
+    { to: '#voice', label: listening ? 'Stop listening' : 'Speak a command', icon: Mic, press: () => listen.current?.(), on: listening },
     { to: '/discover', label: 'Discover', icon: Compass },
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-    ...(user && (user.role === 'owner' || user.role === 'admin' || user.requests !== 'none') ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
+    ...(inUse.some((s) => s.user && canRequest(s.user)) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
   const togglePlaylists = () => saveSidebar(api, { ...prefs, playlists_open: !prefs.playlists_open })
-  const pinned = playlists.filter((p) => p.pinned)
+  const pinned = inUse.flatMap((s) => (playlists[s.key] ?? []).filter((p) => p.pinned).map((p) => ({ ...p, server: s.key })))
   const entries: { id: string; render: () => ReactNode }[] = [
     { id: 'home', render: () => <NavItem key="home" icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
     ...libraries.map((library) => {
       const to = `/libraries/${encodeURIComponent(library.server)}/${library.id}`
       const here = decodeURIComponent(pathname) === `/libraries/${library.server}/${library.id}`
       const id = libraryEntry(library.server, library.id)
-      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
+      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? top : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
       render: () => (
         <View key="playlists" style={{ marginTop: space[4], gap: space[0.5] }} accessibilityLabel="Playlists">
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Focusable accessibilityRole="button" accessibilityState={{ expanded: prefs.playlists_open }} onPress={togglePlaylists} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingVertical: space[1.5] }}>
+            <Focusable accessibilityRole="button" accessibilityState={{ expanded: prefs.playlists_open }} onPress={togglePlaylists} radius={radius.md} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingVertical: space[1.5] }}>
               <Text style={[type.label, { color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.025 * px(12) }]}>Playlists</Text>
               <ChevronDown size={px(14)} color={colors.muted} style={{ transform: [{ rotate: prefs.playlists_open ? '0deg' : '-90deg' }] }} />
             </Focusable>
-            <Focusable accessibilityRole="button" accessibilityLabel="New playlist" onPress={() => router.navigate('/playlists?new=1')} style={{ width: px(32), height: px(32), alignItems: 'center', justifyContent: 'center' }}>
+            <Focusable accessibilityRole="button" accessibilityLabel="New playlist" radius={radius.md} onPress={() => router.navigate('/playlists?new=1')} style={{ width: px(32), height: px(32), alignItems: 'center', justifyContent: 'center' }}>
               <Plus size={px(16)} color={colors.muted} />
             </Focusable>
           </View>
           {prefs.playlists_open &&
-            pinned.slice(0, SHOWN).map((p) => <NavItem key={p.id} icon={PLAYLIST_ICONS[p.kind] ?? ListMusic} label={p.name} current={pathname === `/playlists/${p.id}`} dot={p.unseen > 0 ? `${p.unseen} new` : undefined} onPress={go(`/playlists/${p.id}`)} />)}
+            pinned.slice(0, SHOWN).map((p) => {
+              const here = pathname === `/playlists/${p.id}` && (shownServer ?? inUse[0]?.key) === p.server
+              return (
+                <ServerScope key={`${p.server}-${p.id}`} server={p.server}>
+                  <PlaylistItem playlist={p} suffix={several ? serverName(p.server) : undefined} current={here} onPress={here ? top : () => router.navigate(playlistHref(p.server, p.id))} />
+                </ServerScope>
+              )
+            })}
           {prefs.playlists_open && <NavItem icon={Library} label={pinned.length > SHOWN ? `All playlists · ${pinned.length - SHOWN} more` : 'All playlists'} current={pathname === '/playlists'} onPress={go('/playlists')} />}
         </View>
       ),
@@ -88,23 +112,33 @@ export function Sidebar() {
   const { shown } = arrange(entries, prefs)
 
   return (
-    <TVFocusGuideView autoFocus trapFocusUp trapFocusDown style={{ width: layout.sidebar, backgroundColor: theme.surface, paddingHorizontal: space[4], paddingVertical: space[5] }} accessibilityLabel="Main">
+    <TVFocusGuideView
+      autoFocus
+      trapFocusUp
+      trapFocusDown
+      style={[{ width: layout.sidebar, backgroundColor: theme.surface, paddingHorizontal: space[4], paddingVertical: space[5] }, floating && { marginVertical: space[3], marginLeft: space[3], borderColor: theme.border }, floating && floatingPanel]}
+      accessibilityLabel="Main"
+    >
       {/* The logo (32 px, 6 px in) sits over the entries' icons; the name starts where their labels do. */}
-      <View style={{ marginBottom: space[5], marginLeft: space[1.5], flexDirection: 'row', alignItems: 'center', gap: space[1.5], paddingVertical: space[1] }}>
-        <Image source={require('../../assets/images/logo.png')} style={{ width: px(32), height: px(32) }} />
-        <Text style={{ fontFamily: logoFont, fontSize: type.logo.fontSize, lineHeight: type.logo.lineHeight, letterSpacing: type.logo.letterSpacing, color: colors.foreground }}>Lithium</Text>
-      </View>
+      <Focusable accessibilityRole="link" accessibilityLabel="Lithium: Home" radius={radius.md} onPress={go('/')} style={{ alignSelf: 'flex-start', marginBottom: space[5], marginLeft: space[1.5], paddingVertical: space[1] }}>
+        <Wordmark />
+      </Focusable>
 
-      <View accessibilityLabel="Explore" style={{ marginBottom: space[4], flexDirection: 'row', gap: space[0.5], borderRadius: radius.lg, backgroundColor: colors.foreground5, padding: space[1] }}>
-        {explore.map((link) => (
-          <Focusable key={link.to} accessibilityRole="link" accessibilityLabel={link.label} onPress={go(link.to)} style={{ flex: 1, height: px(36), alignItems: 'center', justifyContent: 'center', backgroundColor: active(link.to) ? theme.surfaceRaised : undefined }}>
-            <link.icon size={px(20)} color={active(link.to) ? theme.accent : colors.muted} />
-          </Focusable>
-        ))}
-      </View>
+      {/* Keys enter the row at Search (web data-nav-entry). */}
+      <TVFocusGuideView destinations={entry ? [entry] : []} accessibilityLabel="Explore" style={{ marginBottom: space[4], flexDirection: 'row', gap: space[0.5], borderRadius: radius.lg, backgroundColor: colors.foreground5, padding: space[1] }}>
+        {explore.map((link, i) => {
+          const on = link.on ?? active(link.to)
+          return (
+            <Focusable key={link.to} ref={i === 0 ? setEntry : undefined} radius={radius.md} accessibilityRole={link.press ? 'button' : 'link'} accessibilityLabel={link.label} accessibilityState={link.press ? { selected: on } : undefined} onPress={link.press ?? go(link.to)} style={{ flex: 1, height: px(36), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? theme.surfaceRaised : undefined }}>
+              <link.icon size={px(20)} color={on ? theme.accent : colors.muted} />
+            </Focusable>
+          )
+        })}
+      </TVFocusGuideView>
 
-      {/* Many libraries and playlists scroll above the person's menu, which stays in place. */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: space[0.5], paddingVertical: space[1] }}>
+      {/* Many libraries and playlists scroll above the person's menu, which stays in place. The list reaches
+          past the column and pads back (web `-mx-2 px-2`), so the focus ring isn't clipped by the scroll view. */}
+      <ScrollView style={{ flex: 1, marginHorizontal: -space[2] }} contentContainerStyle={{ gap: space[0.5], paddingVertical: RING_ROOM, paddingHorizontal: space[2] }}>
         {shown.map((entry) => entry.render())}
       </ScrollView>
 
@@ -113,18 +147,43 @@ export function Sidebar() {
   )
 }
 
+/** A pinned playlist (web PlaylistNav): its covers in the icon's place, else its kind's icon; holding select opens its menu. */
+function PlaylistItem({ playlist, suffix, current, onPress }: { playlist: Schemas['PlaylistSummary']; suffix?: string; current: boolean; onPress: () => void }) {
+  const { actions, dialog } = usePlaylistMenu(playlist)
+  const self = useRef<View>(null)
+  return (
+    <>
+      <NavItem
+        ref={self}
+        icon={PLAYLIST_ICONS[playlist.kind as keyof typeof PLAYLIST_ICONS] ?? ListMusic}
+        cover={playlist.covers.length ? <PlaylistCover covers={playlist.covers} kind={playlist.kind} width={px(20)} style={{ borderRadius: 4 }} /> : undefined}
+        label={playlist.name}
+        suffix={suffix}
+        current={current}
+        dot={playlist.unseen > 0 ? `${playlist.unseen} new` : undefined}
+        onPress={onPress}
+        onLongPress={() => openMenu(actions, self.current)}
+      />
+      {dialog}
+    </>
+  )
+}
+
 /** A sidebar link: muted at rest; the current one on the raised step, medium weight. */
-function NavItem({ icon: Icon, label, suffix, current, accentIcon, dot, onPress }: { icon: LucideIcon; label: string; suffix?: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void }) {
+function NavItem({ ref, icon: Icon, cover, label, suffix, current, accentIcon, dot, onPress, onLongPress }: { ref?: Ref<View>; icon: LucideIcon; cover?: ReactNode; label: string; suffix?: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void; onLongPress?: () => void }) {
   const theme = useTheme()
   return (
     <Focusable
+      ref={ref}
+      onLongPress={onLongPress}
       accessibilityRole="link"
       accessibilityLabel={suffix ? `${label} · ${suffix}` : label}
       accessibilityState={{ selected: current }}
       onPress={onPress}
+      radius={radius.md}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: current ? theme.surfaceRaised : undefined }}
     >
-      <Icon size={px(20)} color={current && accentIcon ? theme.accent : current ? colors.foreground : colors.muted} />
+      {cover ?? <Icon size={px(20)} color={current && accentIcon ? theme.accent : current ? colors.foreground : colors.muted} />}
       <Text numberOfLines={1} style={[type.nav, { flex: 1, color: current ? colors.foreground : colors.muted, fontWeight: current ? '500' : '400' }]}>
         {label}
         {suffix ? <Text style={{ color: colors.muted, fontWeight: '400' }}> · {suffix}</Text> : null}
@@ -145,10 +204,15 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
   const { height } = useWindowDimensions()
   const [canSwitch, setCanSwitch] = useState(false)
   const [others, setOthers] = useState(0)
+  const held = controlling.use()
+  const Separator = () => <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />
   useEffect(() => {
     if (user.kind === 'local') void unwrap(api.GET('/api/v1/me/profiles')).then((family) => setCanSwitch(family.some((p) => p.id !== user.id)), () => {})
-    void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app && !tooOld(a)).length), () => {})
   }, [api, user.kind, user.id])
+  // Counted again each time the menu opens, so it follows apps opening and closing elsewhere.
+  useEffect(() => {
+    if (open) void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app && !tooOld(a)).length), () => {})
+  }, [api, open])
   // The page or dialog opens once the menu is gone: opened under it, its first item couldn't take the focus.
   const next = useRef<(() => void) | null>(null)
   const after = (run: () => void) => () => {
@@ -156,16 +220,22 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
     setOpen(false)
   }
   const choose = (to: string) => after(() => router.navigate(to as Href))
+  const button = useRef<View>(null)
+  // Closed without choosing (Menu): the focus goes back to the menu's button, as on the web.
   const opened = () => {
-    next.current?.()
+    const run = next.current
     next.current = null
+    if (run) run()
+    else (button.current as (View & { requestTVFocus?: () => void }) | null)?.requestTVFocus?.()
   }
   return (
     <View style={{ paddingTop: space[3] }}>
       <View ref={trigger} collapsable={false}>
         <Focusable
+          ref={button}
           accessibilityRole="button"
           accessibilityLabel={`${user.display_name}: profile, settings and servers`}
+          radius={radius.md}
           onPress={() => trigger.current?.measureInWindow((x, y) => (setAt({ x, y }), setOpen(true)))}
           style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], paddingHorizontal: space[3], paddingVertical: space[2] }}
         >
@@ -177,18 +247,25 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
         </Focusable>
       </View>
       <Modal transparent visible={open} animationType={still ? 'none' : 'fade'} onRequestClose={() => setOpen(false)} onDismiss={opened}>
-        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={{ position: 'absolute', left: at.x, bottom: height - at.y + space[1], width: px(240), borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1], boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)' }}>
-          {canSwitch && <MenuItem icon={Repeat} label="Switch profile" first onPress={choose('/profiles')} />}
-          <MenuItem icon={Settings} label="Settings" first={!canSwitch} onPress={choose('/settings')} />
-          <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={choose('/settings/appearance')} />
-          {others > 0 && <MenuItem icon={MonitorSmartphone} label="Your other apps" count={others} onPress={choose('/apps')} />}
-          <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />
-          <MenuItem icon={Info} label={`About ${appVersion()}`} onPress={choose('/about')} />
+        <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={{ position: 'absolute', left: at.x, bottom: height - at.y + 4, width: px(240), borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surfaceRaised, padding: space[1], boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)' }}>
+          {/* The web's menu in TV mode, in its order (AppNav): no Sponsor on TVs, no servers to manage here. */}
+          <MenuItem icon={Info} label={`About ${appVersion()}`} first onPress={choose('/about')} />
           <MenuItem icon={Lightbulb} label="Request a feature" onPress={after(() => feedbackOpen.set('feature'))} />
           <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
-          {/* The web leaves these out on TVs (paying needs a phone): here a QR code takes them to one. */}
-          <MenuItem icon={Heart} label="Sponsor Lithium" onPress={after(() => sponsorOpen.set(true))} />
-          <MenuItem icon={Share2} label="Share Lithium" onPress={after(() => shareOpen.set(true))} />
+          <Separator />
+          <MenuItem icon={Settings} label="Settings" onPress={choose('/settings')} />
+          <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={choose('/settings/appearance')} />
+          {held ? (
+            <MenuItem icon={MonitorSmartphone} label={`Controlling ${held.device}`} color={theme.accent} onPress={choose('/apps')} />
+          ) : (
+            others > 0 && <MenuItem icon={MonitorSmartphone} label="Your other apps" count={others} onPress={choose('/apps')} />
+          )}
+          {canSwitch && (
+            <>
+              <Separator />
+              <MenuItem icon={Repeat} label="Switch profile" onPress={choose('/profiles')} />
+            </>
+          )}
         </TVFocusGuideView>
       </Modal>
     </View>

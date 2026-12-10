@@ -14,7 +14,7 @@ import { Button, ErrorText, Pill, SearchField } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { requestsChanged, useReloadOn } from '@/lib/events'
 import { addsDirectly, canRequest, REQUEST_KINDS, REQUEST_STATE, type RequestKind } from '@/lib/requests'
-import { useSession } from '@/lib/session'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
 type Candidate = Schemas['RequestCandidate']
@@ -28,7 +28,20 @@ const PLACEHOLDER: Record<RequestKind, string> = { movie: 'A movie’s title', s
  * The list reloads when the page comes back in front, and as the server's events say it changed.
  */
 export default function Requests() {
+  // The servers that let this person ask; with several, pills choose which one (web: the Server row).
+  const servers = useServers().inUse.filter((s) => s.user && canRequest(s.user))
+  const [chosen, setChosen] = useState<string | null>(null)
+  const server = servers.find((s) => s.key === chosen) ?? servers[0]
+  return (
+    <ServerScope server={server?.key}>
+      <Ask key={server?.key} servers={servers.length > 1 ? servers : []} onServer={setChosen} />
+    </ServerScope>
+  )
+}
+
+function Ask({ servers, onServer }: { servers: { key: string; name: string }[]; onServer: (key: string) => void }) {
   const { api, key, user } = useSession()
+  const theme = useTheme()
   useArtwork(null)
   const [kind, setKind] = useState<RequestKind>('movie')
   const [query, setQuery] = useState('')
@@ -95,6 +108,14 @@ export default function Requests() {
         </View>
 
         <View accessibilityLabel="Ask for a title" style={{ gap: space[5] }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[6], rowGap: space[3] }}>
+          {servers.length > 0 && (
+            <View accessibilityLabel="Server" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+              {servers.map((s) => (
+                <Pill key={s.key} label={s.name || 'Unnamed server'} on={s.key === key} onPress={() => onServer(s.key)} />
+              ))}
+            </View>
+          )}
           <View accessibilityLabel="Kind" style={{ flexDirection: 'row', gap: space[2] }}>
             {REQUEST_KINDS.map((k) => (
               <Pill
@@ -108,9 +129,10 @@ export default function Requests() {
               />
             ))}
           </View>
+          </View>
           <View style={{ maxWidth: px(672), flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
             <SearchField value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} label={kind === 'album' ? 'Album or artist' : `${noun} title`} placeholder={PLACEHOLDER[kind]} width={px(520)} />
-            <Button large label="Search" disabled={searching || !query.trim()} icon={<Search size={px(16)} color={colors.foreground} />} onPress={() => void search()} />
+            <Button large primary label="Search" disabled={searching || !query.trim()} icon={<Search size={px(16)} color={theme.accentForeground} />} onPress={() => void search()} />
           </View>
           <View accessibilityState={{ busy: searching }}>
             <ErrorText>{error}</ErrorText>

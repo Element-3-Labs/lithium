@@ -45,8 +45,11 @@ export const nowPlaying = createStore(false)
 export const sleepTimer = createStore<Sleep | null>(null)
 /** The player's play/pause, set while it's mounted, so rows can pause what plays. */
 export const playerToggle: { current: (() => void) | null } = { current: null }
-/** A short message for the person (the web's toasts): nothing to play, an error. */
-export const notice = createStore<string | null>(null)
+/** A short message for the person (the web's toasts): nothing to play, an error; a tone colours it as sonner's richColors do. */
+export type Said = string | { text: string; tone: 'success' | 'warning' | 'error' }
+export const notice = createStore<Said | null>(null)
+/** Says what went wrong, in the error tone (the web's `toast.error`). */
+export const failed = (e: unknown) => notice.set({ text: e instanceof Error ? e.message : String(e), tone: 'error' })
 
 /** The tracks or videos of an item or a library, in album order or shuffled. */
 export async function playableOf(api: ApiClient, server: string, of: { item: number } | { library: number }, shuffle = false): Promise<Entry[]> {
@@ -74,7 +77,7 @@ export async function playRadio(api: ApiClient, server: string, source: RadioSou
   return true
 }
 /** Plays a radio, saying what went wrong. */
-export const startRadio = (api: ApiClient, server: string, source: RadioSource, title: string) => void playRadio(api, server, source, title).catch((e: Error) => notice.set(e.message))
+export const startRadio = (api: ApiClient, server: string, source: RadioSource, title: string) => void playRadio(api, server, source, title).catch((e: Error) => failed(e))
 
 /** Plays `entries` from `index`, replacing the queue; the current item toggles pause instead. */
 export function playNow(entries: Entry[], index = 0) {

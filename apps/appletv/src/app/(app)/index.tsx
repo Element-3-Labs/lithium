@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { arrange, continueRows, DEFAULT_SIDEBAR, episodeCode, homeStats, isoDay, libraryEntry, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, PER_ROW, plural, ROW_KINDS, type ServerHome, type Source, titleRef, unwrap } from '@lithium/core'
+import { arrange, childRef, continueRows, DEFAULT_SIDEBAR, episodeCode, homeStats, isoDay, libraryEntry, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, PER_ROW, plural, ROW_KINDS, type ServerHome, type Source, titleRef, unwrap } from '@lithium/core'
 import { type Href, router, useFocusEffect } from 'expo-router'
 import { Play, SlidersHorizontal } from 'lucide-react-native'
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
@@ -12,7 +12,7 @@ import { HomeSettings } from '@/components/HomeSettings'
 import { KindToggles } from '@/components/KindToggles'
 import { LoadMore } from '@/components/LoadMore'
 import { Page } from '@/components/Page'
-import { openTitle } from '@/components/ItemMenu'
+import { openTitle, watchChanged } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
 import { Row } from '@/components/Row'
 import { ServerDownNotice } from '@/components/ServerDown'
@@ -23,7 +23,7 @@ import { useFocusArtwork } from '@/lib/artwork'
 import { artistsOn } from '@/lib/calendar'
 import { useProviders, useTileStatus } from '@/lib/discover'
 import { useHomeSections } from '@/lib/homeSections'
-import { playPlaylist } from '@/lib/playlists'
+import { playlistHref, playPlaylist } from '@/lib/playlists'
 import { saving } from '@/lib/saving'
 import { type ServerLibrary } from '@/lib/libraries'
 import { useServers, useSession } from '@/lib/session'
@@ -184,6 +184,11 @@ export default function Home() {
     if (first.current) return void (first.current = false)
     void load()
   }, [serversKey])
+  // A tile's menu marked something watched or not: Continue watching follows (web `useWatchState`).
+  const watch = watchChanged.use()
+  useEffect(() => {
+    if (watch) void load()
+  }, [watch])
   const firstHome = useRef(true)
   useEffect(() => {
     if (firstHome.current) return void (firstHome.current = false)
@@ -300,6 +305,8 @@ export default function Home() {
     preferred.current = item
     return true
   }
+  // With several servers, a shelf says whose library it is (web "Movies · Friend's server").
+  const shelfName = (library: ServerLibrary) => (inUse.length > 1 ? `${library.name} · ${inUse.find((s) => s.key === library.server)?.name ?? ''}` : library.name)
   const tile = ({ server, item }: Source, i: number, extra: Partial<ComponentProps<typeof PosterTile>> = {}) => (
     <PosterTile key={`${server}:${titleRef(item, server)}`} item={item} server={server} onFeature={onFeature} autoFocus={i === 0 && landing(item)} {...extra} />
   )
@@ -321,10 +328,11 @@ export default function Home() {
           </Text>
           <Button label="Home settings" icon={<SlidersHorizontal size={px(16)} color={colors.foreground} />} onPress={() => setSettingsOpen(true)} />
         </View>
+        {/* Not on the web, which drops a server's failed answer: kept, so a failure isn't silent. */}
+        <ErrorText>{error}</ErrorText>
         {down.map((server) => (
           <ServerDownNotice key={server} name={inUse.find((s) => s.key === server)?.name || null} onRetry={load} />
         ))}
-        <ErrorText>{error}</ErrorText>
 
         {available.length > 0 && (
           <Row
@@ -352,7 +360,7 @@ export default function Home() {
             expanded={expanded.has('next')}
             end={fullEnd('next')}
             more={more('next', next.length)}
-            tiles={next.map((row, i) => tile(row, i, { subtitle: `${episodeCode(row.season, row.episode.index_number)} · ${row.episode.title}`, onPress: () => open(row.server, row.episode) }))}
+            tiles={next.map((row, i) => tile(row, i, { subtitle: `${episodeCode(row.season, row.episode.index_number)} · ${row.episode.title}`, reference: childRef(titleRef(row.item, row.server), row.season, row.episode.index_number ?? undefined) }))}
           />
         )}
 
@@ -425,22 +433,21 @@ export default function Home() {
             more={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
                 <Button small label="Play" accessibilityLabel={`Play ${playlist.name}`} icon={<Play size={px(16)} color={colors.foreground} />} onPress={() => void playPlaylist(api, primaryKey, playlist.id).catch(() => {})} />
-                <TextButton label="Show all" onPress={() => router.push({ pathname: '/playlists/[id]', params: { id: String(playlist.id) } })} />
+                <TextButton label="Show all" onPress={() => router.push(playlistHref(primaryKey, playlist.id))} />
               </View>
             }
             tiles={playlist.items.slice(0, sections.perRow).map((item, i) => tile({ server: primaryKey, item }, i))}
           />
         ))}
 
-        {libraries === null && !error && !down.length
-          ? [1, 2].map((n) => <Row key={n} title="" tiles={skeletons()} />)
-          : shown.map((library) => {
+        {libraries !== null &&
+          shown.map((library) => {
               const shelf = shelves[shelfOf(library)]
               if (shelf && !shelf.length)
                 return (
                   <View key={shelfOf(library)}>
                     <Text accessibilityRole="header" style={[type.title, { marginBottom: space[4], color: colors.foreground }]}>
-                      {library.name}
+                      {shelfName(library)}
                     </Text>
                     <Text style={[type.body, { color: colors.muted }]}>Nothing here yet. Lithium adds items as it finds them.</Text>
                   </View>
@@ -449,7 +456,7 @@ export default function Home() {
               return (
                 <Row
                   key={shelfOf(library)}
-                  title={library.name}
+                  title={shelfName(library)}
                   more={<TextButton label={`Show all ${count}`} onPress={() => router.push(`/libraries/${encodeURIComponent(library.server)}/${library.id}` as Href)} />}
                   tiles={shelf ? shelf.slice(0, sections.perRow).map((item, i) => tile({ server: library.server, item }, i)) : skeletons()}
                 />
@@ -463,7 +470,7 @@ export default function Home() {
         {libraries?.length === 0 && (
           <View style={{ borderRadius: radius.xl, backgroundColor: colors.surface, padding: space[10] }}>
             <Text style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>Nothing to watch yet</Text>
-            <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>Libraries you can see appear here. Ask the owner of a server to share one with you.</Text>
+            <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>Libraries you can see appear here. Ask the owner of this server to share one with you.</Text>
           </View>
         )}
       </View>

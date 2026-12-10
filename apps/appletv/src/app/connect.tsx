@@ -1,7 +1,7 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui'
+import { Body, Button, ErrorText, Field, Screen, Title, Wordmark } from '@/components/ui'
 import { createClient as client, normalizeAddress, unwrap } from '@lithium/core'
 import { useServers } from '@/lib/session'
 import { space } from '@/theme'
@@ -31,6 +31,7 @@ export default function Connect() {
 
   return (
     <Screen style={{ justifyContent: 'center', maxWidth: 720 }}>
+      <Wordmark style={{ marginBottom: space[8] }} />
       <Title>{adding ? 'Add a server' : 'Where is your Lithium server?'}</Title>
       <Body muted>{adding ? 'Yours or a friend’s: each server has its own sign-in, and its libraries join the others here.' : 'Its address is shown in the server’s web page, under Settings → Server.'}</Body>
       <View style={{ gap: space[4] }}>

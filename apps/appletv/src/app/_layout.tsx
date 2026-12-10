@@ -4,11 +4,13 @@ import { useEffect } from 'react'
 import { BackHandler, TVEventControl, useTVEventHandler } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
 import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
-import { opensSearch } from '@/lib/control'
+import { listensOnHold } from '@/lib/control'
+import { listen } from '@/lib/voice'
 import { useEventConnections } from '@/lib/events'
 import { loadHomeSections } from '@/lib/homeSections'
 import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
+import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadNavSound } from '@/lib/navSound'
 import { loadRatings } from '@/lib/ratings'
 import { useAppControl } from '@/lib/remote'
@@ -24,6 +26,7 @@ import { colors } from '@/theme'
 export default function Layout() {
   useEffect(() => {
     void loadNavSound()
+    void loadFloatingUi()
     void loadHomeSections()
     void loadRatings()
     void loadReceiverSettings()
@@ -57,12 +60,12 @@ function Connection() {
   return null
 }
 
-/** Holding Play/Pause opens Search (its field takes Siri's dictation): signed in, not in the video player nor on Search. */
+/** Holding Play/Pause speaks a command (the web's hold-to-talk key): signed in, not in the video player nor on Search. */
 function SearchKey() {
   const { token } = useSession()
   const pathname = usePathname()
   useTVEventHandler((event) => {
-    if (event.eventType === 'longPlayPause' && event.eventKeyAction !== 1 && opensSearch(!!token, pathname)) router.push('/search')
+    if (event.eventType === 'longPlayPause' && event.eventKeyAction !== 1 && listensOnHold(!!token, pathname)) listen.current?.()
   })
   return null
 }

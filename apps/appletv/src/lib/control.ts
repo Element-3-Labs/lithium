@@ -146,11 +146,11 @@ export function reportDue(last: { key: string; position: number; at: number; pau
   return Math.abs(expected - position) > 3
 }
 
-/** Pages outside the signed-in shell (web layout 'bare'), and Search itself. */
-const NO_SEARCH = ['/search', '/connect', '/sign-in', '/profiles']
+/** Pages outside the signed-in shell (web layout 'bare'). */
+const BARE = ['/connect', '/sign-in', '/profiles']
 
-/** Holding Play/Pause opens Search: signed in, in the shell, and not in the video player (Play/Pause is its own) nor on Search. */
-export const opensSearch = (signedIn: boolean, pathname: string) => signedIn && !NO_SEARCH.includes(pathname) && !pathname.startsWith('/play')
+/** Holding Play/Pause speaks a command: signed in, in the shell, and not in the video player (Play/Pause is its own). */
+export const listensOnHold = (signedIn: boolean, pathname: string) => signedIn && !BARE.includes(pathname) && !pathname.startsWith('/play')
 
 /** What a remote shows of what plays (not the position): a report goes when it changes. */
 export const playingKey = (now: Now | null) => (now ? [now.kind, now.ref, now.title, now.paused, Math.round(now.duration), !!now.next, !!now.previous].join('|') : '')

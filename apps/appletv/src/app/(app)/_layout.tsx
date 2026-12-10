@@ -6,6 +6,7 @@ import { FeedbackDialog } from '@/components/FeedbackDialog'
 import { ItemMenuHost } from '@/components/ItemMenu'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
+import { VoiceHost } from '@/components/VoiceHost'
 import { ShareDialog, SponsorDialog } from '@/components/SponsorDialog'
 import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
@@ -57,6 +58,7 @@ export default function Shell() {
       </View>
       <MusicPlayer />
       <NoticeHost />
+      <VoiceHost />
       <ItemMenuHost />
       <AddToPlaylist />
       <FeedbackDialog />

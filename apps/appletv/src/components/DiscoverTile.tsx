@@ -13,7 +13,7 @@ import { useSession } from '@/lib/session'
 import { colors, layout, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Ring } from './Focusable'
-import { Grid, useTileWidth } from './Grid'
+import { Grid, useTileSize } from './Grid'
 import { type MenuAction, openMenu, openTitle } from './ItemMenu'
 import { Skeleton } from './Skeleton'
 import { type TileState, TileBadge, WatchedMark } from './TileBadge'
@@ -49,7 +49,6 @@ export function useTitleActions(title: Found, { here, request, stream }: TileSta
  */
 export const DiscoverTile = memo(function DiscoverTile({ title, status, onFeature, autoFocus }: { title: Found; status: TileStatus; onFeature?: (title: Found, on: boolean) => void; autoFocus?: boolean }) {
   const theme = useTheme()
-  const width = useTileWidth()
   const self = useRef<View>(null)
   const [focused, setFocused] = useState(false)
   const grow = useSharedValue(1)
@@ -59,6 +58,7 @@ export const DiscoverTile = memo(function DiscoverTile({ title, status, onFeatur
   const lift = useAnimatedStyle(() => ({ transform: [{ scale: grow.value }] }))
   const actions = useTitleActions(title, status)
   const square = title.kind === 'album' || title.kind === 'artist'
+  const width = useTileSize(square ? 1 : 2 / 3)
   const round = title.kind === 'artist'
   const corner = round ? radius.full : radius.lg
   const Fallback = FALLBACK[title.kind] ?? Film

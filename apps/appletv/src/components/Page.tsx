@@ -1,11 +1,25 @@
 import { router } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
-import { createContext, type ReactNode, useContext } from 'react'
+import { createContext, type ReactNode, useContext, useEffect, useRef } from 'react'
 import { ScrollView, Text, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { casting } from '@/lib/cast'
+import { floatingUi } from '@/lib/floatingUi'
 import { queue } from '@/lib/queue'
+import { createStore } from '@/lib/store'
 import { colors, layout, px, space, type } from '@/theme'
 import { Focusable } from './Focusable'
+
+/** Bumped when the sidebar's entry for the page in front is chosen again: the page goes back to its top (web AppNav). */
+export const toTop = createStore(0)
+/** Runs `scroll` each time `toTop` is bumped (not on mount). */
+export function useToTop(scroll: () => void) {
+  const bumps = toTop.use()
+  const first = useRef(bumps)
+  useEffect(() => {
+    if (bumps !== first.current) scroll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the bumps only
+  }, [bumps])
+}
 
 export const Main = createContext({ pad: layout.mainPadX, width: 0 })
 /** The main column: its width and its side padding (a row bleeds by it, web `.bleed`'s --pad). */
@@ -27,13 +41,22 @@ export function Page({ children, back = true, scroll = true, style }: { children
   const queued = queue.use()
   const cast = casting.use()
   const playing = !!queued || !!cast
+  const floating = floatingUi.use()
+  const scroller = useRef<ScrollView>(null)
+  useToTop(() => scroller.current?.scrollTo({ y: 0, animated: true }))
   const content = (
-    <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(128) : layout.mainPadY }, style]}>
+    <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(floating ? 144 : 128) : layout.mainPadY }, style]}>
       {back && router.canGoBack() && <BackButton />}
       {children}
     </View>
   )
-  return <Main.Provider value={{ pad, width }}>{scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}</Main.Provider>
+  return <Main.Provider value={{ pad, width }}>{scroll ? (
+        <ScrollView ref={scroller} contentContainerStyle={{ flexGrow: 1 }}>
+          {content}
+        </ScrollView>
+      ) : (
+        content
+      )}</Main.Provider>
 }
 
 /** "← Back" to the page before (web components/BackButton.tsx: a ghost small button, muted). */

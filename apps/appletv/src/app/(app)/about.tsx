@@ -1,37 +1,50 @@
 import { unwrap } from '@lithium/core'
+import Constants from 'expo-constants'
 import { Heart, Share2 } from 'lucide-react-native'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Image, Platform, Text, View } from 'react-native'
 import { Page } from '@/components/Page'
+import { QrLink } from '@/components/QrLink'
 import { Button } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { appVersion } from '@/lib/feedback'
-import { useSession } from '@/lib/session'
+import { useServers } from '@/lib/session'
 import { shareOpen, sponsorOpen } from '@/lib/sponsor'
 import { colors, px, radius, space, type } from '@/theme'
 
+const repo = 'https://github.com/Element-3-Labs/lithium'
+
 /**
- * What this app is (web pages/about.tsx): its version, where it runs, and the server's version.
- * No "Check for updates": the App Store updates this app, on its own when the TV allows it.
- * shortcut: no commit or build date; the web gets them from its build, which this app's doesn't pass yet.
+ * What this app is (web pages/about.tsx): its version and build, where it runs, and the version of each
+ * signed-in server; the links are QR codes to open on a phone. No "Check for updates": the App Store
+ * updates this app. Unlike the web in TV mode, Sponsor and Share stay here: it's their only place on Apple TV.
  */
 export default function About() {
   useArtwork(null)
-  const { api, serverName } = useSession()
+  const { inUse, apiFor } = useServers()
   const theme = useTheme()
   const version = appVersion()
-  const [server, setServer] = useState<string | null>(null)
+  const servers = inUse.filter((s) => s.user)
+  const keys = servers.map((s) => s.key).join()
+  const [versions, setVersions] = useState<Record<string, string>>({})
   useEffect(() => {
     let live = true
-    unwrap(api.GET('/api/v1/diagnostics')).then(
-      (d) => live && setServer(`${d.version} · ${d.os} ${d.arch}`),
-      () => live && setServer('Not reachable'),
-    )
+    for (const s of servers)
+      unwrap(apiFor(s.key).GET('/api/v1/diagnostics')).then(
+        (d) => live && setVersions((all) => ({ ...all, [s.key]: `${d.version} · ${d.os} ${d.arch}` })),
+        () => live && setVersions((all) => ({ ...all, [s.key]: 'Not reachable' })),
+      )
     return () => void (live = false)
-  }, [api])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the list of servers
+  }, [keys, apiFor])
 
+  // Set by app.config.js at build time, as the web's vite.config.ts does.
+  const extra = Constants.expoConfig?.extra as { commit?: string; built?: string } | undefined
+  const built = new Date(extra?.built ?? '')
   const app: [string, string][] = [
     ['Version', version],
+    ['Commit', extra?.commit ?? 'unknown'],
+    ['Built', isNaN(built.getTime()) ? 'unknown' : built.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })],
     ['Runs on', `Apple TV · tvOS ${Platform.Version}`],
     ['App', 'Lithium app'],
     ['Build', __DEV__ ? 'development' : 'production'],
@@ -51,16 +64,27 @@ export default function About() {
             <Button label="Share Lithium" icon={<Share2 size={px(16)} color={colors.foreground} />} onPress={() => shareOpen.set(true)} />
           </View>
           <Rows rows={app} />
-          <Text style={[type.bodySm, { marginTop: space[6], color: colors.muted }]}>
-            What’s new in {version}: lithium.stream/changelog · Source code: github.com/Element-3-Labs/lithium · License: Apache 2.0
-          </Text>
+          {/* Three columns across the box (608 wide inside), each address wrapping under its code. */}
+          <View style={{ marginTop: space[6], flexDirection: 'row', gap: space[6] }}>
+            {[
+              [`https://lithium.stream/changelog/#v${version}`, `What’s new in ${version}`],
+              [repo, 'Source code'],
+              [`${repo}/blob/main/LICENSE`, 'License: Apache 2.0'],
+            ].map(([url, label]) => (
+              <View key={url} style={{ width: px(184) }}>
+                <QrLink url={url!} label={label!} size={px(112)} />
+              </View>
+            ))}
+          </View>
         </View>
-        <View accessibilityLabel="Your servers" style={box}>
-          <Text accessibilityRole="header" style={[type.body, { fontWeight: '600', color: colors.foreground }]}>
-            Your servers
-          </Text>
-          <Rows rows={[[serverName || 'Unnamed server', server ?? '…']]} />
-        </View>
+        {servers.length > 0 && (
+          <View accessibilityLabel="Your servers" style={box}>
+            <Text accessibilityRole="header" style={[type.body, { fontWeight: '600', color: colors.foreground }]}>
+              Your servers
+            </Text>
+            <Rows rows={servers.map((s) => [s.name || 'Unnamed server', versions[s.key] ?? '…'])} />
+          </View>
+        )}
       </View>
     </Page>
   )

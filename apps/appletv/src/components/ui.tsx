@@ -1,14 +1,24 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react-native'
-import { type ReactNode, useState } from 'react'
-import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { type ReactNode, useRef, useState } from 'react'
+import { ActivityIndicator, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type StyleProp, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { useTheme } from '@/lib/artwork'
-import { colors, px, radius, space, type, withAlpha } from '@/theme'
+import { colors, logoFont, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from './Focusable'
 
 /** A bare page (connect, sign-in, profiles): no sidebar, as the web's 'bare' layout. */
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   const content = <View style={[styles.content, style]}>{children}</View>
   return <View style={styles.screen}>{scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}</View>
+}
+
+/** The logo and the name, as atop the sidebar. */
+export function Wordmark({ style }: { style?: ViewStyle }) {
+  return (
+    <View accessibilityRole="header" accessibilityLabel="Lithium" style={[{ flexDirection: 'row', alignItems: 'center', gap: space[1.5] }, style]}>
+      <Image source={require('../../assets/images/logo.png')} style={{ width: px(32), height: px(32) }} />
+      <Text style={{ fontFamily: logoFont, fontSize: type.logo.fontSize, lineHeight: type.logo.lineHeight, letterSpacing: type.logo.letterSpacing, color: colors.foreground }}>Lithium</Text>
+    </View>
+  )
 }
 
 export function Title({ children }: { children: ReactNode }) {
@@ -169,50 +179,75 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={{ gap: space[2] }}>
       <Text style={styles.label}>{label}</Text>
-      <TextInput
-        accessibilityLabel={label}
-        placeholderTextColor={colors.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        {...props}
-        // tvOS draws its own field (a pill that lights up when focused): a box of ours would frame it twice.
-        style={Platform.isTV ? styles.tvInput : styles.input}
-      />
+      <Input accessibilityLabel={label} {...props} style={[styles.input, props.multiline && styles.multiline]} />
     </View>
   )
 }
 
 /**
- * A search field (the web's `Input type="search"`, h-11, with its magnifier): on tvOS the system's own
- * field, whose keyboard (and Siri dictation) opens on select. `autoFocus` makes it the page's first focus
- * without opening the keyboard.
+ * The web's `Input`. On tvOS the system's field is a white pill that lights up when focused, unlike the
+ * web's: the box is ours (the web's border, the focus ring), and selecting it opens the tvOS keyboard
+ * through a hidden field, which the focus engine skips (alpha 0). Holding Siri dictates in that keyboard.
  */
-export function SearchField({ value, onChangeText, placeholder, label, width = px(576), autoFocus, onSubmitEditing }: { value: string; onChangeText: (text: string) => void; placeholder: string; label?: string; width?: number; autoFocus?: boolean; onSubmitEditing?: () => void }) {
+export function Input({ style, hasTVPreferredFocus, onFocus, onBlur, ...props }: Omit<TextInputProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
+  const input = useRef<TextInput>(null)
+  const common = { placeholderTextColor: colors.muted, autoCapitalize: 'none', autoCorrect: false, ...props } as const
+  if (!Platform.isTV) return <TextInput {...common} onFocus={onFocus} onBlur={onBlur} hasTVPreferredFocus={hasTVPreferredFocus} style={[styles.inputText, style as object]} />
+  const text = props.value ? (props.secureTextEntry ? '•'.repeat(props.value.length) : props.value) : props.placeholder
+  return (
+    <Focusable
+      accessibilityRole="button"
+      accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
+      accessibilityValue={{ text: props.secureTextEntry ? undefined : props.value }}
+      hasTVPreferredFocus={hasTVPreferredFocus}
+      radius={radius.md}
+      onFocus={onFocus as never}
+      onBlur={onBlur as never}
+      onPress={() => input.current?.focus()}
+      style={[{ justifyContent: props.multiline ? 'flex-start' : 'center' }, style]}
+    >
+      <Text numberOfLines={props.multiline ? 3 : 1} style={[styles.inputText, { color: props.value ? colors.foreground : colors.muted }]}>{text}</Text>
+      <View pointerEvents="none" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}>
+        <TextInput ref={input} {...common} />
+      </View>
+    </Focusable>
+  )
+}
+
+/**
+ * A search field (the web's `Input type="search"`, h-11, with its magnifier). `autoFocus` makes it the
+ * page's first focus without opening the keyboard.
+ */
+export function SearchField({ value, onChangeText, placeholder, label, width = px(576), autoFocus, onSubmitEditing, onClear, onFocus }: { value: string; onChangeText: (text: string) => void; placeholder: string; label?: string; width?: number; autoFocus?: boolean; onSubmitEditing?: () => void; onClear?: () => void; onFocus?: () => void }) {
   return (
     <View style={{ width, maxWidth: '100%', height: px(44), flexDirection: 'row', alignItems: 'center' }}>
-      {!Platform.isTV && <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />}
-      <TextInput
+      <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />
+      <Input
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.muted}
         accessibilityLabel={label ?? placeholder}
-        autoCapitalize="none"
-        autoCorrect={false}
         returnKeyType="search"
         onSubmitEditing={onSubmitEditing}
         hasTVPreferredFocus={autoFocus}
-        style={[Platform.isTV ? styles.tvInput : [styles.input, { paddingLeft: px(36) }], { flex: 1, minWidth: 0 }]}
+        onFocus={onFocus}
+        style={[styles.input, { paddingLeft: px(40), paddingRight: onClear && value ? px(44) : undefined, flex: 1, minWidth: 0 }]}
       />
+      {onClear && value ? (
+        // The web's clear button inside the field's right end.
+        <Focusable accessibilityRole="button" accessibilityLabel="Clear search" radius={radius.sm} onPress={onClear} onFocus={onFocus} style={{ position: 'absolute', right: px(6), padding: px(6) }}>
+          <X size={px(16)} color={colors.muted} />
+        </Focusable>
+      ) : null}
     </View>
   )
 }
 
 /** A pill of a choice row (the web's `rounded-full px-4 py-2 text-sm`, `bg-surface-raised font-medium` when chosen). */
-export function Pill({ label, on, onPress, autoFocus }: { label: string; on: boolean; onPress: () => void; autoFocus?: boolean }) {
+export function Pill({ label, on, onPress, autoFocus, onFocus }: { label: string; on: boolean; onPress: () => void; autoFocus?: boolean; onFocus?: () => void }) {
   const theme = useTheme()
   return (
-    <Focusable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} hasTVPreferredFocus={autoFocus} radius={radius.full} onPress={onPress} style={{ paddingHorizontal: space[4], paddingVertical: space[2], backgroundColor: on ? theme.surfaceRaised : undefined }}>
+    <Focusable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} hasTVPreferredFocus={autoFocus} radius={radius.full} onPress={onPress} onFocus={onFocus} style={{ paddingHorizontal: space[4], paddingVertical: space[2], backgroundColor: on ? theme.surfaceRaised : undefined }}>
       {({ focused }) => <Text style={[type.bodySm, { color: on || focused ? colors.foreground : colors.muted, fontWeight: on ? '500' : '400' }]}>{label}</Text>}
     </Focusable>
   )
@@ -237,6 +272,8 @@ export const styles = StyleSheet.create({
   body: { ...type.body, color: colors.foreground },
   label: { ...type.bodySm, color: colors.muted, fontWeight: '500' },
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'flex-start', borderRadius: radius.md },
-  tvInput: { ...type.body, color: colors.foreground, minWidth: px(320) },
-  input: { ...type.bodySm, color: colors.foreground, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space[3], height: px(44), minWidth: px(320) },
+  // The web's `border-input dark:bg-input/30`.
+  input: { borderWidth: 1, borderColor: colors.border, backgroundColor: withAlpha(colors.border, 0.3), borderRadius: radius.md, paddingHorizontal: space[3], height: px(44), minWidth: px(320) },
+  multiline: { height: undefined, minHeight: px(64), paddingVertical: space[2] },
+  inputText: { ...type.bodySm, color: colors.foreground },
 })

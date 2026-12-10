@@ -7,7 +7,7 @@ import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
-import { addToQueue, notice, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
+import { addToQueue, failed, notice, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
 import { createStore } from '@/lib/store'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
@@ -21,6 +21,8 @@ export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => voi
 /** Where a menu opens: under its button (from its left edge), or over a tile. */
 type Anchor = { x: number; y: number; width: number; height: number }
 const open = createStore<{ actions: MenuAction[]; anchor: Anchor } | null>(null)
+/** Bumped when a menu marks something watched or not: Home reloads Continue watching (web `noteWatchState`). */
+export const watchChanged = createStore(0)
 /** A playlist for these items is being picked ("Add to playlist…", AddToPlaylist.tsx). */
 export const addingToPlaylist = createStore<{ server: string; items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
 
@@ -84,13 +86,13 @@ export function ItemMenuHost() {
 }
 
 /** A menu row (web ui/dropdown-menu): no ring, a light fill when focused. */
-export function MenuItem({ icon: Icon, label, count, first, onPress }: { icon?: LucideIcon; label: string; count?: number; first?: boolean; onPress: () => void }) {
+export function MenuItem({ icon: Icon, label, count, first, color, onPress }: { icon?: LucideIcon; label: string; count?: number; first?: boolean; color?: string; onPress: () => void }) {
   return (
     <Focusable ring={false} hasTVPreferredFocus={first} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} radius={radius.sm}>
       {({ focused }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[2], paddingVertical: space[1.5], borderRadius: radius.sm, backgroundColor: focused ? colors.foreground15 : undefined }}>
-          {Icon && <Icon size={px(16)} color={colors.muted} />}
-          <Text numberOfLines={1} style={[type.bodySm, { flex: 1, color: colors.foreground }]}>
+          {Icon && <Icon size={px(16)} color={color ?? colors.muted} />}
+          <Text numberOfLines={1} style={[type.bodySm, { flex: 1, color: color ?? colors.foreground }]}>
             {label}
           </Text>
           {count !== undefined && <Text style={[type.bodySm, { color: colors.muted }]}>{count}</Text>}
@@ -119,7 +121,7 @@ export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shu
         if (!entries.length) return void notice.set('Nothing to play here.')
         then(entries)
       })
-      .catch((e: Error) => notice.set(e.message))
+      .catch((e: Error) => failed(e))
   return [
     { label: 'Play', icon: Play, onSelect: run(false, (e) => playNow(e)) },
     ...(shuffle ? [{ label: 'Shuffle', icon: Shuffle, onSelect: run(true, (e) => playNow(e)) }] : []),
@@ -162,25 +164,34 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   const up = (id: number | null | undefined) => (id == null ? undefined : () => openTitle(`s-${key}-${id}`))
   // A station or a radio only plays (its tile does); its Edit and Remove are for admins, in the web.
   if (item.kind === 'station' || item.kind === 'mix') return []
+  const setWatched = (watched: boolean) => () => {
+    const path = { params: { path: { id: item.id } } }
+    void unwrap(watched ? api.PUT('/api/v1/items/{id}/watched', path) : api.DELETE('/api/v1/items/{id}/watched', path)).then(
+      () => (watchChanged.set(watchChanged.get() + 1), onChanged?.()),
+      (e: Error) => failed(e),
+    )
+  }
+  const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
+  /** Mark watched until watched; Mark unwatched once watched or started (the resume position goes too). Never on music. */
+  const watchedActions = (group = false): MenuAction[] => [
+    ...(!item.watched ? [{ label: `Mark${all} watched`, icon: Check, onSelect: setWatched(true), group }] : []),
+    ...(item.watched || item.position > 0 ? [{ label: 'Mark unwatched', icon: RotateCcw, onSelect: setWatched(false), group: group && !!item.watched }] : []),
+  ]
   if (isQueueable(item.kind)) {
     const parent = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: up(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: up(item.parent_id) } : null
     return [
       ...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(api, key, { seed: item.id }, item.title) }] : []),
+      ...(item.kind === 'video' ? watchedActions(true) : []),
       ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []),
       ...playlistActions(api, key, item),
     ]
   }
   if (isMusic(item.kind)) return []
   const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched
-  const setWatched = (watched: boolean) => () => {
-    const path = { params: { path: { id: item.id } } }
-    void unwrap(watched ? api.PUT('/api/v1/items/{id}/watched', path) : api.DELETE('/api/v1/items/{id}/watched', path)).then(onChanged, () => {})
-  }
   const actions: MenuAction[] = [{ label: resumable ? 'Resume' : 'Play', icon: Play, onSelect: () => openTitle(ref, 'play') }]
   if (resumable) actions.push({ label: 'Play from the beginning', icon: RotateCcw, onSelect: () => openTitle(ref, 'start') })
-  const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
-  actions.push(item.watched ? { label: 'Mark unwatched', icon: Check, onSelect: setWatched(false) } : { label: `Mark${all} watched`, icon: Check, onSelect: setWatched(true) })
+  actions.push(...watchedActions())
   const parent = up(item.parent_id)
   if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
   if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })

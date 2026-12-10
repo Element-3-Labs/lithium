@@ -1,11 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
-import { can, formatDuration, isMusic, KIND_LABELS, ruleChips, timeAgo, toEntries, unwrap } from '@lithium/core'
+import { audioFormat, can, formatDuration, isCurrent, isMusic, KIND_LABELS, ruleChips, timeAgo, toEntries, unwrap } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
-import { ArrowDown, ArrowUp, Disc3, ListEnd, ListPlus, Play, Shuffle, Trash2, X } from 'lucide-react-native'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, Pause, Play, Shuffle, Trash2, X } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
-import { Focusable } from '@/components/Focusable'
+import { Focusable, Ring } from '@/components/Focusable'
 import { ItemMenuButton, type MenuAction, openMenu, openTitle } from '@/components/ItemMenu'
 import { LoadMore } from '@/components/LoadMore'
 import { Page } from '@/components/Page'
@@ -16,13 +16,13 @@ import { Avatar } from '@/components/Sidebar'
 import { Skeleton } from '@/components/Skeleton'
 import { TileBadge } from '@/components/TileBadge'
 import { Button, ErrorText } from '@/components/ui'
-import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { artOf, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { useServerEvents } from '@/lib/events'
 import { useLibraries } from '@/lib/libraries'
 import { loadPlaylists, playFrom } from '@/lib/playlists'
-import { addToQueue, playNext } from '@/lib/queue'
-import { useSession } from '@/lib/session'
-import { colors, px, radius, space, type } from '@/theme'
+import { addToQueue, playNext, queue } from '@/lib/queue'
+import { ServerScope, useSession } from '@/lib/session'
+import { colors, px, radius, space, type, withAlpha } from '@/theme'
 
 type Playlist = Schemas['Playlist']
 type PlaylistEntry = Schemas['PlaylistEntry']
@@ -37,7 +37,17 @@ const COVER = px(224)
  * first row. Opening it marks what others added as seen. Its "⋯" shares it, edits its details or a
  * smart one's rules; it reloads when the server says it changed.
  */
-export default function PlaylistPage() {
+/** The playlist on the server its address names (`?server=`, else the primary one). */
+export default function PlaylistScreen() {
+  const { server } = useLocalSearchParams<{ server?: string }>()
+  return (
+    <ServerScope server={server}>
+      <PlaylistPage />
+    </ServerScope>
+  )
+}
+
+function PlaylistPage() {
   const params = useLocalSearchParams<{ id: string; dialog?: string }>()
   const id = Number(params.id)
   const { api, key, user } = useSession()
@@ -47,8 +57,10 @@ export default function PlaylistPage() {
   const [playable, setPlayable] = useState<Playable[]>([])
   const [shown, setShown] = useState(STEP)
   const [error, setError] = useState('')
-  // The focused row tints the page with its colours, as tiles do elsewhere.
-  const { feature } = useFocusArtwork()
+  const playing = queue.use()
+  // Behind the page: the focused row, else the one playing (web); a song shows its album's cover.
+  const playingEntry = playlist?.entries.find((e) => isCurrent(playing, { server: key, item: e })) ?? null
+  const { feature } = useFocusArtwork(playingEntry ? artOf(withCover(playingEntry)) : null)
   const path = { params: { path: { id } } }
 
   const load = useCallback(async () => {
@@ -66,7 +78,7 @@ export default function PlaylistPage() {
     setPlaylist(undefined)
     void load().then((found) => {
       // Best effort: leaving the page before it's done just keeps the items new.
-      if (found?.unseen) void api.PATCH('/api/v1/playlists/{id}/me', { params: { path: { id } }, body: { seen: true } }).then(() => loadPlaylists(api), () => {})
+      if (found?.unseen) void api.PATCH('/api/v1/playlists/{id}/me', { params: { path: { id } }, body: { seen: true } }).then(() => loadPlaylists(api, key), () => {})
     })
   }, [load, api, id])
   // Changes made elsewhere (another member, another device) show here.
@@ -84,7 +96,7 @@ export default function PlaylistPage() {
   const saved = () => {
     setOpen(null)
     void load()
-    void loadPlaylists(api)
+    void loadPlaylists(api, key)
   }
 
   const entries = playlist?.entries ?? []
@@ -206,7 +218,7 @@ export default function PlaylistPage() {
         </View>
 
         {entries.length ? (
-          <View accessibilityLabel="Playlist" style={{ maxWidth: px(896), gap: space[1] }}>
+          <View accessibilityLabel="Playlist" style={{ gap: space[1] }}>
             {entries.slice(0, shown).map((entry, index) => (
               <EntryRow
                 key={entry.entry_id}
@@ -216,6 +228,9 @@ export default function PlaylistPage() {
                 stream={libraries.find((l) => l.id === entry.library_id)?.source === 'indexers'}
                 editable={editable}
                 first={index === 0}
+                index={index}
+                isNow={isCurrent(playing, { server: key, item: entry })}
+                sounding={!!playing && !playing.paused && !playing.closed}
                 onPlay={() => playFrom(key, playable, Math.max(0, playable.findIndex((p) => p.id === entry.id)))}
                 onMenu={(at) => openMenu(rowActions(entry, index), at)}
                 onRemove={() => removeEntry(entry)}
@@ -236,28 +251,49 @@ export default function PlaylistPage() {
   )
 }
 
-/** One entry: "Play from here" with its picture, line, who added it and its length; holding select opens its menu; X removes it. */
-function EntryRow({ entry, song, me, stream, editable, first, onPlay, onMenu, onRemove, onFeature }: { entry: PlaylistEntry; song?: Playable; me?: number; stream: boolean; editable: boolean; first: boolean; onPlay: () => void; onMenu: (at: View | null) => void; onRemove: () => void; onFeature: (item: PlaylistEntry, on: boolean) => void }) {
+/** A song shows its album's cover (web playlist page). */
+const withCover = (entry: PlaylistEntry): PlaylistEntry => ({ ...entry, poster_url: entry.poster_url ?? (entry.parent_id != null ? `/api/v1/items/${entry.parent_id}/images/poster?v=0` : null) })
+
+/**
+ * One entry, as the web's row: a tinted strip (lighter for what plays), its position (a play or pause icon
+ * when focused or playing), picture, line, who added it, format and length; the ring goes round the whole
+ * row. Holding select opens its menu; X removes it.
+ */
+function EntryRow({ entry, song, me, stream, editable, first, index, isNow, sounding, onPlay, onMenu, onRemove, onFeature }: { entry: PlaylistEntry; song?: Playable; me?: number; stream: boolean; editable: boolean; first: boolean; index: number; isNow: boolean; sounding: boolean; onPlay: () => void; onMenu: (at: View | null) => void; onRemove: () => void; onFeature: (item: PlaylistEntry, on: boolean) => void }) {
   const theme = useTheme()
   const self = useRef<View>(null)
+  const [focused, setFocused] = useState(false)
   const line = [song?.artist, song?.album].filter(Boolean).join(' · ') || entry.year || null
   const by = entry.added_by !== me && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.entry_added_at)}` : null
   const length = entry.length ?? 0
-  const picture = entry.poster_url ?? (entry.parent_id != null ? `/api/v1/items/${entry.parent_id}/images/poster?v=0` : null)
+  const quality = entry.kind === 'track' ? audioFormat(entry.audio_codec) : null
+  const picture = withCover(entry).poster_url
+  const playingNow = isNow && sounding
+  const RowIcon = playingNow ? Pause : Play
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[1.5], paddingLeft: space[1], paddingRight: space[2] }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1], borderRadius: radius.lg, paddingLeft: space[1], backgroundColor: isNow || focused ? theme.surfaceRaised : withAlpha(theme.surface, 0.8) }}>
+      {editable && (
+        <View style={{ width: space[6], height: px(48), alignItems: 'center', justifyContent: 'center' }}>
+          <GripVertical size={px(16)} color={colors.muted} />
+        </View>
+      )}
       <Focusable
         ref={self}
+        ring={false}
         hasTVPreferredFocus={first}
         accessibilityRole="button"
-        accessibilityLabel={`Play from here: ${entry.title}`}
+        accessibilityState={{ selected: isNow }}
+        accessibilityLabel={`${playingNow ? 'Pause' : 'Play from here'}: ${entry.title}`}
         onPress={onPlay}
         onLongPress={() => onMenu(self.current)}
-        onFocus={() => onFeature(entry, true)}
-        onBlur={() => onFeature(entry, false)}
-        radius={radius.md}
-        style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[1.5], paddingRight: space[3] }}
+        onFocus={() => (setFocused(true), onFeature(withCover(entry), true))}
+        onBlur={() => (setFocused(false), onFeature(withCover(entry), false))}
+        radius={radius.lg}
+        style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space[4], paddingVertical: space[2], paddingRight: space[4], paddingLeft: editable ? 0 : space[4] }}
       >
+        <View style={{ width: space[8], alignItems: 'center' }}>
+          {focused || isNow ? <RowIcon size={px(16)} color={theme.accent} fill={theme.accent} /> : <Text style={[type.body, { fontVariant: ['tabular-nums'], color: colors.muted }]}>{index + 1}</Text>}
+        </View>
         <View style={{ width: entry.kind === 'track' ? px(48) : px(32), height: px(48), overflow: 'hidden', borderRadius: radius.md, backgroundColor: theme.surfaceRaised }}>
           {picture ? <AuthImage path={picture} width={px(48)} style={{ width: '100%', height: '100%' }} /> : null}
         </View>
@@ -273,9 +309,15 @@ function EntryRow({ entry, song, me, stream, editable, first, onPlay, onMenu, on
         </View>
         {entry.watched && !isMusic(entry.kind) && <TileBadge state="watched" />}
         {stream && <TileBadge state="stream" />}
+        {quality ? <Text style={[type.bodySm, { fontVariant: ['tabular-nums'], color: colors.muted }]}>{quality}</Text> : null}
         {length >= 1 && <Text style={[type.bodySm, { fontVariant: ['tabular-nums'], color: colors.muted }]}>{formatDuration(length)}</Text>}
       </Focusable>
-      {editable && <Button ghost height={px(32)} accessibilityLabel={`Remove ${entry.title}`} icon={<X size={px(16)} color={colors.foreground} />} onPress={onRemove} />}
+      {editable && (
+        <View style={{ marginRight: space[1] }}>
+          <Button ghost height={px(32)} accessibilityLabel={`Remove ${entry.title}`} icon={<X size={px(16)} color={colors.foreground} />} onPress={onRemove} />
+        </View>
+      )}
+      {focused && <Ring radius={radius.lg} />}
     </View>
   )
 }

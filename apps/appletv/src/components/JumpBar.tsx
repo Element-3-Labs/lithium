@@ -1,5 +1,5 @@
 import type { Mark } from '@lithium/core'
-import { Text, useWindowDimensions, View } from 'react-native'
+import { ScrollView, Text, useWindowDimensions, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from './Focusable'
@@ -18,7 +18,12 @@ export function JumpBar({ marks, current, onJump }: { marks: Mark[]; current: st
       style={{ position: 'absolute', right: space[2], top: 0, bottom: 0, justifyContent: 'center' }}
       pointerEvents="box-none"
     >
-      <View style={{ maxHeight: height - px(96), alignItems: 'flex-end', borderRadius: radius.xl, backgroundColor: withAlpha(theme.background, 0.7), paddingHorizontal: space[1], paddingVertical: space[2] }}>
+      {/* Scrolls when the marks outgrow the screen (years, many scores), as the web's column does. */}
+      <ScrollView
+        style={{ maxHeight: height - px(96), flexGrow: 0, borderRadius: radius.xl, backgroundColor: withAlpha(theme.background, 0.7) }}
+        contentContainerStyle={{ alignItems: 'flex-end', paddingHorizontal: space[1], paddingVertical: space[2] }}
+        showsVerticalScrollIndicator={false}
+      >
         {marks.map((mark) => {
           const here = mark.label === current
           return (
@@ -37,7 +42,7 @@ export function JumpBar({ marks, current, onJump }: { marks: Mark[]; current: st
             </Focusable>
           )
         })}
-      </View>
+      </ScrollView>
     </View>
   )
 }

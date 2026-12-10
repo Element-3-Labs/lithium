@@ -7,16 +7,22 @@ import { createStore } from './store'
 import { clearMatch, nothingHere, parseVerb, VERB_LABEL, type Verb } from './voiceCommand'
 
 /**
- * Voice commands on the Apple TV (web lib/voice.ts). tvOS gives apps no microphone: holding Siri
- * dictates into the focused field of "Speak a command", and the words act as the web's do. Player
+ * Voice commands on the Apple TV (web lib/voice.ts). tvOS gives apps no microphone: "Speak a command"
+ * opens the system keyboard (components/VoiceHost.tsx), where holding Siri dictates, and the words act as the web's do. Player
  * commands act at once; anything else is looked for, as the web's quick finder does, and a clear
  * match runs ("play Muse"); otherwise Search opens with the words, to choose.
  * shortcut: replies show, never spoken: the app has no speech synthesis (expo-speech would bring it).
  */
 
 /** Where a command is: being worked out, or done with what it did (web `VoiceState`). */
-export type VoiceState = { phase: 'working' | 'done'; heard: string; result?: string }
+export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: string; result?: string }
 export const voice = createStore<VoiceState | null>(null)
+/** Starts listening: opens the keyboard (set by VoiceHost). */
+export const listen: { current: (() => void) | null } = { current: null }
+
+/** A result shows 2.5 s, then the pill goes (web `voice.ts`). */
+const SHOWN_MS = 2500
+let clearing: ReturnType<typeof setTimeout> | undefined
 
 /** Shows a reply in English, the UI's language (web `answer`). */
 const text = (spoken: Reply) => reply('en', spoken).text
@@ -119,4 +125,6 @@ export async function speakCommand(api: ApiClient, key: string, heard: string) {
   voice.set({ phase: 'working', heard: words })
   const result = await actOnWords(api, key, words).catch((e: Error) => `${text({ key: 'failed' })}: ${e.message}`)
   voice.set({ phase: 'done', heard: words, result })
+  clearTimeout(clearing)
+  clearing = setTimeout(() => voice.get()?.phase === 'done' && voice.set(null), SHOWN_MS)
 }

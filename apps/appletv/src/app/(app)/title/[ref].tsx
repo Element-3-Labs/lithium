@@ -307,7 +307,7 @@ export default function Title() {
                   </>
                 ) : item.kind === 'artist' ? (
                   <>
-                    <Button large primary label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                    <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
                     <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
                   </>
                 ) : playable ? (
@@ -382,6 +382,7 @@ export default function Title() {
                       first: !nextUp && n === 0,
                       trailing: (
                         <>
+                          {child.sources.every(isStream) && <TileBadge state="stream" />}
                           {watchedAnywhere(child.sources) && <Check accessibilityLabel="Watched" size={px(20)} color={theme.accent} />}
                           <Button ghost accessibilityLabel={`Play ${child.title}`} icon={icon(Play, colors.foreground, true)} onPress={() => resumeOrPlay(child.sources)} />
                         </>
@@ -391,8 +392,8 @@ export default function Title() {
                 />
               ) : (
                 <Grid rowGap={space[10]}>
-                  {children.map((child, n) => (
-                    <PosterTile key={childLink(child)} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={childLink(child)} onFeature={feature} autoFocus={item.kind === 'artist' && n === 0} />
+                  {children.map((child) => (
+                    <PosterTile key={childLink(child)} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={childLink(child)} onFeature={feature} />
                   ))}
                 </Grid>
               )}

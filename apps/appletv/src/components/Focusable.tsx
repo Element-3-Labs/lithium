@@ -30,7 +30,8 @@ export function Focusable({ style, radius = radii.sm, ring = true, children, onF
         setFocused(false)
         onBlur?.(e)
       }}
-      style={[{ borderRadius: radius }, style]}
+      // Focused, it comes forward: its ring would otherwise go under the next sibling's background.
+      style={[{ borderRadius: radius }, style, focused && { zIndex: 1 }]}
     >
       {typeof children === 'function' ? children({ focused }) : children}
       {ring && focused && <Ring radius={radius} />}
