@@ -1,5 +1,6 @@
 // Music imports: an admin adds Jellyfin (address and API key), sees its users mapped to Lithium's
 // people, imports, and reads the counts and the track Lithium lacks; importing again adds nothing.
+// Override: a favorite removed in Lithium comes back once the admin confirms with Jellyfin's name.
 // Then Navidrome: the address, a person's own sign-in there (a wrong password is refused), Import.
 // Usage: BASE_URL=http://localhost:18802 JELLYFIN_URL=… NAVIDROME_URL=… BROWSERS=chrome OUT_DIR=… node tests/e2e/music-imports.mjs
 // The server is the golden fixture (owner `alex`, Daft Punk's Discovery); the stand-in Jellyfin and
@@ -61,6 +62,33 @@ async function run(name) {
   await importButton.click()
   await page.getByText(/^Imported [^·]*: Nothing new · 1 not in Lithium$/).waitFor()
   if ((await playlists()).filter((p) => p === 'Road trip').length !== 1) throw new Error('the playlist was copied twice')
+
+  step('Override with Jellyfin: a favorite removed in Lithium comes back')
+  const favoriteTitles = () =>
+    page.evaluate(async () => {
+      const favorites = (await (await fetch('/api/v1/playlists')).json()).find((p) => p.kind === 'favorites')
+      return (await (await fetch(`/api/v1/playlists/${favorites.id}`)).json()).entries.map((e) => e.title)
+    })
+  await page.evaluate(async () => {
+    const favorites = (await (await fetch('/api/v1/playlists')).json()).find((p) => p.kind === 'favorites')
+    const entries = (await (await fetch(`/api/v1/playlists/${favorites.id}`)).json()).entries
+    await fetch(`/api/v1/playlists/${favorites.id}/items`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entry_ids: entries.map((e) => e.entry_id) }) })
+  })
+  if ((await favoriteTitles()).length) throw new Error('the favorite was not removed')
+  await page.getByRole('button', { name: 'Override with Jellyfin…' }).click()
+  const dialog = page.getByRole('alertdialog', { name: 'Replace Lithium’s data with Jellyfin?' })
+  await dialog.getByRole('list', { name: 'What is erased' }).getByText(`${alex}: 2 play states, 1 rating, 1 playlist`).waitFor()
+  await dialog.getByText('before-override').waitFor()
+  const erase = dialog.getByRole('button', { name: 'Erase and import' })
+  if (!(await erase.isDisabled())) throw new Error('Erase and import is enabled before the name is typed')
+  if ((await page.evaluate(() => document.activeElement?.id)) !== 'override-confirm') throw new Error('the focus is not on the name to type')
+  await page.keyboard.type('Jellyfin')
+  if (await erase.isDisabled()) throw new Error('Erase and import stays disabled once the name is typed')
+  await page.screenshot({ path: `${out}/music-imports-override-${name}.png` })
+  await erase.click()
+  await page.getByText(/Imported .*: 4 erased first · 1 favorite · 2 tracks played · 2 playlist items · 1 playlist · 1 rating · 1 not in Lithium/).waitFor()
+  if (!(await favoriteTitles()).includes('One More Time')) throw new Error('the favorite did not come back')
+  if ((await playlists()).filter((p) => p === 'Road trip').length !== 1) throw new Error('the playlist is not there once')
 
   step('Navidrome: the address, then alex’s own sign-in there')
   await page.getByRole('button', { name: /^Navidrome/ }).click()

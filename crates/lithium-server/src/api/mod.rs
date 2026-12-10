@@ -362,6 +362,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(connections::plex_pin_status))
         .routes(routes!(connections::people, connections::map_person))
         .routes(routes!(connections::playlists))
+        .routes(routes!(connections::override_plan, connections::override_))
         .routes(routes!(offline::item))
         .routes(routes!(offline::choices))
         .routes(routes!(offline::playlist))
@@ -527,6 +528,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /integrations",
     "GET /integrations/plex/pin/{id}",
     "GET /integrations/{id}/import",
+    "GET /integrations/{id}/override",
     "GET /integrations/{id}/people",
     "GET /integrations/{id}/playlists",
     "GET /invites",
@@ -598,6 +600,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /integrations/plex/pin",
     "POST /integrations/{id}/import",
     "POST /integrations/{id}/import/placement",
+    "POST /integrations/{id}/override",
     "POST /integrations/{id}/sync",
     "POST /integrations/{id}/test",
     "POST /invites",

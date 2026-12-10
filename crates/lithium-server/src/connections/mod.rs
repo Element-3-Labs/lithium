@@ -8,14 +8,15 @@ pub mod jellyfin;
 pub mod matching;
 pub mod music;
 pub mod navidrome;
+pub mod override_;
 pub mod placement;
 pub mod plex;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tracing::{info, warn};
@@ -155,21 +156,61 @@ pub async fn add_person(
     Ok(())
 }
 
-/// Runs the Plex syncs (hourly, and when asked) and the music imports (when asked): one at a
-/// time per connection.
+/// Runs the Plex syncs (hourly, and when asked), the music imports and the overrides (when
+/// asked): one at a time per connection.
 #[derive(Default)]
 pub struct Syncer {
-    running: Mutex<HashSet<i64>>,
+    /// The connections running, each with whether it's an override.
+    running: Mutex<HashMap<i64, bool>>,
+}
+
+/// A connection's run slot, given back when dropped.
+pub struct Slot {
+    syncer: Arc<Syncer>,
+    id: i64,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.syncer
+            .running
+            .lock()
+            .expect("syncer lock")
+            .remove(&self.id);
+    }
 }
 
 impl Syncer {
+    /// Takes connection `id`'s slot, unless something runs on it already.
+    pub fn claim(self: &Arc<Self>, id: i64, overriding: bool) -> Option<Slot> {
+        let mut running = self.running.lock().expect("syncer lock");
+        if running.contains_key(&id) {
+            return None;
+        }
+        running.insert(id, overriding);
+        Some(Slot {
+            syncer: Arc::clone(self),
+            id,
+        })
+    }
+
     /// Syncs connection `id` now (in the background), unless it's already syncing. Returns
     /// whether a run started.
     pub fn request(self: &Arc<Self>, state: &AppState, id: i64) -> bool {
-        if !self.running.lock().expect("syncer lock").insert(id) {
+        self.start(state, id, false)
+    }
+
+    /// Erases what connection `id` (Plex, Jellyfin, Navidrome) brings, then imports it all again
+    /// (in the background), unless something runs on it already. Returns whether it started.
+    pub fn request_override(self: &Arc<Self>, state: &AppState, id: i64) -> bool {
+        self.start(state, id, true)
+    }
+
+    fn start(self: &Arc<Self>, state: &AppState, id: i64, overriding: bool) -> bool {
+        let Some(slot) = self.claim(id, overriding) else {
             return false;
-        }
-        let (this, state) = (Arc::clone(self), state.clone());
+        };
+        let state = state.clone();
         tokio::spawn(async move {
             let job = format!("sync:{id}");
             let (name, kind): (String, AppKind) =
@@ -180,13 +221,15 @@ impl Syncer {
                     .ok()
                     .flatten()
                     .unwrap_or_else(|| ("a connection".into(), AppKind::Plex));
-            let doing = if kind == AppKind::Plex {
+            let doing = if overriding {
+                "Overriding with"
+            } else if kind == AppKind::Plex {
                 "Syncing"
             } else {
                 "Importing from"
             };
             state.jobs.start(&job, &format!("{doing} {name}"), 0, &[]);
-            let outcome = sync_one(&state, id).await;
+            let outcome = sync_one(&state, id, overriding).await;
             state
                 .jobs
                 .finish(&job, if outcome.is_ok() { "done" } else { "failed" });
@@ -203,13 +246,23 @@ impl Syncer {
                 )
                 .await;
             }
-            this.running.lock().expect("syncer lock").remove(&id);
+            drop(slot);
         });
         true
     }
 
     pub fn is_running(&self, id: i64) -> bool {
-        self.running.lock().expect("syncer lock").contains(&id)
+        self.running.lock().expect("syncer lock").contains_key(&id)
+    }
+
+    /// Whether connection `id` is being overridden now.
+    pub fn is_overriding(&self, id: i64) -> bool {
+        self.running
+            .lock()
+            .expect("syncer lock")
+            .get(&id)
+            .copied()
+            .unwrap_or(false)
     }
 
     /// Waits until no sync runs (tests).
@@ -220,20 +273,11 @@ impl Syncer {
     }
 }
 
-/// Syncs one connection and records how it went.
-async fn sync_one(state: &AppState, id: i64) -> Result<()> {
-    let Some(connection) = load(state, id).await? else {
-        return Ok(());
-    };
-    let outcome = match connection.kind {
-        AppKind::Plex => plex::sync(state, &connection).await,
-        AppKind::Jellyfin => jellyfin::import(state, &connection).await,
-        AppKind::Navidrome => navidrome::import(state, &connection).await,
-        AppKind::Sonarr | AppKind::Radarr | AppKind::Lidarr => return Ok(()),
-    };
-    let (result, error) = match &outcome {
+/// Records how a run of connection `id` went: its result, or its problem.
+pub async fn record(state: &AppState, id: i64, outcome: Result<&SyncResult, String>) -> Result<()> {
+    let (result, error) = match outcome {
         Ok(result) => (Some(serde_json::to_string(result)?), None),
-        Err(e) => (None, Some(format!("{e:#}"))),
+        Err(e) => (None, Some(e)),
     };
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE app_connections SET last_sync_at = {}, last_result = coalesce(?, last_result), last_error = ? WHERE id = ?",
@@ -245,6 +289,35 @@ async fn sync_one(state: &AppState, id: i64) -> Result<()> {
     .execute(&state.db)
     .await
     .context("cannot record the sync")?;
+    Ok(())
+}
+
+/// Syncs one connection (after erasing what it brings, for an override) and records how it went.
+async fn sync_one(state: &AppState, id: i64, overriding: bool) -> Result<()> {
+    let Some(connection) = load(state, id).await? else {
+        return Ok(());
+    };
+    let outcome = async {
+        let erased = if overriding {
+            Some(override_::erase(state, &connection).await?)
+        } else {
+            None
+        };
+        let mut result = match connection.kind {
+            AppKind::Plex => plex::sync(state, &connection).await,
+            AppKind::Jellyfin => jellyfin::import(state, &connection).await,
+            AppKind::Navidrome => navidrome::import(state, &connection).await,
+            AppKind::Sonarr | AppKind::Radarr | AppKind::Lidarr => {
+                bail!("Sonarr, Radarr and Lidarr import instead")
+            }
+        }?;
+        if let Some(erased) = erased {
+            result.counts.insert("erased".into(), erased);
+        }
+        Ok(result)
+    }
+    .await;
+    record(state, id, outcome.as_ref().map_err(|e| format!("{e:#}"))).await?;
     if let Ok(result) = outcome {
         info!(connection = id, counts = ?result.counts, "connection synced");
     }

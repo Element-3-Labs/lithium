@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ArrImport from '@/components/ArrImport'
 import Choice from '@/components/Choice'
+import OverrideDialog from '@/components/connections/OverrideDialog'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
@@ -79,6 +80,7 @@ const COUNT_WORDS: Record<string, [string, string]> = {
   ratings: ['rating', 'ratings'],
   favorites: ['favorite', 'favorites'],
   played: ['track played', 'tracks played'],
+  erased: ['erased first', 'erased first'],
 }
 
 /** "35 added · 5 already wanted · 2 not in Lithium"; "Nothing new · 1 not in Lithium" */
@@ -101,6 +103,7 @@ const when = (at: string) =>
 /** How a connection is doing, in a line (the card's header). */
 function statusText(connection: Connection | undefined): string {
   if (!connection) return 'Not connected'
+  if (connection.overriding) return 'Overriding now…'
   if (isMusic(connection.kind)) {
     if (connection.syncing) return 'Importing now…'
     if (connection.last_error) return `Last import failed: ${connection.last_error}.`
@@ -123,9 +126,10 @@ function AppCard({ kind, name, connection, open, children }: { kind: Kind; name:
   )
 }
 
-/** A connection's last titles not found, and its buttons: Test, Sync now (Plex), Import (music) or Import… (the *arr apps), Remove. */
+/** A connection's last titles not found, and its buttons: Test, Sync now (Plex), Import (music) or Import… (the *arr apps), Override…, Remove. */
 function Actions({ connection, onChange, onImport, run = 'Sync now' }: { connection: Connection; onChange: () => void; onImport?: () => void; run?: string }) {
   const [tested, setTested] = useState<Schemas['ConnectionTest'] | null>(null)
+  const [overriding, setOverriding] = useState(false)
   const client = api()
   const path = { params: { path: { id: connection.id } } }
   async function remove() {
@@ -157,10 +161,14 @@ function Actions({ connection, onChange, onImport, run = 'Sync now' }: { connect
             {run}
           </Button>
         )}
+        <Button variant="ghost" className="text-danger hover:bg-danger/10 hover:text-danger" disabled={connection.syncing} onClick={() => setOverriding(true)}>
+          Override with {connection.name}…
+        </Button>
         <Button variant="ghost" onClick={() => void remove()}>
           Remove
         </Button>
       </div>
+      {overriding && <OverrideDialog connection={connection} onClose={() => setOverriding(false)} onDone={onChange} />}
     </div>
   )
 }

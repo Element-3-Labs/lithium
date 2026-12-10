@@ -1145,6 +1145,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/{id}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What overriding a connection would erase: per person mapped to it, or the wanted list an *arr
+         *     app replaces.
+         */
+        get: operations["integration_override_plan"];
+        put?: never;
+        /**
+         * Erases what Lithium holds of what the connection covers (for the people mapped to it, or the
+         *     *arr app's wanted list), then imports it all again from the app; the database is copied first.
+         *     Plex, Jellyfin and Navidrome run in the background (202; the card follows, as for a sync); an
+         *     *arr app answers once its list is imported (200, with `last_result`).
+         */
+        post: operations["override_integration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/{id}/people": {
         parameters: {
             query?: never;
@@ -4701,6 +4727,8 @@ export interface components {
             name: string;
             /** @description Plex: the playlists it copies. */
             options: Record<string, never>;
+            /** @description The run is an override (its data erased, then imported again). */
+            overriding: boolean;
             /** @description Whether its key or token is saved (it's never sent back). */
             secret_set: boolean;
             /** @description A sync is running now. */
@@ -7230,6 +7258,55 @@ export interface components {
              * @description Set when this run undoes another.
              */
             undo_of?: number | null;
+        };
+        /** @description What an override erases for one person. */
+        OverridePerson: {
+            /**
+             * Format: int64
+             * @description Entries of their Favorites.
+             */
+            favorites: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description Playlists copied from the app.
+             */
+            playlists: number;
+            /**
+             * Format: int64
+             * @description Listening and watch history.
+             */
+            plays: number;
+            /** Format: int64 */
+            ratings: number;
+            /**
+             * Format: int64
+             * @description Play states (watched, positions, play counts).
+             */
+            states: number;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /** @description What an override of a connection erases before importing again. */
+        OverridePlan: {
+            /**
+             * Format: int64
+             * @description Lidarr: the followed artists.
+             */
+            artists?: number | null;
+            /** @description Where the copy of the database taken first is kept. */
+            copy_folder: string;
+            /** @description The people mapped to the app (the others keep everything). */
+            people: components["schemas"]["OverridePerson"][];
+            /**
+             * Format: int64
+             * @description Sonarr and Radarr: the wanted shows or movies.
+             */
+            wanted?: number | null;
+        };
+        OverrideRequest: {
+            /** @description The connection's name, as typed by the person to confirm. */
+            confirm: string;
         };
         Palette: {
             /** @description Vivid accent with at least 3:1 contrast against `background`. */
@@ -11739,6 +11816,110 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    integration_override_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverridePlan"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    override_integration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OverrideRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnection"];
+                };
+            };
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnection"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

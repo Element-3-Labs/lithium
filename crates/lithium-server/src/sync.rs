@@ -464,6 +464,91 @@ pub async fn stamp_playlist_deleted(state: &AppState, playlist: i64) -> Result<(
     Ok(changed(state, owner).await?)
 }
 
+/// Forgets `user`'s history of every item of `kinds` (`movie`, `episode`, `track`…), stamping
+/// each title's removal so their other servers forget it too. Returns how many rows went.
+pub async fn forget_states(
+    conn: &mut SqliteConnection,
+    user: i64,
+    kinds: &[&str],
+) -> Result<u64, sqlx::Error> {
+    let kinds = serde_json::to_string(kinds).expect("strings");
+    let refs: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT ref FROM (SELECT {REF} AS ref FROM user_item_state e {FAMILY}
+            WHERE e.user_id = ? AND i.kind IN (SELECT value FROM json_each(?)))
+         WHERE ref IS NOT NULL"
+    )))
+    .bind(user)
+    .bind(&kinds)
+    .fetch_all(&mut *conn)
+    .await?;
+    for r in &refs {
+        touch(conn, user, &format!("state:{r}"), "null", true).await?;
+    }
+    // Every copy of a title is of the same kind: they all go.
+    sqlx::query(
+        "DELETE FROM user_item_state WHERE user_id = ? AND item_id IN
+            (SELECT id FROM items WHERE kind IN (SELECT value FROM json_each(?)))",
+    )
+    .bind(user)
+    .bind(&kinds)
+    .execute(&mut *conn)
+    .await
+    .map(|done| done.rows_affected())
+}
+
+/// Takes the items of `kinds` out of `user`'s Favorites (`playlist`), stamping each title's
+/// removal. Nothing is sent to a listening service. Returns how many entries went.
+pub async fn forget_favorites(
+    conn: &mut SqliteConnection,
+    user: i64,
+    playlist: i64,
+    kinds: &[&str],
+) -> Result<u64, sqlx::Error> {
+    let kinds = serde_json::to_string(kinds).expect("strings");
+    let refs: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT ref FROM (SELECT {REF} AS ref FROM playlist_items e {FAMILY}
+            WHERE e.playlist_id = ? AND i.kind IN (SELECT value FROM json_each(?)))
+         WHERE ref IS NOT NULL"
+    )))
+    .bind(playlist)
+    .bind(&kinds)
+    .fetch_all(&mut *conn)
+    .await?;
+    for r in &refs {
+        touch(conn, user, &format!("favorite:{r}"), "null", true).await?;
+    }
+    sqlx::query(
+        "DELETE FROM playlist_items WHERE playlist_id = ? AND item_id IN
+            (SELECT id FROM items WHERE kind IN (SELECT value FROM json_each(?)))",
+    )
+    .bind(playlist)
+    .bind(&kinds)
+    .execute(&mut *conn)
+    .await
+    .map(|done| done.rows_affected())
+}
+
+/// Deletes a playlist, stamping a manual one's removal.
+pub async fn forget_playlist(
+    conn: &mut SqliteConnection,
+    playlist: i64,
+) -> Result<(), sqlx::Error> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT owner_id, sync_id FROM playlists WHERE id = ? AND kind = 'manual' AND sync_id IS NOT NULL",
+    )
+    .bind(playlist)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((owner, sync_id)) = row {
+        touch(conn, owner, &format!("playlist:{sync_id}"), "null", true).await?;
+    }
+    sqlx::query("DELETE FROM playlists WHERE id = ?")
+        .bind(playlist)
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
 fn saved_prefix(kind: &str) -> &'static str {
     if kind == "favorites" {
         "favorite:"
