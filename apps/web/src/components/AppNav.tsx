@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, Heart, Share2, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
+import { ArrowDownToLine, Bug, Heart, Share2, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Settings2, Unplug } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -6,7 +6,10 @@ import logo from '@/assets/logo.png'
 import { paletteShortcut } from '@/components/CommandPalette'
 import PlaylistNav from '@/components/playlists/PlaylistNav'
 import { downText } from '@/components/ServerDown'
+import SidebarSettings from '@/components/settings/SidebarSettings'
 import UserAvatar from '@/components/UserAvatar'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
@@ -40,6 +43,9 @@ type Entry = { id: string; render: () => ReactNode }
 
 export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user: activeUser } = useSession()
+  /** The sidebar's settings, open in a dialog from the icon beside the logo. */
+  const [customizing, setCustomizing] = useState(false)
+  const customize = useRef<HTMLButtonElement>(null)
   const menuTrigger = useRef<HTMLButtonElement>(null)
   // Set when an item opens a dialog: the menu then leaves focus to it (taking it back would close the
   // dialog), and the dialog gives it back to the menu's button when it closes.
@@ -122,11 +128,46 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
-      {/* The logo (32 px, 6 px in) is centred on the entries' icons below (centres 22 px in); the name starts where their labels do (44 px in). */}
-      <Link to="/" className="mb-5 ml-1.5 flex items-center gap-1.5 self-start rounded-md py-1 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
-        <img src={logo} alt="" className="size-8" />
-        Lithium
-      </Link>
+      {/* The logo (32 px, 6 px in) is centred on the entries' icons below (centres 22 px in); the name starts where their labels do (44 px in).
+          The sidebar's own settings sit at the end of its row. */}
+      <div className="mb-5 flex items-center justify-between gap-2">
+        <Link to="/" className="ml-1.5 flex items-center gap-1.5 rounded-md py-1 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
+          <img src={logo} alt="" className="size-8" />
+          Lithium
+        </Link>
+        <Dialog open={customizing} onOpenChange={setCustomizing}>
+          <DialogTrigger asChild>
+            <button
+              ref={customize}
+              type="button"
+              aria-label="Customize the sidebar"
+              title="Customize the sidebar"
+              className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+            >
+              <Settings2 className="size-5" />
+            </button>
+          </DialogTrigger>
+          <DialogContent
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-8 sm:max-w-lg"
+            // Back on the icon, for the keys and the remote (Radix sometimes leaves it on the page).
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              customize.current?.focus()
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle className="text-2xl">Customize the sidebar</DialogTitle>
+              <DialogDescription>What it shows, and in which order. It follows you on every device; each profile has its own.</DialogDescription>
+            </DialogHeader>
+            <SidebarSettings />
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setCustomizing(false)}>
+                Done
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
 
       {/* Search and the places beside the libraries: equal icon buttons, named in their tooltips; keys enter the row at Search. */}
       <div className="mb-4 flex gap-0.5 rounded-lg bg-foreground/5 p-1" role="group" aria-label="Explore" data-nav-entry>
