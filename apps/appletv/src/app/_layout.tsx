@@ -5,14 +5,14 @@ import { BackHandler, TVEventControl, useTVEventHandler } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
 import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
 import { opensSearch } from '@/lib/control'
-import { useEventConnections } from '@/lib/events'
-import { loadHomeSections } from '@/lib/homeSections'
+import { useEventConnections, useServerEvents } from '@/lib/events'
+import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadNavSound } from '@/lib/navSound'
-import { loadRatings } from '@/lib/ratings'
 import { useAppControl } from '@/lib/remote'
 import { SessionProvider, useServers, useSession } from '@/lib/session'
+import { later, loadLocalSettings, setSyncAccounts } from '@/lib/settingSync'
 import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { colors } from '@/theme'
@@ -24,8 +24,8 @@ import { colors } from '@/theme'
 export default function Layout() {
   useEffect(() => {
     void loadNavSound()
-    void loadHomeSections()
-    void loadRatings()
+    void loadLocalSettings()
+    void loadAgentControl()
     void loadReceiverSettings()
   }, [])
   const still = useReducedMotion()
@@ -54,7 +54,25 @@ function Connection() {
     inUse.map((s) => s.key),
     apiFor,
   )
+  useSettingSync()
   return null
+}
+
+/** This TV's settings follow the person's on their servers: a round when who or which servers change, and on `me.synced`. */
+function useSettingSync() {
+  const { inUse, apiFor } = useServers()
+  const { user } = useSession()
+  const signedIn = inUse.filter((s) => s.user)
+  const ids = signedIn.map((s) => `${s.key}#${s.user!.id}`).join(' ')
+  const person = user?.profile_of != null ? user.uid : ''
+  useEffect(() => {
+    setSyncAccounts(
+      signedIn.map((s) => ({ id: `${s.key}#${s.user!.id}`, api: apiFor(s.key) })),
+      person,
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ids` stands for the accounts in use
+  }, [ids, person, apiFor])
+  useServerEvents((event) => event.type === 'me.synced' && later(), null)
 }
 
 /** Holding Play/Pause opens Search (its field takes Siri's dictation): signed in, not in the video player nor on Search. */

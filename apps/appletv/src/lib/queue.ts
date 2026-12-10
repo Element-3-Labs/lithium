@@ -29,6 +29,7 @@ import {
   unwrap,
   without,
 } from '@lithium/core'
+import { loadRemember, remember } from './remember'
 import { storage } from './storage'
 import { createStore } from './store'
 
@@ -156,10 +157,11 @@ let loaded = false
 function save() {
   if (!loaded) return
   const state = queue.get()
-  const write = state
+  const keep = remember.get()
+  const write = state && keep.queue
     ? storage.set(
         KEY,
-        JSON.stringify({ items: state.items.map(slim), index: state.index, repeat: state.repeat, original: state.original?.map(slim), radio: state.radio, position: position?.key === currentEntry(state)?.key ? position : undefined }),
+        JSON.stringify({ items: state.items.map(slim), index: state.index, repeat: state.repeat, original: state.original?.map(slim), radio: state.radio, position: keep.position && position?.key === currentEntry(state)?.key ? position : undefined }),
       )
     : storage.remove(KEY)
   // Storage failing: the queue lasts until the app closes.
@@ -186,10 +188,14 @@ export function takeRestoredAt(key: string): number | undefined {
 export async function loadQueue(keys: string[]) {
   if (loaded) return
   loaded = true
-  const saved = restore(await storage.get(KEY).catch(() => null), (on) => keys.includes(on))
+  // Settings → Playback → Remember: without the queue, none comes back (and none is kept).
+  await loadRemember()
+  const keep = remember.get()
+  const saved = restore(keep.queue ? await storage.get(KEY).catch(() => null) : null, (on) => keys.includes(on))
   if (!queue.get()) {
-    restoredAt = position = saved.position
+    restoredAt = position = keep.position ? saved.position : null
     queue.set(saved.queue)
   }
   queue.subscribe(save)
+  remember.subscribe(save)
 }

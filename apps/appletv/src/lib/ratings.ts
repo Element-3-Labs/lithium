@@ -2,10 +2,8 @@ import { parseRatingSource, type RatingSource } from '@lithium/core'
 import { storage } from './storage'
 import { createStore } from './store'
 
-// This TV's choices about scores (web lib/ratingPrefs.ts): icons or names on score chips, and the
-// source behind the libraries' "Rating" sort.
-// shortcut: kept on this TV only; the web syncs them as the person's (`setting:ratings` through
-// /me/sync), which needs the user-data-sync rounds this app doesn't run yet.
+// The person's choices about scores (web lib/ratingPrefs.ts): icons or names on score chips, and the
+// source behind the libraries' "Rating" sort. Kept on this TV and synced as theirs (lib/settingSync.ts).
 
 export const scoreIcons = createStore(true)
 export const ratingSource = createStore<RatingSource>('best')

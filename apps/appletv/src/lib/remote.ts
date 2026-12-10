@@ -20,6 +20,7 @@ import { parseRef } from '@lithium/core/src/commands/playback'
 import { type Href, router, usePathname } from 'expo-router'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { playing as musicBar } from '@/components/music/MusicPlayer'
+import { agentControl } from './agentControl'
 import { editQueue, idsOn, sortByRefs, type Now, outOf, playerControl, playingKey, reportDue } from './control'
 import { reportApp, sendEvent, useServerEvents } from './events'
 import { addToQueue, clearUpcoming, jump, move, notice, playNext, queue, remove, setRepeat, shuffleQueue, startAt, unshuffleQueue } from './queue'
@@ -74,8 +75,7 @@ function appReport(page: string) {
     actions: [],
     platform: 'tv',
     playing: playingReport(currentNow(), music),
-    // shortcut: always on, the web's default: the TV has no Agents & API settings to turn it off.
-    agents: true,
+    agents: agentControl.get().allow,
   }
 }
 
@@ -131,6 +131,8 @@ export function useAppControl(keys: string[], apiFor: (key: string) => ApiClient
   pageRef.current = page
   const shown = useSyncExternalStore(subscribeNow, () => playingKey(currentNow()))
   const music = queue.use()
+  // Your other apps and agents see at once whether agents may control this TV.
+  const agents = agentControl.use().allow
   const last = useRef<{ key: string; position: number; at: number; paused: boolean } | null>(null)
 
   useEffect(() => {
@@ -151,14 +153,14 @@ export function useAppControl(keys: string[], apiFor: (key: string) => ApiClient
       clearTimeout(timer)
       clearInterval(check)
     }
-  }, [signedIn, page, shown, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed])
+  }, [signedIn, page, shown, agents, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed])
 
   useServerEvents((event) => {
     if (event.type !== 'app.command' || !keys.includes(event.server)) return
     const { id, command, by, from } = event.data as { id: number; command: AppCommand; by: string; from?: From }
     // Its answer says what's shown after: give a navigation time to land.
     const answer = (result: ControlResult) => setTimeout(() => sendEvent(event.server, { type: 'reply', data: { id, ...result, report: appReport(pageRef.current) } }), 400)
-    if (!mayRun(from, true)) return void answer({ ok: false, message: 'Agents may not control this app (turned off on it)' })
+    if (!mayRun(from, agentControl.get().allow)) return void answer({ ok: false, message: 'Agents may not control this app (turned off on it)' })
     void runCommand(command, levers({ keys, apiFor, server: event.server }))
       .catch((e: Error) => ({ ok: false, message: e.message }))
       .then((result) => {
