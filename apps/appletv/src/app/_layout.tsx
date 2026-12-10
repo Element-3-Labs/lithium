@@ -1,14 +1,17 @@
 import { router, Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
-import { BackHandler, TVEventControl } from 'react-native'
+import { BackHandler, TVEventControl, useTVEventHandler } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
 import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
+import { opensSearch } from '@/lib/control'
+import { useEventConnection } from '@/lib/events'
 import { loadHomeSections } from '@/lib/homeSections'
 import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadNavSound } from '@/lib/navSound'
 import { loadRatings } from '@/lib/ratings'
+import { useAppControl } from '@/lib/remote'
 import { SessionProvider, useSession } from '@/lib/session'
 import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
@@ -30,7 +33,8 @@ export default function Layout() {
     <SessionProvider>
       <ArtworkProvider>
         <StatusBar hidden />
-        <CastReceiver />
+        <Connection />
+        <SearchKey />
         <MenuKey />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
       </ArtworkProvider>
@@ -38,10 +42,25 @@ export default function Layout() {
   )
 }
 
-/** Signed in, this TV accepts casting from the person's other devices (Settings → Devices). */
-function CastReceiver() {
-  const { server, token } = useSession()
+/**
+ * Signed in, this TV holds the server's event connection: it accepts casting from the person's other
+ * devices (Settings → Devices), and reports to and obeys their other apps and agents.
+ */
+function Connection() {
+  const { server, token, api, key } = useSession()
+  useEventConnection(server, token)
   useCastReceiver(server, token)
+  useAppControl(api, key, token)
+  return null
+}
+
+/** Holding Play/Pause opens Search (its field takes Siri's dictation): signed in, not in the video player nor on Search. */
+function SearchKey() {
+  const { token } = useSession()
+  const pathname = usePathname()
+  useTVEventHandler((event) => {
+    if (event.eventType === 'longPlayPause' && event.eventKeyAction !== 1 && opensSearch(!!token, pathname)) router.push('/search')
+  })
   return null
 }
 

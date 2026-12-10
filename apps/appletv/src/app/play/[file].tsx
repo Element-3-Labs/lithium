@@ -33,6 +33,7 @@ import { ErrorText } from '@/components/ui'
 import { castControl } from '@/lib/cast'
 import { useMenuKey } from '@/lib/menuKey'
 import { setPaused } from '@/lib/queue'
+import { videoNow } from '@/lib/remote'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { useSession } from '@/lib/session'
@@ -374,6 +375,25 @@ export default function Play() {
       castControl.current = null
     }
   })
+
+  // The person's other apps and agents see and drive this video (lib/remote.ts).
+  useEffect(() => {
+    videoNow.set({
+      kind: 'video',
+      ref: `s-${key}-${itemId}`,
+      title: context?.title ?? detail?.title ?? params.title ?? '',
+      subtitle: context?.subtitle ?? null,
+      poster: context?.poster ?? detail?.poster_url ?? null,
+      paused,
+      position,
+      duration,
+      toggle,
+      seek: (to) => seekLatest.current(to),
+      next: next ? () => playNext() : undefined,
+      stop: close,
+    })
+  })
+  useEffect(() => () => videoNow.set(null), [])
 
   const onError = useCallback((message: string) => {
     setError(message)

@@ -48,8 +48,8 @@ const BAR_OUT_MS = 220
 /** The music bar's height: its 48 px cover, its padding and its top border. */
 const BAR_HEIGHT = px(48) + 2 * space[3] + 1
 
-/** What the playing song's player shows, for the full-screen player drawn over everything. */
-const playing = createStore<ComponentProps<typeof NowPlaying> | null>(null)
+/** What the playing song's player shows, for the full-screen player drawn over everything (and remotes, lib/remote.ts). */
+export const playing =createStore<ComponentProps<typeof NowPlaying> | null>(null)
 
 /** Track details by item, kept for the session: a song loaded once opens at once. */
 const details = new Map<string, Promise<Detail>>()

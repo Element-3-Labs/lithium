@@ -4,7 +4,7 @@ import { useArtwork } from '@/lib/artwork'
 import { colors, space, type } from '@/theme'
 import { Page, PageTitle } from './Page'
 
-// shortcut: pages the later Apple TV phases build (the play queue, settings, your other apps, feedback);
+// shortcut: pages the later Apple TV phases build (the play queue, settings, feedback);
 // each becomes its web page's twin then.
 export function Placeholder({ title, children }: { title: string; children?: ReactNode }) {
   useArtwork(null)

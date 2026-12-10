@@ -146,6 +146,8 @@ const slim = (entry: Entry): Entry => {
 
 /** Where the restored song starts, taken once by its player. */
 let restoredAt: QueuePosition | null = null
+/** The song of entry `key` starts at `seconds` (playback moved here from another app). */
+export const startAt = (key: string, seconds: number) => void (restoredAt = { key, seconds })
 /** Where the song playing is, saved with the queue now and then. */
 let position: QueuePosition | null = null
 let savedAt = 0

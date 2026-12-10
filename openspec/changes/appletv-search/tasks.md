@@ -10,7 +10,7 @@ Parked for later. A first version of the code is in `implementation.patch`; rest
   - a search that waits for typing to pause (300 ms), where only the latest answer counts;
   - rows of posters;
   - the "Nothing found" message.
-- [ ] 1.3 `_layout.tsx`: holding Play/Pause opens Search, only when signed in, and not on the player or on Search. Home gets a "Search (hold ⏯)" button.
+- [x] 1.3 `_layout.tsx`: holding Play/Pause opens Search, only when signed in, and not on the player or on Search. No "Search (hold ⏯)" button on Home: the web's TV mode has none (Search is in the sidebar's Explore row). Checked by `apps/web/tests/e2e/appletv.mjs`.
 - [ ] 1.4 Item page: Albums and Tracks headings; an artist's albums shown as posters.
 
 ## 2. Checks

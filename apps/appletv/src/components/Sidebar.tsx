@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
-import { arrange, avatarColor, initial, libraryEntry, unwrap } from '@lithium/core'
+import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
 import { type Href, router, usePathname } from 'expo-router'
-import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Library, Lightbulb, ListMusic, type LucideIcon, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Sparkles } from 'lucide-react-native'
+import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Sparkles } from 'lucide-react-native'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Image, Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
@@ -46,6 +46,8 @@ export function Sidebar() {
 
   const explore: { to: string; label: string; icon: LucideIcon }[] = [
     { to: '/search', label: 'Search', icon: Search },
+    // The web's voice button: holding Siri dictates into that page's field (tvOS gives apps no microphone).
+    { to: '/voice', label: 'Speak a command', icon: Mic },
     { to: '/discover', label: 'Discover', icon: Compass },
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     ...(user && (user.role === 'owner' || user.role === 'admin' || user.requests !== 'none') ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
@@ -138,7 +140,7 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
   const [others, setOthers] = useState(0)
   useEffect(() => {
     if (user.kind === 'local') void unwrap(api.GET('/api/v1/me/profiles')).then((family) => setCanSwitch(family.some((p) => p.id !== user.id)), () => {})
-    void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app).length), () => {})
+    void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app && !tooOld(a)).length), () => {})
   }, [api, user.kind, user.id])
   // The page or dialog opens once the menu is gone: opened under it, its first item couldn't take the focus.
   const next = useRef<(() => void) | null>(null)

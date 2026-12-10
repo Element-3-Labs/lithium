@@ -440,6 +440,40 @@ try {
   await see('Continue watching')
   step(`search found ${movie.title}`)
 
+  // Speak a command: holding Siri dictates into its field (typed here); a player command answers at once.
+  await press('Speak a command')
+  await see('A command')
+  await tv.type('A command', 'pause')
+  await see('Paused')
+  await shot('voice')
+  await remote('menu')
+  await see('Continue watching')
+  step('a spoken command')
+  // Holding Play/Pause opens Search, from anywhere but the player and Search.
+  await tv.wd('POST', `/session/${tv.session()}/execute/sync`, { script: 'mobile: pressButton', args: [{ name: 'playpause', durationSeconds: 1.5 }] })
+  await see('Search every library')
+  await remote('menu')
+  await see('Continue watching')
+  step('holding Play/Pause opens Search')
+  // The TV reports itself to the person's other apps, and obeys them (here, the API's session).
+  const tvApp = (await api('/apps')).find((a) => a.mine && !a.this_app && a.report?.platform === 'tv')
+  if (!tvApp) throw new Error('the TV app is not among the person’s open apps')
+  const opened = await api(`/apps/${tvApp.id}/command`, { method: 'POST', body: JSON.stringify({ type: 'navigate', path: '/search' }) })
+  if (!opened.ok) throw new Error(`the TV didn’t open Search: ${opened.message}`)
+  await see('Search every library')
+  const paused = await api(`/apps/${tvApp.id}/command`, { method: 'POST', body: JSON.stringify({ type: 'player', command: 'pause' }) })
+  if (paused.ok || paused.message !== 'Nothing is playing') throw new Error(`pause with nothing playing answered: ${paused.message}`)
+  await remote('menu')
+  step('another app opens a page on the TV, and hears back')
+  // Your other apps: none open but the TV (the API's session doesn't report), so it says how to open one.
+  await tv.openUrl('lithium://apps')
+  await see('Your other apps')
+  await see('No other app is open', { partial: true })
+  await shot('apps')
+  await remote('menu')
+  await see('Continue watching')
+  step('Your other apps')
+
   // Discover, Calendar, Requests, Playlists: each opens with the focus on its content (or its first control).
   await press('Discover')
   await see('What’s popular, best rated and new', { partial: true })
