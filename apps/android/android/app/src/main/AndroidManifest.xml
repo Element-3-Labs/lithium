@@ -33,6 +33,7 @@
 
         <activity
             android:name=".PlayerActivity"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation"
             android:theme="@style/Theme.AppCompat.NoActionBar"
             android:exported="false" />
@@ -48,7 +49,7 @@
         </provider>
     </application>
 
-    <!-- A TV app: no touchscreen needed; also installable on phones and tablets. -->
+    <!-- One APK for TVs, phones and tablets: no touchscreen or leanback needed. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
