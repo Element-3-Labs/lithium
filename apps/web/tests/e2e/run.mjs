@@ -7,7 +7,7 @@
 //              unless E2E_UI_READY is set
 //   BROWSERS   chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
 import { PASSWORD, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
@@ -269,7 +269,7 @@ async function runOne(name, ui, fixture) {
       })
     })
     const seconds = Math.round((Date.now() - started_at) / 1000)
-    return { name, result: code === 0 ? 'passed' : 'failed', note: `${seconds}s, logs in ${out}` }
+    return { name, result: code === 0 ? 'passed' : 'failed', note: `${seconds}s, logs in ${out}`, log: join(out, 'script.log') }
   } catch (e) {
     return { name, result: 'failed', note: `setup: ${e.message}` }
   } finally {
@@ -535,11 +535,23 @@ console.log('• preparing the fixture (the first time takes a few minutes)')
 mkdirSync(home, { recursive: true })
 const fixture = await golden(ui, createWriteStream(join(home, 'golden.log')))
 fixture.tmdbKey = (await import('./fixture.mjs')).tmdbKey()
+/** A failed script as a GitHub annotation, readable on the run's page without signing in: its last lines, no stack. */
+function annotation(r) {
+  let tail = r.note ?? ''
+  try {
+    tail = readFileSync(r.log, 'utf8').split('\n').filter((l) => l.trim() && !/^\s+at /.test(l)).slice(-8).join('\n')
+  } catch {
+    // No log: the setup failed, and the note says why.
+  }
+  const escape = (t) => t.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
+  return `::error title=e2e ${r.name} failed::${escape(tail.slice(-1500))}`
+}
 const results = []
 for (const name of names) {
   process.stdout.write(`• ${name} … `)
   const r = await runOne(name, ui, fixture)
   console.log(`${r.result}${r.note ? ` (${r.note})` : ''}`)
+  if (r.result === 'failed' && process.env.GITHUB_ACTIONS) console.log(annotation(r))
   results.push(r)
 }
 const count = (r) => results.filter((x) => x.result === r).length
