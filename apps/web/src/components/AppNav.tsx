@@ -148,7 +148,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             </button>
           </DialogTrigger>
           <DialogContent
-            className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-8 sm:max-w-lg"
+            className="max-h-[calc(100dvh-8rem)] overflow-y-auto p-8 sm:max-w-lg"
             // Back on the icon, for the keys and the remote (Radix sometimes leaves it on the page).
             onCloseAutoFocus={(event) => {
               event.preventDefault()
