@@ -15,6 +15,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **WhatsApp notifications:** link a WhatsApp number to the server and get notices there, with their poster.
 - **Notifications choose what they tell you:** which libraries and genres, and what counts as new. Notices carry a poster, or a preview of the new titles, and an emoji for each kind.
 - **About Lithium**, first in the profile menu: the version, the build, each server's version, and **Check for updates**.
+- **Apple TV** catches up with the TV mode of the other apps: several servers at once, radios, stations and speakers, playlists you share or edit, subtitles found from the player, remote control of your other apps and voice commands (hold Play/Pause to search), live updates, Listening history, About, Sponsor and Share.
 - **Share Lithium** and **Sponsor Lithium** from the profile menu, the You page and About (not on TVs).
 - **Feedback** you send opens an issue on Lithium's GitHub, so you can follow it. Private details stay out of it.
 - **Agent tokens** can be made never to expire, without Advanced settings.
