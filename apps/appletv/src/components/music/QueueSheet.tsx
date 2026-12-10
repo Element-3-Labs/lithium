@@ -12,7 +12,7 @@ import { useTheme } from '@/lib/artwork'
 import { useMenuKey } from '@/lib/menuKey'
 import { clearUpcoming, jump, move, nowPlaying, playFrom, queue, queuePanel, remove } from '@/lib/queue'
 import { colors, px, radius, space, type } from '@/theme'
-import { Cover, QueueButtons } from './MusicBar'
+import { Cover, PreviewTag, QueueButtons } from './MusicBar'
 
 /**
  * The queue in a sheet (web components/QueuePanel.tsx in TV mode): play any of it, Move up and Move
@@ -29,15 +29,28 @@ export function QueueSheet() {
   const items = state?.items ?? []
   const upcoming = state ? items.length - state.index - 1 : 0
 
-  const shift = (entry: Entry, index: number, by: number) => {
+  /** Each row's buttons by entry, so the focus can follow a row (web QueuePanel `focusControl`). */
+  const controls = useRef(new Map<string, Partial<Record<Act, View | null>>>())
+  /** Focuses a row's button once drawn; a disabled one (or one not drawn) gives way to its Play. */
+  const focusControl = (key: string, act: Act, enabled: boolean) =>
+    requestAnimationFrame(() => {
+      const row = controls.current.get(key)
+      ;((enabled && row?.[act]) || row?.play)?.requestTVFocus()
+    })
+  const shift = (entry: Entry, index: number, by: number, act: Act = 'play') => {
     const to = index + by
     if (to < 0 || to >= items.length) return
     move(entry.key, to)
     setSaid(`${entry.item.title} moved to ${to + 1} of ${items.length}.`)
+    // The focus follows the row, on the same button (its Play once at an end, or from the menu).
+    focusControl(entry.key, act, act === 'up' ? to > 0 : act === 'down' ? to < items.length - 1 : true)
   }
-  const dropOne = (entry: Entry) => {
+  /** Removes one entry and puts focus on the next one's Remove (or the one before, at the end). */
+  const dropOne = (entry: Entry, index: number) => {
+    const neighbour = items[index + 1] ?? items[index - 1]
     remove([entry.key])
     setSaid(`${entry.item.title} removed.`)
+    if (neighbour) focusControl(neighbour.key, 'remove', true)
   }
   const playHere = (entry: Entry, index: number) => {
     playFrom(index)
@@ -53,7 +66,7 @@ export function QueueSheet() {
     { label: 'Play, keeping the ones before', icon: Play, onSelect: () => jump(index) },
     { label: 'Move up', icon: ArrowUp, onSelect: () => shift(entry, index, -1), group: true },
     { label: 'Move down', icon: ArrowDown, onSelect: () => shift(entry, index, 1) },
-    { label: 'Remove', icon: Trash2, onSelect: () => dropOne(entry) },
+    { label: 'Remove', icon: Trash2, onSelect: () => dropOne(entry, index) },
     ...(entry.preview
       ? [{ label: 'Go to album', icon: Disc3, onSelect: go(entry.preview.ref), group: true }]
       : entry.albumId
@@ -96,25 +109,49 @@ export function QueueSheet() {
           initialScrollIndex={Math.max(0, state.index - 2)}
           getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
           contentContainerStyle={{ padding: space[3] }}
-          renderItem={({ item: entry, index }) => <QueueRow entry={entry} index={index} now={index === state.index} played={index < state.index} last={index === items.length - 1} onPlay={() => playHere(entry, index)} onShift={(by) => shift(entry, index, by)} onRemove={() => dropOne(entry)} onMenu={(at) => openMenu(actionsOf(entry, index), at)} />}
+          renderItem={({ item: entry, index }) => (
+            <QueueRow
+              entry={entry}
+              index={index}
+              now={index === state.index}
+              played={index < state.index}
+              last={index === items.length - 1}
+              register={(act, view) => {
+                const row = controls.current.get(entry.key) ?? {}
+                row[act] = view
+                if (Object.values(row).some(Boolean)) controls.current.set(entry.key, row)
+                else controls.current.delete(entry.key)
+              }}
+              onPlay={() => playHere(entry, index)}
+              onShift={(by) => shift(entry, index, by, by < 0 ? 'up' : 'down')}
+              onRemove={() => dropOne(entry, index)}
+              onMenu={(at) => openMenu(actionsOf(entry, index), at)}
+            />
+          )}
         />
       </TVFocusGuideView>
     </Animated.View>
   )
 }
 
+/** A row's buttons. */
+type Act = 'play' | 'up' | 'down' | 'remove'
+
 /** A row's height: the 48 px cover, its padding and the gap. */
 const ROW = px(48) + 2 * space[1.5] + 2 * space[1.5] + space[1]
 
-function QueueRow({ entry, index, now, played, last, onPlay, onShift, onRemove, onMenu }: { entry: Entry; index: number; now: boolean; played: boolean; last: boolean; onPlay: () => void; onShift: (by: number) => void; onRemove: () => void; onMenu: (at: View | null) => void }) {
+function QueueRow({ entry, index, now, played, last, register, onPlay, onShift, onRemove, onMenu }: { entry: Entry; index: number; now: boolean; played: boolean; last: boolean; register: (act: Act, view: View | null) => void; onPlay: () => void; onShift: (by: number) => void; onRemove: () => void; onMenu: (at: View | null) => void }) {
   const theme = useTheme()
-  const self = useRef<View>(null)
+  const self = useRef<View | null>(null)
   const line = entryLine(entry)
   const length = entry.item.length ?? 0
   return (
     <View style={{ height: ROW - space[1], marginBottom: space[1], flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: radius.lg, paddingVertical: space[1.5], paddingLeft: space[1], paddingRight: space[2], backgroundColor: now ? theme.surfaceRaised : undefined, opacity: played ? 0.6 : 1 }}>
       <Focusable
-        ref={self}
+        ref={(view: View | null) => {
+          self.current = view
+          register('play', view)
+        }}
         hasTVPreferredFocus={now}
         accessibilityRole="button"
         accessibilityLabel={`${now ? 'Playing: ' : 'Play from here: '}${entry.item.title}${line ? `, ${line}` : ''}`}
@@ -135,16 +172,9 @@ function QueueRow({ entry, index, now, played, last, onPlay, onShift, onRemove, 
         </View>
         {length >= 1 && <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(length)}</Text>}
       </Focusable>
-      <IconButton label={`Move ${entry.item.title} up`} icon={ArrowUp} size={px(32)} iconSize={px(16)} disabled={index === 0} onPress={() => onShift(-1)} />
-      <IconButton label={`Move ${entry.item.title} down`} icon={ArrowDown} size={px(32)} iconSize={px(16)} disabled={last} onPress={() => onShift(1)} />
-      <IconButton label={`Remove ${entry.item.title}`} icon={X} size={px(32)} iconSize={px(16)} onPress={onRemove} />
+      <IconButton ref={(view) => register('up', view)} label={`Move ${entry.item.title} up`} icon={ArrowUp} size={px(32)} iconSize={px(16)} disabled={index === 0} onPress={() => onShift(-1)} />
+      <IconButton ref={(view) => register('down', view)} label={`Move ${entry.item.title} down`} icon={ArrowDown} size={px(32)} iconSize={px(16)} disabled={last} onPress={() => onShift(1)} />
+      <IconButton ref={(view) => register('remove', view)} label={`Remove ${entry.item.title}`} icon={X} size={px(32)} iconSize={px(16)} onPress={onRemove} />
     </View>
-  )
-}
-
-/** Marks a 30-second store preview (web PreviewTag). */
-export function PreviewTag() {
-  return (
-    <Text style={[type.label, { borderWidth: 1, borderColor: colors.muted, borderRadius: radius.sm - 2, paddingHorizontal: space[1], fontSize: px(11.2), lineHeight: px(16), color: colors.muted, textTransform: 'uppercase' }]}>Preview</Text>
   )
 }
