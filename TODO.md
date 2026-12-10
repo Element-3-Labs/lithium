@@ -10,7 +10,6 @@
 - api documentation enhancement
 - jam "session"
 - web player subtitles does not display
-- other videos: thumbnail?
 - tile size
 - AI assistant?
 
@@ -27,6 +26,7 @@
 
 # Done
 
+- other videos: thumbnail?
 - notifications with posters, etc...
 - radio (same style "playlist")
 - display changelog on site
