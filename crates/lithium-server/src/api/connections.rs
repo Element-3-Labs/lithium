@@ -13,6 +13,7 @@ use crate::AppState;
 use crate::auth::Admin;
 use crate::auth::NOW;
 use crate::connections::arr::{self, ImportChoice, ImportRow, Placement};
+use crate::connections::override_::{self, OverridePlan};
 use crate::connections::{self, AppKind, SyncResult};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
@@ -32,6 +33,8 @@ pub struct AppConnection {
     pub last_error: Option<String>,
     /// A sync is running now.
     pub syncing: bool,
+    /// The run is an override (its data erased, then imported again).
+    pub overriding: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -52,6 +55,7 @@ const COLUMNS: &str = "id, kind, name, url, secret IS NOT NULL AS secret_set, op
 fn connection(state: &AppState, row: Row) -> AppConnection {
     AppConnection {
         syncing: state.connections.is_running(row.id),
+        overriding: state.connections.is_overriding(row.id),
         id: row.id,
         kind: row.kind,
         name: row.name,
@@ -383,6 +387,73 @@ pub async fn import(
     Ok(Json(
         arr::import(&state, &connection, &body.items, body.search).await?,
     ))
+}
+
+/// What overriding a connection would erase: per person mapped to it, or the wanted list an *arr
+/// app replaces.
+#[utoipa::path(get, path = "/integrations/{id}/override", operation_id = "integration_override_plan", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    responses((status = 200, body = OverridePlan), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn override_plan(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<OverridePlan>, ApiError> {
+    let connection = connections::load(&state, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(override_::plan(&state, &connection).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct OverrideRequest {
+    /// The connection's name, as typed by the person to confirm.
+    pub confirm: String,
+}
+
+/// Erases what Lithium holds of what the connection covers (for the people mapped to it, or the
+/// *arr app's wanted list), then imports it all again from the app; the database is copied first.
+/// Plex, Jellyfin and Navidrome run in the background (202; the card follows, as for a sync); an
+/// *arr app answers once its list is imported (200, with `last_result`).
+#[utoipa::path(post, path = "/integrations/{id}/override", operation_id = "override_integration", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    request_body = OverrideRequest,
+    responses((status = 200, body = AppConnection), (status = 202, body = AppConnection), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
+pub async fn override_(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<OverrideRequest>,
+) -> Result<(StatusCode, Json<AppConnection>), ApiError> {
+    let card = found(&state, id).await?;
+    override_::confirmed(&card.name, &body.confirm)
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let busy = || {
+        ApiError::Conflict(format!(
+            "{} is syncing: try again once it's done",
+            card.name
+        ))
+    };
+    if !card.kind.is_arr() {
+        if !state.connections.request_override(&state, id) {
+            return Err(busy());
+        }
+        return Ok((StatusCode::ACCEPTED, Json(found(&state, id).await?)));
+    }
+    let connection = connections::load(&state, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let slot = state.connections.claim(id, true).ok_or_else(busy)?;
+    let outcome = override_::replace_arr(&state, &connection).await;
+    let recorded = match &outcome {
+        Ok(result) => Ok(result),
+        Err(e) => Err(e.to_string()),
+    };
+    connections::record(&state, id, recorded).await?;
+    drop(slot);
+    outcome?;
+    Ok((StatusCode::OK, Json(found(&state, id).await?)))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

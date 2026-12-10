@@ -86,6 +86,27 @@ If you have several libraries of that kind and an AI model (see [Matches and AI 
 
 Turn on **Search for them now** to start looking for the new titles right away. Otherwise they are only added to Wanted for now (artists from Lidarr are always searched). Choose **Import** to finish. Each title gets the Lithium quality profile with the same name as in the app, when one exists. See [Wanted](/docs/wanted/) and [Quality](/docs/quality/).
 
+## Replace Lithium's data with the service's
+
+Importing only ever adds, and Lithium's own newer state wins. To make the other app the truth again, open its card and choose **Override with …**. Only admins can.
+
+A window shows what will be erased for each linked person. Type the connection's name to confirm, then choose **Erase and import**. **Keep Lithium's** closes it without changing anything.
+
+What each override does:
+
+- **Plex**: for each person linked to Plex, Lithium erases their watched titles and where they stopped, their play history, their ratings, and the playlists and collections copied from Plex. Only the parts turned on under **What comes over** are erased. Then Plex syncs again in full.
+- **Jellyfin** and **Navidrome**: for each linked person, Lithium erases their songs' play counts and last-played dates, their song ratings, the songs in their **Favorites**, and the playlists copied from that server. Then it imports them again. Their listening history stays, since these servers don't bring it.
+- **Sonarr** and **Radarr**: the wanted shows (Sonarr) or movies (Radarr) are replaced by every title the app follows, each in the library that suits it best. Nothing is searched now.
+- **Lidarr**: the artists Lithium follows are replaced by the ones Lidarr follows (their albums are searched, as with any import).
+
+Good to know:
+
+- Lithium doesn't record where a play or rating came from, so the person's state of those kinds is erased even if it was made in Lithium.
+- A person's own Lithium playlists stay. People not linked to the app keep everything. Files and downloads always stay.
+- The other servers a person uses forget the erased state too, and nothing is sent to ListenBrainz or Last.fm.
+- It can't be undone, but Lithium first copies its database to the `before-override` folder of its data folder. The 3 newest copies are kept.
+- While it runs, the card says "Overriding now…", and then shows what came back.
+
 ## What changes, and what doesn't
 
 - Nothing is ever written to Plex, Jellyfin, Navidrome, Sonarr, Radarr or Lidarr. Keep using them as long as you like.

@@ -3753,6 +3753,154 @@
         "x-admin": true
       }
     },
+    "/api/v1/integrations/{id}/override": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "What overriding a connection would erase: per person mapped to it, or the wanted list an *arr\napp replaces.",
+        "operationId": "integration_override_plan",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Connection id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverridePlan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Erases what Lithium holds of what the connection covers (for the people mapped to it, or the\n*arr app's wanted list), then imports it all again from the app; the database is copied first.\nPlex, Jellyfin and Navidrome run in the background (202; the card follows, as for a sync); an\n*arr app answers once its list is imported (200, with `last_result`).",
+        "operationId": "override_integration",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Connection id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConnection"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/integrations/{id}/people": {
       "get": {
         "tags": [
@@ -17284,7 +17432,8 @@
           "url",
           "secret_set",
           "options",
-          "syncing"
+          "syncing",
+          "overriding"
         ],
         "properties": {
           "id": {
@@ -17322,6 +17471,10 @@
           "options": {
             "type": "object",
             "description": "Plex: the playlists it copies."
+          },
+          "overriding": {
+            "type": "boolean",
+            "description": "The run is an override (its data erased, then imported again)."
           },
           "secret_set": {
             "type": "boolean",
@@ -24542,6 +24695,101 @@
             ],
             "format": "int64",
             "description": "Set when this run undoes another."
+          }
+        }
+      },
+      "OverridePerson": {
+        "type": "object",
+        "description": "What an override erases for one person.",
+        "required": [
+          "user_id",
+          "name",
+          "states",
+          "plays",
+          "ratings",
+          "favorites",
+          "playlists"
+        ],
+        "properties": {
+          "favorites": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries of their Favorites."
+          },
+          "name": {
+            "type": "string"
+          },
+          "playlists": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Playlists copied from the app."
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Listening and watch history."
+          },
+          "ratings": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "states": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Play states (watched, positions, play counts)."
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OverridePlan": {
+        "type": "object",
+        "description": "What an override of a connection erases before importing again.",
+        "required": [
+          "people",
+          "copy_folder"
+        ],
+        "properties": {
+          "artists": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lidarr: the followed artists."
+          },
+          "copy_folder": {
+            "type": "string",
+            "description": "Where the copy of the database taken first is kept."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverridePerson"
+            },
+            "description": "The people mapped to the app (the others keep everything)."
+          },
+          "wanted": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Sonarr and Radarr: the wanted shows or movies."
+          }
+        }
+      },
+      "OverrideRequest": {
+        "type": "object",
+        "required": [
+          "confirm"
+        ],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "description": "The connection's name, as typed by the person to confirm."
           }
         }
       },

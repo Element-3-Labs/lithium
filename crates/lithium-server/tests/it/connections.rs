@@ -346,12 +346,62 @@ async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
     .unwrap();
     assert_eq!(followed, ("Sia".into(), music, "all".into()));
 
+    // Override with Sonarr: a wanted show it doesn't follow goes, its own come back (season 1
+    // still off), nothing is searched.
+    sqlx::query("INSERT INTO wanted (library_id, kind, provider, provider_id, title, added_at) VALUES (?, 'show', 'tvmaze', '4242', 'Lost', '2026-01-01T00:00:00Z')")
+        .bind(shows)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let sonarr_id = sonarr["id"].as_i64().unwrap();
+    let override_path = format!("/api/v1/integrations/{sonarr_id}/override");
+    let plan = json(call(&app, Method::GET, &override_path, Some(&owner), None).await).await;
+    assert_eq!(plan["wanted"], 2, "{plan}");
+    let (status, _) = post(&app, &owner, &override_path, json!({ "confirm": "Radarr" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, card) = post(&app, &owner, &override_path, json!({ "confirm": "Sonarr" })).await;
+    assert_eq!(status, StatusCode::OK, "{card}");
+    assert_eq!(
+        card["last_result"]["counts"],
+        json!({ "added": 1 }),
+        "{card}"
+    );
+    let shows_wanted: Vec<String> =
+        sqlx::query_scalar("SELECT title FROM wanted WHERE kind = 'show'")
+            .fetch_all(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(shows_wanted, ["Breaking Bad"]);
+    let season_one: Vec<bool> = sqlx::query_scalar(
+        "SELECT e.monitored FROM wanted_episodes e JOIN wanted w ON w.id = e.wanted_id WHERE w.kind = 'show' AND e.season = 1",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap();
+    assert!(
+        !season_one.is_empty() && season_one.iter().all(|on| !on),
+        "{season_one:?}"
+    );
+    let grabbed: i64 = sqlx::query_scalar("SELECT count(*) FROM downloads")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(grabbed, 0, "nothing searched");
+    // Movies stay: only Sonarr's kind was replaced.
+    let movies_wanted: i64 = sqlx::query_scalar("SELECT count(*) FROM wanted WHERE kind = 'movie'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(movies_wanted, 1);
+
     // A person who isn't an admin sees nothing of it.
     let (_, sam) = common::create_user(&app, &owner, "sam", "user").await;
     let refused = call(&app, Method::GET, "/api/v1/integrations", Some(&sam), None).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     let refused = call(&app, Method::GET, &list_path, Some(&sam), None).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let (status, _) = post(&app, &sam, &override_path, json!({ "confirm": "Sonarr" })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 /// plex.tv and a Plex server as far as the sync reads them: Owner and Sam in a Plex Home; a movie
@@ -576,6 +626,90 @@ async fn plex_brings_each_persons_state_history_playlists_and_ratings() {
         state_of(sam, matrix).await.1,
         1200.0,
         "Lithium's newer position stays"
+    );
+
+    // Override with Plex: Sam's newer position and Lithium rating give way to Plex's; the deleted
+    // copy of "Road trip" comes back once; Lithium-made playlists and a person not linked stay.
+    sqlx::query("INSERT INTO user_ratings (user_id, item_id, rating, rated_at) VALUES (?, ?, 4, '2026-06-01T00:00:00Z')")
+        .bind(sam).bind(matrix).execute(&state.db).await.unwrap();
+    let road_trip: i64 =
+        sqlx::query_scalar("SELECT id FROM playlists WHERE description = 'From Plex'")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    call(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/playlists/{road_trip}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    let mine = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/playlists",
+            Some(&owner),
+            Some(json!({ "name": "Mine" })),
+        )
+        .await,
+    )
+    .await;
+    assert!(mine["id"].is_i64(), "{mine}");
+    let (kim, _) = common::create_user(&app, &owner, "kim", "user").await;
+    sqlx::query("INSERT INTO user_item_state (user_id, item_id, watched, play_count, last_played_at) VALUES (?, ?, 1, 1, '2026-06-01T00:00:00Z')")
+        .bind(kim).bind(matrix).execute(&state.db).await.unwrap();
+    let override_path = format!("/api/v1/integrations/{id}/override");
+    let plan = json(call(&app, Method::GET, &override_path, Some(&owner), None).await).await;
+    let sam_plan = plan["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["user_id"] == sam)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        sam_plan,
+        json!({ "user_id": sam, "name": "sam", "states": 2, "plays": 0, "ratings": 1, "favorites": 0, "playlists": 0 }),
+        "{plan}"
+    );
+    let status = call(
+        &app,
+        Method::POST,
+        &override_path,
+        Some(&owner),
+        Some(json!({ "confirm": "owner" })),
+    )
+    .await
+    .status();
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let name = created["name"].as_str().unwrap();
+    let status = call(
+        &app,
+        Method::POST,
+        &override_path,
+        Some(&owner),
+        Some(json!({ "confirm": name })),
+    )
+    .await
+    .status();
+    assert_eq!(status, StatusCode::ACCEPTED);
+    state.connections.wait_idle().await;
+    assert_eq!(state_of(sam, matrix).await.1, 600.0);
+    let sam_rating: i64 = sqlx::query_scalar("SELECT count(*) FROM user_ratings WHERE user_id = ?")
+        .bind(sam)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(sam_rating, 0);
+    assert_eq!(state_of(owner_id, matrix).await.2, 2);
+    let counts: (i64, i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM plays), (SELECT count(*) FROM playlists WHERE description = 'From Plex'), (SELECT count(*) FROM playlists WHERE name = 'Mine')")
+        .fetch_one(&state.db).await.unwrap();
+    assert_eq!(counts, (1, 1, 1));
+    assert!(
+        state_of(kim, matrix).await.0,
+        "a person not linked keeps theirs"
     );
 }
 
@@ -988,6 +1122,144 @@ async fn jellyfin_brings_each_persons_favorites_ratings_plays_and_playlists_once
         plays_of(&state, owner_id, aerodynamic).await,
         (1, "2026-06-01T00:00:00Z".into())
     );
+
+    // Override: Lithium's music state goes, Jellyfin's comes back as it is. Digital Love (a ref
+    // other servers know) was played in Lithium only; Aerodynamic has a Lithium play in history.
+    sqlx::query(
+        "UPDATE items SET external_ids = '{\"musicbrainz\":\"discovery\"}' WHERE kind = 'album'",
+    )
+    .execute(&state.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE items SET index_number = 3 WHERE id = ?")
+        .bind(digital_love)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO user_item_state (user_id, item_id, watched, play_count, last_played_at) VALUES (?, ?, 1, 7, '2026-07-01T00:00:00Z')")
+        .bind(owner_id)
+        .bind(digital_love)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration, seconds) VALUES (?, ?, '2026-07-01T00:00:00Z', '2026-07-01T00:04:00Z', 240, 240, 240)")
+        .bind(owner_id)
+        .bind(aerodynamic)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let override_path = format!("/api/v1/integrations/{id}/override");
+    let plan = json(call(&app, Method::GET, &override_path, Some(&owner), None).await).await;
+    assert_eq!(
+        plan["people"][0],
+        json!({ "user_id": owner_id, "name": "Owner", "states": 3, "plays": 0, "ratings": 1, "favorites": 0, "playlists": 1 }),
+        "{plan}"
+    );
+    assert!(
+        plan["copy_folder"]
+            .as_str()
+            .unwrap()
+            .ends_with("before-override")
+    );
+
+    // Refused: not an admin, a name that differs, while it imports.
+    let (status, _) = post(
+        &app,
+        &sam_token,
+        &override_path,
+        json!({ "confirm": "Jellyfin" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = post(&app, &owner, &override_path, json!({ "confirm": "jelly" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let slot = state.connections.claim(id, false).unwrap();
+    let (status, _) = post(
+        &app,
+        &owner,
+        &override_path,
+        json!({ "confirm": "Jellyfin" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    drop(slot);
+
+    let (status, card) = post(
+        &app,
+        &owner,
+        &override_path,
+        json!({ "confirm": " Jellyfin " }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{card}");
+    state.connections.wait_idle().await;
+    let cards = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/integrations",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(cards[0]["last_error"].is_null(), "{cards}");
+    assert_eq!(cards[0]["last_result"]["counts"]["favorites"], 1, "{cards}");
+    assert_eq!(cards[0]["overriding"], false);
+    // The favorite removed in Lithium is back; Jellyfin's plays as they are; Lithium-only state gone.
+    assert_eq!(favorites(&state, owner_id).await, vec![one_more_time]);
+    assert_eq!(
+        plays_of(&state, owner_id, aerodynamic).await,
+        (1, "2026-01-03T10:00:00Z".into())
+    );
+    let digital: i64 = sqlx::query_scalar("SELECT count(*) FROM user_item_state WHERE item_id = ?")
+        .bind(digital_love)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(digital, 0);
+    // Stamped as removed, so the person's other servers forget it too.
+    let stamp: bool = sqlx::query_scalar(
+        "SELECT deleted FROM user_sync WHERE user_id = ? AND key = 'state:mb-discovery~t3'",
+    )
+    .bind(owner_id)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert!(stamp);
+    // The Jellyfin playlist is copied again, once; history and listening services untouched.
+    assert_eq!(
+        copied(&state, "From Jellyfin").await,
+        vec![("Mix".to_owned(), 2)]
+    );
+    let history: i64 = sqlx::query_scalar("SELECT count(*) FROM plays WHERE user_id = ?")
+        .bind(owner_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(history, 1);
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM scrobble_queue")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(queued, 0);
+
+    // A copy of the database before each override; the 3 newest are kept.
+    for _ in 0..3 {
+        post(
+            &app,
+            &owner,
+            &override_path,
+            json!({ "confirm": "Jellyfin" }),
+        )
+        .await;
+        state.connections.wait_idle().await;
+    }
+    let copies = std::fs::read_dir(state.data_dir.join("before-override"))
+        .unwrap()
+        .count();
+    assert_eq!(copies, 3);
 }
 
 /// Navidrome over Subsonic, for "owner" with password "nd-pass": songs played and rated, starred
