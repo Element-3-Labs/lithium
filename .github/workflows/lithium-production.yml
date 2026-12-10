@@ -117,29 +117,7 @@ jobs:
       always() && needs.version.result == 'success' && needs.e2e.result == 'success' &&
       (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true')) &&
       (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.version.outputs.new == 'false'))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build the site with the released version's download links
-        env:
-          PUBLIC_LITHIUM_VERSION: ${{ needs.version.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Only files the release really has get a button (a platform missing from it stays
-          # "Coming soon").
-          PUBLIC_LITHIUM_ASSETS=$(gh release view "v$PUBLIC_LITHIUM_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(",")')
-          export PUBLIC_LITHIUM_ASSETS
-          pnpm --filter site build
-      - name: Deploy to Cloudflare Pages
-        working-directory: apps/site
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm exec wrangler pages deploy dist --project-name lithium-site --branch main
+    uses: ./.github/workflows/lithium-site.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit

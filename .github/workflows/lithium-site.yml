@@ -1,0 +1,60 @@
+name: lithium-site
+
+# The website alone: its checks, then built with the download links of a published release and
+# deployed to Cloudflare Pages. No app or server is built, and the e2e scripts don't run.
+# By hand: `gh workflow run lithium-site.yml --ref main` (links to the latest published release).
+# lithium-production calls it after a release, with that release's version. See docs/RELEASING.md.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "The release whose download links the site shows (empty: the latest published)"
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+# One deploy at a time, a manual one or a release's: the last one started wins.
+concurrency:
+  group: lithium-site-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter site typecheck
+      # Builds the site, then its unit tests and link checks.
+      - run: pnpm --filter site test
+      - name: Build the site with the release's download links
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A manual deploy links to the latest published release (never a draft).
+          tag=${VERSION:+v$VERSION}
+          tag=${tag:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}
+          export PUBLIC_LITHIUM_VERSION=${tag#v}
+          # Only files the release really has get a button (a platform missing from it stays
+          # "Coming soon").
+          PUBLIC_LITHIUM_ASSETS=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(",")')
+          export PUBLIC_LITHIUM_ASSETS
+          echo "Built with the links of $tag." >> "$GITHUB_STEP_SUMMARY"
+          pnpm --filter site build
+      - name: Deploy to Cloudflare Pages
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler pages deploy dist --project-name lithium-site --branch main

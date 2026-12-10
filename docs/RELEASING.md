@@ -7,6 +7,7 @@ Work happens on `main`. **Deploying is force-pushing `main` into `env/production
 |---|---|---|
 | **lithium-ci** (`.github/workflows/lithium-ci.yml`) | Pushes to `main`, pull requests, and inside lithium-production | The tests: Rust, web UI, Apple TV app, website, Home Assistant integration |
 | **lithium-production** (`.github/workflows/lithium-production.yml`) | Pushes to `env/production` | The tests and every e2e script (lithium-e2e); then, for a new version, every app and server (lithium-release), published only if all built; then the website, deployed with links to that release |
+| **lithium-site** (`.github/workflows/lithium-site.yml`) | Called by lithium-production, or by hand to deploy only the website: `gh workflow run lithium-site.yml --ref main` | The website's checks, then the site built with the download links of the latest published release (or the one lithium-production just published) and deployed to Cloudflare Pages. No app is built and no e2e script runs |
 | **lithium-e2e** (`.github/workflows/lithium-e2e.yml`) | Inside lithium-production (or by hand, optionally only some scripts: `gh workflow run lithium-e2e.yml -f scripts="signout dictation"`) | Every e2e script of `apps/web/tests/e2e/` in Chrome, through `run.mjs`, on a release build of the server; needs the repository secret `TMDB_KEY` (the fixture matches its titles). On a failure, the scripts' logs and screenshots are the run's `e2e-runs` artifact |
 | **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, server archives, and the server's Docker image `ghcr.io/element-3-labs/lithium:<version>` |
 | **lithium-ffmpeg** (`.github/workflows/lithium-ffmpeg.yml`) | By hand, once per FFmpeg version | Release `ffmpeg-<version>`: Lithium's LGPL `ffmpeg` and `ffprobe` for every platform, their licenses, `SHA256SUMS` |
@@ -90,8 +91,10 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    links to it. Installed desktop apps see the update at their next start and offer to install
    it; Lithium Server apps install it on their own when nobody is watching.
 
-A push to `env/production` without a new version (the website changed, say) runs the tests and
-deploys the website; the apps aren't rebuilt. A version whose builds failed stays a draft: fix,
+A push to `env/production` without a new version runs the tests and every e2e script, then
+deploys the website; the apps aren't rebuilt. **Only the website changed?** Skip all that:
+`gh workflow run lithium-site.yml --ref main` deploys `main`'s website (its own checks only) with
+the latest release's download links, in a few minutes. A version whose builds failed stays a draft: fix,
 push again, and its draft is rebuilt.
 
 ## Locally
