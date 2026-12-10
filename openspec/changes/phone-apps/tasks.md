@@ -25,7 +25,7 @@
   - manifest: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, and the service with `foregroundServiceType="mediaPlayback"`.
   Verify: the APK builds. On an emulator, music keeps playing with the screen off and the notification's buttons act.
 - [x] 2.3 `lib/mediaSession.ts` mirrors its `NowPlaying` to the plugin on Android (throttled position updates; `stop()` when nothing plays) and maps `action` events to the same handlers as `navigator.mediaSession`. On Android 13+ it asks for notifications the first time music plays. Verify: a vitest with a fake plugin checks the calls for play, pause, next, a live station without seek, and stop.
-- [ ] 2.4 `apps/android/README.md`: phones and tablets, background music, how to run on a phone. Verify: the README describes the phone build and what has been tested.
+- [x] 2.4 `apps/android/README.md`: phones and tablets, background music, how to run on a phone. Verify: the README describes the phone build and what has been tested.
 
 ## 3. iOS app
 

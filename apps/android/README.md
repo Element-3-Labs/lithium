@@ -1,9 +1,11 @@
 # android
 
-The Lithium app for Android TV, Google TV and Fire TV (one APK): [Capacitor](https://capacitorjs.com) around the web UI (`apps/web`).
+The Lithium app for Android TV, Google TV, Fire TV, and Android phones and tablets (one APK): [Capacitor](https://capacitorjs.com) around the web UI (`apps/web`).
 
 - **TV app.** It appears in the TV launcher (Leanback, with a banner), needs no touchscreen, and allows plain HTTP to servers at home.
-- **Same UI.** The web UI detects the Android app, starts in TV mode, asks for the server's address and signs in with a device token. The remote's Back goes back in the UI, and leaves the app from the first screen.
+- **Phones and tablets.** `MainActivity` tells the web UI what it runs on (`window.lithiumShell = { platform: 'android', tv, form }`, before any page script): a TV (its UI mode is television, or it has the leanback feature) starts in TV mode; a phone or tablet (smallest width 600 dp or more) gets the touch layout with tabs along the bottom, and rotates.
+- **Same UI.** The web UI detects the Android app, starts in TV mode on a TV, asks for the server's address and signs in with a device token. The remote's Back goes back in the UI, and leaves the app from the first screen.
+- **Background music.** On a phone or tablet, music plays in the web view; `MediaSessionPlugin` mirrors what plays (from `lib/mediaSession.ts`) to a media session with a `MediaStyle` notification and lock-screen controls (artwork, title, artist, play/pause, previous, next, seek), and runs a `mediaPlayback` foreground service so music goes on with the screen off. The buttons act through the same handlers as the browser's media keys. Android 13+ asks for notifications the first time music plays; refused, music still plays. On a TV, music plays in ExoPlayer as before.
 - **Native playback.** `NativePlayerPlugin` (Java) reports what the device decodes (`MediaCodecList`, HDR, screen size), so the server can send HEVC, HDR, Dolby and DTS untouched. Playback runs in a full-screen Media3/ExoPlayer activity that buffers up to a minute ahead, reports progress every 10 s, and returns the position on Back or at the end.
 
 ## Build
@@ -15,4 +17,22 @@ pnpm --filter android open       # Android Studio
 
 This needs the Android SDK (`android/local.properties`: `sdk.dir=…`) and JDK 21. Android Studio's bundled JDK works: `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 
-**Tested so far:** the debug APK builds. **Not tested yet:** running on an Android TV emulator or device.
+## Run on a phone
+
+Turn on **Developer options** and **USB debugging** on the phone, plug it in, then:
+
+```sh
+pnpm --filter android build
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Or press **Run** in Android Studio with the phone selected. The app asks for the server's address: use the Mac's or the NAS's address on your network (`http://192.168.1.20:8730`; from the emulator, `10.0.2.2` is the Mac).
+
+## Tested
+
+On 2026-12-10, with the debug APK and a local server (the e2e fixture), driving the web view through its DevTools:
+
+- **Phone emulator** (Medium Phone, API 36): `window.lithiumShell` is `{ platform: 'android', tv: false, form: 'phone' }`; the welcome screen is not in TV mode; connecting by address and signing in lands on Home with the tab bar; Settings → Devices names it "Android phone". An album plays in the web view; the media session shows the song, and the notification (channel "playback", `MediaStyle`) is posted by the `mediaPlayback` foreground service. With the screen off for 45 s the album played through all four tracks, the session following each. Media buttons sent to the session (`cmd media_session dispatch pause|play|next|previous`, the path the notification's and lock screen's buttons take on Android 13+) paused, resumed and skipped the web player, screen off. A film opens in the ExoPlayer activity, in landscape, with its touch controls.
+- **Android TV emulator** (API 34): `window.lithiumShell` is `{ platform: 'android', tv: true, form: 'tv' }` and the app starts in TV mode.
+
+**Not tested yet:** a real phone or tablet; a tablet's layout (`form: 'tablet'`); the notification's own buttons on Android 12 and older (drawn from `PendingIntent`s, not the session); the notification permission prompt's refusal; Chromecast from a phone (needs a Cast device on the network); a Fire TV.
