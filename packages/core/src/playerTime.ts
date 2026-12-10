@@ -26,16 +26,3 @@ export function bufferedRanges(buffered: { start: number; end: number }[], offse
 export function upNextAt(duration: number, creditsStart?: number): number {
   return creditsStart ?? Math.max(duration - 30, duration * 0.8)
 }
-
-/** A thumbnail sheet layout, as `GET /files/{id}/thumbnails` returns it. */
-export type ThumbnailLayout = { interval: number; width: number; height: number; columns: number; rows: number; count: number; sheets: string[] }
-
-/** Where the tile for `seconds` is: its sheet URL and its column and row on that sheet. */
-export function tileAt(layout: ThumbnailLayout, seconds: number): { sheet: string; column: number; row: number } | null {
-  const perSheet = layout.columns * layout.rows
-  const index = Math.min(layout.count - 1, Math.max(0, Math.floor(seconds / layout.interval)))
-  const sheet = layout.sheets[Math.floor(index / perSheet)]
-  if (!sheet || index < 0) return null
-  const onSheet = index % perSheet
-  return { sheet, column: onSheet % layout.columns, row: Math.floor(onSheet / layout.columns) }
-}

@@ -31,7 +31,6 @@ type Props = {
   volume: number
   muted: boolean
   fullscreen: boolean
-  fileId?: number
   onClose: () => void
   onSeek: (seconds: number) => void
   onToggle: () => void
@@ -86,7 +85,7 @@ export default function Controls(props: Props) {
         className={cn(
           // The music bar's surface; with Floating UI, inset with rounded corners like it.
           'absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-surface/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:px-8 sm:pt-5 sm:pb-6 [@media(max-height:30rem)]:gap-2 [@media(max-height:30rem)]:pt-3 [@media(max-height:30rem)]:pb-3 transition-opacity duration-200 floating:inset-x-4 floating:bottom-4 floating:rounded-xl floating:border floating:shadow-lg', shown)}>
-        <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} fileId={props.fileId} server={server ?? undefined} />
+        <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
         <div className="flex items-baseline justify-between text-sm text-white/80 tabular-nums">
           <span>{formatDuration(position)}</span>
           <span>

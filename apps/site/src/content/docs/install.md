@@ -166,7 +166,7 @@ What's in it:
 | `identity.key` | The server's identity, its key for remote access. |
 | `secrets.key` | Encrypts the passwords of network shares stored in the database. |
 | `lithium.toml` | The config file, when you make one. |
-| `images`, `thumbnails`, `subtitles` | Artwork, preview thumbnails and subtitles the server saved. |
+| `images`, `subtitles` | Artwork and subtitles the server saved. |
 | `torrents`, `downloads` | The torrent engine's state and downloads in progress. |
 | `backups` | Backups, unless you chose another place, and copies made before upgrades. |
 | `transcode`, `offline-cache` | Temporary conversions; safe to lose. |
@@ -181,7 +181,7 @@ The server backs itself up every night at 03:00 and keeps the last 7 backups. Ch
 A backup is one `.zip` file holding everything but your media:
 
 - **Always:** the database (accounts, sign-ins, libraries, settings, playlists, requests, the wanted list), `identity.key`, `secrets.key` and `lithium.toml`.
-- **You choose:** watch history, downloaded subtitles and torrent progress (on by default), artwork and preview pictures (off: they are fetched or made again).
+- **You choose:** watch history, downloaded subtitles and torrent progress (on by default), and artwork (off: it is fetched again).
 
 On the page you choose:
 

@@ -73,7 +73,7 @@ pub struct Example {
     pub title: String,
 }
 
-/// Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`.
+/// Something that needs a look: `unmatched`, `no_poster` or `unreadable`.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Attention {
     pub kind: String,
@@ -331,11 +331,6 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
         (
             "unreadable",
             "FROM media_files f JOIN items i ON i.id = f.item_id WHERE f.probe_error IS NOT NULL",
-        ),
-        (
-            "no_thumbnails",
-            "FROM thumbnails t JOIN media_files f ON f.id = t.file_id JOIN items i ON i.id = f.item_id
-             WHERE t.state = 'failed'",
         ),
     ] {
         let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) {from}")))

@@ -65,7 +65,6 @@ const PARTS: { key: keyof Parts; label: string; help: string }[] = [
   { key: 'subtitles', label: 'Downloaded subtitles', help: 'Small, and you may not find them again.' },
   { key: 'torrents', label: 'Torrent progress', help: 'Without it, downloads in progress check their files from the start.' },
   { key: 'artwork', label: 'Artwork', help: 'Posters and backgrounds. Left out, they download again.' },
-  { key: 'thumbnails', label: 'Preview pictures', help: 'The pictures over the progress bar. Left out, they are made again.' },
 ]
 const EVERY = [
   { value: 'daily', label: 'Every day' },

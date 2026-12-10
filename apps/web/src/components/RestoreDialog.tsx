@@ -18,7 +18,6 @@ const PART_NAMES: Record<keyof Schemas['BackupParts'], string> = {
   subtitles: 'downloaded subtitles',
   torrents: 'torrent progress',
   artwork: 'artwork',
-  thumbnails: 'preview pictures',
 }
 /** The running server process's boot mark, or null while it's down. */
 const bootMark = () =>

@@ -51,11 +51,14 @@ async function run(name) {
   await page.mouse.move(700, 450)
   await page.screenshot({ path: `${out}/player-${name}-controls.png` })
 
-  step('hovering the seek bar shows the time and the preview frame')
+  step('hovering the seek bar shows the time there, without a preview picture')
   const bar = await player.getByLabel('Position').boundingBox()
   await page.mouse.move(bar.x + bar.width * 0.6, bar.y + bar.height / 2)
-  await page.locator('[data-testid=scrub-tip] div[style*="background-image"]').waitFor({ timeout: 10_000 })
-  await page.screenshot({ path: `${out}/player-${name}-preview.png` })
+  const tip = page.locator('[data-testid=scrub-tip]')
+  await tip.waitFor({ timeout: 10_000 })
+  if (!/^(\d+:)?\d+:\d\d$/.test((await tip.textContent()).trim())) throw new Error(`the seek bar tip reads "${await tip.textContent()}"`)
+  if (await tip.locator('[style*="background-image"], img').count()) throw new Error('the seek bar shows a preview picture')
+  await page.screenshot({ path: `${out}/player-${name}-scrub.png` })
 
   step('arrows pass the seek bar; OK adjusts it, and Back stops adjusting without closing the player')
   const seek = player.getByLabel('Position')

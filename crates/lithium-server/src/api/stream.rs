@@ -583,8 +583,8 @@ async fn embedded_track(
             .fetch_optional(&state.db)
             .await?
             .ok_or(ApiError::NotFound)?;
-    // shortcut: cached tracks of removed files stay on disk (a few KB each); sweep them
-    // like the thumbnails if it ever matters.
+    // shortcut: cached tracks of removed files stay on disk (a few KB each); sweep those of
+    // files that are gone if it ever matters.
     let key = format!("{file_id}-{size}-{modified}-{stream}");
     let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
     let job = tokio::spawn(cached_vtt(

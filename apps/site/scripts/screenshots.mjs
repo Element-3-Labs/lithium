@@ -231,7 +231,6 @@ await page.mouse.move(700, 500)
 await page.getByRole('button', { name: 'Settings', exact: true }).click()
 await shoot('subtitles')
 await page.keyboard.press('Escape')
-// shortcut: no scrubber capture; preview thumbnails of the demo still aren't ready in time. Wait for /thumbnails to answer to add it.
 
 step('the command palette')
 await go('/')

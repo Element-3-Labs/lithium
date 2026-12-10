@@ -1069,7 +1069,6 @@ export default function MediaPlayer(props: Props) {
           subtitle={meta?.subtitle}
           poster={meta?.poster ?? item?.poster_url}
           server={server}
-          fileId={download ? undefined : fileId}
           audioOnly={audioOnly}
           offline={session?.session_id === LOCAL_SESSION}
           to={meta?.to ?? (item && server && !props.cast ? `/title/s-${encodeURIComponent(server)}-${item.id}` : undefined)}

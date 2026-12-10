@@ -29,7 +29,7 @@ describe('backups', () => {
   it('finds part sizes and backup dates', () => {
     const sizes = [{ name: 'images', bytes: 500 }, { name: 'database', bytes: 9 }]
     expect(partBytes(sizes, 'artwork')).toBe(500)
-    expect(partBytes(sizes, 'thumbnails')).toBe(0)
+    expect(partBytes(sizes, 'subtitles')).toBe(0)
     expect(partBytes(sizes, 'history')).toBeNull()
     expect(backupDate({ name: 'lithium-backup-den-5f1c2a9e-2026-12-07-030005.zip' })?.toISOString()).toBe('2026-12-07T03:00:05.000Z')
     expect(backupDate({ name: 'other.zip', modified: '2026-01-01T00:00:00Z' })?.toISOString()).toBe('2026-01-01T00:00:00.000Z')
