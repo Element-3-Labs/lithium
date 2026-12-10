@@ -38,6 +38,12 @@
             android:theme="@style/Theme.AppCompat.NoActionBar"
             android:exported="false" />
 
+        <!-- Keeps music playing with the screen off, and shows its media notification. -->
+        <service
+            android:name=".MediaPlaybackService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -58,6 +64,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Dictation and voice commands; asked the first time the mic is held. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Music in the background: a media-playback foreground service and its notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- To see the device's speech recognizer and text-to-speech (Android 11+ hides other apps' services). -->
     <queries>

@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NearbyPlugin.class);
         registerPlugin(CastPlugin.class);
         registerPlugin(SpeechPlugin.class);
+        registerPlugin(MediaSessionPlugin.class);
         super.onCreate(savedInstanceState);
         tellShell();
     }

@@ -1,5 +1,7 @@
 import { BACK_STEP, FORWARD_STEP } from '@lithium/core'
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useEffect, useRef, useState } from 'react'
+import { shell } from './connection'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
 import { isDesktop } from './desktop'
@@ -216,8 +218,11 @@ export function useMediaSession(now: NowPlaying | null) {
   // The desktop app's web view is a Now Playing client too: it gets the same handlers, through the
   // same one-press filter, so whichever of the two macOS sends a key to, it acts once.
   const active = on && !!now && typeof navigator !== 'undefined' && 'mediaSession' in navigator
+  // The Android app's web view ignores the media session: its own plugin shows the same.
+  const mirrored = on && !!now && !!androidMirror
   // One rendition, big enough for Now Playing and the lock screen.
-  const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
+  const artwork = useImageSrc(active || mirrored ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
+  useAndroidSession(mirrored ? now : null, artwork)
   const title = now?.title
   const subtitle = now?.subtitle
   const artist = now?.artist
@@ -243,6 +248,137 @@ export function useMediaSession(now: NowPlaying | null) {
     // Turned off: the keys go back to other apps at once; else held until the next player.
     return () => (mediaKeys.get() ? leaveMediaSession(navigator.mediaSession) : applyMediaSession(navigator.mediaSession, null))
   }, [active])
+}
+
+// ---------- the Android app: its media notification and lock screen ----------
+
+/** What plays, for the Android app's `MediaSessionPlugin` (the notification, the lock screen, the foreground service). */
+export type AndroidSessionState = {
+  title: string
+  artist: string
+  album: string
+  /** A data: URL (a token server's artwork is a blob only this page can read) or an http(s) one. */
+  artwork: string | null
+  playing: boolean
+  position: number
+  duration: number
+  actions: MediaSessionAction[]
+}
+
+export type AndroidSessionPlugin = {
+  update(state: AndroidSessionState): Promise<void>
+  stop(): Promise<void>
+  requestPermissions(options: { permissions: ['notifications'] }): Promise<unknown>
+  addListener(event: 'action', listener: (event: { action: MediaSessionAction; seekTime?: number }) => void): Promise<PluginListenerHandle>
+}
+
+/** What the Android controls show for `now`: a live station (no length) can't seek. */
+export function androidState(now: NowPlaying, artwork: string | null): AndroidSessionState {
+  const live = !now.seek || !(now.duration > 0) || !Number.isFinite(now.duration)
+  return {
+    title: now.title,
+    artist: now.artist ?? now.subtitle ?? '',
+    album: now.album ?? '',
+    artwork,
+    playing: !now.paused,
+    position: live ? 0 : now.position,
+    duration: live ? 0 : now.duration,
+    actions: [...(live ? [] : (['seekto'] as const)), ...(now.next ? (['nexttrack'] as const) : []), ...(now.previous || !live ? (['previoustrack'] as const) : [])],
+  }
+}
+
+const NOTIFICATIONS_ASKED = 'lithium-android-notifications-asked'
+
+/**
+ * Mirrors what plays to the Android plugin: at once on a change (a song, play/pause, a seek), not
+ * every second (the system moves the position on by itself). Its buttons act through the same
+ * handlers as the browser's. Between two songs the notification stays a while, so the foreground
+ * service (which Android won't start again from the background) keeps running.
+ */
+export function createAndroidMirror(plugin: AndroidSessionPlugin, wait = BETWEEN_MS) {
+  let now: NowPlaying | null = null
+  let sent: { key: string; position: number; at: number; paused: boolean } | null = null
+  let stopping: ReturnType<typeof setTimeout> | undefined
+  void plugin.addListener('action', ({ action, seekTime }) => now && actionHandlers(now)[action]?.({ action, seekTime }))
+  return {
+    show(next: NowPlaying, artwork: string | null, at = Date.now()) {
+      clearTimeout(stopping)
+      now = next
+      const state = androidState(next, artwork)
+      const key = JSON.stringify({ ...state, position: 0 })
+      if (sent?.key === key && !jumped(sent, state.position, at)) return
+      // Android 13+ asks once whether the app may show notifications (the media one included on some versions).
+      if (!sent && state.playing && !askedNotifications()) {
+        markAskedNotifications()
+        void plugin.requestPermissions({ permissions: ['notifications'] }).catch(() => {})
+      }
+      sent = { key, position: state.position, at, paused: !state.playing }
+      void plugin.update(state).catch(() => {})
+    },
+    leave() {
+      now = null
+      clearTimeout(stopping)
+      stopping = setTimeout(() => {
+        sent = null
+        void plugin.stop().catch(() => {})
+      }, wait)
+    },
+  }
+}
+
+function askedNotifications(): boolean {
+  try {
+    return localStorage.getItem(NOTIFICATIONS_ASKED) === '1'
+  } catch {
+    return false
+  }
+}
+function markAskedNotifications() {
+  try {
+    localStorage.setItem(NOTIFICATIONS_ASKED, '1')
+  } catch {
+    // Storage off: asked again next time.
+  }
+}
+
+const androidMirror = shell()?.platform === 'android' ? createAndroidMirror(registerPlugin<AndroidSessionPlugin>('MediaSession')) : null
+
+/** A blob: artwork as a data: URL the Android app can read; other URLs as they are. */
+function useReadableArtwork(src: string | undefined): string | null {
+  const [readable, setReadable] = useState<string | null>(null)
+  useEffect(() => {
+    if (!src) return setReadable(null)
+    if (!src.startsWith('blob:')) return setReadable(src)
+    let live = true
+    void fetch(src)
+      .then((response) => response.blob())
+      .then(
+        (blob) =>
+          new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(reader.result as string)
+            reader.onerror = reject
+            reader.readAsDataURL(blob)
+          }),
+      )
+      .then((url) => live && setReadable(url))
+      .catch(() => live && setReadable(null))
+    return () => {
+      live = false
+    }
+  }, [src])
+  return readable
+}
+
+function useAndroidSession(now: NowPlaying | null, artwork: string | undefined) {
+  const readable = useReadableArtwork(now ? artwork : undefined)
+  const second = Math.floor(now?.position ?? 0)
+  useEffect(() => {
+    if (now) androidMirror!.show(now, readable)
+  }, [!!now, now?.title, now?.subtitle, now?.paused, second, now?.duration, !!now?.next, !!now?.previous, !!now?.seek, readable])
+  useEffect(() => {
+    if (now) return () => androidMirror!.leave()
+  }, [!!now])
 }
 
 /** The last title reported and when, so two players reporting the same song at once notify once. */

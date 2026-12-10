@@ -15,16 +15,16 @@
 
 ## 2. Android: one APK for TVs, phones and tablets
 
-- [ ] 2.1 `MainActivity`:
+- [x] 2.1 `MainActivity`:
   - work out `tv` (`UiModeManager` television mode, or the `android.software.leanback` feature) and `form` (smallest width ≥ 600 dp means a tablet);
   - inject `window.lithiumShell` before page scripts (AndroidX WebKit `addDocumentStartJavaScript`; fallback `evaluateJavascript`).
   Allow rotation on phones; keep landscape on TVs. Verify: `pnpm --filter android build` succeeds. On an Android phone emulator the UI shows the tab bar; on an Android TV emulator it starts in TV mode.
-- [ ] 2.2 `MediaSessionPlugin` (Java):
+- [x] 2.2 `MediaSessionPlugin` (Java):
   - a `mediaPlayback` foreground service with a `MediaSessionCompat` and a `MediaStyle` notification (artwork, title, artist, play/pause, previous, next, seek);
   - methods `update({ title, artist, album, artwork, playing, position, duration, actions })` and `stop()`, and an `action` event back to JS;
   - manifest: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `POST_NOTIFICATIONS`, and the service with `foregroundServiceType="mediaPlayback"`.
   Verify: the APK builds. On an emulator, music keeps playing with the screen off and the notification's buttons act.
-- [ ] 2.3 `lib/mediaSession.ts` mirrors its `NowPlaying` to the plugin on Android (throttled position updates; `stop()` when nothing plays) and maps `action` events to the same handlers as `navigator.mediaSession`. On Android 13+ it asks for notifications the first time music plays. Verify: a vitest with a fake plugin checks the calls for play, pause, next, a live station without seek, and stop.
+- [x] 2.3 `lib/mediaSession.ts` mirrors its `NowPlaying` to the plugin on Android (throttled position updates; `stop()` when nothing plays) and maps `action` events to the same handlers as `navigator.mediaSession`. On Android 13+ it asks for notifications the first time music plays. Verify: a vitest with a fake plugin checks the calls for play, pause, next, a live station without seek, and stop.
 - [ ] 2.4 `apps/android/README.md`: phones and tablets, background music, how to run on a phone. Verify: the README describes the phone build and what has been tested.
 
 ## 3. iOS app

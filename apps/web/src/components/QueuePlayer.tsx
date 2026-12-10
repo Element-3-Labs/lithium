@@ -4,7 +4,7 @@ import { readyLeaf } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { crossfade, crossfadeFor } from '@/lib/crossfade'
 import { clearNextUp, prepareNext } from '@/lib/nextUp'
-import { nativePlayer } from '@/lib/nativePlayer'
+import { playsNatively } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -156,7 +156,7 @@ export default function QueuePlayer() {
   const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined
   useEffect(() => {
     if (!state) return clearNextUp()
-    if (!entry || entry.item.kind !== 'track' || !nextEntry || nextEntry.preview || nextEntry.item.kind !== 'track' || nativePlayer) return
+    if (!entry || entry.item.kind !== 'track' || !nextEntry || nextEntry.preview || nextEntry.item.kind !== 'track' || playsNatively(true)) return
     const following = nextEntry
     const soon = setTimeout(() => {
       void loadDetail(following)

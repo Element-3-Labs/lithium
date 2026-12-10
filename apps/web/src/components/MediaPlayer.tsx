@@ -28,7 +28,7 @@ import { browserCapabilities } from '@/lib/capabilities'
 import { type CastControl, type CastQueue, type Incoming, REPORT_EVERY, reportDue } from '@/lib/cast'
 import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
-import { nativePlayer } from '@/lib/nativePlayer'
+import { nativePlayer, playsNatively } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { showOnly } from '@/lib/textTracks'
@@ -345,7 +345,7 @@ export default function MediaPlayer(props: Props) {
     teardown()
     let current: PlaybackSession
     try {
-      capabilities.current ??= nativePlayer ? await nativePlayer.capabilities() : browserCapabilities()
+      capabilities.current ??= playsNatively(audioOnly) ? await nativePlayer!.capabilities() : browserCapabilities()
       const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
       const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
       const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
@@ -385,7 +385,7 @@ export default function MediaPlayer(props: Props) {
     }
     setPosition(at)
     recordPlayer('session', { method: current.method, reasons: current.reasons, start: at })
-    if (nativePlayer) {
+    if (playsNatively(audioOnly)) {
       engine.current = 'exoplayer'
       void playNative(current, at, run)
       return current
@@ -472,7 +472,7 @@ export default function MediaPlayer(props: Props) {
   function playOnFromDevice(): boolean {
     const { cast, download: dl, streams, item: streamed } = latestProps.current
     const current = sessionRef.current
-    if (lostServer.current || nativePlayer || !current || current.session_id === LOCAL_SESSION || cast || dl || streams || !streamed) return false
+    if (lostServer.current || playsNatively(audioOnly) || !current || current.session_id === LOCAL_SESSION || cast || dl || streams || !streamed) return false
     if (!readyLeaf(server ?? activeKey() ?? '', streamed.id)) return false
     lostServer.current = true
     const paused = media.current?.paused ?? false
