@@ -3,6 +3,7 @@ import { unwrap } from '@lithium/core'
 import { api } from '@/lib/servers'
 import { createStore } from '@/lib/store'
 import { synced } from '@/lib/userSync'
+import { appleMobile } from '@/lib/capabilities'
 
 export type Equalizer = Schemas['Equalizer']
 /** Ten gains (dB) and a preamp. */
@@ -167,7 +168,7 @@ export function applyCurve(element: HTMLMediaElement, curve: Curve) {
   let chain = chains.get(element)
   if (!chain) {
     if (curve.preamp === 0 && curve.bands.every((g) => g === 0)) return
-    if (typeof AudioContext === 'undefined') return
+    if (typeof AudioContext === 'undefined' || appleMobile) return
     // Playing Safari's own HLS: routed, it would go silent. Its next song gets the curve.
     if (element.currentSrc.includes('.m3u8')) return
     if (!context) {

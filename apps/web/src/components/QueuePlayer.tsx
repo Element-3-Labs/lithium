@@ -31,6 +31,7 @@ import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { isTv } from '@/lib/tv'
 import { dockedBar } from '@/lib/floatingUi'
 import { command, controlling, otherApps, playingOf, tell, useControlled } from '@/lib/remote'
+import { appleMobile } from '@/lib/capabilities'
 
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole queue', one: 'Repeat: this one' }
@@ -279,7 +280,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       nextUpKey={entry.key}
       resumeAt={() => takeRestoredAt(entry.key)}
       onPosition={entry.item.kind === 'track' ? (seconds) => notePosition(entry.key, seconds) : undefined}
-      crossfade={entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
+      crossfade={!appleMobile && entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
       onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
       fadeIn={fadingInto?.key === entry.key ? fadingInto.seconds : undefined}
       onPausedChange={setPaused}

@@ -251,13 +251,15 @@ async function run(name) {
   }
 
   if (name !== 'webkit') {
-    step('media keys pause, play and skip the bar; turned off in Settings, Lithium lets them go')
+    step('media keys pause, play and skip the bar (by song, not ⟲ / ⟳); turned off in Settings, Lithium lets them go')
     await page.goto(`${base}/libraries/${key}/${musicId}`)
     await page.getByRole('button', { name: 'Shuffle', exact: true }).click()
     await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
     // Headless Chrome has no system controls to press: call the handlers Lithium registered.
     const press = (action) => page.evaluate((a) => { const h = window.__mediaHandlers[a]; if (!h) return 'unset'; h({ action: a }) }, action)
     if ((await press('pause')) === 'unset') throw new Error('no media keys registered while playing')
+    // A song offers previous / next, not ⟲ / ⟳ (iOS shows one pair or the other).
+    if (await page.evaluate(() => !!window.__mediaHandlers.seekforward || !!window.__mediaHandlers.seekbackward)) throw new Error('a song offers ⟲ / ⟳')
     await page.waitForFunction(() => document.querySelector('audio')?.paused === true)
     await press('play')
     await page.waitForFunction(() => document.querySelector('audio')?.paused === false)

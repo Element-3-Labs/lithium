@@ -6,6 +6,7 @@ import EqualizerSettings from '@/components/settings/EqualizerSettings'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { TrayPlayerSwitch } from '@/components/settings/TrayPlayerSwitch'
 import { Switch } from '@/components/ui/switch'
+import { appleMobile } from '@/lib/capabilities'
 import { crossfade } from '@/lib/crossfade'
 import { trayPlayer } from '@/lib/desktopTray'
 import { isDesktop } from '@/lib/desktop'
@@ -59,9 +60,11 @@ export default function Page() {
         )}
         <SettingsSection icon={Shuffle} title="Crossfade between songs" scope="everywhere" status={seconds ? `${seconds} seconds` : 'Off'} description="The end of a song blends into the next.">
           <CrossfadeSettings />
+          {appleMobile && <NotHere />}
         </SettingsSection>
         <SettingsSection icon={SlidersVertical} title="Equalizer" scope="everywhere" status={onOff(eq.enabled)} defaultOpen={openEqualizer}>
           <EqualizerSettings />
+          {appleMobile && <NotHere />}
         </SettingsSection>
         <SettingsSection icon={History} title="Remember" scope="device" status="The queue, the page, where you were" description="What Lithium keeps when it closes and opens again, or when you go back.">
           <RememberSettings />
@@ -74,4 +77,9 @@ export default function Page() {
       </CardGrid>
     </SettingsLayout>
   )
+}
+
+/** Kept for your other devices: WebKit on iPhone and iPad can't do it without breaking playback once the screen locks. */
+function NotHere() {
+  return <p className="text-sm text-muted-foreground">Not on iPhone and iPad: songs there play as they are, so they keep playing with the screen locked. Your other devices use this setting.</p>
 }

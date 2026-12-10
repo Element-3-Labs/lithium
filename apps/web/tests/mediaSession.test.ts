@@ -49,6 +49,15 @@ describe('media keys', () => {
     expect(now.seek).toHaveBeenNthCalledWith(4, 20)
   })
 
+  it('gives a song previous and next, not ⟲ / ⟳ (iOS shows one pair or the other)', () => {
+    const h = actionHandlers(playing({ kind: 'music', next: vi.fn() }))
+    expect(h.seekbackward).toBeNull()
+    expect(h.seekforward).toBeNull()
+    expect(h.nexttrack).toBeTypeOf('function')
+    expect(h.previoustrack).toBeTypeOf('function')
+    expect(h.seekto).toBeTypeOf('function')
+  })
+
   it('skips through the player’s own skip when it has one', () => {
     const skip = vi.fn()
     const now = playing({ position: 50, skip })

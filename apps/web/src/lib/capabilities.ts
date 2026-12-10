@@ -1,5 +1,11 @@
 import { type Capabilities, detectCapabilities } from '@lithium/core'
 
+/**
+ * An iPhone or iPad (iPadOS says it's a Mac, with touch). Their WebKit ignores a media element's
+ * `volume` and suspends Web Audio once the screen locks: no equalizer, no crossfade there.
+ */
+export const appleMobile = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
+
 /** The capabilities of the browser running this code. */
 export function browserCapabilities(): Capabilities {
   const media = document.createElement('video')

@@ -131,12 +131,14 @@ function skipBy(now: NowPlaying, seconds: number) {
 
 /** The handlers a playing item gets; `null` greys a control (no next track at the queue's end). */
 export function actionHandlers(now: NowPlaying): Handlers {
+  // Songs skip by track: iOS shows ⟲ / ⟳ in place of previous / next whenever they're offered.
+  const steps = now.seek && now.kind !== 'music'
   return {
     play: () => now.paused && now.toggle(),
     pause: () => !now.paused && now.toggle(),
     seekto: now.seek ? (details) => details.seekTime != null && now.seek!(details.seekTime) : null,
-    seekbackward: now.seek ? (details) => skipBy(now, -(details.seekOffset ?? BACK_STEP)) : null,
-    seekforward: now.seek ? (details) => skipBy(now, details.seekOffset ?? FORWARD_STEP) : null,
+    seekbackward: steps ? (details) => skipBy(now, -(details.seekOffset ?? BACK_STEP)) : null,
+    seekforward: steps ? (details) => skipBy(now, details.seekOffset ?? FORWARD_STEP) : null,
     nexttrack: now.next ? () => now.next!() : null,
     previoustrack: () => previous(now),
     stop: now.stop ? () => now.stop!() : null,
