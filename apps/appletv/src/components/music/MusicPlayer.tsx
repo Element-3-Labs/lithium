@@ -1,5 +1,5 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
-import { absolute, afterEnd, APPLE_MUSIC, bufferedRanges, currentEntry, type Entry, entryLine, entryPoster, nextIndex, previousIndex, type Queue, sleepGain, sleepsAfter, unwrap } from '@lithium/core'
+import { absolute, afterEnd, APPLE_MUSIC, bufferedRanges, currentEntry, curveFor, type Entry, entryLine, entryPoster, equalizerChoice, isFlat, nextIndex, previousIndex, type Queue, sleepGain, sleepsAfter, unwrap } from '@lithium/core'
 import { usePathname } from 'expo-router'
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useTVEventHandler, View } from 'react-native'
@@ -8,6 +8,7 @@ import Video, { type VideoRef } from 'react-native-video'
 import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
 import { Button } from '@/components/ui'
 import { casting, control } from '@/lib/cast'
+import { useEqualizer } from '@/lib/equalizer'
 import {
   closePlayer,
   ended,
@@ -238,11 +239,23 @@ function FullPlayer() {
  * One song of the queue: its playback session (`POST /files/{id}/playback`, stopped when it goes),
  * AVPlayer in audio mode (it plays on in the background, and shows in the TV's Now Playing), progress
  * saved every 10 s and on pause, end and leaving, and the sleep timer. A store preview plays its URL.
+ * The person's equalizer goes with the request: a curve that isn't flat has the server convert the
+ * song through it (AVPlayer has no equalizer); a new curve restarts the song where it is.
  * shortcut: the next song isn't prepared ahead (the web's nextUp) and there is no crossfade.
  */
 function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail: Detail | null; state: Queue; barStyle: ComponentProps<typeof Animated.View>['style'] }) {
-  const { api, server } = useSession()
+  const preview = entry.preview
+  const { api, server, key } = useSession()
   const ref = useRef<VideoRef>(null)
+  const equalizer = useEqualizer(key, api)
+  const genres = detail?.genres ?? []
+  const choice = equalizer && !preview && detail ? equalizerChoice(equalizer, genres, detail.family_genres) : null
+  const curve = equalizer && !preview && detail ? curveFor(equalizer, genres, detail.family_genres) : null
+  /** The curve the session plays with, as text ('' for none): a change restarts it. */
+  const curveKey = curve && !isFlat(curve) ? JSON.stringify(curve) : ''
+  const curveRef = useRef({ curve, curveKey })
+  curveRef.current = { curve, curveKey }
+  const startedWith = useRef<string | null>(null)
   const [session, setSession] = useState<PlaybackSession | null>(null)
   const sessionRef = useRef(session)
   sessionRef.current = session
@@ -260,7 +273,6 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
   /** Bumped by every start and by leaving: a start that finishes after a newer one stops its session. */
   const generation = useRef(0)
   const paused = state.paused || !!state.closed
-  const preview = entry.preview
   const offset = session && session.method !== 'direct' ? session.start : 0
   const duration = session?.duration || detail?.length || mediaLength || entry.item.length || 0
   const following = state.items[nextIndex(state) ?? -1]
@@ -274,8 +286,11 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
     setError('')
     setLoading(true)
     stopSession(sessionRef.current?.session_id)
+    const { curve: now, curveKey: nowKey } = curveRef.current
+    startedWith.current = nowKey
     try {
-      const next = await unwrap(api.POST('/api/v1/files/{id}/playback', { params: { path: { id: detail.files[0].id } }, body: { capabilities: APPLE_MUSIC, start: at } }))
+      const body = { capabilities: APPLE_MUSIC, start: at, ...(now && nowKey ? { equalizer: now } : {}) }
+      const next = await unwrap(api.POST('/api/v1/files/{id}/playback', { params: { path: { id: detail.files[0].id } }, body }))
       if (run !== generation.current) return stopSession(next.session_id)
       setSession(next)
       setPosition(at)
@@ -285,9 +300,17 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
       setLoading(false)
     }
   }
+  // Once the song and the person's equalizer are known.
   useEffect(() => {
-    if (!preview && detail) void start(takeRestoredAt(entry.key) ?? 0)
-  }, [detail?.id])
+    if (!preview && detail && equalizer) void start(takeRestoredAt(entry.key) ?? 0)
+  }, [detail?.id, !!equalizer])
+  // The equalizer changed (in Settings, or on another device): the song goes on through the new
+  // curve, once it stops changing (a slider moves a lot).
+  useEffect(() => {
+    if (startedWith.current === null || startedWith.current === curveKey) return
+    const later = setTimeout(() => void start(positionRef.current), 500)
+    return () => clearTimeout(later)
+  }, [curveKey])
 
   function report(force = false) {
     if (preview || !detail || !duration) return
@@ -386,7 +409,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
     actions: preview ? undefined : <SpeakersButton title={detail?.title ?? entry.item.title} start={() => positionRef.current} />,
   }
   // The full player shows this song (it stays drawn from one song to the next, so it doesn't slide in again).
-  useEffect(() => playing.set({ ...bar, detail, converted: !!session && session.method !== 'direct', itemId: preview ? undefined : detail?.id }))
+  useEffect(() => playing.set({ ...bar, detail, converted: !!session && session.method !== 'direct', itemId: preview ? undefined : detail?.id, equalizer: choice, curve }))
   return (
     <>
       <Animated.View style={barStyle}>

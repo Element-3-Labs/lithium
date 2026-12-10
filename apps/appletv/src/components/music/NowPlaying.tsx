@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { audioDetails, audioFormat, currentLine, formatDuration, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
+import { audioDetails, audioFormat, type Choice, currentLine, type Curve, formatDuration, MAX_GAIN, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
 import { flatten } from '@lithium/tokens'
 import { ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
 import { router } from 'expo-router'
@@ -20,9 +20,6 @@ import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
 
 type Lyrics = Schemas['Lyrics']
-
-/** Why the equalizer isn't here: the web's runs in the browser's Web Audio; Apple TV's player has none. */
-export const EQUALIZER_UNAVAILABLE = 'Not available on Apple TV: its audio player has no equalizer.'
 
 /** The panel open under the controls, kept for the next song. */
 let lastPanel: 'details' | 'lyrics' | null = null
@@ -77,7 +74,7 @@ function lyricsNote(status: LyricsStatus): string {
  * behind everything at 35%, the cover large beside its names, the timeline and every control, Play
  * focused. "About this song" and "Lyrics" open under the controls. Menu or the chevron put it away.
  */
-export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'] | null; converted: boolean; itemId?: number }) {
+export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'] | null; converted: boolean; itemId?: number; /** The preset it plays with, and its curve (null until known). */ equalizer: Choice | null; curve: Curve | null }) {
   const theme = useTheme()
   const { width, height } = useWindowDimensions()
   const [panel, setPanelHere] = useState(lastPanel)
@@ -149,7 +146,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
             </View>
             {panel === 'details' && props.detail && (
               <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
-                <SongFacts item={props.detail} converted={props.converted} />
+                <SongFacts item={props.detail} converted={props.converted} choice={props.equalizer} curve={props.curve} />
               </View>
             )}
             {panel === 'lyrics' && props.itemId != null && (
@@ -212,9 +209,34 @@ function SleepMenu({ onClose }: { onClose: () => void }) {
 
 const heading = [type.label, { fontWeight: '500' as const, letterSpacing: 0.025 * px(12), textTransform: 'uppercase' as const, color: colors.muted }]
 
+/** A curve drawn small (web CurveMiniature): the preamp, then the ten bands, up or down from the middle line. */
+function CurveMiniature({ curve }: { curve: Curve }) {
+  return (
+    <View aria-hidden style={{ height: px(48), flexDirection: 'row', alignItems: 'stretch', gap: px(4) }}>
+      <View style={{ position: 'absolute', left: 0, right: 0, top: px(24), height: 1, backgroundColor: colors.border }} />
+      {[curve.preamp, ...curve.bands].map((gain, i) => (
+        <View key={i} style={{ width: px(6), borderRadius: radius.sm, backgroundColor: colors.foreground10, marginRight: i === 0 ? px(6) : 0 }}>
+          <View
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              borderRadius: radius.sm,
+              backgroundColor: i === 0 ? colors.muted : colors.accent,
+              height: Math.max(2, (Math.abs(gain) / MAX_GAIN) * px(24)),
+              ...(gain >= 0 ? { bottom: px(24) } : { top: px(24) }),
+            }}
+          />
+        </View>
+      ))}
+    </View>
+  )
+}
+
 /** The song's facts (web SongFacts, bare): genres, sound, the equalizer, how often it was played. */
-function SongFacts({ item, converted }: { item: Schemas['ItemDetail']; converted: boolean }) {
+function SongFacts({ item, converted, choice, curve }: { item: Schemas['ItemDetail']; converted: boolean; choice: Choice | null; curve: Curve | null }) {
   const genres = item.genres ?? []
+  const why = choice && { off: '', style: `from your style “${choice.style}”`, genre: 'the genre preset', all: 'for all music' }[choice.why]
   const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
   const text = [type.bodySm, { color: colors.foreground }]
   const muted = [type.bodySm, { color: colors.muted }]
@@ -229,9 +251,12 @@ function SongFacts({ item, converted }: { item: Schemas['ItemDetail']; converted
         {quality ? <Text style={text}>{quality}</Text> : null}
         <Text style={muted}>{converted ? 'Converted for this device' : 'The original file'}</Text>
       </View>
-      <View style={{ gap: space[0.5] }}>
-        <Text style={heading}>Equalizer</Text>
-        <Text style={muted}>{EQUALIZER_UNAVAILABLE}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }}>
+        <View style={{ gap: space[0.5], flexShrink: 1 }}>
+          <Text style={heading}>Equalizer</Text>
+          <Text style={text}>{!choice || choice.why === 'off' ? 'Off' : `${choice.name}, ${why}`}</Text>
+        </View>
+        {choice && choice.why !== 'off' && curve && <CurveMiniature curve={curve} />}
       </View>
       <Text style={muted}>{item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}</Text>
     </>

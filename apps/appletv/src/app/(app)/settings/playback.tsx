@@ -1,12 +1,11 @@
 import { unwrap } from '@lithium/core'
 import { History, Shuffle, SlidersVertical } from 'lucide-react-native'
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Text, View } from 'react-native'
-import { EQUALIZER_UNAVAILABLE } from '@/components/music/NowPlaying'
 import { CardGrid, Muted, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
 import { Button, Select } from '@/components/ui'
 import { crossfade, setCrossfade } from '@/lib/crossfade'
-import { type Equalizer, OFF, presetOptions } from '@/lib/equalizer'
+import { type Equalizer, equalizers, presetOptions, useEqualizer } from '@/lib/equalizer'
 import { notice } from '@/lib/queue'
 import { remember, setRemember } from '@/lib/remember'
 import { useSession } from '@/lib/session'
@@ -20,12 +19,12 @@ const CROSSFADE = Array.from({ length: 13 }, (_, seconds) => ({ value: String(se
  * web pages/settings/playback.tsx in TV mode. The TV leaves out Media keys (the Siri Remote always
  * controls Lithium), Offline (no downloads on a TV) and the desktop's tray player and Discord.
  * Crossfade is kept and applies on the person's other devices: the TV's player starts each song when
- * the one before ends.
+ * the one before ends. The equalizer plays here through the server, which converts songs with it.
  */
 export default function Screen() {
   const { seconds, albums } = crossfade.use()
   const keep = remember.use()
-  const eq = useEqualizer()
+  const eq = useEqualizerSettings()
   return (
     <SettingsLayout title="Playback" description="How music and videos play, sound, and are kept for offline." cards>
       <CardGrid>
@@ -49,14 +48,16 @@ export default function Screen() {
   )
 }
 
-/** The person's equalizer on the primary server (`/me/equalizer`), saved a moment after each change. */
-function useEqualizer() {
-  const { api } = useSession()
-  const [value, setValue] = useState<Equalizer | null>(null)
+/**
+ * The person's equalizer on the primary server (`/me/equalizer`), saved a moment after each change.
+ * A change goes to the playing song at once (the shared store), before the server has it.
+ */
+function useEqualizerSettings() {
+  const { key, api } = useSession()
+  const value = useEqualizer(key, api)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => void unwrap(api.GET('/api/v1/me/equalizer')).then(setValue, () => setValue(OFF)), [api])
   const change = (next: Equalizer) => {
-    setValue(next)
+    equalizers.set((all) => ({ ...all, [key]: next }))
     clearTimeout(timer.current)
     // A style still being typed elsewhere (no genre yet) isn't saved, as on the web.
     timer.current = setTimeout(() => void unwrap(api.PUT('/api/v1/me/equalizer', { body: { ...next, styles: (next.styles ?? []).filter((s) => s.genre.trim()) } })).catch((e: Error) => notice.set(e.message)), 400)
@@ -71,14 +72,12 @@ function useEqualizer() {
 function EqualizerSettings({ eq, change }: { eq: Equalizer; change: (eq: Equalizer) => void }) {
   return (
     <>
-      <SwitchRow small title="Shapes the sound of the music you play here, on every device you use. Not when casting, nor in the Android and Apple TV apps’ own players." on={eq.enabled} onChange={(enabled) => change({ ...eq, enabled })} />
+      <SwitchRow small title="Shapes the sound of the music you play here, on every device you use, the Apple TV app included. Not when casting, nor in the Android app’s own player." on={eq.enabled} onChange={(enabled) => change({ ...eq, enabled })} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3], opacity: eq.enabled ? 1 : 0.5 }}>
         <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>For all music</Text>
         <Select label="Preset for all music" value={eq.preset} options={presetOptions(eq)} onChange={(preset) => change({ ...eq, preset })} minWidth={px(224)} />
         <Button small label="Flat" onPress={() => change({ ...eq, preset: 'flat' })} />
       </View>
-      {/* TODO(appletv-equalizer): drop this line once the server applies the equalizer to what the Apple TV plays. */}
-      <Muted>{EQUALIZER_UNAVAILABLE}</Muted>
     </>
   )
 }
