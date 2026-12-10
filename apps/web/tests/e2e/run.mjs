@@ -119,6 +119,7 @@ const SCRIPTS = {
   overview: golden1,
   'palette-catalog': golden1,
   palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
+  'phone-apps': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'phone-settings': golden1,
   profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
