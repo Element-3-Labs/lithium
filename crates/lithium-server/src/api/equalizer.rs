@@ -92,7 +92,7 @@ fn bad(message: &str) -> ApiError {
     ApiError::BadRequest(message.into())
 }
 
-fn check_gain(gain: f32) -> Result<(), ApiError> {
+pub(crate) fn check_gain(gain: f32) -> Result<(), ApiError> {
     if gain.is_finite() && gain.abs() <= MAX_GAIN {
         Ok(())
     } else {

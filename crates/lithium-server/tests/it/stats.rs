@@ -421,6 +421,7 @@ async fn jobs_name_what_plays() {
         burn_subtitle: None,
         burn_text: None,
         progressive: false,
+        equalizer: None,
         reasons: vec![],
     };
     let path = file.to_string_lossy();

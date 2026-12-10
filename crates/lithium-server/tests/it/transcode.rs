@@ -489,6 +489,7 @@ async fn starting_a_session_never_stops_another() {
         burn_subtitle: None,
         burn_text: None,
         progressive: false,
+        equalizer: None,
         reasons: vec![],
     };
     let file = Path::new("/m/movie.mkv");

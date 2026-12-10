@@ -1,30 +1,10 @@
-import type { Schemas } from '@lithium/api-client'
+import type { ApiClient } from '@lithium/api-client'
+import { type Equalizer, OFF, PRESETS, unwrap } from '@lithium/core'
+import { useEffect } from 'react'
+import { useServerEvents } from '@/lib/events'
+import { createStore } from '@/lib/store'
 
-export type Equalizer = Schemas['Equalizer']
-
-/**
- * The built-in presets' ids and names, in the web's order (web lib/equalizer.ts `PRESETS`; the
- * server knows their ids and curves).
- */
-export const PRESETS: { id: string; name: string }[] = [
-  { id: 'flat', name: 'Flat' },
-  { id: 'rock', name: 'Rock' },
-  { id: 'pop', name: 'Pop' },
-  { id: 'dance', name: 'Dance' },
-  { id: 'electronic', name: 'Electronic' },
-  { id: 'hip-hop', name: 'Hip-hop' },
-  { id: 'rnb', name: 'R&B' },
-  { id: 'jazz', name: 'Jazz' },
-  { id: 'classical', name: 'Classical' },
-  { id: 'acoustic', name: 'Acoustic' },
-  { id: 'vocal', name: 'Vocal' },
-  { id: 'bass-boost', name: 'Bass boost' },
-  { id: 'treble-boost', name: 'Treble boost' },
-  { id: 'loudness', name: 'Loudness' },
-]
-
-/** Off, flat: the equalizer of an account that never set one. */
-export const OFF: Equalizer = { enabled: false, preset: 'flat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, custom: [], styles: [], genre_presets: false }
+export { type Equalizer, OFF }
 
 /** The presets to choose for all music: built-in, the person's own, and their own curve (made on another device). */
 export const presetOptions = (eq: Equalizer) => [
@@ -32,3 +12,32 @@ export const presetOptions = (eq: Equalizer) => [
   ...(eq.custom ?? []).map((p) => ({ value: p.id, label: p.name })),
   { value: 'custom', label: 'Custom (your own curve)' },
 ]
+
+/**
+ * The person's music equalizer on each server (web lib/equalizer.ts), by server key. The server
+ * applies it to songs while converting them: AVPlayer has no equalizer of its own.
+ */
+export const equalizers = createStore<Record<string, Equalizer>>({})
+
+function load(server: string, api: ApiClient) {
+  // Unreadable: songs play without it rather than not at all.
+  unwrap(api.GET('/api/v1/me/equalizer')).then(
+    (eq) => equalizers.set((all) => ({ ...all, [server]: eq })),
+    () => equalizers.set((all) => ({ ...all, [server]: all[server] ?? OFF })),
+  )
+}
+
+/**
+ * The person's equalizer on server `server` (a key): read once, and again when their data changes
+ * there (set on another device: `me.synced`). Undefined until first read.
+ */
+export function useEqualizer(server: string, api: ApiClient): Equalizer | undefined {
+  const all = equalizers.use()
+  useEffect(() => {
+    if (!equalizers.get()[server]) load(server, api)
+  }, [server, api])
+  useServerEvents((event) => {
+    if (event.type === 'me.synced') load(server, api)
+  }, server)
+  return all[server]
+}

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::decide::{AudioPlan, Decision, VideoCodec, VideoPlan};
+use super::decide::{AudioPlan, Curve, Decision, EQUALIZER_BANDS, VideoCodec, VideoPlan};
 use super::encoders::Encoders;
 
 /// Segment length in seconds; keyframes are forced on these boundaries when re-encoding.
@@ -63,7 +63,7 @@ pub fn mp4_args(
 ) -> Vec<String> {
     let mut args = stream_args(input, 0.0, decision, encoders, false);
     for (n, (index, plan)) in extra_audio.iter().enumerate() {
-        args.extend(audio_args(n + 1, *index, plan, true));
+        args.extend(audio_args(n + 1, *index, plan, true, None));
         args.extend([format!("-disposition:a:{}", n + 1), s("0")]);
     }
     if decision.audio.is_some() && !extra_audio.is_empty() {
@@ -283,18 +283,58 @@ fn stream_args(
         // starts late (some files delay it by a second): players that align first samples stay in
         // sync. Not after a seek: the filter would drop the audio before `start` that now lines up
         // with the copied video's keyframe.
-        args.extend(audio_args(0, *index, plan, start <= 0.0));
+        args.extend(audio_args(
+            0,
+            *index,
+            plan,
+            start <= 0.0,
+            decision.equalizer.as_ref(),
+        ));
     }
     args
 }
 
+/// The filters of an equalizer curve, as the web's Web Audio graph has them: the preamp, then a
+/// low shelf, eight peaking bands at Q 1.41 and a high shelf (shelves at slope 1, Web Audio's).
+/// Bands at 0 dB change nothing and are left out.
+pub fn equalizer_filters(curve: &Curve) -> Vec<String> {
+    let mut filters = Vec::new();
+    if curve.preamp != 0.0 {
+        filters.push(format!("volume={}dB", curve.preamp));
+    }
+    for (i, (frequency, gain)) in EQUALIZER_BANDS.iter().zip(curve.bands).enumerate() {
+        if gain == 0.0 {
+            continue;
+        }
+        filters.push(match i {
+            0 => format!("lowshelf=f={frequency}:t=s:w=1:g={gain}"),
+            9 => format!("highshelf=f={frequency}:t=s:w=1:g={gain}"),
+            _ => format!("equalizer=f={frequency}:t=q:w=1.41:g={gain}"),
+        });
+    }
+    filters
+}
+
 /// Input audio stream `index` as output audio stream `n`, by `plan`; `pad` starts converted audio at
-/// time zero. Options name their stream (`:a:n`): a copy with several tracks mixes copied and
-/// converted ones.
-fn audio_args(n: usize, index: i64, plan: &AudioPlan, pad: bool) -> Vec<String> {
+/// time zero, `equalizer` runs it through a curve. Options name their stream (`:a:n`): a copy with
+/// several tracks mixes copied and converted ones.
+fn audio_args(
+    n: usize,
+    index: i64,
+    plan: &AudioPlan,
+    pad: bool,
+    equalizer: Option<&Curve>,
+) -> Vec<String> {
     let mut args = vec![s("-map"), format!("0:{index}")];
-    if pad && !matches!(plan, AudioPlan::Copy) {
-        args.extend([format!("-filter:a:{n}"), s("aresample=async=1:first_pts=0")]);
+    if !matches!(plan, AudioPlan::Copy) {
+        let mut filters = Vec::new();
+        if pad {
+            filters.push(s("aresample=async=1:first_pts=0"));
+        }
+        filters.extend(equalizer.map(equalizer_filters).unwrap_or_default());
+        if !filters.is_empty() {
+            args.extend([format!("-filter:a:{n}"), filters.join(",")]);
+        }
     }
     match plan {
         AudioPlan::Copy => args.extend([format!("-c:a:{n}"), s("copy")]),
@@ -440,6 +480,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: true,
+            equalizer: None,
             reasons: vec![],
         };
         let args = ts_args(Path::new("/m/a.flac"), 0.0, &decision, &encoders()).join(" ");
@@ -479,6 +520,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: Some(1),
             progressive: true,
+            equalizer: None,
             reasons: vec![],
         };
         let args = ts_args(
@@ -506,6 +548,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: true,
+            equalizer: None,
             reasons: vec![],
         };
         let args = ts_args(Path::new("/m/movie.mkv"), 0.0, &copy, &encoders()).join(" ");
@@ -524,6 +567,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         };
         let args = mp4_args(
@@ -565,6 +609,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         };
         let args = joined(&decision, 600.0);
@@ -595,6 +640,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         };
         let args = joined(&decision, 1440.0);
@@ -632,6 +678,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         };
         let args = joined(&decision, 0.0);
@@ -667,6 +714,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         };
         let encoders = Encoders {
@@ -716,6 +764,7 @@ mod tests {
             burn_subtitle: Some(4),
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         };
         let args = joined(&decision, 0.0);
