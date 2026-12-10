@@ -1,5 +1,5 @@
-/** Set by a platform app (Android, Tizen, webOS, Xbox) before the page loads. */
-export type Shell = { platform: 'android' | 'tizen' | 'webos' | 'xbox' | 'desktop'; tv: boolean }
+/** Set by a platform app (Android, Tizen, webOS, Xbox) before the page loads. `form` says a phone from a tablet. */
+export type Shell = { platform: 'android' | 'ios' | 'tizen' | 'webos' | 'xbox' | 'desktop'; tv: boolean; form?: 'phone' | 'tablet' | 'tv' }
 
 declare global {
   interface Window {
@@ -9,13 +9,19 @@ declare global {
   }
 }
 
+/** An iPad says it's a Mac (desktop-class browsing), but has touch. */
+function appleForm(): 'phone' | 'tablet' {
+  return /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? 'tablet' : 'phone'
+}
+
 /**
  * The platform app around the page, if any. Tauri and Capacitor mark themselves; other shells set `window.lithiumShell`.
  */
 export function shell(): Shell | null {
   if (window.lithiumShell) return window.lithiumShell
-  // The Android app (Capacitor) is a TV app first.
+  // The Android app says whether it runs on a TV (`window.lithiumShell`, MainActivity); an older one ran only on TVs.
   if (window.Capacitor?.isNativePlatform() && window.Capacitor.getPlatform() === 'android') return { platform: 'android', tv: true }
+  if (window.Capacitor?.isNativePlatform() && window.Capacitor.getPlatform() === 'ios') return { platform: 'ios', tv: false, form: appleForm() }
   if (window.__TAURI_INTERNALS__) return { platform: 'desktop', tv: false }
   return null
 }
@@ -31,6 +37,7 @@ export { absolute, api, checkServer, setToken } from './servers'
 
 const DEVICE_NAMES: Record<Shell['platform'], string> = {
   android: 'Android TV',
+  ios: 'iPhone',
   tizen: 'Samsung TV',
   webos: 'LG TV',
   xbox: 'Xbox',
@@ -40,5 +47,13 @@ const DEVICE_NAMES: Record<Shell['platform'], string> = {
 /** How this device appears in the person's list of signed-in devices. */
 export function deviceName(): string {
   const current = shell()
+  if (current?.platform === 'android' && !current.tv) return current.form === 'tablet' ? 'Android tablet' : 'Android phone'
+  if (current?.platform === 'ios') return current.form === 'tablet' ? 'iPad' : 'iPhone'
   return current ? DEVICE_NAMES[current.platform] : 'Web browser'
+}
+
+/** What kind of device this app is, for the person's other apps and agents. */
+export function appKind(): 'tv' | 'desktop' | 'phone' | 'browser' {
+  const current = shell()
+  return !current ? 'browser' : current.tv ? 'tv' : current.platform === 'android' || current.platform === 'ios' ? 'phone' : 'desktop'
 }

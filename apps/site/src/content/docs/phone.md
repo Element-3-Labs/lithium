@@ -6,7 +6,7 @@ order: 3
 builtOn: [react, hlsjs]
 ---
 
-Phone apps for iOS and Android will wrap this same app. Until then, your phone's browser runs Lithium in a layout made for it.
+The iPhone, iPad and Android apps wrap this same app and keep music playing with the screen locked. They aren't in the stores yet: [build them yourself](/download/#dl-phone) for now. Until then, your phone's browser runs Lithium in a layout made for it.
 
 ## Open it
 

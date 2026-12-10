@@ -42,6 +42,9 @@ dependencies {
     // Google Cast from the phone app (CastPlugin).
     implementation "com.google.android.gms:play-services-cast-framework:21.5.0"
     implementation "androidx.mediarouter:mediarouter:1.7.0"
+    // The shell flag before page scripts (MainActivity), and the media notification (MediaSessionPlugin).
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation "androidx.media:media:1.7.0"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

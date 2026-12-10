@@ -14,7 +14,9 @@ export function feedbackPlatform(current = shell(), ua = navigator.userAgent): P
       return /Windows/.test(ua) ? 'Windows' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : 'Linux'
     // Amazon's Fire TV models all start with AFT.
     case 'android':
-      return /\bAFT/.test(ua) ? 'Fire TV' : 'Android TV / Google TV'
+      return !current.tv ? 'Android phone / tablet' : /\bAFT/.test(ua) ? 'Fire TV' : 'Android TV / Google TV'
+    case 'ios':
+      return 'iPhone / iPad'
     case 'tizen':
       return 'Samsung TV'
     case 'webos':

@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { paletteCommands, paletteRows } from './commandPalette'
-import { shell } from './connection'
+import { appKind } from './connection'
 import { bringToFront, isDesktop } from './desktop'
 import { reportApp, sendEvent, useEvents } from './events'
 import { useNav } from './nav'
@@ -72,7 +72,7 @@ export function appReport(page: string): AppReport {
     now_playing: playing && !music?.closed ? [playing.item.title, playing.artist].filter(Boolean).join(' · ') : null,
     paused: music && !music.closed ? music.paused : null,
     actions: openActions().map(({ id, label }) => ({ id, label })),
-    platform: !shell() ? 'browser' : shell()!.tv ? 'tv' : 'desktop',
+    platform: appKind(),
     playing: playingReport(currentNow(), music),
     agents: agentControl.get().allow,
   }

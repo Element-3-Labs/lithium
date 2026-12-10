@@ -51,7 +51,7 @@ pub struct AppReport {
     /// The actions available for what's open: `{id, label}`.
     #[serde(default)]
     pub actions: Vec<AppAction>,
-    /// Device kind: desktop, browser, tv.
+    /// Device kind: desktop, browser, tv, phone.
     pub platform: Option<String>,
     /// What plays now, for remotes; `null` when nothing does.
     #[serde(default)]

@@ -15,3 +15,9 @@ type NativePlayerPlugin = {
 
 /** The native player, inside the Android app only. */
 export const nativePlayer = shell()?.platform === 'android' ? registerPlugin<NativePlayerPlugin>('NativePlayer') : null
+
+/**
+ * Whether ExoPlayer plays this: video always in the Android app; music only on a TV. On a phone or
+ * tablet music plays in the web view, so it goes on in the background with the system's controls.
+ */
+export const playsNatively = (audioOnly: boolean) => !!nativePlayer && (!audioOnly || !!shell()?.tv)

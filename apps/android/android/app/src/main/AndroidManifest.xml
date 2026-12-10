@@ -33,8 +33,15 @@
 
         <activity
             android:name=".PlayerActivity"
+            android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|navigation"
             android:theme="@style/Theme.AppCompat.NoActionBar"
+            android:exported="false" />
+
+        <!-- Keeps music playing with the screen off, and shows its media notification. -->
+        <service
+            android:name=".MediaPlaybackService"
+            android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
 
         <provider
@@ -48,7 +55,7 @@
         </provider>
     </application>
 
-    <!-- A TV app: no touchscreen needed; also installable on phones and tablets. -->
+    <!-- One APK for TVs, phones and tablets: no touchscreen or leanback needed. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
@@ -57,6 +64,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Dictation and voice commands; asked the first time the mic is held. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Music in the background: a media-playback foreground service and its notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- To see the device's speech recognizer and text-to-speech (Android 11+ hides other apps' services). -->
     <queries>

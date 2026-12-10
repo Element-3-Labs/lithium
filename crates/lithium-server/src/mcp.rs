@@ -23,7 +23,7 @@ const VERSIONS: &[&str] = &["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS: &str = "Lithium is a media server: libraries of movies, shows and music, \
 playlists, requests, a wanted list and downloads. Find titles with `search`, then use their ids. \
-The person's open Lithium apps (desktop, browser, TV) can be driven with the `app_*` tools: \
+The person's open Lithium apps (desktop, browser, TV, phone) can be driven with the `app_*` tools: \
 start with `list_apps`. Anything else is reachable with `api_operations` and `api_call`. \
 Each tool acts as the person who made the token, within its scope (read, control, manage or full).";
 
@@ -214,7 +214,7 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "list_apps",
-            "The Lithium apps open now (desktop, browser, TV) that this person may drive, \
+            "The Lithium apps open now (desktop, browser, TV, phone) that this person may drive, \
             with the page each shows, what plays and the actions available. Admins see everyone's. Read.",
             json!({}),
             &[],
