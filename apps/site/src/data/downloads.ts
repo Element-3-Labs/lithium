@@ -3,7 +3,7 @@
 // (PUBLIC_LITHIUM_VERSION, set by the lithium-production workflow).
 export type Download = {
   name: string
-  kind: 'desktop' | 'tv' | 'server-app' | 'server'
+  kind: 'desktop' | 'tv' | 'phone' | 'server-app' | 'server'
   note: string
   href: string
   store: string
@@ -60,6 +60,9 @@ const stores: Download[] = [
   { name: 'Samsung TV', kind: 'tv', note: 'For Samsung Smart TVs (Tizen).', href: '', store: 'Get it on Samsung Apps' },
   { name: 'LG TV', kind: 'tv', note: 'For LG Smart TVs (webOS).', href: '', store: 'Get it on LG Content Store' },
   { name: 'Xbox', kind: 'tv', note: 'For Xbox Series X|S and Xbox One.', href: '', store: 'Get it from Microsoft' },
+  // No store release yet: the source and how to build it.
+  { name: 'iPhone & iPad', kind: 'phone', note: 'Build it yourself for now, with Xcode, onto your own iPhone or iPad.', href: 'https://github.com/Element-3-Labs/lithium/tree/main/apps/ios', store: 'Build it yourself' },
+  { name: 'Android phones & tablets', kind: 'phone', note: 'Build it yourself for now: the same APK as the TV app.', href: 'https://github.com/Element-3-Labs/lithium/tree/main/apps/android', store: 'Build it yourself' },
   { name: 'macOS', kind: 'server-app', note: 'In the menu bar. Starts at login and updates itself.', href: '', store: 'Download for macOS' },
   { name: 'Windows', kind: 'server-app', note: 'In the system tray. Starts at login and updates itself.', href: '', store: 'Download for Windows' },
   { name: 'Linux', kind: 'server-app', note: 'AppImage and .deb, in the system tray. Starts at login.', href: '', store: 'Download for Linux' },

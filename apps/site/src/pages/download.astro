@@ -8,11 +8,12 @@ import { releaseNotes, version } from '../data/version'
 const groups = [
   { kind: 'desktop', icon: 'laptop', title: 'Computers', text: 'The desktop app can run your server too.' },
   { kind: 'tv', icon: 'apps', title: 'TVs and streaming boxes', text: 'Watch on the big screen with your remote.' },
+  { kind: 'phone', icon: 'phone', title: 'Phones and tablets', text: 'Your library and music in your pocket, playing on with the screen locked.' },
   { kind: 'server-app', icon: 'server', title: 'Lithium Server app', text: 'A server for the whole household on a computer that stays on, without a terminal. It has a window and a tray icon.' },
   { kind: 'server', icon: 'server', title: 'Standalone server (binaries)', text: 'The server alone, run from a terminal or Docker: for a NAS, a headless home server or a VPS.' },
 ] as const
 ---
-<Base title="Download for every screen" description="Get Lithium for macOS, Windows, Linux, Android TV, Fire TV, Apple TV, Samsung, LG and Xbox. Free, with no account.">
+<Base title="Download for every screen" description="Get Lithium for macOS, Windows, Linux, Android TV, Fire TV, Apple TV, Samsung, LG, Xbox, iPhone and Android phones. Free, with no account.">
   <header class="wrap pt-16 pb-6">
     <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">Download Lithium</h1>
     {version && (

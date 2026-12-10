@@ -310,7 +310,7 @@ Cross-cutting UI requirements:
 | Apple TV (tvOS) | React Native (`react-native-tvos`, Expo) | AVPlayer (`react-native-video`) | v1 |
 | Android TV / Google TV | React Native (`react-native-tvos`, Expo) | ExoPlayer/Media3 (`react-native-video`) | v1 |
 | macOS / Windows / Linux | react-native-web inside **Tauri 2** | libmpv (Tauri plugin), with an HTML5/hls.js fallback | v1 |
-| iOS / Android phones and tablets | The web UI's phone layout (bottom tabs, full-screen music player) in a Capacitor shell | the web player; iPhone: Live Activities (Dynamic Island) via a native widget extension | later (low cost) |
+| iOS / Android phones and tablets | The web UI's phone layout (bottom tabs, full-screen music player) in a Capacitor shell | the web player (Android: ExoPlayer for video); iPhone: Live Activities (Dynamic Island) via a native widget extension **[later]** | in progress: `apps/ios`, and the Android TV APK on phones (`openspec/changes/phone-apps`) |
 | Web (browser) | react-native-web | hls.js | later |
 | Fire TV, LG webOS, Samsung Tizen | Fire TV via the Android TV build; webOS/Tizen via the web build | — | later |
 
