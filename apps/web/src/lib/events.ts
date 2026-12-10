@@ -23,18 +23,21 @@ function connect(key: string) {
   const socket = new WebSocket(eventsUrl(key), token ? ['lithium', `bearer.${token}`] : undefined)
   sockets.set(key, socket)
   socket.onopen = () => {
-    socketOpened(key)
-    // The owner's message for when the server is down, fresh after each sign-in and reconnect.
-    void api(key)
-      .GET('/api/v1/me')
-      .then(({ data }) => data && setMessage(key, data.unavailable_message), () => {})
-    retries.set(key, 0)
     if (announcement) socket.send(announcement)
     if (appReport) socket.send(appReport)
   }
   socket.onmessage = (message) => {
     try {
       const event = { ...(JSON.parse(message.data) as Omit<ServerEvent, 'server'>), server: key }
+      // The server's own first word: only then is it up (a proxy in front of a stopped server may accept the socket).
+      if (event.type === 'hello') {
+        socketOpened(key)
+        retries.set(key, 0)
+        // The owner's message for when the server is down, fresh after each sign-in and reconnect.
+        void api(key)
+          .GET('/api/v1/me')
+          .then(({ data }) => data && setMessage(key, data.unavailable_message), () => {})
+      }
       if (event.type === 'server.changed' && 'unavailable_message' in event.data) setMessage(key, event.data.unavailable_message as string | null)
       listeners.forEach((listener) => listener(event))
     } catch {
