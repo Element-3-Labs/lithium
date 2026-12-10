@@ -9,7 +9,7 @@ import { useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
 import { APPROVAL_MS, importLine, SCROBBLER_LABEL, type ScrobblerKind, scrobblersStatus, sentLine } from '@/lib/scrobblers'
 import { useSession } from '@/lib/session'
-import { colors, radius, space, type } from '@/theme'
+import { colors, px, radius, space, type } from '@/theme'
 import { Alert, Muted, SettingsCard, SwitchRow } from './Settings'
 
 type Scrobblers = Schemas['Scrobblers']
@@ -135,7 +135,8 @@ function ListenbrainzLink({ onLinked }: { onLinked: (s: Scrobblers) => void }) {
     <View style={{ gap: space[3], alignItems: 'flex-start' }}>
       <Field label="User token" value={token} onChangeText={setToken} onSubmitEditing={() => token.trim() && void submit()} />
       <Button primary label="Link" disabled={busy || !token.trim()} onPress={() => void submit()} />
-      <Muted>Find it in your ListenBrainz settings: listenbrainz.org/settings</Muted>
+      <Muted>Find it in your ListenBrainz settings.</Muted>
+      <QrLink url="https://listenbrainz.org/settings/" label="Your ListenBrainz settings" size={px(128)} />
     </View>
   )
 }

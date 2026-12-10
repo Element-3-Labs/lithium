@@ -1,5 +1,5 @@
 import { settingsSections, unwrap } from '@lithium/core'
-import { type Href, router, usePathname } from 'expo-router'
+import { type Href, router, useLocalSearchParams, usePathname } from 'expo-router'
 import { ChevronDown, type LucideIcon } from 'lucide-react-native'
 import { createContext, type ReactNode, useContext, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -9,28 +9,44 @@ import { Switch } from '@/components/Switch'
 import { Pill } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
-import { useSession } from '@/lib/session'
-import { colors, px, radius, space, type } from '@/theme'
+import { ServerScope, useServers, useSession } from '@/lib/session'
+import { colors, px, radius, space, type, withAlpha } from '@/theme'
+
+/** Settings pages read from one server (web SettingsLayout `PER_SERVER`): "Settings for" picks which. */
+const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/music-apps']
 
 /**
- * Web pages this app leaves out (see openspec/changes/appletv-settings/tasks.md): Agents & API makes
- * tokens to paste into an agent's setup, which a TV can't copy.
+ * A per-server page (web `usePersonalServer` + `keyByFullPath`): `?server=<key>` (default the primary
+ * server) is the one its `useSession()` reads and saves; choosing another remounts the page.
  */
-const LEFT_OUT = ['/settings/agents']
+export function perServer(Screen: () => ReactNode) {
+  return function PerServer() {
+    const wanted = useLocalSearchParams<{ server?: string }>().server
+    const { inUse } = useServers()
+    const key = inUse.find((s) => s.key === wanted)?.key ?? inUse[0]?.key ?? null
+    return (
+      <ServerScope server={key}>
+        <Screen key={key ?? ''} />
+      </ServerScope>
+    )
+  }
+}
 
 /**
- * The web's SettingsLayout in TV mode: "Settings", the Advanced switch, the section links, then the
- * page's title and description over its cards (`cards`) or in one box. No server picker: no server
- * administration here.
- * shortcut: the person's settings are read from and saved to the primary server (the first in use);
- * the web copies them to their other servers (lib/userSync.ts).
+ * The web's SettingsLayout in TV mode: "Settings", the Advanced switch, the section links, with
+ * several servers "Settings for" and a pill per server on per-server pages, then the page's title and
+ * description over its cards (`cards`) or in one box. The section links open their page on top of this
+ * one, so Back walks back through Settings; a server pill replaces this one.
  */
 export function SettingsLayout({ title, description, cards, children }: { title: string; description: string; cards?: boolean; children?: ReactNode }) {
   useArtwork(null)
-  const { user } = useSession()
+  const { user, key: current } = useSession()
+  const { inUse } = useServers()
   const theme = useTheme()
   const pathname = usePathname()
-  const sections = settingsSections(user).filter((s) => !LEFT_OUT.includes(s.to))
+  const several = PER_SERVER.includes(pathname) && inUse.length > 1
+  const sections = settingsSections(user)
+  const link = (to: string) => (several && PER_SERVER.includes(to) ? `${to}?server=${encodeURIComponent(current)}` : to)
   return (
     <Page>
       <View style={{ gap: space[10] }}>
@@ -42,9 +58,17 @@ export function SettingsLayout({ title, description, cards, children }: { title:
           <View accessibilityLabel="Settings sections" style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
             {sections.map((s) => {
               const here = pathname === s.to || (s.to === '/settings' && pathname === '/settings/account')
-              return <Pill key={s.to} label={s.label} on={here} onPress={() => !here && router.replace(s.to as Href)} />
+              return <Pill key={s.to} label={s.label} on={here} onPress={() => !here && router.push(link(s.to) as Href)} />
             })}
           </View>
+          {several && (
+            <View accessibilityLabel="Server" style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] }}>
+              <Text style={[type.bodySm, { marginRight: space[2], color: colors.muted }]}>Settings for</Text>
+              {inUse.map((s) => (
+                <Pill key={s.key} label={s.name || 'Unnamed server'} on={s.key === current} onPress={() => s.key !== current && router.setParams({ server: s.key })} />
+              ))}
+            </View>
+          )}
         </View>
         <View style={cards ? { maxWidth: px(1024) } : { maxWidth: px(672), borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), color: colors.foreground }]}>
@@ -76,7 +100,19 @@ function AdvancedToggle() {
 
 /** Where a setting applies (web settings/SettingsSection `Scope`). */
 export type ScopeKind = 'device' | 'account' | 'everywhere'
-const SCOPES: Record<ScopeKind, string> = { device: 'This device', everywhere: 'You, on every device', account: 'Your account' }
+
+/** Where a setting applies; with several servers, an account's names the server shown (web `Scope`). */
+function ScopeBadge({ of }: { of: ScopeKind }) {
+  const theme = useTheme()
+  const { serverName } = useSession()
+  const several = useServers().inUse.length > 1
+  const label = of === 'device' ? 'This device' : of === 'everywhere' ? 'You, on every device' : several ? `Your account · ${serverName || 'this server'}` : 'Your account'
+  return (
+    <View style={{ borderRadius: radius.full, backgroundColor: theme.surfaceRaised, paddingHorizontal: space[2.5], paddingVertical: space[0.5] }}>
+      <Text style={[type.label, { fontWeight: '400', color: colors.muted }]}>{label}</Text>
+    </View>
+  )
+}
 
 /**
  * One part of a settings page, as the web's card: its icon, name, where it applies and a one-line
@@ -101,11 +137,7 @@ export function SettingsCard({ icon: Icon, title, status, scope, description, wa
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3], rowGap: space[1] }}>
             <Text style={[type.body, { fontWeight: '600', color: colors.foreground }]}>{title}</Text>
-            {scope && (
-              <View style={{ borderRadius: radius.full, backgroundColor: theme.surfaceRaised, paddingHorizontal: space[2.5], paddingVertical: space[0.5] }}>
-                <Text style={[type.label, { fontWeight: '400', color: colors.muted }]}>{SCOPES[scope]}</Text>
-              </View>
-            )}
+            {scope && <ScopeBadge of={scope} />}
           </View>
           {status ? (
             <Text numberOfLines={1} style={[type.bodySm, { color: warning ? colors.warning : colors.muted }]}>
@@ -198,4 +230,39 @@ export function Alert({ children }: { children: ReactNode }) {
 export function ListRow({ children }: { children: ReactNode }) {
   const theme = useTheme()
   return <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[4], rowGap: space[2], borderRadius: radius.lg, backgroundColor: theme.background, paddingHorizontal: space[5], paddingVertical: space[4] }}>{children}</View>
+}
+
+/**
+ * The web's buttons this app's `Button` doesn't draw: `outline` (bordered, on the page's ground: Sign
+ * out), `danger` (ghost in red: Remove) and `destructive` (filled red: a confirmation's Remove).
+ */
+export function ToneButton({ label, onPress, tone, icon: Icon, small, disabled, autoFocus }: { label: string; onPress: () => void; tone: 'outline' | 'danger' | 'destructive'; icon?: LucideIcon; small?: boolean; disabled?: boolean; autoFocus?: boolean }) {
+  const theme = useTheme()
+  const color = tone === 'danger' ? colors.danger : colors.foreground
+  return (
+    <Focusable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      hasTVPreferredFocus={autoFocus}
+      radius={radius.md}
+      onPress={disabled ? undefined : onPress}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        alignSelf: 'flex-start',
+        gap: small ? space[1.5] : space[2],
+        height: small ? px(36) : px(40),
+        paddingHorizontal: small ? space[3] : space[4],
+        borderRadius: radius.md,
+        borderWidth: tone === 'outline' ? 1 : 0,
+        borderColor: theme.border,
+        backgroundColor: tone === 'outline' ? withAlpha(theme.border, 0.3) : tone === 'destructive' ? colors.danger : undefined,
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      {Icon && <Icon size={px(16)} color={color} />}
+      <Text style={[type.bodySm, { fontWeight: '500', color }]}>{label}</Text>
+    </Focusable>
+  )
 }

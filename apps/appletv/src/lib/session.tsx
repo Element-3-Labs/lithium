@@ -3,6 +3,7 @@ import { createClient as client, unwrap } from '@lithium/core'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform } from 'react-native'
 import { canTurnOff, entryFor, inUse, parseServers, patchServer, putServer, removeServer, type ServerEntry, serialize, signingInto, tokenKey } from './servers'
+import { setDownMessage } from './downMessages'
 import { storage } from './storage'
 import { testSignIn } from './testSignIn'
 
@@ -139,6 +140,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (ready) void storage.set(LIST, serialize(list)).catch(() => {})
   }, [list, ready])
+
+  // Each answering server's message for when it's down, kept for when it is (Settings → Servers).
+  useEffect(() => {
+    for (const s of list) if (s.user) void setDownMessage(s.key, (s.user as Schemas['Me']).unavailable_message)
+  }, [list])
 
   /** Clients by key, made again only when the address or token changes (pages reload on a new client). */
   const clients = useRef(new Map<string, { url: string; token: string | null; api: ApiClient }>())

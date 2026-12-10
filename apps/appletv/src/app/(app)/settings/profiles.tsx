@@ -1,18 +1,18 @@
 import type { Schemas } from '@lithium/api-client'
-import { type ApiError, unwrap } from '@lithium/core'
+import { unwrap } from '@lithium/core'
 import { router } from 'expo-router'
 import { Plus, Trash2 } from 'lucide-react-native'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
-import { Alert, Labelled, ListRow, Muted, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
+import { Alert, Labelled, ListRow, Muted, SettingsLayout, SwitchRow, ToneButton } from '@/components/settings/Settings'
 import { Avatar } from '@/components/Sidebar'
-import { Button, Dialog, Field, Select } from '@/components/ui'
+import { Button, Dialog, Field, Select, TextButton } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
-import { useSession } from '@/lib/session'
+import { family, libraryCount, type Member, type Profile, removeProfile, saveProfile, type Servers } from '@/lib/profiles'
+import { useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
-type Profile = Schemas['Profile']
 const AGES = [0, 6, 10, 12, 14, 16, 18]
 
 /** web pages/settings/profiles.tsx: the account holder's family, each with their own history, libraries and age limit. */
@@ -32,21 +32,31 @@ export default function Screen() {
 /** A random v4 UUID for a new profile (its id on every server). Not a secret: opening it needs the holder's session. */
 const newUid = () => 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => ((c === 'x' ? 0 : 8) + Math.floor(Math.random() * (c === 'x' ? 16 : 4))).toString(16))
 
+/** The servers in use, as `lib/profiles.ts` reads them. */
+function useFamilyServers(): Servers & { keys: string } {
+  const { inUse, apiFor } = useServers()
+  const keys = inUse.map((s) => `${s.key}:${s.token}`).join(' ')
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `keys` stands for the servers in use
+  return useMemo(() => ({ list: inUse.map((s) => ({ key: s.key, name: s.name })), apiFor, keys }), [keys, apiFor])
+}
+
 function Family() {
-  const { api, serverName } = useSession()
-  const [members, setMembers] = useState<Profile[] | null>(null)
-  const [editing, setEditing] = useState<Profile | null>(null)
-  const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
-  const reload = useCallback(() => void unwrap(api.GET('/api/v1/me/profiles')).then((list) => setMembers([...list].sort((a, b) => Number(b.holder) - Number(a.holder))), (e: Error) => notice.set(e.message)), [api])
+  const servers = useFamilyServers()
+  const [members, setMembers] = useState<Member[] | null>(null)
+  const [editing, setEditing] = useState<Member | null>(null)
+  const [libraries, setLibraries] = useState<Record<string, Schemas['Library'][]>>({})
+  const reload = useCallback(() => void family(servers).then(setMembers, (e: Error) => notice.set(e.message)), [servers])
   useEffect(reload, [reload])
-  useEffect(() => void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {}), [api])
+  useEffect(() => {
+    for (const s of servers.list) void unwrap(servers.apiFor(s.key).GET('/api/v1/libraries')).then((list) => setLibraries((all) => ({ ...all, [s.key]: list })), () => {})
+  }, [servers])
 
   if (editing)
     return (
       <Editor
         member={editing}
         libraries={libraries}
-        serverName={serverName}
+        servers={servers}
         isNew={!members?.some((m) => m.uid === editing.uid)}
         onDone={() => {
           setEditing(null)
@@ -55,41 +65,46 @@ function Family() {
       />
     )
   if (!members) return <Muted>Loading…</Muted>
-  // Every library the holder has, until the holder narrows it.
-  const blank = (): Profile => ({ id: 0, uid: newUid(), display_name: '', avatar_url: null, has_pin: false, max_age: null, library_ids: libraries.map((l) => l.id), requests: true, holder: false })
+  const blankOn = (key: string): Profile => ({ id: 0, uid: '', display_name: '', avatar_url: null, has_pin: false, max_age: null, library_ids: (libraries[key] ?? []).map((l) => l.id), requests: true, holder: false })
+  // Every library the holder has, on every server, until the holder narrows it.
+  const blank = (): Member => ({ ...blankOn(''), uid: newUid(), library_ids: [], on: Object.fromEntries(servers.list.map((s) => [s.key, blankOn(s.key)])) })
   return (
     <View style={{ gap: space[6] }}>
       <View style={{ gap: space[2] }}>
-        {members.map((member, n) => (
-          <ListRow key={member.uid}>
-            <Avatar name={member.display_name} seed={member.uid} url={member.avatar_url} size={px(44)} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{member.display_name}</Text>
-              <Muted>
-                {[member.holder ? 'You: you sign in' : null, member.has_pin ? 'PIN' : null, member.max_age !== null ? `Up to ${member.max_age}` : null, member.holder ? null : member.library_ids.length === 1 ? '1 library' : `${member.library_ids.length} libraries`].filter(Boolean).join(' · ')}
-              </Muted>
-            </View>
-            {member.holder ? (
-              <Button ghost small autoFocus={n === 0} label={member.has_pin ? 'Change your PIN' : 'Add a PIN'} onPress={() => router.replace('/settings?pin')} />
-            ) : (
-              <Button small autoFocus={n === 0} label="Edit" onPress={() => setEditing(member)} />
-            )}
-          </ListRow>
-        ))}
+        {members.map((member, n) => {
+          const count = libraryCount(member)
+          return (
+            <ListRow key={member.uid}>
+              <Avatar name={member.display_name} seed={member.uid} url={member.avatar_url} size={px(44)} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{member.display_name}</Text>
+                <Muted>{[member.holder ? 'You: you sign in' : null, member.has_pin ? 'PIN' : null, member.max_age !== null ? `Up to ${member.max_age}` : null, member.holder ? null : count === 1 ? '1 library' : `${count} libraries`].filter(Boolean).join(' · ')}</Muted>
+              </View>
+              {member.holder ? (
+                <Button ghost small autoFocus={n === 0} label={member.has_pin ? 'Change your PIN' : 'Add a PIN'} onPress={() => router.push('/settings?pin')} />
+              ) : (
+                <Button small autoFocus={n === 0} label="Edit" onPress={() => setEditing(member)} />
+              )}
+            </ListRow>
+          )
+        })}
       </View>
       <Button label="Add a profile" icon={<Plus size={px(16)} color={colors.foreground} />} onPress={() => setEditing(blank())} />
-      <Muted>Profiles follow you to every server you use. To add one, sign in to it in Servers.</Muted>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+        <Muted>Profiles follow you to every server you use. To add one, sign in to it in </Muted>
+        <TextButton label="Servers" onPress={() => router.push('/settings/servers')} />
+        <Muted>.</Muted>
+      </View>
     </View>
   )
 }
 
-function Editor({ member, libraries, serverName, isNew, onDone }: { member: Profile; libraries: Schemas['Library'][]; serverName: string | null; isNew: boolean; onDone: () => void }) {
-  const { api } = useSession()
+function Editor({ member, libraries, servers, isNew, onDone }: { member: Member; libraries: Record<string, Schemas['Library'][]>; servers: Servers; isNew: boolean; onDone: () => void }) {
   const theme = useTheme()
   const [name, setName] = useState(member.display_name)
   const [maxAge, setMaxAge] = useState(member.max_age ?? null)
   const [requests, setRequests] = useState(member.requests)
-  const [chosen, setChosen] = useState(member.library_ids)
+  const [chosen, setChosen] = useState<Record<string, number[]>>(() => Object.fromEntries(Object.entries(member.on).map(([key, p]) => [key, p.library_ids])))
   const [pin, setPin] = useState<string | undefined>(undefined)
   const [password, setPassword] = useState('')
   // Removing deletes their history everywhere: that alone asks for the holder's password.
@@ -103,7 +118,7 @@ function Editor({ member, libraries, serverName, isNew, onDone }: { member: Prof
     setBusy(true)
     setError('')
     try {
-      await unwrap(api.PUT('/api/v1/me/profiles/{uid}', { params: { path: { uid: member.uid } }, body: { display_name: name.trim(), max_age: maxAge, requests, library_ids: chosen, ...(pin !== undefined && { pin }) } }))
+      await saveProfile(servers, member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...(pin !== undefined && { pin }) }, chosen)
       notice.set(isNew ? `${name.trim()} can now pick their profile.` : 'Saved.')
       onDone()
     } catch (e) {
@@ -115,14 +130,17 @@ function Editor({ member, libraries, serverName, isNew, onDone }: { member: Prof
     setConfirming(false)
     setBusy(true)
     try {
-      await unwrap(api.DELETE('/api/v1/me/profiles/{uid}', { params: { path: { uid: member.uid } }, body: { password } }))
+      await removeProfile(servers, member.uid, password)
       onDone()
     } catch (e) {
-      setError((e as ApiError).status === 403 ? `That isn’t your password on ${serverName || 'this server'}.` : (e as Error).message)
+      setError((e as Error).message)
       setBusy(false)
     }
   }
-  const toggle = (id: number, on: boolean) => setChosen(on ? [...chosen, id] : chosen.filter((l) => l !== id))
+  const toggle = (server: string, id: number, on: boolean) => {
+    const current = chosen[server] ?? []
+    setChosen({ ...chosen, [server]: on ? [...current, id] : current.filter((l) => l !== id) })
+  }
 
   return (
     <View style={{ gap: space[6] }}>
@@ -138,15 +156,17 @@ function Editor({ member, libraries, serverName, isNew, onDone }: { member: Prof
       <View style={{ maxWidth: px(448) }}>
         <SwitchRow small title="Can ask for titles, as you can" on={requests} onChange={setRequests} />
       </View>
-      <View style={{ gap: space[2] }} accessibilityLabel="Libraries">
+      <View style={{ gap: space[4] }} accessibilityLabel="Libraries">
         <Text style={[type.bodySm, { marginBottom: space[2], fontWeight: '500', color: colors.foreground }]}>Libraries</Text>
-        <View style={{ borderRadius: radius.lg, backgroundColor: theme.background, paddingHorizontal: space[5], paddingVertical: space[4], gap: space[3] }}>
-          <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{serverName || 'Server'}</Text>
-          {libraries.map((library) => (
-            <SwitchRow key={library.id} small title={library.name} on={chosen.includes(library.id)} onChange={(on) => toggle(library.id, on)} />
-          ))}
-          {!libraries.length && <Muted>No libraries you can give here.</Muted>}
-        </View>
+        {servers.list.map((server) => (
+          <View key={server.key} style={{ borderRadius: radius.lg, backgroundColor: theme.background, paddingHorizontal: space[5], paddingVertical: space[4], gap: space[3] }}>
+            <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{server.name || 'Server'}</Text>
+            {(libraries[server.key] ?? []).map((library) => (
+              <SwitchRow key={library.id} small title={library.name} on={(chosen[server.key] ?? []).includes(library.id)} onChange={(on) => toggle(server.key, library.id, on)} />
+            ))}
+            {!libraries[server.key]?.length && <Muted>No libraries you can give here.</Muted>}
+          </View>
+        ))}
       </View>
       {removing && <Field label={`Your password, to remove ${member.display_name}`} value={password} onChangeText={setPassword} secureTextEntry textContentType="password" hasTVPreferredFocus />}
       <Alert>{error}</Alert>
@@ -158,7 +178,7 @@ function Editor({ member, libraries, serverName, isNew, onDone }: { member: Prof
       <Dialog open={confirming} onClose={() => setConfirming(false)} title={`Remove ${member.display_name}?`} description="Their history, playlists and settings are deleted on every server.">
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space[2] }}>
           <Button label="Cancel" autoFocus onPress={() => setConfirming(false)} />
-          <Button primary label="Remove" onPress={() => void remove()} />
+          <ToneButton tone="destructive" label="Remove" onPress={() => void remove()} />
         </View>
       </Dialog>
     </View>

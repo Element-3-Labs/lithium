@@ -1,23 +1,24 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { Cast, MonitorSmartphone } from 'lucide-react-native'
+import { Bot, Cast, MonitorSmartphone } from 'lucide-react-native'
 import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
-import { CardGrid, ListRow, Muted, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
+import { CardGrid, ListRow, Muted, perServer, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
 import { Button, Field } from '@/components/ui'
+import { agentControl, setAgentControl } from '@/lib/agentControl'
 import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { notice } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, space, type } from '@/theme'
 
-/**
- * web pages/settings/devices.tsx. Left out: Agents (this app has no agent control) and the voice key
- * (the desktop's).
- */
-export default function Screen() {
+/** web pages/settings/devices.tsx, of the server chosen in "Settings for". Left out: the desktop's updates and voice key. */
+export default perServer(Screen)
+
+function Screen() {
   const { api } = useSession()
   const [devices, setDevices] = useState<Schemas['Device'][]>([])
   const receiver = receiverSettings.use()
+  const agents = agentControl.use()
   const [name, setName] = useState(receiver.name)
   const current = devices.find((d) => d.current)
   const [deviceName, setDeviceName] = useState<string | null>(null)
@@ -78,6 +79,10 @@ export default function Screen() {
               <Button label="Save" disabled={name.trim() === receiver.name} onPress={() => setReceiverSettings({ ...receiver, name: name.trim() })} />
             </View>
           )}
+        </SettingsCard>
+
+        <SettingsCard icon={Bot} title="Agents" scope="device" status={agents.allow ? 'Allowed' : 'Off'} description="AI agents with one of your API tokens can see what this app shows, open pages and play things. A note appears while they do.">
+          <SwitchRow title="Let agents control this app" on={agents.allow} onChange={setAgentControl} />
         </SettingsCard>
       </CardGrid>
     </SettingsLayout>

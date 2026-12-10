@@ -1,30 +1,41 @@
 import { router } from 'expo-router'
-import { Plus } from 'lucide-react-native'
-import { useState } from 'react'
+import { Plus, Smartphone, Unplug } from 'lucide-react-native'
+import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
-import { ListRow, Muted, SettingsLayout } from '@/components/settings/Settings'
+import { LinkDeviceDialog } from '@/components/settings/LinkDeviceDialog'
+import { ListRow, Muted, SettingsLayout, ToneButton } from '@/components/settings/Settings'
 import { Switch } from '@/components/Switch'
 import { Button, Dialog } from '@/components/ui'
+import { downMessages, loadDownMessages } from '@/lib/downMessages'
 import type { ServerEntry } from '@/lib/servers'
 import { useServers } from '@/lib/session'
-import { colors, px, space, type } from '@/theme'
+import { colors, px, radius, space, type, withAlpha } from '@/theme'
+
+/** "Living room isn’t answering": the one wording for a server that doesn't answer (web `downText`). */
+const downText = (name: string) => `${name || 'This server'} isn’t answering`
 
 /**
  * web pages/settings/servers.tsx: every server on this TV, its sign-in, turning it off, signing out of
- * it, removing it, and adding another. Left out: Link a device, and the servers found nearby.
+ * it, removing it, adding another, and linking another device. Left out: the servers found nearby
+ * (Add a server's page finds them) and "Your data" (the TV doesn't copy the person's data between servers).
  */
 export default function Screen() {
-  const { all, signOutOf, remove, setEnabled, canTurnOff, signInAgain } = useServers()
+  const { all, inUse, signOutOf, remove, setEnabled, canTurnOff, signInAgain } = useServers()
+  const said = downMessages.use()
   const [removing, setRemoving] = useState<ServerEntry | null>(null)
+  const [linking, setLinking] = useState(false)
+  useEffect(() => void loadDownMessages(), [])
 
+  // Signed in, but `/me` didn't answer: the server is down.
+  const isDown = (server: ServerEntry) => !server.disabled && !!server.token && !server.user
   const status = (server: ServerEntry): { text: string; color: string } =>
     server.disabled
       ? { text: 'Turned off: nothing from it shows until you turn it on', color: colors.muted }
-      : server.user
-        ? { text: `Signed in as ${server.user.display_name}`, color: colors.success }
-        : server.token
-          ? { text: 'Signed in; not answering right now', color: colors.muted }
+      : isDown(server)
+        ? { text: `${downText(server.name)}.`, color: colors.muted }
+        : server.user
+          ? { text: `Signed in as ${server.user.display_name}`, color: colors.success }
           : { text: 'Signed out', color: colors.muted }
 
   return (
@@ -39,7 +50,15 @@ export default function Screen() {
               <View style={{ flex: 1, minWidth: px(256) }}>
                 <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{server.name || 'Unnamed server'}</Text>
                 <Muted>{server.url}</Muted>
-                <Text style={[type.bodySm, { color: s.color }]}>{s.text}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1.5] }}>
+                  {isDown(server) && <Unplug size={px(14)} color={colors.muted} />}
+                  <Text style={[type.bodySm, { color: s.color }]}>{s.text}</Text>
+                </View>
+                {isDown(server) && said[server.key] ? (
+                  <View style={{ marginTop: space[2], alignSelf: 'flex-start', borderRadius: radius.lg, borderWidth: 1, borderColor: withAlpha(colors.warning, 0.6), backgroundColor: withAlpha(colors.warning, 0.1), paddingHorizontal: space[3], paddingVertical: space[2] }}>
+                    <Text style={[type.bodySm, { color: colors.foreground }]}>{said[server.key]}</Text>
+                  </View>
+                ) : null}
               </View>
               <Focusable
                 accessibilityRole="switch"
@@ -65,14 +84,16 @@ export default function Screen() {
                   }}
                 />
               )}
-              <Button ghost small label="Remove from this device" onPress={() => setRemoving(server)} />
+              <ToneButton tone="danger" small label="Remove from this device" onPress={() => setRemoving(server)} />
             </ListRow>
           )
         })}
       </View>
-      <View style={{ marginTop: space[6], flexDirection: 'row' }}>
+      <View style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', gap: space[3] }}>
         <Button label="Add a server" icon={<Plus size={px(16)} color={colors.foreground} />} onPress={() => router.push('/connect')} />
+        {inUse.some((s) => s.user) && <Button label="Link a device" icon={<Smartphone size={px(16)} color={colors.foreground} />} onPress={() => setLinking(true)} />}
       </View>
+      <LinkDeviceDialog open={linking} onClose={() => setLinking(false)} />
       <Dialog
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -81,9 +102,9 @@ export default function Screen() {
       >
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space[2] }}>
           <Button label="Keep it" autoFocus onPress={() => setRemoving(null)} />
-          <Button
+          <ToneButton
+            tone="destructive"
             label="Remove"
-            primary
             onPress={() => {
               const server = removing
               setRemoving(null)

@@ -4,7 +4,7 @@ import { Languages } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
-import { CardGrid, Labelled, SettingsCard, SettingsLayout } from '@/components/settings/Settings'
+import { CardGrid, Labelled, perServer, SettingsCard, SettingsLayout } from '@/components/settings/Settings'
 import { Button, Select } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
@@ -19,8 +19,13 @@ const subtitleModes: { value: Schemas['SubtitleMode']; label: string }[] = [
   { value: 'always', label: 'Always' },
 ]
 
-/** web pages/settings/languages.tsx. Spoken replies (this device's voice answers) are left out: the TV has no voice commands. */
-export default function Screen() {
+/**
+ * web pages/settings/languages.tsx, of the server chosen in "Settings for". Spoken replies (this
+ * device's voice answers) are left out: the TV has no speech synthesis.
+ */
+export default perServer(Screen)
+
+function Screen() {
   const { api, user, setUser } = useSession()
   const spoken = localeChoices.find((c) => c.value === user?.spoken_language)?.label
   const [languages, setLanguages] = useState({ spoken_language: '', content_language: '', audio_language: '', subtitle_mode: 'forced' as Schemas['SubtitleMode'], subtitle_language: '' })
@@ -49,7 +54,7 @@ export default function Screen() {
       <CardGrid>
         <SettingsCard icon={Languages} title="Your languages" scope="everywhere" status={spoken ? `You speak ${spoken}` : 'The same as this device'} defaultOpen autoFocus>
           <View style={{ gap: space[5] }}>
-            <Labelled label="Language you speak" hint="Voice commands and dictation listen for it; spoken replies use it.">
+            <Labelled label="Language you speak" hint="Your other devices’ voice commands and dictation listen for it, and their spoken replies use it. On Apple TV, Siri listens in the TV’s own language.">
               <Select label="Language you speak" value={languages.spoken_language} onChange={(spoken_language) => set({ spoken_language })} options={[{ value: '', label: 'Same as this device' }, ...localeChoices]} minWidth={px(288)} />
             </Labelled>
             <Labelled label="Language of descriptions" hint="Titles and summaries in Discover. The app itself is in English for now.">

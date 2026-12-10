@@ -22,12 +22,15 @@ export function setHomeSections(change: Partial<HomeSections>) {
   void storage.set(KEY, JSON.stringify(current)).catch(() => {})
 }
 
+/** This device's Home rows now. */
+export const homeSections = () => current
+
+/** Calls `listener` on every change; returns how to stop. */
+export function subscribeHomeSections(listener: () => void) {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
+
 export function useHomeSections(): HomeSections {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    () => current,
-  )
+  return useSyncExternalStore(subscribeHomeSections, () => current)
 }
