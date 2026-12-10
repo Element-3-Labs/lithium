@@ -71,7 +71,9 @@ function SearchKey() {
 function MenuKey() {
   const pathname = usePathname()
   // The full-screen player and the queue sheet close with Menu, even over Home.
-  const over = nowPlaying.use() || queuePanel.use()
+  const full = nowPlaying.use()
+  const sheet = queuePanel.use()
+  const over = full || sheet
   useEffect(() => {
     if (!router.canGoBack() && !over) return TVEventControl.disableTVMenuKey()
     TVEventControl.enableTVMenuKey()

@@ -24,7 +24,9 @@ export function useMainSize() {
 export function Page({ children, back = true, scroll = true, style }: { children: ReactNode; back?: boolean; scroll?: boolean; style?: ViewStyle }) {
   const { pad, width } = useMainSize()
   // With music playing here or on a speaker, the page ends clear of the bar (web `lg:pb-32`).
-  const playing = !!queue.use() || !!casting.use()
+  const queued = queue.use()
+  const cast = casting.use()
+  const playing = !!queued || !!cast
   const content = (
     <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(128) : layout.mainPadY }, style]}>
       {back && router.canGoBack() && <BackButton />}
