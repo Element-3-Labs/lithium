@@ -10,14 +10,14 @@ import { IconButton } from './player/Controls'
 import { Button, Dialog, ErrorText } from './ui'
 
 type Receiver = Schemas['Receiver']
-const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv, speaker: Speaker }
-const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)', speaker: 'Speaker' }
+export const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv, speaker: Speaker }
+export const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)', speaker: 'Speaker' }
 
 /**
  * "Play on…" (web components/CastButton.tsx): shown when the household has another Lithium screen
  * accepting casts; picking one plays the title there, from where `start` says.
  * shortcut: the TV only sends it: the web's remote for what it cast (and AirPlay or Cast devices)
- * aren't here; the other screen is controlled from itself. Speakers aren't offered: the web's music bar hands them its queue.
+ * aren't here; the other screen is controlled from itself. Speakers play music: the bar's Play on… (music/SpeakersButton.tsx).
  */
 export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: number; title: string }; start: () => number; tracks?: () => { audio_stream: number | null; subtitle_stream: number | null }; compact?: boolean; onCast?: () => void }) {
   const { api } = useSession()

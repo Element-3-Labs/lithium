@@ -1,18 +1,19 @@
 import type { Schemas } from '@lithium/api-client'
-import { KIND_LABELS, unwrap } from '@lithium/core'
+import { unwrap } from '@lithium/core'
 import { effects, motion } from '@lithium/tokens'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
-import { Check, Plus } from 'lucide-react-native'
+import { Plus } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Ring } from '@/components/Focusable'
-import { Focusable } from '@/components/Focusable'
 import { Grid, useTileWidth } from '@/components/Grid'
 import { openMenu } from '@/components/ItemMenu'
 import { Page, PageTitle } from '@/components/Page'
 import { PlaylistCover } from '@/components/PlaylistCover'
+import { KindPicker, RuleEditor } from '@/components/PlaylistDialogs'
 import { usePlaylistMenu } from '@/components/PlaylistMenu'
+import { NEW_RULES, type SmartRules } from '@/lib/playlistForm'
 import { Button, ErrorText, Field, Pill, SearchField } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { useLanding } from '@/lib/landing'
@@ -133,25 +134,24 @@ function PlaylistTile({ playlist: p, autoFocus, onFocus }: { playlist: Playlist;
   )
 }
 
-const KINDS = Object.keys(KIND_LABELS)
-
 /**
- * A new list: its name and what it takes, then its page (web NewPlaylist).
- * shortcut: no smart playlists from the TV (their rules editor is a form of many fields); they're made on other devices.
+ * A new playlist: its name and either what it takes (a list) or the rules that fill it (smart), then
+ * its page (web NewPlaylist).
  */
 function NewPlaylist({ onDone }: { onDone: () => void }) {
   const { api } = useSession()
   const theme = useTheme()
   const [name, setName] = useState('')
   const [kinds, setKinds] = useState<string[] | null>(null)
+  // A smart playlist fills itself from rules instead of what people add.
+  const [rules, setRules] = useState<SmartRules | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const checked = kinds ?? KINDS
   async function create() {
     setBusy(true)
     setError('')
     try {
-      const created = await unwrap(api.POST('/api/v1/playlists', { body: { name: name.trim(), allowed_kinds: kinds } }))
+      const created = await unwrap(api.POST('/api/v1/playlists', { body: rules ? { name: name.trim(), rules } : { name: name.trim(), allowed_kinds: kinds } }))
       void loadPlaylists(api)
       onDone()
       router.push({ pathname: '/playlists/[id]', params: { id: String(created.id) } })
@@ -166,33 +166,11 @@ function NewPlaylist({ onDone }: { onDone: () => void }) {
         New playlist
       </Text>
       <Field label="Playlist name" value={name} onChangeText={setName} placeholder="Its name" maxLength={100} hasTVPreferredFocus />
-      <View accessibilityLabel="What it takes" style={{ gap: space[2] }}>
-        <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>What it takes</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space[6], rowGap: space[2] }}>
-          {KINDS.map((kind) => {
-            const on = checked.includes(kind)
-            return (
-              <Focusable
-                key={kind}
-                accessibilityRole="checkbox"
-                accessibilityLabel={KIND_LABELS[kind]}
-                accessibilityState={{ checked: on }}
-                onPress={() => {
-                  const next = on ? checked.filter((k) => k !== kind) : [...checked, kind]
-                  // Everything (or, while choosing, nothing) means anything.
-                  setKinds(next.length === KINDS.length || next.length === 0 ? null : next)
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingVertical: space[1] }}
-              >
-                <View style={{ width: px(16), height: px(16), alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: on ? theme.accent : theme.border, backgroundColor: on ? theme.accent : undefined }}>
-                  {on && <Check size={px(12)} color={theme.accentForeground} />}
-                </View>
-                <Text style={[type.bodySm, { color: colors.foreground }]}>{KIND_LABELS[kind]}</Text>
-              </Focusable>
-            )
-          })}
-        </View>
+      <View accessibilityLabel="Kind of playlist" style={{ flexDirection: 'row', gap: space[2] }}>
+        <Pill label="A list" on={!rules} onPress={() => setRules(null)} />
+        <Pill label="Smart: fills itself" on={!!rules} onPress={() => setRules(rules ?? NEW_RULES)} />
       </View>
+      {rules ? <RuleEditor value={rules} onChange={setRules} /> : <KindPicker value={kinds} onChange={setKinds} />}
       <ErrorText>{error}</ErrorText>
       <View style={{ flexDirection: 'row', gap: space[3] }}>
         <Button large primary label="Create" disabled={busy || !name.trim()} onPress={() => void create()} />

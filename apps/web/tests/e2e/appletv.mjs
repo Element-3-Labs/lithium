@@ -1,7 +1,11 @@
 // Drives the Apple TV app in the tvOS simulator with remote presses, through Appium (lib/tvos.mjs).
 // Env: SERVER (host:port), USER_NAME, USER_PASSWORD, OUT, LITHIUM_URL, APPLETV_APP (the simulator
 // .app), APPLETV_UDID (a tvOS simulator; default: the first available Apple TV).
+import { readFileSync } from 'node:fs'
 import { apiAs, BUNDLE, launch, step } from './lib/tvos.mjs'
+
+// The app's version, as its menu names About.
+const appVersion = JSON.parse(readFileSync(new URL('../../../appletv/app.json', import.meta.url), 'utf8')).expo.version
 
 const { SERVER, USER_NAME, USER_PASSWORD, OUT, LITHIUM_URL, APPLETV_APP } = process.env
 
@@ -67,6 +71,7 @@ console.log(`• on ${SERVER}: movie “${movie.title}”, show “${show.title}
 
 async function restore() {
   await api(`/playlists/${scratch.id}`, { method: 'DELETE' }).catch(() => {})
+  if (radioLibrary) await api(`/libraries/${radioLibrary.id}`, { method: 'DELETE' }).catch(() => {})
   await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: advancedBefore }) })
   const favorites = await api('/playlists/builtin/favorites')
   const kept = favorites.entries.filter((e) => e.item_id === movie.id && !favoriteBefore)
@@ -83,6 +88,12 @@ const favoriteBefore = (await api('/playlists/builtin/favorites')).entries.some(
 // A playlist for this run, holding the movie (deleted at the end), shown in the sidebar.
 const scratch = await api('/playlists', { method: 'POST', body: JSON.stringify({ name: `TV e2e ${Date.now()}` }) })
 await api(`/playlists/${scratch.id}/items`, { method: 'POST', body: JSON.stringify({ item_ids: [movie.id] }) })
+
+// Radio: a Radio library for this run (deleted at the end) with a station streaming the runner's tone
+// (E2E_RADIO_URL, the fake station run.mjs starts); without it the station steps are skipped.
+const radioUrl = process.env.E2E_RADIO_URL
+const radioLibrary = radioUrl ? await api('/libraries', { method: 'POST', body: JSON.stringify({ name: `TV radio ${Date.now()}`, kind: 'radio' }) }) : null
+if (radioLibrary) await api(`/libraries/${radioLibrary.id}/stations`, { method: 'POST', body: JSON.stringify({ name: 'E2E Jazz', url: `${radioUrl}/live`, country: 'France', genres: ['jazz', 'smooth jazz'] }) })
 
 const tv = await launch({ app: APPLETV_APP, out: OUT })
 const { see, press, remote, shot, gone } = tv
@@ -204,6 +215,15 @@ try {
   await shot('player-settings')
   await remote('menu')
   await gone('Subtitle size')
+  // Find subtitles…: the settings close and the OpenSubtitles search opens (nothing is added); Menu closes it.
+  await press('Settings')
+  await press('Find subtitles…')
+  await see('Search again', { button: true })
+  await see('Language', { button: true, partial: true })
+  await shot('player-find-subtitles')
+  await remote('menu')
+  await gone('Search again')
+  step('Find subtitles… opens the search')
   // Stream info: how it plays.
   await remote('up')
   await press('Stream info')
@@ -335,6 +355,41 @@ try {
     await see('Continue watching')
   }
 
+  // Start radio from a music tile's menu: the bar says "Radio · <title>", without shuffle or repeat.
+  if (music) {
+    const [seed] = (await api(`/libraries/${music.id}/items?limit=1`)).items
+    await press(music.name)
+    await tv.hold(seed.title)
+    await press('Start radio')
+    await see(`Radio · ${seed.title}`, { ms: 30000 })
+    await see('Queue', { button: true })
+    await gone('Shuffle the queue')
+    await shot('music-radio')
+    step(`a radio from ${seed.title} plays in the bar`)
+    await press('Stop and close the player')
+    await gone('Stop and close the player')
+    await remote('menu')
+    await see('Continue watching')
+  }
+
+  // A radio station: its square tile plays it live in the bar (LIVE, its country and genres, Next station); Stop ends it.
+  if (radioLibrary) {
+    await press(radioLibrary.name)
+    await see('1 station')
+    await press('Play E2E Jazz')
+    await see('Pause E2E Jazz', { button: true, ms: 30000 })
+    await see('Live')
+    await see('France · jazz · smooth jazz')
+    await see('Next station', { button: true })
+    await gone('Queue')
+    await shot('station')
+    step('a station plays live in the bar')
+    await press('Stop and close the player')
+    await gone('Stop and close the player')
+    await remote('menu')
+    await see('Continue watching')
+  } else step('skipped the radio station: no fake station (E2E_RADIO_URL)')
+
   // The sidebar: a library page, Menu goes back to Home.
   await press(movie.shelf)
   await see(`${(await api(`/libraries/${movie.library_id}/items?limit=1`)).total.toLocaleString('en-US')} items`)
@@ -398,6 +453,40 @@ try {
   await see('Continue watching')
   step(`search found ${movie.title}`)
 
+  // Speak a command: holding Siri dictates into its field (typed here); a player command answers at once.
+  await press('Speak a command')
+  await see('A command')
+  await tv.type('A command', 'pause')
+  await see('Paused')
+  await shot('voice')
+  await remote('menu')
+  await see('Continue watching')
+  step('a spoken command')
+  // Holding Play/Pause opens Search, from anywhere but the player and Search.
+  await tv.wd('POST', `/session/${tv.session()}/execute/sync`, { script: 'mobile: pressButton', args: [{ name: 'playpause', durationSeconds: 1.5 }] })
+  await see('Search every library')
+  await remote('menu')
+  await see('Continue watching')
+  step('holding Play/Pause opens Search')
+  // The TV reports itself to the person's other apps, and obeys them (here, the API's session).
+  const tvApp = (await api('/apps')).find((a) => a.mine && !a.this_app && a.report?.platform === 'tv')
+  if (!tvApp) throw new Error('the TV app is not among the person’s open apps')
+  const opened = await api(`/apps/${tvApp.id}/command`, { method: 'POST', body: JSON.stringify({ type: 'navigate', path: '/search' }) })
+  if (!opened.ok) throw new Error(`the TV didn’t open Search: ${opened.message}`)
+  await see('Search every library')
+  const paused = await api(`/apps/${tvApp.id}/command`, { method: 'POST', body: JSON.stringify({ type: 'player', command: 'pause' }) })
+  if (paused.ok || paused.message !== 'Nothing is playing') throw new Error(`pause with nothing playing answered: ${paused.message}`)
+  await remote('menu')
+  step('another app opens a page on the TV, and hears back')
+  // Your other apps: none open but the TV (the API's session doesn't report), so it says how to open one.
+  await tv.openUrl('lithium://apps')
+  await see('Your other apps')
+  await see('No other app is open', { partial: true })
+  await shot('apps')
+  await remote('menu')
+  await see('Continue watching')
+  step('Your other apps')
+
   // Discover, Calendar, Requests, Playlists: each opens with the focus on its content (or its first control).
   await press('Discover')
   await see('What’s popular, best rated and new', { partial: true })
@@ -432,6 +521,22 @@ try {
   await see('Play', { button: true })
   await see(`Play from here: ${movie.title}`, { button: true })
   await shot('playlist')
+  // Its "⋯": Share… lists who has it (the owner), Edit details… its name; both cancelled.
+  await press('More actions')
+  await see('Edit details…', { button: true })
+  await press('Share…')
+  await see(`Share ${scratch.name}`)
+  await see('Owner')
+  await shot('playlist-share')
+  await press('Close')
+  await gone(`Share ${scratch.name}`)
+  await press('More actions')
+  await press('Edit details…')
+  await see('Edit details')
+  await see('Description', { partial: true })
+  await press('Cancel')
+  await gone('Edit details')
+  step('a playlist’s Share… and Edit details…')
   // The movie (a video) plays in the player, through its title page.
   await press('Play')
   await see('Close player', { button: true, ms: 30000 })
@@ -479,6 +584,18 @@ try {
   if (await tv.find('Agents & API', { ms: 1000 }).then(() => true, () => false)) throw new Error('the TV app offers Agents & API')
   await shot('settings')
   step('Settings with the web’s sections')
+  // Notifications: the New titles filters; Music apps: the listening history.
+  await press('Notifications')
+  await press('New titles')
+  for (const part of ['Every library', 'Genres to skip', 'What counts as new', 'New seasons']) await see(part, { partial: true })
+  await shot('settings-new-titles')
+  step('Notifications → New titles')
+  await press('Music apps')
+  await press('Listening history')
+  await see('ListenBrainz', { partial: true })
+  await see('Last.fm', { partial: true })
+  await shot('settings-listening-history')
+  step('Music apps → Listening history')
   await remote('menu')
   await see(menuLabel)
 
@@ -511,6 +628,29 @@ try {
   await press('Cancel')
   await gone('What happened?')
   step('Declare an issue opens and cancels')
+
+  // About {version}, then Sponsor and Share Lithium: QR codes for a phone (nothing opens or is paid).
+  await press(menuLabel)
+  await press(`About ${appVersion}`)
+  await see('Beta · your media, your server.')
+  await see('Your servers')
+  await gone('Check for updates', 1000)
+  await shot('about')
+  await press('Sponsor Lithium')
+  await see('How often')
+  await press('Monthly')
+  await see('Charged every month. Change or cancel it anytime on GitHub.')
+  await see('Scan to continue on GitHub Sponsors', { partial: true })
+  await shot('sponsor')
+  await press('Close')
+  await gone('How often')
+  await press('Share Lithium')
+  await see("Lithium's website", { partial: true })
+  await shot('share')
+  await press('Close')
+  await remote('menu')
+  await see(menuLabel)
+  step('About, Sponsor Lithium and Share Lithium')
 
   // Menu on Home leaves the app (to the TV's home screen), as nothing is left to go back to.
   await remote('menu')

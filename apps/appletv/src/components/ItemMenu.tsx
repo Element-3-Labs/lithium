@@ -1,13 +1,13 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
 import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
-import { Check, Clock, Disc3, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
+import { Check, Clock, Disc3, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
 import { Fragment, useRef } from 'react'
 import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
-import { addToQueue, notice, playableOf, playNext, playNow } from '@/lib/queue'
+import { addToQueue, notice, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
 import { createStore } from '@/lib/store'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
@@ -22,7 +22,7 @@ export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => voi
 type Anchor = { x: number; y: number; width: number; height: number }
 const open = createStore<{ actions: MenuAction[]; anchor: Anchor } | null>(null)
 /** A playlist for these items is being picked ("Add to playlist…", AddToPlaylist.tsx). */
-export const addingToPlaylist = createStore<{ items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
+export const addingToPlaylist = createStore<{ server: string; items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
 
 /** Opens `actions` by the view `at` (a ref's measured window frame). */
 export function openMenu(actions: MenuAction[], at: View | null) {
@@ -129,18 +129,18 @@ export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shu
 }
 
 /** Favorites, Later and "Add to playlist…" for an item that plays or holds media; none for others. */
-export function playlistActions(api: ApiClient, item: Pick<Item, 'id' | 'kind' | 'title'>, { builtin = true } = {}): MenuAction[] {
+export function playlistActions(api: ApiClient, server: string, item: Pick<Item, 'id' | 'kind' | 'title'>, { builtin = true } = {}): MenuAction[] {
   if (!mediaKind(item.kind)) return []
-  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(api, kind, item.id).catch(() => {})
+  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(api, server, kind, item.id).catch(() => {})
   const leaf = builtin && builtinKinds.includes(item.kind)
   return [
     ...(leaf
       ? [
-          { label: builtinEntry('favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
-          { label: builtinEntry('later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
+          { label: builtinEntry(server, 'favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
+          { label: builtinEntry(server, 'later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
         ]
       : []),
-    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => addingToPlaylist.set({ items: [item] }), group: !leaf },
+    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => addingToPlaylist.set({ server, items: [item] }), group: !leaf },
   ]
 }
 
@@ -151,15 +151,25 @@ export function playlistActions(api: ApiClient, item: Pick<Item, 'id' | 'kind' |
 export const openTitle = (ref: string, what?: 'play' | 'start' | 'request' | 'stream', into?: number) =>
   router.push(`/title/${encodeURIComponent(ref)}${what ? `?do=${what}${into !== undefined ? `&in=${into}` : ''}` : ''}` as Href)
 
+/** What a radio can start from (web ItemMenu RADIO_SEEDS). */
+const RADIO_SEEDS = ['artist', 'album', 'track']
+
 /**
- * What can be done with a library item from a tile (web `itemActions`): queue music and videos; play,
+ * What can be done with a library item from a tile (web `itemActions`): queue music and videos, start a radio; play,
  * resume, mark watched, go up for films and shows. No downloads or match fixing on a TV.
  */
 export function itemActions(api: ApiClient, item: Item, key: string, ref: string, onChanged?: () => void): MenuAction[] {
   const up = (id: number | null | undefined) => (id == null ? undefined : () => openTitle(`s-${key}-${id}`))
+  // A station or a radio only plays (its tile does); its Edit and Remove are for admins, in the web.
+  if (item.kind === 'station' || item.kind === 'mix') return []
   if (isQueueable(item.kind)) {
     const parent = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: up(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: up(item.parent_id) } : null
-    return [...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }), ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []), ...playlistActions(api, item)]
+    return [
+      ...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
+      ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(api, key, { seed: item.id }, item.title) }] : []),
+      ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []),
+      ...playlistActions(api, key, item),
+    ]
   }
   if (isMusic(item.kind)) return []
   const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched
@@ -174,6 +184,6 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   const parent = up(item.parent_id)
   if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
   if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
-  actions.push(...playlistActions(api, item))
+  actions.push(...playlistActions(api, key, item))
   return actions
 }

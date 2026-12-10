@@ -1,4 +1,4 @@
-import type { Schemas } from '@lithium/api-client'
+import type { ApiClient, Schemas } from '@lithium/api-client'
 import {
   audioFormat,
   builtinKinds,
@@ -54,78 +54,70 @@ import { artOf, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
 import { addToQueue, copies, playableOf, playNext, playNow, queue as playQueue } from '@/lib/queue'
 import { saving } from '@/lib/saving'
-import { useSession } from '@/lib/session'
+import { useAllLibraries } from '@/lib/libraries'
+import { childrenOf, resolve } from '@/lib/series'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
 type Item = Schemas['Item']
 type ItemDetail = Schemas['ItemDetail']
-
-/** Kinds a provider id names first: a lookup that also finds other kinds keeps these. */
-const TOP_LEVEL = ['movie', 'show', 'artist', 'album', 'video']
-
-/** A title reference; the TV has one server, so `s-<anything>-<id>` (a key not known yet) is still its item. */
-const readRef = (ref: string): Ref | null => parseRef(ref) ?? (/^s-.*-(\d+)$/.exec(ref) ? { by: 'server', server: '', id: Number(/-(\d+)$/.exec(ref)![1]) } : null)
 
 /**
  * A title page (web pages/title/[ref].tsx in TV mode): its header (cover, title, facts, scores, the
  * actions in the web's order: Play or Resume, Play on…, From the start, Mark watched, Favorite, Later, ⋯),
  * then a show's seasons, a season's episodes, an album's tracks or an artist's albums, the cast, and
  * the Details (with "Advanced" on). A provider's title no library has shows what it is, to request it.
- * shortcut: the TV has one server, so a title's copies are its one item there.
+ * A title is every copy of it on the servers in use: details from the first, children merged; its
+ * header's actions and pictures are the first copy's server's (`ServerScope`).
+ * shortcut: several copies of one's own play the latest watched, else the first (the web asks which).
  */
 export default function Title() {
   const params = useLocalSearchParams<{ ref: string; do?: string; in?: string }>()
   const ref = params.ref ?? ''
-  const parsed = readRef(ref)
-  const { api, key, user, serverName } = useSession()
+  // `s-<anything>-<id>`: a server address from before keys (`-`), read as the primary server's.
+  const parsed = parseRef(ref) ?? (/^s-.*-(\d+)$/.exec(ref) ? { by: 'server' as const, server: '', id: Number(/-(\d+)$/.exec(ref)![1]) } : null)
+  const { user } = useSession()
+  const { inUse, apiFor } = useServers()
+  const keys = inUse.map((s) => s.key)
+  const serversKey = keys.join(' ')
+  const libraries = useAllLibraries()
   const theme = useTheme()
   builtins.use()
   const playingMusic = playQueue.use()
+  /** This title on every server that has it; details come from the first. */
+  const [sources, setSources] = useState<Source[]>([])
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [children, setChildren] = useState<MergedChild[]>([])
   const [childrenComing, setChildrenComing] = useState(0)
   const [nextUp, setNextUp] = useState<MergedChild | null>(null)
   const [seasonOf, setSeasonOf] = useState<number | null>(null)
   const [artist, setArtist] = useState<string | null>(null)
-  const [streaming, setStreaming] = useState<Set<number>>(new Set())
   const [notFound, setNotFound] = useState(false)
   const [down, setDown] = useState(false)
   const [error, setError] = useState('')
   // A season or album focused here tints the page; without one, the title's own colours and backdrop.
-  const { feature } = useFocusArtwork(item && artOf(item))
-
-  const childrenOf = useCallback(
-    async (of: Item[]) => mergeChildren(await Promise.all(of.map(async (i) => ({ server: key, items: await unwrap(api.GET('/api/v1/items/{id}/children', { params: { path: { id: i.id } } })).catch((): Item[] => []) })))),
-    [api, key],
-  )
-
-  /** The item a reference names: by id, else by provider id (then its season and episode by number). */
-  const resolve = useCallback(async (): Promise<Item | null> => {
-    if (!parsed) return null
-    if (parsed.by === 'server') return unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: parsed.id } } }))
-    const found = await unwrap(api.GET('/api/v1/items/lookup', { params: { query: { [parsed.provider]: parsed.id } } }))
-    const kind = (found.find((i) => TOP_LEVEL.includes(i.kind)) ?? found[0])?.kind
-    let items = found.filter((i) => i.kind === kind)
-    if (parsed.season !== undefined) items = (await childrenOf(items)).find((c) => c.index === parsed.season)?.sources.map((s) => s.item) ?? []
-    if (parsed.episode !== undefined) items = (await childrenOf(items)).find((c) => c.index === parsed.episode)?.sources.map((s) => s.item) ?? []
-    return items[0] ?? null
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ref` stands for `parsed`
-  }, [api, ref, childrenOf])
+  /** The server of the copy the details come from: the header's actions and pictures are its. */
+  const server = sources[0]?.server ?? (parsed?.by === 'server' && keys.includes(parsed.server) ? parsed.server : (keys[0] ?? ''))
+  const api = apiFor(server)
+  const serverName = inUse.find((s) => s.key === server)?.name || null
+  const { feature } = useFocusArtwork(item && { ...artOf(item), server })
 
   const load = useCallback(async () => {
     setError('')
     try {
-      const first = await resolve()
+      const found = await resolve(parsed, keys, apiFor)
+      const first = found[0]
       if (!first) return setNotFound(true)
       setNotFound(false)
       setDown(false)
-      const [loaded, libraries] = await Promise.all([unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: first.id } } })), unwrap(api.GET('/api/v1/libraries')).catch(() => [])])
+      const loaded = await unwrap(apiFor(first.server).GET('/api/v1/items/{id}', { params: { path: { id: first.item.id } } }))
       // A song has no page of its own: its album's.
-      if (loaded.kind === 'track' && loaded.parent_id != null) return router.replace(`/title/s-${key}-${loaded.parent_id}` as Href)
-      setStreaming(new Set(libraries.filter((l) => l.source === 'indexers').map((l) => l.id)))
+      if (loaded.kind === 'track' && loaded.parent_id != null) return router.replace(`/title/s-${first.server}-${loaded.parent_id}` as Href)
+      setSources(found)
       setItem(loaded)
-      setChildrenComing(loaded.child_count)
-      const kids = loaded.child_count ? await childrenOf([loaded]) : []
+      const withChildren = found.filter((s) => s.item.child_count)
+      setChildrenComing(Math.max(0, ...withChildren.map((s) => s.item.child_count ?? 0)))
+      const kids = withChildren.length ? await childrenOf(apiFor, withChildren) : []
       setChildrenComing(0)
       setChildren(kids)
       setNextUp(null)
@@ -135,17 +127,18 @@ export default function Title() {
         const season = kids.find((s) => unwatched(s) && (s.index ?? 0) > 0) ?? kids.find((s) => (s.index ?? 0) > 0) ?? kids[0]
         if (season) {
           setSeasonOf(season.index)
-          setNextUp(pickEpisode(await childrenOf(season.sources.map((s) => s.item))))
+          setNextUp(pickEpisode(await childrenOf(apiFor, season.sources)))
         }
       }
-      if (loaded.kind === 'album' && loaded.parent_id != null) void unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: loaded.parent_id } } })).then((a) => setArtist(a.title), () => {})
+      if (loaded.kind === 'album' && loaded.parent_id != null) void unwrap(apiFor(first.server).GET('/api/v1/items/{id}', { params: { path: { id: loaded.parent_id } } })).then((a) => setArtist(a.title), () => {})
     } catch (e) {
       const status = (e as { status?: number }).status
       if (status === 404) setNotFound(true)
       else if (status === undefined) setDown(true)
       else setError((e as Error).message)
     }
-  }, [api, key, resolve, childrenOf])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ref` stands for `parsed`, `serversKey` for `keys`
+  }, [ref, serversKey, apiFor])
 
   // Loaded each time the page shows: back from the player, progress and watched state changed (saved first).
   const latestLoad = useRef(load)
@@ -156,20 +149,19 @@ export default function Title() {
     }, [ref]),
   )
 
-  const sources: Source[] = item ? [{ server: key, item }] : []
-  const isStream = (s: Source) => streaming.has(s.item.library_id ?? -1)
+  const isStream = (s: Source) => libraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
   const playable = !!item && isPlayable(item.kind)
   const watched = watchedAnywhere(sources)
   const resumable = latest(sources)
 
   /** Plays a copy's file, from its place unless `fromStart`. */
-  async function playSource({ item: target }: Source, fromStart = false) {
+  async function playSource({ server: from, item: target }: Source, fromStart = false) {
     try {
-      const detail = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
+      const detail = await unwrap(apiFor(from).GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
       const file = detail.files[0]
       if (!file) return setError('This item has no file to play.')
       const start = fromStart || detail.watched ? 0 : detail.position
-      router.push({ pathname: '/play/[file]', params: { file: String(file.id), item: String(detail.id), start: String(start), title: detail.title } })
+      router.push({ pathname: '/play/[file]', params: { file: String(file.id), server: from, item: String(detail.id), start: String(start), title: detail.title } })
     } catch (e) {
       setError((e as Error).message)
     }
@@ -180,14 +172,20 @@ export default function Title() {
     const copy = (!fromStart && latest(own)) || own[0]
     if (copy) void playSource(copy, fromStart)
   }
-  /** An album's tracks as queue entries, with the album and its artist for the queue's line. */
+  /** An album's tracks as queue entries, each on the album's server when it has a copy there, with the album and its artist for the queue's line. */
   const albumQueue: Entry[] = useMemo(
-    () => (item?.kind === 'album' ? toEntries(key, children.map((child) => child.sources[0]!.item), { album: item.title, albumId: item.id, artist, artistId: item.parent_id, poster: item.poster_url }) : []),
-    [children, item, key, artist],
+    () =>
+      item?.kind === 'album'
+        ? children.flatMap((child) => {
+            const copy = child.sources.find((s) => s.server === server) ?? child.sources[0]!
+            return toEntries(copy.server, [copy.item], { album: item.title, albumId: copy.server === server ? item.id : null, artist, artistId: item.parent_id, poster: item.poster_url })
+          })
+        : [],
+    [children, item, server, artist],
   )
   const playAlbum = (index: number) => playNow(albumQueue, index)
   /** Everything an artist, album or video holds. */
-  const loadPlayable = (shuffle: boolean) => playableOf(api, key, { item: item?.id ?? 0 }, shuffle)
+  const loadPlayable = (shuffle: boolean) => playableOf(api, server, { item: item?.id ?? 0 }, shuffle)
   // The header's Play and Shuffle: same loading as the menu, so an empty result or an error says so.
   const [playAll, shuffleAll] = queueActions(loadPlayable, { shuffle: true })
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
@@ -206,11 +204,16 @@ export default function Title() {
     else if (params.do === 'start') resumeOrPlay(sources, true)
   }, [params.do, item?.id, nextUp])
 
+  /** Marks every copy, on every server. */
   async function setWatched(value: boolean) {
     if (!item) return
-    const path = { params: { path: { id: item.id } } }
     try {
-      await unwrap(value ? api.PUT('/api/v1/items/{id}/watched', path) : api.DELETE('/api/v1/items/{id}/watched', path))
+      await Promise.all(
+        sources.map(({ server: on, item: copy }) => {
+          const path = { params: { path: { id: copy.id } } }
+          return unwrap(value ? apiFor(on).PUT('/api/v1/items/{id}/watched', path) : apiFor(on).DELETE('/api/v1/items/{id}/watched', path))
+        }),
+      )
       await load()
     } catch (e) {
       setError((e as Error).message)
@@ -219,13 +222,13 @@ export default function Title() {
 
   /** Where a season, episode or other child opens: by number under a provider reference, else by id. */
   function childLink(child: MergedChild): string {
-    const copy = child.sources[0]!.item
+    const { server: on, item: copy } = child.sources[0]!
     const base = ref.split('~')[0]!
     if (parsed?.by === 'provider' && child.index != null) {
       if (item?.kind === 'show') return childRef(base, child.index)
       if (item?.kind === 'season' && parsed.season !== undefined) return childRef(base, parsed.season, child.index)
     }
-    return ['season', 'episode', 'track'].includes(copy.kind) ? `s-${key}-${copy.id}` : titleRef(copy, key)
+    return ['season', 'episode', 'track'].includes(copy.kind) ? `s-${on}-${copy.id}` : titleRef(copy, on)
   }
 
   if (down && !item) return <Page>{<ServerDownState name={serverName} what="This title" onRetry={load} />}</Page>
@@ -260,150 +263,156 @@ export default function Title() {
     copies.some((c) => !isStream(c)) ? <Button large primary autoFocus icon={icon(Play, theme.accentForeground, true)} label={label} onPress={() => resumeOrPlay(copies)} /> : null
   const headerActions: MenuAction[] = [
     ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
-    ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${key}-${item.parent_id}`) }] : []),
-    ...playlistActions(api, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
+    ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`) }] : []),
+    ...playlistActions(api, server, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
   ]
-  const trackActions = (track: Item, index: number): MenuAction[] => [
+  const trackActions = ({ server: on, item: track }: Source, index: number): MenuAction[] => [
     { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext(copies(albumQueue.slice(index, index + 1))) },
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(copies(albumQueue.slice(index, index + 1))) },
-    ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${key}-${item.parent_id}`), group: true }] : []),
-    ...playlistActions(api, track),
+    ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`), group: true }] : []),
+    ...playlistActions(apiFor(on), on, track),
   ]
   const heading = CHILDREN_HEADING[item.kind] ?? 'Contents'
 
   return (
-    <Page>
-      <View style={{ gap: space[14] }}>
-        <TitleHeader
-          title={item.title}
-          shape={coverShape(item.kind)}
-          cover={item.poster_url && <AuthImage path={item.poster_url} width={COVER} transition={200} style={{ width: '100%', height: '100%' }} accessibilityLabel={item.title} />}
-          meta={
-            <View style={{ gap: space[2] }}>
-              {/* An album names its artist, linked to their page. */}
-              {item.kind === 'album' && artist && item.parent_id != null && (
-                <Focusable accessibilityRole="link" accessibilityLabel={artist} onPress={() => openTitle(`s-${key}-${item.parent_id}`)} style={{ alignSelf: 'flex-start', marginHorizontal: -space[1], paddingHorizontal: space[1] }}>
-                  <Text style={[type.titleSm, { fontSize: px(20), fontWeight: '500', color: colors.foreground }]}>{artist}</Text>
-                </Focusable>
-              )}
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3], rowGap: space[2] }}>
-                {watched && !isMusic(item.kind) && <TileBadge state="watched" />}
-                {sources.every(isStream) && <TileBadge state="stream" />}
-                <Facts facts={titleFacts(item, children.length)} rating={item.content_rating} />
+    <ServerScope server={server}>
+      <Page>
+        <View style={{ gap: space[14] }}>
+          <TitleHeader
+            title={item.title}
+            shape={coverShape(item.kind)}
+            cover={item.poster_url && <AuthImage path={item.poster_url} width={COVER} transition={200} style={{ width: '100%', height: '100%' }} accessibilityLabel={item.title} />}
+            meta={
+              <View style={{ gap: space[2] }}>
+                {/* An album names its artist, linked to their page. */}
+                {item.kind === 'album' && artist && item.parent_id != null && (
+                  <Focusable accessibilityRole="link" accessibilityLabel={artist} onPress={() => openTitle(`s-${server}-${item.parent_id}`)} style={{ alignSelf: 'flex-start', marginHorizontal: -space[1], paddingHorizontal: space[1] }}>
+                    <Text style={[type.titleSm, { fontSize: px(20), fontWeight: '500', color: colors.foreground }]}>{artist}</Text>
+                  </Focusable>
+                )}
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3], rowGap: space[2] }}>
+                  {watched && !isMusic(item.kind) && <TileBadge state="watched" />}
+                  {sources.every(isStream) && <TileBadge state="stream" />}
+                  <Facts facts={titleFacts(item, children.length)} rating={item.content_rating} />
+                </View>
               </View>
-            </View>
-          }
-          actions={
-            <>
-              {item.kind === 'album' && children.length > 0 ? (
-                <>
-                  <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
-                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
-                </>
-              ) : item.kind === 'artist' ? (
-                <>
-                  <Button large primary label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
-                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
-                </>
-              ) : playable ? (
-                playButtons(sources, resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play')
-              ) : nextUp ? (
-                playButtons(nextUp.sources, nextUpLabel(nextUp, item.kind === 'season' ? item.index_number : seasonOf))
-              ) : null}
-              {playable && item.kind !== 'track' && item.files.length > 0 && <PlayOn item={item} start={() => (item.position > 0 && !item.watched ? item.position : 0)} />}
-              {playable && resumable && <Button large label="From the start" icon={icon(RotateCcw, colors.foreground)} onPress={() => resumeOrPlay(sources, true)} />}
-              {!isMusic(item.kind) && <Button large label={watchedLabel(watched, playable)} icon={icon(Check, colors.foreground)} onPress={() => void setWatched(!watched)} />}
-              {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
-                <>
-                  <BuiltinToggle item={item.id} kind="favorites" />
-                  <BuiltinToggle item={item.id} kind="later" />
-                </>
+            }
+            actions={
+              <>
+                {item.kind === 'album' && children.length > 0 ? (
+                  <>
+                    <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                    <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
+                  </>
+                ) : item.kind === 'artist' ? (
+                  <>
+                    <Button large primary label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                    <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
+                  </>
+                ) : playable ? (
+                  playButtons(sources, resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play')
+                ) : nextUp ? (
+                  playButtons(nextUp.sources, nextUpLabel(nextUp, item.kind === 'season' ? item.index_number : seasonOf))
+                ) : null}
+                {playable && item.kind !== 'track' && item.files.length > 0 && <PlayOn item={item} start={() => (item.position > 0 && !item.watched ? item.position : 0)} />}
+                {playable && resumable && <Button large label="From the start" icon={icon(RotateCcw, colors.foreground)} onPress={() => resumeOrPlay(sources, true)} />}
+                {!isMusic(item.kind) && <Button large label={watchedLabel(watched, playable)} icon={icon(Check, colors.foreground)} onPress={() => void setWatched(!watched)} />}
+                {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
+                  <>
+                    <BuiltinToggle server={server} item={item.id} kind="favorites" />
+                    <BuiltinToggle server={server} item={item.id} kind="later" />
+                  </>
+                )}
+                <ItemMenuButton actions={headerActions} />
+              </>
+            }
+          >
+            {item.stream && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+                <Radio size={px(16)} color={item.stream.state === 'available' ? colors.success : colors.muted} />
+                <Text style={[type.bodySm, { fontWeight: '500', color: item.stream.state === 'available' ? colors.success : colors.muted }]}>{streamLine(item.stream)}</Text>
+              </View>
+            )}
+            <ScoreChips scores={item.scores} />
+            {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
+            {item.tagline ? <Text style={[type.bodyLg, { fontStyle: 'italic', color: 'rgba(236,236,236,0.8)' }]}>{item.tagline}</Text> : null}
+            {item.overview ? <Text style={[type.bodyLg, { maxWidth: px(18 * 0.55 * 68), color: 'rgba(236,236,236,0.9)' }]}>{item.overview}</Text> : null}
+            <ErrorText>{error}</ErrorText>
+          </TitleHeader>
+
+          {(children.length > 0 || childrenComing > 0) && (
+            <View accessibilityLabel={heading}>
+              <Text accessibilityRole="header" style={[type.title, { marginBottom: space[6], color: colors.foreground }]}>
+                {heading}
+              </Text>
+              {children.length === 0 ? (
+                <ChildrenSkeleton kind={item.kind} count={childrenComing} />
+              ) : item.kind === 'album' ? (
+                <TrackList
+                  rows={children.map((child) => {
+                    const track = child.sources[0]!.item
+                    return { key: childLink(child), number: child.index, title: child.title, length: track.length, quality: audioFormat(track.audio_codec) }
+                  })}
+                  current={(() => {
+                    const at = albumQueue.findIndex((track) => isCurrent(playingMusic, track))
+                    return at < 0 ? null : at
+                  })()}
+                  sounding={!playingMusic?.paused}
+                  onActivate={playAlbum}
+                  onMenu={(index, at) => openMenu(trackActions(children[index]!.sources[0]!, index), at)}
+                />
+              ) : item.kind === 'season' ? (
+                <SeasonList
+                  seasons={[{ label: item.title, rows: children.map((child, n) => {
+                    const link = childLink(child)
+                    const { server: on, item: copy } = child.sources[0]!
+                    return {
+                      key: link,
+                      number: child.index,
+                      title: child.title,
+                      line: copy.overview,
+                      picture: copy.poster_url ? (
+                        <ServerScope server={on}>
+                          <AuthImage path={copy.poster_url} width={THUMB} style={{ width: THUMB, aspectRatio: 16 / 9, borderRadius: radius.md }} />
+                        </ServerScope>
+                      ) : null,
+                      onOpen: () => openTitle(link),
+                      onLongPress: (at) => openMenu(itemActions(apiFor(on), copy, on, link, load), at),
+                      first: !nextUp && n === 0,
+                      trailing: (
+                        <>
+                          {watchedAnywhere(child.sources) && <Check accessibilityLabel="Watched" size={px(20)} color={theme.accent} />}
+                          <Button ghost accessibilityLabel={`Play ${child.title}`} icon={icon(Play, colors.foreground, true)} onPress={() => resumeOrPlay(child.sources)} />
+                        </>
+                      ),
+                    }
+                  }) }]}
+                />
+              ) : (
+                <Grid rowGap={space[10]}>
+                  {children.map((child, n) => (
+                    <PosterTile key={childLink(child)} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={childLink(child)} onFeature={feature} autoFocus={item.kind === 'artist' && n === 0} />
+                  ))}
+                </Grid>
               )}
-              <ItemMenuButton actions={headerActions} />
-            </>
-          }
-        >
-          {item.stream && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-              <Radio size={px(16)} color={item.stream.state === 'available' ? colors.success : colors.muted} />
-              <Text style={[type.bodySm, { fontWeight: '500', color: item.stream.state === 'available' ? colors.success : colors.muted }]}>{streamLine(item.stream)}</Text>
             </View>
           )}
-          <ScoreChips scores={item.scores} />
-          {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
-          {item.tagline ? <Text style={[type.bodyLg, { fontStyle: 'italic', color: 'rgba(236,236,236,0.8)' }]}>{item.tagline}</Text> : null}
-          {item.overview ? <Text style={[type.bodyLg, { maxWidth: px(18 * 0.55 * 68), color: 'rgba(236,236,236,0.9)' }]}>{item.overview}</Text> : null}
-          <ErrorText>{error}</ErrorText>
-        </TitleHeader>
 
-        {(children.length > 0 || childrenComing > 0) && (
-          <View accessibilityLabel={heading}>
-            <Text accessibilityRole="header" style={[type.title, { marginBottom: space[6], color: colors.foreground }]}>
-              {heading}
-            </Text>
-            {children.length === 0 ? (
-              <ChildrenSkeleton kind={item.kind} count={childrenComing} />
-            ) : item.kind === 'album' ? (
-              <TrackList
-                rows={children.map((child) => {
-                  const track = child.sources[0]!.item
-                  return { key: childLink(child), number: child.index, title: child.title, length: track.length, quality: audioFormat(track.audio_codec) }
-                })}
-                current={(() => {
-                  const at = albumQueue.findIndex((track) => isCurrent(playingMusic, track))
-                  return at < 0 ? null : at
-                })()}
-                sounding={!playingMusic?.paused}
-                onActivate={playAlbum}
-                onMenu={(index, at) => openMenu(trackActions(children[index]!.sources[0]!.item, index), at)}
-              />
-            ) : item.kind === 'season' ? (
-              <SeasonList
-                seasons={[{ label: item.title, rows: children.map((child, n) => {
-                  const link = childLink(child)
-                  const copy = child.sources[0]!.item
-                  return {
-                    key: link,
-                    number: child.index,
-                    title: child.title,
-                    line: copy.overview,
-                    picture: copy.poster_url ? <AuthImage path={copy.poster_url} width={THUMB} style={{ width: THUMB, aspectRatio: 16 / 9, borderRadius: radius.md }} /> : null,
-                    onOpen: () => openTitle(link),
-                    onLongPress: (at) => openMenu(itemActions(api, copy, key, link, load), at),
-                    first: !nextUp && n === 0,
-                    trailing: (
-                      <>
-                        {watchedAnywhere(child.sources) && <Check accessibilityLabel="Watched" size={px(20)} color={theme.accent} />}
-                        <Button ghost accessibilityLabel={`Play ${child.title}`} icon={icon(Play, colors.foreground, true)} onPress={() => resumeOrPlay(child.sources)} />
-                      </>
-                    ),
-                  }
-                }) }]}
-              />
-            ) : (
-              <Grid rowGap={space[10]}>
-                {children.map((child, n) => (
-                  <PosterTile key={childLink(child)} item={child.sources[0]!.item} reference={childLink(child)} onFeature={feature} autoFocus={item.kind === 'artist' && n === 0} />
-                ))}
-              </Grid>
-            )}
-          </View>
-        )}
+          <CastRow credits={item.credits} serverKey={server} />
 
-        <CastRow credits={item.credits} serverKey={key} />
-
-        {user?.advanced && item.files.length > 0 && <Details item={item} />}
-      </View>
-    </Page>
+          {user?.advanced && item.files.length > 0 && <Details item={item} />}
+        </View>
+      </Page>
+    </ServerScope>
   )
 }
 
 /** ♥ (Favorites) or Later for a title: its icon lit when it's in it (web BuiltinToggle). */
-function BuiltinToggle({ item, kind }: { item: number; kind: 'favorites' | 'later' }) {
-  const { api } = useSession()
+function BuiltinToggle({ server, item, kind }: { server: string; item: number; kind: 'favorites' | 'later' }) {
+  const { apiFor } = useServers()
   const theme = useTheme()
-  const on = !!builtinEntry(kind, item)
+  const on = !!builtinEntry(server, kind, item)
   const [label, Icon] = kind === 'favorites' ? ['Favorite', Heart] : ['Later', Clock]
   const color = on ? theme.accent : colors.foreground
   return (
@@ -413,7 +422,7 @@ function BuiltinToggle({ item, kind }: { item: number; kind: 'favorites' | 'late
       selected={on}
       accessibilityLabel={kind === 'favorites' ? (on ? 'In your Favorites' : 'Add to Favorites') : on ? 'In your Later' : 'Save for later'}
       icon={<Icon size={px(16)} color={color} fill={on && kind === 'favorites' ? color : 'none'} />}
-      onPress={() => void toggleBuiltin(api, kind, item).catch(() => {})}
+      onPress={() => void toggleBuiltin(apiFor(server), server, kind, item).catch(() => {})}
     />
   )
 }

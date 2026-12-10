@@ -15,8 +15,8 @@ import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { artistsOn } from '@/lib/calendar'
 import { useProviders, useTileStatus } from '@/lib/discover'
 import { useLanding } from '@/lib/landing'
-import { useLibraries } from '@/lib/libraries'
-import { useSession } from '@/lib/session'
+import { useAllLibraries } from '@/lib/libraries'
+import { useServers } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type, withAlpha } from '@/theme'
 
@@ -36,7 +36,6 @@ const COLUMN = px(300)
  * each scrolling on its own; focus lands on today.
  */
 export default function Calendar() {
-  const { api, key } = useSession()
   const theme = useTheme()
   const { pad } = useMain()
   const { height: screen } = useWindowDimensions()
@@ -64,17 +63,18 @@ export default function Calendar() {
   const loaded = fetched?.key === `${start} ${kind}` ? fetched : undefined
   const { status, checked } = useTileStatus(loaded?.releases.map((r) => r.title) ?? [])
   /** Albums are "mine" by artist: a new album is never in a library yet. */
-  const libraries = useLibraries()
+  const libraries = useAllLibraries()
+  const { apiFor } = useServers()
   const [artists, setArtists] = useState<Set<string>>()
   const needArtists = mine && kind !== 'movie' && kind !== 'show'
   useEffect(() => {
     if (!needArtists || !libraries.length) return
     let live = true
-    void artistsOn(api, key, libraries).then((ids) => live && setArtists(ids))
+    void artistsOn(apiFor, libraries).then((ids) => live && setArtists(ids))
     return () => {
       live = false
     }
-  }, [needArtists, libraries, api, key])
+  }, [needArtists, libraries, apiFor])
   useEffect(() => {
     let live = true
     void weekReleases(start, kind, locale().region).then((week) => live && setFetched({ ...week, key: `${start} ${kind}` }))

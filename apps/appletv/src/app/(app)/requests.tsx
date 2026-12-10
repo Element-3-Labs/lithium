@@ -12,6 +12,7 @@ import { Page, PageTitle, SectionTitle } from '@/components/Page'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, Pill, SearchField } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
+import { requestsChanged, useReloadOn } from '@/lib/events'
 import { addsDirectly, canRequest, REQUEST_KINDS, REQUEST_STATE, type RequestKind } from '@/lib/requests'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
@@ -24,7 +25,7 @@ const PLACEHOLDER: Record<RequestKind, string> = { movie: 'A movie’s title', s
 /**
  * Requests (web pages/requests.tsx in TV mode): ask the server for a movie, a show or an album, and follow
  * what was asked (Open once here, Withdraw while waiting). Focus lands on that list. No admin answers here.
- * shortcut: the list reloads when the page comes back in front, not on the server's live events.
+ * The list reloads when the page comes back in front, and as the server's events say it changed.
  */
 export default function Requests() {
   const { api, key, user } = useSession()
@@ -46,6 +47,7 @@ export default function Requests() {
       void loadMine()
     }, [loadMine]),
   )
+  useReloadOn(requestsChanged, () => void loadMine(), 800, key)
 
   async function search() {
     if (!query.trim()) return

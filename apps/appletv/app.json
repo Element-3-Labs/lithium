@@ -3,7 +3,6 @@
     "name": "Lithium",
     "slug": "lithium",
     "scheme": "lithium",
-    "version": "0.1.0",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#141518",
     "plugins": [

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { can, formatDuration, isMusic, KIND_LABELS, ruleChips, timeAgo, toEntries, unwrap } from '@lithium/core'
-import { useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowDown, ArrowUp, Disc3, ListEnd, ListPlus, Play, Shuffle, Trash2, X } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -10,12 +10,14 @@ import { ItemMenuButton, type MenuAction, openMenu, openTitle } from '@/componen
 import { LoadMore } from '@/components/LoadMore'
 import { Page } from '@/components/Page'
 import { PlaylistCover } from '@/components/PlaylistCover'
-import { usePlaylistMenu } from '@/components/PlaylistMenu'
+import { EditDialog, RulesDialog, ShareDialog } from '@/components/PlaylistDialogs'
+import { type PlaylistDialog, usePlaylistMenu } from '@/components/PlaylistMenu'
 import { Avatar } from '@/components/Sidebar'
 import { Skeleton } from '@/components/Skeleton'
 import { TileBadge } from '@/components/TileBadge'
 import { Button, ErrorText } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { useServerEvents } from '@/lib/events'
 import { useLibraries } from '@/lib/libraries'
 import { loadPlaylists, playFrom } from '@/lib/playlists'
 import { addToQueue, playNext } from '@/lib/queue'
@@ -32,10 +34,11 @@ const COVER = px(224)
 /**
  * A playlist (web pages/playlists/[server]/[id].tsx in TV mode): play or shuffle it, see who added what,
  * and (with the role) move entries up or down or remove them, from each row's menu. Focus lands on the
- * first row. Opening it marks what others added as seen.
+ * first row. Opening it marks what others added as seen. Its "⋯" shares it, edits its details or a
+ * smart one's rules; it reloads when the server says it changed.
  */
 export default function PlaylistPage() {
-  const params = useLocalSearchParams<{ id: string }>()
+  const params = useLocalSearchParams<{ id: string; dialog?: string }>()
   const id = Number(params.id)
   const { api, key, user } = useSession()
   const theme = useTheme()
@@ -66,7 +69,23 @@ export default function PlaylistPage() {
       if (found?.unseen) void api.PATCH('/api/v1/playlists/{id}/me', { params: { path: { id } }, body: { seen: true } }).then(() => loadPlaylists(api), () => {})
     })
   }, [load, api, id])
-  const { actions: headerActions, dialog, said } = usePlaylistMenu(playlist ?? null, { listed: false, onChanged: () => void load() })
+  // Changes made elsewhere (another member, another device) show here.
+  useServerEvents((event) => {
+    if (event.type === 'playlist.changed' && event.data.id === id) void load()
+  }, key)
+  const [open, setOpen] = useState<PlaylistDialog | null>(null)
+  // A playlist's menu where it's listed opens Share or Edit details here, once it's loaded.
+  useEffect(() => {
+    if (!playlist || (params.dialog !== 'share' && params.dialog !== 'edit')) return
+    setOpen(params.dialog)
+    router.setParams({ dialog: undefined })
+  }, [params.dialog, playlist])
+  const { actions: headerActions, dialog, said } = usePlaylistMenu(playlist ?? null, { listed: false, onChanged: () => void load(), onDialog: setOpen })
+  const saved = () => {
+    setOpen(null)
+    void load()
+    void loadPlaylists(api)
+  }
 
   const entries = playlist?.entries ?? []
   const editable = !!playlist && playlist.kind !== 'smart' && can(playlist.role, 'edit')
@@ -210,6 +229,9 @@ export default function PlaylistPage() {
         )}
       </View>
       {dialog}
+      <ShareDialog playlist={playlist} open={open === 'share'} onClose={() => setOpen(null)} onChanged={() => void load()} />
+      <EditDialog playlist={playlist} open={open === 'edit'} onClose={() => setOpen(null)} onSaved={saved} />
+      {smart && <RulesDialog playlist={playlist} open={open === 'rules'} onClose={() => setOpen(null)} onSaved={saved} />}
     </Page>
   )
 }

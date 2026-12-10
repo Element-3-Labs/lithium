@@ -10,7 +10,7 @@ import { currentNow, type NowPlaying, nowPlaying, previous } from './mediaSessio
 import { addToQueue, clearUpcoming, current, type Entry, jump, move, playNext, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, startRadio, toEntries, unshuffleQueue } from './queue'
 import { api, inUse, servers } from './servers'
 import { createStore } from './store'
-import { unwrap } from '@lithium/core'
+import { type From, type Levers, mayRun, playingReport, refOf, runCommand, sameServerSongs, unwrap } from '@lithium/core'
 import { actForAgent, playerForAgent } from './voice'
 
 /**
@@ -60,48 +60,7 @@ export function openActions(): Action[] {
 }
 
 export type Playing = Schemas['AppPlaying']
-/** Most queue items a report carries (the server's limit). */
-const QUEUE_MAX = 500
-
-/** A song's reference, as reports carry it. */
-export const refOf = (e: Entry) => `s-${e.server}-${e.item.id}`
-
-/**
- * The queue's songs another app can take over or edit: the library songs of the current one's
- * server (not previews, nor other servers), at most 500, each with its place in the whole queue.
- * Reports list these, and the queue commands count in them.
- */
-export function sameServerSongs(music: Queue | null): { entry: Entry; i: number }[] {
-  const server = current(music)?.server
-  if (!music || !server) return []
-  return music.items.flatMap((entry, i) => (entry.server === server && !entry.preview ? [{ entry, i }] : [])).slice(0, QUEUE_MAX)
-}
-
-/** What plays, as remotes show it: the queue's songs (`sameServerSongs`), for music. */
-export function playingReport(now: NowPlaying | null, music: Queue | null, at = Date.now()): Playing | null {
-  if (!now) return null
-  const queued = now.kind === 'music' && music && !music.closed ? music : null
-  const songs = sameServerSongs(queued)
-  const index = songs.findIndex(({ i }) => i === queued?.index)
-  return {
-    ref: now.ref ?? '',
-    title: now.title,
-    subtitle: now.subtitle ?? null,
-    poster: now.poster ?? null,
-    kind: now.kind ?? 'video',
-    position: now.position,
-    at,
-    duration: Number.isFinite(now.duration) ? now.duration : 0,
-    paused: now.paused,
-    volume: now.volume ?? 1,
-    can: { next: !!now.next, previous: !!now.previous, seek: now.duration > 0 },
-    queue: index >= 0 ? songs.map(({ entry }) => refOf(entry)) : [],
-    index: index >= 0 ? index : null,
-    shuffled: !!queued?.original,
-    repeat: queued ? queued.repeat : null,
-  }
-}
-
+export { type From, type Levers, mayRun, playingReport, refOf, remoteNotice, runCommand, sameServerSongs } from '@lithium/core'
 /** What this app shows now. */
 export function appReport(page: string): AppReport {
   const music = queue.get()
@@ -277,50 +236,6 @@ export async function editQueue(command: QueueCommand, music: Queue | null): Pro
   }
 }
 
-/** What runs a command (passed in, so it can be checked without a real app). */
-export type Levers = {
-  navigate: (path: string) => void
-  say: (text: string) => Promise<string>
-  player: (command: PlayerCommand) => Result
-  play: (items: string[], index: number, position?: number) => Promise<Result>
-  queue: (command: QueueCommand) => Promise<Result>
-  actions: () => Action[]
-}
-
-const PLAYER = ['pause', 'play', 'toggle', 'next', 'previous', 'stop', 'louder', 'softer', 'mute', 'seek', 'volume', 'jump']
-/** Pages an agent may not open: they sign out or set up. */
-const OFF_LIMITS = /^\/(login|setup|connect|join)(\/|\?|$)/
-
-/** Runs one agent command: whether it worked, and what came of it in words. */
-export async function runCommand(command: AppCommand, levers: Levers): Promise<{ ok: boolean; message: string }> {
-  switch (command.type) {
-    case 'navigate': {
-      const { path } = command
-      if (!path.startsWith('/') || path.startsWith('//') || OFF_LIMITS.test(path)) return { ok: false, message: `Can't open ${path}` }
-      levers.navigate(path)
-      return { ok: true, message: `Opened ${path}` }
-    }
-    case 'say':
-      return { ok: true, message: await levers.say(command.text) }
-    case 'player':
-      if (!PLAYER.includes(command.command)) return { ok: false, message: `Unknown control ${command.command}` }
-      return levers.player(command)
-    case 'action': {
-      const action = levers.actions().find((a) => a.id === command.id)
-      if (!action) return { ok: false, message: `No action ${command.id} here` }
-      await action.run()
-      return { ok: true, message: action.label }
-    }
-    case 'play':
-      return levers.play(command.items, command.index ?? 0, command.position ?? undefined)
-    case 'queue':
-      return levers.queue(command)
-    default:
-      // A newer server's command this app doesn't know yet.
-      return { ok: false, message: 'Update this app to do that' }
-  }
-}
-
 /** What runs commands in this app: its player, queue, pages and actions. */
 export function localLevers(navigate: (path: string) => unknown): Levers {
   return {
@@ -332,14 +247,6 @@ export function localLevers(navigate: (path: string) => unknown): Levers {
     actions: openActions,
   }
 }
-
-/** Who sent a command: an agent (an API token), or one of this person's other apps. */
-export type From = 'agent' | 'app'
-/** Agents need "Let agents control this app"; the person's own apps don't. */
-export const mayRun = (from: From | undefined, allowAgents: boolean) => from === 'app' || allowAgents
-
-/** The notice for a command from another app: "Paused from Office Mac". */
-export const remoteNotice = (by: string, message: string) => `${message} from ${by}`
 
 /** The last command from another of this person's apps (for the notice). */
 export const remoteActivity = createStore<{ by: string; message: string; at: number } | null>(null)

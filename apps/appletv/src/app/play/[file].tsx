@@ -28,15 +28,18 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View
 import { Controls, IconButton } from '@/components/player/Controls'
 import { PauseOverlay, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
 import { EpisodeList, SettingsPanel, StreamInfo } from '@/components/player/Panels'
+import { SubtitleSearch } from '@/components/player/SubtitleSearch'
 import { PlayOn } from '@/components/PlayOn'
 import { ErrorText } from '@/components/ui'
 import { castControl } from '@/lib/cast'
 import { useMenuKey } from '@/lib/menuKey'
-import { setPaused } from '@/lib/queue'
+import { setPaused as pauseMusic } from '@/lib/queue'
+import { videoNow } from '@/lib/remote'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
-import { useSession } from '@/lib/session'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
+import { addedSubtitle } from '@/lib/subtitles'
 import { Player } from '@/player/Player'
 import { colors, px, space, type } from '@/theme'
 
@@ -45,7 +48,7 @@ const REPORT_EVERY_MS = 10_000
 const CAST_REPORT_EVERY_MS = 2_000
 const SIZE_KEY = 'subtitleSize'
 
-type Panel = 'settings' | 'info' | 'episodes'
+type Panel = 'settings' | 'info' | 'episodes' | 'find'
 
 const optionalNumber = (value: string | undefined) => (value ? Number(value) : null)
 
@@ -54,12 +57,23 @@ const optionalNumber = (value: string | undefined) => (value ? Number(value) : n
  * `grant`) a title another device cast here: then it plays as the caster, reports its state to them,
  * and follows their remote.
  */
-export default function Play() {
+export default function Screen() {
+  // The server of what plays (its key; cast titles: the caster's server): the player reads and reports there.
+  const { server } = useLocalSearchParams<{ server?: string }>()
+  return (
+    <ServerScope server={server}>
+      <Play />
+    </ServerScope>
+  )
+}
+
+function Play() {
   const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string }>()
   const { grant } = params
   const fileId = grant ? undefined : Number(params.file)
   const itemId = Number(params.item)
   const { api, server, key, user } = useSession()
+  const { inUse, apiFor } = useServers()
   const userRef = useRef(user)
   userRef.current = user
   const [session, setSession] = useState<Schemas['PlaybackSession'] | null>(null)
@@ -98,6 +112,8 @@ export default function Play() {
   const [panel, setPanel] = useState<Panel | null>(null)
   const panelRef = useRef(panel)
   panelRef.current = panel
+  /** "Find subtitles…" was chosen: its dialog opens once the settings sheet is gone. */
+  const findNext = useRef(false)
   /** Where the remote's clicks (controls hidden) are taking playback, applied once they settle. */
   const [pending, setPendingState] = useState<number | null>(null)
   const pendingRef = useRef<number | null>(null)
@@ -117,7 +133,7 @@ export default function Play() {
   const offset = session?.method === 'direct' ? 0 : (session?.start ?? 0)
 
   const start = useCallback(
-    async (at: number, audioStream: number | null) => {
+    async (at: number, audioStream: number | null): Promise<Schemas['PlaybackSession'] | null> => {
       setError('')
       setLoading(true)
       loadingRef.current = true
@@ -131,6 +147,8 @@ export default function Play() {
             : api.POST('/api/v1/files/{id}/playback', { params: { path: { id: Number(params.file) } }, body }),
         )
         setSession(next)
+        // Read at once by a subtitle just added (`subtitleAdded`), before the next render.
+        sessionRef.current = next
         setAudio(next.audio_stream ?? null)
         setPosition(at)
         if (!previous) {
@@ -138,16 +156,18 @@ export default function Play() {
           const language = next.audio_tracks.find((t) => t.index === next.audio_stream)?.language
           setSubtitle(grant ? optionalNumber(params.subtitle) : initialSubtitle(next.subtitle_tracks, language, userRef.current ?? { subtitle_mode: 'forced' }))
         }
+        return next
       } catch (e) {
         setError((e as Error).message)
         setLoading(false)
+        return null
       }
     },
     [api, params.file, grant],
   )
 
   // One thing plays at a time: the music pauses while a video plays (web lib/onePlaying.ts).
-  useEffect(() => setPaused(true), [])
+  useEffect(() => pauseMusic(true), [])
   useEffect(() => {
     void start(positionRef.current, optionalNumber(params.audio))
     void storage.get(SIZE_KEY).then((saved) => isSubtitleSize(saved) && setSize(saved), () => {})
@@ -162,7 +182,12 @@ export default function Play() {
         const found = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: itemId } } }))
         if (!live) return
         setDetail(found)
-        const shown = await playerContext(api, key, found)
+        const shown = await playerContext(
+          apiFor,
+          inUse.map((s) => s.key),
+          key,
+          found,
+        )
         if (live) setContext(shown)
       } catch {
         // A cast title this account can't open: the caster's title is enough.
@@ -292,6 +317,12 @@ export default function Play() {
     qualityRef.current = value
     void start(positionRef.current, audio)
   }
+  /** A subtitle was just downloaded: the tracks reload (a new session, where we are) and it's chosen. */
+  async function subtitleAdded(language: string) {
+    const current = await start(positionRef.current, audio)
+    const added = current && addedSubtitle(current.subtitle_tracks, language)
+    if (added) chooseSubtitle(added.index)
+  }
   function changeSize(value: SubtitleSize) {
     setSize(value)
     void storage.set(SIZE_KEY, value).catch(() => {})
@@ -306,10 +337,10 @@ export default function Play() {
   const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration)))
   // shortcut: the server gives no intro or credits markers yet, so this stays empty (as on the web).
   const skip = error ? null : skipAt(position, undefined, upNextShows)
-  function playNext(id = next?.id) {
-    if (autoNext.current || id == null) return
+  function playNext(episode = next) {
+    if (autoNext.current || !episode) return
     autoNext.current = true
-    playInstead(api, id).catch((e: Error) => {
+    playInstead(apiFor(episode.server), episode.server, episode.id).catch((e: Error) => {
       autoNext.current = false
       setError(e.message)
     })
@@ -374,6 +405,25 @@ export default function Play() {
       castControl.current = null
     }
   })
+
+  // The person's other apps and agents see and drive this video (lib/remote.ts).
+  useEffect(() => {
+    videoNow.set({
+      kind: 'video',
+      ref: `s-${key}-${itemId}`,
+      title: context?.title ?? detail?.title ?? params.title ?? '',
+      subtitle: context?.subtitle ?? null,
+      poster: context?.poster ?? detail?.poster_url ?? null,
+      paused,
+      position,
+      duration,
+      toggle,
+      seek: (to) => seekLatest.current(to),
+      next: next ? () => playNext() : undefined,
+      stop: close,
+    })
+  })
+  useEffect(() => () => videoNow.set(null), [])
 
   const onError = useCallback((message: string) => {
     setError(message)
@@ -482,7 +532,11 @@ export default function Play() {
         onSubtitle={chooseSubtitle}
         onQuality={chooseQuality}
         onSize={changeSize}
+        // The settings close first; Find subtitles opens once they're gone, to take the focus.
+        onFind={fileId != null ? () => ((findNext.current = true), openPanel(null)) : undefined}
+        onDismiss={() => findNext.current && ((findNext.current = false), openPanel('find'))}
       />
+      {fileId != null && <SubtitleSearch fileId={fileId} open={panel === 'find'} onClose={() => openPanel(null)} onAdded={(language) => void subtitleAdded(language)} />}
       <StreamInfo
         open={panel === 'info'}
         onClose={() => openPanel(null)}
@@ -496,10 +550,10 @@ export default function Play() {
           open={panel === 'episodes'}
           onClose={() => openPanel(null)}
           episodes={context.episodes}
-          current={itemId}
-          onPlay={(id) => {
+          current={{ id: itemId, server: key }}
+          onPlay={(episode) => {
             openPanel(null)
-            if (id !== itemId) playInstead(api, id).catch((e: Error) => setError(e.message))
+            if (episode.id !== itemId || episode.server !== key) playInstead(apiFor(episode.server), episode.server, episode.id).catch((e: Error) => setError(e.message))
           }}
         />
       )}

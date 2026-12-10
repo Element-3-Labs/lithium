@@ -61,12 +61,13 @@ export function QueueSheet() {
         : []),
     ...(entry.artistId ? [{ label: 'Go to artist', icon: MicVocal, onSelect: go(`s-${entry.server}-${entry.artistId}`) }] : []),
   ]
-  /** The queue into a playlist (previews can't go in). */
+  /** The queue into a playlist (previews can't go in): the songs of the first song's server, where the playlist is. */
   function save() {
-    const kept = items.filter((e) => !e.preview)
-    if (!kept.length) return
+    const server = items.find((e) => !e.preview)?.server
+    const kept = items.filter((e) => !e.preview && e.server === server)
+    if (!server || !kept.length) return
     close()
-    addingToPlaylist.set({ items: kept.map((e) => ({ id: e.item.id, kind: e.item.kind, title: e.item.title })) })
+    addingToPlaylist.set({ server, items: kept.map((e) => ({ id: e.item.id, kind: e.item.kind, title: e.item.title })) })
   }
 
   if (!state) return null

@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { can, unwrap } from '@lithium/core'
 import { router } from 'expo-router'
-import { ExternalLink, House, ListEnd, LogOut, Pin, PinOff, Play, Shuffle, Trash2 } from 'lucide-react-native'
+import { ExternalLink, House, ListEnd, LogOut, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2 } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { loadPlaylists, playPlaylist } from '@/lib/playlists'
@@ -10,13 +10,17 @@ import { space } from '@/theme'
 import type { MenuAction } from './ItemMenu'
 import { Button, Dialog } from './ui'
 
+/** The dialogs a playlist's page opens: Share…, Edit details… and Edit rules…. */
+export type PlaylistDialog = 'share' | 'edit' | 'rules'
+
 /**
  * A playlist's actions (web components/playlists/PlaylistMenu.tsx where it's listed, and the "⋯" of its
- * page): play it, show it on Home or in the sidebar, leave it or, as its owner, delete it (confirmed).
+ * page): play it, show it on Home or in the sidebar, share it, edit its details (or a smart one's rules),
+ * leave it or, as its owner, delete it (confirmed). Where it's listed, Share and Edit details open its
+ * page with that dialog, as on the web; on its page, `onDialog` opens them.
  * `said` is what the person should know (nothing to play, an error).
- * shortcut: Share, Edit details and Edit rules need forms with many fields: they stay in Lithium on other devices.
  */
-export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { listed = true, onChanged }: { listed?: boolean; onChanged?: () => void } = {}) {
+export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { listed = true, onChanged, onDialog }: { listed?: boolean; onChanged?: () => void; onDialog?: (dialog: PlaylistDialog) => void } = {}) {
   const { api, key, user } = useSession()
   const [confirm, setConfirm] = useState<'delete' | 'leave' | null>(null)
   const [said, setSaid] = useState('')
@@ -40,6 +44,15 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
       (e: Error) => setSaid(e.message),
     )
   const setMine = (body: { pinned?: boolean; on_home?: boolean }) => void run(unwrap(api.PATCH('/api/v1/playlists/{id}/me', { ...path, body })))
+  const openDialog = (dialog: PlaylistDialog) => () => (listed ? router.push({ pathname: '/playlists/[id]', params: { id: String(playlist.id), dialog } }) : onDialog?.(dialog))
+  const manage: MenuAction[] =
+    can(playlist.role, 'manage') && !builtin
+      ? [
+          { label: 'Share…', icon: Share2, onSelect: openDialog('share'), group: true },
+          { label: 'Edit details…', icon: Pencil, onSelect: openDialog('edit') },
+        ]
+      : []
+  const rules: MenuAction[] = !listed && playlist.kind === 'smart' && can(playlist.role, 'edit') ? [{ label: 'Edit rules…', icon: SlidersHorizontal, onSelect: openDialog('rules'), group: true }] : []
   const actions: MenuAction[] = [
     ...(listed
       ? [
@@ -49,8 +62,11 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
         ]
       : []),
     { label: 'Add to queue', icon: ListEnd, onSelect: () => play(false, true) },
+    // The web's order: on its page these follow Add to queue; where it's listed, the sidebar pin.
+    ...(listed ? [] : [...rules, ...manage]),
     { label: playlist.on_home ? 'Remove from Home' : 'Show on Home', icon: House, onSelect: () => setMine({ on_home: !playlist.on_home }), group: true },
     playlist.pinned ? { label: 'Remove from sidebar', icon: PinOff, onSelect: () => setMine({ pinned: false }) } : { label: 'Pin to sidebar', icon: Pin, onSelect: () => setMine({ pinned: true }) },
+    ...(listed ? manage : []),
     ...(!owner ? [{ label: listed ? 'Leave…' : 'Leave', icon: LogOut, onSelect: () => setConfirm('leave'), group: true }] : []),
     ...(owner && !builtin ? [{ label: 'Delete…', icon: Trash2, onSelect: () => setConfirm('delete'), group: true }] : []),
   ]

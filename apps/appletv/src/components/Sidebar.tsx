@@ -1,17 +1,19 @@
 import type { Schemas } from '@lithium/api-client'
-import { arrange, avatarColor, initial, libraryEntry, unwrap } from '@lithium/core'
+import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
 import { type Href, router, usePathname } from 'expo-router'
-import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Library, Lightbulb, ListMusic, type LucideIcon, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Sparkles } from 'lucide-react-native'
+import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Share2, Sparkles } from 'lucide-react-native'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Image, Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { Image, Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
-import { feedbackOpen } from '@/lib/feedback'
+import { appVersion, feedbackOpen } from '@/lib/feedback'
+import { useAllLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
-import { useSession } from '@/lib/session'
+import { useServers, useSession } from '@/lib/session'
 import { loadSidebar, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
+import { shareOpen, sponsorOpen } from '@/lib/sponsor'
 import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
@@ -30,14 +32,15 @@ export function Sidebar() {
   const { api, user } = useSession()
   const theme = useTheme()
   const pathname = usePathname()
-  const [key, setKey] = useState('')
-  const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
+  // Every server's libraries; the order, hidden entries and playlists are the primary server's (the person's account).
+  const libraries = useAllLibraries()
+  // With several servers, each library says whose it is (web AppNav "Movies · Friend's server").
+  const { inUse } = useServers()
+  const several = inUse.length > 1
+  const serverName = (key: string) => inUse.find((s) => s.key === key)?.name ?? ''
   const prefs = sidebarPrefs.use()
   const playlists = playlistStore.use()
   useEffect(() => {
-    // Library entries are named by the server's public key, as on the web.
-    void unwrap(api.GET('/api/v1/health')).then((h) => setKey(h.public_key), () => {})
-    void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {})
     loadSidebar(api)
     void loadPlaylists(api)
   }, [api])
@@ -46,6 +49,8 @@ export function Sidebar() {
 
   const explore: { to: string; label: string; icon: LucideIcon }[] = [
     { to: '/search', label: 'Search', icon: Search },
+    // The web's voice button: holding Siri dictates into that page's field (tvOS gives apps no microphone).
+    { to: '/voice', label: 'Speak a command', icon: Mic },
     { to: '/discover', label: 'Discover', icon: Compass },
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     ...(user && (user.role === 'owner' || user.role === 'admin' || user.requests !== 'none') ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
@@ -55,10 +60,10 @@ export function Sidebar() {
   const entries: { id: string; render: () => ReactNode }[] = [
     { id: 'home', render: () => <NavItem key="home" icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
     ...libraries.map((library) => {
-      // The web's address; the TV has one server, so a page opened before its key is known (`-`) is still this library's.
-      const to = `/libraries/${encodeURIComponent(key || '-')}/${library.id}`
-      const here = pathname.startsWith('/libraries/') && pathname.endsWith(`/${library.id}`)
-      return { id: libraryEntry(key, library.id), render: () => <NavItem key={library.id} icon={libraryIcon(library)} label={library.name} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
+      const to = `/libraries/${encodeURIComponent(library.server)}/${library.id}`
+      const here = decodeURIComponent(pathname) === `/libraries/${library.server}/${library.id}`
+      const id = libraryEntry(library.server, library.id)
+      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
@@ -98,7 +103,10 @@ export function Sidebar() {
         ))}
       </View>
 
-      <View style={{ flex: 1, gap: space[0.5], paddingVertical: space[1] }}>{shown.map((entry) => entry.render())}</View>
+      {/* Many libraries and playlists scroll above the person's menu, which stays in place. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: space[0.5], paddingVertical: space[1] }}>
+        {shown.map((entry) => entry.render())}
+      </ScrollView>
 
       {user && <UserMenu user={user} />}
     </TVFocusGuideView>
@@ -106,12 +114,12 @@ export function Sidebar() {
 }
 
 /** A sidebar link: muted at rest; the current one on the raised step, medium weight. */
-function NavItem({ icon: Icon, label, current, accentIcon, dot, onPress }: { icon: LucideIcon; label: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void }) {
+function NavItem({ icon: Icon, label, suffix, current, accentIcon, dot, onPress }: { icon: LucideIcon; label: string; suffix?: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void }) {
   const theme = useTheme()
   return (
     <Focusable
       accessibilityRole="link"
-      accessibilityLabel={label}
+      accessibilityLabel={suffix ? `${label} · ${suffix}` : label}
       accessibilityState={{ selected: current }}
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: current ? theme.surfaceRaised : undefined }}
@@ -119,6 +127,7 @@ function NavItem({ icon: Icon, label, current, accentIcon, dot, onPress }: { ico
       <Icon size={px(20)} color={current && accentIcon ? theme.accent : current ? colors.foreground : colors.muted} />
       <Text numberOfLines={1} style={[type.nav, { flex: 1, color: current ? colors.foreground : colors.muted, fontWeight: current ? '500' : '400' }]}>
         {label}
+        {suffix ? <Text style={{ color: colors.muted, fontWeight: '400' }}> · {suffix}</Text> : null}
       </Text>
       {dot && <View accessibilityLabel={dot} style={{ width: space[1.5], height: space[1.5], borderRadius: radius.full, backgroundColor: theme.accent }} />}
     </Focusable>
@@ -138,7 +147,7 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
   const [others, setOthers] = useState(0)
   useEffect(() => {
     if (user.kind === 'local') void unwrap(api.GET('/api/v1/me/profiles')).then((family) => setCanSwitch(family.some((p) => p.id !== user.id)), () => {})
-    void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app).length), () => {})
+    void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app && !tooOld(a)).length), () => {})
   }, [api, user.kind, user.id])
   // The page or dialog opens once the menu is gone: opened under it, its first item couldn't take the focus.
   const next = useRef<(() => void) | null>(null)
@@ -174,8 +183,12 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
           <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={choose('/settings/appearance')} />
           {others > 0 && <MenuItem icon={MonitorSmartphone} label="Your other apps" count={others} onPress={choose('/apps')} />}
           <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />
+          <MenuItem icon={Info} label={`About ${appVersion()}`} onPress={choose('/about')} />
           <MenuItem icon={Lightbulb} label="Request a feature" onPress={after(() => feedbackOpen.set('feature'))} />
           <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
+          {/* The web leaves these out on TVs (paying needs a phone): here a QR code takes them to one. */}
+          <MenuItem icon={Heart} label="Sponsor Lithium" onPress={after(() => sponsorOpen.set(true))} />
+          <MenuItem icon={Share2} label="Share Lithium" onPress={after(() => shareOpen.set(true))} />
         </TVFocusGuideView>
       </Modal>
     </View>

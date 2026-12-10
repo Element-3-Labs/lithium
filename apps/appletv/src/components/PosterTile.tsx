@@ -11,13 +11,13 @@ import { AuthImage } from './AuthImage'
 import { Ring } from './Focusable'
 import { useTileWidth } from './Grid'
 import { useTheme } from '@/lib/artwork'
-import { useSession } from '@/lib/session'
+import { ServerScope, useSession } from '@/lib/session'
 import { itemActions, openMenu, openTitle } from './ItemMenu'
 
 type Item = Schemas['Item']
 
 const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio, mix: Radio } as const
-const MUSIC = ['artist', 'album', 'track', 'station']
+const MUSIC = ['artist', 'album', 'track', 'station', 'mix']
 
 /**
  * A focusable artwork tile (web components/PosterTile.tsx in TV mode): the frame grows to 105% over
@@ -26,7 +26,41 @@ const MUSIC = ['artist', 'album', 'track', 'station']
  * item's title page (`reference`, else its own; a track's is its album's) unless `onPress` says
  * otherwise; holding select opens its menu (web ItemContextMenu's long press).
  */
-export const PosterTile = memo(function PosterTile({
+export const PosterTile = memo(function PosterTile(props: TileProps) {
+  // A tile of another server than the page's (Home, Search) reads, opens and acts on that server.
+  return props.server ? (
+    <ServerScope server={props.server}>
+      <Tile {...props} />
+    </ServerScope>
+  ) : (
+    <Tile {...props} />
+  )
+})
+
+type TileProps = {
+  item: Item
+  /** The server the item is on (its key), when not the page's. */
+  server?: string
+  onPress?: () => void
+  /** The title page it opens, when not its own (a season of a show opened by provider id). */
+  reference?: string
+  /** Focus came (`true`) or went: the page features the item (useFocusArtwork), on its server. */
+  onFeature?: (item: Item, on: boolean, server: string) => void
+  /** The drawn width: the row's or grid's (TileWidth) unless given. */
+  width?: number
+  subtitle?: string
+  /** Drawn over the poster's bottom-left corner (viewer avatars). */
+  badges?: ReactNode
+  /** Off where the person's own progress isn't the point (Top watched). */
+  showProgress?: boolean
+  autoFocus?: boolean
+  /** In place of the poster (a radio's mosaic). */
+  cover?: ReactNode
+  /** What it says to VoiceOver, when not its name ("Play …" for what plays at once). */
+  accessibilityLabel?: string
+}
+
+function Tile({
   item,
   onPress,
   reference,
@@ -36,22 +70,9 @@ export const PosterTile = memo(function PosterTile({
   badges,
   showProgress = true,
   autoFocus,
-}: {
-  item: Item
-  onPress?: () => void
-  /** The title page it opens, when not its own (a season of a show opened by provider id). */
-  reference?: string
-  /** Focus came (`true`) or went: the page features the item (useFocusArtwork). */
-  onFeature?: (item: Item, on: boolean) => void
-  /** The drawn width: the row's or grid's (TileWidth) unless given. */
-  width?: number
-  subtitle?: string
-  /** Drawn over the poster's bottom-left corner (viewer avatars). */
-  badges?: ReactNode
-  /** Off where the person's own progress isn't the point (Top watched). */
-  showProgress?: boolean
-  autoFocus?: boolean
-}) {
+  cover,
+  accessibilityLabel,
+}: TileProps) {
   const theme = useTheme()
   const { api, key } = useSession()
   const self = useRef<View>(null)
@@ -91,31 +112,31 @@ export const PosterTile = memo(function PosterTile({
       focusable
       hasTVPreferredFocus={autoFocus}
       accessibilityRole="link"
-      accessibilityLabel={name}
+      accessibilityLabel={accessibilityLabel ?? name}
       ref={self}
       onPress={onPress ?? (() => openTitle(ref))}
       onLongPress={() => openMenu(itemActions(api, item, key, ref), self.current)}
       onFocus={() => {
         setFocused(true)
         tick()
-        onFeature?.(item, true)
+        onFeature?.(item, true, key)
       }}
       onBlur={() => {
         setFocused(false)
-        onFeature?.(item, false)
+        onFeature?.(item, false, key)
       }}
       style={{ width, gap: space[3] }}
     >
       <Animated.View style={[{ width, height, borderRadius: radius.lg, boxShadow: `0 ${px(8)}px ${px(24)}px ${px(-12)}px rgba(0,0,0,0.6)` }, lift]}>
         <View style={{ flex: 1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>
-          {poster ? (
+          {cover ?? (poster ? (
             <AuthImage path={poster} width={width} style={{ width: '100%', height: '100%' }} accessibilityLabel={name} />
           ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[4], gap: space[3] }}>
               <Fallback size={px(32)} color={colors.muted} style={{ opacity: 0.6 }} />
               <Text style={[type.bodySm, { color: colors.muted, textAlign: 'center' }]}>{name}</Text>
             </View>
-          )}
+          ))}
           {!marks ? null : watched ? (
             <View accessibilityLabel="Watched" style={[pill, { width: px(24), height: px(24), alignItems: 'center', justifyContent: 'center' }]}>
               <Check size={px(16)} color="#fff" />
@@ -146,7 +167,7 @@ export const PosterTile = memo(function PosterTile({
       </View>
     </Pressable>
   )
-})
+}
 
 /** The round black-70% marks at the top right (web TileBadge). */
 const pill = { position: 'absolute', top: space[2], right: space[2], borderRadius: radius.full, backgroundColor: 'rgba(0,0,0,0.7)' } as const

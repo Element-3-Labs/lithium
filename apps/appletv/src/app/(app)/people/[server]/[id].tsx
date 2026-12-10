@@ -10,14 +10,26 @@ import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { ErrorText } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
-import { useSession } from '@/lib/session'
+import { ServerScope, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
 const roleLabel = (role: Schemas['PersonRole']) =>
   role.role === 'actor' ? (role.character ? `as ${role.character}` : 'Actor') : { director: 'Director', writer: 'Writer', creator: 'Creator' }[role.role]
 
-/** A person (web pages/people/[server]/[id].tsx): their photo, name and count, then their movies and shows with their roles. */
-export default function Person() {
+/**
+ * A person (web pages/people/[server]/[id].tsx): their photo, name and count, then their movies and
+ * shows with their roles. Inside, `useSession()` is the person's server: its tiles and pictures are its.
+ */
+export default function Screen() {
+  const { server } = useLocalSearchParams<{ server: string }>()
+  return (
+    <ServerScope server={server}>
+      <Person />
+    </ServerScope>
+  )
+}
+
+function Person() {
   const { id } = useLocalSearchParams<{ server: string; id: string }>()
   const { api } = useSession()
   const theme = useTheme()

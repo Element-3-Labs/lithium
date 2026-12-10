@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { mergeReport as merge, playingOf, tooOld, unwrap } from '@lithium/core'
+export { mergeReport as merge, playingOf, tooOld } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { type AppCommand, parseRef, type Playing } from './agentControl'
@@ -21,24 +22,8 @@ export type OpenApp = Schemas['OpenApp']
 export const remotePanel = createStore<{ open: boolean }>({ open: false })
 export const openRemote = () => remotePanel.set({ open: true })
 
-/** The playing part of an app's report, if it has one. */
-export const playingOf = (app: OpenApp): Playing | null => ((app.report as { playing?: Playing | null } | null)?.playing ?? null)
-
-/** An app of an older version: it says what plays in words only, so it can't be controlled. */
-export const tooOld = (app: OpenApp) => !playingOf(app) && !!(app.report as { now_playing?: string | null } | null)?.now_playing
-
 /** Where it plays now, from the report's reading (`at`, epoch ms). */
 export const positionNow = (playing: Playing, now = Date.now()) => livePosition(playing, playing.at, now)
-
-/**
- * The apps after an `app.report`: its report replaced, or the app gone (`null`). `unknown` is an
- * app not listed yet (its device's name comes from the list): fetch the list again.
- */
-export function merge(apps: OpenApp[], event: { id: number; report: unknown }): { apps: OpenApp[]; unknown: boolean } {
-  if (event.report == null) return { apps: apps.filter((a) => a.id !== event.id), unknown: false }
-  if (!apps.some((a) => a.id === event.id)) return { apps, unknown: true }
-  return { apps: apps.map((a) => (a.id === event.id ? { ...a, report: event.report as OpenApp['report'] } : a)), unknown: false }
-}
 
 /** This person's other apps on the active server, live; `null` until first loaded. */
 export const otherApps = createStore<OpenApp[] | null>(null)
