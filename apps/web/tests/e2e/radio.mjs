@@ -2,7 +2,7 @@
 // adds another by its address, plays one (live, in the bar: no time, no scrubber) and moves to the
 // next, plays one sent by Home Assistant's token, edits and removes one; plays a "Made for you"
 // radio (no shuffle or repeat, Skip, the queue refills), makes a radio of a genre with the dial
-// (preview, mosaic tile) and plays it, starts a radio from an album's menu; a user with the library listens but can't add or change stations.
+// (preview, mosaic tile, its colours on focus) and plays it, starts a radio from an album's menu; a user with the library listens but can't add or change stations.
 // Usage: BASE_URL=http://localhost:18802 E2E_RADIO_URL=<fake directory and station> BROWSER=chrome OUT_DIR=… node tests/e2e/radio.mjs
 // The server has an `alex` / "a long password" owner and reads the fake directory (LITHIUM_RADIO_BROWSER_URL).
 import { mkdirSync } from 'node:fs'
@@ -215,6 +215,16 @@ await page.waitForFunction(() => {
   return img?.complete && img.naturalWidth > 0
 }, null, { timeout: 10000 })
 await page.screenshot({ path: `${out}/radio-mosaic-${name}.png` })
+
+step('focused, the radio tints the page with its mosaic’s colours, and they go with the focus')
+const rockMix = (await owner('GET', `/libraries/${library.id}/items?q=E2E%20Rock`)).items.find((i) => i.kind === 'mix')
+if (!rockMix?.colors?.background) throw new Error(`the radio has no colours: ${JSON.stringify(rockMix)}`)
+const artBg = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--art-bg'))
+await rockTile.focus()
+await page.waitForFunction((bg) => document.documentElement.style.getPropertyValue('--art-bg') === bg, rockMix.colors.background, { timeout: 5000 })
+await page.getByRole('button', { name: 'Make a radio' }).focus()
+await page.waitForFunction(() => !document.documentElement.style.getPropertyValue('--art-bg'), null, { timeout: 5000 })
+if (await artBg()) throw new Error('the radio’s colours stayed')
 await rockTile.click()
 await music.getByText('Radio · E2E Rock radio').waitFor({ timeout: 15000 })
 const playing = await music.getAttribute('aria-label')
