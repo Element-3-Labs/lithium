@@ -63,6 +63,8 @@ export default function Library() {
   const [headerHeight, setHeaderHeight] = useState(0)
   /** Keys land on content once: the first title, until a title has had the focus. */
   const [arrived, setArrived] = useState(false)
+  /** A radio library's "Made for you" row has radios: its first one takes the focus, not the grid's. */
+  const [madeForYou, setMadeForYou] = useState(false)
   const list = useRef<FlatList<Item | undefined>>(null)
 
   // Music and radio aren't "watched": no Unwatched filter there. Rotten Tomatoes scores movies and shows only.
@@ -253,7 +255,7 @@ export default function Library() {
       <ErrorText>{error}</ErrorText>
       {radio && (
         <View style={{ marginTop: rowGap }}>
-          <MadeForYou autoFocus={!arrived} onFocus={() => setArrived(true)} />
+          <MadeForYou autoFocus={!arrived} onFocus={() => setArrived(true)} onShown={setMadeForYou} />
         </View>
       )}
     </View>
@@ -296,7 +298,7 @@ export default function Library() {
                   <PosterTile
                     item={item}
                     {...(radio && { onPress: () => playTile(item), subtitle: stationCaption(item), accessibilityLabel: `Play ${item.title}` })}
-                    autoFocus={pendingFocus === i || (!arrived && i === 0)}
+                    autoFocus={pendingFocus === i || (!arrived && !madeForYou && i === 0)}
                     onFeature={(it, on) => {
                       if (on && !arrived) setArrived(true)
                       if (on && pendingFocus === i) setPendingFocus(null)

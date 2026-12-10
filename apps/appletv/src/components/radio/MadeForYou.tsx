@@ -34,14 +34,23 @@ export function Mosaic({ albums, width }: { albums: number[]; width: number }) {
  * plays, first on a radio library's page; selecting one plays it. Saving one into the library is for
  * admins, in the web. The first tile takes the focus when the page opens (`autoFocus`).
  */
-export function MadeForYou({ autoFocus, onFocus }: { autoFocus: boolean; onFocus: () => void }) {
+/** `onShown`: whether the row has radios, so the page's grid leaves the first focus to it. */
+export function MadeForYou({ autoFocus, onFocus, onShown }: { autoFocus: boolean; onFocus: () => void; onShown: (shown: boolean) => void }) {
   const { api, key } = useSession()
   const [radios, setRadios] = useState<Suggested[]>([])
   useEffect(() => {
     let live = true
     unwrap(api.GET('/api/v1/radio/suggested')).then(
-      (found) => live && setRadios(found),
-      () => live && setRadios([]),
+      (found) => {
+        if (!live) return
+        setRadios(found)
+        onShown(found.length > 0)
+      },
+      () => {
+        if (!live) return
+        setRadios([])
+        onShown(false)
+      },
     )
     return () => {
       live = false
