@@ -78,12 +78,16 @@ async function loadKept(): Promise<{ list: Omit<ServerEntry, 'user'>[]; moved: b
     return { list: kept.map((s, i) => ({ ...s, token: tokens[i] ?? null })), moved: false }
   }
   const [url, name, token] = await Promise.all(LEGACY.map((k) => storage.get(k))).catch(() => [null, null, null] as const)
-  const seeded = url ? null : testSignIn()
-  const from = url ? { url, name: name ?? '', token } : seeded && { url: seeded.server, name: '', token: seeded.token }
-  if (!from) return { list: [], moved: false }
+  const from = url ? [{ url, name: name ?? '', token }] : testSignIn().map((t) => ({ url: t.server, name: '', token: t.token }))
+  if (!from.length) return { list: [], moved: false }
   // Its key comes from the server; one that doesn't answer is named by its address until it does.
-  const found = await health(from.url)
-  return { list: [{ key: found?.public_key ?? from.url, url: from.url, name: found?.server_name ?? from.name, token: from.token }], moved: true }
+  const list = await Promise.all(
+    from.map(async (f) => {
+      const found = await health(f.url)
+      return { key: found?.public_key ?? f.url, url: f.url, name: found?.server_name ?? f.name, token: f.token }
+    }),
+  )
+  return { list, moved: true }
 }
 
 /** Who we are on server `s` (a refused token signs out of it); first named by its key if it was kept by its address. */
