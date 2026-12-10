@@ -116,21 +116,23 @@ function ScopeBadge({ of }: { of: ScopeKind }) {
 
 /**
  * One part of a settings page, as the web's card: its icon, name, where it applies and a one-line
- * status; selecting it opens it (across both columns) to what it does, then its settings.
+ * status; selecting it opens it (across both columns) to what it does, then its settings, or calls
+ * `onOpen` (its settings live in a dialog).
  */
-export function SettingsCard({ icon: Icon, title, status, scope, description, warning, defaultOpen = false, autoFocus, children }: { icon: LucideIcon; title: string; status: ReactNode; scope?: ScopeKind; description?: string; warning?: boolean; defaultOpen?: boolean; autoFocus?: boolean; children: ReactNode }) {
+export function SettingsCard({ icon: Icon, title, status, scope, description, warning, defaultOpen = false, autoFocus, onOpen, children }: { icon: LucideIcon; title: string; status: ReactNode; scope?: ScopeKind; description?: string; warning?: boolean; defaultOpen?: boolean; autoFocus?: boolean; onOpen?: () => void; children?: ReactNode }) {
   const theme = useTheme()
-  const [open, setOpen] = useState(defaultOpen)
+  const [choice, setOpen] = useState(defaultOpen)
+  const open = choice && !onOpen
   const half = useContext(HalfWidth)
   return (
     <View style={{ width: open ? '100%' : half || '48%', borderRadius: radius.xl, backgroundColor: theme.surface }}>
       <Focusable
         accessibilityRole="button"
         accessibilityLabel={title}
-        accessibilityState={{ expanded: open }}
+        accessibilityState={onOpen ? undefined : { expanded: open }}
         hasTVPreferredFocus={autoFocus}
         radius={radius.xl}
-        onPress={() => setOpen(!open)}
+        onPress={() => (onOpen ? onOpen() : setOpen(!open))}
         style={{ flexDirection: 'row', alignItems: 'center', gap: space[4], padding: space[5] }}
       >
         <CardIcon icon={Icon} />
@@ -145,7 +147,7 @@ export function SettingsCard({ icon: Icon, title, status, scope, description, wa
             </Text>
           ) : null}
         </View>
-        <ChevronDown size={px(20)} color={colors.muted} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
+        {!onOpen && <ChevronDown size={px(20)} color={colors.muted} style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }} />}
       </Focusable>
       {open && (
         <View style={{ gap: space[4], paddingHorizontal: space[5], paddingTop: space[1], paddingBottom: space[5] }}>

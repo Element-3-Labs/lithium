@@ -609,9 +609,19 @@ try {
   for (let i = 0; i < 3; i++) await remote('menu')
   await see(menuLabel)
 
-  // The navigation sound's switch (Appearance → Look and feel), turned off and on again.
+  // Customize the sidebar opens its dialog (web SidebarDialog), from the person menu; Menu closes it.
   await press(menuLabel)
   await press('Customize the sidebar')
+  await see('Back to the usual order', { button: true })
+  await shot('sidebar-dialog')
+  await remote('menu')
+  await gone('Back to the usual order')
+  step('Customize the sidebar opens its dialog')
+
+  // The navigation sound's switch (Appearance → Look and feel), turned off and on again.
+  await press(menuLabel)
+  await press('Settings')
+  await press('Appearance')
   await press('Look and feel')
   await tv.focus('Navigation sound')
   const sound = await tv.find('Navigation sound', { button: true })
@@ -625,6 +635,8 @@ try {
   if ((await value()) !== was) throw new Error('the navigation sound switch did not come back')
   await shot('appearance')
   step('navigation sound switch, off and on again')
+  // Back to Settings, then out of it.
+  await remote('menu')
   await remote('menu')
   await see(menuLabel)
 

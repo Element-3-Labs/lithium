@@ -3,6 +3,7 @@ import { providerImage, unwrap } from '@lithium/core'
 import type { Found } from '@lithium/core/src/discover/cache'
 import { motion } from '@lithium/tokens'
 import { useFocusEffect } from 'expo-router'
+import { claimed, type Held, released } from './artStack'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { colors, surfacesOf } from '@/theme'
 import { libraryCopy } from './discover'
@@ -36,11 +37,11 @@ const Context = createContext<{ art: Art | null; theme: Theme; claim: (owner: ob
 
 /** Holds what the page in front features (web: `useArtworkTheme` on `:root`, and the page's FocusBackdrop). */
 export function ArtworkProvider({ children }: { children: ReactNode }) {
-  const [held, setHeld] = useState<{ owner: object; art: Art | null } | null>(null)
-  const claim = useCallback((owner: object, art: Art | null) => setHeld({ owner, art }), [])
-  // Only the screen that set it clears it: the next one may have claimed it already.
-  const release = useCallback((owner: object) => setHeld((now) => (now?.owner === owner ? null : now)), [])
-  const art = held?.art ?? null
+  const [held, setHeld] = useState<Held<Art>>([])
+  const claim = useCallback((owner: object, art: Art | null) => setHeld((now) => claimed(now, owner, art)), [])
+  // Only what this owner set goes: the newest still there shows (the next screen may have claimed already).
+  const release = useCallback((owner: object) => setHeld((now) => released(now, owner)), [])
+  const art = held.at(-1)?.art ?? null
   const theme = useMemo(() => themeOf(art?.palette), [art?.palette?.background, art?.palette?.accent, art?.palette?.text])
   const value = useMemo(() => ({ art, theme, claim, release }), [art, theme, claim, release])
   return <Context.Provider value={value}>{children}</Context.Provider>

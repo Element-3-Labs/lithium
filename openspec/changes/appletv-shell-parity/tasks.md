@@ -28,9 +28,6 @@
 - [x] 3.13 Stations over plain HTTP play (App Transport Security allows arbitrary loads; needs a native rebuild)
 - [x] 3.14 Playlists from every server in use: a section per server on Playlists, pinned ones in the sidebar, pages scoped to their server
 - [x] 3.15 Floating UI on TVs: a switch in Appearance (Apple TV and web TV mode); the sidebar and the player bars float; `your-settings.mjs` checks the TV sidebar
-
-## 4. Checks
-
-- [x] 4.1 `apps/appletv`: `npx tsc --noEmit` and `npx vitest run`
-- [ ] 4.2 tvOS simulator: Home, About, Calendar, Requests and a library checked with screenshots (app commands on a test server); focus moves, long presses, the voice pill and toasts still need a person with the remote
-- [x] 4.3 README: fields, voice, holding Play/Pause
+- [x] 3.16 Customize the sidebar in its dialog (web SidebarDialog): an icon beside the logo, the person menu, Home's settings and Appearance open it; `appletv.mjs` checks it
+- [x] 3.17 Page colours stack as on the web: closing the player shows the page's again (`lib/artStack.ts`, tested)
+- [x] 3.18 Retries back off until the server's own hello (web lib/events.ts)

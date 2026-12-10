@@ -81,12 +81,13 @@ function connect(key: string, url: string, token: string): () => void {
     const current = new WebSocket(eventsUrl(url), ['lithium', `bearer.${token}`])
     sockets.set(key, current)
     current.onopen = () => {
-      attempt = 0
       if (announcement) current.send(announcement)
       if (report) current.send(report)
     }
     current.onmessage = (message) => {
       const event = parseEvent(message.data, key)
+      // The server's own first word (web lib/events.ts): a proxy in front of a stopped server may accept the socket, so retries back off until then.
+      if (event?.type === 'hello') attempt = 0
       if (event) listeners.forEach((listener) => listener(event))
     }
     current.onclose = () => {

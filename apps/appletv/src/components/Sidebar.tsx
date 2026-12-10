@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
-import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings } from 'lucide-react-native'
+import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2 } from 'lucide-react-native'
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
@@ -13,7 +13,7 @@ import { libraryIcon } from '@/lib/libraryIcons'
 import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import { loadPlaylists, playlistHref, playlists as playlistStore } from '@/lib/playlists'
 import { ServerScope, useServers, useSession } from '@/lib/session'
-import { loadSidebar, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
+import { loadSidebar, openSidebarSettings, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
 import { canRequest } from '@/lib/requests'
 import { controlling } from '@/lib/remote'
 import { listen, voice } from '@/lib/voice'
@@ -120,9 +120,15 @@ export function Sidebar() {
       accessibilityLabel="Main"
     >
       {/* The logo (32 px, 6 px in) sits over the entries' icons; the name starts where their labels do. */}
-      <Focusable accessibilityRole="link" accessibilityLabel="Lithium: Home" radius={radius.md} onPress={go('/')} style={{ alignSelf: 'flex-start', marginBottom: space[5], marginLeft: space[1.5], paddingVertical: space[1] }}>
-        <Wordmark />
-      </Focusable>
+      {/* The sidebar's own settings sit at the end of the logo's row (web AppNav). */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2], marginBottom: space[5] }}>
+        <Focusable accessibilityRole="link" accessibilityLabel="Lithium: Home" radius={radius.md} onPress={go('/')} style={{ marginLeft: space[1.5], paddingVertical: space[1] }}>
+          <Wordmark />
+        </Focusable>
+        <Focusable accessibilityRole="button" accessibilityLabel="Customize the sidebar" radius={radius.md} onPress={openSidebarSettings} style={{ width: px(36), height: px(36), alignItems: 'center', justifyContent: 'center' }}>
+          <Settings2 size={px(20)} color={colors.muted} />
+        </Focusable>
+      </View>
 
       {/* Keys enter the row at Search (web data-nav-entry). */}
       <TVFocusGuideView destinations={entry ? [entry] : []} accessibilityLabel="Explore" style={{ marginBottom: space[4], flexDirection: 'row', gap: space[0.5], borderRadius: radius.lg, backgroundColor: colors.foreground5, padding: space[1] }}>
@@ -254,7 +260,7 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
           <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
           <Separator />
           <MenuItem icon={Settings} label="Settings" onPress={choose('/settings')} />
-          <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={choose('/settings/appearance')} />
+          <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={after(openSidebarSettings)} />
           {held ? (
             <MenuItem icon={MonitorSmartphone} label={`Controlling ${held.device}`} color={theme.accent} onPress={choose('/apps')} />
           ) : (

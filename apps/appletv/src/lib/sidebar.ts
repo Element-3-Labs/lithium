@@ -5,6 +5,10 @@ import { createStore } from './store'
 /** The person's sidebar (GET/PUT /me/sidebar, shared with their other apps): the sidebar and Appearance → Sidebar follow it. */
 export const sidebarPrefs = createStore<SidebarPrefs>(DEFAULT_SIDEBAR)
 
+/** "Customize the sidebar", open in its dialog (web lib/sidebar.ts `sidebarDialog`). */
+export const sidebarDialog = createStore(false)
+export const openSidebarSettings = () => sidebarDialog.set(true)
+
 export function loadSidebar(api: ApiClient) {
   void unwrap(api.GET('/api/v1/me/sidebar')).then((p) => sidebarPrefs.set({ ...DEFAULT_SIDEBAR, ...p }), () => {})
 }

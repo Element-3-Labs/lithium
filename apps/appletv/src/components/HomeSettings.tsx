@@ -1,11 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { PER_ROW, unwrap } from '@lithium/core'
-import { router } from 'expo-router'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { setHomeSections, useHomeSections } from '@/lib/homeSections'
 import { useSession } from '@/lib/session'
+import { openSidebarSettings } from '@/lib/sidebar'
 import { colors, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 import { Switch } from './Switch'
@@ -78,11 +78,12 @@ export function HomeSettings({ open, onClose }: { open: boolean; onClose: (chang
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space[1] }}>
         <Text style={[type.bodySm, { color: colors.muted }]}>In the sidebar’s order, without the libraries it hides.</Text>
         <Focusable
-          accessibilityRole="link"
+          accessibilityRole="button"
           accessibilityLabel="Customize the sidebar"
+          // One dialog at a time: Home's closes, then the sidebar's opens.
           onPress={() => {
             close()
-            router.navigate('/settings/appearance')
+            openSidebarSettings()
           }}
         >
           <Text style={[type.bodySm, { color: theme.accent, textDecorationLine: 'underline' }]}>Customize the sidebar</Text>

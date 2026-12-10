@@ -12,6 +12,7 @@ import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { FocusBackdrop } from '@/components/FocusBackdrop'
+import { SidebarDialog } from '@/components/settings/SidebarSettings'
 import { Sidebar } from '@/components/Sidebar'
 import { Loading } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
@@ -48,6 +49,7 @@ export default function Shell() {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, eased]}>
       <FocusBackdrop />
+      <SidebarDialog />
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <Sidebar />
         <View style={{ flex: 1 }}>
