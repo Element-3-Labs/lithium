@@ -19,6 +19,27 @@ export const hideAfter = (paused: boolean) => (paused ? 5000 : 3000)
 /** The scrubber's target after one step of `seconds` (negative: back) from `from`, within the file. */
 export const nudge = (from: number, seconds: number, duration: number) => Math.min(duration, Math.max(0, from + seconds))
 
+/** What a run of ⟲ / ⟳ skips adds up to: its seconds, where it lands, and until when another one adds to it. */
+export type SkipTally = { total: number; target: number; until: number }
+
+/**
+ * One skip of `seconds` (negative: back) from `from`, within a file of `duration` (0: unknown).
+ * Within 800 ms of the last one it goes on from that one's target, adding up while in the same
+ * direction; otherwise it starts again from `from`.
+ */
+export function skipTally(prev: SkipTally | null, seconds: number, from: number, duration: number, now: number): SkipTally {
+  const going = prev && now < prev.until ? prev : null
+  const same = going && Math.sign(going.total) === Math.sign(seconds)
+  return {
+    total: (same ? going.total : 0) + seconds,
+    target: nudge(going ? going.target : from, seconds, duration > 0 ? duration : Infinity),
+    until: now + SCRUB_SETTLE_MS,
+  }
+}
+
+/** The skip bubble's words: "−10 s", "+30 s". */
+export const skipLabel = (total: number) => `${total < 0 ? '−' : '+'}${Math.abs(total)} s`
+
 /** The quality choices: the original, or a conversion capped at a bitrate. */
 export const qualities: { label: string; value: number | null }[] = [
   { label: 'Original', value: null },

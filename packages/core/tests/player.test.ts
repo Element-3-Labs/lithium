@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { cueAt, hideAfter, isSubtitleSize, nudge, parseVtt, skipAt, streamInfoRows, subtitleLabel, trackLabel, versionLabel } from '../src/player'
+import { cueAt, hideAfter, isSubtitleSize, nudge, parseVtt, skipAt, skipLabel, skipTally, streamInfoRows, subtitleLabel, trackLabel, versionLabel } from '../src/player'
 
 describe('version label', () => {
   it('names resolution, HDR and size', () => {
@@ -98,5 +98,31 @@ SRT style`
     expect(cueAt(cues, 2)).toBe('Hello & welcome')
     expect(cueAt(cues, 3.2)).toBe('Hello & welcome\nSecond\nline')
     expect(cueAt(cues, 63)).toBe('SRT style')
+  })
+})
+
+describe('skip tally', () => {
+  it('adds up skips in the same direction within 800 ms, from the last target', () => {
+    const one = skipTally(null, 30, 100, 600, 0)
+    expect(one).toEqual({ total: 30, target: 130, until: 800 })
+    const two = skipTally(one, 30, 101, 600, 500)
+    expect(two).toEqual({ total: 60, target: 160, until: 1300 })
+  })
+  it('starts a new total the other way, from where the last one landed', () => {
+    const ahead = skipTally(null, 30, 100, 600, 0)
+    expect(skipTally(ahead, -10, 100, 600, 300)).toEqual({ total: -10, target: 120, until: 1100 })
+  })
+  it('starts again from the position once 800 ms passed', () => {
+    const ahead = skipTally(null, 30, 100, 600, 0)
+    expect(skipTally(ahead, 30, 130, 600, 800)).toEqual({ total: 30, target: 160, until: 1600 })
+  })
+  it('lands within the file, and anywhere ahead while its length is unknown', () => {
+    expect(skipTally(null, -10, 4, 600, 0).target).toBe(0)
+    expect(skipTally(null, 30, 590, 600, 0).target).toBe(600)
+    expect(skipTally(null, 30, 590, 0, 0).target).toBe(620)
+  })
+  it('reads −10 s and +30 s', () => {
+    expect(skipLabel(-10)).toBe('−10 s')
+    expect(skipLabel(60)).toBe('+60 s')
   })
 })

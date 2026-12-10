@@ -33,6 +33,8 @@ type Props = {
   fullscreen: boolean
   onClose: () => void
   onSeek: (seconds: number) => void
+  /** ⟲ / ⟳ by `seconds` (negative: back); else a seek from the position. */
+  onSkip?: (seconds: number) => void
   onToggle: () => void
   onNext?: () => void
   onEpisodes?: () => void
@@ -50,6 +52,7 @@ export default function Controls(props: Props) {
   const { visible, title, subtitle, poster, server, audioOnly, paused, position, duration, volume, muted, fullscreen } = props
   const shown = visible ? 'opacity-100' : 'pointer-events-none opacity-0'
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+  const skip = props.onSkip ?? ((seconds: number) => props.onSeek(position + seconds))
   const FullscreenIcon = fullscreen ? Minimize : Maximize
   const fullscreenLabel = fullscreen ? 'Exit full screen' : 'Full screen'
   // A finger has no hover: holding the title shows its card for a few seconds (a tap opens its page).
@@ -63,7 +66,7 @@ export default function Controls(props: Props) {
 
   return (
     <>
-      <div className={cn('absolute inset-x-0 top-0 z-10 flex items-center gap-2 bg-gradient-to-b from-black/90 to-transparent px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-16 sm:px-6 sm:pt-5 transition-opacity duration-200', shown)}>
+      <div data-controls className={cn('absolute inset-x-0 top-0 z-10 flex items-center gap-2 bg-gradient-to-b from-black/90 to-transparent px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-16 sm:px-6 sm:pt-5 transition-opacity duration-200', shown)}>
         <Button variant="ghost" size="icon-lg" aria-label="Close player" onClick={props.onClose}>
           <ArrowLeft className="size-6" />
         </Button>
@@ -82,6 +85,7 @@ export default function Controls(props: Props) {
       </div>
 
       <div
+        data-controls
         className={cn(
           // The music bar's surface; with Floating UI, inset with rounded corners like it.
           'absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-surface/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:px-8 sm:pt-5 sm:pb-6 [@media(max-height:30rem)]:gap-2 [@media(max-height:30rem)]:pt-3 [@media(max-height:30rem)]:pb-3 transition-opacity duration-200 floating:inset-x-4 floating:bottom-4 floating:rounded-xl floating:border floating:shadow-lg', shown)}>
@@ -141,13 +145,13 @@ export default function Controls(props: Props) {
           </div>
 
           <div className="-ml-2 flex items-center gap-1 sm:ml-0 sm:gap-2">
-            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Back 10 seconds" onClick={() => props.onSeek(position - BACK_STEP)}>
+            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Back 10 seconds" onClick={() => skip(-BACK_STEP)}>
               <RotateCcw className="size-6" />
             </Button>
             <Button size="icon-lg" className="size-14 rounded-full sm:size-16 [@media(max-height:30rem)]:size-12" aria-label={paused ? 'Play' : 'Pause'} data-autofocus onClick={props.onToggle}>
               {paused ? <Play className="size-7 fill-current" /> : <Pause className="size-7 fill-current" />}
             </Button>
-            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Forward 30 seconds" onClick={() => props.onSeek(position + FORWARD_STEP)}>
+            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Forward 30 seconds" onClick={() => skip(FORWARD_STEP)}>
               <RotateCw className="size-6" />
             </Button>
             {props.onNext && (
