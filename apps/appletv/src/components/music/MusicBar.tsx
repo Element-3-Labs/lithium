@@ -84,8 +84,8 @@ export function Names({ links, subtitle, source, style }: { links?: NameLink[]; 
     return line ? <Text numberOfLines={1} style={style}>{line}</Text> : null
   }
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-      {source ? <Text style={[style, { color: withAlpha(colors.foreground, 0.8) }]}>{source}</Text> : null}
+    <View style={{ flexDirection: 'row', alignItems: 'center', overflow: 'hidden' }}>
+      {source ? <Text numberOfLines={1} style={[style, { flexShrink: 1, color: withAlpha(colors.foreground, 0.8) }]}>{source}</Text> : null}
       {links.map((part, index) => (
         <Fragment key={part.name + index}>
           {(index > 0 || !!source) && <Text style={style}> · </Text>}
