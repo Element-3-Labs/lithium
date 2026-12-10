@@ -3,7 +3,7 @@ import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@li
 import { type Href, router, usePathname } from 'expo-router'
 import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Share2, Sparkles } from 'lucide-react-native'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Image, Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { Image, Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
@@ -11,7 +11,7 @@ import { appVersion, feedbackOpen } from '@/lib/feedback'
 import { useAllLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
-import { useSession } from '@/lib/session'
+import { useServers, useSession } from '@/lib/session'
 import { loadSidebar, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
 import { shareOpen, sponsorOpen } from '@/lib/sponsor'
 import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
@@ -34,6 +34,10 @@ export function Sidebar() {
   const pathname = usePathname()
   // Every server's libraries; the order, hidden entries and playlists are the primary server's (the person's account).
   const libraries = useAllLibraries()
+  // With several servers, each library says whose it is (web AppNav "Movies · Friend's server").
+  const { inUse } = useServers()
+  const several = inUse.length > 1
+  const serverName = (key: string) => inUse.find((s) => s.key === key)?.name ?? ''
   const prefs = sidebarPrefs.use()
   const playlists = playlistStore.use()
   useEffect(() => {
@@ -59,7 +63,7 @@ export function Sidebar() {
       const to = `/libraries/${encodeURIComponent(library.server)}/${library.id}`
       const here = decodeURIComponent(pathname) === `/libraries/${library.server}/${library.id}`
       const id = libraryEntry(library.server, library.id)
-      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
+      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
@@ -99,7 +103,10 @@ export function Sidebar() {
         ))}
       </View>
 
-      <View style={{ flex: 1, gap: space[0.5], paddingVertical: space[1] }}>{shown.map((entry) => entry.render())}</View>
+      {/* Many libraries and playlists scroll above the person's menu, which stays in place. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: space[0.5], paddingVertical: space[1] }}>
+        {shown.map((entry) => entry.render())}
+      </ScrollView>
 
       {user && <UserMenu user={user} />}
     </TVFocusGuideView>
@@ -107,12 +114,12 @@ export function Sidebar() {
 }
 
 /** A sidebar link: muted at rest; the current one on the raised step, medium weight. */
-function NavItem({ icon: Icon, label, current, accentIcon, dot, onPress }: { icon: LucideIcon; label: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void }) {
+function NavItem({ icon: Icon, label, suffix, current, accentIcon, dot, onPress }: { icon: LucideIcon; label: string; suffix?: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void }) {
   const theme = useTheme()
   return (
     <Focusable
       accessibilityRole="link"
-      accessibilityLabel={label}
+      accessibilityLabel={suffix ? `${label} · ${suffix}` : label}
       accessibilityState={{ selected: current }}
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: current ? theme.surfaceRaised : undefined }}
@@ -120,6 +127,7 @@ function NavItem({ icon: Icon, label, current, accentIcon, dot, onPress }: { ico
       <Icon size={px(20)} color={current && accentIcon ? theme.accent : current ? colors.foreground : colors.muted} />
       <Text numberOfLines={1} style={[type.nav, { flex: 1, color: current ? colors.foreground : colors.muted, fontWeight: current ? '500' : '400' }]}>
         {label}
+        {suffix ? <Text style={{ color: colors.muted, fontWeight: '400' }}> · {suffix}</Text> : null}
       </Text>
       {dot && <View accessibilityLabel={dot} style={{ width: space[1.5], height: space[1.5], borderRadius: radius.full, backgroundColor: theme.accent }} />}
     </Focusable>
