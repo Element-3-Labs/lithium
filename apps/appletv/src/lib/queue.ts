@@ -117,12 +117,12 @@ export const stop = () => queue.set(null)
 /** The radio asking for more now, so it asks once at a time. */
 let refilling: QueueRadio | null = null
 
-/** Asks the playing radio for its next tracks when 3 or fewer are left, and appends them (subscribed to the queue by the player). */
-export function refillRadio(api: ApiClient) {
+/** Asks the playing radio (on its server) for its next tracks when 3 or fewer are left, and appends them (subscribed to the queue by the player). */
+export function refillRadio(apiFor: (server: string) => ApiClient) {
   const state = queue.get()
   if (!state?.radio || !radioLow(state) || refilling === state.radio) return
   const radio = (refilling = state.radio)
-  return radioEntries(api, radio.server, radio.source, radioExclude(state))
+  return radioEntries(apiFor(radio.server), radio.server, radio.source, radioExclude(state))
     .then((entries) => queue.set((now) => (now?.radio === radio ? refilled(now, entries) : now)))
     .catch(() => {
       // Unreachable for now: asked again at the next change of the queue (the next track).
@@ -182,11 +182,11 @@ export function takeRestoredAt(key: string): number | undefined {
   return seconds
 }
 
-/** Loads the saved queue once (its songs on the server `server`, the one this TV knows), then saves every change. */
-export async function loadQueue(server: string) {
+/** Loads the saved queue once (its song on one of the servers in use, `keys`), then saves every change. */
+export async function loadQueue(keys: string[]) {
   if (loaded) return
   loaded = true
-  const saved = restore(await storage.get(KEY).catch(() => null), (on) => on === server)
+  const saved = restore(await storage.get(KEY).catch(() => null), (on) => keys.includes(on))
   if (!queue.get()) {
     restoredAt = position = saved.position
     queue.set(saved.queue)

@@ -47,7 +47,7 @@ export default function Requests() {
       void loadMine()
     }, [loadMine]),
   )
-  useReloadOn(requestsChanged, () => void loadMine(), 800)
+  useReloadOn(requestsChanged, () => void loadMine(), 800, key)
 
   async function search() {
     if (!query.trim()) return

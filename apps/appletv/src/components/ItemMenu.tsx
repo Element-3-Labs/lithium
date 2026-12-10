@@ -22,7 +22,7 @@ export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => voi
 type Anchor = { x: number; y: number; width: number; height: number }
 const open = createStore<{ actions: MenuAction[]; anchor: Anchor } | null>(null)
 /** A playlist for these items is being picked ("Add to playlist…", AddToPlaylist.tsx). */
-export const addingToPlaylist = createStore<{ items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
+export const addingToPlaylist = createStore<{ server: string; items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
 
 /** Opens `actions` by the view `at` (a ref's measured window frame). */
 export function openMenu(actions: MenuAction[], at: View | null) {
@@ -129,18 +129,18 @@ export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shu
 }
 
 /** Favorites, Later and "Add to playlist…" for an item that plays or holds media; none for others. */
-export function playlistActions(api: ApiClient, item: Pick<Item, 'id' | 'kind' | 'title'>, { builtin = true } = {}): MenuAction[] {
+export function playlistActions(api: ApiClient, server: string, item: Pick<Item, 'id' | 'kind' | 'title'>, { builtin = true } = {}): MenuAction[] {
   if (!mediaKind(item.kind)) return []
-  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(api, kind, item.id).catch(() => {})
+  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(api, server, kind, item.id).catch(() => {})
   const leaf = builtin && builtinKinds.includes(item.kind)
   return [
     ...(leaf
       ? [
-          { label: builtinEntry('favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
-          { label: builtinEntry('later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
+          { label: builtinEntry(server, 'favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
+          { label: builtinEntry(server, 'later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
         ]
       : []),
-    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => addingToPlaylist.set({ items: [item] }), group: !leaf },
+    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => addingToPlaylist.set({ server, items: [item] }), group: !leaf },
   ]
 }
 
@@ -168,7 +168,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
       ...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(api, key, { seed: item.id }, item.title) }] : []),
       ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []),
-      ...playlistActions(api, item),
+      ...playlistActions(api, key, item),
     ]
   }
   if (isMusic(item.kind)) return []
@@ -184,6 +184,6 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   const parent = up(item.parent_id)
   if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
   if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
-  actions.push(...playlistActions(api, item))
+  actions.push(...playlistActions(api, key, item))
   return actions
 }

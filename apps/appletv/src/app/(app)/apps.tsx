@@ -24,9 +24,9 @@ const kindOf = (app: OpenApp) => ((app.report as { platform?: string } | null)?.
  * controls are on this page, without the queue's buttons.
  */
 export default function Screen() {
-  const { api } = useSession()
+  const { api, key } = useSession()
   useArtwork(null)
-  useFollowOtherApps(api)
+  useFollowOtherApps(api, key)
   const apps = otherApps.use()
   const held = controlling.use()
   const controlled = (held && apps?.find((a) => a.id === held.id)) ?? null

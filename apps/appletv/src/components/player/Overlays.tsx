@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
+import { ServerScope } from '@/lib/session'
 import { Button } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
 import type { PlayerEpisode } from '@/lib/series'
@@ -36,7 +37,11 @@ export function UpNext({ next, counting, onPlay, onCancel }: { next: PlayerEpiso
   return (
     <View accessibilityLabel="Up next" style={[corner, { width: px(416), flexDirection: 'row', gap: space[4], padding: space[4], borderRadius: radius.xl, backgroundColor: withAlpha(colors.surfaceRaisedFlat, 0.95), boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }]}>
       <View style={{ width: px(144), aspectRatio: 16 / 9, overflow: 'hidden', borderRadius: radius.md, backgroundColor: theme.surfaceRaised }}>
-        {next.poster ? <AuthImage path={next.poster} width={px(144)} style={{ width: '100%', height: '100%' }} /> : null}
+        {next.poster ? (
+          <ServerScope server={next.server}>
+            <AuthImage path={next.poster} width={px(144)} style={{ width: '100%', height: '100%' }} />
+          </ServerScope>
+        ) : null}
         {counting && (
           <View accessibilityLiveRegion="polite" accessibilityLabel={`Plays in ${left} seconds`} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.5)' }}>
             <Text style={[type.headline, { color: colors.foreground }]}>{left}</Text>

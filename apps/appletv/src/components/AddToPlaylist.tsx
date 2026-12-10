@@ -4,7 +4,7 @@ import { ListMusic, Plus } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
-import { useSession } from '@/lib/session'
+import { ServerScope, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
@@ -14,7 +14,12 @@ import { Button, Dialog, ErrorText, Field } from './ui'
 /** "Add to playlist…" (web components/playlists/AddToPlaylistDialog.tsx): the playlists that take these items, or a new one. */
 export function AddToPlaylist() {
   const request = addingToPlaylist.use()
-  return request ? <Picker key={request.items.map((i) => i.id).join()} items={request.items} /> : null
+  // The playlists of the items' server.
+  return request ? (
+    <ServerScope server={request.server}>
+      <Picker key={request.items.map((i) => i.id).join()} items={request.items} />
+    </ServerScope>
+  ) : null
 }
 
 function Picker({ items }: { items: { id: number; kind: string; title: string }[] }) {

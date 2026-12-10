@@ -50,17 +50,17 @@ describe('refillRadio', () => {
   it('does nothing while enough tracks are left, or without a radio', async () => {
     const { api, asked } = fakeApi(async () => [track(9)])
     queue.set(radioQueue([1, 2, 3, 4, 5].map(entry), radio))
-    await refillRadio(api)
+    await refillRadio(() => api)
     queue.set({ items: [entry(1)], index: 0, paused: false, repeat: 'off' })
-    await refillRadio(api)
+    await refillRadio(() => api)
     expect(asked).toEqual([])
   })
 
   it('appends the next tracks once low, avoiding the ones played, and asks once at a time', async () => {
     const { api, asked } = fakeApi(async () => [track(10), track(11)])
     queue.set(radioQueue([1, 2, 3].map(entry), radio))
-    const first = refillRadio(api)
-    expect(refillRadio(api)).toBeUndefined()
+    const first = refillRadio(() => api)
+    expect(refillRadio(() => api)).toBeUndefined()
     await first
     expect(asked).toEqual([{ source: { mix: 7 }, exclude: [1, 2, 3] }])
     expect(queue.get()?.items.map((e) => e.item.id)).toEqual([1, 2, 3, 10, 11])
@@ -69,21 +69,21 @@ describe('refillRadio', () => {
   it('moves a radio that was waiting at its end on to the first new track', async () => {
     const { api } = fakeApi(async () => [track(5)])
     queue.set({ ...radioQueue([entry(1)], radio)!, waiting: true })
-    await refillRadio(api)
+    await refillRadio(() => api)
     expect(queue.get()).toMatchObject({ index: 1, paused: false, waiting: false })
   })
 
   it('pauses a waiting radio when the server can’t be reached', async () => {
     const { api } = fakeApi(async () => Promise.reject(new Error('down')))
     queue.set({ ...radioQueue([entry(1)], radio)!, waiting: true })
-    await refillRadio(api)
+    await refillRadio(() => api)
     expect(queue.get()).toMatchObject({ index: 0, paused: true, waiting: false })
   })
 
   it('drops tracks of a radio that was replaced meanwhile', async () => {
     const { api } = fakeApi(async () => [track(5)])
     queue.set(radioQueue([entry(1)], radio))
-    const asking = refillRadio(api)
+    const asking = refillRadio(() => api)
     queue.set({ items: [entry(8)], index: 0, paused: false, repeat: 'off' })
     await asking
     expect(queue.get()?.items.map((e) => e.item.id)).toEqual([8])

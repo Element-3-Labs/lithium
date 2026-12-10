@@ -15,6 +15,8 @@ type Palette = Schemas['Palette']
 export interface Art {
   palette?: Palette | null
   image?: string | null
+  /** The server the image is on (its key); unset: the screen's own (`useSession`). */
+  server?: string
 }
 
 /** The colours everything reads: the web's `--background`, `--surface`, … with an artwork palette applied. */
@@ -58,11 +60,12 @@ export const useFeatured = () => useArtworkContext().art
 /** Features `art` while this screen is in front (web: a page's palette and backdrop, until it unmounts). */
 export function useArtwork(art: Art | null) {
   const { claim, release } = useArtworkContext()
+  const { key: server } = useSession()
   const owner = useRef({}).current
-  const key = JSON.stringify(art)
+  const key = JSON.stringify(art) + server
   useFocusEffect(
     useCallback(() => {
-      claim(owner, art)
+      claim(owner, art && { server, ...art })
       return () => release(owner)
       // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `art`
     }, [key, owner, claim, release]),
@@ -95,12 +98,12 @@ export function useFocusArtwork(fallback: Art | null = null) {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setFeatured(art), on ? motion.featureIn : motion.featureOut)
   }, [])
-  /** `item` got the focus (`on`) or lost it; losing it is ignored once another tile has it, whichever event comes first. */
+  /** `item` (on `server`, else the screen's) got the focus (`on`) or lost it; losing it is ignored once another tile has it, whichever event comes first. */
   const feature = useCallback(
-    (item: Item, on: boolean) => {
+    (item: Item, on: boolean, server?: string) => {
       if (!on && wanted.current !== item) return
       wanted.current = on ? item : null
-      show(on ? artOf(item) : null, on)
+      show(on ? { ...artOf(item), ...(server && { server }) } : null, on)
     },
     [show],
   )

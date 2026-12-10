@@ -62,10 +62,17 @@ export function playerControl(command: PlayerControl, now: Now | null, music: Qu
   }
 }
 
-/** The ids of `refs` on server `server` (the one this TV knows), in their order; others left out. */
-export function idsOn(refs: string[], server: string): number[] {
-  // shortcut: the TV knows one server; songs of others are left out.
-  return refs.map(parseRef).flatMap((r) => (r && r.server === server ? [r.id] : []))
+/** The ids of `refs` by server, for the servers this TV uses (`keys`), in their order; others left out. */
+export function idsOn(refs: string[], keys: string[]): Map<string, number[]> {
+  const by = new Map<string, number[]>()
+  for (const r of refs.map(parseRef)) if (r && keys.includes(r.server)) by.set(r.server, [...(by.get(r.server) ?? []), r.id])
+  return by
+}
+
+/** `entries` found on several servers, back in the order of `refs`. */
+export function sortByRefs(entries: Entry[], refs: string[]): Entry[] {
+  const at = (e: Entry) => refs.indexOf(`s-${e.server}-${e.item.id}`)
+  return [...entries].sort((a, b) => at(a) - at(b))
 }
 
 /** "3 of 4" when some were left out. */

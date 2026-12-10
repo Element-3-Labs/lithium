@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated'
 import { useFeatured, useTheme } from '@/lib/artwork'
+import { ServerScope } from '@/lib/session'
 import { AuthImage } from './AuthImage'
 
 /**
@@ -14,12 +15,15 @@ import { AuthImage } from './AuthImage'
 export function FocusBackdrop() {
   const { width, height } = useWindowDimensions()
   const { background } = useTheme()
-  const image = useFeatured()?.image ?? null
+  const featured = useFeatured()
+  const image = featured?.image ?? null
   const clear = `${background}00`
   const still = useReducedMotion()
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <AuthImage path={image} width={width * 0.7} transition={still ? 0 : motion.backdrop} style={{ position: 'absolute', top: 0, right: 0, width: '70%', height: height * 0.7, opacity: effects.backdropOpacity }} />
+      <ServerScope server={featured?.server}>
+        <AuthImage path={image} width={width * 0.7} transition={still ? 0 : motion.backdrop} style={{ position: 'absolute', top: 0, right: 0, width: '70%', height: height * 0.7, opacity: effects.backdropOpacity }} />
+      </ServerScope>
       <LinearGradient colors={[background, clear]} locations={[0.3, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
       <LinearGradient colors={[background, clear]} locations={[0.35, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFill} />
       {!image && (

@@ -101,18 +101,18 @@ export function castReport(data: { receiver: number; index?: number; state: Cast
 }
 
 /**
- * The server's event connection (`lib/events.ts`) while signed in: allowed, this TV accepts casting (it
- * announces itself as a TV, opens the player on `cast.play` and hands `cast.control` to it); always, it
- * follows what it cast to a speaker (`cast.state`).
+ * The servers' event connections (`lib/events.ts`) while signed in: allowed, this TV accepts casting
+ * from any of them (it announces itself as a TV, opens the player on that server's `cast.play` and
+ * hands `cast.control` to it); always, it follows what it cast to a speaker (`cast.state`).
  */
-export function useCastReceiver(server: string | null, token: string | null) {
+export function useCastReceiver(signedIn: boolean) {
   const { allow, name } = receiverSettings.use()
-  const on = !!server && !!token && allow
+  const on = signedIn && allow
   useEffect(() => {
     if (!on) return
     announce({ name, kind: 'tv' })
     return () => announce(null)
-  }, [on, server, token, name])
+  }, [on, name])
   useServerEvents((event) => {
     if (event.type === 'cast.state') return castReport(event.data as Parameters<typeof castReport>[0])
     if (!on) return
@@ -120,8 +120,18 @@ export function useCastReceiver(server: string | null, token: string | null) {
       const cast = event.data as CastPlay
       router.push({
         pathname: '/play/[file]',
-        params: { file: 'cast', grant: cast.grant, item: String(cast.item.id), title: cast.item.title, start: String(cast.start), audio: String(cast.audio_stream ?? ''), subtitle: String(cast.subtitle_stream ?? ''), from: `${cast.from.user} · ${cast.from.device}` },
+        params: {
+          file: 'cast',
+          server: event.server,
+          grant: cast.grant,
+          item: String(cast.item.id),
+          title: cast.item.title,
+          start: String(cast.start),
+          audio: String(cast.audio_stream ?? ''),
+          subtitle: String(cast.subtitle_stream ?? ''),
+          from: `${cast.from.user} · ${cast.from.device}`,
+        },
       })
     } else if (event.type === 'cast.control') castControl.current?.(event.data as CastControl)
-  })
+  }, null)
 }

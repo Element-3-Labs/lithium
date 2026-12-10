@@ -10,7 +10,7 @@ import { Focusable } from '@/components/Focusable'
 import { Dialog } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
 import type { PlayerEpisode } from '@/lib/series'
-import { useSession } from '@/lib/session'
+import { ServerScope, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
 /**
@@ -169,19 +169,23 @@ export function StreamInfo({ open, onClose, session, fileId, size, quality }: { 
 }
 
 /** The season's episodes beside the picture; the one playing is marked and focused (web EpisodeList). */
-export function EpisodeList({ open, onClose, episodes, current, onPlay }: { open: boolean; onClose: () => void; episodes: PlayerEpisode[]; current: number; onPlay: (id: number) => void }) {
+export function EpisodeList({ open, onClose, episodes, current, onPlay }: { open: boolean; onClose: () => void; episodes: PlayerEpisode[]; current: { id: number; server: string }; onPlay: (episode: PlayerEpisode) => void }) {
   const theme = useTheme()
   return (
     <Sheet open={open} onClose={onClose} title="Episodes" width={px(448)}>
       <View style={{ gap: space[1], paddingHorizontal: space[3] }}>
         {episodes.map((episode) => {
-          const playing = episode.id === current
+          const playing = episode.id === current.id && episode.server === current.server
           return (
-            <Focusable key={episode.id} ring={false} hasTVPreferredFocus={playing} accessibilityRole="button" accessibilityLabel={`${playing ? `${episode.label} · Playing` : episode.label}, ${episode.title}${episode.watched ? ', watched' : ''}`} accessibilityState={{ selected: playing }} onPress={() => onPlay(episode.id)}>
+            <Focusable key={`${episode.server}:${episode.id}`} ring={false} hasTVPreferredFocus={playing} accessibilityRole="button" accessibilityLabel={`${playing ? `${episode.label} · Playing` : episode.label}, ${episode.title}${episode.watched ? ', watched' : ''}`} accessibilityState={{ selected: playing }} onPress={() => onPlay(episode)}>
               {({ focused }) => (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4], padding: space[3], borderRadius: radius.lg, backgroundColor: focused || playing ? theme.surfaceRaised : undefined, borderWidth: 1, borderColor: playing ? `${theme.accent.slice(0, 7)}99` : 'transparent' }}>
                   <View style={{ width: px(112), aspectRatio: 16 / 9, overflow: 'hidden', borderRadius: radius.md, backgroundColor: theme.surface }}>
-                    {episode.poster ? <AuthImage path={episode.poster} width={px(112)} style={{ width: '100%', height: '100%' }} /> : null}
+                    {episode.poster ? (
+                      <ServerScope server={episode.server}>
+                        <AuthImage path={episode.poster} width={px(112)} style={{ width: '100%', height: '100%' }} />
+                      </ServerScope>
+                    ) : null}
                     {episode.progress > 0 && !episode.watched && (
                       <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: px(4), backgroundColor: 'rgba(0,0,0,0.6)' }}>
                         <View style={{ height: '100%', width: `${Math.min(1, episode.progress) * 100}%`, backgroundColor: theme.accent }} />

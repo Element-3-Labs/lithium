@@ -7,14 +7,15 @@ import { Alert, CardGrid, Muted, SettingsCard, SettingsLayout, SwitchRow } from 
 import { Avatar } from '@/components/Sidebar'
 import { Button, Field } from '@/components/ui'
 import { notice } from '@/lib/queue'
-import { useSession } from '@/lib/session'
+import { useServers, useSession } from '@/lib/session'
 import { colors, px, space, type } from '@/theme'
 
 const blankPin = { pin: '', password: '', open: false }
 
 /** web pages/settings/index.tsx ("Your account"). */
 export default function Screen() {
-  const { api, user, setUser, signOut } = useSession()
+  const { api, user, setUser } = useSession()
+  const { inUse, signOutOf } = useServers()
   const isLocal = user?.kind !== 'remote'
   const [profile, setProfile] = useState({ display_name: '', email: '' })
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '' })
@@ -151,7 +152,7 @@ export default function Screen() {
               label="Sign out"
               icon={<LogOut size={px(16)} color={colors.foreground} />}
               onPress={async () => {
-                await signOut()
+                await Promise.all(inUse.map((s) => signOutOf(s.key)))
                 router.replace('/sign-in')
               }}
             />
