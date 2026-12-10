@@ -11,6 +11,12 @@
         ],
         "createdAt": "2026-12-08T00:45:01.478Z",
         "reason": "Claude triage: the avatar img ships hidden and the script sets a GitHub avatar src before showing it; initials otherwise"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "menlo",
+        "createdAt": "2026-12-10T17:10:18.820Z",
+        "reason": "Claude: the Apple TV's stand-in for the web's font-mono (system monospace) on codes, tokens and versions; already used in about, agents and music-apps"
       }
     ]
   }
