@@ -2,6 +2,31 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.6.0 — 2026-12-10
+
+### New
+- **Music radios:** endless music picked by rules (genres, years, favorites, your ratings, what you haven't played lately, how much to discover), in Radio libraries. Start one from an artist, an album or a song, or make your own.
+- **Listening history:** send what you play to **ListenBrainz** or **Last.fm** (now playing, plays and loved tracks), and import your past plays from them once. Link them in Settings → Music apps. For Last.fm, an admin enters a Last.fm API key in the server's Posters and info settings.
+- **Jellyfin music apps:** Finamp, Manet, Feishin and Music Assistant play your music, as Jellyfin apps. They sign in with the same music app password as Subsonic apps.
+- **Music on Sonos and DLNA speakers,** with the queue: next, previous, and jumping to any track from the cast bar. Sonos rooms that play together show as one speaker.
+- **Home Assistant:** an integration that shows each open Lithium app, and each TV or speaker, as a media player. Browse your music, radios and playlists from Home Assistant and play them anywhere. It signs in with an API token with the Control permission.
+- **Discord:** the desktop app can show what you listen to on Discord ("Listening to"). Turn it on in Settings → Playback.
+- **Imports from Jellyfin and Navidrome:** an admin can bring in favorites, ratings, play counts and playlists once, in the server's Connections settings.
+- **WhatsApp notifications:** link a WhatsApp number to the server and get notices there, with their poster.
+- **Notifications choose what they tell you:** which libraries and genres, and what counts as new. Notices carry a poster, or a preview of the new titles, and an emoji for each kind.
+- **About Lithium**, first in the profile menu: the version, the build, each server's version, and **Check for updates**.
+- **Share Lithium** and **Sponsor Lithium** from the profile menu, the You page and About (not on TVs).
+- **Feedback** you send opens an issue on Lithium's GitHub, so you can follow it. Private details stay out of it.
+- **Agent tokens** can be made never to expire, without Advanced settings.
+- Radios are counted apart from stations on Home, library cards and rows.
+- The music bar's cover shows an arrow on hover or focus: it opens the full player.
+- No Beta badge beside the logo.
+
+### Fixed
+- Closing the profile menu no longer scrolls the page.
+- A radio library's card says Ready to listen instead of waiting for a first scan.
+- Notification settings open on servers that don't send new-title filters yet.
+
 ## 0.5.2 — 2026-12-09
 
 ### New
