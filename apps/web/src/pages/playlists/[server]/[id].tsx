@@ -8,6 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import FocusBackdrop from '@/components/FocusBackdrop'
 import { ItemContextMenu, ItemMenuButton, type MenuAction } from '@/components/ItemMenu'
 import KindPicker from '@/components/playlists/KindPicker'
 import PlaylistCover from '@/components/playlists/PlaylistCover'
@@ -61,7 +62,7 @@ export default function Page() {
   }, [params])
   const { libraries } = useLibraries()
   // The row focused or hovered tints the page with its colours, as tiles do elsewhere.
-  const { feature } = useFocusArtwork()
+  const { featured, feature } = useFocusArtwork()
   const [said, setSaid] = useState('')
   const list = useRef<HTMLOListElement>(null)
   useTitle(`${playlist?.name ?? 'Playlist'} · Lithium`)
@@ -198,9 +199,13 @@ export default function Page() {
     ]
   }
   const kinds = playlist.allowed_kinds?.map((k) => KIND_LABELS[k]).join(', ')
+  // Behind the page: the row focused or hovered, else the one playing; a song shows its album's cover.
+  const behind = featured ?? entries.find((entry) => isCurrent(nowPlaying, { server, item: entry })) ?? null
+  const backdrop = behind && { ...behind, poster_url: behind.poster_url ?? (behind.parent_id != null ? `/api/v1/items/${behind.parent_id}/images/poster?v=0` : null) }
 
   return (
     <article className="flex flex-col gap-10">
+      <FocusBackdrop item={backdrop} server={server} />
       <header className="grid gap-8 md:grid-cols-[minmax(10rem,14rem)_1fr] md:items-end">
         <PlaylistCover server={server} covers={playlist.covers} kind={playlist.kind} className="w-full shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]" />
         <div className="flex flex-col gap-4">

@@ -1,6 +1,6 @@
 // Playlists: create one from a track's menu, keep it to music, share it with Rita (Can add); she
-// can't add a movie but adds a track; Alex sees it new and who added it, reorders by drag, removes,
-// plays it.
+// can't add a movie but adds a track; Alex sees it new and who added it, sees a song's cover behind
+// the page when he hovers it, reorders by drag, removes, plays it (its cover stays behind the page).
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/playlists.mjs
 // The server has `alex` (owner) and `rita` (user) with the password below, a Music library with an
 // album of 2+ tracks, and a Movies library.
@@ -110,6 +110,17 @@ async function run(name) {
   await alex.getByText(`Added by ${rita.display_name}`, { exact: false }).first().waitFor()
   await alex.screenshot({ path: `${out}/playlists-${name}-page.png` })
 
+  step('hovering a song shows its album’s cover behind the page')
+  // FocusBackdrop's picture, once it has faded in.
+  const behind = () => alex.evaluate(() => [...document.images].find((i) => i.className.includes('h-[70vh]') && i.className.includes('opacity-30'))?.getAttribute('src') ?? null)
+  const songRow = alex.getByRole('list', { name: 'Playlist' }).locator(':scope > li[data-row]').first()
+  const box = await songRow.boundingBox()
+  await alex.mouse.move(box.x + 300, box.y + box.height / 2, { steps: 5 })
+  await alex.waitForFunction(() => [...document.images].some((i) => i.className.includes('h-[70vh]') && i.className.includes('opacity-30') && /poster/.test(i.getAttribute('src') ?? '')), null, { timeout: 5000 })
+  await alex.screenshot({ path: `${out}/playlists-${name}-hover.png` })
+  await alex.mouse.move(5, 5, { steps: 5 })
+  await alex.waitForFunction(() => ![...document.images].some((i) => i.className.includes('h-[70vh]') && i.className.includes('opacity-30')), null, { timeout: 5000 })
+
   step('he drags the second item first, removes one, and plays it')
   const rows = alex.getByRole('list', { name: 'Playlist' }).locator(':scope > li[data-row]')
   const titles = () => rows.evaluateAll((els) => els.map((el) => el.querySelector('[data-act="play"]')?.getAttribute('aria-label')))
@@ -133,6 +144,10 @@ async function run(name) {
   // As on an album: the row that plays is marked, and offers Pause.
   await rows.first().locator('[data-act="play"][aria-pressed="true"]').waitFor()
   await rows.first().getByRole('button', { name: /^Pause: / }).waitFor()
+  // With nothing hovered, the cover of what plays stays behind the page.
+  await alex.mouse.move(5, 5, { steps: 5 })
+  await alex.waitForFunction(() => [...document.images].some((i) => i.className.includes('h-[70vh]') && i.className.includes('opacity-30') && /poster/.test(i.getAttribute('src') ?? '')), null, { timeout: 5000 })
+  if (!(await behind())) throw new Error('no cover behind the page while a song plays')
   // Keys on a row: the focus ring goes round the whole row, handle and Remove included.
   await rows.first().locator('[data-act="play"]').focus()
   await alex.keyboard.press('Tab')
