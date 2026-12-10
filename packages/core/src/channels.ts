@@ -1,0 +1,121 @@
+import type { Schemas } from '@lithium/api-client'
+import { withScheme } from './address'
+
+/** Where a person's notifications can go. */
+export type ChannelKind = 'telegram' | 'discord' | 'slack' | 'email' | 'ntfy' | 'webhook' | 'whatsapp' | 'device'
+
+/** `group`: picked among the linked WhatsApp number's groups. */
+export type ChannelField = { name: 'secret' | 'chat_id' | 'address' | 'topic' | 'server' | 'phone' | 'group'; label: string; placeholder?: string; secret?: boolean; optional?: boolean; advanced?: boolean }
+
+/** Each kind of channel: its fields and how to get them. */
+export const CHANNEL_KINDS: { kind: ChannelKind; label: string; how: string; fields: ChannelField[] }[] = [
+  {
+    kind: 'device',
+    label: 'This device',
+    how: 'Your system shows them while Lithium runs here.',
+    fields: [],
+  },
+  {
+    kind: 'telegram',
+    label: 'Telegram',
+    how: 'Create a bot with @BotFather and copy its token. Send your bot a message, then get your chat id from @userinfobot.',
+    fields: [
+      { name: 'secret', label: 'Bot token', placeholder: '123456:ABC…', secret: true },
+      { name: 'chat_id', label: 'Chat id', placeholder: '123456789 or @channel' },
+    ],
+  },
+  {
+    kind: 'discord',
+    label: 'Discord',
+    how: 'In a channel’s settings: Integrations, Webhooks, New Webhook, then Copy Webhook URL.',
+    fields: [{ name: 'secret', label: 'Webhook URL', placeholder: 'https://discord.com/api/webhooks/…', secret: true }],
+  },
+  {
+    kind: 'slack',
+    label: 'Slack',
+    how: 'Create a Slack app with Incoming Webhooks turned on, add a webhook to a channel, and copy its URL.',
+    fields: [{ name: 'secret', label: 'Webhook URL', placeholder: 'https://hooks.slack.com/services/…', secret: true }],
+  },
+  {
+    kind: 'email',
+    label: 'Email',
+    how: 'Sent through the server’s email, set by an admin.',
+    fields: [{ name: 'address', label: 'Your address', placeholder: 'you@example.com' }],
+  },
+  {
+    kind: 'ntfy',
+    label: 'ntfy',
+    how: 'Pick a topic name hard to guess, and subscribe to it in the ntfy app.',
+    fields: [
+      { name: 'topic', label: 'Topic', placeholder: 'lithium-a7f3k2' },
+      { name: 'server', label: 'Server', placeholder: 'https://ntfy.sh', optional: true, advanced: true },
+      { name: 'secret', label: 'Access token', secret: true, optional: true, advanced: true },
+    ],
+  },
+  {
+    kind: 'whatsapp',
+    label: 'WhatsApp',
+    how: 'Sent from the WhatsApp number the server’s admin linked, to yours.',
+    fields: [{ name: 'phone', label: 'Your number', placeholder: '+41 79 123 45 67' }],
+  },
+  {
+    kind: 'webhook',
+    label: 'Webhook',
+    how: 'Lithium posts JSON to it: {key, title, body, link}. Home Assistant, n8n and others take it.',
+    fields: [{ name: 'secret', label: 'URL', placeholder: 'https://…', secret: true }],
+  },
+]
+
+export const channelKind = (kind: string) => CHANNEL_KINDS.find((k) => k.kind === kind)
+
+/** A phone number in international format (`+41 79 123 45 67`, `0041…`) as `+` and its digits; `null` if it isn't one. */
+export function phoneNumber(input: string): string | null {
+  const text = input.trim()
+  const rest = text.startsWith('+') ? text.slice(1) : text.startsWith('00') ? text.slice(2) : null
+  const digits = rest?.replace(/[\s.()-]/g, '')
+  return digits && /^[1-9]\d{7,14}$/.test(digits) ? `+${digits}` : null
+}
+
+/** A channel's choice for one notification: as the person's switch, or on or off here. */
+export type ChannelOverride = 'same' | 'on' | 'off'
+
+export const overrideOf = (overrides: Record<string, boolean>, key: string): ChannelOverride =>
+  overrides[key] === undefined ? 'same' : overrides[key] ? 'on' : 'off'
+
+/** The overrides with `key` set to `choice` ("same" removes it). */
+export function withOverride(overrides: Record<string, boolean>, key: string, choice: ChannelOverride): Record<string, boolean> {
+  const next = { ...overrides }
+  if (choice === 'same') delete next[key]
+  else next[key] = choice === 'on'
+  return next
+}
+
+export type ChannelForm = Partial<Record<ChannelField['name'], string>> & { name?: string }
+
+const config = (form: ChannelForm): Schemas['ChannelConfig'] => {
+  const out: Schemas['ChannelConfig'] = {}
+  for (const name of ['chat_id', 'address', 'topic', 'server', 'phone', 'group'] as const) {
+    const value = form[name]?.trim()
+    // A number not in international format goes as typed: the server says what's wrong.
+    if (value) out[name] = name === 'server' ? withScheme(value) : name === 'phone' ? (phoneNumber(value) ?? value) : value
+  }
+  return out
+}
+
+/** The secret as saved: a webhook's address gets its scheme (`hooks.slack.com/…` → `https://…`). */
+const secretOf = (kind: string, form: ChannelForm) => {
+  const secret = form.secret?.trim()
+  return secret && ['discord', 'slack', 'webhook'].includes(kind) ? withScheme(secret) : secret
+}
+
+/** `POST /me/channels` for a new channel of `kind`. */
+export function newChannel(kind: ChannelKind, form: ChannelForm): Schemas['NewChannel'] {
+  const secret = secretOf(kind, form)
+  return { kind, name: form.name?.trim() || null, config: config(form), ...(secret ? { secret } : {}) }
+}
+
+/** `PATCH /me/channels/{id}` from the edit form: a blank secret keeps the saved one. */
+export function channelChange(kind: string, form: ChannelForm): Schemas['ChannelChange'] {
+  const secret = secretOf(kind, form)
+  return { name: form.name?.trim() || undefined, config: config(form), ...(secret ? { secret } : {}) }
+}
