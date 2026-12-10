@@ -64,7 +64,10 @@ async function run(name) {
         await rita.screenshot({ path: `${out}/discover-${name}-${label}-failed.png` })
         throw e
       })
-    await rita.getByRole('heading', { level: 1, name: title }).waitFor()
+    // The tile's name is TMDB's, the page's may be TVmaze's ("Maxton Hall – The World Between Us" and "Maxton Hall"): one
+    // holds the other. The request keeps the page's.
+    const heading = (await rita.getByRole('heading', { level: 1 }).first().textContent()).trim()
+    if (!title.toLowerCase().includes(heading.toLowerCase()) && !heading.toLowerCase().includes(title.toLowerCase())) throw new Error(`the page is “${heading}”, the tile “${title}”`)
     await covers(rita)
     await rita.screenshot({ path: `${out}/discover-${name}-${label}-not-here.png` })
     if (label === 'show') {
@@ -81,7 +84,7 @@ async function run(name) {
       return null
     }
     await rita.getByText('Waiting for an answer').waitFor()
-    return title
+    return heading
   }
 
   step('Rita opens Discover → Movies')
