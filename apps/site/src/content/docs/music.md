@@ -100,7 +100,7 @@ When a song has none of its own, opening **Lyrics** asks your server to find the
 
 ## The equalizer
 
-**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device and every server you use. **About this song** in the full player says which curve a song uses, and why. The setup checklist on Home has a **Try the equalizer by genre** step: it opens these settings, and is done once the equalizer is on with **Use the genre presets**.
+**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device and every server you use. On the Apple TV, whose player has no equalizer, the server plays songs through your curve as it converts them (in AAC, so a lossless file loses a little when a curve is on); with the equalizer off, songs play as their original files. It doesn't apply when casting, nor in the Android app's own player. **About this song** in the full player says which curve a song uses, and why. The setup checklist on Home has a **Try the equalizer by genre** step: it opens these settings, and is done once the equalizer is on with **Use the genre presets**.
 
 ## Covers
 

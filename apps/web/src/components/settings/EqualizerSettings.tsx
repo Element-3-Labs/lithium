@@ -71,7 +71,7 @@ export default function EqualizerSettings() {
     <>
       <label className="flex cursor-pointer items-start justify-between gap-6">
         <span>
-          <span className="block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use. Not when casting, nor in the Android and Apple TV apps’ own players.</span>
+          <span className="block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use, the Apple TV app included. Not when casting, nor in the Android app’s own player.</span>
         </span>
         <Switch checked={eq.enabled} onCheckedChange={(enabled) => change({ ...eq, enabled })} aria-label="Equalizer" />
       </label>
