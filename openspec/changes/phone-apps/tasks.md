@@ -34,6 +34,7 @@
   - `capacitor.config.json` (`appId: computer.lithium.app`, `appName: Lithium`, `webDir: ../web/dist`);
   - `npx cap add ios`, the app icon from the web's logo, and a launch screen in the ground colour.
   Verify: `pnpm --filter ios sync` succeeds and `xcodebuild -sdk iphonesimulator` builds.
+  Status: done and `cap sync ios` succeeds; the xcodebuild is not checked yet (this Mac's Xcode 26.5 lacks the iOS platform; CI's `ios` job builds it).
 - [ ] 3.2 `Info.plist`:
   - `NSAppTransportSecurity` with `NSAllowsLocalNetworking` and `NSAllowsArbitraryLoadsInWebContent`;
   - `NSLocalNetworkUsageDescription`;
