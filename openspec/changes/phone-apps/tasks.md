@@ -39,7 +39,7 @@
   - `NSLocalNetworkUsageDescription`;
   - `UIBackgroundModes: audio`.
   `AppDelegate` sets the `AVAudioSession` category to `.playback`. The web view allows inline playback, Picture in Picture and AirPlay. Verify: in the iOS simulator, connecting to `http://<this Mac's address>:<port>` and signing in work.
-- [ ] 3.3 `apps/ios/README.md`: build, run on a device (pick a team in Xcode's Signing tab, Developer Mode on the iPhone), and what has been tested. Verify: the README lists the steps.
+- [x] 3.3 `apps/ios/README.md`: build, run on a device (pick a team in Xcode's Signing tab, Developer Mode on the iPhone), and what has been tested. Verify: the README lists the steps.
 
 ## 4. CI, docs and device checks
 

@@ -1,0 +1,3 @@
+# xcodebuild -derivedDataPath build (package.json "build"), and its CI zip
+/build/
+/*.zip

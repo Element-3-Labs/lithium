@@ -1,0 +1,9 @@
+{
+  "appId": "computer.lithium.app",
+  "appName": "Lithium",
+  "webDir": "../web/dist",
+  "ios": {
+    "contentInset": "never",
+    "allowsLinkPreview": false
+  }
+}
