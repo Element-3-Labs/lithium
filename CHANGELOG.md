@@ -2,6 +2,11 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.6.1 — 2026-12-10
+
+### New
+- **Seek previews are gone:** no more pictures over the scrubber, on the web or Apple TV. The background job is now "Reading files" and only reads media info, and the server deletes its old preview pictures on its first start, freeing that space.
+
 ## 0.6.0 — 2026-12-10
 
 ### New
@@ -22,7 +27,6 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - Radios are counted apart from stations on Home, library cards and rows.
 - The music bar's cover shows an arrow on hover or focus: it opens the full player.
 - No Beta badge beside the logo.
-- **Seek previews are gone:** no more pictures over the scrubber, on the web or Apple TV. The background job is now "Reading files" and only reads media info, and the server deletes its old preview pictures on its first start, freeing that space.
 
 ### Fixed
 - Closing the profile menu no longer scrolls the page.
