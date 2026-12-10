@@ -14,9 +14,9 @@
 - [x] 3.3 New titles filters, Listening history.
 - [x] 3.4 About, Sponsor, Share Lithium; the app's version from the release.
 - [x] 3.5 Live reloads on Requests, a library and a playlist.
-- [ ] 3.6 Several servers at once.
+- [x] 3.6 Several servers at once: Home, Search, a title's copies, seasons and the sidebar ("Movies · Sam's server") merge them; settings, playlists, requests and voice stay on the first server in use (`shortcut:` notes), as their data syncs per server.
 
 ## 4. Checks
 - [x] 4.1 `pnpm --filter appletv typecheck && pnpm --filter appletv test`, core and web typecheck.
-- [x] 4.2 In the tvOS simulator (signed in through the test defaults, driven by app commands): Home, the radio library and its first focus, a station playing, a radio refilling, voice Start radio, Your other apps with another app, About, Notifications, Music apps, Playlists, a playlist.
+- [x] 4.2 In the tvOS simulator (signed in through the test defaults, driven by app commands): Home, the radio library and its first focus, a station playing, a radio refilling, voice Start radio, Your other apps with another app, About, Notifications, Music apps, Playlists, a playlist, a movie playing (it started paused: fixed), two servers (sidebar, Servers, Search, a second server's library and posters, a renamed server).
 - [ ] 4.3 `apps/web/tests/e2e/appletv.mjs` and `appletv-parity.mjs`: XCUITest can't attach to tvOS simulators with Xcode 26.5 on macOS 27.2 ("unable to connect to com.apple.instruments.deviceservice.lockdown"); run them once Xcode is updated.
