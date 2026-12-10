@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { homeStats, interleave, libraryCount, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/home'
+import { continueRows, homeStats, interleave, libraryCount, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/home'
 import { parseSections } from '../src/homeSections'
 
 type Item = Schemas['Item']
@@ -94,5 +94,17 @@ describe('libraryCount', () => {
     expect(libraryCount(lib('radio', 0, 2))).toBe('2 radios')
     expect(libraryCount(lib('radio', 0))).toBe('0 stations')
     expect(libraryCount(lib('radio', 1, undefined))).toBe('1 station')
+  })
+})
+
+describe('continueRows', () => {
+  it('keeps one entry per title across servers, the copy played last, most recent first', () => {
+    const played = (id: number, tmdb: string, at: string) => ({ ...item(id, tmdb), last_played_at: at }) as Item
+    const rows = continueRows([
+      { server: 'a', item: played(1, '603', '2026-01-01') },
+      { server: 'b', item: played(7, '603', '2026-03-01') },
+      { server: 'a', item: played(2, '604', '2026-02-01') },
+    ])
+    expect(rows.map((r) => `${r.server}:${r.item.id}`)).toEqual(['b:7', 'a:2'])
   })
 })
