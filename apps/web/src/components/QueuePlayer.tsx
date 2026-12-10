@@ -193,10 +193,11 @@ export default function QueuePlayer() {
     return () => clearTimeout(done)
   }, [present])
   const view = present ? { state: state!, entry: entry!, detail: entryDetail ?? null } : shown.current
-  // The whole app takes the playing song's album colours (a title page opened since still shows
-  // its own), held here so a song change never drops them while the next one loads. Not on a TV,
-  // where music plays under pages that keep theirs.
-  useArtworkTheme(present && entry?.item.kind === 'track' && !isTv() ? (entryDetail?.colors ?? entry.item.colors) : undefined)
+  // The whole app takes the playing song's album colours, or the station's (a title page opened
+  // since still shows its own), held here so a song change never drops them while the next one
+  // loads. Not on a TV, where music plays under pages that keep theirs.
+  const themed = entry?.item.kind === 'track' || entry?.item.kind === 'station'
+  useArtworkTheme(present && themed && !isTv() ? (entryDetail?.colors ?? entry.item.colors) : undefined)
   // Controlling another app with nothing here: its queue still opens.
   if (!view) return away ? <QueuePanel /> : null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never

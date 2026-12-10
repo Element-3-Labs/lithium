@@ -201,25 +201,43 @@ async fn store_logo(
     let dir = state.metadata.images_dir.join(id.to_string());
     let _ = tokio::fs::remove_dir_all(&dir).await;
     let mut path = None;
+    let mut colors = None;
     if let Some((bytes, ext)) = logo {
         tokio::fs::create_dir_all(&dir)
             .await
             .map_err(anyhow::Error::from)?;
         let file = dir.join(format!("station-logo.{ext}"));
-        tokio::fs::write(&file, bytes)
+        tokio::fs::write(&file, &bytes)
             .await
             .map_err(anyhow::Error::from)?;
         path = Some(file.to_string_lossy().into_owned());
+        // Its colours tint the page and theme the app while it plays; a picture they can't be
+        // read from leaves it without, like any title.
+        colors = tokio::task::spawn_blocking(move || crate::metadata::palette::from_bytes(&bytes))
+            .await
+            .map_err(anyhow::Error::from)?
+            .ok()
+            .map(|p| serde_json::to_string(&p))
+            .transpose()
+            .map_err(anyhow::Error::from)?;
     }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
-    sqlx::query("UPDATE items SET local_poster = ?, local_mtime = ? WHERE id = ?")
-        .bind(path)
-        .bind(now)
-        .bind(id)
-        .execute(&state.db)
-        .await?;
+    // The usual sizes are made again from the new picture (`library::pictures`).
+    sqlx::query(
+        "UPDATE items SET local_poster = ?, local_mtime = ?, colors = ?, images_pending = ? WHERE id = ?",
+    )
+    .bind(&path)
+    .bind(now)
+    .bind(colors)
+    .bind(path.is_some())
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    if path.is_some() {
+        crate::library::pictures::request();
+    }
     Ok(())
 }
 

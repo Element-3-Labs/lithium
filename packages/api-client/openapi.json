@@ -27892,6 +27892,17 @@
           "cover_ids"
         ],
         "properties": {
+          "colors": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Palette",
+                "description": "The colours of its first album that has some: its tile tints the page like a title's."
+              }
+            ]
+          },
           "cover_ids": {
             "type": "array",
             "items": {

@@ -1,7 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
-import { memo, type ReactNode, useRef } from 'react'
+import { memo, type ReactNode } from 'react'
 import { episodeCode, plural, rtCaption } from '@lithium/core'
 import { Clapperboard, Film, Music, Radio, Tv } from 'lucide-react'
+import { useFeatureEvents } from '@/hooks/useFeatureEvents'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
@@ -83,7 +84,7 @@ export default memo(function PosterTile({
   // Its server doesn't answer: dimmed and marked, unless it plays from this device.
   const down = !useReachable(server) && !offline
   const serverName = servers.use().find((s) => s.key === server)?.name
-  const hovered = useRef(false)
+  const featureEvents = useFeatureEvents(onFeature && ((on) => onFeature(on ? item : null, server)))
 
   return (
     // The shape, for rows that size tiles to one height (Row).
@@ -93,20 +94,7 @@ export default memo(function PosterTile({
       to={`/title/${ref}`}
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
-      onFocus={() => onFeature?.(item, server)}
-      // The mouse moving onto it, not the page scrolling under a still pointer (WebKit reports
-      // that as a move of 0): a scroll would otherwise swap the backdrop and colours for every tile it passes.
-      onPointerMove={(event) => {
-        if (event.pointerType !== 'mouse' || hovered.current || (!event.movementX && !event.movementY)) return
-        hovered.current = true
-        onFeature?.(item, server)
-      }}
-      onBlur={() => onFeature?.(null, server)}
-      onMouseLeave={() => {
-        if (!hovered.current) return
-        hovered.current = false
-        onFeature?.(null, server)
-      }}
+      {...featureEvents}
       onClick={claim}
     >
       <div

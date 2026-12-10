@@ -34,8 +34,8 @@ export function Mosaic({ albums, width }: { albums: number[]; width: number }) {
  * plays, first on a radio library's page; selecting one plays it. Saving one into the library is for
  * admins, in the web. The first tile takes the focus when the page opens (`autoFocus`).
  */
-/** `onShown`: whether the row has radios, so the page's grid leaves the first focus to it. */
-export function MadeForYou({ autoFocus, onFocus, onShown }: { autoFocus: boolean; onFocus: () => void; onShown: (shown: boolean) => void }) {
+/** `onShown`: whether the row has radios, so the page's grid leaves the first focus to it. `onFeature`: a tile got or lost the focus; it tints the page with its first album's colours. */
+export function MadeForYou({ autoFocus, onFeature, onShown }: { autoFocus: boolean; onFeature: (item: Schemas['Item'], on: boolean) => void; onShown: (shown: boolean) => void }) {
   const { api, key } = useSession()
   const [radios, setRadios] = useState<Suggested[]>([])
   useEffect(() => {
@@ -63,13 +63,13 @@ export function MadeForYou({ autoFocus, onFocus, onShown }: { autoFocus: boolean
       tiles={radios.map((radio, i) => (
         <PosterTile
           key={radio.key}
-          // shortcut: a stand-in item (only what the tile reads); a tile of its own would take the radio itself.
-          item={{ id: 0, kind: 'mix', title: radio.title, genres: [], poster_url: null } as unknown as Schemas['Item']}
+          // shortcut: a stand-in item (only what the tile and the page's tint read); a tile of its own would take the radio itself.
+          item={{ id: 0, kind: 'mix', title: radio.title, genres: [], poster_url: null, colors: radio.colors } as unknown as Schemas['Item']}
           subtitle="Radio"
           accessibilityLabel={`Play ${radio.title}`}
           cover={<Mosaic albums={radio.cover_ids} width={layout.rowTile} />}
           autoFocus={autoFocus && i === 0}
-          onFeature={(_, on) => on && onFocus()}
+          onFeature={onFeature}
           onPress={() => startRadio(api, key, { suggested: radio.key }, radio.title)}
         />
       ))}

@@ -341,7 +341,10 @@ async fn radio_library_stations_from_the_directory_or_by_hand() {
     );
     let uploaded = put_logo(owner.clone(), square).await.unwrap();
     assert_eq!(uploaded.status(), StatusCode::OK);
-    assert!(json(uploaded).await["poster_url"].is_string());
+    let uploaded = json(uploaded).await;
+    assert!(uploaded["poster_url"].is_string());
+    // Its colours come from the logo, for the page's tint and the app's theme while it plays.
+    assert!(uploaded["colors"]["background"].is_string(), "{uploaded}");
     let stored = data
         .path()
         .join("images")
@@ -942,6 +945,14 @@ async fn suggested_radios_follow_play_history() {
     let rock = &later[0];
     assert_eq!(rock["title"], "Rock");
     assert_eq!(rock["cover_ids"], json!([m.albums["Origin"]]));
+    assert!(rock["colors"].is_null(), "Origin has no colours yet");
+    m.sql(&format!(
+        r##"UPDATE items SET colors = '{{"background":"#102030","accent":"#c08040","text":"#ffffff"}}' WHERE id = {}"##,
+        m.albums["Origin"]
+    ))
+    .await;
+    let coloured = suggested(m.robin.clone()).await;
+    assert_eq!(coloured[0]["colors"]["accent"], "#c08040");
     let (_, played) = m
         .next(&m.robin, json!({ "suggested": "genre:Rock" }), &[])
         .await;
@@ -1003,6 +1014,10 @@ async fn radios_are_made_by_admins_with_a_mosaic() {
     assert_eq!(mix["mix_rules"]["discovery"], 60);
     assert_eq!(mix["genres"], json!(["House"]));
     let poster = mix["poster_url"].as_str().expect("a mosaic poster");
+    assert!(
+        mix["colors"]["background"].is_string(),
+        "the mosaic's colours: {mix}"
+    );
     let image = call(&m.app, Method::GET, poster, Some(&m.robin), None).await;
     assert_eq!(image.status(), StatusCode::OK);
     let bytes = common::text_bytes(image).await;
@@ -1081,6 +1096,7 @@ async fn radios_are_made_by_admins_with_a_mosaic() {
     assert_eq!(renamed["mix_rules"]["genres"], json!(["Rock"]));
     // No Rock album has a cover: the mosaic goes.
     assert!(renamed["poster_url"].is_null());
+    assert!(renamed["colors"].is_null(), "no colours without a picture");
     let gone = call(&m.app, Method::DELETE, &one, Some(&m.owner), None).await;
     assert_eq!(gone.status(), StatusCode::NO_CONTENT);
     let (status, _) = m.next(&m.robin, json!({ "mix": id }), &[]).await;

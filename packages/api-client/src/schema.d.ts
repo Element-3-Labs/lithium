@@ -8337,6 +8337,7 @@ export interface components {
         Subtitles: "none" | "forced" | "chosen";
         /** @description A ready-made radio: computed for the listener, never stored (Save makes it a radio). */
         SuggestedRadio: {
+            colors?: null | components["schemas"]["Palette"];
             /** @description Up to 4 albums it plays, for its cover. */
             cover_ids: number[];
             /** @description What `{ suggested: key }` plays: `genre:<name>`, `decade:<year>`, `rediscover`, `new` or `favorites`. */

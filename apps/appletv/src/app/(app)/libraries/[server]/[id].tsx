@@ -280,7 +280,14 @@ function Library() {
       <ErrorText>{error}</ErrorText>
       {radio && (
         <View style={{ marginTop: rowGap }}>
-          <MadeForYou autoFocus={!arrived} onFocus={() => setArrived(true)} onShown={setMadeForYou} />
+          <MadeForYou
+            autoFocus={!arrived}
+            onFeature={(it, on) => {
+              if (on) setArrived(true)
+              feature(it, on)
+            }}
+            onShown={setMadeForYou}
+          />
         </View>
       )}
     </View>

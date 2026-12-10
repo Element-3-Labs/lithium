@@ -534,6 +534,9 @@ pub struct SuggestedRadio {
     pub rules: MixRules,
     /// Up to 4 albums it plays, for its cover.
     pub cover_ids: Vec<i64>,
+    /// The colours of its first album that has some: its tile tints the page like a title's.
+    #[schema(value_type = Option<crate::metadata::palette::Palette>)]
+    pub colors: Option<sqlx::types::Json<crate::metadata::palette::Palette>>,
 }
 
 /// The title and rules of the ready-made radio `key`; `None` for a key that isn't one.
@@ -659,11 +662,24 @@ pub async fn suggested(
         };
         let cover_ids = albums(state, current, &rules, 4, false).await?;
         if !cover_ids.is_empty() {
+            let mut colors = None;
+            for album in &cover_ids {
+                colors = sqlx::query_scalar(
+                    "SELECT colors FROM items WHERE id = ? AND colors IS NOT NULL",
+                )
+                .bind(album)
+                .fetch_optional(&state.db)
+                .await?;
+                if colors.is_some() {
+                    break;
+                }
+            }
             radios.push(SuggestedRadio {
                 key,
                 title,
                 rules,
                 cover_ids,
+                colors,
             });
         }
     }

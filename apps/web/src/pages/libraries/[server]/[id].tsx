@@ -378,7 +378,7 @@ export default function Page() {
         </div>
       </header>
 
-      {radio && <MadeForYou server={server} library={id} admin={admin} onSaved={() => void load()} />}
+      {radio && <MadeForYou server={server} library={id} admin={admin} onSaved={() => void load()} onFeature={feature} />}
       {/* Clips (16:9 frames) get tiles half again as wide as posters. */}
       <div ref={grid} className={cn('grid gap-x-6 gap-y-10', library?.kind === 'other' ? 'grid-cols-[repeat(auto-fill,minmax(14.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]')}>
         {items.map((item, i) =>
@@ -391,6 +391,7 @@ export default function Page() {
                   onPlay={() => playTile(item)}
                   onEdit={admin ? () => setStationDialog({ station: item }) : undefined}
                   onRemove={admin ? () => void removeStation(item) : undefined}
+                  onFeature={feature}
                 />
               ) : (
                 <PosterTile item={item} server={server} onFeature={feature} />
