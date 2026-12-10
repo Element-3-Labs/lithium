@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveFor, equalizerChoice, FLAT, genrePreset, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/lib/equalizer'
+import { curveFor, equalizerChoice, FLAT, genrePreset, isFlat, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/equalizer'
 
 const rock = PRESETS.find((p) => p.id === 'rock')!
 const bass = PRESETS.find((p) => p.id === 'bass-boost')!
@@ -94,5 +94,14 @@ describe('equalizerChoice', () => {
     expect(equalizerChoice(eq, ['Electronic', 'House'])).toEqual({ id: 'bass-boost', name: 'Bass boost', why: 'style', style: 'Electronic' })
     expect(equalizerChoice(eq, ['Hard Rock'])).toEqual({ id: 'rock', name: 'Rock', why: 'genre' })
     expect(equalizerChoice(eq, ['Other'])).toEqual({ id: 'pop', name: 'Pop', why: 'all' })
+  })
+})
+
+describe('isFlat', () => {
+  it('is true only when every gain and the preamp are zero', () => {
+    expect(isFlat(FLAT)).toBe(true)
+    expect(isFlat(curveFor(OFF, ['Rock']))).toBe(true)
+    expect(isFlat({ ...FLAT, preamp: -1 })).toBe(false)
+    expect(isFlat(curveFor({ ...OFF, enabled: true, preset: 'rock' }, []))).toBe(false)
   })
 })
