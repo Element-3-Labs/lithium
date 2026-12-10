@@ -12,6 +12,7 @@
 - web player subtitles does not display
 - tile size
 - AI assistant?
+- scrub thumbnails back?
 
 # Later
 
