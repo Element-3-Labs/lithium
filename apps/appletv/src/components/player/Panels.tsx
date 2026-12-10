@@ -17,11 +17,11 @@ import { colors, px, radius, space, type } from '@/theme'
  * The web's ui/sheet on the right: it slides in (320 ms) over a black/80 scrim; focus stays inside and
  * Menu closes it. `width`: the web's `sm:max-w-sm` (24rem) or `max-w-md` (28rem).
  */
-function Sheet({ open, onClose, title, width, children }: { open: boolean; onClose: () => void; title: string; width: number; children: ReactNode }) {
+function Sheet({ open, onClose, onDismiss, title, width, children }: { open: boolean; onClose: () => void; onDismiss?: () => void; title: string; width: number; children: ReactNode }) {
   const theme = useTheme()
   const { height } = useWindowDimensions()
   return (
-    <Modal transparent visible={open} animationType="none" onRequestClose={onClose}>
+    <Modal transparent visible={open} animationType="none" onRequestClose={onClose} onDismiss={onDismiss}>
       <Animated.View entering={FadeIn.duration(motion.sheetIn)} style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.8)' }}>
         <Animated.View entering={SlideInRight.duration(motion.sheetIn).easing(Easing.bezier(0.2, 0.8, 0.2, 1))} style={{ width, height, borderLeftWidth: 1, borderColor: theme.border, backgroundColor: theme.background }}>
           <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={{ flex: 1 }}>
@@ -75,11 +75,15 @@ export function SettingsPanel(props: {
   onSubtitle: (index: number | null) => void
   onQuality: (value: number | null) => void
   onSize: (size: SubtitleSize) => void
+  /** Opens "Find subtitles", for a file of this server (not a title cast here). */
+  onFind?: () => void
+  /** Once the sheet is gone (a dialog opened under it couldn't take the focus). */
+  onDismiss?: () => void
 }) {
   const theme = useTheme()
   const { session, audio, subtitle, quality, size } = props
   return (
-    <Sheet open={props.open} onClose={props.onClose} title="Settings" width={px(384)}>
+    <Sheet open={props.open} onClose={props.onClose} onDismiss={props.onDismiss} title="Settings" width={px(384)}>
       <View style={{ gap: space[6], paddingHorizontal: space[3] }}>
         {session && session.audio_tracks.length > 1 && (
           <Group label="Audio">
@@ -104,6 +108,15 @@ export function SettingsPanel(props: {
               </Text>
             </Option>
           ))}
+          {props.onFind && (
+            <Focusable ring={false} accessibilityRole="button" accessibilityLabel="Find subtitles…" onPress={props.onFind}>
+              {({ focused }) => (
+                <View style={{ paddingLeft: space[3] + px(16) + space[3], paddingRight: space[3], paddingVertical: space[2.5], borderRadius: radius.md, backgroundColor: focused ? theme.surfaceRaised : undefined }}>
+                  <Text style={[type.body, { color: theme.accent }]}>Find subtitles…</Text>
+                </View>
+              )}
+            </Focusable>
+          )}
         </Group>
 
         <Group label="Subtitle size">
