@@ -51,7 +51,6 @@ export const catalog: Group[] = [
       { title: 'Hardware acceleration', text: 'Uses NVENC, Quick Sync or VideoToolbox when the computer has them.', href: '/features/streaming/' },
       { title: 'Quality on request', text: 'Cap the quality yourself on a slow connection, from 20 down to 2 Mb/s.', href: '/features/streaming/' },
       { title: 'Up next and episode list', text: 'The next episode counts down before the credits; every episode is a click away in the player.', href: '/shows/' },
-      { title: 'Preview on the timeline', text: 'Move along the seek bar and see the frame you’ll land on.', href: '/shows/' },
       { title: 'Resume anywhere', text: 'Stop on the TV, continue on the laptop, for every person separately.' },
       { title: 'Subtitles', text: 'Embedded and external tracks, search by language, and automatic downloads in your languages.', href: '/movies/' },
       { title: 'Audio language', text: 'Each person picks preferred audio and subtitle languages once.' },
