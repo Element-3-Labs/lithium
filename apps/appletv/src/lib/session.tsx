@@ -90,13 +90,15 @@ async function loadKept(): Promise<{ list: Omit<ServerEntry, 'user'>[]; moved: b
   return { list, moved: true }
 }
 
-/** Who we are on server `s` (a refused token signs out of it); first named by its key if it was kept by its address. */
+/**
+ * Who we are on server `s` (a refused token signs out of it), and its name now (it may have been
+ * renamed); first named by its key if it was kept by its address.
+ */
 async function check(s: Omit<ServerEntry, 'user'>): Promise<ServerEntry> {
   const entry: ServerEntry = { ...s, user: null }
-  if (entry.key === entry.url) {
-    const found = await health(entry.url)
-    if (found) Object.assign(entry, { key: found.public_key, name: found.server_name })
-  }
+  const found = await health(entry.url)
+  if (found && entry.key === entry.url) entry.key = found.public_key
+  if (found && found.public_key === entry.key) entry.name = found.server_name
   if (entry.token && !entry.disabled) {
     try {
       entry.user = await unwrap(client(entry.url, entry.token).GET('/api/v1/me'))
