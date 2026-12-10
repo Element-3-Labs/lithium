@@ -1,7 +1,7 @@
 import { Redirect, router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { View } from 'react-native'
-import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui'
+import { Body, Button, ErrorText, Field, Screen, Title, Wordmark } from '@/components/ui'
 import { useServers } from '@/lib/session'
 import { space } from '@/theme'
 
@@ -36,6 +36,7 @@ export default function SignIn() {
 
   return (
     <Screen style={{ justifyContent: 'center', maxWidth: 720 }}>
+      <Wordmark style={{ marginBottom: space[8] }} />
       <Title>{others ? `Sign in to ${signingIn.name || 'this server'}` : 'Sign in to Lithium'}</Title>
       <Body muted>Use the account the owner made for you.</Body>
       <View style={{ gap: space[4] }}>

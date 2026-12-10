@@ -25,7 +25,7 @@ import { Skeleton } from './Skeleton'
 import { COVER, Facts, TitleHeader } from './TitleHeader'
 import { SeasonList } from './title/SeasonList'
 import { TrackList } from './title/TrackList'
-import { Button, Dialog, ErrorText, Field, TextButton } from './ui'
+import { Button, Dialog, ErrorText, Input, styles as ui, TextButton } from './ui'
 
 type TitleRequest = Schemas['TitleRequest']
 export type Asking = { kind: 'movie' | 'show' | 'album'; provider_id: string; title: string; year?: number | null; artist?: string | null; overview?: string | null; poster_url?: string | null }
@@ -53,7 +53,8 @@ export function NotHere({ reference, action, into }: { reference: string; action
   const [error, setError] = useState('')
   const found = typeof detail === 'object' && detail ? detail : null
   const askable = canRequest(user)
-  useArtwork(null)
+  // The title's backdrop behind the page, as on the web (the page's FocusBackdrop dims it).
+  useArtwork(found?.backdrop ? { image: found.backdrop } : null)
 
   const loadRequests = useCallback(async () => {
     const mine = await unwrap(api.GET('/api/v1/requests')).catch((): TitleRequest[] => [])
@@ -71,15 +72,19 @@ export function NotHere({ reference, action, into }: { reference: string; action
       live = false
     }
   }, [reference, attempt, api, maxAge, loadRequests])
-  /** Adds the title to a streaming library and opens it there (its check starts at once). */
+  const [checking, setChecking] = useState(false)
+  /** Adds the title to a streaming library and opens it there (its check starts at once); "Checking sources…" meanwhile. */
   const stream = async (library: Schemas['Library']) => {
     const ref = parseRef(reference)
     if (ref?.by !== 'provider') return
+    setChecking(true)
     try {
       const item = await unwrap(api.POST('/api/v1/libraries/{id}/titles', { params: { path: { id: library.id } }, body: { provider: ref.provider, id: ref.id } }))
       router.replace(`/title/s-${key}-${item.id}` as Href)
     } catch (e) {
       setError((e as Error).message)
+    } finally {
+      setChecking(false)
     }
   }
   const targets = streamTargets(libraries, found?.kind ?? '')
@@ -182,7 +187,7 @@ export function NotHere({ reference, action, into }: { reference: string; action
               ) : (
                 kind !== 'artist' && !targets.length && <Text style={[type.body, { color: colors.muted }]}>Not on your servers.</Text>
               )}
-              {targets[0] && <Button large primary={!canAsk} autoFocus={!canAsk} label="Stream now" icon={<Radio size={px(16)} color={canAsk ? colors.foreground : colors.accentForeground} />} onPress={() => void stream(targets[0]!)} />}
+              {targets[0] && <Button large primary={!canAsk} autoFocus={!canAsk} label={checking ? 'Checking sources…' : 'Stream now'} disabled={checking} icon={<Radio size={px(16)} color={canAsk ? colors.foreground : colors.accentForeground} />} onPress={() => void stream(targets[0]!)} />}
               {entries.length > 0 && <Button large label="Play previews" icon={<Play size={px(16)} color={colors.foreground} fill={colors.foreground} />} onPress={() => playNow(entries)} />}
               <ItemMenuButton actions={menu} />
             </>
@@ -197,7 +202,7 @@ export function NotHere({ reference, action, into }: { reference: string; action
         {found.tracks.length > 0 && (
           <Section title="Tracks">
             <TrackList
-              rows={found.tracks.map((t) => ({ key: String(t.n), number: t.n, title: t.title, length: t.length }))}
+              rows={found.tracks.map((t) => ({ key: String(t.n), number: t.n, title: t.title, length: t.length, preview: !!t.preview, playable: !!t.preview }))}
               current={current < 0 ? null : current}
               sounding={!playing?.paused}
               onActivate={playTrack}
@@ -303,7 +308,17 @@ export function RequestDialog({ candidate, direct, onClose, onSent }: { candidat
     <Dialog open onClose={onClose} title={`Request to add ${candidate.title}`} description={direct ? 'It goes on the wanted list and downloads when found.' : 'An admin of the server sees your request and answers it.'} width={px(576)}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space[5] }}>
         <View style={{ width: px(96), aspectRatio: candidate.kind === 'album' ? 1 : 2 / 3, borderRadius: radius.md, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>
-          {candidate.poster_url ? <AuthImage path={candidate.poster_url} width={px(96)} style={{ width: '100%', height: '100%' }} /> : null}
+          {candidate.poster_url ? (
+            <AuthImage path={candidate.poster_url} width={px(96)} style={{ width: '100%', height: '100%' }} />
+          ) : (
+            // The web's RequestCover: the kind's icon when there's no cover.
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              {(() => {
+                const Icon = candidate.kind === 'album' ? Disc3 : candidate.kind === 'show' ? Tv : Film
+                return <Icon size={px(24)} color={colors.muted} />
+              })()}
+            </View>
+          )}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>
@@ -317,7 +332,12 @@ export function RequestDialog({ candidate, direct, onClose, onSent }: { candidat
           ) : null}
         </View>
       </View>
-      <Field label="Message (optional)" value={message} onChangeText={setMessage} maxLength={1000} placeholder={direct ? 'A note for the record' : 'Why you’d like it, which version…'} />
+      <View style={{ gap: space[2] }}>
+        <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>
+          Message <Text style={{ fontWeight: '400', color: colors.muted }}>(optional)</Text>
+        </Text>
+        <Input multiline accessibilityLabel="Message (optional)" value={message} onChangeText={setMessage} maxLength={1000} placeholder={direct ? 'A note for the record' : 'Why you’d like it, which version…'} style={[ui.input, ui.multiline, { minHeight: px(88) }]} />
+      </View>
       <ErrorText>{error}</ErrorText>
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space[2] }}>
         <Button ghost label="Cancel" onPress={onClose} />

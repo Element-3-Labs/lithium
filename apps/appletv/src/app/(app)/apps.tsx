@@ -9,7 +9,7 @@ import { Page, PageTitle } from '@/components/Page'
 import { IconButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { useArtwork, useTheme } from '@/lib/artwork'
-import { notice } from '@/lib/queue'
+import { failed, notice } from '@/lib/queue'
 import { command, controlling, otherApps, takeControl, useFollowOtherApps } from '@/lib/remote'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
@@ -53,7 +53,7 @@ export default function Screen() {
           <Text style={[type.body, { color: colors.muted, maxWidth: px(640) }]}>No other app is open. Open Lithium on another computer, browser or TV with your account to control it from here.</Text>
         ) : (
           <View style={{ gap: space[1], maxWidth: px(640) }}>
-            {held && <Row icon={<Undo2 size={px(20)} color={colors.muted} />} title="This app" line="Back to its own player" onPress={() => controlling.set(null)} />}
+            {held && <Row first icon={<Undo2 size={px(20)} color={colors.muted} />} title="This app" line="Back to its own player" onPress={() => controlling.set(null)} />}
             {(apps ?? []).map((app, index) => (
               <AppRow key={app.id} app={app} clock={clock} first={index === 0 && !held} controlled={app.id === held?.id} onChoose={() => takeControl(app)} />
             ))}
@@ -83,7 +83,7 @@ function AppRow({ app, clock, first, controlled, onChoose }: { app: OpenApp; clo
       current={controlled}
     >
       {playing && playing.duration > 0 && (
-        <View style={{ marginTop: space[1], height: px(4), overflow: 'hidden', borderRadius: radius.full, backgroundColor: colors.foreground5 }}>
+        <View style={{ marginTop: space[1], height: px(4), overflow: 'hidden', borderRadius: radius.full, backgroundColor: colors.foreground10 }}>
           <View style={{ height: '100%', width: `${Math.min(100, (positionNow(playing, clock) / playing.duration) * 100)}%`, backgroundColor: theme.accent }} />
         </View>
       )}
@@ -101,11 +101,13 @@ function Row({ icon, title, titleIcon, line, first, dim, current, onPress, child
       hasTVPreferredFocus={first}
       onPress={onPress ?? (() => {})}
       radius={radius.lg}
+      ring={false}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[2], opacity: dim ? 0.6 : 1 }}
     >
       {({ focused }) => (
         <>
-          {focused && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.lg, backgroundColor: colors.foreground5 }} />}
+          {/* The web's focus-visible:bg-foreground/5 ring-2: a 2 px ring on the row's edge, not 3 px out. */}
+          {focused && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.lg, borderWidth: 2, borderColor: theme.accent, backgroundColor: colors.foreground5 }} />}
           <View style={{ width: px(48), height: px(48), alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: radius.md, backgroundColor: theme.surfaceRaised }}>{icon}</View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1.5] }}>
@@ -133,7 +135,7 @@ function RemotePlayer({ app, clock }: { app: OpenApp; clock: number }) {
   const send = (body: AppCommand) =>
     void command(api, app.id, body).then(
       (r) => !r.ok && notice.set(r.message || 'It didn’t work'),
-      (e: Error) => notice.set(e.message),
+      (e: Error) => failed(e),
     )
   const position = playing ? positionNow(playing, clock) : 0
   const duration = playing?.duration ?? 0

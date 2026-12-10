@@ -5,13 +5,16 @@ import { createStore } from './store'
 
 type Playable = Schemas['Playable']
 
-/** The person's playlists on this server (their own and shared with them): the sidebar and Playlists follow it. */
-export const playlists = createStore<Schemas['PlaylistSummary'][]>([])
+/** The person's playlists by server key (their own and shared with them): the sidebar and Playlists follow it. */
+export const playlists = createStore<Record<string, Schemas['PlaylistSummary'][]>>({})
 
-/** Reloads them (after a change here). */
-export function loadPlaylists(api: ApiClient) {
-  return unwrap(api.GET('/api/v1/playlists')).then(playlists.set, () => {})
+/** Reloads server `key`'s (after a change here). */
+export function loadPlaylists(api: ApiClient, key: string) {
+  return unwrap(api.GET('/api/v1/playlists')).then((list) => playlists.set((all) => ({ ...all, [key]: list })), () => {})
 }
+
+/** A playlist's page on server `key` (web playlistPath): the page asks that server. */
+export const playlistHref = (key: string, id: number, params: Record<string, string> = {}) => ({ pathname: '/playlists/[id]' as const, params: { id: String(id), server: key, ...params } })
 
 /** Plays a playlist's items from `index` (web `playNow(toEntries(…), index)`). */
 export function playFrom(key: string, items: Playable[], index = 0) {

@@ -149,7 +149,7 @@ export default function Search() {
             )}
             {sections && found === null && !sections.own.length && !sections.more.length && <Text style={muted}>Looking further…</Text>}
             {sections && found !== null && !sections.own.length && !sections.more.length && <Text style={muted}>Nothing matches “{searched}”.</Text>}
-            {!searched && <Text style={muted}>Search your {inUse.length > 1 ? 'servers' : 'server'}, then titles you could add or stream.</Text>}
+            {!searched && <Text style={muted}>Search {inUse.length > 1 ? 'all your servers' : 'your server'}, then titles you could add or stream.</Text>}
           </>
         )}
       </View>

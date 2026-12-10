@@ -9,10 +9,12 @@ import { tick } from '@/lib/navSound'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Ring } from './Focusable'
-import { useTileWidth } from './Grid'
+import { useTileSize } from './Grid'
 import { useTheme } from '@/lib/artwork'
 import { ServerScope, useSession } from '@/lib/session'
 import { itemActions, openMenu, openTitle } from './ItemMenu'
+import { streamState, TileBadge } from './TileBadge'
+import { useLibraries } from '@/lib/libraries'
 
 type Item = Schemas['Item']
 
@@ -77,8 +79,6 @@ function Tile({
   const { api, key } = useSession()
   const self = useRef<View>(null)
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${key}-${item.parent_id}` : titleRef(item, key))
-  const inherited = useTileWidth()
-  const width = given ?? inherited
   const [focused, setFocused] = useState(false)
   const grow = useSharedValue(1)
   useEffect(() => {
@@ -91,6 +91,12 @@ function Tile({
   const poster = asShow ? item.show_poster_url : item.poster_url
   const name = asShow ? item.show_title! : item.title
   const aspect = MUSIC.includes(item.kind) ? 1 : !asShow && ['episode', 'video'].includes(item.kind) ? 16 / 9 : 2 / 3
+  const inherited = useTileSize(aspect)
+  // A streaming library's title, unless the person has their own copy (its stream_state); its seasons and
+  // episodes, which have no state of their own: from a library of indexers (web PosterTile).
+  const libraries = useLibraries()
+  const stream = streamState(item) ?? (item.parent_id != null && libraries.find((l) => l.id === item.library_id)?.source === 'indexers' ? 'stream' : null)
+  const width = given ?? inherited
   const Fallback = FALLBACK[item.kind]
   const marks = !MUSIC.includes(item.kind)
   const { position, duration, watched } = item
@@ -133,8 +139,9 @@ function Tile({
             <AuthImage path={poster} width={width} style={{ width: '100%', height: '100%' }} accessibilityLabel={name} />
           ) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space[4], gap: space[3] }}>
-              <Fallback size={px(32)} color={colors.muted} style={{ opacity: 0.6 }} />
-              <Text style={[type.bodySm, { color: colors.muted, textAlign: 'center' }]}>{name}</Text>
+              {/* A station without a logo is a bare radio, as on the web (its name is under the tile). */}
+              <Fallback size={px(item.kind === 'station' ? 40 : 32)} color={colors.muted} style={{ opacity: 0.6 }} />
+              {item.kind !== 'station' && <Text style={[type.bodySm, { color: colors.muted, textAlign: 'center' }]}>{name}</Text>}
             </View>
           ))}
           {!marks ? null : watched ? (
@@ -146,7 +153,12 @@ function Tile({
               <Text style={[type.label, { color: '#fff', fontWeight: '600' }]}>{item.unwatched_count}</Text>
             </View>
           ) : null}
-          {badges && <View style={{ position: 'absolute', left: space[2], bottom: space[2], flexDirection: 'row', alignItems: 'center', gap: space[1.5] }}>{badges}</View>}
+          {(badges || stream) && (
+            <View style={{ position: 'absolute', left: space[2], bottom: space[2], flexDirection: 'row', alignItems: 'center', gap: space[1.5] }}>
+              {stream && <TileBadge state={stream} />}
+              {badges}
+            </View>
+          )}
           {progress !== null && (
             <View accessibilityRole="progressbar" accessibilityLabel="Watched so far" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: space[1], backgroundColor: 'rgba(0,0,0,0.5)' }}>
               <View style={{ width: `${progress}%`, height: '100%', backgroundColor: theme.accent }} />

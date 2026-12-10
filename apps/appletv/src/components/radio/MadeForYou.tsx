@@ -67,7 +67,7 @@ export function MadeForYou({ autoFocus, onFeature, onShown }: { autoFocus: boole
           item={{ id: 0, kind: 'mix', title: radio.title, genres: [], poster_url: null, colors: radio.colors } as unknown as Schemas['Item']}
           subtitle="Radio"
           accessibilityLabel={`Play ${radio.title}`}
-          cover={<Mosaic albums={radio.cover_ids} width={layout.rowTile} />}
+          cover={<Mosaic albums={radio.cover_ids} width={layout.rowTile * 1.5} />}
           autoFocus={autoFocus && i === 0}
           onFeature={onFeature}
           onPress={() => startRadio(api, key, { suggested: radio.key }, radio.title)}

@@ -7,19 +7,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Ring } from '@/components/Focusable'
-import { Grid, useTileWidth } from '@/components/Grid'
+import { Grid, useTileSize } from '@/components/Grid'
 import { openMenu } from '@/components/ItemMenu'
 import { Page, PageTitle } from '@/components/Page'
 import { PlaylistCover } from '@/components/PlaylistCover'
 import { KindPicker, RuleEditor } from '@/components/PlaylistDialogs'
 import { usePlaylistMenu } from '@/components/PlaylistMenu'
 import { NEW_RULES, type SmartRules } from '@/lib/playlistForm'
-import { Button, ErrorText, Field, Pill, SearchField } from '@/components/ui'
+import { Button, ErrorText, Input, Pill, styles } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { useLanding } from '@/lib/landing'
 import { tick } from '@/lib/navSound'
-import { loadPlaylists, playlists as store } from '@/lib/playlists'
-import { useSession } from '@/lib/session'
+import { loadPlaylists, playlistHref, playlists as store } from '@/lib/playlists'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
 type Playlist = Schemas['PlaylistSummary']
@@ -30,22 +30,14 @@ const TABS = { all: 'All', mine: 'Mine', shared: 'Shared with me' } as const
  * covers, by whose they are and by name; a new one from here. Focus lands on the first cover.
  */
 export default function Playlists() {
-  const { api } = useSession()
+  const { inUse } = useServers()
   useArtwork(null)
-  const all = store.use()
   const params = useLocalSearchParams<{ new?: string }>()
   const [creating, setCreating] = useState(!!params.new)
   useEffect(() => setCreating(!!params.new), [params.new])
-  const [loaded, setLoaded] = useState(false)
-  useFocusEffect(
-    useCallback(() => {
-      void loadPlaylists(api).then(() => setLoaded(true))
-    }, [api]),
-  )
   const [tab, setTab] = useState<keyof typeof TABS>('all')
   const [query, setQuery] = useState('')
   const { landing, arrive } = useLanding()
-  const list = all.filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()) && (tab === 'all' || (tab === 'mine') === (p.role === 'owner')))
 
   return (
     <Page>
@@ -64,26 +56,53 @@ export default function Playlists() {
               <Pill key={t} label={TABS[t]} on={tab === t} onPress={() => setTab(t)} />
             ))}
           </View>
-          <SearchField value={query} onChangeText={setQuery} placeholder="Find a playlist" width={px(320)} />
+          <Input value={query} onChangeText={setQuery} placeholder="Find a playlist" accessibilityLabel="Find a playlist" style={[styles.input, { width: px(320), minWidth: 0, height: px(40) }]} />
         </View>
-        {list.length ? (
-          <Grid columnWidth={px(160)}>
-            {list.map((p, i) => (
-              <PlaylistTile key={p.id} playlist={p} autoFocus={landing && !creating && i === 0} onFocus={arrive} />
-            ))}
-          </Grid>
-        ) : loaded ? (
-          <Text style={[type.body, { color: colors.muted }]}>{query ? 'No playlist by that name.' : tab === 'shared' ? 'Nobody shares a playlist with you yet.' : 'No playlists yet.'}</Text>
-        ) : null}
+        {inUse.map((s, i) => (
+          <ServerScope key={s.key} server={s.key}>
+            <ServerPlaylists heading={inUse.length > 1 ? s.name || 'Unnamed server' : null} tab={tab} query={query} autoFocus={landing && !creating && i === 0} onFocus={arrive} />
+          </ServerScope>
+        ))}
       </View>
     </Page>
   )
 }
 
+/** One server's playlists (web: a section per server, named when there are several). */
+function ServerPlaylists({ heading, tab, query, autoFocus, onFocus }: { heading: string | null; tab: keyof typeof TABS; query: string; autoFocus: boolean; onFocus: () => void }) {
+  const { api, key } = useSession()
+  const all = store.use()[key]
+  useFocusEffect(
+    useCallback(() => {
+      void loadPlaylists(api, key)
+    }, [api, key]),
+  )
+  const list = (all ?? []).filter((p) => p.name.toLowerCase().includes(query.trim().toLowerCase()) && (tab === 'all' || (tab === 'mine') === (p.role === 'owner')))
+  return (
+    <View style={{ gap: space[4] }}>
+      {heading && (
+        <Text accessibilityRole="header" style={[type.titleSm, { color: colors.foreground }]}>
+          {heading}
+        </Text>
+      )}
+      {list.length ? (
+        <Grid columnWidth={px(160)}>
+          {list.map((p, i) => (
+            <PlaylistTile key={p.id} playlist={p} autoFocus={autoFocus && i === 0} onFocus={onFocus} />
+          ))}
+        </Grid>
+      ) : all ? (
+        <Text style={[type.body, { color: colors.muted }]}>{query ? 'No playlist by that name.' : tab === 'shared' ? 'Nobody shares a playlist with you yet.' : 'No playlists yet.'}</Text>
+      ) : null}
+    </View>
+  )
+}
+
 /** A playlist's cover, name and count: opens it; holding select opens its menu. */
 function PlaylistTile({ playlist: p, autoFocus, onFocus }: { playlist: Playlist; autoFocus?: boolean; onFocus: () => void }) {
-  const width = useTileWidth()
+  const width = useTileSize(1)
   const theme = useTheme()
+  const { key } = useSession()
   const self = useRef<View>(null)
   const { actions, dialog } = usePlaylistMenu(p)
   const [focused, setFocused] = useState(false)
@@ -100,7 +119,7 @@ function PlaylistTile({ playlist: p, autoFocus, onFocus }: { playlist: Playlist;
         hasTVPreferredFocus={autoFocus}
         accessibilityRole="link"
         accessibilityLabel={p.name}
-        onPress={() => router.push({ pathname: '/playlists/[id]', params: { id: String(p.id) } })}
+        onPress={() => router.push(playlistHref(key, p.id))}
         onLongPress={() => openMenu(actions, self.current)}
         onFocus={() => {
           setFocused(true)
@@ -139,7 +158,9 @@ function PlaylistTile({ playlist: p, autoFocus, onFocus }: { playlist: Playlist;
  * its page (web NewPlaylist).
  */
 function NewPlaylist({ onDone }: { onDone: () => void }) {
-  const { api } = useSession()
+  const { inUse, apiFor } = useServers()
+  const [server, setServer] = useState(inUse[0]?.key ?? '')
+  const api = apiFor(server)
   const theme = useTheme()
   const [name, setName] = useState('')
   const [kinds, setKinds] = useState<string[] | null>(null)
@@ -152,9 +173,9 @@ function NewPlaylist({ onDone }: { onDone: () => void }) {
     setError('')
     try {
       const created = await unwrap(api.POST('/api/v1/playlists', { body: rules ? { name: name.trim(), rules } : { name: name.trim(), allowed_kinds: kinds } }))
-      void loadPlaylists(api)
+      void loadPlaylists(api, server)
       onDone()
-      router.push({ pathname: '/playlists/[id]', params: { id: String(created.id) } })
+      router.push(playlistHref(server, created.id))
     } catch (e) {
       setError((e as Error).message)
       setBusy(false)
@@ -165,7 +186,14 @@ function NewPlaylist({ onDone }: { onDone: () => void }) {
       <Text accessibilityRole="header" style={[type.titleSm, { color: colors.foreground }]}>
         New playlist
       </Text>
-      <Field label="Playlist name" value={name} onChangeText={setName} placeholder="Its name" maxLength={100} hasTVPreferredFocus />
+      <Input accessibilityLabel="Playlist name" value={name} onChangeText={setName} placeholder="Its name" maxLength={100} hasTVPreferredFocus style={styles.input} />
+      {inUse.length > 1 && (
+        <View accessibilityLabel="Server" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+          {inUse.map((s) => (
+            <Pill key={s.key} label={s.name || 'Unnamed server'} on={server === s.key} onPress={() => setServer(s.key)} />
+          ))}
+        </View>
+      )}
       <View accessibilityLabel="Kind of playlist" style={{ flexDirection: 'row', gap: space[2] }}>
         <Pill label="A list" on={!rules} onPress={() => setRules(null)} />
         <Pill label="Smart: fills itself" on={!!rules} onPress={() => setRules(rules ?? NEW_RULES)} />

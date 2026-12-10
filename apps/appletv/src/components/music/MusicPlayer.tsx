@@ -13,6 +13,7 @@ import {
   ended,
   loadQueue,
   notePosition,
+  failed,
   notice,
   nowPlaying,
   playerToggle,
@@ -31,6 +32,7 @@ import { createStore } from '@/lib/store'
 import { STATION_PROBLEM, stationLine } from '@/lib/radio'
 import { colors, layout, px, space, type } from '@/theme'
 import { CastBar } from './CastBar'
+import { floatingUi } from '@/lib/floatingUi'
 import { MusicBar, type MusicBarProps, type NameLink } from './MusicBar'
 import { NowPlaying } from './NowPlaying'
 import { QueueSheet } from './QueueSheet'
@@ -120,7 +122,7 @@ export function MusicPlayer() {
         notice.set(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
       })
-      .catch((e: Error) => live && notice.set(e.message))
+      .catch((e: Error) => live && failed(e))
     return () => {
       live = false
     }
@@ -158,19 +160,23 @@ export function MusicPlayer() {
   useTVEventHandler((event) => {
     if (event.eventType !== 'playPause' || event.eventKeyAction === 0 || onVideoRef.current) return
     const cast = casting.get()
-    if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => notice.set(e.message))
+    if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => failed(e))
     else playerToggle.current?.()
   })
 
   const view = shown.current
+  const floating = floatingUi.use()
   // Along the bottom of the main column, beside the sidebar (web `lg:left-[14.5rem]`).
-  const barStyle = [{ position: 'absolute' as const, left: layout.sidebar, right: 0, bottom: 0 }, slide]
+  // Floating UI: inset beside the floating sidebar, off the bottom edge (web `floating:inset-x-3 floating:bottom-3`).
+  const inset = floating ? space[3] : 0
+  const left = layout.sidebar + (floating ? 2 * space[3] : 0)
+  const barStyle = [{ position: 'absolute' as const, left, right: inset, bottom: inset }, slide]
   // Inside, `useSession()` is the server of the entry playing: its pictures, session and speakers are there.
   return (
     <ServerScope server={view?.entry.server}>
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
         {/* The cast's remote, above the music bar while both show (web `stackedBar`). */}
-        <View pointerEvents="box-none" style={{ position: 'absolute', left: layout.sidebar, right: 0, bottom: present ? BAR_HEIGHT : 0 }}>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left, right: inset, bottom: present ? BAR_HEIGHT + 2 * inset : inset }}>
           <CastBar />
         </View>
         {view &&

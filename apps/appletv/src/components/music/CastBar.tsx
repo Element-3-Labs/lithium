@@ -9,12 +9,13 @@ import { IconButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { Button, Dialog } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
+import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import { type CastControl, casting, control, livePosition, SILENT_AFTER, stopCasting } from '@/lib/cast'
-import { notice } from '@/lib/queue'
+import { failed } from '@/lib/queue'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Cover, PlayButton } from './MusicBar'
 
-const send = (command: CastControl) => void control(command).catch((e: Error) => notice.set(e.message))
+const send = (command: CastControl) => void control(command).catch((e: Error) => failed(e))
 
 /**
  * The remote for the music this TV cast to a speaker (web components/CastBar.tsx in TV mode): the song,
@@ -44,7 +45,7 @@ export function CastBar() {
   const open = (id: number | null | undefined) => (entry && id != null ? () => openTitle(`s-${entry.server}-${id}`) : undefined)
 
   return (
-    <View accessibilityLabel={`Playing on ${receiver.name}: ${item.title}`} style={{ borderTopWidth: 1, borderColor: theme.border, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.95) }}>
+    <View accessibilityLabel={`Playing on ${receiver.name}: ${item.title}`} style={[{ borderTopWidth: 1, borderColor: theme.border, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.95) }, floatingUi.use() && floatingPanel]}>
       <View style={{ width: '100%', maxWidth: 1600, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space[5], paddingHorizontal: space[8], paddingVertical: space[3] }}>
         <View style={{ width: px(256), flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
           <Cover poster={entry ? entryPoster(entry) : item.poster_url} size={px(48)} />

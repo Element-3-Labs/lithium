@@ -104,6 +104,19 @@ export default function Calendar() {
     setGenre('')
     setNetwork('')
   }
+  /** Right past Sunday or Left past Monday moves a week (web onStripKey); focus then lands on its first or last day. */
+  const [want, setWant] = useState<'first' | 'last' | null>(null)
+  const step = (forward: boolean) => {
+    setWant(forward ? 'first' : 'last')
+    week(addDays(start, forward ? 7 : -7))()
+  }
+  useEffect(() => {
+    if (waiting || !want) return
+    const timer = setTimeout(() => setWant(null), 500)
+    return () => clearTimeout(timer)
+  }, [waiting, want])
+  const wantDay = want === 'first' ? days[0] : want === 'last' ? days[6] : null
+  const wantOn = wantDay ? (want === 'first' ? shown.find((r) => r.date === wantDay) : shown.findLast((r) => r.date === wantDay)) : undefined
   const muted = [type.bodySm, { color: colors.muted }]
   /** The first entry focus lands on: today's, else the week's first. */
   const landOn = waiting ? null : (shown.find((r) => r.date === today) ?? (todayAt < 0 ? shown[0] : undefined))
@@ -172,6 +185,7 @@ export default function Calendar() {
             <View ref={strip} onLayout={fit} collapsable={false}>
             <TVFocusGuideView autoFocus key={start} style={{ height, marginHorizontal: -pad }}>
               <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2], paddingHorizontal: pad, paddingBottom: space[3] }}>
+                <WeekEdge label="Previous week" onReach={() => step(false)} />
                 {days.map((day) => {
                   const list = shown.filter((r) => r.date === day)
                   const isToday = day === today
@@ -184,18 +198,19 @@ export default function Calendar() {
                       {list.length ? (
                         <ScrollView contentContainerStyle={{ gap: space[1], padding: space[1] }}>
                           {list.map((r) => (
-                            <CalendarEntry key={r.title.ref} title={r.title} status={status(r.title)} onFeature={onFeature} autoFocus={landing && r === landOn} />
+                            <CalendarEntry key={r.title.ref} title={r.title} status={status(r.title)} onFeature={onFeature} autoFocus={(landing && r === landOn) || (!!wantOn && r === wantOn)} />
                           ))}
                         </ScrollView>
                       ) : (
                         // An empty day takes focus itself, so the remote walks through the whole week.
-                        <Focusable accessibilityLabel={`${dayLabel(day)}: nothing`} hasTVPreferredFocus={landing && isToday} onFocus={arrive} radius={radius.md} style={{ paddingHorizontal: space[2.5], paddingBottom: space[1] }}>
+                        <Focusable accessibilityLabel={`${dayLabel(day)}: nothing`} hasTVPreferredFocus={(landing && isToday) || day === wantDay} onFocus={arrive} radius={radius.md} style={{ paddingHorizontal: space[2.5], paddingBottom: space[1] }}>
                           <Text style={muted}>Nothing</Text>
                         </Focusable>
                       )}
                     </View>
                   )
                 })}
+                <WeekEdge label="Next week" onReach={() => step(true)} />
               </ScrollView>
             </TVFocusGuideView>
             </View>
@@ -203,5 +218,14 @@ export default function Calendar() {
         )}
       </View>
     </Page>
+  )
+}
+
+/** An unseen stop at an end of the week's strip: reaching it with the remote moves a week. */
+function WeekEdge({ label, onReach }: { label: string; onReach: () => void }) {
+  return (
+    <Focusable ring={false} accessibilityLabel={label} onFocus={onReach} style={{ width: 1, alignSelf: 'stretch' }}>
+      {null}
+    </Focusable>
   )
 }

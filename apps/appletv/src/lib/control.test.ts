@@ -1,6 +1,6 @@
 import type { Entry, Queue } from '@lithium/core'
 import { describe, expect, it, vi } from 'vitest'
-import { editQueue, idsOn, sortByRefs, type Now, opensSearch, playerControl, playingKey, type QueueOps, reportDue } from './control'
+import { editQueue, idsOn, sortByRefs, type Now, listensOnHold, playerControl, playingKey, type QueueOps, reportDue } from './control'
 
 const now = (over: Partial<Now> = {}): Now => ({ kind: 'video', ref: 's-key-7', title: 'Sintel', paused: false, position: 30, duration: 900, toggle: vi.fn(), seek: vi.fn(), ...over })
 const song = (id: number, server = 'key'): Entry => ({ key: `k${id}`, server, item: { id, title: `Song ${id}` } }) as unknown as Entry
@@ -121,12 +121,12 @@ describe('reports', () => {
 })
 
 describe('holding Play/Pause', () => {
-  it('opens Search in the shell only, signed in', () => {
-    expect(opensSearch(true, '/')).toBe(true)
-    expect(opensSearch(true, '/title/s-key-1')).toBe(true)
-    expect(opensSearch(false, '/')).toBe(false)
-    expect(opensSearch(true, '/search')).toBe(false)
-    expect(opensSearch(true, '/play/12')).toBe(false)
-    expect(opensSearch(true, '/profiles')).toBe(false)
+  it('speaks a command in the shell only, signed in', () => {
+    expect(listensOnHold(true, '/')).toBe(true)
+    expect(listensOnHold(true, '/title/s-key-1')).toBe(true)
+    expect(listensOnHold(false, '/')).toBe(false)
+    expect(listensOnHold(true, '/search')).toBe(true)
+    expect(listensOnHold(true, '/play/12')).toBe(false)
+    expect(listensOnHold(true, '/profiles')).toBe(false)
   })
 })

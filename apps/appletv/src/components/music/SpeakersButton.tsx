@@ -22,6 +22,13 @@ export function SpeakersButton({ title, start }: { title: string; start: () => n
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState<number | null>(null)
   const [error, setError] = useState('')
+  // The first speaker takes the focus once the dialog is up: asked at mount, Close (its first control) wins.
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (!open) return setShown(false)
+    const timer = setTimeout(() => setShown(true), 300)
+    return () => clearTimeout(timer)
+  }, [open])
   const refresh = () => unwrap(api.GET('/api/v1/cast/receivers')).then((list) => setSpeakers(list.filter(playsQueue)), () => setSpeakers([]))
   useEffect(() => {
     void refresh()
@@ -61,7 +68,7 @@ export function SpeakersButton({ title, start }: { title: string; start: () => n
           {speakers.map((receiver, i) => {
             const Icon = KIND_ICONS[receiver.kind]
             return (
-              <Focusable key={receiver.id} hasTVPreferredFocus={i === 0} accessibilityRole="button" accessibilityLabel={receiver.name} accessibilityState={{ busy: sending === receiver.id }} onPress={() => void play(receiver)} radius={radius.md} style={{ flexDirection: 'row', alignItems: 'center', gap: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}>
+              <Focusable key={receiver.id} hasTVPreferredFocus={shown && i === 0} accessibilityRole="button" accessibilityLabel={receiver.name} accessibilityState={{ busy: sending === receiver.id }} onPress={() => void play(receiver)} radius={radius.md} style={{ flexDirection: 'row', alignItems: 'center', gap: space[4], paddingHorizontal: space[4], paddingVertical: space[3] }}>
                 <Icon size={px(24)} color={colors.foreground} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text numberOfLines={1} style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>

@@ -4,7 +4,7 @@ import { router } from 'expo-router'
 import { ExternalLink, House, ListEnd, LogOut, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2 } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { loadPlaylists, playPlaylist } from '@/lib/playlists'
+import { loadPlaylists, playlistHref, playPlaylist } from '@/lib/playlists'
 import { useSession } from '@/lib/session'
 import { space } from '@/theme'
 import type { MenuAction } from './ItemMenu'
@@ -35,7 +35,7 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
     } catch (e) {
       setSaid((e as Error).message)
     }
-    void loadPlaylists(api)
+    void loadPlaylists(api, key)
     onChanged?.()
   }
   const play = (shuffle: boolean, add = false) =>
@@ -44,7 +44,7 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
       (e: Error) => setSaid(e.message),
     )
   const setMine = (body: { pinned?: boolean; on_home?: boolean }) => void run(unwrap(api.PATCH('/api/v1/playlists/{id}/me', { ...path, body })))
-  const openDialog = (dialog: PlaylistDialog) => () => (listed ? router.push({ pathname: '/playlists/[id]', params: { id: String(playlist.id), dialog } }) : onDialog?.(dialog))
+  const openDialog = (dialog: PlaylistDialog) => () => (listed ? router.push(playlistHref(key, playlist.id, { dialog })) : onDialog?.(dialog))
   const manage: MenuAction[] =
     can(playlist.role, 'manage') && !builtin
       ? [
@@ -56,7 +56,7 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
   const actions: MenuAction[] = [
     ...(listed
       ? [
-          { label: 'Open', icon: ExternalLink, onSelect: () => router.push({ pathname: '/playlists/[id]', params: { id: String(playlist.id) } }) },
+          { label: 'Open', icon: ExternalLink, onSelect: () => router.push(playlistHref(key, playlist.id)) },
           { label: 'Play', icon: Play, onSelect: () => play(false), group: true },
           { label: 'Shuffle', icon: Shuffle, onSelect: () => play(true) },
         ]
@@ -76,7 +76,7 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
     try {
       if (gone === 'delete') await unwrap(api.DELETE('/api/v1/playlists/{id}', path))
       else await unwrap(api.DELETE('/api/v1/playlists/{id}/members/{user_id}', { params: { path: { id: playlist!.id, user_id: user!.id } } }))
-      void loadPlaylists(api)
+      void loadPlaylists(api, key)
       // Gone from under the person: back to the list.
       if (!listed) router.replace('/playlists')
     } catch (e) {

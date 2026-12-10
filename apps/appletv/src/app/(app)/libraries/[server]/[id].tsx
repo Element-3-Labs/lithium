@@ -3,18 +3,18 @@ import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, 
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FlatList, Platform, Text, TextInput, View, type ViewToken } from 'react-native'
+import { FlatList, Platform, Text, TVFocusGuideView, View, type ViewToken } from 'react-native'
 import { TileWidth } from '@/components/Grid'
 import { JumpBar } from '@/components/JumpBar'
-import { BackButton, Main, PageTitle, useMainSize } from '@/components/Page'
+import { BackButton, Main, PageTitle, useMainSize, useToTop } from '@/components/Page'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
 import { MadeForYou } from '@/components/radio/MadeForYou'
 import { Skeleton } from '@/components/Skeleton'
-import { Button, ErrorText, Select, styles } from '@/components/ui'
+import { Button, ErrorText, Input, Select, styles } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { libraryChanged, useReloadOn } from '@/lib/events'
-import { notice, playableOf, playNow, queue, startRadio } from '@/lib/queue'
+import { failed, playableOf, playNow, queue, startRadio } from '@/lib/queue'
 import { libraryCount, stationCaption } from '@/lib/radio'
 import { ratingSource } from '@/lib/ratings'
 import { ServerScope, useSession } from '@/lib/session'
@@ -77,6 +77,8 @@ function Library() {
   /** Whether a radio library's "Made for you" row has radios (null: not known yet): its first one takes the focus, not the grid's. */
   const [madeForYou, setMadeForYou] = useState<boolean | null>(null)
   const list = useRef<FlatList<Item | undefined>>(null)
+  const [lastTile, setLastTile] = useState<View | null>(null)
+  useToTop(() => list.current?.scrollToOffset({ offset: 0, animated: true }))
 
   // Music and radio aren't "watched": no Unwatched filter there. Rotten Tomatoes scores movies and shows only.
   const radio = library?.kind === 'radio'
@@ -106,7 +108,8 @@ function Library() {
   // The grid: the web's columns across the main column, and cells all of one height (a tile's shape, its gap and two lines of text).
   const inner = main.width - 2 * main.pad
   const gap = space[6]
-  const columns = Math.max(1, Math.floor((inner + gap) / (layout.gridTile + gap)))
+  // Clips are wide: the web gives them minmax(14.25rem, 1fr) columns.
+  const columns = Math.max(1, Math.floor((inner + gap) / ((library?.kind === 'other' ? px(228) : layout.gridTile) + gap)))
   const tile = (inner - (columns - 1) * gap) / columns
   const aspect = music ? 1 : library?.kind === 'other' ? 16 / 9 : 2 / 3
   const cell = tile / aspect + space[3] + px(44)
@@ -229,13 +232,14 @@ function Library() {
           </Text>
           {(library?.kind === 'music' || library?.kind === 'other') && total > 0 && (
             <View style={{ marginTop: space[5], flexDirection: 'row', gap: space[3] }}>
-              <Button large primary label="Play" icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => void playableOf(api, serverKey, { library: id }).then((entries) => playNow(entries), (e: Error) => notice.set(e.message))} />
-              <Button large label="Shuffle" icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void playableOf(api, serverKey, { library: id }, true).then((entries) => playNow(entries), (e: Error) => notice.set(e.message))} />
+              <Button large primary label="Play" icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => void playableOf(api, serverKey, { library: id }).then((entries) => playNow(entries), (e: Error) => failed(e))} />
+              <Button large label="Shuffle" icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void playableOf(api, serverKey, { library: id }, true).then((entries) => playNow(entries), (e: Error) => failed(e))} />
               <ItemMenuButton label={`More for ${name}`} actions={queueActions((shuffle) => playableOf(api, serverKey, { library: id }, shuffle)).slice(1)} />
             </View>
           )}
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space[3] }}>
+        {/* One line, as the web's (beside the title when it fits, else on its own row): a tight one narrows the search. */}
+        <View style={{ maxWidth: '100%', flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[3] }}>
           <Select
             label="Sort by"
             minWidth={px(176)}
@@ -260,19 +264,15 @@ function Library() {
               onChange={(genre) => setView({ genre: genre === 'all' ? '' : genre })}
             />
           )}
-          <View style={{ width: px(256), height: px(44), flexDirection: 'row', alignItems: 'center' }}>
-            {!Platform.isTV && <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />}
-            <TextInput
+          <View style={{ width: px(256), flexShrink: 1, minWidth: px(160), height: px(44), flexDirection: 'row', alignItems: 'center' }}>
+            <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />
+            <Input
               value={query}
               onChangeText={setQuery}
               placeholder={`Search ${name}`}
-              placeholderTextColor={colors.muted}
               accessibilityLabel={`Search ${name}`}
-              autoCapitalize="none"
-              autoCorrect={false}
               returnKeyType="search"
-              // tvOS draws its own field (a pill that lights up when focused).
-              style={[Platform.isTV ? styles.tvInput : styles.input, { flex: 1, minWidth: 0 }]}
+              style={[styles.input, { paddingLeft: px(40), flex: 1, minWidth: 0 }]}
             />
           </View>
         </View>
@@ -308,6 +308,8 @@ function Library() {
             columnWrapperStyle={columns > 1 ? { gap } : undefined}
             contentContainerStyle={{ paddingHorizontal: main.pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(128) : layout.mainPadY, rowGap }}
             ListHeaderComponent={header}
+            // Down from a column the short last row lacks lands on its last tile (tvOS only looks straight down).
+            ListFooterComponent={items.length % columns ? <TVFocusGuideView destinations={lastTile ? [lastTile] : []} style={{ height: px(8) }} /> : null}
             ListEmptyComponent={
               loading ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
@@ -325,7 +327,7 @@ function Library() {
               )
             }
             renderItem={({ item, index: i }) => (
-              <View style={{ width: tile, height: cell }}>
+              <View ref={i === items.length - 1 ? setLastTile : undefined} style={{ width: tile, height: cell }}>
                 {item ? (
                   <PosterTile
                     item={item}
