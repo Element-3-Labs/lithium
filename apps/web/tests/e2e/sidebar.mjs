@@ -1,4 +1,4 @@
-// The sidebar fits without scrolling, its icons and person menu work by mouse and keys, and
+// The sidebar fits without scrolling, its icons (the settings one beside the logo too) and person menu work by mouse and keys, and
 // Settings → Sidebar arranges it for this person on every device.
 // Usage: LITHIUM_URL=http://localhost:18816 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/sidebar.mjs
 // The server has an `alex` / "a long password" owner, 8 libraries (Lib 1…Lib 8) and 8 pinned playlists.
@@ -44,6 +44,30 @@ await page.waitForURL(`${base}/calendar`)
 await nav.getByRole('button', { name: 'Search or jump to' }).click()
 await page.getByRole('dialog', { name: 'Search or jump to' }).waitFor()
 await page.keyboard.press('Escape')
+
+step('the settings icon beside the logo opens the sidebar’s settings in a dialog, on the same page')
+const customize = nav.getByRole('button', { name: 'Customize the sidebar' })
+const [logoBox, iconBox] = [await nav.getByRole('link', { name: 'Lithium' }).boundingBox(), await customize.boundingBox()]
+if (Math.abs(logoBox.y + logoBox.height / 2 - (iconBox.y + iconBox.height / 2)) > 2) throw new Error('the settings icon isn’t on the logo’s row')
+const navBox = await nav.boundingBox()
+if (navBox.x + navBox.width - (iconBox.x + iconBox.width) > 24) throw new Error('the settings icon isn’t at the end of the row')
+const here = page.url()
+await customize.click()
+const dialog = page.getByRole('dialog', { name: 'Customize the sidebar' })
+await dialog.getByRole('list', { name: 'Sidebar entries' }).getByText('Lib 1').waitFor()
+await page.screenshot({ path: `${out}/sidebar-dialog-${name}.png` })
+if (page.url() !== here) throw new Error(`the dialog left the page for ${page.url()}`)
+await dialog.getByRole('button', { name: 'Done' }).click()
+await dialog.waitFor({ state: 'hidden' })
+// With the keys, as with a remote: Enter opens it, Escape closes it, and the focus is back on the icon.
+await customize.focus()
+await page.keyboard.press('Enter')
+await dialog.waitFor()
+await page.keyboard.press('Escape')
+await dialog.waitFor({ state: 'hidden' })
+await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Customize the sidebar', null, { timeout: 2000 }).catch(async () => {
+  throw new Error(`closing the dialog gave the focus to ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))}, not its icon`)
+})
 
 step('Up from the libraries reaches the icon row, not the logo')
 await nav.locator('a[href^="/libraries/"]').first().focus()
