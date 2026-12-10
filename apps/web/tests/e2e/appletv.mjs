@@ -67,6 +67,7 @@ console.log(`• on ${SERVER}: movie “${movie.title}”, show “${show.title}
 
 async function restore() {
   await api(`/playlists/${scratch.id}`, { method: 'DELETE' }).catch(() => {})
+  if (radioLibrary) await api(`/libraries/${radioLibrary.id}`, { method: 'DELETE' }).catch(() => {})
   await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: advancedBefore }) })
   const favorites = await api('/playlists/builtin/favorites')
   const kept = favorites.entries.filter((e) => e.item_id === movie.id && !favoriteBefore)
@@ -83,6 +84,12 @@ const favoriteBefore = (await api('/playlists/builtin/favorites')).entries.some(
 // A playlist for this run, holding the movie (deleted at the end), shown in the sidebar.
 const scratch = await api('/playlists', { method: 'POST', body: JSON.stringify({ name: `TV e2e ${Date.now()}` }) })
 await api(`/playlists/${scratch.id}/items`, { method: 'POST', body: JSON.stringify({ item_ids: [movie.id] }) })
+
+// Radio: a Radio library for this run (deleted at the end) with a station streaming the runner's tone
+// (E2E_RADIO_URL, the fake station run.mjs starts); without it the station steps are skipped.
+const radioUrl = process.env.E2E_RADIO_URL
+const radioLibrary = radioUrl ? await api('/libraries', { method: 'POST', body: JSON.stringify({ name: `TV radio ${Date.now()}`, kind: 'radio' }) }) : null
+if (radioLibrary) await api(`/libraries/${radioLibrary.id}/stations`, { method: 'POST', body: JSON.stringify({ name: 'E2E Jazz', url: `${radioUrl}/live`, country: 'France', genres: ['jazz', 'smooth jazz'] }) })
 
 const tv = await launch({ app: APPLETV_APP, out: OUT })
 const { see, press, remote, shot, gone } = tv
@@ -334,6 +341,41 @@ try {
     await remote('menu')
     await see('Continue watching')
   }
+
+  // Start radio from a music tile's menu: the bar says "Radio · <title>", without shuffle or repeat.
+  if (music) {
+    const [seed] = (await api(`/libraries/${music.id}/items?limit=1`)).items
+    await press(music.name)
+    await tv.hold(seed.title)
+    await press('Start radio')
+    await see(`Radio · ${seed.title}`, { ms: 30000 })
+    await see('Queue', { button: true })
+    await gone('Shuffle the queue')
+    await shot('music-radio')
+    step(`a radio from ${seed.title} plays in the bar`)
+    await press('Stop and close the player')
+    await gone('Stop and close the player')
+    await remote('menu')
+    await see('Continue watching')
+  }
+
+  // A radio station: its square tile plays it live in the bar (LIVE, its country and genres, Next station); Stop ends it.
+  if (radioLibrary) {
+    await press(radioLibrary.name)
+    await see('1 station')
+    await press('Play E2E Jazz')
+    await see('Pause E2E Jazz', { button: true, ms: 30000 })
+    await see('Live')
+    await see('France · jazz · smooth jazz')
+    await see('Next station', { button: true })
+    await gone('Queue')
+    await shot('station')
+    step('a station plays live in the bar')
+    await press('Stop and close the player')
+    await gone('Stop and close the player')
+    await remote('menu')
+    await see('Continue watching')
+  } else step('skipped the radio station: no fake station (E2E_RADIO_URL)')
 
   // The sidebar: a library page, Menu goes back to Home.
   await press(movie.shelf)
