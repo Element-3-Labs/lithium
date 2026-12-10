@@ -12,6 +12,7 @@ import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, Select, styles } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { libraryChanged, useReloadOn } from '@/lib/events'
 import { notice, playableOf, playNow, queue } from '@/lib/queue'
 import { ratingSource } from '@/lib/ratings'
 import { useSession } from '@/lib/session'
@@ -29,8 +30,8 @@ const viewKey = (id: number) => `libraryView-${id}`
  * A library (web pages/libraries/[server]/[id].tsx): its name and count, Play and Shuffle for music
  * and videos, the toolbar (Sort, order, Unwatched, Fresh only, Genre, Search), the `minmax(9.5rem, 1fr)`
  * grid (a page of 120 loads as its cells come near), and the letter column to jump with.
- * shortcut: no streaming-library languages or "Not available" (server administration); no live
- * reload on scans (the web's events): it reloads when opened.
+ * New posters and info, or a finished scan, reload the pages already loaded (the web's events).
+ * shortcut: no streaming-library languages or "Not available" (server administration).
  */
 export default function Library() {
   const params = useLocalSearchParams<{ server: string; id: string }>()
@@ -139,6 +140,19 @@ export default function Library() {
     list.current?.scrollToOffset({ offset: 0, animated: false })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `loadPage` changes with the view and search
   }, [loadPage, saved === undefined, library?.id])
+
+  // Updates arrive in bursts (a new library sends hundreds): once they settle, the pages loaded so far
+  // load again in place, so the focus and scroll stay where they are.
+  useReloadOn(
+    (event) => libraryChanged(event, id) && !query,
+    () => {
+      const mine = ++generation.current
+      requested.current = new Set()
+      const pages = new Set(items.flatMap((item, i) => (item ? [Math.floor(i / PAGE)] : [])))
+      for (const n of pages.size ? pages : [0]) void loadPage(n, mine)
+    },
+    1500,
+  )
 
   useEffect(() => {
     setNotFound(false)
