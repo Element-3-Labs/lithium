@@ -28,6 +28,7 @@ export default function SettingsSection({
   description,
   warning,
   defaultOpen,
+  onOpen,
   children,
 }: {
   icon: LucideIcon
@@ -37,7 +38,9 @@ export default function SettingsSection({
   description?: ReactNode
   warning?: boolean
   defaultOpen?: boolean
-  children: ReactNode
+  /** Its settings live in a dialog: the card opens it instead of unfolding. */
+  onOpen?: (opener: HTMLElement) => void
+  children?: ReactNode
 }) {
   return (
     <SettingsCard
@@ -51,6 +54,7 @@ export default function SettingsSection({
       status={status}
       warning={warning}
       defaultOpen={defaultOpen}
+      onOpen={onOpen}
     >
       {description && <p className="text-sm text-muted-foreground">{description}</p>}
       {children}

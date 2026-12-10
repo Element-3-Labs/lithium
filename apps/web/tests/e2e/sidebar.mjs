@@ -1,5 +1,5 @@
 // The sidebar fits without scrolling, its icons (the settings one beside the logo too) and person menu work by mouse and keys, and
-// Settings → Sidebar arranges it for this person on every device.
+// "Customize the sidebar" (beside the logo, in the person menu, in Appearance) arranges it in a dialog, for this person on every device.
 // Usage: LITHIUM_URL=http://localhost:18816 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/sidebar.mjs
 // The server has an `alex` / "a long password" owner, 8 libraries (Lib 1…Lib 8) and 8 pinned playlists.
 import { chromium, webkit } from 'playwright-core'
@@ -89,17 +89,29 @@ step('the person menu, with the keys')
 await nav.getByRole('button', { name: /profile, settings and servers/ }).focus()
 await page.keyboard.press('Enter')
 await page.getByRole('menuitem', { name: 'Settings', exact: true }).waitFor()
+// Customize the sidebar opens its dialog over the page, wherever it's asked from.
+const before = page.url()
 await page.getByRole('menuitem', { name: 'Customize the sidebar' }).click()
-await page.waitForURL(`${base}/settings/appearance`)
-await page.getByRole('button', { name: /^Sidebar/ }).click()
+await dialog.waitFor()
+if (page.url() !== before) throw new Error(`the person menu left the page for ${page.url()}`)
 
-step('hide a library, move another to the top')
-await page.getByRole('switch', { name: 'Show Lib 2' }).click()
-for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Move Lib 8 up' }).click({ trial: false }).catch(() => {})
+step('hide a library, move another to the top, in the dialog')
+await dialog.getByRole('switch', { name: 'Show Lib 2' }).click()
+for (let i = 0; i < 8; i++) await dialog.getByRole('button', { name: 'Move Lib 8 up' }).click({ trial: false }).catch(() => {})
 await page.waitForTimeout(800)
+await page.screenshot({ path: `${out}/sidebar-settings-${name}.png` })
+await page.keyboard.press('Escape')
+await dialog.waitFor({ state: 'hidden' })
+// Read once it's closed: the open dialog hides the page from assistive tech.
 let shown = await libraries(page)
 if (shown.includes('Lib 2') || !shown[0]?.startsWith('Lib 8')) throw new Error(`sidebar: ${shown.join(', ')}`)
-await page.screenshot({ path: `${out}/sidebar-settings-${name}.png` })
+
+step('Settings → Appearance: the Sidebar card opens the same dialog')
+await page.goto(`${base}/settings/appearance`)
+await page.getByRole('button', { name: /^Sidebar/ }).click()
+await dialog.getByRole('switch', { name: 'Show Lib 2' }).waitFor()
+await page.keyboard.press('Escape')
+await dialog.waitFor({ state: 'hidden' })
 
 step('folding Playlists is kept')
 await page.getByRole('group', { name: 'Playlists' }).getByRole('button', { name: 'Playlists' }).click()

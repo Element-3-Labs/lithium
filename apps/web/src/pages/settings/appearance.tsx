@@ -4,12 +4,12 @@ import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout from '@/components/SettingsLayout'
 import { ArtworkColorsSwitch, FloatingSwitch, NavSoundSwitch, ScoreIconsSwitch } from '@/components/settings/DeviceControls'
 import SettingsSection from '@/components/settings/SettingsSection'
-import SidebarSettings from '@/components/settings/SidebarSettings'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { artworkColors } from '@/lib/artworkColors'
 import { floatingUi } from '@/lib/floatingUi'
 import { useTitle } from '@/lib/head'
 import { navSound } from '@/lib/navSound'
+import { openSidebarSettings } from '@/lib/sidebar'
 import { RATING_SOURCES, type RatingSource, ratingSource, scoreIcons, setRatingSource } from '@/lib/ratingPrefs'
 import { isTv } from '@/lib/tv'
 
@@ -81,9 +81,7 @@ export default function Page() {
             </Select>
           </div>
         </SettingsSection>
-        <SettingsSection icon={PanelLeft} title="Sidebar" scope="everywhere" status="What it shows, and in which order" description="It follows you on every device; each profile has its own.">
-          <SidebarSettings />
-        </SettingsSection>
+        <SettingsSection icon={PanelLeft} title="Sidebar" scope="everywhere" status="What it shows, and in which order" onOpen={openSidebarSettings} />
       </CardGrid>
     </SettingsLayout>
   )

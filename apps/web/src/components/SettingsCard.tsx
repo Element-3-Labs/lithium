@@ -4,9 +4,9 @@ import { cn } from '@/lib/utils'
 
 /**
  * A settings card: an icon, a name and a one-line status; opens to its settings, across both
- * columns of the grid it sits in.
+ * columns of the grid it sits in, or calls `onOpen` (its settings live in a dialog).
  */
-export default function SettingsCard({ icon, title, badge, status, warning, defaultOpen = false, children }: { icon: ReactNode; title: string; badge?: ReactNode; status: ReactNode; warning?: boolean; defaultOpen?: boolean; children: ReactNode }) {
+export default function SettingsCard({ icon, title, badge, status, warning, defaultOpen = false, onOpen, children }: { icon: ReactNode; title: string; badge?: ReactNode; status: ReactNode; warning?: boolean; defaultOpen?: boolean; onOpen?: (opener: HTMLElement) => void; children?: ReactNode }) {
   // `defaultOpen` often turns true once the settings load: the card opens then, and never closes by
   // itself (saving a key would otherwise fold it under the person). Their click decides after that.
   const [suggested, setSuggested] = useState(defaultOpen)
@@ -15,12 +15,13 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
   const open = choice ?? suggested
   const id = useId()
   return (
-    <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && 'lg:col-span-2')}>
+    <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && !onOpen && 'lg:col-span-2')}>
       <button
         type="button"
-        aria-expanded={open}
-        aria-controls={`${id}-body`}
-        onClick={() => setChoice(!open)}
+        aria-expanded={onOpen ? undefined : open}
+        aria-controls={onOpen ? undefined : `${id}-body`}
+        aria-haspopup={onOpen ? 'dialog' : undefined}
+        onClick={(event) => (onOpen ? onOpen(event.currentTarget) : setChoice(!open))}
         className="flex w-full items-center gap-3 rounded-xl p-4 text-left sm:gap-4 sm:p-5 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {icon}
@@ -39,9 +40,9 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
             {badge && <span className="sm:hidden">{badge}</span>}
           </span>
         </span>
-        <ChevronDown aria-hidden className={cn('size-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
+        {!onOpen && <ChevronDown aria-hidden className={cn('size-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />}
       </button>
-      {open && (
+      {open && !onOpen && (
         <div id={`${id}-body`} className="flex flex-col gap-4 px-4 pt-1 pb-4 sm:px-5 sm:pb-5">
           {children}
         </div>

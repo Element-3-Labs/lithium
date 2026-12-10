@@ -6,6 +6,10 @@ import { synced } from '@/lib/userSync'
 
 export { arrange, DEFAULT_SIDEBAR, libraryEntry, moved, type SidebarPrefs } from '@lithium/core'
 
+/** "Customize the sidebar", open in its dialog, with what opened it (the focus goes back there). */
+export const sidebarDialog = createStore<{ opener: Element | null } | null>(null)
+export const openSidebarSettings = (opener: Element | null = document.activeElement) => sidebarDialog.set({ opener })
+
 /** By server key: the person's sidebar there (the default until loaded). */
 const saved = createStore<Record<string, SidebarPrefs>>({})
 const loading = new Set<string>()
