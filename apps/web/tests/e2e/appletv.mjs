@@ -576,12 +576,11 @@ try {
     await see(menuLabel)
   } else step('no other profile on this account: Switch profile is not offered')
 
-  // Settings: the web's sections, no Agents & API, no server administration.
+  // Settings: the web's sections, Agents & API too, no server administration.
   await press(menuLabel)
   await press('Settings')
   await see('Your account')
-  for (const section of ['Account', 'Languages', 'Playback', 'Notifications', 'Appearance', 'Devices', 'Music apps', 'Servers']) await see(section, { button: true })
-  if (await tv.find('Agents & API', { ms: 1000 }).then(() => true, () => false)) throw new Error('the TV app offers Agents & API')
+  for (const section of ['Account', 'Languages', 'Playback', 'Notifications', 'Appearance', 'Devices', 'Music apps', 'Agents & API', 'Servers']) await see(section, { button: true })
   await shot('settings')
   step('Settings with the web’s sections')
   // Notifications: the New titles filters; Music apps: the listening history.
@@ -590,13 +589,24 @@ try {
   for (const part of ['Every library', 'Genres to skip', 'What counts as new', 'New seasons']) await see(part, { partial: true })
   await shot('settings-new-titles')
   step('Notifications → New titles')
+  await see('Where they go', { button: true })
+  await see('Add a channel', { button: true })
+  step('Notifications → Where they go')
   await press('Music apps')
   await press('Listening history')
   await see('ListenBrainz', { partial: true })
   await see('Last.fm', { partial: true })
   await shot('settings-listening-history')
   step('Music apps → Listening history')
+  await press('Agents & API')
+  await see('New token', { button: true })
+  await see('Your tokens', { button: true })
+  await shot('settings-agents')
+  step('Agents & API')
+  // The section links stack their pages: Menu walks back through them, then leaves Settings.
   await remote('menu')
+  await see('Listening history', { button: true })
+  for (let i = 0; i < 3; i++) await remote('menu')
   await see(menuLabel)
 
   // The navigation sound's switch (Appearance → Look and feel), turned off and on again.

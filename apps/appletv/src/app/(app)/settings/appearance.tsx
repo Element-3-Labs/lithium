@@ -1,7 +1,6 @@
-import type { Schemas } from '@lithium/api-client'
-import { arrange, DEFAULT_SIDEBAR, libraryEntry, moved, RATING_SOURCES, type RatingSource, unwrap } from '@lithium/core'
+import { arrange, DEFAULT_SIDEBAR, libraryEntry, moved, RATING_SOURCES, type RatingSource } from '@lithium/core'
 import { ArrowDown, ArrowUp, House, ListMusic, type LucideIcon, PanelLeft, Sparkles, Star } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { CardGrid, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
@@ -11,7 +10,8 @@ import { useTheme } from '@/lib/artwork'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { navSoundOn, setNavSound } from '@/lib/navSound'
 import { ratingSource, scoreIcons, setRatingSource, setScoreIcons } from '@/lib/ratings'
-import { useSession } from '@/lib/session'
+import { useAllLibraries } from '@/lib/libraries'
+import { useServers, useSession } from '@/lib/session'
 import { saveSidebar, sidebarPrefs } from '@/lib/sidebar'
 import { colors, px, radius, space, type } from '@/theme'
 
@@ -35,8 +35,7 @@ export default function Screen() {
             }}
           />
         </SettingsCard>
-        {/* shortcut: "This device" where the web says "You, on every device": see lib/ratings.ts. */}
-        <SettingsCard icon={Star} title="Ratings" scope="device" status={`${icons ? 'Icons' : 'Names'} · sorted by ${sourceLabel}`}>
+        <SettingsCard icon={Star} title="Ratings" scope="everywhere" status={`${icons ? 'Icons' : 'Names'} · sorted by ${sourceLabel}`}>
           <SwitchRow title="Rating icons" hint="Show IMDb, Rotten Tomatoes, Metacritic and TMDB as small icons instead of their names." on={icons} onChange={setScoreIcons} />
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space[6] }}>
             <View style={{ flex: 1 }}>
@@ -54,16 +53,22 @@ export default function Screen() {
   )
 }
 
-type Row = { id: string; label: string; icon: LucideIcon }
+type Row = { id: string; label: string; detail?: string; icon: LucideIcon }
 
 /** web components/settings/SidebarSettings.tsx: what the sidebar shows, and in which order (Move up and down; no dragging on a remote). */
 function SidebarSettings() {
-  const { api, key } = useSession()
+  const { api } = useSession()
+  const { inUse } = useServers()
   const theme = useTheme()
   const prefs = sidebarPrefs.use()
-  const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
-  useEffect(() => void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {}), [api])
-  const rows: Row[] = [{ id: 'home', label: 'Home', icon: House }, ...libraries.map((l) => ({ id: libraryEntry(key, l.id), label: l.name, icon: libraryIcon(l) })), { id: 'playlists', label: 'Playlists', icon: ListMusic }]
+  // The libraries of every server in use; with several, each says which one.
+  const libraries = useAllLibraries()
+  const several = inUse.length > 1
+  const rows: Row[] = [
+    { id: 'home', label: 'Home', icon: House },
+    ...libraries.map((l) => ({ id: libraryEntry(l.server, l.id), label: l.name, detail: several ? inUse.find((s) => s.key === l.server)?.name : undefined, icon: libraryIcon(l) })),
+    { id: 'playlists', label: 'Playlists', icon: ListMusic },
+  ]
   const { all } = arrange(rows, prefs)
   const ids = all.map((r) => r.id)
   const save = (next: typeof prefs) => saveSidebar(api, next)
@@ -79,6 +84,7 @@ function SidebarSettings() {
               <row.icon size={px(20)} color={shown ? colors.foreground : colors.muted} />
               <Text numberOfLines={1} style={[type.body, { flex: 1, color: shown ? colors.foreground : colors.muted }]}>
                 {row.label}
+                {row.detail ? <Text style={{ color: colors.muted }}> · {row.detail}</Text> : null}
               </Text>
               <Button ghost small icon={<ArrowUp size={px(16)} color={colors.foreground} />} width={px(32)} height={px(32)} accessibilityLabel={`Move ${row.label} up`} disabled={index === 0} onPress={() => move(row.id, -1)} />
               <Button ghost small icon={<ArrowDown size={px(16)} color={colors.foreground} />} width={px(32)} height={px(32)} accessibilityLabel={`Move ${row.label} down`} disabled={index === all.length - 1} onPress={() => move(row.id, 1)} />

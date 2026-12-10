@@ -1,9 +1,10 @@
 import { type ApiError, unwrap } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
-import { Eye, KeyRound, LogOut, UserRound } from 'lucide-react-native'
+import { Eye, KeyRound, LogOut, Trash2, UserRound } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
-import { Alert, CardGrid, Muted, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
+import { QrLink } from '@/components/QrLink'
+import { Alert, CardGrid, Muted, perServer, SettingsCard, SettingsLayout, SwitchRow, ToneButton } from '@/components/settings/Settings'
 import { Avatar } from '@/components/Sidebar'
 import { Button, Field } from '@/components/ui'
 import { notice } from '@/lib/queue'
@@ -12,9 +13,11 @@ import { colors, px, space, type } from '@/theme'
 
 const blankPin = { pin: '', password: '', open: false }
 
-/** web pages/settings/index.tsx ("Your account"). */
-export default function Screen() {
-  const { api, user, setUser } = useSession()
+/** web pages/settings/index.tsx ("Your account"), of the server chosen in "Settings for". */
+export default perServer(Screen)
+
+function Screen() {
+  const { api, user, setUser, server } = useSession()
   const { inUse, signOutOf } = useServers()
   const isLocal = user?.kind !== 'remote'
   const [profile, setProfile] = useState({ display_name: '', email: '' })
@@ -45,7 +48,6 @@ export default function Screen() {
     try {
       await unwrap(api.PUT('/api/v1/me/password', { body: passwords }))
       setPasswords({ current_password: '', new_password: '' })
-      notice.set('Password changed.')
     } catch (e) {
       setErrors((x) => ({ ...x, password: (e as ApiError).status === 403 ? 'Your current password isn’t right.' : (e as Error).message }))
     }
@@ -64,6 +66,21 @@ export default function Screen() {
     }
   }
 
+  // Without an upload the server falls back to the email's Gravatar: nothing to remove (web AvatarPicker).
+  const uploaded = !!user?.avatar_url && !user.avatar_url.endsWith('v=gravatar')
+  const [busy, setBusy] = useState(false)
+  async function removePhoto() {
+    setBusy(true)
+    try {
+      await unwrap(api.DELETE('/api/v1/me/avatar'))
+      await reload()
+    } catch (e) {
+      notice.set((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const share = user?.share_activity ?? true
   const patch = (body: { share_activity?: boolean; keep_finished_in_later?: boolean }) => void unwrap(api.PATCH('/api/v1/me', { body })).then(setUser, (e: Error) => notice.set(e.message))
 
@@ -75,8 +92,14 @@ export default function Screen() {
             <Text accessibilityRole="header" style={[type.body, { fontWeight: '600', color: colors.foreground }]}>
               Photo
             </Text>
-            {/* shortcut: no photo picker; tvOS has no photo library to choose from. The photo changes in Lithium on another device. */}
-            {user && <Avatar name={user.display_name} seed={user.uid} url={user.avatar_url} size={px(80)} />}
+            {/* tvOS has no photo library to choose from: the photo is added or changed on a phone, from this QR code. */}
+            {user && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[5] }}>
+                <Avatar name={user.display_name} seed={user.uid} url={user.avatar_url} size={px(80)} />
+                {uploaded && <Button ghost label="Remove" icon={<Trash2 size={px(16)} color={colors.foreground} />} disabled={busy} onPress={() => void removePhoto()} />}
+                {server && <QrLink url={`${server}/settings`} label={uploaded ? 'Change photo on your phone' : 'Add a photo on your phone'} size={px(128)} />}
+              </View>
+            )}
           </View>
           <View style={{ gap: space[5], borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space[5] }}>
             <Field label="Name" value={profile.display_name} onChangeText={(display_name) => setProfile({ ...profile, display_name })} maxLength={100} autoCapitalize="words" />
@@ -122,7 +145,7 @@ export default function Screen() {
                   <Alert>{errors.pin}</Alert>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
                     <Button primary label="Save PIN" disabled={!pin.password} onPress={() => void savePin()} />
-                    {user?.has_pin && <Button ghost label="Remove PIN" disabled={!pin.password} onPress={() => void savePin(true)} />}
+                    {user?.has_pin && <ToneButton tone="danger" label="Remove PIN" disabled={!pin.password} onPress={() => void savePin(true)} />}
                     <Button ghost label="Cancel" onPress={() => setPin(blankPin)} />
                   </View>
                 </View>
@@ -148,9 +171,10 @@ export default function Screen() {
               Sign out
             </Text>
             <Muted>Signs this device out of all your servers. They stay listed, so you can sign in again.</Muted>
-            <Button
+            <ToneButton
+              tone="outline"
               label="Sign out"
-              icon={<LogOut size={px(16)} color={colors.foreground} />}
+              icon={LogOut}
               onPress={async () => {
                 await Promise.all(inUse.map((s) => signOutOf(s.key)))
                 router.replace('/sign-in')
