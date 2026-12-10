@@ -25,6 +25,7 @@ export const media = [
   { href: '/movies/', label: 'Movies', icon: 'movies', blurb: 'Best versions, 4K HDR kept intact' },
   { href: '/shows/', label: 'TV Shows', icon: 'shows', blurb: 'New episodes as they air, Up next' },
   { href: '/music/', label: 'Music', icon: 'music', blurb: 'Lossless, an equalizer by genre' },
+  { href: '/radio/', label: 'Radio', icon: 'radio', blurb: 'Live stations, and radios that never end' },
 ] as const
 
 export const devices = [
