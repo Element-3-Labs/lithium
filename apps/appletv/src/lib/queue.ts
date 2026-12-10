@@ -13,6 +13,12 @@ import {
   previousIndex,
   type Queue,
   type QueuePosition,
+  type QueueRadio,
+  type RadioSource,
+  radioExclude,
+  radioLow,
+  radioQueue,
+  refilled,
   type Repeat,
   restore,
   type Sleep,
@@ -52,6 +58,24 @@ export async function playableOf(api: ApiClient, server: string, of: { item: num
   return toEntries(server, found)
 }
 
+/** A radio's next tracks on `server`, avoiding `exclude` (the ones just played, newest last). */
+export async function radioEntries(api: ApiClient, server: string, source: RadioSource, exclude: number[] = []): Promise<Entry[]> {
+  return toEntries(server, await unwrap(api.POST('/api/v1/radio/next', { body: { source, exclude } })))
+}
+
+/** Plays a radio (`title` names it in the bar) in place of the queue; false when it has nothing to play. */
+export async function playRadio(api: ApiClient, server: string, source: RadioSource, title: string): Promise<boolean> {
+  const state = radioQueue(await radioEntries(api, server, source), { server, source, title })
+  if (!state) {
+    notice.set('Nothing to play on this radio yet.')
+    return false
+  }
+  queue.set(state)
+  return true
+}
+/** Plays a radio, saying what went wrong. */
+export const startRadio = (api: ApiClient, server: string, source: RadioSource, title: string) => void playRadio(api, server, source, title).catch((e: Error) => notice.set(e.message))
+
 /** Plays `entries` from `index`, replacing the queue; the current item toggles pause instead. */
 export function playNow(entries: Entry[], index = 0) {
   const entry = entries[index]
@@ -88,13 +112,36 @@ export const closePlayer = () => queue.set((state) => state && { ...state, pause
 export const resume = () => queue.set((state) => state && { ...state, paused: false, closed: false })
 export const stop = () => queue.set(null)
 
+// Radios: more tracks as the queue runs low.
+
+/** The radio asking for more now, so it asks once at a time. */
+let refilling: QueueRadio | null = null
+
+/** Asks the playing radio for its next tracks when 3 or fewer are left, and appends them (subscribed to the queue by the player). */
+export function refillRadio(api: ApiClient) {
+  const state = queue.get()
+  if (!state?.radio || !radioLow(state) || refilling === state.radio) return
+  const radio = (refilling = state.radio)
+  return radioEntries(api, radio.server, radio.source, radioExclude(state))
+    .then((entries) => queue.set((now) => (now?.radio === radio ? refilled(now, entries) : now)))
+    .catch(() => {
+      // Unreachable for now: asked again at the next change of the queue (the next track).
+      queue.set((now) => (now?.radio === radio && now.waiting ? { ...now, waiting: false, paused: true } : now))
+    })
+    .finally(() => {
+      if (refilling === radio) refilling = null
+    })
+}
+
 // Kept on this TV: the queue comes back, put away, after a restart.
 
 const KEY = 'queue'
 /** tvOS keeps no files for long: the queue goes in the keychain, its items trimmed to what the queue reads. */
 const slim = (entry: Entry): Entry => {
-  const { id, title, kind, length, poster_url, parent_id } = entry.item
-  return { ...entry, item: { id, title, kind, length, poster_url, parent_id } as Entry['item'] }
+  const { id, title, kind, length, poster_url, parent_id, library_id, stream_url, country, genres } = entry.item
+  // A station plays its stream, with its country and genres under its name.
+  const station = kind === 'station' ? { library_id, stream_url, country, genres } : {}
+  return { ...entry, item: { id, title, kind, length, poster_url, parent_id, ...station } as Entry['item'] }
 }
 
 /** Where the restored song starts, taken once by its player. */
@@ -110,7 +157,7 @@ function save() {
   const write = state
     ? storage.set(
         KEY,
-        JSON.stringify({ items: state.items.map(slim), index: state.index, repeat: state.repeat, original: state.original?.map(slim), position: position?.key === currentEntry(state)?.key ? position : undefined }),
+        JSON.stringify({ items: state.items.map(slim), index: state.index, repeat: state.repeat, original: state.original?.map(slim), radio: state.radio, position: position?.key === currentEntry(state)?.key ? position : undefined }),
       )
     : storage.remove(KEY)
   // Storage failing: the queue lasts until the app closes.

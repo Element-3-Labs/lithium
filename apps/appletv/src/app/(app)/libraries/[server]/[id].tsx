@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, RATING_SOURCES, type Sort, SORTS, unwrap, viewQuery } from '@lithium/core'
+import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, RATING_SOURCES, type Sort, SORTS, toEntries, unwrap, viewQuery } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -9,10 +9,12 @@ import { JumpBar } from '@/components/JumpBar'
 import { BackButton, Main, PageTitle, useMainSize } from '@/components/Page'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
+import { MadeForYou } from '@/components/radio/MadeForYou'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, Select, styles } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
-import { notice, playableOf, playNow, queue } from '@/lib/queue'
+import { notice, playableOf, playNow, queue, startRadio } from '@/lib/queue'
+import { libraryCount, stationCaption } from '@/lib/radio'
 import { ratingSource } from '@/lib/ratings'
 import { useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
@@ -27,7 +29,7 @@ const viewKey = (id: number) => `libraryView-${id}`
 
 /**
  * A library (web pages/libraries/[server]/[id].tsx): its name and count, Play and Shuffle for music
- * and videos, the toolbar (Sort, order, Unwatched, Fresh only, Genre, Search), the `minmax(9.5rem, 1fr)`
+ * and videos, a radio library's "Made for you" and station tiles (web StationTile: selecting one plays it), the toolbar (Sort, order, Unwatched, Fresh only, Genre, Search), the `minmax(9.5rem, 1fr)`
  * grid (a page of 120 loads as its cells come near), and the letter column to jump with.
  * shortcut: no streaming-library languages or "Not available" (server administration); no live
  * reload on scans (the web's events): it reloads when opened.
@@ -63,8 +65,9 @@ export default function Library() {
   const [arrived, setArrived] = useState(false)
   const list = useRef<FlatList<Item | undefined>>(null)
 
-  // Music isn't "watched": no Unwatched filter there. Rotten Tomatoes scores movies and shows only.
-  const music = library?.kind === 'music'
+  // Music and radio aren't "watched": no Unwatched filter there. Rotten Tomatoes scores movies and shows only.
+  const radio = library?.kind === 'radio'
+  const music = library?.kind === 'music' || radio
   const scored = library?.kind === 'movies' || library?.kind === 'shows'
   const asked = parseView(NO_PARAMS, saved)
   const view: LibraryView = {
@@ -183,6 +186,10 @@ export default function Library() {
     )
 
   const name = library?.name ?? ''
+  const loaded = items.filter((item): item is Item => !!item)
+  const stations = loaded.filter((item) => item.kind === 'station')
+  /** Plays a station, the loaded stations around it (Next and Previous station move between them), or a radio. */
+  const playTile = (item: Item) => (item.kind === 'mix' ? startRadio(api, serverKey, { mix: item.id }, item.title) : playNow(toEntries(serverKey, stations), stations.indexOf(item)))
   const sortLabel = (s: (typeof SORTS)[number]) => (music && s.value === 'played' ? 'Recently played' : s.value === 'rating' && source !== 'best' ? `Rating (${RATING_SOURCES.find((r) => r.value === source)?.label})` : s.label)
   const header = (
     <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
@@ -191,9 +198,9 @@ export default function Library() {
         <View>
           <PageTitle>{name}</PageTitle>
           <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>
-            {[`${total.toLocaleString('en-US')} ${query || filtered ? 'found' : 'items'}`, view.genre, view.unwatched && 'Unwatched', view.fresh && 'Fresh'].filter(Boolean).join(' · ')}
+            {[libraryCount({ radio, narrowed: !!query || filtered, total, stations: stations.length, mixes: loaded.length - stations.length }), view.genre, view.unwatched && 'Unwatched', view.fresh && 'Fresh'].filter(Boolean).join(' · ')}
           </Text>
-          {(music || library?.kind === 'other') && total > 0 && (
+          {(library?.kind === 'music' || library?.kind === 'other') && total > 0 && (
             <View style={{ marginTop: space[5], flexDirection: 'row', gap: space[3] }}>
               <Button large primary label="Play" icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => void playableOf(api, serverKey, { library: id }).then((entries) => playNow(entries), (e: Error) => notice.set(e.message))} />
               <Button large label="Shuffle" icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void playableOf(api, serverKey, { library: id }, true).then((entries) => playNow(entries), (e: Error) => notice.set(e.message))} />
@@ -244,6 +251,11 @@ export default function Library() {
         </View>
       </View>
       <ErrorText>{error}</ErrorText>
+      {radio && (
+        <View style={{ marginTop: rowGap }}>
+          <MadeForYou autoFocus={!arrived} onFocus={() => setArrived(true)} />
+        </View>
+      )}
     </View>
   )
 
@@ -272,7 +284,7 @@ export default function Library() {
               ) : (
                 <View style={{ alignItems: 'flex-start', gap: space[4] }}>
                   <Text style={[type.body, { color: colors.muted }]}>
-                    {query ? `Nothing in ${name} matches “${query}”.` : filtered ? 'Nothing here matches these filters.' : 'Nothing here yet. Lithium adds items as it finds them.'}
+                    {query ? `Nothing in ${name} matches “${query}”.` : filtered ? 'Nothing here matches these filters.' : radio ? 'No stations yet.' : 'Nothing here yet. Lithium adds items as it finds them.'}
                   </Text>
                   {filtered && <Button label="Clear filters" onPress={() => setView({ unwatched: false, fresh: false, genre: '' })} />}
                 </View>
@@ -283,6 +295,7 @@ export default function Library() {
                 {item ? (
                   <PosterTile
                     item={item}
+                    {...(radio && { onPress: () => playTile(item), subtitle: stationCaption(item), accessibilityLabel: `Play ${item.title}` })}
                     autoFocus={pendingFocus === i || (!arrived && i === 0)}
                     onFeature={(it, on) => {
                       if (on && !arrived) setArrived(true)

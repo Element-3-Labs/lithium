@@ -115,6 +115,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
               <SleepButton onPress={() => setSleepMenu(true)} />
               {lyrics && <IconButton label="Lyrics" icon={MicVocal} active={panel === 'lyrics'} onPress={() => toggle('lyrics')} />}
               {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
+              {props.actions}
             </View>
             {panel === 'details' && props.detail && (
               <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
