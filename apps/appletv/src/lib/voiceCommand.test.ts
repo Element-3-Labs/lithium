@@ -19,12 +19,16 @@ describe('voice commands', () => {
 
   it('offers each verb on the titles this TV can do it with', () => {
     expect(verbFits('play', 'movie')).toBe(true)
+    expect(verbFits('play', 'station')).toBe(true)
+    expect(verbFits('play', 'mix')).toBe(true)
+    expect(verbFits('start radio', 'album')).toBe(true)
+    expect(verbFits('start radio', 'movie')).toBe(false)
     expect(verbFits('shuffle', 'album')).toBe(true)
     expect(verbFits('shuffle', 'movie')).toBe(false)
     expect(verbFits('queue', 'track')).toBe(true)
     expect(verbFits('queue', 'show')).toBe(false)
     expect(verbFits('download', 'movie')).toBe(false)
-    expect(verbFits('start radio', 'artist')).toBe(false)
+    expect(verbFits('start radio', 'artist')).toBe(true)
   })
 
   it('runs the one clear match, else lets the person choose', () => {

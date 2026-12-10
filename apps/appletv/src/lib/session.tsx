@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { Platform } from 'react-native'
 import { createClient as client, unwrap } from '@lithium/core'
 import { storage } from './storage'
+import { testSignIn } from './testSignIn'
 
 type User = Schemas['User']
 
@@ -53,9 +54,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void (async () => {
       // An unreadable store (e.g. no keychain entitlement) starts the app signed out instead of on a spinner forever.
-      const [savedServer, savedName, savedToken] = await Promise.all([storage.get('server'), storage.get('serverName'), storage.get('token')]).catch(
+      const [keptServer, savedName, keptToken] = await Promise.all([storage.get('server'), storage.get('serverName'), storage.get('token')]).catch(
         () => [null, null, null] as const,
       )
+      const seeded = testSignIn()
+      const savedServer = keptServer ?? seeded?.server ?? null
+      const savedToken = keptServer ? keptToken : (seeded?.token ?? null)
       setServer(savedServer)
       setServerName(savedName)
       if (savedServer && savedToken) {

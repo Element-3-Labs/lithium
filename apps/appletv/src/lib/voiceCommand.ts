@@ -25,12 +25,12 @@ export function parseVerb(text: string): { verb: Verb; rest: string } | null {
 /** The web's labels of the commands verbs make ("Play Muse"). */
 export const VERB_LABEL: Record<Verb, string> = { 'start radio': 'Start radio from', 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', download: 'Download', request: 'Request', open: 'Open' }
 
-const PLAYS = new Set(['movie', 'show', 'season', 'episode', 'video', 'artist', 'album', 'track'])
+const PLAYS = new Set(['movie', 'show', 'season', 'episode', 'video', 'artist', 'album', 'track', 'station', 'mix'])
 
 /**
  * Whether a title of `kind` takes `verb` here, as its menu on this TV offers it: Play everywhere,
- * Shuffle on artists and albums, the queue for music and videos. No downloads on a TV.
- * shortcut: no "start radio" yet; it comes with the Apple TV's radios.
+ * Shuffle on artists and albums, the queue for music and videos, Start radio from an artist, album or
+ * song. No downloads on a TV.
  */
 export function verbFits(verb: Verb, kind: string): boolean {
   switch (verb) {
@@ -40,6 +40,8 @@ export function verbFits(verb: Verb, kind: string): boolean {
       return PLAYS.has(kind)
     case 'shuffle':
       return kind === 'artist' || kind === 'album'
+    case 'start radio':
+      return kind === 'artist' || kind === 'album' || kind === 'track'
     case 'queue':
     case 'play next':
       return isQueueable(kind)

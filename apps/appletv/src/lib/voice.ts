@@ -1,5 +1,5 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
-import { type HereAction, interpret, type PlayerCommand, type Reply, reply, titleRef, unwrap } from '@lithium/core'
+import { type HereAction, interpret, type PlayerCommand, type Reply, reply, titleRef, toEntries, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
 import { openTitle } from '@/components/ItemMenu'
 import { addToQueue, playableOf, playerToggle, playNext, playNow, playRadio, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
@@ -60,6 +60,12 @@ async function runVerb(api: ApiClient, key: string, verb: Verb, item: Schemas['I
   if (verb === 'start radio') {
     if (item.kind !== 'artist' && item.kind !== 'album' && item.kind !== 'track') throw new Error('A radio starts from an artist, an album or a song.')
     if (!(await playRadio(api, key, { seed: item.id }, item.title))) throw new Error('Nothing to play on this radio yet.')
+    return
+  }
+  // A radio library's station plays live, its radio plays its music (web agentControl `playRadioHere`).
+  if (item.kind === 'station') return playNow(toEntries(key, [item]))
+  if (item.kind === 'mix') {
+    if (!(await playRadio(api, key, { mix: item.id }, item.title))) throw new Error('Nothing to play on this radio yet.')
     return
   }
   const music = item.kind === 'artist' || item.kind === 'album' || item.kind === 'track' || verb === 'queue' || verb === 'play next' || verb === 'shuffle'
