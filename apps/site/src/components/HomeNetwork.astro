@@ -73,14 +73,15 @@ function link({ ax, ay, x }: Device) {
     stroke-width: 1.75;
     stroke-linecap: round;
     stroke-dasharray: 4 200;
-    stroke-dashoffset: 4;
+    /* One unit past each end: a dash cut to zero length there still draws its round cap, a dot. */
+    stroke-dashoffset: 5;
     animation: net-flow var(--t) cubic-bezier(0.45, 0, 0.25, 1) var(--d) infinite both;
   }
   .net-device .net-frame { animation: net-land var(--t) linear var(--d) infinite both; }
 
   @keyframes net-flow {
-    0% { stroke-dashoffset: 4; }
-    68%, 100% { stroke-dashoffset: -100; }
+    0% { stroke-dashoffset: 5; }
+    68%, 100% { stroke-dashoffset: -105; }
   }
   @keyframes net-land {
     0%, 64%, 92%, 100% { stroke: var(--frame); }
