@@ -62,7 +62,8 @@ try {
   await page.screenshot({ path: `${out}/share.png` })
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
-  if (!(await menu.evaluate((el) => el === document.activeElement))) throw new Error('focus did not come back to the profile menu')
+  // Radix gives the focus back a frame after the dialog hides.
+  await menu.evaluate((el) => new Promise((ok, no) => { const t = Date.now(); (function check() { if (el === document.activeElement) ok(); else if (Date.now() - t > 2000) no(new Error('focus did not come back to the profile menu')); else requestAnimationFrame(check) })() }))
 
   step('the About page has a Share Lithium button')
   await page.goto(`${base}/about`)
