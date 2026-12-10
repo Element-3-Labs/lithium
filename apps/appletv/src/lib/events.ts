@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
  * after each reconnect.
  */
 
-export type ServerEvent = { type: string; data: unknown }
+export type ServerEvent = { type: string; data: Record<string, unknown> }
 type Listener = (event: ServerEvent) => void
 
 const listeners = new Set<Listener>()
@@ -42,6 +42,16 @@ export function reportApp(data: object) {
   send(report)
 }
 
+/** Parses a socket message; null when it isn't a JSON event. */
+export function parseEvent(raw: unknown): ServerEvent | null {
+  try {
+    const event = JSON.parse(String(raw)) as ServerEvent
+    return event && typeof event.type === 'string' ? { type: event.type, data: event.data ?? {} } : null
+  } catch {
+    return null
+  }
+}
+
 /** Calls `listener` for every server event while the calling component is mounted. */
 export function useServerEvents(listener: Listener) {
   const latest = useRef(listener)
@@ -70,13 +80,8 @@ export function useEventConnection(server: string | null, token: string | null) 
         if (report) current.send(report)
       }
       current.onmessage = (message) => {
-        let event: ServerEvent
-        try {
-          event = JSON.parse(String(message.data))
-        } catch {
-          return
-        }
-        listeners.forEach((listener) => listener(event))
+        const event = parseEvent(message.data)
+        if (event) listeners.forEach((listener) => listener(event))
       }
       current.onclose = () => {
         if (socket === current) socket = null
@@ -95,4 +100,25 @@ export function useEventConnection(server: string | null, token: string | null) 
       report = null
     }
   }, [server, token])
+}
+
+/** Events that change the person's requests (web pages/requests.tsx). */
+export const requestsChanged = (event: ServerEvent) => event.type === 'request.changed' || event.type === 'wanted.changed' || event.type.startsWith('download.') || event.type === 'library.scan'
+
+/** New posters and info in library `id`, or its scan finished (web pages/libraries/[server]/[id].tsx). */
+export const libraryChanged = (event: ServerEvent, id: number) =>
+  (event.type === 'metadata.updated' || (event.type === 'library.scan' && event.data.state === 'finished')) && event.data.library_id === id
+
+/**
+ * Calls `reload` once a burst of matching events settles (`wait` ms after the last), while the screen is
+ * mounted: the web's debounced reloads on Requests and a library page.
+ */
+export function useReloadOn(matches: (event: ServerEvent) => boolean, reload: () => void, wait: number) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useServerEvents((event) => {
+    if (!matches(event)) return
+    clearTimeout(timer.current)
+    timer.current = setTimeout(reload, wait)
+  })
 }

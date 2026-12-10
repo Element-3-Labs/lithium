@@ -1,17 +1,18 @@
 import type { Schemas } from '@lithium/api-client'
 import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
 import { type Href, router, usePathname } from 'expo-router'
-import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Sparkles } from 'lucide-react-native'
+import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Share2, Sparkles } from 'lucide-react-native'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Image, Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
-import { feedbackOpen } from '@/lib/feedback'
+import { appVersion, feedbackOpen } from '@/lib/feedback'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
 import { useSession } from '@/lib/session'
 import { loadSidebar, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
+import { shareOpen, sponsorOpen } from '@/lib/sponsor'
 import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
@@ -176,8 +177,12 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
           <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={choose('/settings/appearance')} />
           {others > 0 && <MenuItem icon={MonitorSmartphone} label="Your other apps" count={others} onPress={choose('/apps')} />}
           <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />
+          <MenuItem icon={Info} label={`About ${appVersion()}`} onPress={choose('/about')} />
           <MenuItem icon={Lightbulb} label="Request a feature" onPress={after(() => feedbackOpen.set('feature'))} />
           <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
+          {/* The web leaves these out on TVs (paying needs a phone): here a QR code takes them to one. */}
+          <MenuItem icon={Heart} label="Sponsor Lithium" onPress={after(() => sponsorOpen.set(true))} />
+          <MenuItem icon={Share2} label="Share Lithium" onPress={after(() => shareOpen.set(true))} />
         </TVFocusGuideView>
       </Modal>
     </View>

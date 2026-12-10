@@ -3,6 +3,7 @@ import { timeAgo, unwrap } from '@lithium/core'
 import { KeyRound } from 'lucide-react-native'
 import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
+import { ListeningHistory } from '@/components/settings/ListeningHistory'
 import { CardGrid, Muted, SettingsCard, SettingsLayout } from '@/components/settings/Settings'
 import { Button } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
@@ -81,6 +82,7 @@ export default function Screen() {
             </View>
           )}
         </SettingsCard>
+        <ListeningHistory />
       </CardGrid>
       <Text style={[type.bodySm, { marginTop: space[8], color: colors.muted }]}>Which apps work, and what they can do: lithium.stream/docs/music-apps</Text>
     </SettingsLayout>

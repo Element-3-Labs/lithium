@@ -1,7 +1,11 @@
 // Drives the Apple TV app in the tvOS simulator with remote presses, through Appium (lib/tvos.mjs).
 // Env: SERVER (host:port), USER_NAME, USER_PASSWORD, OUT, LITHIUM_URL, APPLETV_APP (the simulator
 // .app), APPLETV_UDID (a tvOS simulator; default: the first available Apple TV).
+import { readFileSync } from 'node:fs'
 import { apiAs, BUNDLE, launch, step } from './lib/tvos.mjs'
+
+// The app's version, as its menu names About.
+const appVersion = JSON.parse(readFileSync(new URL('../../../appletv/app.json', import.meta.url), 'utf8')).expo.version
 
 const { SERVER, USER_NAME, USER_PASSWORD, OUT, LITHIUM_URL, APPLETV_APP } = process.env
 
@@ -211,6 +215,15 @@ try {
   await shot('player-settings')
   await remote('menu')
   await gone('Subtitle size')
+  // Find subtitles…: the settings close and the OpenSubtitles search opens (nothing is added); Menu closes it.
+  await press('Settings')
+  await press('Find subtitles…')
+  await see('Search again', { button: true })
+  await see('Language', { button: true, partial: true })
+  await shot('player-find-subtitles')
+  await remote('menu')
+  await gone('Search again')
+  step('Find subtitles… opens the search')
   // Stream info: how it plays.
   await remote('up')
   await press('Stream info')
@@ -508,6 +521,22 @@ try {
   await see('Play', { button: true })
   await see(`Play from here: ${movie.title}`, { button: true })
   await shot('playlist')
+  // Its "⋯": Share… lists who has it (the owner), Edit details… its name; both cancelled.
+  await press('More actions')
+  await see('Edit details…', { button: true })
+  await press('Share…')
+  await see(`Share ${scratch.name}`)
+  await see('Owner')
+  await shot('playlist-share')
+  await press('Close')
+  await gone(`Share ${scratch.name}`)
+  await press('More actions')
+  await press('Edit details…')
+  await see('Edit details')
+  await see('Description', { partial: true })
+  await press('Cancel')
+  await gone('Edit details')
+  step('a playlist’s Share… and Edit details…')
   // The movie (a video) plays in the player, through its title page.
   await press('Play')
   await see('Close player', { button: true, ms: 30000 })
@@ -555,6 +584,18 @@ try {
   if (await tv.find('Agents & API', { ms: 1000 }).then(() => true, () => false)) throw new Error('the TV app offers Agents & API')
   await shot('settings')
   step('Settings with the web’s sections')
+  // Notifications: the New titles filters; Music apps: the listening history.
+  await press('Notifications')
+  await press('New titles')
+  for (const part of ['Every library', 'Genres to skip', 'What counts as new', 'New seasons']) await see(part, { partial: true })
+  await shot('settings-new-titles')
+  step('Notifications → New titles')
+  await press('Music apps')
+  await press('Listening history')
+  await see('ListenBrainz', { partial: true })
+  await see('Last.fm', { partial: true })
+  await shot('settings-listening-history')
+  step('Music apps → Listening history')
   await remote('menu')
   await see(menuLabel)
 
@@ -587,6 +628,29 @@ try {
   await press('Cancel')
   await gone('What happened?')
   step('Declare an issue opens and cancels')
+
+  // About {version}, then Sponsor and Share Lithium: QR codes for a phone (nothing opens or is paid).
+  await press(menuLabel)
+  await press(`About ${appVersion}`)
+  await see('Beta · your media, your server.')
+  await see('Your servers')
+  await gone('Check for updates', 1000)
+  await shot('about')
+  await press('Sponsor Lithium')
+  await see('How often')
+  await press('Monthly')
+  await see('Charged every month. Change or cancel it anytime on GitHub.')
+  await see('Scan to continue on GitHub Sponsors', { partial: true })
+  await shot('sponsor')
+  await press('Close')
+  await gone('How often')
+  await press('Share Lithium')
+  await see("Lithium's website", { partial: true })
+  await shot('share')
+  await press('Close')
+  await remote('menu')
+  await see(menuLabel)
+  step('About, Sponsor Lithium and Share Lithium')
 
   // Menu on Home leaves the app (to the TV's home screen), as nothing is left to go back to.
   await remote('menu')

@@ -114,7 +114,7 @@ export function Dialog({ open, onClose, title, description, width = px(512), chi
  * The web's ui/select: a bordered trigger with the chosen label and a chevron; selecting it opens the
  * options (the chosen one focused, with its check), as the remote's popover.
  */
-export function Select<T extends string>({ value, options, onChange, label, minWidth, height = px(44) }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string; minWidth: number; height?: number }) {
+export function Select<T extends string>({ value, options, onChange, label, minWidth, height = px(44), placeholder = '' }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string; minWidth: number; height?: number; placeholder?: string }) {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
   const chosen = options.find((o) => o.value === value)
@@ -122,13 +122,13 @@ export function Select<T extends string>({ value, options, onChange, label, minW
     <>
       <Focusable
         accessibilityRole="button"
-        accessibilityLabel={`${label}: ${chosen?.label ?? ''}`}
+        accessibilityLabel={`${label}: ${chosen?.label ?? placeholder}`}
         onPress={() => setOpen(true)}
         radius={radius.md}
         style={{ minWidth, height, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2], paddingHorizontal: space[3], borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: withAlpha(theme.border, 0.3) }}
       >
-        <Text numberOfLines={1} style={[type.bodySm, { color: colors.foreground }]}>
-          {chosen?.label}
+        <Text numberOfLines={1} style={[type.bodySm, { color: chosen ? colors.foreground : colors.muted }]}>
+          {chosen?.label ?? placeholder}
         </Text>
         <ChevronDown size={px(16)} color={colors.muted} style={{ opacity: 0.5 }} />
       </Focusable>

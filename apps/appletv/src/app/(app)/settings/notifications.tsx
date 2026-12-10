@@ -1,9 +1,12 @@
 import type { Schemas } from '@lithium/api-client'
 import { NOTIFICATIONS, notificationGroups, notificationLabel, unwrap } from '@lithium/core'
-import { Bell } from 'lucide-react-native'
+import { Bell, Filter } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
+import { NewTitleFilters, useGenres } from '@/components/settings/NewTitleFilters'
 import { CardGrid, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
+import { useLibraries } from '@/lib/libraries'
+import { chosenParts, filtersToSend } from '@/lib/newTitles'
 import { notice } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, space, type } from '@/theme'
@@ -15,6 +18,8 @@ import { colors, space, type } from '@/theme'
  */
 export default function Screen() {
   const { api } = useSession()
+  const libraries = useLibraries()
+  const genres = useGenres(libraries)
   const [settings, setSettings] = useState<Schemas['NotificationSettings'] | null>(null)
   useEffect(() => void unwrap(api.GET('/api/v1/me/notifications')).then(setSettings, (e: Error) => notice.set(e.message)), [api])
 
@@ -41,6 +46,17 @@ export default function Screen() {
               <SwitchRow key={kind.key} title={notificationLabel(kind.key)} hint={NOTIFICATIONS[kind.key]?.hint} on={kind.enabled} disabled={!settings.on} onChange={(on) => void choose({ on: settings.on, kinds: { ...kinds, [kind.key]: on } })} />
             ))}
           </View>
+        </SettingsCard>
+
+        <SettingsCard
+          icon={Filter}
+          title="New titles"
+          scope="account"
+          status={chosenParts(settings.filters) ? 'Your choice' : 'Everything new'}
+          description="What “New in libraries” and “New episode” tell you about. Each channel follows this unless you choose otherwise for it."
+        >
+          {/* A server from before these filters sends none: everything new, as there. */}
+          <NewTitleFilters filters={settings.filters ?? {}} libraries={libraries} genres={genres} disabled={!settings.on} onChange={(filters) => void choose({ on: settings.on, kinds, filters: filtersToSend(filters) })} />
         </SettingsCard>
       </CardGrid>
     </SettingsLayout>

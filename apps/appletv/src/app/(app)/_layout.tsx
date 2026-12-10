@@ -6,6 +6,7 @@ import { FeedbackDialog } from '@/components/FeedbackDialog'
 import { ItemMenuHost } from '@/components/ItemMenu'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
+import { ShareDialog, SponsorDialog } from '@/components/SponsorDialog'
 import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -56,6 +57,8 @@ export default function Shell() {
       <ItemMenuHost />
       <AddToPlaylist />
       <FeedbackDialog />
+      <SponsorDialog />
+      <ShareDialog />
     </Animated.View>
   )
 }

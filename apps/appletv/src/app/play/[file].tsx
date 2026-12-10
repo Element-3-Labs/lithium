@@ -28,6 +28,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View
 import { Controls, IconButton } from '@/components/player/Controls'
 import { PauseOverlay, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
 import { EpisodeList, SettingsPanel, StreamInfo } from '@/components/player/Panels'
+import { SubtitleSearch } from '@/components/player/SubtitleSearch'
 import { PlayOn } from '@/components/PlayOn'
 import { ErrorText } from '@/components/ui'
 import { castControl } from '@/lib/cast'
@@ -38,6 +39,7 @@ import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
+import { addedSubtitle } from '@/lib/subtitles'
 import { Player } from '@/player/Player'
 import { colors, px, space, type } from '@/theme'
 
@@ -46,7 +48,7 @@ const REPORT_EVERY_MS = 10_000
 const CAST_REPORT_EVERY_MS = 2_000
 const SIZE_KEY = 'subtitleSize'
 
-type Panel = 'settings' | 'info' | 'episodes'
+type Panel = 'settings' | 'info' | 'episodes' | 'find'
 
 const optionalNumber = (value: string | undefined) => (value ? Number(value) : null)
 
@@ -99,6 +101,8 @@ export default function Play() {
   const [panel, setPanel] = useState<Panel | null>(null)
   const panelRef = useRef(panel)
   panelRef.current = panel
+  /** "Find subtitles…" was chosen: its dialog opens once the settings sheet is gone. */
+  const findNext = useRef(false)
   /** Where the remote's clicks (controls hidden) are taking playback, applied once they settle. */
   const [pending, setPendingState] = useState<number | null>(null)
   const pendingRef = useRef<number | null>(null)
@@ -118,7 +122,7 @@ export default function Play() {
   const offset = session?.method === 'direct' ? 0 : (session?.start ?? 0)
 
   const start = useCallback(
-    async (at: number, audioStream: number | null) => {
+    async (at: number, audioStream: number | null): Promise<Schemas['PlaybackSession'] | null> => {
       setError('')
       setLoading(true)
       loadingRef.current = true
@@ -132,6 +136,8 @@ export default function Play() {
             : api.POST('/api/v1/files/{id}/playback', { params: { path: { id: Number(params.file) } }, body }),
         )
         setSession(next)
+        // Read at once by a subtitle just added (`subtitleAdded`), before the next render.
+        sessionRef.current = next
         setAudio(next.audio_stream ?? null)
         setPosition(at)
         if (!previous) {
@@ -139,9 +145,11 @@ export default function Play() {
           const language = next.audio_tracks.find((t) => t.index === next.audio_stream)?.language
           setSubtitle(grant ? optionalNumber(params.subtitle) : initialSubtitle(next.subtitle_tracks, language, userRef.current ?? { subtitle_mode: 'forced' }))
         }
+        return next
       } catch (e) {
         setError((e as Error).message)
         setLoading(false)
+        return null
       }
     },
     [api, params.file, grant],
@@ -292,6 +300,12 @@ export default function Play() {
     setQuality(value)
     qualityRef.current = value
     void start(positionRef.current, audio)
+  }
+  /** A subtitle was just downloaded: the tracks reload (a new session, where we are) and it's chosen. */
+  async function subtitleAdded(language: string) {
+    const current = await start(positionRef.current, audio)
+    const added = current && addedSubtitle(current.subtitle_tracks, language)
+    if (added) chooseSubtitle(added.index)
   }
   function changeSize(value: SubtitleSize) {
     setSize(value)
@@ -502,7 +516,11 @@ export default function Play() {
         onSubtitle={chooseSubtitle}
         onQuality={chooseQuality}
         onSize={changeSize}
+        // The settings close first; Find subtitles opens once they're gone, to take the focus.
+        onFind={fileId != null ? () => ((findNext.current = true), openPanel(null)) : undefined}
+        onDismiss={() => findNext.current && ((findNext.current = false), openPanel('find'))}
       />
+      {fileId != null && <SubtitleSearch fileId={fileId} open={panel === 'find'} onClose={() => openPanel(null)} onAdded={(language) => void subtitleAdded(language)} />}
       <StreamInfo
         open={panel === 'info'}
         onClose={() => openPanel(null)}
