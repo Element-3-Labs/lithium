@@ -34,11 +34,12 @@ describe('Floating UI', () => {
     stop()
   })
 
-  it('never floats on a TV', async () => {
+  it('floats on a TV too, and follows the switch there', async () => {
     document.documentElement.classList.add('tv')
-    localStorage.setItem('lithium-floating-ui', 'on')
     const m = await load()
     const stop = m.installFloatingUi()
+    expect(document.documentElement.classList.contains('floating')).toBe(true)
+    m.setFloatingUi(false)
     expect(document.documentElement.classList.contains('floating')).toBe(false)
     stop()
   })
