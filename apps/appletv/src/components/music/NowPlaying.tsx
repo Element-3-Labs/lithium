@@ -2,13 +2,14 @@ import type { Schemas } from '@lithium/api-client'
 import { audioDetails, audioFormat, currentLine, formatDuration, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
 import { flatten } from '@lithium/tokens'
 import { ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
+import { router } from 'expo-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, SlideInDown, SlideOutDown } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { MenuItem } from '@/components/ItemMenu'
-import { IconButton } from '@/components/player/Controls'
+import { IconButton, OtherAppsButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { Button } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
@@ -26,23 +27,49 @@ export const EQUALIZER_UNAVAILABLE = 'Not available on Apple TV: its audio playe
 /** The panel open under the controls, kept for the next song. */
 let lastPanel: 'details' | 'lyrics' | null = null
 
-/** The song's lyrics from the server, or null when it has none. */
-function useLyrics(itemId: number | undefined): Lyrics | null {
+/** Where a song's lyrics stand (web LyricsStatus): its own being read, found, missing, or LRCLIB had none / failed. */
+type LyricsStatus = 'checking' | 'found' | 'missing' | 'none' | 'failed'
+
+/**
+ * The song's lyrics from its server (web useLyrics). With `download`, a song without lyrics of its
+ * own gets them from LRCLIB through the server (which keeps them).
+ */
+function useLyrics(itemId: number | undefined, download: boolean): { lyrics: Lyrics | null; status: LyricsStatus } {
   const { api } = useSession()
   const [lyrics, setLyrics] = useState<Lyrics | null>(null)
+  const [status, setStatus] = useState<LyricsStatus>('checking')
   useEffect(() => {
     setLyrics(null)
+    setStatus('checking')
     if (itemId == null) return
     let live = true
-    void api
+    api
       .GET('/api/v1/items/{id}/lyrics', { params: { path: { id: itemId } } })
-      .then(({ data }) => live && setLyrics(data ?? null))
-      .catch(() => {})
+      .then(({ data, response }) => live && (data ? (setLyrics(data), setStatus('found')) : setStatus(response.status === 404 ? 'missing' : 'failed')))
+      .catch(() => live && setStatus('failed'))
     return () => {
       live = false
     }
   }, [api, itemId])
-  return lyrics
+  useEffect(() => {
+    if (!download || status !== 'missing' || itemId == null) return
+    let live = true
+    api
+      .POST('/api/v1/items/{id}/lyrics', { params: { path: { id: itemId } } })
+      .then(({ data, response }) => live && (data ? (setLyrics(data), setStatus('found')) : setStatus(response.status === 404 ? 'none' : 'failed')))
+      .catch(() => live && setStatus('failed'))
+    return () => {
+      live = false
+    }
+  }, [download, status, api, itemId])
+  return { lyrics, status }
+}
+
+/** What the Lyrics panel says while it has no words to show (web lyricsNote). */
+function lyricsNote(status: LyricsStatus): string {
+  if (status === 'none') return 'No lyrics found for this song.'
+  if (status === 'failed') return 'Lyrics can’t be fetched right now.'
+  return 'Looking for lyrics…'
 }
 
 /**
@@ -57,7 +84,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const [sleepMenu, setSleepMenu] = useState(false)
   const setPanel = (next: typeof panel) => setPanelHere((lastPanel = next))
   const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
-  const lyrics = useLyrics(props.itemId)
+  // Downloaded (LRCLIB) only while the Lyrics panel is open.
+  const { lyrics, status: lyricsStatus } = useLyrics(props.itemId, panel === 'lyrics')
   const { title, poster, paused, position, duration } = props
   const close = () => nowPlaying.set(false)
   useMenuKey(() => {
@@ -111,20 +139,28 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
               <IconButton label="Next track" icon={SkipForward} fill size={px(48)} iconSize={px(24)} disabled={!props.onNext} onPress={() => props.onNext?.()} />
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[1] }}>
+              {/* The web's order: the queue's buttons, Your other apps and Play on…, then the song's own. */}
               <QueueButtons />
-              <SleepButton onPress={() => setSleepMenu(true)} />
-              {lyrics && <IconButton label="Lyrics" icon={MicVocal} active={panel === 'lyrics'} onPress={() => toggle('lyrics')} />}
-              {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
+              <OtherAppsButton onPress={() => (close(), router.push('/apps'))} />
               {props.actions}
+              <SleepButton onPress={() => setSleepMenu(true)} />
+              {props.itemId != null && <IconButton label="Lyrics" icon={MicVocal} active={panel === 'lyrics'} onPress={() => toggle('lyrics')} />}
+              {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
             </View>
             {panel === 'details' && props.detail && (
               <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
                 <SongFacts item={props.detail} converted={props.converted} />
               </View>
             )}
-            {panel === 'lyrics' && lyrics && (
+            {panel === 'lyrics' && props.itemId != null && (
               <View style={{ borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[3] }}>
-                <LyricsPanel lyrics={lyrics} position={position} height={height * 0.5} onSeek={props.onSeek} />
+                {lyrics ? (
+                  <LyricsPanel lyrics={lyrics} position={position} height={height * 0.5} onSeek={props.onSeek} />
+                ) : (
+                  <Text accessibilityLiveRegion="polite" style={[type.body, { color: colors.muted, paddingHorizontal: space[2], paddingVertical: space[1.5] }]}>
+                    {lyricsNote(lyricsStatus)}
+                  </Text>
+                )}
               </View>
             )}
           </ScrollView>

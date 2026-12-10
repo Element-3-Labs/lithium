@@ -36,15 +36,27 @@ describe('media keys', () => {
     expect(next).toHaveBeenCalledOnce()
   })
 
-  it('seeks to a time, and back and forward by 10 s unless told otherwise', () => {
+  it('seeks to a time, back 10 s and forward 30 s unless told otherwise', () => {
     const now = playing({ position: 5 })
     const h = actionHandlers(now)
     h.seekto!({ action: 'seekto', seekTime: 120 })
     h.seekbackward!({ action: 'seekbackward' })
-    h.seekforward!({ action: 'seekforward', seekOffset: 30 })
+    h.seekforward!({ action: 'seekforward' })
+    h.seekforward!({ action: 'seekforward', seekOffset: 15 })
     expect(now.seek).toHaveBeenNthCalledWith(1, 120)
     expect(now.seek).toHaveBeenNthCalledWith(2, 0)
     expect(now.seek).toHaveBeenNthCalledWith(3, 35)
+    expect(now.seek).toHaveBeenNthCalledWith(4, 20)
+  })
+
+  it('skips through the player’s own skip when it has one', () => {
+    const skip = vi.fn()
+    const now = playing({ position: 50, skip })
+    const h = actionHandlers(now)
+    h.seekbackward!({ action: 'seekbackward' })
+    h.seekforward!({ action: 'seekforward' })
+    expect(skip.mock.calls).toEqual([[-10], [30]])
+    expect(now.seek).not.toHaveBeenCalled()
   })
 
   it('clamps the time bar, and leaves it out while the length is unknown', () => {

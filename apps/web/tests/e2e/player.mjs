@@ -1,4 +1,4 @@
-// The player, Plex-style: controls, settings, pause screen, shortcuts, episodes and Up next.
+// The player, Plex-style: controls, settings, pause screen, shortcuts, the skip bubble, episodes, Up next and TV keys.
 // Usage: BASE_URL=http://localhost:18802 MOVIE=1 BROWSERS=chrome,webkit,firefox OUT_DIR=… node tests/e2e/player.mjs
 // The server has "Breaking Bad" season 1 (three short sample episodes), the movie MOVIE with an English text
 // subtitle (cues at 1–5 s and 6–10 s), and an `alex` / "a long password" account.
@@ -19,6 +19,9 @@ const playingPast = (page, seconds) =>
     const v = document.querySelector('video')
     return v && !v.paused && v.currentTime > s
   }, seconds, { timeout: 30_000 })
+
+/** The controls faded out (they stay in the page, transparent). */
+const controlsHidden = (player) => player.locator('[data-controls]').first().evaluate((el) => el.classList.contains('opacity-0'))
 
 async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
@@ -142,10 +145,14 @@ async function run(name) {
   await player.getByRole('link', { name: "S01E03 · ...and the Bag's in the River", exact: true }).waitFor({ timeout: 30_000 })
   await playingPast(page, 0.5)
 
-  step('→ with the controls hidden jumps forward')
+  step('→ with the controls hidden jumps forward, shows "+30 s" and leaves the controls hidden')
   await page.waitForTimeout(3_500)
   const before = await currentTime(page)
   await page.keyboard.press('ArrowRight')
+  const bubble = player.getByTestId('skip-bubble')
+  await bubble.getByText('+30 s', { exact: true }).waitFor({ timeout: 2_000 })
+  if (!(await controlsHidden(player))) throw new Error('a skip with the controls hidden showed them')
+  await page.screenshot({ path: `${out}/player-${name}-skip.png` })
   await page.waitForFunction((t) => (document.querySelector('video')?.currentTime ?? 0) > t + 5 || document.querySelector('video')?.ended, before, { timeout: 20_000 })
   if (await upNext.count()) throw new Error('Up next shown after the last episode')
 
@@ -189,6 +196,24 @@ async function run(name) {
     await page.keyboard.press('Escape')
     await player.waitFor({ state: 'detached' })
   }
+
+  step('TV mode: ← with the controls hidden shows "−10 s", twice "−20 s"; OK pauses and shows the controls')
+  await page.goto(`${base}/?tv=1`)
+  await page.goto(`${base}/title/thetvdb-81189~1e1`)
+  await page.locator('main').getByRole('button', { name: /^(Resume|Play|From the start)\b/ }).first().click()
+  await playingPast(page, 0.5)
+  await page.waitForFunction(() => document.querySelector('[data-controls]')?.classList.contains('opacity-0'), null, { timeout: 10_000 })
+  await page.keyboard.press('ArrowLeft')
+  await player.getByTestId('skip-bubble').getByText('−10 s', { exact: true }).waitFor({ timeout: 2_000 })
+  await page.keyboard.press('ArrowLeft')
+  await player.getByTestId('skip-bubble').getByText('−20 s', { exact: true }).waitFor({ timeout: 2_000 })
+  if (!(await controlsHidden(player))) throw new Error('a skip with the controls hidden showed them (TV)')
+  await player.getByTestId('skip-bubble').waitFor({ state: 'detached', timeout: 3_000 })
+  await page.keyboard.press('Enter')
+  await page.waitForFunction(() => document.querySelector('video')?.paused, null, { timeout: 5_000 })
+  if (await controlsHidden(player)) throw new Error('OK with the controls hidden did not show them')
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] player test passed`)

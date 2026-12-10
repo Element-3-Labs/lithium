@@ -4,7 +4,7 @@ import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from '../Focusable'
-import { PreviewTag } from '../music/QueueSheet'
+import { PreviewTag } from '../music/MusicBar'
 
 /** One track as a list shows it; `playable: false` is a Discover track without a preview (out of the remote's way). */
 export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; quality?: string; preview?: boolean; playable?: boolean }

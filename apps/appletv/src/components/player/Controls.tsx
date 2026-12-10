@@ -1,14 +1,16 @@
-import { BACK_STEP, endsAt, formatDuration, FORWARD_STEP, remaining } from '@lithium/core'
+import { BACK_STEP, endsAt, formatDuration, FORWARD_STEP, remaining, tooOld, unwrap } from '@lithium/core'
 import { motion } from '@lithium/tokens'
 import { LinearGradient } from 'expo-linear-gradient'
 import { type Href, router } from 'expo-router'
-import { ArrowLeft, Info, ListVideo, type LucideIcon, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward } from 'lucide-react-native'
-import type { ReactNode } from 'react'
+import { ArrowLeft, Info, ListVideo, type LucideIcon, MonitorSmartphone, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward } from 'lucide-react-native'
+import { type ReactNode, type Ref, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { useTheme } from '@/lib/artwork'
+import { controlling } from '@/lib/remote'
+import { useServers } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Scrubber } from './Scrubber'
 
@@ -28,6 +30,9 @@ type Props = {
   pending: number | null
   onClose: () => void
   onSeek: (seconds: number) => void
+  /** ⟲ / ⟳ by `seconds` (negative: back), shown in the skip bubble. */
+  onSkip: (seconds: number) => void
+  onAdjusting: (on: boolean) => void
   onToggle: () => void
   onNext?: () => void
   onEpisodes?: () => void
@@ -38,11 +43,12 @@ type Props = {
 }
 
 /** An icon button of the player (the web's ghost `icon-lg`, or the round Play). */
-export function IconButton({ label, icon: Icon, size = px(40), iconSize = px(20), primary, fill, autoFocus, disabled, active, text, onPress, onFocus }: { label: string; icon: LucideIcon; size?: number; iconSize?: number; primary?: boolean; fill?: boolean; autoFocus?: boolean; disabled?: boolean; /** On (the web's `text-primary`): a toggle that's set. */ active?: boolean; /** Words beside the icon (the sleep timer's time left). */ text?: string; onPress: () => void; onFocus?: () => void }) {
+export function IconButton({ ref, label, icon: Icon, size = px(40), iconSize = px(20), primary, fill, autoFocus, disabled, active, text, onPress, onFocus }: { ref?: Ref<View>; label: string; icon: LucideIcon; size?: number; iconSize?: number; primary?: boolean; fill?: boolean; autoFocus?: boolean; disabled?: boolean; /** On (the web's `text-primary`): a toggle that's set. */ active?: boolean; /** Words beside the icon (the sleep timer's time left). */ text?: string; onPress: () => void; onFocus?: () => void }) {
   const theme = useTheme()
   const color = primary ? theme.accentForeground : active ? theme.accent : colors.foreground
   return (
     <Focusable
+      ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={disabled ? { disabled } : active === undefined ? undefined : { selected: active }}
@@ -58,6 +64,23 @@ export function IconButton({ label, icon: Icon, size = px(40), iconSize = px(20)
       {text ? <Text style={[type.bodySm, { fontWeight: '500', color }]}>{text}</Text> : null}
     </Focusable>
   )
+}
+
+/**
+ * "Your other apps" in a player (web AppPicker): shown while another of the person's apps is open
+ * on the primary server, or one is controlled; it opens that page, where one is chosen.
+ */
+export function OtherAppsButton({ onPress }: { onPress: () => void }) {
+  const { inUse, apiFor } = useServers()
+  const primary = inUse[0]?.key
+  const held = controlling.use()
+  const [others, setOthers] = useState(0)
+  useEffect(() => {
+    if (!primary) return
+    void unwrap(apiFor(primary).GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app && !tooOld(a)).length), () => {})
+  }, [primary])
+  if (!others && !held) return null
+  return <IconButton label={held ? `Your other apps: controlling ${held.device}` : 'Your other apps'} icon={MonitorSmartphone} active={!!held} text={held?.device} onPress={onPress} />
 }
 
 /** A line that opens a page, leaving the player for it (the web's `Link` with `onClick={onClose}`). */
@@ -76,8 +99,8 @@ function PageLink({ to, children, style }: { to?: Href; children: string; style:
 }
 
 /**
- * The player's controls (web components/player/Controls.tsx in TV mode): Close, Play on… and Stream
- * info on top; the scrubber, times, title, transport and options at the bottom. Volume and full
+ * The player's controls (web components/player/Controls.tsx in TV mode): Close, Your other apps,
+ * Play on… and Stream info on top; the scrubber, times, title, transport and options at the bottom. Volume and full
  * screen are the TV's own, so they aren't here.
  */
 export function Controls(props: Props) {
@@ -90,12 +113,13 @@ export function Controls(props: Props) {
         <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.9)', 'rgba(0,0,0,0)']} style={StyleSheet.absoluteFill} />
         <IconButton label="Close player" icon={ArrowLeft} iconSize={px(24)} onPress={props.onClose} />
         <View style={{ flex: 1 }} />
+        <OtherAppsButton onPress={() => router.dismissTo('/apps')} />
         {props.cast}
         <IconButton label="Stream info" icon={Info} onPress={props.onInfo} />
       </Animated.View>
 
       <Animated.View {...fade} style={[styles.bottom, { borderColor: theme.border, backgroundColor: withAlpha(colors.surfaceRaisedFlat, 0.95) }]}>
-        <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} />
+        <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} onAdjusting={props.onAdjusting} onStep={props.onSkip} />
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Text style={[type.bodySm, styles.time]}>{formatDuration(position)}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space[3] }}>
@@ -123,9 +147,9 @@ export function Controls(props: Props) {
           </View>
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
-            <IconButton label="Back 10 seconds" icon={RotateCcw} size={px(48)} iconSize={px(24)} onPress={() => props.onSeek(position - BACK_STEP)} />
+            <IconButton label="Back 10 seconds" icon={RotateCcw} size={px(48)} iconSize={px(24)} onPress={() => props.onSkip(-BACK_STEP)} />
             <IconButton label={paused ? 'Play' : 'Pause'} icon={paused ? Play : Pause} primary fill size={px(64)} iconSize={px(28)} autoFocus onPress={props.onToggle} />
-            <IconButton label="Forward 30 seconds" icon={RotateCw} size={px(48)} iconSize={px(24)} onPress={() => props.onSeek(position + FORWARD_STEP)} />
+            <IconButton label="Forward 30 seconds" icon={RotateCw} size={px(48)} iconSize={px(24)} onPress={() => props.onSkip(FORWARD_STEP)} />
             {props.onNext && <IconButton label="Next episode" icon={SkipForward} size={px(48)} iconSize={px(24)} onPress={props.onNext} />}
           </View>
 

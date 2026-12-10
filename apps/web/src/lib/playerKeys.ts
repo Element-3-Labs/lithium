@@ -27,13 +27,20 @@ export type PlayerAction =
   | 'closePanel'
   | 'close'
 
-export type PlayerKeyState = { controlsVisible: boolean; tv: boolean; panelOpen: boolean }
+export type PlayerKeyState = {
+  controlsVisible: boolean
+  tv: boolean
+  panelOpen: boolean
+  /** Focus is on the player or one of its controls (not on Skip or Up next, shown over the picture). */
+  onControls?: boolean
+}
 
 /**
  * What a key does in the player, or `null` to leave it alone. On a TV with the controls showing,
- * arrows move focus between the controls (spatial navigation) instead of seeking or changing volume.
+ * arrows move focus between the controls (spatial navigation) instead of seeking or changing volume;
+ * with them hidden, OK plays or pauses whatever hidden control kept the focus.
  */
-export function playerAction(key: string, { controlsVisible, tv, panelOpen }: PlayerKeyState): PlayerAction | null {
+export function playerAction(key: string, { controlsVisible, tv, panelOpen, onControls = true }: PlayerKeyState): PlayerAction | null {
   const arrowsNavigate = tv && controlsVisible
   switch (key.length === 1 ? key.toLowerCase() : key) {
     case ' ':
@@ -52,6 +59,8 @@ export function playerAction(key: string, { controlsVisible, tv, panelOpen }: Pl
       return arrowsNavigate ? null : 'volumeUp'
     case 'ArrowDown':
       return arrowsNavigate ? null : 'volumeDown'
+    case 'Enter':
+      return tv && !controlsVisible && !panelOpen && onControls ? 'toggle' : null
     case 'f':
       return 'fullscreen'
     case 'm':

@@ -1,6 +1,6 @@
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { bufferedRanges, type Capabilities, initialSubtitle, isSubtitleSize, qualities, sameLanguage, skipAt, type SubtitleSize, trackLabel, unwrap, upNextAt } from '@lithium/core'
+import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, trackLabel, unwrap, upNextAt } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -15,6 +15,7 @@ import { sleepGain, sleepTimer } from '@/lib/sleepTimer'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
 import SettingsPanel, { subtitleSizes } from '@/components/player/SettingsPanel'
+import SkipBubble from '@/components/player/SkipBubble'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
 import type { PlayerEpisodes, PlayerMarkers, PlayerMeta, PlayerNext } from '@/components/player/types'
@@ -243,6 +244,7 @@ export default function MediaPlayer(props: Props) {
           duration,
           toggle,
           seek,
+          skip: skipBy,
           next: next ? () => next.play() : undefined,
           previous: props.previous,
           stop: close,
@@ -298,6 +300,12 @@ export default function MediaPlayer(props: Props) {
   }, [])
   const lastReport = useRef(0)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** The ⟲ / ⟳ skips in a row, shown in the skip bubble until 800 ms after the last one. */
+  const [skipped, setSkipped] = useState<SkipTally | null>(null)
+  const skippedRef = useRef<SkipTally | null>(null)
+  const skipTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** Until when playing again (after a skip with the controls hidden) leaves them hidden. */
+  const quietUntil = useRef(0)
   const capabilities = useRef<Capabilities | null>(null)
   /** The original file failed to decode once: conversions from then on. */
   const convertInstead = useRef(false)
@@ -510,8 +518,8 @@ export default function MediaPlayer(props: Props) {
     setError(sessionRef.current.method === 'direct' ? 'This browser couldn’t read the file.' : 'The converted stream couldn’t be read by this browser.')
   }
 
-  /** Seeks inside what is ready, else restarts the conversion at that point. */
-  function seek(target: number) {
+  /** Seeks inside what is ready, else restarts the conversion at that point; `quiet` leaves hidden controls hidden. */
+  function seek(target: number, quiet = false) {
     const element = media.current
     const current = sessionRef.current
     if (!element || !current) return
@@ -528,7 +536,24 @@ export default function MediaPlayer(props: Props) {
     } else {
       void open(target)
     }
-    reveal()
+    if (quiet) quietUntil.current = Date.now() + 5000
+    else reveal()
+  }
+
+  /**
+   * ⟲ 10 / ⟳ 30 (buttons, keys, palette, system controls): seeks, and the skip bubble adds it up.
+   * Hidden controls stay hidden.
+   */
+  function skipBy(seconds: number) {
+    const tally = skipTally(skippedRef.current, seconds, positionRef.current, sessionRef.current?.duration ?? 0, Date.now())
+    skippedRef.current = tally
+    setSkipped(tally)
+    clearTimeout(skipTimer.current)
+    skipTimer.current = setTimeout(() => {
+      skippedRef.current = null
+      setSkipped(null)
+    }, SCRUB_SETTLE_MS)
+    seek(tally.target, !controlsRef.current)
   }
 
   async function report(force = false, stopped = false) {
@@ -605,7 +630,7 @@ export default function MediaPlayer(props: Props) {
     clearTimeout(stall.current)
     setLoading(false)
     setPaused(false)
-    reveal()
+    if (Date.now() > quietUntil.current) reveal()
   }
   function toggle() {
     const element = media.current
@@ -721,8 +746,8 @@ export default function MediaPlayer(props: Props) {
     const playing = (on: boolean) => (on ? 'Current' : undefined)
     paletteItems.push(
       cmd('toggle', paused ? 'Play' : 'Pause', paused ? Play : Pause, toggle, 'K'),
-      cmd('back', 'Back 10 seconds', RotateCcw, () => seek(positionRef.current - 10), 'J'),
-      cmd('forward', 'Forward 30 seconds', RotateCw, () => seek(positionRef.current + 30), 'L'),
+      cmd('back', 'Back 10 seconds', RotateCcw, () => skipBy(-BACK_STEP), 'J'),
+      cmd('forward', 'Forward 30 seconds', RotateCw, () => skipBy(FORWARD_STEP), 'L'),
       ...(skip ? [cmd('skip', skip.label, FastForward, skip.onSkip)] : []),
       ...(next ? [cmd('next', `Next episode: ${next.title}`, SkipForward, () => next.play(), 'N')] : []),
       ...(session.audio_tracks.length > 1
@@ -747,8 +772,8 @@ export default function MediaPlayer(props: Props) {
   function run(action: PlayerAction) {
     const actions: Record<PlayerAction, () => void> = {
       toggle,
-      back10: () => seek(positionRef.current - 10),
-      forward30: () => seek(positionRef.current + 30),
+      back10: () => skipBy(-BACK_STEP),
+      forward30: () => skipBy(FORWARD_STEP),
       volumeUp: () => changeVolume((muted ? 0 : volume) + 0.1),
       volumeDown: () => changeVolume((muted ? 0 : volume) - 0.1),
       fullscreen: () => !audioOnly && fullscreen(),
@@ -765,9 +790,12 @@ export default function MediaPlayer(props: Props) {
     // Panels and the subtitle dialog render in portals: their keys aren't the player's.
     if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    const state = { controlsVisible: controlsRef.current, tv: isTv(), panelOpen: !!panelRef.current }
-    reveal()
+    // On the player or a control (hidden, they keep the focus), not on Skip or Up next over the picture.
+    const onControls = event.target === root.current || !!(event.target as Element).closest('[data-controls]')
+    const state = { controlsVisible: controlsRef.current, tv: isTv(), panelOpen: !!panelRef.current, onControls }
     const action = playerAction(event.key, state)
+    // A skip with the controls hidden leaves them hidden (its bubble shows); any other key shows them.
+    if (action !== 'back10' && action !== 'forward30') reveal()
     if (!action) return
     // Space plays or pauses even on a button; sliders move with arrows.
     if (event.key.startsWith('Arrow') && event.target instanceof HTMLInputElement) return
@@ -791,6 +819,7 @@ export default function MediaPlayer(props: Props) {
   unmount.current = () => {
     generation.current++
     clearTimeout(hideTimer.current)
+    clearTimeout(skipTimer.current)
     clearTimeout(stall.current)
     void report(true)
     // Handed to the fader: it stops the session when the fade ends. A song left otherwise stays
@@ -1099,6 +1128,7 @@ export default function MediaPlayer(props: Props) {
           fullscreen={isFullscreen}
           onClose={close}
           onSeek={seek}
+          onSkip={skipBy}
           onToggle={toggle}
           onNext={next?.play}
           onEpisodes={episodes ? () => openPanel('episodes') : undefined}
@@ -1120,6 +1150,7 @@ export default function MediaPlayer(props: Props) {
         />
       )}
 
+      {skipped && !error && <SkipBubble tally={skipped} />}
       {skip && !error && <SkipButton label={skip.label} onSkip={skip.onSkip} />}
       {upNextVisible && next && (
         <UpNext next={{ ...next, play: playNextOnce }} counting={!cancelled && !paused} onCancel={cancelled || ended ? undefined : () => setCancelled(true)} />

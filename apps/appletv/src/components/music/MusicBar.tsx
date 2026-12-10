@@ -1,8 +1,8 @@
 import { currentEntry, formatDuration, type Repeat as RepeatMode } from '@lithium/core'
 import { flatten } from '@lithium/tokens'
-import { ListMusic, Music, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react-native'
-import { Fragment, type ReactNode } from 'react'
-import { ActivityIndicator, Text, View } from 'react-native'
+import { ChevronUp, ListMusic, Music, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react-native'
+import { createRef, Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Text, TVFocusGuideView, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { IconButton } from '@/components/player/Controls'
@@ -25,6 +25,8 @@ export type MusicBarProps = {
   source?: string
   /** A live station (web StationBar): the LIVE tag, Previous and Next station, no timeline. */
   live?: boolean
+  /** A 30-second store preview: the PREVIEW tag. */
+  preview?: boolean
   paused: boolean
   loading?: boolean
   /** In place of the timeline: what went wrong, and a way to try again. */
@@ -66,14 +68,22 @@ export function QueueButtons() {
   )
 }
 
-/** The album's cover, a note under it where there is none (web: size-12, rounded-md, raised). */
-export function Cover({ poster, size, rounded = radius.md, live }: { poster?: string | null; size: number; rounded?: number; live?: boolean }) {
+/**
+ * The album's cover, a note under it where there is none (web: size-12, rounded-md, raised); with
+ * `expand`, the chevron over it that says the full-screen player comes up from here.
+ */
+export function Cover({ poster, size, rounded = radius.md, live, expand }: { poster?: string | null; size: number; rounded?: number; live?: boolean; expand?: boolean }) {
   const theme = useTheme()
   const Icon = live ? Radio : Music
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: rounded, backgroundColor: theme.surfaceRaised }}>
       <Icon size={size / 2.4} color={colors.muted} />
       {poster ? <AuthImage path={poster} width={size} style={{ position: 'absolute', width: size, height: size }} /> : null}
+      {expand && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <ChevronUp size={px(24)} strokeWidth={2.5} color="#fff" />
+        </View>
+      )}
     </View>
   )
 }
@@ -99,16 +109,45 @@ export function Names({ links, subtitle, source, style }: { links?: NameLink[]; 
   )
 }
 
-/** The round Play/Pause, a spinner while loading (web: size-11 in the bar, size-16 full screen). */
-export function PlayButton({ title, paused, loading, disabled, size, iconSize, autoFocus, onPress }: { title: string; paused: boolean; loading?: boolean; disabled?: boolean; size: number; iconSize: number; autoFocus?: boolean; onPress: () => void }) {
+/** The music bar's Play/Pause: holding Down anywhere brings the focus here (MusicPlayer). */
+export const barPlay = createRef<View>()
+/** The bar's Play/Pause had the focus as its song's bar went (the next song's bar takes it back). */
+let barPlayHadFocus = false
+
+/**
+ * The round Play/Pause, a spinner in it while loading (web: size-11 in the bar, size-16 full screen):
+ * one button throughout, so the focus stays on it. `bar`: the music bar's, which keeps the focus
+ * from one song's bar to the next.
+ */
+export function PlayButton({ title, paused, loading, disabled, size, iconSize, autoFocus, bar, onPress }: { title: string; paused: boolean; loading?: boolean; disabled?: boolean; size: number; iconSize: number; autoFocus?: boolean; bar?: boolean; onPress: () => void }) {
   const theme = useTheme()
-  if (loading && !disabled)
-    return (
-      <Focusable accessibilityRole="button" accessibilityLabel={`Loading ${title}`} hasTVPreferredFocus={autoFocus} radius={size / 2} onPress={() => {}} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.accent }}>
-        <ActivityIndicator color={theme.accentForeground} />
-      </Focusable>
-    )
-  return <IconButton primary fill label={paused ? `Play ${title}` : `Pause ${title}`} icon={paused ? Play : Pause} size={size} iconSize={iconSize} disabled={disabled} autoFocus={autoFocus} onPress={onPress} />
+  const focused = useRef(false)
+  useEffect(() => {
+    if (!bar) return
+    if (barPlayHadFocus) barPlay.current?.requestTVFocus()
+    barPlayHadFocus = false
+    return () => void (barPlayHadFocus = focused.current)
+  }, [bar])
+  const spinning = loading && !disabled
+  const Icon = paused ? Play : Pause
+  return (
+    <Focusable
+      ref={bar ? barPlay : undefined}
+      accessibilityRole="button"
+      accessibilityLabel={spinning ? `Loading ${title}` : paused ? `Play ${title}` : `Pause ${title}`}
+      accessibilityState={disabled ? { disabled } : undefined}
+      hasTVPreferredFocus={autoFocus}
+      focusable={!disabled}
+      disabled={disabled}
+      onFocus={() => void (focused.current = true)}
+      onBlur={() => void (focused.current = false)}
+      onPress={onPress}
+      radius={size / 2}
+      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.accent, opacity: disabled ? 0.5 : 1 }}
+    >
+      {spinning ? <ActivityIndicator color={theme.accentForeground} /> : <Icon size={iconSize} color={theme.accentForeground} fill={theme.accentForeground} />}
+    </Focusable>
+  )
 }
 
 /**
@@ -122,14 +161,16 @@ export function MusicBar(props: MusicBarProps) {
   const theme = useTheme()
   const { title, paused, position, duration, live } = props
   const timeline = (props.timeline ?? true) && !live
+  const [expandFocused, setExpandFocused] = useState(false)
   return (
     <View accessibilityLabel={`Now playing: ${title}`} style={[{ borderTopWidth: 1, borderColor: theme.border, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.95) }, floatingUi.use() && floatingPanel]}>
-      <View style={{ width: '100%', maxWidth: 1600, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space[5], paddingHorizontal: space[8], paddingVertical: space[3] }}>
+      {/* Left and Right stay in the bar (the sidebar is beside it). */}
+      <TVFocusGuideView trapFocusLeft trapFocusRight style={{ width: '100%', maxWidth: 1600, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space[5], paddingHorizontal: space[8], paddingVertical: space[3] }}>
         <View style={{ width: px(256), flexDirection: 'row', alignItems: 'center', gap: space[3], flex: timeline ? undefined : 1 }}>
-          <Cover poster={props.poster} size={px(48)} live={live} />
+          <Cover poster={props.poster} size={px(48)} live={live} expand={!!props.onExpand && expandFocused} />
           <View style={{ flex: 1, minWidth: 0 }}>
             {props.onExpand ? (
-              <Focusable accessibilityRole="button" accessibilityLabel={title} accessibilityHint="Shows the player full screen" onPress={props.onExpand} style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
+              <Focusable accessibilityRole="button" accessibilityLabel={title} accessibilityHint="Shows the player full screen" onFocus={() => setExpandFocused(true)} onBlur={() => setExpandFocused(false)} onPress={props.onExpand} style={{ alignSelf: 'flex-start', maxWidth: '100%' }}>
                 {({ focused }) => <Text numberOfLines={1} style={[type.body, { fontWeight: '500', color: colors.foreground }, focused && { textDecorationLine: 'underline' }]}>{title}</Text>}
               </Focusable>
             ) : (
@@ -138,6 +179,7 @@ export function MusicBar(props: MusicBarProps) {
                   {title}
                 </Text>
                 {live && <LiveTag />}
+                {props.preview && <PreviewTag />}
               </View>
             )}
             <Names links={props.links} subtitle={props.subtitle} source={props.source} style={[type.bodySm, { color: colors.muted }]} />
@@ -145,7 +187,7 @@ export function MusicBar(props: MusicBarProps) {
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1] }}>
           {(timeline || live) && <IconButton label={live ? 'Previous station' : 'Previous track'} icon={SkipBack} fill disabled={!props.onPrevious} onPress={() => props.onPrevious?.()} />}
-          <PlayButton title={title} paused={paused} loading={props.loading} disabled={!!props.error} size={px(44)} iconSize={px(20)} onPress={props.onToggle} />
+          <PlayButton bar title={title} paused={paused} loading={props.loading} disabled={!!props.error} size={px(44)} iconSize={px(20)} onPress={props.onToggle} />
           <IconButton label={live ? 'Next station' : timeline ? 'Next track' : 'Next'} icon={SkipForward} fill disabled={!props.onNext} onPress={() => props.onNext?.()} />
         </View>
         {live ? (
@@ -170,7 +212,7 @@ export function MusicBar(props: MusicBarProps) {
           {props.actions}
           <IconButton label={props.closeLabel} icon={X} onPress={props.onClose} />
         </View>
-      </View>
+      </TVFocusGuideView>
     </View>
   )
 }
@@ -180,5 +222,12 @@ export function LiveTag() {
   const theme = useTheme()
   return (
     <Text style={[type.label, { borderRadius: radius.sm - 2, paddingHorizontal: space[1], fontSize: px(11.2), lineHeight: px(16), fontWeight: '500', overflow: 'hidden', color: theme.accentForeground, backgroundColor: theme.accent, textTransform: 'uppercase' }]}>Live</Text>
+  )
+}
+
+/** Marks a 30-second store preview (web PreviewTag): in the bar and the queue. */
+export function PreviewTag() {
+  return (
+    <Text style={[type.label, { borderWidth: 1, borderColor: colors.muted, borderRadius: radius.sm - 2, paddingHorizontal: space[1], fontSize: px(11.2), lineHeight: px(16), color: colors.muted, textTransform: 'uppercase' }]}>Preview</Text>
   )
 }

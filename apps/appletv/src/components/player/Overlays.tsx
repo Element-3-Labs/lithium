@@ -1,3 +1,5 @@
+import { formatDuration, type SkipTally, skipLabel } from '@lithium/core'
+import { RotateCcw, RotateCw } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, useWindowDimensions, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
@@ -95,6 +97,27 @@ export function Subtitles({ text, scale }: { text: string; scale: number }) {
   return (
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: height * 0.06, alignItems: 'center', paddingHorizontal: '10%' }}>
       <Text style={{ fontSize: size, lineHeight: size * 1.35, color: '#fff', textAlign: 'center', backgroundColor: 'rgba(0,0,0,0.65)' }}>{text}</Text>
+    </View>
+  )
+}
+
+/**
+ * ⟲ / ⟳ in a row (web SkipBubble): "−10 s" or "+30 s" in the middle of the skip's third of the
+ * screen, adding up, and the time it lands on under it.
+ */
+export function SkipBubble({ tally }: { tally: SkipTally }) {
+  const { width } = useWindowDimensions()
+  const back = tally.total < 0
+  const Icon = back ? RotateCcw : RotateCw
+  // Centred on 1/6 or 5/6 of the width.
+  const box = px(240)
+  return (
+    <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', top: 0, bottom: 0, width: box, left: width * (back ? 1 / 6 : 5 / 6) - box / 2, alignItems: 'center', justifyContent: 'center', gap: space[2] }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.7)', paddingHorizontal: space[5], paddingVertical: space[3] }}>
+        <Icon size={px(28)} color={colors.foreground} />
+        <Text style={{ fontSize: px(24), lineHeight: px(32), fontWeight: '600', fontVariant: ['tabular-nums'], color: colors.foreground }}>{skipLabel(tally.total)}</Text>
+      </View>
+      <Text style={[type.bodySm, { fontVariant: ['tabular-nums'], color: 'rgba(255,255,255,0.7)', textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }]}>{formatDuration(tally.target)}</Text>
     </View>
   )
 }

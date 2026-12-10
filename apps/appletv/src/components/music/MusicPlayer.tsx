@@ -5,7 +5,7 @@ import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Video, { type VideoRef } from 'react-native-video'
-import { openTitle } from '@/components/ItemMenu'
+import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
 import { Button } from '@/components/ui'
 import { casting, control } from '@/lib/cast'
 import {
@@ -33,7 +33,7 @@ import { STATION_PROBLEM, stationLine } from '@/lib/radio'
 import { colors, layout, px, space, type } from '@/theme'
 import { CastBar } from './CastBar'
 import { floatingUi } from '@/lib/floatingUi'
-import { MusicBar, type MusicBarProps, type NameLink } from './MusicBar'
+import { barPlay, MusicBar, type MusicBarProps, type NameLink } from './MusicBar'
 import { NowPlaying } from './NowPlaying'
 import { QueueSheet } from './QueueSheet'
 import { SpeakersButton } from './SpeakersButton'
@@ -152,10 +152,28 @@ export function MusicPlayer() {
     queuePanel.set(false)
   }, [present])
 
+  // The songs coming next: their servers read their first bytes ahead (web QueuePlayer), so
+  // jumping to any of them starts at once too.
+  const upcoming = state ? state.items.slice(state.index + 1, state.index + 11).filter((e) => e.item.kind === 'track' && !e.preview) : []
+  const upcomingKey = upcoming.map((e) => e.key).join(' ')
+  useEffect(() => {
+    if (!upcoming.length) return
+    const byServer = new Map<string, number[]>()
+    for (const e of upcoming) byServer.set(e.server, [...(byServer.get(e.server) ?? []), e.item.id])
+    for (const [server, item_ids] of byServer) void apiFor(server).POST('/api/v1/items/warm', { body: { item_ids } }).catch(() => {})
+  }, [upcomingKey])
+
   // The remote's Play/Pause, outside the video player (which has its own).
   const onVideo = pathname.startsWith('/play')
   const onVideoRef = useRef(onVideo)
   onVideoRef.current = onVideo
+  // Holding Down goes to the bar's Play/Pause, from any page; not over the full player, the queue
+  // or a dialog (dialogs are modals: the focus can't leave them anyway).
+  useTVEventHandler((event) => {
+    if (event.eventType !== 'longDown' || event.eventKeyAction !== 0) return
+    if (onVideoRef.current || nowPlaying.get() || queuePanel.get() || addingToPlaylist.get()) return
+    barPlay.current?.requestTVFocus()
+  })
   // Music cast to a speaker comes first (web: Space plays or pauses what plays, here or cast).
   useTVEventHandler((event) => {
     if (event.eventType !== 'playPause' || event.eventKeyAction === 0 || onVideoRef.current) return
@@ -339,6 +357,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
   ]
   const bar: MusicBarProps = {
     title: detail?.title ?? entry.item.title,
+    preview: !!preview,
     poster,
     links: preview ? undefined : links,
     subtitle: entryLine(entry),

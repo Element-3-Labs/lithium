@@ -1,3 +1,4 @@
+import { BACK_STEP, FORWARD_STEP } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
@@ -24,6 +25,8 @@ export type NowPlaying = {
   toggle: () => void
   /** Absent for a live stream (a radio station): no seeking, from any control. */
   seek?: (seconds: number) => void
+  /** ⟲ / ⟳ by `seconds` (negative: back), as the player's own buttons do (its skip bubble); else a seek. */
+  skip?: (seconds: number) => void
   next?: () => void
   previous?: () => void
   stop?: () => void
@@ -120,14 +123,20 @@ export function previous(now: NowPlaying, at = Date.now()) {
   }
 }
 
+/** The system's ⟲ / ⟳: the player's own skip where it has one. */
+function skipBy(now: NowPlaying, seconds: number) {
+  if (now.skip) now.skip(seconds)
+  else now.seek?.(Math.max(0, now.position + seconds))
+}
+
 /** The handlers a playing item gets; `null` greys a control (no next track at the queue's end). */
 export function actionHandlers(now: NowPlaying): Handlers {
   return {
     play: () => now.paused && now.toggle(),
     pause: () => !now.paused && now.toggle(),
     seekto: now.seek ? (details) => details.seekTime != null && now.seek!(details.seekTime) : null,
-    seekbackward: now.seek ? (details) => now.seek!(Math.max(0, now.position - (details.seekOffset ?? 10))) : null,
-    seekforward: now.seek ? (details) => now.seek!(now.position + (details.seekOffset ?? 10)) : null,
+    seekbackward: now.seek ? (details) => skipBy(now, -(details.seekOffset ?? BACK_STEP)) : null,
+    seekforward: now.seek ? (details) => skipBy(now, details.seekOffset ?? FORWARD_STEP) : null,
     nexttrack: now.next ? () => now.next!() : null,
     previoustrack: () => previous(now),
     stop: now.stop ? () => now.stop!() : null,

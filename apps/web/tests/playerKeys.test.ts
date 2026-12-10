@@ -21,6 +21,12 @@ describe('player keys', () => {
     expect(playerAction('ArrowLeft', tvHidden)).toBe('back10')
     expect(playerAction('l', tvVisible)).toBe('forward30')
   })
+  it('plays or pauses with OK on a TV while the controls are hidden, unless on Skip or Up next', () => {
+    expect(playerAction('Enter', tvHidden)).toBe('toggle')
+    expect(playerAction('Enter', tvVisible)).toBeNull()
+    expect(playerAction('Enter', { ...tvHidden, onControls: false })).toBeNull()
+    expect(playerAction('Enter', { ...tvHidden, panelOpen: true })).toBeNull()
+  })
   it('changes volume with up and down', () => {
     expect(playerAction('ArrowUp', desktop)).toBe('volumeUp')
     expect(playerAction('ArrowDown', tvHidden)).toBe('volumeDown')
