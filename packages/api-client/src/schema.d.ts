@@ -5419,6 +5419,12 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "actor" | "director" | "writer" | "creator";
+        /** @description An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB). */
+        Curve: {
+            bands: number[];
+            /** Format: float */
+            preamp: number;
+        };
         /** @description A curve of its own, saved under a name. */
         CustomPreset: {
             /** @description Gain (dB) of each band: 31, 62, 125, 250, 500 Hz, 1, 2, 4, 8 and 16 kHz. */
@@ -7392,6 +7398,7 @@ export interface components {
              */
             audio_stream?: number | null;
             capabilities: components["schemas"]["Capabilities"];
+            equalizer?: null | components["schemas"]["Curve"];
             /** @description For a casting device: the session's URLs are absolute, on the server's LAN address. */
             lan?: boolean;
             /**

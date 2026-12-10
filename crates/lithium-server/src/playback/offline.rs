@@ -221,6 +221,7 @@ mod tests {
             burn_subtitle: None,
             burn_text: None,
             progressive: false,
+            equalizer: None,
             reasons: vec![],
         }
     }

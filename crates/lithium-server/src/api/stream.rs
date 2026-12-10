@@ -127,6 +127,13 @@ pub(crate) async fn start_file(
     mut request: PlaybackRequest,
 ) -> Result<PlaybackSession, ApiError> {
     request.preferred_audio_language = current.user.audio_language.clone();
+    if let Some(curve) = &request.equalizer {
+        curve
+            .bands
+            .iter()
+            .chain([&curve.preamp])
+            .try_for_each(|gain| crate::api::equalizer::check_gain(*gain))?;
+    }
     let file = visible_file(state, current, id).await?;
     let path = file.path.to_string_lossy().into_owned();
     // A known file (its media info cached) isn't checked on its share first: a round trip to a

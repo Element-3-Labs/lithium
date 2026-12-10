@@ -51,9 +51,29 @@ pub struct PlaybackRequest {
     /// stream (`…/stream.ts`), and chosen subtitles are drawn into the picture.
     #[serde(default)]
     pub progressive: bool,
+    /// Music: the person's equalizer curve for this song. Not flat, the audio is converted with it
+    /// (the server checks each gain is within ±12 dB).
+    pub equalizer: Option<Curve>,
     /// The user's preferred audio language (ISO 639-2), set by the server from the account.
     #[serde(skip)]
     pub preferred_audio_language: Option<String>,
+}
+
+/// The bands' centre frequencies (Hz), as the clients' equalizer has them.
+pub const EQUALIZER_BANDS: [u32; 10] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+/// An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB).
+#[derive(Debug, Clone, PartialEq, Deserialize, ToSchema)]
+pub struct Curve {
+    pub bands: [f32; 10],
+    pub preamp: f32,
+}
+
+impl Curve {
+    /// Changes nothing: every gain and the preamp are zero.
+    pub fn is_flat(&self) -> bool {
+        self.preamp == 0.0 && self.bands.iter().all(|g| *g == 0.0)
+    }
 }
 
 /// ISO 639-2 bibliographic and terminology codes of the same language.
@@ -150,6 +170,8 @@ pub struct Decision {
     pub burn_text: Option<usize>,
     /// Conversions are one MPEG-TS stream instead of HLS.
     pub progressive: bool,
+    /// The equalizer curve the converted audio goes through (never flat).
+    pub equalizer: Option<Curve>,
     /// Plain-language explanation, shown to curious users.
     pub reasons: Vec<String>,
 }
@@ -243,12 +265,18 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         .max_bitrate
         .filter(|&cap| info.bitrate.is_none_or(|bitrate| bitrate > cap));
     let max_channels = caps.max_audio_channels.unwrap_or(2).max(1);
+    // A curve that changes the sound needs the audio converted.
+    let equalizer = request
+        .equalizer
+        .clone()
+        .filter(|curve| audio.is_some() && !curve.is_flat());
 
     let mut reasons = Vec::new();
     let video_fits = video.is_none_or(|v| video_fits(v, caps, cap, burn, burn_text, &mut reasons));
-    let audio_fits = audio.is_none_or(|a| {
-        has(&caps.audio_codecs, &a.codec) && a.channels.unwrap_or(2) <= max_channels
-    });
+    let audio_fits = equalizer.is_none()
+        && audio.is_none_or(|a| {
+            has(&caps.audio_codecs, &a.codec) && a.channels.unwrap_or(2) <= max_channels
+        });
     let default_track = match (audio, default_audio) {
         (Some(a), Some(d)) => a.index == d.index,
         _ => true,
@@ -274,6 +302,7 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
             burn_subtitle: None,
             burn_text: None,
             progressive: request.progressive,
+            equalizer: None,
             reasons: vec!["Plays as is: nothing is converted.".into()],
         });
     }
@@ -293,9 +322,10 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         };
         &without_flac
     };
-    let audio_fits = audio.is_none_or(|a| {
-        has(&caps.audio_codecs, &a.codec) && a.channels.unwrap_or(2) <= max_channels
-    });
+    let audio_fits = equalizer.is_none()
+        && audio.is_none_or(|a| {
+            has(&caps.audio_codecs, &a.codec) && a.channels.unwrap_or(2) <= max_channels
+        });
     if !caps.hls && !request.progressive {
         return Err(
             "This device can only play files as they are, and this one needs converting.".into(),
@@ -309,6 +339,9 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
     }
     if !default_track {
         reasons.push("Repackaged to play the chosen audio track.".into());
+    }
+    if equalizer.is_some() {
+        reasons.push("Converted to play through your equalizer.".into());
     }
 
     let audio_plan = audio.map(|a| {
@@ -341,6 +374,7 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         burn_subtitle: burn,
         burn_text,
         progressive: request.progressive,
+        equalizer,
         reasons,
     })
 }
@@ -431,6 +465,9 @@ fn audio_plan(
         ));
         return AudioPlan::Flac { channels };
     }
+    // shortcut: lossless music converted for the equalizer on Apple's player (FLAC in HLS plays
+    // silent there) loses to AAC. ALAC in HLS would keep it lossless, but whether it plays with
+    // sound couldn't be checked: FLAC in HLS loads and runs its clock too, in silence.
     let channels = channels.min(6);
     let bitrate = if channels > 2 { 512_000 } else { 192_000 };
     reasons.push(format!(

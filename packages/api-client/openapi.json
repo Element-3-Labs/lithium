@@ -19600,6 +19600,27 @@
           "creator"
         ]
       },
+      "Curve": {
+        "type": "object",
+        "description": "An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB).",
+        "required": [
+          "bands",
+          "preamp"
+        ],
+        "properties": {
+          "bands": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "preamp": {
+            "type": "number",
+            "format": "float"
+          }
+        }
+      },
       "CustomPreset": {
         "type": "object",
         "description": "A curve of its own, saved under a name.",
@@ -25031,6 +25052,17 @@
           },
           "capabilities": {
             "$ref": "#/components/schemas/Capabilities"
+          },
+          "equalizer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Curve",
+                "description": "Music: the person's equalizer curve for this song. Not flat, the audio is converted with it\n(the server checks each gain is within ±12 dB)."
+              }
+            ]
           },
           "lan": {
             "type": "boolean",
