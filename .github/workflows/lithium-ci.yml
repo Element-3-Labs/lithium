@@ -33,7 +33,7 @@ jobs:
         with:
           filters: |
             rust: ['crates/**', 'Cargo.*', 'rust-toolchain.toml', 'packages/api-client/**', '.github/**']
-            web: ['apps/web/**', 'apps/appletv/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
+            web: ['apps/web/**', 'apps/appletv/**', 'apps/ios/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
             home-assistant: ['integrations/home-assistant/**', '.github/**']
             site: ['apps/site/**', 'package.json', 'pnpm-lock.yaml', '.github/**', 'packages/api-client/openapi.json', 'crates/lithium-server/src/config.rs', 'crates/lithium-server/src/auth.rs', 'crates/lithium-server/src/mcp.rs']
 

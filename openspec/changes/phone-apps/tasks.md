@@ -43,7 +43,7 @@
 
 ## 4. CI, docs and device checks
 
-- [ ] 4.1 `.github/workflows/lithium-tv-apps.yml`: an `ios` job builds for the iOS simulator and uploads the `.app`. The `lithium-ci` path filters include `apps/ios/**`. Verify: the workflow file passes `actionlint`, if installed. Otherwise review the YAML by eye; the first CI run on `main` confirms it.
+- [x] 4.1 `.github/workflows/lithium-tv-apps.yml`: an `ios` job builds for the iOS simulator and uploads the `.app`. The `lithium-ci` path filters include `apps/ios/**`. Verify: the workflow file passes `actionlint`, if installed. Otherwise review the YAML by eye; the first CI run on `main` confirms it.
 - [ ] 4.2 Website: the apps page lists iPhone/iPad and Android phones as "build it yourself for now". `docs/PRD.md` §8.1 moves phones from "later" to in progress. Verify: `pnpm --filter site build` passes.
 - [ ] 4.3 On a real iPhone with this Mac's server:
   - sign in, play an album, and lock the phone: the music keeps playing and the lock screen shows its controls;

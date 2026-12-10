@@ -1,6 +1,6 @@
 name: lithium-tv-apps
 
-# Builds every TV app (Android TV, Apple TV, Xbox, LG webOS, Samsung Tizen) when it or the web UI it
+# Builds every TV and phone app (Android, Apple TV, iOS, Xbox, LG webOS, Samsung Tizen) when it or the web UI it
 # wraps changes, or by hand. Nothing is signed or released: the builds are artifacts to test with.
 on:
   push:
@@ -9,6 +9,7 @@ on:
       - 'apps/web/**'
       - 'apps/android/**'
       - 'apps/appletv/**'
+      - 'apps/ios/**'
       - 'apps/xbox/**'
       - 'apps/webos/**'
       - 'apps/tizen/**'
@@ -152,4 +153,26 @@ jobs:
         with:
           name: lithium-appletv-simulator
           path: apps/appletv/ios/Lithium-tvos-simulator.zip
+          if-no-files-found: error
+
+  ios:
+    # The iPhone and iPad app (apps/ios), unsigned, for the iOS simulator. A device build needs a
+    # team picked in Xcode (apps/ios/README.md).
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The web build, `cap sync ios`, then xcodebuild for the simulator (into apps/ios/build).
+      - run: pnpm --filter ios build
+      - run: ditto -c -k --keepParent apps/ios/build/Build/Products/Debug-iphonesimulator/App.app apps/ios/Lithium-ios-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-ios-simulator
+          path: apps/ios/Lithium-ios-simulator.zip
           if-no-files-found: error
