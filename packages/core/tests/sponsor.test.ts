@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sponsorUrl } from '../src/lib/sponsor'
+import { sponsorUrl } from '../src/sponsor'
 
 describe('sponsorUrl', () => {
   it('builds the GitHub Sponsors checkout for a whole amount', () => {
