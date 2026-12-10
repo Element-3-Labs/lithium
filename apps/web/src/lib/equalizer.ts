@@ -2,6 +2,7 @@ import { BANDS, type Curve, type Equalizer, isFlat, unwrap } from '@lithium/core
 import { api } from '@/lib/servers'
 import { createStore } from '@/lib/store'
 import { synced } from '@/lib/userSync'
+import { appleMobile } from '@/lib/capabilities'
 
 // The presets and how a song's curve is chosen are shared with the Apple TV app.
 export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, FLAT, genrePreset, MAX_GAIN, OFF, PRESETS, presetCurve, presetName, styleMatches } from '@lithium/core'
@@ -63,7 +64,7 @@ export function applyCurve(element: HTMLMediaElement, curve: Curve) {
   let chain = chains.get(element)
   if (!chain) {
     if (isFlat(curve)) return
-    if (typeof AudioContext === 'undefined') return
+    if (typeof AudioContext === 'undefined' || appleMobile) return
     // Playing Safari's own HLS: routed, it would go silent. Its next song gets the curve.
     if (element.currentSrc.includes('.m3u8')) return
     if (!context) {
