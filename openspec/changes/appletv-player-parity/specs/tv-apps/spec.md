@@ -23,7 +23,11 @@ While a scrubber (video, music bar, full-screen player, cast bar) is being adjus
 - **THEN** the controls stay shown until 3 seconds after the last press
 
 ### Requirement: Apple TV skip bubble
-In the video player, ⟲ 10 and ⟳ 30 (the buttons, and Left/Right with the controls hidden) SHALL show the web's skip bubble: "−10 s" on the left or "+30 s" on the right, with the time it lands on under it, adding up skips in the same direction made within 800 ms. With the controls hidden, a skip SHALL NOT show the controls.
+In the video player, ⟲ 10 and ⟳ 30 (the buttons, Left/Right with the controls hidden, and Left/Right on the focused scrubber) SHALL show the web's skip bubble: "−10 s" on the left or "+30 s" on the right, with the time it lands on under it, adding up skips in the same direction made within 800 ms. With the controls hidden, a skip SHALL NOT show the controls; only Down (or OK, which also plays or pauses) SHALL show them. With the controls shown, Menu SHALL hide them instead of leaving the player.
+
+#### Scenario: Menu hides the controls
+- **WHEN** the controls show and the person presses Menu
+- **THEN** the controls hide and the video goes on; Menu again leaves the player
 
 #### Scenario: Two skips ahead
 - **WHEN** the controls are hidden and the person clicks right twice quickly

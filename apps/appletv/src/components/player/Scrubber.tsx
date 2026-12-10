@@ -1,6 +1,6 @@
-import { formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
+import { BACK_STEP, formatDuration, FORWARD_STEP, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
-import { Text, useTVEventHandler, View } from 'react-native'
+import { Text, TVEventControl, TVFocusGuideView, useTVEventHandler, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { useTheme } from '@/lib/artwork'
 import { useMenuKey } from '@/lib/menuKey'
@@ -14,6 +14,13 @@ type Props = {
   /** Where the remote's clicks with the controls hidden are taking playback (shown until applied). */
   pending: number | null
   onSeek: (seconds: number) => void
+  /** Adjusting started or stopped (the video's controls stay up meanwhile). */
+  onAdjusting?: (on: boolean) => void
+  /**
+   * The video's skip: focused, Left/Right go through it (−10 s / +30 s, held 30 s steps, its bubble
+   * and `pending`) without OK first, and the focus stays on the bar.
+   */
+  onStep?: (seconds: number) => void
 }
 
 /** Width of the time bubble over the handle. */
@@ -24,14 +31,21 @@ const REPEAT_MS = 150
 /**
  * The position slider (web components/player/Scrubber.tsx in TV mode): what is loaded behind the
  * handle, and the time at the handle while focused. OK starts adjusting it:
- * Left/Right then move the handle 10 s (held, 30 s), and the seek happens once they settle (800 ms),
- * on OK, or when focus leaves; Menu drops the change.
+ * Left/Right then move the handle 10 s (held, 30 s), or a swipe on the touch surface moves it with
+ * the finger; the seek happens once they settle (800 ms), on OK, or when focus leaves; Menu drops
+ * the change. Focus can't leave sideways while adjusting.
  */
-export function Scrubber({ position, duration, buffered, pending, onSeek }: Props) {
+export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep }: Props) {
   const theme = useTheme()
   const [width, setWidth] = useState(0)
   const [focused, setFocused] = useState(false)
-  const [adjusting, setAdjusting] = useState(false)
+  const [adjusting, setAdjustingState] = useState(false)
+  const setAdjusting = (on: boolean) => {
+    if (on === state.current.adjusting) return
+    state.current.adjusting = on
+    setAdjustingState(on)
+    onAdjusting?.(on)
+  }
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   // After a seek the handle stays on its target until playback gets there; 5 s at most.
   const [landing, setLanding] = useState<number | null>(null)
@@ -52,8 +66,10 @@ export function Scrubber({ position, duration, buffered, pending, onSeek }: Prop
   const target = useRef<number | null>(null)
   const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const held = useRef<ReturnType<typeof setInterval>>(undefined)
-  const state = useRef({ focused, adjusting, position, duration })
-  state.current = { focused, adjusting, position, duration }
+  const state = useRef({ focused, adjusting, position, duration, width, onStep })
+  state.current = { focused, adjusting, position, duration, width, onStep }
+  /** A swipe under way: where the handle was when it began. */
+  const panFrom = useRef<number | null>(null)
   const finish = (keep: boolean) => {
     clearTimeout(settle.current)
     clearInterval(held.current)
@@ -65,13 +81,26 @@ export function Scrubber({ position, duration, buffered, pending, onSeek }: Prop
   }
   const finishRef = useRef(finish)
   finishRef.current = finish
+  const adjustingChanged = useRef(onAdjusting)
+  adjustingChanged.current = onAdjusting
   useEffect(
     () => () => {
       clearTimeout(settle.current)
       clearInterval(held.current)
+      // Gone while adjusting (the controls replaced by an error): adjusting is over.
+      if (state.current.adjusting) adjustingChanged.current?.(false)
     },
     [],
   )
+  // The touch surface's swipes reach the app only while adjusting (otherwise they move focus).
+  useEffect(() => {
+    if (!adjusting) return
+    TVEventControl.enableTVPanGesture()
+    return () => {
+      panFrom.current = null
+      TVEventControl.disableTVPanGesture()
+    }
+  }, [adjusting])
   const step = (seconds: number) => {
     const { position: at, duration: length } = state.current
     const next = nudge(target.current ?? at, seconds, length)
@@ -81,16 +110,36 @@ export function Scrubber({ position, duration, buffered, pending, onSeek }: Prop
     settle.current = setTimeout(() => finishRef.current(true), SCRUB_SETTLE_MS)
   }
   useTVEventHandler((event) => {
-    if (!state.current.focused || !state.current.adjusting) return
+    const { focused: on, adjusting: moving, onStep: skip } = state.current
+    if (!on || !(moving || skip)) return
+    const { duration: length, width: across, position: at } = state.current
+    if (event.eventType === 'pan' && event.body) {
+      // The handle follows the finger: across the bar's width is the whole file.
+      const { state: phase, x } = event.body
+      if (phase === 'Began') panFrom.current = target.current ?? at
+      else if (panFrom.current != null && across > 0 && length > 0) {
+        clearTimeout(settle.current)
+        target.current = nudge(panFrom.current, (x / across) * length, length)
+        setScrubbing(target.current)
+        if (phase === 'Ended') {
+          panFrom.current = null
+          settle.current = setTimeout(() => finishRef.current(true), SCRUB_SETTLE_MS)
+        }
+      }
+      return
+    }
+    // A swipe is the pan's; clicks on the edges step.
+    if (event.eventType.startsWith('swipe')) return
     const sign = /left/i.test(event.eventType) ? -1 : /right/i.test(event.eventType) ? 1 : 0
     if (!sign) return
+    const move = skip ?? step
     if (event.eventType.startsWith('long')) {
       clearInterval(held.current)
       if (event.eventKeyAction === 0) {
-        step(sign * SCRUB_HELD_STEP)
-        held.current = setInterval(() => step(sign * SCRUB_HELD_STEP), REPEAT_MS)
+        move(sign * SCRUB_HELD_STEP)
+        held.current = setInterval(() => move(sign * SCRUB_HELD_STEP), REPEAT_MS)
       }
-    } else if (event.eventKeyAction !== 0) step(sign * SCRUB_STEP)
+    } else if (event.eventKeyAction !== 0) move(skip ? (sign < 0 ? -BACK_STEP : FORWARD_STEP) : sign * SCRUB_STEP)
   })
   // Menu while adjusting drops the change (and stays in the player).
   useMenuKey(() => {
@@ -119,6 +168,7 @@ export function Scrubber({ position, duration, buffered, pending, onSeek }: Prop
           <Text style={[type.bodySm, { color: colors.foreground, paddingHorizontal: px(4) }]}>{formatDuration(tip)}</Text>
         </View>
       )}
+      <TVFocusGuideView trapFocusLeft={adjusting || !!onStep} trapFocusRight={adjusting || !!onStep} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}>
       <Focusable
         ring={false}
         accessibilityRole="adjustable"
@@ -153,6 +203,7 @@ export function Scrubber({ position, duration, buffered, pending, onSeek }: Prop
           }}
         />
       </Focusable>
+      </TVFocusGuideView>
     </View>
   )
 }

@@ -10,14 +10,15 @@ import {
   hideAfter,
   initialSubtitle,
   isSubtitleSize,
-  nudge,
   parseVtt,
   qualities,
   SCRUB_HELD_STEP,
   SCRUB_SETTLE_MS,
   SUBTITLE_SCALE,
+  type SkipTally,
   type SubtitleSize,
   skipAt,
+  skipTally,
   unwrap,
   upNextAt,
 } from '@lithium/core'
@@ -26,11 +27,11 @@ import { ArrowLeft } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { Controls, IconButton } from '@/components/player/Controls'
-import { PauseOverlay, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
+import { PauseOverlay, SkipBubble, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
 import { EpisodeList, SettingsPanel, StreamInfo } from '@/components/player/Panels'
 import { SubtitleSearch } from '@/components/player/SubtitleSearch'
 import { PlayOn } from '@/components/PlayOn'
-import { ErrorText } from '@/components/ui'
+import { Button } from '@/components/ui'
 import { castControl } from '@/lib/cast'
 import { useMenuKey } from '@/lib/menuKey'
 import { setPaused as pauseMusic } from '@/lib/queue'
@@ -114,9 +115,17 @@ function Play() {
   panelRef.current = panel
   /** "Find subtitles…" was chosen: its dialog opens once the settings sheet is gone. */
   const findNext = useRef(false)
-  /** Where the remote's clicks (controls hidden) are taking playback, applied once they settle. */
-  const [pending, setPendingState] = useState<number | null>(null)
-  const pendingRef = useRef<number | null>(null)
+  /** The ⟲ / ⟳ skips in a row (its target is where playback goes once they settle), for the skip bubble. */
+  const [skipped, setSkippedState] = useState<SkipTally | null>(null)
+  const skippedRef = useRef<SkipTally | null>(null)
+  const setSkipped = (tally: SkipTally | null) => {
+    skippedRef.current = tally
+    setSkippedState(tally)
+  }
+  /** The scrubber is being adjusted: the controls stay up. */
+  const adjusting = useRef(false)
+  /** Until when playing again (after a skip with the controls hidden) leaves them hidden. */
+  const quietUntil = useRef(0)
   /** "Up next" was dismissed; and the episode played to its end. */
   const [cancelled, setCancelled] = useState(false)
   const [ended, setEnded] = useState(false)
@@ -256,12 +265,12 @@ function Play() {
 
   /**
    * Shows the controls; they hide again after 3 s without a press while playing, or after 5 s
-   * paused (the pause screen then shows). Never while a panel is open.
+   * paused (the pause screen then shows). Never while a panel is open or the scrubber is adjusted.
    */
   function reveal() {
     setVisible(true)
     clearTimeout(hideTimer.current)
-    hideTimer.current = setTimeout(() => !panelRef.current && setVisible(false), hideAfter(pausedRef.current))
+    hideTimer.current = setTimeout(() => !panelRef.current && !adjusting.current && setVisible(false), hideAfter(pausedRef.current))
   }
   const close = () => router.back()
   function toggle() {
@@ -269,8 +278,11 @@ function Play() {
     setPaused(pausedRef.current)
     reveal()
   }
-  /** Seeks in the file: a file in place; a conversion (a growing playlist AVPlayer treats as live) restarts there. */
-  function seek(target: number) {
+  /**
+   * Seeks in the file: a file in place; a conversion (a growing playlist AVPlayer treats as live)
+   * restarts there. `quiet` leaves hidden controls hidden.
+   */
+  function seek(target: number, quiet = false) {
     const current = sessionRef.current
     if (!current) return
     target = Math.max(0, Math.min(current.duration || target, target))
@@ -278,21 +290,22 @@ function Play() {
     else void start(target, audio)
     setPosition(target)
     setEnded(false)
-    reveal()
+    if (quiet) quietUntil.current = Date.now() + 5000
+    else reveal()
   }
   const seekLatest = useRef(seek)
   seekLatest.current = seek
-  /** A click or swipe with the controls hidden: the target moves, and playback follows once they settle. */
-  function remoteStep(seconds: number) {
-    const target = nudge(pendingRef.current ?? positionRef.current, seconds, duration || Infinity)
-    pendingRef.current = target
-    setPendingState(target)
+  /**
+   * ⟲ / ⟳ (the buttons, or a click or swipe with the controls hidden): the skip bubble adds it up, and
+   * playback follows once they settle. Hidden controls stay hidden.
+   */
+  function skipBy(seconds: number) {
+    setSkipped(skipTally(skippedRef.current, seconds, positionRef.current, duration, Date.now()))
     clearTimeout(pendingTimer.current)
     pendingTimer.current = setTimeout(() => {
-      const to = pendingRef.current
-      pendingRef.current = null
-      setPendingState(null)
-      if (to != null) seekLatest.current(to)
+      const to = skippedRef.current?.target
+      setSkipped(null)
+      if (to != null) seekLatest.current(to, !visibleRef.current)
     }, SCRUB_SETTLE_MS)
   }
 
@@ -347,30 +360,38 @@ function Play() {
   }
 
   // The Siri Remote: Play/Pause anywhere; with the controls hidden, a click or swipe left/right moves
-  // 10 s back or 30 s ahead (held: 30 s steps), and any other press shows the controls.
+  // 10 s back or 30 s ahead (held: 30 s steps) without showing them, and Down shows them.
+  // While they show, every press and swipe keeps them up (focus moves too: the root's `onFocus`).
   useTVEventHandler((event) => {
     if (panelRef.current) return
     const kind = event.eventType
-    if (['focus', 'blur', 'select', 'longSelect', 'menu', 'longPlayPause', 'pan'].includes(kind)) return
+    if (kind === 'select' || kind === 'pan') {
+      if (visibleRef.current) reveal()
+      return
+    }
+    if (['focus', 'blur', 'longSelect', 'menu', 'longPlayPause'].includes(kind)) return
     if (kind === 'playPause') {
       if (event.eventKeyAction !== 0) toggle()
       return
     }
-    const wasVisible = visibleRef.current
     const sign = /left/i.test(kind) ? -1 : /right/i.test(kind) ? 1 : 0
-    if (kind.startsWith('long') && sign) {
-      clearInterval(held.current)
-      if (event.eventKeyAction === 0 && !wasVisible) held.current = setInterval(() => remoteStep(sign * SCRUB_HELD_STEP), 150)
-      reveal()
-      return
-    }
-    reveal()
-    if (!wasVisible && sign && event.eventKeyAction !== 0) remoteStep(sign < 0 ? -BACK_STEP : FORWARD_STEP)
+    const long = kind.startsWith('long')
+    if (long) clearInterval(held.current)
+    if (visibleRef.current) return reveal()
+    // Hidden, only Down (and OK, which also plays or pauses) brings the controls up.
+    if (!sign) return void (/down/i.test(kind) && reveal())
+    if (long) {
+      if (event.eventKeyAction === 0) held.current = setInterval(() => skipBy(sign * SCRUB_HELD_STEP), 150)
+    } else if (event.eventKeyAction !== 0) skipBy(sign < 0 ? -BACK_STEP : FORWARD_STEP)
   })
-  // Menu closes a panel first (the panels' own Menu closes them too), else leaves the player.
+  // Menu closes a panel first (the panels' own Menu closes them too), then hides the controls, else
+  // leaves the player.
   useMenuKey(() => {
-    if (!panelRef.current) return false
-    openPanel(null)
+    if (panelRef.current) openPanel(null)
+    else if (visibleRef.current && !error) {
+      clearTimeout(hideTimer.current)
+      setVisible(false)
+    } else return false
     return true
   })
 
@@ -433,7 +454,7 @@ function Play() {
   const buffered = bufferedRanges([{ start: 0, end: loaded }], offset, duration)
 
   return (
-    <View style={{ flex: 1, backgroundColor: 'black' }}>
+    <View style={{ flex: 1, backgroundColor: 'black' }} onFocus={() => void (visibleRef.current && reveal())}>
       {session && server && (
         <Player
           key={session.session_id}
@@ -449,8 +470,9 @@ function Play() {
             report()
           }}
           onLoading={(waiting) => {
-            // Playing again after a start or a wait shows the controls, as the web's `playing` event.
-            if (!waiting && loadingRef.current) reveal()
+            // Playing again after a start or a wait shows the controls, as the web's `playing` event
+            // (not after a skip with them hidden).
+            if (!waiting && loadingRef.current && Date.now() > quietUntil.current) reveal()
             loadingRef.current = waiting
             setLoading(waiting)
           }}
@@ -480,13 +502,25 @@ function Play() {
 
       {paused && !visible && !loading && !error && session && <PauseOverlay title={title} subtitle={context?.subtitle} overview={context?.overview ?? detail?.overview} />}
 
+      {skipped && !error && <SkipBubble tally={skipped} />}
+
       {error ? (
+        // The web's error screen: what happened, Try again (where it was) and Back.
         <>
-          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', paddingHorizontal: space[6], paddingTop: space[5] }}>
-            <IconButton label="Close player" icon={ArrowLeft} iconSize={px(24)} autoFocus onPress={close} />
+          <View accessibilityRole="alert" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space[6] }]}>
+            <View style={{ maxWidth: px(448), alignItems: 'center', gap: space[6] }}>
+              <View style={{ alignItems: 'center', gap: space[2] }}>
+                <Text style={[type.bodyLg, { fontWeight: '500', color: colors.foreground, textAlign: 'center' }]}>This can’t play right now.</Text>
+                <Text style={[type.body, { color: 'rgba(255,255,255,0.7)', textAlign: 'center' }]}>{error}</Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: space[3] }}>
+                <Button primary label="Try again" autoFocus onPress={() => void start(positionRef.current, audio)} />
+                <Button label="Back" onPress={close} />
+              </View>
+            </View>
           </View>
-          <View style={{ position: 'absolute', bottom: space[10], left: space[10], right: space[10] }}>
-            <ErrorText>{error}</ErrorText>
+          <View style={{ position: 'absolute', top: 0, left: 0, flexDirection: 'row', paddingHorizontal: space[6], paddingTop: space[5] }}>
+            <IconButton label="Close player" icon={ArrowLeft} iconSize={px(24)} onPress={close} />
           </View>
         </>
       ) : visible ? (
@@ -501,9 +535,14 @@ function Play() {
           position={position}
           duration={duration}
           buffered={buffered}
-          pending={pending}
+          pending={skipped?.target ?? null}
           onClose={close}
           onSeek={seek}
+          onSkip={skipBy}
+          onAdjusting={(on) => {
+            adjusting.current = on
+            if (!on) reveal()
+          }}
           onToggle={toggle}
           onNext={next ? () => playNext() : undefined}
           onEpisodes={context?.episodes ? () => openPanel('episodes') : undefined}
