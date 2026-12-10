@@ -1,11 +1,9 @@
-import { absolute, formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP, type ThumbnailLayout, tileAt, unwrap } from '@lithium/core'
-import { Image } from 'expo-image'
+import { formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
 import { Text, useTVEventHandler, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { useTheme } from '@/lib/artwork'
 import { useMenuKey } from '@/lib/menuKey'
-import { useSession } from '@/lib/session'
 import { colors, px, radius, type } from '@/theme'
 
 type Props = {
@@ -16,67 +14,21 @@ type Props = {
   /** Where the remote's clicks with the controls hidden are taking playback (shown until applied). */
   pending: number | null
   onSeek: (seconds: number) => void
-  /** The file whose preview thumbnails to show. */
-  fileId?: number
 }
 
-/** Width of the preview frame (CSS px on the web: not scaled for TV). */
-const PREVIEW = 192
+/** Width of the time bubble over the handle. */
+const TIP = 88
 /** How often a held arrow moves the handle again. */
 const REPEAT_MS = 150
 
-/** The file's thumbnail layout; asks again every 30 s while the server is still making them (web Scrubber). */
-function useThumbnails(fileId: number | undefined): ThumbnailLayout | null {
-  const { api } = useSession()
-  const [layout, setLayout] = useState<ThumbnailLayout | null>(null)
-  useEffect(() => {
-    setLayout(null)
-    if (fileId == null) return
-    let live = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const load = async (tries: number) => {
-      const data = await unwrap(api.GET('/api/v1/files/{id}/thumbnails', { params: { path: { id: fileId } } })).catch(() => undefined)
-      if (!live) return
-      if (data) setLayout(data)
-      else if (tries > 1) timer = setTimeout(() => void load(tries - 1), 30_000)
-    }
-    void load(10)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [fileId, api])
-  return layout
-}
-
-/** The frame for `seconds`: a window onto its tile of the sheet. */
-function Preview({ layout, seconds }: { layout: ThumbnailLayout; seconds: number }) {
-  const { server, token } = useSession()
-  const tile = tileAt(layout, seconds)
-  if (!tile || !server || !layout.width) return null
-  const scale = PREVIEW / layout.width
-  const height = Math.round(layout.height * scale)
-  return (
-    <View style={{ width: PREVIEW, height, marginBottom: px(4), overflow: 'hidden', borderRadius: radius.sm, backgroundColor: 'black' }}>
-      <Image
-        source={{ uri: absolute(server, tile.sheet), headers: token ? { Authorization: `Bearer ${token}` } : undefined }}
-        cachePolicy="memory-disk"
-        contentFit="fill"
-        style={{ position: 'absolute', width: layout.columns * PREVIEW, height: layout.rows * layout.height * scale, left: -tile.column * PREVIEW, top: -tile.row * layout.height * scale }}
-      />
-    </View>
-  )
-}
-
 /**
  * The position slider (web components/player/Scrubber.tsx in TV mode): what is loaded behind the
- * handle, and the time (with its thumbnail) at the handle while focused. OK starts adjusting it:
+ * handle, and the time at the handle while focused. OK starts adjusting it:
  * Left/Right then move the handle 10 s (held, 30 s), and the seek happens once they settle (800 ms),
  * on OK, or when focus leaves; Menu drops the change.
  */
-export function Scrubber({ position, duration, buffered, pending, onSeek, fileId }: Props) {
+export function Scrubber({ position, duration, buffered, pending, onSeek }: Props) {
   const theme = useTheme()
-  const thumbnails = useThumbnails(fileId)
   const [width, setWidth] = useState(0)
   const [focused, setFocused] = useState(false)
   const [adjusting, setAdjusting] = useState(false)
@@ -150,7 +102,7 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, fileId
 
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
   const tip = focused || scrubbing != null || pending != null ? value : null
-  const tipWidth = PREVIEW + px(8)
+  const tipWidth = px(TIP)
   const tipLeft = Math.min(Math.max(0, fraction(tip ?? 0) * width - tipWidth / 2), Math.max(0, width - tipWidth))
   const thumb = adjusting ? 16 * 1.4 : 16
 
@@ -164,7 +116,6 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, fileId
       </View>
       {tip != null && duration > 0 && width > 0 && (
         <View pointerEvents="none" testID="scrub-tip" style={{ position: 'absolute', bottom: px(24) + px(8), left: tipLeft, width: tipWidth, alignItems: 'center', padding: px(4), borderRadius: radius.md, backgroundColor: 'rgba(0,0,0,0.85)' }}>
-          {thumbnails && <Preview layout={thumbnails} seconds={tip} />}
           <Text style={[type.bodySm, { color: colors.foreground, paddingHorizontal: px(4) }]}>{formatDuration(tip)}</Text>
         </View>
       )}

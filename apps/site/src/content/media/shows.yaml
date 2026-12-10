@@ -20,10 +20,6 @@ sections:
   - heading: What's on this week
     body: The calendar lists upcoming episodes for the shows you follow. It works with a remote like the rest of the app.
     diagram: CalendarWeek
-  - heading: Find the scene
-    body: Hover or move along the timeline and the frame at that point appears above it, so you land exactly where you want.
-    shot: scrubber
-    alt: The player's timeline showing a preview frame
   - heading: Seasons that look the part
     body: Every season lists its episodes with their pictures, summaries and air dates, and the next episode to air. When an episode has no picture, Lithium takes one from the video itself.
     points: []

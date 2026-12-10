@@ -208,7 +208,7 @@ pub async fn rewrite(db: &SqlitePool, pairs: &[(String, String)]) -> Result<()> 
 }
 
 /// The files and folders a restore replaces.
-const REPLACED: [&str; 10] = [
+const REPLACED: [&str; 9] = [
     DATABASE_FILE_NAME,
     "lithium.db-wal",
     "lithium.db-shm",
@@ -218,7 +218,6 @@ const REPLACED: [&str; 10] = [
     "subtitles",
     "torrents",
     "images",
-    "thumbnails",
 ];
 
 /// At start, before the database opens: when a restore is ready, moves the current files into

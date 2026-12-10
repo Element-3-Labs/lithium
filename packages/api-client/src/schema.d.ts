@@ -853,40 +853,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/files/{id}/thumbnails": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preview thumbnail layout. `404` until they are made; asking moves the file to the front. */
-        get: operations["thumbnails"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/files/{id}/thumbnails/{n}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** One sheet of preview thumbnails. */
-        get: operations["thumbnail_sheet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/filesystem": {
         parameters: {
             query?: never;
@@ -4803,7 +4769,7 @@ export interface components {
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
-        /** @description Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`. */
+        /** @description Something that needs a look: `unmatched`, `no_poster` or `unreadable`. */
         Attention: {
             /** Format: int64 */
             count: number;
@@ -4942,11 +4908,6 @@ export interface components {
              */
             subtitles: boolean;
             /**
-             * @description Preview thumbnails.
-             * @default false
-             */
-            thumbnails: boolean;
-            /**
              * @description Torrent resume state.
              * @default true
              */
@@ -5003,10 +4964,7 @@ export interface components {
             /** @description A backup runs now. */
             running: boolean;
             settings: components["schemas"]["BackupSettings"];
-            /**
-             * @description The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`,
-             *     `thumbnails`, …).
-             */
+            /** @description The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`, …). */
             sizes: components["schemas"]["StoragePart"][];
         };
         /** @description Someone who watched a title and shares it. */
@@ -8587,35 +8545,6 @@ export interface components {
              */
             host_key?: string | null;
         };
-        /**
-         * @description Layout of a file's seek preview thumbnails: tile `i` shows time `i * interval` and sits at
-         *     column `i % columns`, row `(i / columns) % rows` of sheet `i / (columns * rows)`.
-         */
-        Thumbnails: {
-            /** Format: int64 */
-            columns: number;
-            /**
-             * Format: int64
-             * @description Tiles in all sheets; clamp the tile index to `count - 1`.
-             */
-            count: number;
-            /** Format: int64 */
-            height: number;
-            /**
-             * Format: int64
-             * @description Seconds between tiles.
-             */
-            interval: number;
-            /** Format: int64 */
-            rows: number;
-            /** @description Sheet image URLs, in order. */
-            sheets: string[];
-            /**
-             * Format: int64
-             * @description Tile size in pixels.
-             */
-            width: number;
-        };
         /** @description A title to show with its poster. */
         Title: {
             added_at: string;
@@ -11047,70 +10976,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    thumbnails: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Media file id */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Thumbnails"];
-                };
-            };
-            /** @description Not made yet, or not visible */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    thumbnail_sheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Media file id */
-                id: number;
-                /** @description Sheet number, from 0 */
-                n: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Sheet */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "image/jpeg": unknown;
-                };
             };
             404: {
                 headers: {

@@ -31,7 +31,6 @@ const ATTENTION: Record<string, { label: string; help: string }> = {
   unmatched: { label: 'Not matched', help: 'No posters or info found. Fix the match from the title’s page.' },
   no_poster: { label: 'No poster', help: 'Matched, but the provider has no poster. Add one from the title’s page.' },
   unreadable: { label: 'Can’t be read', help: 'The file may be damaged or not a media file.' },
-  no_thumbnails: { label: 'No preview thumbnails', help: 'FFmpeg couldn’t make seek previews for these files.' },
 }
 
 /** A server's homepage, in tabs: its status now, what people watch, what the libraries hold, and the server itself. */

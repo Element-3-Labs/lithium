@@ -2660,101 +2660,6 @@
         "x-scope": "full"
       }
     },
-    "/api/v1/files/{id}/thumbnails": {
-      "get": {
-        "tags": [
-          "playback"
-        ],
-        "summary": "Preview thumbnail layout. `404` until they are made; asking moves the file to the front.",
-        "operationId": "thumbnails",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Media file id",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Thumbnails"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not made yet, or not visible",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "read"
-      }
-    },
-    "/api/v1/files/{id}/thumbnails/{n}": {
-      "get": {
-        "tags": [
-          "playback"
-        ],
-        "summary": "One sheet of preview thumbnails.",
-        "operationId": "thumbnail_sheet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Media file id",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          },
-          {
-            "name": "n",
-            "in": "path",
-            "description": "Sheet number, from 0",
-            "required": true,
-            "schema": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Sheet",
-            "content": {
-              "image/jpeg": {}
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "read"
-      }
-    },
     "/api/v1/filesystem": {
       "get": {
         "tags": [
@@ -17619,7 +17524,7 @@
       },
       "Attention": {
         "type": "object",
-        "description": "Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`.",
+        "description": "Something that needs a look: `unmatched`, `no_poster` or `unreadable`.",
         "required": [
           "kind",
           "count",
@@ -18049,11 +17954,6 @@
             "description": "Downloaded subtitles.",
             "default": true
           },
-          "thumbnails": {
-            "type": "boolean",
-            "description": "Preview thumbnails.",
-            "default": false
-          },
           "torrents": {
             "type": "boolean",
             "description": "Torrent resume state.",
@@ -18211,7 +18111,7 @@
             "items": {
               "$ref": "#/components/schemas/StoragePart"
             },
-            "description": "The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`,\n`thumbnails`, …)."
+            "description": "The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`, …)."
           }
         }
       },
@@ -28499,55 +28399,6 @@
               "null"
             ],
             "description": "For SFTP: the server's key, to save with the destination (`host_key`) so later backups\ntrust only that server."
-          }
-        }
-      },
-      "Thumbnails": {
-        "type": "object",
-        "description": "Layout of a file's seek preview thumbnails: tile `i` shows time `i * interval` and sits at\ncolumn `i % columns`, row `(i / columns) % rows` of sheet `i / (columns * rows)`.",
-        "required": [
-          "interval",
-          "width",
-          "height",
-          "columns",
-          "rows",
-          "count",
-          "sheets"
-        ],
-        "properties": {
-          "columns": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Tiles in all sheets; clamp the tile index to `count - 1`."
-          },
-          "height": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "interval": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Seconds between tiles."
-          },
-          "rows": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "sheets": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Sheet image URLs, in order."
-          },
-          "width": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Tile size in pixels."
           }
         }
       },

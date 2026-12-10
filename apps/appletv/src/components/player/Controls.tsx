@@ -26,7 +26,6 @@ type Props = {
   duration: number
   buffered: { start: number; end: number }[]
   pending: number | null
-  fileId?: number
   onClose: () => void
   onSeek: (seconds: number) => void
   onToggle: () => void
@@ -96,7 +95,7 @@ export function Controls(props: Props) {
       </Animated.View>
 
       <Animated.View {...fade} style={[styles.bottom, { borderColor: theme.border, backgroundColor: withAlpha(colors.surfaceRaisedFlat, 0.95) }]}>
-        <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} fileId={props.fileId} />
+        <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} />
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Text style={[type.bodySm, styles.time]}>{formatDuration(position)}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space[3] }}>

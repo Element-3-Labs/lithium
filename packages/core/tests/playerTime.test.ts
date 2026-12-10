@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bufferedRanges, endsAt, remaining, tileAt, upNextAt } from '../src/playerTime'
+import { bufferedRanges, endsAt, remaining, upNextAt } from '../src/playerTime'
 
 describe('player time', () => {
   it('gives the time left, never below zero', () => {
@@ -20,15 +20,5 @@ describe('player time', () => {
     expect(upNextAt(3600, 3400)).toBe(3400)
     expect(upNextAt(3600)).toBe(3570)
     expect(upNextAt(20)).toBe(16)
-  })
-
-  it('finds the thumbnail tile for a time, clamped to the tiles made', () => {
-    const layout = { interval: 10, width: 320, height: 180, columns: 10, rows: 10, count: 150, sheets: ['/s0', '/s1'] }
-    expect(tileAt(layout, 0)).toEqual({ sheet: '/s0', column: 0, row: 0 })
-    expect(tileAt(layout, 125)).toEqual({ sheet: '/s0', column: 2, row: 1 })
-    expect(tileAt(layout, 1005)).toEqual({ sheet: '/s1', column: 0, row: 0 })
-    expect(tileAt(layout, 99999)).toEqual({ sheet: '/s1', column: 9, row: 4 })
-    expect(tileAt(layout, -5)).toEqual({ sheet: '/s0', column: 0, row: 0 })
-    expect(tileAt({ ...layout, count: 0, sheets: [] }, 10)).toBeNull()
   })
 })

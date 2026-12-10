@@ -25,7 +25,6 @@ export function storagePartLabel(name: string): string {
   const labels: Record<string, string> = {
     database: 'Database',
     images: 'Artwork',
-    thumbnails: 'Preview thumbnails',
     subtitles: 'Downloaded subtitles',
     'subtitles-cache': 'Subtitles cache',
     'offline-cache': 'Offline copies',

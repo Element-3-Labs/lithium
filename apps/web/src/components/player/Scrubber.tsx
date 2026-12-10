@@ -1,7 +1,5 @@
-import { formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP, type ThumbnailLayout, tileAt } from '@lithium/core'
+import { formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
-import { useImageSrc } from '@/lib/image'
-import { api } from '@/lib/servers'
 
 type Props = {
   position: number
@@ -9,62 +7,13 @@ type Props = {
   /** Loaded parts of the file, as fractions of its duration. */
   buffered: { start: number; end: number }[]
   onSeek: (seconds: number) => void
-  /** The file whose preview thumbnails to show, and its server. */
-  fileId?: number
-  server?: string
 }
 
-/** Width of the preview frame in CSS pixels. */
-const PREVIEW = 192
-
-/** The file's thumbnail layout; asks again every 30 s while the server is still making them. */
-function useThumbnails(fileId: number | undefined, server: string | undefined): ThumbnailLayout | null {
-  const [layout, setLayout] = useState<ThumbnailLayout | null>(null)
-  useEffect(() => {
-    setLayout(null)
-    if (fileId == null) return
-    let live = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const load = async (tries: number) => {
-      const { data } = await api(server)
-        .GET('/api/v1/files/{id}/thumbnails', { params: { path: { id: fileId } } })
-        .catch(() => ({ data: undefined }))
-      if (!live) return
-      if (data) setLayout(data)
-      else if (tries > 1) timer = setTimeout(() => void load(tries - 1), 30_000)
-    }
-    void load(10)
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [fileId, server])
-  return layout
-}
-
-/** The frame for `seconds`: a window onto its tile of the sheet. */
-function Preview({ layout, seconds, server }: { layout: ThumbnailLayout; seconds: number; server?: string }) {
-  const tile = tileAt(layout, seconds)
-  const src = useImageSrc(tile?.sheet, server)
-  if (!tile || !src || !layout.width) return null
-  const scale = PREVIEW / layout.width
-  return (
-    <div
-      className="mb-1 rounded-sm bg-black bg-no-repeat"
-      style={{
-        width: PREVIEW,
-        height: Math.round(layout.height * scale),
-        backgroundImage: `url("${src}")`,
-        backgroundSize: `${layout.columns * PREVIEW}px ${layout.rows * layout.height * scale}px`,
-        backgroundPosition: `${-tile.column * PREVIEW}px ${-tile.row * layout.height * scale}px`,
-      }}
-    />
-  )
-}
+/** Half the time bubble's width at most, so it stays over the bar at either end. */
+const TIP_HALF = 40
 
 /** The position slider: what is loaded behind the handle, and the time under the pointer or at the handle while focused. */
-export default function Scrubber({ position, duration, buffered, onSeek, fileId, server }: Props) {
-  const thumbnails = useThumbnails(fileId, server)
+export default function Scrubber({ position, duration, buffered, onSeek }: Props) {
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
@@ -122,13 +71,12 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
       </div>
       {tip != null && duration > 0 && (
         <span
-          className="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center rounded-md bg-black/85 p-1 text-sm tabular-nums"
-          style={{ left: `clamp(${PREVIEW / 2 + 4}px, ${fraction(tip) * 100}%, calc(100% - ${PREVIEW / 2 + 4}px))` }}
+          className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded-md bg-black/85 px-2 py-1 text-sm tabular-nums"
+          style={{ left: `clamp(${TIP_HALF}px, ${fraction(tip) * 100}%, calc(100% - ${TIP_HALF}px))` }}
           aria-hidden="true"
           data-testid="scrub-tip"
         >
-          {thumbnails && <Preview layout={thumbnails} seconds={tip} server={server} />}
-          <span className="px-1">{formatDuration(tip)}</span>
+          {formatDuration(tip)}
         </span>
       )}
       <input

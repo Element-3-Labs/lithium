@@ -79,8 +79,7 @@ pub struct BackupState {
     pub next: Option<String>,
     /// A backup runs now.
     pub running: bool,
-    /// The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`,
-    /// `thumbnails`, …).
+    /// The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`, …).
     pub sizes: Vec<StoragePart>,
     /// The default folder, inside the data folder.
     pub default_folder: String,

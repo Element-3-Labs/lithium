@@ -82,7 +82,7 @@ pub struct AppState {
     pub torrents: Arc<acquire::torrents::Engine>,
     /// Searches for wanted movies and shows.
     pub monitor: Arc<acquire::monitor::Monitor>,
-    /// Background media analysis (preview thumbnails).
+    /// Background media analysis (media info).
     pub analysis: Arc<analysis::Analysis>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
@@ -331,6 +331,9 @@ pub async fn run_until(
     if let Err(e) = backup::restore::finish(&config.data_dir) {
         tracing::error!(error = format!("{e:#}"), "restore not finished");
     }
+    // Seek previews are no more: their folder goes, in the background (it can be large).
+    let data_dir = config.data_dir.clone();
+    tokio::task::spawn_blocking(move || analysis::remove_old_previews(&data_dir));
     // FFmpeg comes with Lithium: downloaded now when it's nowhere to be found.
     let (ffmpeg, ffprobe) = tools::ensure(
         config.ffmpeg.clone(),

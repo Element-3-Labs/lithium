@@ -18,7 +18,7 @@ use crate::config::{DataDirSource, HardwareAcceleration};
 use crate::error::ApiError;
 use crate::playback::encoders::Encoders;
 
-/// Folder sizes are walked at most this often: thumbnails can be many files.
+/// Folder sizes are walked at most this often: pictures can be many files.
 const SIZES_FOR: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Serialize, ToSchema)]

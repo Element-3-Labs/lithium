@@ -502,7 +502,6 @@ function Play() {
           duration={duration}
           buffered={buffered}
           pending={pending}
-          fileId={fileId}
           onClose={close}
           onSeek={seek}
           onToggle={toggle}

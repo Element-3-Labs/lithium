@@ -50,7 +50,6 @@ export const PART_FOLDERS: Record<Exclude<keyof Parts, 'history'>, string> = {
   subtitles: 'subtitles',
   torrents: 'torrents',
   artwork: 'images',
-  thumbnails: 'thumbnails',
 }
 
 /** Bytes a part takes now, when known. */

@@ -1,6 +1,6 @@
 // Server → Jobs: a metadata refresh shows as a running job with what's left, pauses, resumes,
 // and once cancelled is listed in the last 24 hours. While a film plays, Playing now names it and
-// the previews job says it waits for it; once playback ends, the section goes.
+// the file-reading job says it waits for it; once playback ends, the section goes.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… DB=…/lithium.db node tests/e2e/jobs.mjs
 // The server has an `alex` / "a long password" owner account, a TV shows library (matched without a
 // key) and the film Night Sky; DB is its database (read and changed with the sqlite3 CLI).
@@ -61,22 +61,23 @@ async function run(name) {
   await job.getByRole('button', { name: 'Resume' }).click()
   await job.getByText(/^Paused/).waitFor({ state: 'detached', timeout: 30_000 })
 
-  step('a film playing holds previews back: Playing now names it, and the waiting job says so')
-  const [fileId, itemId] = sql("SELECT f.id, i.id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.title = 'Night Sky'").split('|').map(Number)
+  step('a film playing holds file reading back: Playing now names it, and the waiting job says so')
+  const [fileId, itemId, libraryId] = sql("SELECT f.id, i.id, f.library_id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.title = 'Night Sky'").split('|').map(Number)
   const capabilities = { containers: ['mp4'], video_codecs: ['h264'], audio_codecs: ['aac'], hls: true }
   const started = await api(`/files/${fileId}/playback`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ capabilities }) })
   if (!started.ok) throw new Error(`playback: ${started.status}`)
   const { session_id: session } = await started.json()
-  // Its previews made again: asking for them wakes the worker, which finds something playing.
-  sql(`DELETE FROM thumbnails WHERE file_id = ${fileId}`)
-  await api(`/files/${fileId}/thumbnails`)
+  // Its media info read again: a finished scan wakes the worker, which finds something playing.
+  sql(`UPDATE media_files SET probe = NULL, probe_error = NULL WHERE id = ${fileId}`)
+  const scan = await api(`/libraries/${libraryId}/scan`, { method: 'POST' })
+  if (!scan.ok) throw new Error(`scan: ${scan.status}`)
   await page.goto(`${base}/server/${encodeURIComponent(key)}/jobs`)
   const playing = page.getByRole('region', { name: 'Playing now' })
   const film = playing.getByRole('link', { name: 'Night Sky' })
   await film.waitFor({ timeout: 30_000 })
   if (!(await film.getAttribute('href'))?.endsWith(`-${itemId}`)) throw new Error(`the title links to ${await film.getAttribute('href')}`)
   await playing.getByText(/Background jobs wait while anything plays/).waitFor()
-  await page.getByRole('article', { name: 'Reading files and making previews' }).getByText(/^Starts after .+ is done playing Night Sky · 1 item waiting/).waitFor({ timeout: 30_000 })
+  await page.getByRole('article', { name: 'Reading files' }).getByText(/^Starts after .+ is done playing Night Sky · 1 item waiting/).waitFor({ timeout: 30_000 })
   await page.screenshot({ path: `${out}/jobs-playing-${name}.png` })
 
   step('playback ends: the section goes')

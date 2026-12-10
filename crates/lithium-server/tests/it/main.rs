@@ -56,7 +56,6 @@ mod streaming_languages;
 mod subsonic;
 mod subtitles;
 mod sync;
-mod thumbnails;
 mod transcode;
 mod ui;
 mod users;

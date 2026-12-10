@@ -28,8 +28,6 @@ pub struct Parts {
     pub torrents: bool,
     /// Posters, backdrops and people pictures.
     pub artwork: bool,
-    /// Preview thumbnails.
-    pub thumbnails: bool,
     /// Plays, watch progress and ratings.
     pub history: bool,
 }
@@ -40,7 +38,6 @@ impl Default for Parts {
             subtitles: true,
             torrents: true,
             artwork: false,
-            thumbnails: false,
             history: true,
         }
     }
@@ -53,7 +50,6 @@ impl Parts {
             (self.subtitles, "subtitles"),
             (self.torrents, "torrents"),
             (self.artwork, "images"),
-            (self.thumbnails, "thumbnails"),
         ]
         .into_iter()
         .filter_map(|(on, folder)| on.then_some(folder))
@@ -65,7 +61,7 @@ impl Parts {
 const HISTORY_TABLES: [&str; 3] = ["plays", "user_item_state", "user_ratings"];
 
 /// The folders a restore replaces; a restored backup brings its own when it has them.
-pub const DATA_FOLDERS: [&str; 4] = ["subtitles", "torrents", "images", "thumbnails"];
+pub const DATA_FOLDERS: [&str; 3] = ["subtitles", "torrents", "images"];
 
 /// Backup settings, saved as JSON under [`SETTINGS_KEY`]. Secrets are kept apart, sealed.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq)]
@@ -211,7 +207,7 @@ pub fn known_schema() -> i64 {
 
 /// A consistent copy of the live database at `out`, taken while the server runs. The parts left
 /// out change the copy only (the live database keeps everything): no plays, progress or ratings
-/// without history; artwork and thumbnails marked to be made again without their files.
+/// without history; artwork marked to be downloaded again without its files.
 pub async fn snapshot(db: &SqlitePool, out: &Path, parts: &Parts) -> Result<()> {
     if out.exists() {
         std::fs::remove_file(out)?;
@@ -240,10 +236,6 @@ pub async fn snapshot(db: &SqlitePool, out: &Path, parts: &Parts) -> Result<()> 
         )
         .execute(&copy)
         .await?;
-    }
-    if !parts.thumbnails {
-        // Rebuilt by the restored server's analysis.
-        sqlx::query("DELETE FROM thumbnails").execute(&copy).await?;
     }
     copy.close().await;
     Ok(())
