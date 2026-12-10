@@ -20,8 +20,10 @@ const LEFT_OUT = ['/settings/agents']
 
 /**
  * The web's SettingsLayout in TV mode: "Settings", the Advanced switch, the section links, then the
- * page's title and description over its cards (`cards`) or in one box. The TV knows one server: no
- * server picker.
+ * page's title and description over its cards (`cards`) or in one box. No server picker: no server
+ * administration here.
+ * shortcut: the person's settings are read from and saved to the primary server (the first in use);
+ * the web copies them to their other servers (lib/userSync.ts).
  */
 export function SettingsLayout({ title, description, cards, children }: { title: string; description: string; cards?: boolean; children?: ReactNode }) {
   useArtwork(null)
@@ -72,7 +74,7 @@ function AdvancedToggle() {
   )
 }
 
-/** Where a setting applies (web settings/SettingsSection `Scope`): the TV knows one server. */
+/** Where a setting applies (web settings/SettingsSection `Scope`). */
 export type ScopeKind = 'device' | 'account' | 'everywhere'
 const SCOPES: Record<ScopeKind, string> = { device: 'This device', everywhere: 'You, on every device', account: 'Your account' }
 

@@ -37,7 +37,7 @@ import { setPaused } from '@/lib/queue'
 import { videoNow } from '@/lib/remote'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
-import { useSession } from '@/lib/session'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { addedSubtitle } from '@/lib/subtitles'
 import { Player } from '@/player/Player'
@@ -57,12 +57,23 @@ const optionalNumber = (value: string | undefined) => (value ? Number(value) : n
  * `grant`) a title another device cast here: then it plays as the caster, reports its state to them,
  * and follows their remote.
  */
-export default function Play() {
+export default function Screen() {
+  // The server of what plays (its key; cast titles: the caster's server): the player reads and reports there.
+  const { server } = useLocalSearchParams<{ server?: string }>()
+  return (
+    <ServerScope server={server}>
+      <Play />
+    </ServerScope>
+  )
+}
+
+function Play() {
   const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string }>()
   const { grant } = params
   const fileId = grant ? undefined : Number(params.file)
   const itemId = Number(params.item)
   const { api, server, key, user } = useSession()
+  const { inUse, apiFor } = useServers()
   const userRef = useRef(user)
   userRef.current = user
   const [session, setSession] = useState<Schemas['PlaybackSession'] | null>(null)
@@ -171,7 +182,12 @@ export default function Play() {
         const found = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: itemId } } }))
         if (!live) return
         setDetail(found)
-        const shown = await playerContext(api, key, found)
+        const shown = await playerContext(
+          apiFor,
+          inUse.map((s) => s.key),
+          key,
+          found,
+        )
         if (live) setContext(shown)
       } catch {
         // A cast title this account can't open: the caster's title is enough.
@@ -321,10 +337,10 @@ export default function Play() {
   const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration)))
   // shortcut: the server gives no intro or credits markers yet, so this stays empty (as on the web).
   const skip = error ? null : skipAt(position, undefined, upNextShows)
-  function playNext(id = next?.id) {
-    if (autoNext.current || id == null) return
+  function playNext(episode = next) {
+    if (autoNext.current || !episode) return
     autoNext.current = true
-    playInstead(api, id).catch((e: Error) => {
+    playInstead(apiFor(episode.server), episode.server, episode.id).catch((e: Error) => {
       autoNext.current = false
       setError(e.message)
     })
@@ -534,10 +550,10 @@ export default function Play() {
           open={panel === 'episodes'}
           onClose={() => openPanel(null)}
           episodes={context.episodes}
-          current={itemId}
-          onPlay={(id) => {
+          current={{ id: itemId, server: key }}
+          onPlay={(episode) => {
             openPanel(null)
-            if (id !== itemId) playInstead(api, id).catch((e: Error) => setError(e.message))
+            if (episode.id !== itemId || episode.server !== key) playInstead(apiFor(episode.server), episode.server, episode.id).catch((e: Error) => setError(e.message))
           }}
         />
       )}

@@ -1,6 +1,6 @@
 import type { Entry, Queue } from '@lithium/core'
 import { describe, expect, it, vi } from 'vitest'
-import { editQueue, idsOn, type Now, opensSearch, playerControl, playingKey, type QueueOps, reportDue } from './control'
+import { editQueue, idsOn, sortByRefs, type Now, opensSearch, playerControl, playingKey, type QueueOps, reportDue } from './control'
 
 const now = (over: Partial<Now> = {}): Now => ({ kind: 'video', ref: 's-key-7', title: 'Sintel', paused: false, position: 30, duration: 900, toggle: vi.fn(), seek: vi.fn(), ...over })
 const song = (id: number, server = 'key'): Entry => ({ key: `k${id}`, server, item: { id, title: `Song ${id}` } }) as unknown as Entry
@@ -89,8 +89,16 @@ describe('queue edits from other apps', () => {
     expect(await editQueue({ type: 'queue', action: 'clear' }, null, o)).toEqual({ ok: false, message: 'Nothing is queued' })
   })
 
-  it('keeps the references of this server', () => {
-    expect(idsOn(['s-key-1', 's-far-2', 'nonsense', 's-key-3'], 'key')).toEqual([1, 3])
+  it('groups the references by the servers this TV uses', () => {
+    expect([...idsOn(['s-key-1', 's-far-2', 'nonsense', 's-key-3', 's-other-4'], ['key', 'other'])]).toEqual([
+      ['key', [1, 3]],
+      ['other', [4]],
+    ])
+  })
+
+  it('puts entries found on several servers back in the order asked', () => {
+    const e = (server: string, id: number) => ({ key: `${server}${id}`, server, item: { id, title: '', kind: 'track' } }) as Entry
+    expect(sortByRefs([e('a', 1), e('a', 3), e('b', 2)], ['s-a-1', 's-b-2', 's-a-3']).map((x) => x.key)).toEqual(['a1', 'b2', 'a3'])
   })
 })
 

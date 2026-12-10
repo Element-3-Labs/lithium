@@ -17,7 +17,7 @@ import { libraryChanged, useReloadOn } from '@/lib/events'
 import { notice, playableOf, playNow, queue, startRadio } from '@/lib/queue'
 import { libraryCount, stationCaption } from '@/lib/radio'
 import { ratingSource } from '@/lib/ratings'
-import { useSession } from '@/lib/session'
+import { ServerScope, useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type } from '@/theme'
 
@@ -33,9 +33,19 @@ const viewKey = (id: number) => `libraryView-${id}`
  * and videos, a radio library's "Made for you" and station tiles (web StationTile: selecting one plays it), the toolbar (Sort, order, Unwatched, Fresh only, Genre, Search), the `minmax(9.5rem, 1fr)`
  * grid (a page of 120 loads as its cells come near), and the letter column to jump with.
  * New posters and info, or a finished scan, reload the pages already loaded (the web's events).
+ * Inside, `useSession()` is the library's own server: its tiles, pictures and actions are that server's.
  * shortcut: no streaming-library languages or "Not available" (server administration).
  */
-export default function Library() {
+export default function Screen() {
+  const { server } = useLocalSearchParams<{ server: string }>()
+  return (
+    <ServerScope server={server}>
+      <Library />
+    </ServerScope>
+  )
+}
+
+function Library() {
   const params = useLocalSearchParams<{ server: string; id: string }>()
   const id = Number(params.id)
   const { api, key: serverKey } = useSession()
@@ -157,6 +167,7 @@ export default function Library() {
       for (const n of pages.size ? pages : [0]) void loadPage(n, mine)
     },
     1500,
+    serverKey,
   )
 
   useEffect(() => {

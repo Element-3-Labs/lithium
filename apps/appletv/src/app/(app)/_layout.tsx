@@ -14,7 +14,7 @@ import { FocusBackdrop } from '@/components/FocusBackdrop'
 import { Sidebar } from '@/components/Sidebar'
 import { Loading } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
-import { useSession } from '@/lib/session'
+import { useServers, useSession } from '@/lib/session'
 
 /** The navigation theme's ground is see-through: the shell's ground and backdrop show behind pages. */
 const see = { ...DarkTheme, colors: { ...DarkTheme.colors, background: 'transparent', card: 'transparent' } }
@@ -24,7 +24,9 @@ const see = { ...DarkTheme, colors: { ...DarkTheme.colors, background: 'transpar
  * and the pages beside it, cross-fading (220 ms). The ground eases to an artwork's colour over 200 ms.
  */
 export default function Shell() {
-  const { ready, server, token, api } = useSession()
+  const { ready, server, token } = useSession()
+  const { inUse, apiFor } = useServers()
+  const signedIn = inUse.map((s) => s.key).join(' ')
   const { background } = useTheme()
   // Reduced motion: no fades or easing, as the web's `prefers-reduced-motion` rule (reanimated's timings follow it already).
   const still = useReducedMotion()
@@ -33,10 +35,11 @@ export default function Shell() {
     ground.value = withTiming(background, { duration: motion.base })
   }, [background, ground])
   const eased = useAnimatedStyle(() => ({ backgroundColor: ground.value }))
-  // Favorites and Later: the title pages' toggles and the menus' labels follow them.
+  // Favorites and Later on each server: the title pages' toggles and the menus' labels follow them.
   useEffect(() => {
-    if (token) loadBuiltins(api)
-  }, [api, token])
+    for (const s of inUse) loadBuiltins(apiFor(s.key), s.key)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `signedIn` stands for the servers in use
+  }, [signedIn])
 
   if (!ready) return <Loading />
   if (!server) return <Redirect href="/connect" />

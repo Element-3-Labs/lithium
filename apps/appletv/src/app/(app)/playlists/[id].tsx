@@ -72,7 +72,7 @@ export default function PlaylistPage() {
   // Changes made elsewhere (another member, another device) show here.
   useServerEvents((event) => {
     if (event.type === 'playlist.changed' && event.data.id === id) void load()
-  })
+  }, key)
   const [open, setOpen] = useState<PlaylistDialog | null>(null)
   // A playlist's menu where it's listed opens Share or Edit details here, once it's loaded.
   useEffect(() => {

@@ -5,14 +5,14 @@ import { BackHandler, TVEventControl, useTVEventHandler } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
 import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
 import { opensSearch } from '@/lib/control'
-import { useEventConnection } from '@/lib/events'
+import { useEventConnections } from '@/lib/events'
 import { loadHomeSections } from '@/lib/homeSections'
 import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadNavSound } from '@/lib/navSound'
 import { loadRatings } from '@/lib/ratings'
 import { useAppControl } from '@/lib/remote'
-import { SessionProvider, useSession } from '@/lib/session'
+import { SessionProvider, useServers, useSession } from '@/lib/session'
 import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { colors } from '@/theme'
@@ -43,14 +43,17 @@ export default function Layout() {
 }
 
 /**
- * Signed in, this TV holds the server's event connection: it accepts casting from the person's other
- * devices (Settings → Devices), and reports to and obeys their other apps and agents.
+ * Signed in, this TV holds an event connection to each server in use: it accepts casting from the
+ * person's other devices (Settings → Devices), and reports to and obeys their other apps and agents.
  */
 function Connection() {
-  const { server, token, api, key } = useSession()
-  useEventConnection(server, token)
-  useCastReceiver(server, token)
-  useAppControl(api, key, token)
+  const { inUse, apiFor } = useServers()
+  useEventConnections(inUse)
+  useCastReceiver(inUse.length > 0)
+  useAppControl(
+    inUse.map((s) => s.key),
+    apiFor,
+  )
   return null
 }
 

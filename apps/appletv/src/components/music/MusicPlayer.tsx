@@ -26,7 +26,7 @@ import {
   stop,
   takeRestoredAt,
 } from '@/lib/queue'
-import { useSession } from '@/lib/session'
+import { ServerScope, useServers, useSession } from '@/lib/session'
 import { createStore } from '@/lib/store'
 import { STATION_PROBLEM, stationLine } from '@/lib/radio'
 import { colors, layout, px, space, type } from '@/theme'
@@ -78,7 +78,8 @@ function loadDetail(api: ApiClient, entry: Entry): Promise<Detail> {
  * plays or pauses it wherever the focus is, except in the video player.
  */
 export function MusicPlayer() {
-  const { api, key } = useSession()
+  const { inUse, apiFor } = useServers()
+  const keys = inUse.map((s) => s.key)
   const state = queue.use()
   const showing = nowPlaying.use()
   const sheet = queuePanel.use()
@@ -86,15 +87,15 @@ export function MusicPlayer() {
   const entry = currentEntry(state)
   const [detail, setDetail] = useState<Detail | null>(null)
 
-  // The queue this TV kept, once the server's key is known (its songs are on that server).
+  // The queue this TV kept, once signed in (its songs are on a server still in use).
   useEffect(() => {
-    if (key) void loadQueue(key)
-  }, [key])
-  // A radio asks for more as it runs low.
+    if (keys.length) void loadQueue(keys)
+  }, [keys.join(' ')])
+  // A radio asks for more (on its server) as it runs low.
   useEffect(() => {
-    void refillRadio(api)
-    return queue.subscribe(() => void refillRadio(api))
-  }, [api])
+    void refillRadio(apiFor)
+    return queue.subscribe(() => void refillRadio(apiFor))
+  }, [apiFor])
 
   // shortcut: a video in the queue plays in the video player from its title page, the queue put away;
   // the web plays it full screen in the queue's own player and goes on to the next entry after it.
@@ -110,11 +111,11 @@ export function MusicPlayer() {
     if (!entry || entry.preview || video || entry.item.kind === 'station') return setDetail(null)
     setDetail(loaded.get(`${entry.server} ${entry.item.id}`) ?? null)
     let live = true
-    loadDetail(api, entry)
+    loadDetail(apiFor(entry.server), entry)
       .then((found) => {
         if (!live) return
         const following = state && state.items[nextIndex(state) ?? -1]
-        if (following && !following.preview && following.item.kind === 'track') void loadDetail(api, following).catch(() => {})
+        if (following && !following.preview && following.item.kind === 'track') void loadDetail(apiFor(following.server), following).catch(() => {})
         if (found.files[0]) return setDetail(found)
         notice.set(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
@@ -123,7 +124,7 @@ export function MusicPlayer() {
     return () => {
       live = false
     }
-  }, [entry?.key, entry?.item.id, api])
+  }, [entry?.key, entry?.item.id, apiFor])
 
   // The bar slides up when it appears and down when the queue ends; while it slides out, the last bar stays drawn.
   const present = !!(state && entry)
@@ -164,39 +165,42 @@ export function MusicPlayer() {
   const view = shown.current
   // Along the bottom of the main column, beside the sidebar (web `lg:left-[14.5rem]`).
   const barStyle = [{ position: 'absolute' as const, left: layout.sidebar, right: 0, bottom: 0 }, slide]
+  // Inside, `useSession()` is the server of the entry playing: its pictures, session and speakers are there.
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      {/* The cast's remote, above the music bar while both show (web `stackedBar`). */}
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: layout.sidebar, right: 0, bottom: present ? BAR_HEIGHT : 0 }}>
-        <CastBar />
+    <ServerScope server={view?.entry.server}>
+      <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
+        {/* The cast's remote, above the music bar while both show (web `stackedBar`). */}
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: layout.sidebar, right: 0, bottom: present ? BAR_HEIGHT : 0 }}>
+          <CastBar />
+        </View>
+        {view &&
+          (view.entry.item.kind === 'station' ? (
+            <StationPlayer key={`${view.entry.key}-${view.state.round ?? 0}`} entry={view.entry} state={view.state} barStyle={barStyle} />
+          ) : view.entry.preview || view.entry.item.kind === 'track' ? (
+            <TrackPlayer key={`${view.entry.key}-${view.state.round ?? 0}`} entry={view.entry} detail={view.detail} state={view.state} barStyle={barStyle} />
+          ) : (
+            <Animated.View style={barStyle}>
+              <MusicBar
+                title={view.entry.item.title}
+                poster={entryPoster(view.entry)}
+                subtitle={entryLine(view.entry)}
+                timeline={false}
+                paused
+                position={0}
+                duration={0}
+                buffered={[]}
+                onToggle={resume}
+                onNext={nextIndex(view.state) == null ? undefined : () => step(1)}
+                onSeek={() => {}}
+                onClose={stop}
+                closeLabel="Clear the queue"
+              />
+            </Animated.View>
+          ))}
+        {showing && present && <FullPlayer />}
+        {sheet && present && <QueueSheet />}
       </View>
-      {view &&
-        (view.entry.item.kind === 'station' ? (
-          <StationPlayer key={`${view.entry.key}-${view.state.round ?? 0}`} entry={view.entry} state={view.state} barStyle={barStyle} />
-        ) : view.entry.preview || view.entry.item.kind === 'track' ? (
-          <TrackPlayer key={`${view.entry.key}-${view.state.round ?? 0}`} entry={view.entry} detail={view.detail} state={view.state} barStyle={barStyle} />
-        ) : (
-          <Animated.View style={barStyle}>
-            <MusicBar
-              title={view.entry.item.title}
-              poster={entryPoster(view.entry)}
-              subtitle={entryLine(view.entry)}
-              timeline={false}
-              paused
-              position={0}
-              duration={0}
-              buffered={[]}
-              onToggle={resume}
-              onNext={nextIndex(view.state) == null ? undefined : () => step(1)}
-              onSeek={() => {}}
-              onClose={stop}
-              closeLabel="Clear the queue"
-            />
-          </Animated.View>
-        ))}
-      {showing && present && <FullPlayer />}
-      {sheet && present && <QueueSheet />}
-    </View>
+    </ServerScope>
   )
 }
 

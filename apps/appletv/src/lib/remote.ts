@@ -20,7 +20,7 @@ import { parseRef } from '@lithium/core/src/commands/playback'
 import { type Href, router, usePathname } from 'expo-router'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { playing as musicBar } from '@/components/music/MusicPlayer'
-import { editQueue, idsOn, type Now, outOf, playerControl, playingKey, reportDue } from './control'
+import { editQueue, idsOn, sortByRefs, type Now, outOf, playerControl, playingKey, reportDue } from './control'
 import { reportApp, sendEvent, useServerEvents } from './events'
 import { addToQueue, clearUpcoming, jump, move, notice, playNext, queue, remove, setRepeat, shuffleQueue, startAt, unshuffleQueue } from './queue'
 import { createStore } from './store'
@@ -84,42 +84,48 @@ const subscribeNow = (listener: () => void) => {
   return () => off.forEach((f) => f())
 }
 
-/** Starts another app's queue here: the songs of this TV's server, from `index`, at `position`. */
-async function playHere(api: ApiClient, key: string, items: string[], index: number, position = 0): Promise<ControlResult> {
+/** Starts another app's queue here: its songs on the servers this TV uses, from `index`, at `position`. */
+async function playHere(on: On, items: string[], index: number, position = 0): Promise<ControlResult> {
   const start = parseRef(items[index] ?? '')
-  if (!start || start.server !== key) return { ok: false, message: "This app isn't signed in to that server" }
-  const entries = await findHere(api, key, items)
+  if (!start || !on.keys.includes(start.server)) return { ok: false, message: "This app isn't signed in to that server" }
+  const entries = await findHere(on, items)
   if (!entries.length) return { ok: false, message: 'None of these can play here' }
-  const at = Math.max(0, entries.findIndex((e) => e.item.id === start.id))
+  const at = Math.max(0, entries.findIndex((e) => e.server === start.server && e.item.id === start.id))
   if (position > 0) startAt(entries[at]!.key, position)
   queue.set((previous) => freshQueue(entries, at, previous))
   return { ok: true, message: `Playing ${entries[at]!.item.title}${outOf(entries.length, items.length)}` }
 }
 
-async function findHere(api: ApiClient, key: string, refs: string[]): Promise<Entry[]> {
-  const ids = idsOn(refs, key)
-  if (!ids.length) return []
-  return toEntries(key, await unwrap(api.POST('/api/v1/items/playable', { body: { ids } })))
+/** The songs of `refs` on the servers this TV uses, in their order; others left out. */
+async function findHere(on: On, refs: string[]): Promise<Entry[]> {
+  const found = await Promise.all(
+    [...idsOn(refs, on.keys)].map(async ([server, ids]) => toEntries(server, await unwrap(on.apiFor(server).POST('/api/v1/items/playable', { body: { ids } })))),
+  )
+  return sortByRefs(found.flat(), refs)
 }
 
+/** The servers this TV uses: their keys, and a server's client. `server` sent the command (its words run there). */
+type On = { keys: string[]; apiFor: (key: string) => ApiClient; server: string }
+
 /** What runs commands on this TV: its players, queue and pages. */
-function levers(api: ApiClient, key: string): Levers {
+function levers(on: On): Levers {
   return {
     navigate: (path) => router.push(path as Href),
-    say: (text) => actOnWords(api, key, text),
+    say: (text) => actOnWords(on.apiFor(on.server), on.server, text),
     player: (command) => playerControl(command, currentNow(), queue.get(), jump),
-    play: (items, index, position) => playHere(api, key, items, index, position),
+    play: (items, index, position) => playHere(on, items, index, position),
     queue: (command) =>
-      editQueue(command, queue.get(), { find: (refs) => findHere(api, key, refs), playNext, addToQueue, move, remove, clearUpcoming, shuffle: shuffleQueue, unshuffle: unshuffleQueue, setRepeat }),
+      editQueue(command, queue.get(), { find: (refs) => findHere(on, refs), playNext, addToQueue, move, remove, clearUpcoming, shuffle: shuffleQueue, unshuffle: unshuffleQueue, setRepeat }),
     actions: () => [],
   }
 }
 
 /**
- * Signed in, this TV reports what it shows and plays (at once when that changes, and after a seek)
- * and runs the commands sent to it, answering each. Mounted once.
+ * Signed in, this TV reports what it shows and plays to every server it uses (at once when that
+ * changes, and after a seek) and runs the commands any of them sends it, answering each. Mounted once.
  */
-export function useAppControl(api: ApiClient, key: string, token: string | null) {
+export function useAppControl(keys: string[], apiFor: (key: string) => ApiClient) {
+  const signedIn = keys.length > 0
   const page = usePathname()
   const pageRef = useRef(page)
   pageRef.current = page
@@ -128,7 +134,7 @@ export function useAppControl(api: ApiClient, key: string, token: string | null)
   const last = useRef<{ key: string; position: number; at: number; paused: boolean } | null>(null)
 
   useEffect(() => {
-    if (!token) return
+    if (!signedIn) return
     const send = () => {
       const report = appReport(pageRef.current)
       last.current = report.playing ? { key: playingKey(currentNow()), position: report.playing.position, at: report.playing.at, paused: report.playing.paused } : null
@@ -145,28 +151,31 @@ export function useAppControl(api: ApiClient, key: string, token: string | null)
       clearTimeout(timer)
       clearInterval(check)
     }
-  }, [token, page, shown, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed])
+  }, [signedIn, page, shown, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed])
 
   useServerEvents((event) => {
-    if (event.type !== 'app.command' || !token || !key) return
+    if (event.type !== 'app.command' || !keys.includes(event.server)) return
     const { id, command, by, from } = event.data as { id: number; command: AppCommand; by: string; from?: From }
     // Its answer says what's shown after: give a navigation time to land.
-    const answer = (result: ControlResult) => setTimeout(() => sendEvent({ type: 'reply', data: { id, ...result, report: appReport(pageRef.current) } }), 400)
+    const answer = (result: ControlResult) => setTimeout(() => sendEvent(event.server, { type: 'reply', data: { id, ...result, report: appReport(pageRef.current) } }), 400)
     if (!mayRun(from, true)) return void answer({ ok: false, message: 'Agents may not control this app (turned off on it)' })
-    void runCommand(command, levers(api, key))
+    void runCommand(command, levers({ keys, apiFor, server: event.server }))
       .catch((e: Error) => ({ ok: false, message: e.message }))
       .then((result) => {
         if (result.ok) notice.set(remoteNotice(by, result.message))
         answer(result)
       })
-  })
+  }, null)
 }
 
 /** This person's other apps, live; `null` until first loaded. */
 export const otherApps = createStore<OpenApp[] | null>(null)
 
-/** Keeps `otherApps` current while the page shows them. */
-export function useFollowOtherApps(api: ApiClient) {
+/**
+ * Keeps `otherApps` current while the page shows them.
+ * shortcut: the apps open on server `server` (the primary one); the web lists them from every server.
+ */
+export function useFollowOtherApps(api: ApiClient, server: string) {
   useEffect(() => {
     const load = () =>
       void unwrap(api.GET('/api/v1/apps'))
@@ -179,7 +188,7 @@ export function useFollowOtherApps(api: ApiClient) {
     const next = mergeReport(otherApps.get() ?? [], event.data as { id: number; report: unknown })
     if (next.unknown) void unwrap(api.GET('/api/v1/apps')).then((all) => otherApps.set(all.filter((a) => a.mine && !a.this_app)), () => {})
     else otherApps.set(next.apps)
-  })
+  }, server)
 }
 
 /** The app this one controls (web `controlling`). */

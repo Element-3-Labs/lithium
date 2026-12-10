@@ -8,6 +8,7 @@ import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { appVersion, feedbackOpen } from '@/lib/feedback'
+import { useAllLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
 import { useSession } from '@/lib/session'
@@ -31,14 +32,11 @@ export function Sidebar() {
   const { api, user } = useSession()
   const theme = useTheme()
   const pathname = usePathname()
-  const [key, setKey] = useState('')
-  const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
+  // Every server's libraries; the order, hidden entries and playlists are the primary server's (the person's account).
+  const libraries = useAllLibraries()
   const prefs = sidebarPrefs.use()
   const playlists = playlistStore.use()
   useEffect(() => {
-    // Library entries are named by the server's public key, as on the web.
-    void unwrap(api.GET('/api/v1/health')).then((h) => setKey(h.public_key), () => {})
-    void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {})
     loadSidebar(api)
     void loadPlaylists(api)
   }, [api])
@@ -58,10 +56,10 @@ export function Sidebar() {
   const entries: { id: string; render: () => ReactNode }[] = [
     { id: 'home', render: () => <NavItem key="home" icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
     ...libraries.map((library) => {
-      // The web's address; the TV has one server, so a page opened before its key is known (`-`) is still this library's.
-      const to = `/libraries/${encodeURIComponent(key || '-')}/${library.id}`
-      const here = pathname.startsWith('/libraries/') && pathname.endsWith(`/${library.id}`)
-      return { id: libraryEntry(key, library.id), render: () => <NavItem key={library.id} icon={libraryIcon(library)} label={library.name} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
+      const to = `/libraries/${encodeURIComponent(library.server)}/${library.id}`
+      const here = decodeURIComponent(pathname) === `/libraries/${library.server}/${library.id}`
+      const id = libraryEntry(library.server, library.id)
+      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
