@@ -42,7 +42,9 @@ function connect(key: string) {
     }
   }
   socket.onclose = () => {
-    if (sockets.get(key) === socket) sockets.delete(key)
+    // Closed on purpose by `sync`, which has already let it go (and maybe opened a new one): nothing to do.
+    if (sockets.get(key) !== socket) return
+    sockets.delete(key)
     if (listeners.size === 0 || !entry(key)?.user) return
     // Still closed after the grace time: ask the server; the API client records whether it answered.
     socketClosed(key, () => void api(key).GET('/api/v1/health').catch(() => {}))
@@ -55,7 +57,12 @@ function connect(key: string) {
 /** Opens sockets for signed-in servers and closes the others (or all, when nobody listens). */
 function sync() {
   const wanted = new Set(listeners.size ? servers.get().filter(inUse).map((s) => s.key) : [])
-  for (const [key, socket] of sockets) if (!wanted.has(key)) socket.close()
+  for (const [key, socket] of sockets) {
+    if (wanted.has(key)) continue
+    // Let it go now, so a listener that comes back before it has closed gets a new socket.
+    sockets.delete(key)
+    socket.close()
+  }
   for (const key of wanted) if (!sockets.has(key)) connect(key)
 }
 
