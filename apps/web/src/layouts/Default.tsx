@@ -16,6 +16,7 @@ import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
 import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
+import PageStack from '@/components/PageStack'
 import BackButton from '@/components/BackButton'
 import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
@@ -63,10 +64,12 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const launch = first.current
     first.current = false
-    if (!main.current) return
-    const unnote = noteFocus(main.current, location.key)
+    // On a phone, the shown page of the stack (the ones under it are kept in the page too).
+    const shown = main.current?.querySelector<HTMLElement>('[data-page-top]') ?? main.current
+    if (!shown) return
+    const unnote = noteFocus(shown, location.key)
     if (!keyboardOrTv()) return unnote
-    const cancel = navigation === 'POP' && !launch ? restoreFocus(main.current, location.key) : navigation !== 'POP' || isTv() ? focusFirstMedia(main.current) : undefined
+    const cancel = navigation === 'POP' && !launch ? restoreFocus(shown, location.key) : navigation !== 'POP' || isTv() ? focusFirstMedia(shown) : undefined
     return () => {
       unnote()
       cancel?.()
@@ -166,8 +169,22 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
           playing && 'pb-[calc(var(--dock)+7rem)] lg:pb-32 floating:pb-[calc(var(--dock)+8rem)] lg:floating:pb-36',
         )}
       >
-        <BackButton />
-        {children}
+        {/* Phones: pages stack, each kept alive under the next (server pages excepted: their own layout). */}
+        {phone && !/^\/server\//.test(location.pathname) ? (
+          <PageStack
+            render={(page) => (
+              <>
+                <BackButton />
+                {page}
+              </>
+            )}
+          />
+        ) : (
+          <>
+            <BackButton />
+            {children}
+          </>
+        )}
       </main>
       {!isTv() && <TabBar />}
       <QueuePlayer />

@@ -1,0 +1,207 @@
+import { Activity, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from 'react-router'
+import { goesThrough, LOCK } from '@/hooks/useSwipe'
+import { type Layer, type Step, stepTo } from '@/lib/pageStack'
+
+/** A kept page: its element (with its own route), the address it shows, and where it was left. */
+type Page = { id: number; location: Location; element: ReactNode; y: number; rect?: { top: number; left: number; width: number } }
+
+const SLIDE = { duration: 350, easing: 'cubic-bezier(0.32,0.72,0,1)' }
+/** How far the page underneath sits to the left while another covers it. */
+const UNDER = -30
+/** The strip at the left edge a swipe back starts from. */
+const EDGE = 20
+
+let ids = 0
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+/** The home-screen app: no browser Back gesture, so the app has its own. */
+const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+
+/** The page moving over another: opaque, as tall as the screen, its edge shadowed. */
+const COVER = { position: 'relative', zIndex: '1', minHeight: '100dvh', background: 'var(--color-background)', boxShadow: '-8px 0 24px rgb(0 0 0 / 0.3)' }
+
+/** Puts `el` where it is on screen, out of the page's flow, so the window can scroll for another page. */
+function pin(el: HTMLElement, rect: { top: number; left: number; width: number }, z: number) {
+  Object.assign(el.style, { position: 'fixed', top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, zIndex: String(z) })
+}
+const unpin = (el?: HTMLElement | null) => el?.removeAttribute('style')
+
+/**
+ * The phone's pages, stacked: a page opened from another slides in on top of it, which stays alive
+ * (hidden, its effects stopped) so Back shows it at once as it was. Each kept page keeps its own
+ * address. In the home-screen app, a drag from the left edge goes back. The window scrolls the
+ * shown page; the pages underneath are pinned where they were while they show.
+ */
+export default function PageStack({ render }: { render: (page: ReactNode) => ReactNode }) {
+  const location = useLocation()
+  const type = useNavigationType()
+  const outlet = useOutlet()
+  const handle = useMatches().at(-1)?.handle as { keyByFullPath?: boolean } | undefined
+  const page = handle?.keyByFullPath ? location.pathname + location.search : location.pathname
+
+  const [state, setState] = useState<{ stack: Layer<Page>[]; seen: string; step: Step; leaving: Page | null }>(() => ({
+    stack: [{ key: location.key, page, data: { id: ids++, location, element: outlet, y: 0 } }],
+    seen: location.key,
+    step: null,
+    leaving: null,
+  }))
+  const els = useRef(new Map<number, HTMLElement>())
+  const [peeking, setPeeking] = useState(false)
+  /** Where a swipe back let go: Back slides on from there. */
+  const from = useRef(0)
+  /** When a touch last started at the left edge (Safari's own swipe back, in a browser tab). */
+  const edgeTouch = useRef(0)
+
+  // Touches that start at the very edge: where Safari's own swipe back starts.
+  useLayoutEffect(() => {
+    const touch = (event: TouchEvent) => void ((event.touches[0]?.clientX ?? EDGE) < 12 && (edgeTouch.current = performance.now()))
+    addEventListener('touchstart', touch, { passive: true, capture: true })
+    return () => removeEventListener('touchstart', touch, { capture: true })
+  }, [])
+
+  // A new address: the stack follows it (while rendering, so the new page shows in this same frame).
+  if (state.seen !== location.key) {
+    const top = state.stack.at(-1)!
+    const box = els.current.get(top.data.id)?.getBoundingClientRect()
+    const next = stepTo(state.stack, { key: location.key, page, data: { id: ids++, location, element: outlet, y: 0 } }, type, location.pathname)
+    if (next.step === 'push') {
+      // The page left keeps where it was scrolled and where it sits.
+      next.stack[next.stack.length - 2] = { ...top, data: { ...top.data, y: scrollY, rect: box && { top: box.top, left: box.left, width: box.width } } }
+    } else if (next.step === 'back') {
+      // The page underneath comes back as it was: the same page, at its address.
+      const under = state.stack.at(-2)!.data
+      next.stack[next.stack.length - 1] = { ...next.stack.at(-1)!, data: { ...under, location, element: outlet } }
+    } else if (next.step === null && next.stack.length === state.stack.length && top.page === page) {
+      // The same page at a new address keeps its React identity.
+      next.stack[next.stack.length - 1] = { ...next.stack.at(-1)!, data: { ...next.stack.at(-1)!.data, id: top.data.id } }
+    }
+    // The page going away slides out from where it is now.
+    const leaving = next.step === 'back' ? { ...top.data, rect: box && { top: box.top, left: box.left, width: box.width } } : null
+    setState({ stack: next.stack, seen: location.key, step: next.step, leaving })
+  }
+
+  const { stack, step, leaving } = state
+  const topId = stack.at(-1)!.data.id
+  const underId = stack.at(-2)?.data.id
+
+  useLayoutEffect(() => {
+    if (!step) return
+    const done = () => {
+      els.current.forEach((el) => unpin(el))
+      setPeeking(false)
+      setState((s) => (s.seen === state.seen ? { ...s, step: null, leaving: null } : s))
+    }
+    const top = els.current.get(topId)
+    if (step === 'push') {
+      const under = underId == null ? null : els.current.get(underId)
+      const rect = stack.at(-2)?.data.rect
+      if (!top || !under || !rect || reduced()) return done()
+      pin(under, rect, 0)
+      Object.assign(top.style, COVER)
+      under.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${UNDER}%)` }], SLIDE)
+      top.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], SLIDE).onfinish = done
+      return
+    }
+    // Back: the page left slides out from where it is; the one underneath shows as it was left.
+    const out = leaving && els.current.get(leaving.id)
+    const swiped = from.current
+    from.current = 0
+    unpin(top)
+    scrollTo(0, stack.at(-1)!.data.y)
+    // In a browser tab, Safari's own swipe back has already slid the page away.
+    const safari = !standalone() && performance.now() - edgeTouch.current < 1500
+    const rect = leaving?.rect
+    if (!out || !rect || reduced() || safari) return done()
+    pin(out, { top: rect.top, left: rect.left - swiped, width: rect.width }, 1)
+    // Opaque and shadowed like a page coming in, but pinned (after `pin`, which it would undo).
+    Object.assign(out.style, COVER, { position: 'fixed' })
+    const at = (swiped / rect.width) * 100
+    top?.animate([{ transform: `translateX(${UNDER * (1 - at / 100)}%)` }, { transform: 'translateX(0)' }], SLIDE)
+    out.animate([{ transform: `translateX(${at}%)` }, { transform: 'translateX(100%)' }], SLIDE).onfinish = done
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per step
+  }, [state.seen, step])
+
+  // Uncovered by a swipe, the page underneath shows where it was left.
+  useLayoutEffect(() => {
+    const under = underId == null ? null : els.current.get(underId)
+    const rect = stack.at(-2)?.data.rect
+    if (peeking && under && rect) (pin(under, rect, 0), (under.style.transform = `translateX(${UNDER}%)`))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the swipe starts
+  }, [peeking])
+
+  // A swipe back from the left edge, 1:1 with the finger.
+  const drag = useRef<{ id: number; x: number; d: number; v: number; t: number } | null>(null)
+  const swipe = {
+    onPointerDown: (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || step) return
+      drag.current = { id: event.pointerId, x: event.clientX, d: 0, v: 0, t: event.timeStamp }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const g = drag.current
+      if (!g || g.id !== event.pointerId) return
+      const d = Math.max(0, event.clientX - g.x)
+      if (event.timeStamp > g.t) g.v = 0.7 * ((d - g.d) / (event.timeStamp - g.t)) + 0.3 * g.v
+      g.d = d
+      g.t = event.timeStamp
+      if (d < LOCK && !peeking) return
+      if (!peeking) setPeeking(true)
+      const top = els.current.get(topId)
+      const under = underId == null ? null : els.current.get(underId)
+      if (top) Object.assign(top.style, COVER, { transform: `translateX(${d}px)` })
+      if (under) under.style.transform = `translateX(${UNDER * (1 - d / innerWidth)}%)`
+    },
+    onPointerUp: (event: PointerEvent) => {
+      const g = drag.current
+      if (!g || g.id !== event.pointerId) return
+      drag.current = null
+      if (!peeking) return
+      const v = event.timeStamp - g.t > 100 ? 0 : g.v
+      if (goesThrough(g.d, v, innerWidth)) {
+        from.current = g.d
+        return history.back()
+      }
+      const top = els.current.get(topId)
+      const under = underId == null ? null : els.current.get(underId)
+      under?.animate([{ transform: under.style.transform }, { transform: `translateX(${UNDER}%)` }], SLIDE)
+      const back = top?.animate([{ transform: top.style.transform }, { transform: 'translateX(0)' }], SLIDE)
+      const still = () => (els.current.forEach((el) => unpin(el)), setPeeking(false))
+      if (back) back.onfinish = still
+      else still()
+    },
+  }
+  const cancel = () => {
+    drag.current = null
+    els.current.forEach((el) => unpin(el))
+    setPeeking(false)
+  }
+
+  // The page underneath shows while it's uncovered: during a slide or a swipe back.
+  const shown = (id: number) => id === topId || id === leaving?.id || (id === underId && (step === 'push' || peeking))
+  // The shown page first: what looks for the page's first tile or control finds it, not a kept one's
+  // (pinned while they show, the pages' order on screen doesn't follow their order in the page).
+  const kept = stack.map((l) => l.data).reverse()
+  const layers = leaving ? [kept[0]!, leaving, ...kept.slice(1)] : kept
+  return (
+    <>
+      {layers.map((p) => (
+        <UNSAFE_LocationContext.Provider key={p.id} value={{ location: p.location, navigationType: type }}>
+          <Activity mode={shown(p.id) ? 'visible' : 'hidden'}>
+            <div
+              ref={(el) => void (el ? els.current.set(p.id, el) : els.current.delete(p.id))}
+              data-page
+              data-page-top={p.id === topId ? '' : undefined}
+              inert={p.id !== topId}
+              aria-hidden={p.id !== topId || undefined}
+            >
+              {render(p.element)}
+            </div>
+          </Activity>
+        </UNSAFE_LocationContext.Provider>
+      ))}
+      {stack.length > 1 && standalone() && (
+        <div aria-hidden className="fixed inset-y-0 left-0 z-10 touch-none" style={{ width: EDGE }} {...swipe} onPointerCancel={cancel} />
+      )}
+    </>
+  )
+}

@@ -1,10 +1,9 @@
 import { ArrowLeft } from 'lucide-react'
 import { useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
+import { TAB_ROOTS } from '@/lib/pageStack'
 import { usePhone } from '@/lib/phone'
 
-/** The phone's tab pages: the tab bar is the way around them, not Back. */
-const TAB_ROOTS = ['/', '/search', '/music', '/video', '/you']
 
 /** "← Back" to the page before, on every page but Home (and a phone's tab pages), when the app has one to go back to. */
 export default function BackButton() {

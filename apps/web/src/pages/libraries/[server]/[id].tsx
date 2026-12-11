@@ -220,7 +220,12 @@ export default function Page() {
     }
   }
 
+  // Once per library (and when its server is back): a phone's page kept under another, shown
+  // again, keeps its titles and where they were loaded rather than starting its list over.
+  const opened = useRef('')
   useEffect(() => {
+    if (opened.current === `${server}/${id}/${back}`) return
+    opened.current = `${server}/${id}/${back}`
     void open()
   }, [server, id, back])
 

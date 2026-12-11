@@ -47,8 +47,10 @@ async function run(name) {
   step('a library opened from Music stays under Music, and so does its album')
   await tabs.getByRole('link', { name: 'Music' }).click()
   await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()
-  await page.locator('[data-media]').first().click()
-  await page.locator('[data-media]').first().click()
+  // Each page once it's there: on a phone, the page left stays (hidden) under the next.
+  await page.locator('[data-page-top] [data-media]').first().click()
+  await page.waitForURL(/\/title\//)
+  await page.locator('[data-page-top] [data-media]').first().click()
   await page.waitForURL(/\/title\//)
   await tabs.locator('a[aria-current="page"]', { hasText: 'Music' }).waitFor({ timeout: 5000 })
 

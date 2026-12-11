@@ -1,0 +1,30 @@
+/**
+ * The phone's page stack (see `PageStack`): which pages stay alive as the person moves on, and
+ * whether the move slides. Pure, so it's tested on its own.
+ */
+
+/** The phone's tab pages: opening one starts a new stack. */
+export const TAB_ROOTS = ['/', '/search', '/music', '/video', '/you']
+
+/** Pages kept alive, the shown one included: one further back loads again when reached. */
+export const MOST = 4
+
+export type Layer<T> = {
+  /** The history entry the page was last shown at (Back to it is a step back). */
+  key: string
+  /** Same as the page's former key: a page stays the same page while only this stays the same. */
+  page: string
+  data: T
+}
+
+export type Step = 'push' | 'back' | null
+
+/** The stack once the app is at `next` (`type`: the router's navigation type), and the slide to make. */
+export function stepTo<T>(stack: Layer<T>[], next: Layer<T>, type: 'PUSH' | 'POP' | 'REPLACE', path: string): { stack: Layer<T>[]; step: Step } {
+  const top = stack.at(-1)
+  // The same page at a new address (its filters in the query): it stays, with its state.
+  if (top?.page === next.page) return { stack: [...stack.slice(0, -1), next], step: null }
+  if (stack.length > 1 && stack.at(-2)!.key === next.key) return { stack: [...stack.slice(0, -2), { ...stack.at(-2)!, ...next }], step: 'back' }
+  if (type === 'PUSH' && top && !TAB_ROOTS.includes(path)) return { stack: [...stack, next].slice(-MOST), step: 'push' }
+  return { stack: [next], step: null }
+}

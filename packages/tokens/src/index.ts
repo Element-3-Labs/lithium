@@ -84,7 +84,7 @@ export const shadows = {
 export const motion = {
   /** Hover, tile lift, chrome fades, the ground easing to a new colour. */
   base: 200,
-  /** The page cross-fade. */
+  /** The Apple TV app's page cross-fade (the web UI's pages change at once). */
   page: 220,
   /** The backdrop cross-fade. */
   backdrop: 250,

@@ -35,7 +35,8 @@ describe('styles.css matches @lithium/tokens', () => {
     expect(css).toContain(`html.tv { font-size: ${tvScale * 100}%; }`)
     expect(css).toContain(`outline: ${sizes.focusRing}px solid var(--ring); outline-offset: ${sizes.focusOffset}px`)
     expect(css).toContain(`transition: background-color ${motion.base}ms ease`)
-    expect(css).toContain(`::view-transition-new(root) { animation-duration: ${motion.page}ms`)
+    // Pages change at once (no cross-fade); only the poster moves.
+    expect(css).toContain('::view-transition-new(root) { animation: none; }')
     expect(css).toMatch(new RegExp(`filter: blur\\(${effects.glowBlur}px\\);\\s*opacity: ${effects.glowOpacity};`))
     expect(css).toContain(`.bleed > [data-outside] { opacity: ${effects.dimmed}; }`)
     expect(css).toContain(`calc(3.5rem + max(0px, (100vw - ${sizes.sidebar / rem}rem - ${sizes.contentMax}px) / 2))`)

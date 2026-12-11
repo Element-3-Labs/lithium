@@ -1,15 +1,16 @@
 import { type ComponentProps, forwardRef } from 'react'
+import { isPhone } from '@/lib/phone'
 import { Link as RouterLink, type NavigateOptions, type To, useNavigate } from 'react-router'
 
-/** A link with the app's page transition (Nuxt's `<NuxtLink>` with view transitions on). */
+/** A link with the app's page transition (the poster's move; on a phone, the page stack slides instead). */
 export const Link = forwardRef<HTMLAnchorElement, ComponentProps<typeof RouterLink>>(function Link(props, ref) {
-  return <RouterLink ref={ref} viewTransition {...props} />
+  return <RouterLink ref={ref} viewTransition={!isPhone()} {...props} />
 })
 
-/** `navigate` with the app's page transition (Nuxt's `navigateTo`). */
+/** `navigate` with the app's page transition (see `Link`). */
 export function useNav() {
   const navigate = useNavigate()
-  return (to: To, options?: NavigateOptions) => navigate(to, { viewTransition: true, ...options })
+  return (to: To, options?: NavigateOptions) => navigate(to, { viewTransition: !isPhone(), ...options })
 }
 
 // TV apps that load the UI from files (Tizen, webOS, Xbox's packaged folder) open `…/index.html`
