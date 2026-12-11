@@ -12,11 +12,13 @@ type PlaybackSession = Schemas['PlaybackSession']
 export type Prepared = { key: string; server: string; session: PlaybackSession; element: HTMLAudioElement }
 
 /** Ready songs by queue entry key: the next one, and the one just left (for Previous). */
-const ready = new Map<string, Prepared & { timer?: ReturnType<typeof setTimeout> }>()
+const ready = new Map<string, Prepared & { timer?: ReturnType<typeof setTimeout>; alive?: ReturnType<typeof setInterval> }>()
 /** At most this many ready songs: the next and the previous, plus one being replaced. */
 const MOST = 3
 /** A song just left stays ready this long: within the server's idle time for its session. */
 const KEPT_MS = 45_000
+/** A ready song's session is touched this often, under the server's idle time (60 s): Safari buffers only its opening. */
+const ALIVE_MS = 30_000
 let preparing: string | null = null
 
 /** Lets a ready song go: its element emptied, its session stopped. */
@@ -25,6 +27,7 @@ function release(key: string) {
   if (!prepared) return
   ready.delete(key)
   clearTimeout(prepared.timer)
+  clearInterval(prepared.alive)
   letPlay(prepared.element)
   giveAudio(prepared.element)
   if (prepared.session.session_id !== 'local')
@@ -35,7 +38,12 @@ function keep(prepared: Prepared, forMs?: number) {
   release(prepared.key)
   // Paused and waiting: only the player that takes it may start it.
   hold(prepared.element)
-  ready.set(prepared.key, { ...prepared, timer: forMs ? setTimeout(() => release(prepared.key), forMs) : undefined })
+  const url = prepared.session.session_id === 'local' ? null : prepared.element.src
+  ready.set(prepared.key, {
+    ...prepared,
+    timer: forMs ? setTimeout(() => release(prepared.key), forMs) : undefined,
+    alive: url ? setInterval(() => void fetch(url, { method: 'HEAD' }).catch(() => {}), ALIVE_MS) : undefined,
+  })
   // Oldest first: the one before the last kept goes.
   while (ready.size > MOST) release(ready.keys().next().value!)
 }
@@ -83,8 +91,29 @@ export function claimNextUp(key: string) {
   const prepared = ready.get(key)
   if (!prepared) return
   clearTimeout(prepared.timer)
+  clearInterval(prepared.alive)
   ready.delete(key)
   letPlay(prepared.element)
+}
+
+/**
+ * The song that just ended in `element` gives way to the ready song for `key`, which plays on in
+ * that same element at once. iPhone and iPad, locked, let only the element already playing go on:
+ * a new one would stay silent until the app is opened. True when it did (the ready song now
+ * waits in `element` for its player).
+ * shortcut: only a song ready ahead (played as it is) goes on in place; a converted one still starts
+ * in an element of its own, which a locked iPhone may keep silent. Reuse the element in MediaPlayer if that shows.
+ */
+export function continueIn(element: HTMLAudioElement, key: string): boolean {
+  const prepared = ready.get(key)
+  if (!prepared || prepared.element === element) return false
+  const src = prepared.element.src
+  letPlay(prepared.element)
+  giveAudio(prepared.element)
+  ready.set(key, { ...prepared, element })
+  element.src = src
+  void element.play().catch(() => {})
+  return true
 }
 
 /** Lets every ready song go (the queue stopped). */

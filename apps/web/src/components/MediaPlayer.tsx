@@ -84,6 +84,8 @@ type Props = {
   onEnded?: () => void
   /** Music: the queue entry this plays, to take its song if it was prepared ahead (see `nextUp`). */
   nextUpKey?: string
+  /** Music, at the end: plays the next song on in this element (see `continueIn`); true when it did. */
+  continueIn?: (element: HTMLAudioElement) => boolean
   /** Music: seconds this song's end overlaps the next (a crossfade); none by default. */
   crossfade?: number
   /** Music: the queue moved on early, at the start of a crossfade of these seconds. */
@@ -309,6 +311,8 @@ export default function MediaPlayer(props: Props) {
   const capabilities = useRef<Capabilities | null>(null)
   /** The original file failed to decode once: conversions from then on. */
   const convertInstead = useRef(false)
+  /** The file failed once and was opened again (a new session) before converting. */
+  const reopened = useRef(false)
   /** This device's copy didn't play here: the server's file instead, from where it stopped. */
   const skipLocal = useRef(false)
   /** The server was lost mid-play (a tunnel) while its copy finished downloading: the copy plays on. */
@@ -394,8 +398,9 @@ export default function MediaPlayer(props: Props) {
     if (!element) return current
     const url = current.session_id === LOCAL_SESSION ? current.url : absolute(current.url, server)
     if (current === prepared?.session) {
-      // Already set and buffering: it plays now (from the start, if it played before).
-      if (element.currentTime > 0) element.currentTime = 0
+      // Already set and buffering: it plays now (from the start, if it played before and stopped;
+      // one continued in the element of the song before is already playing).
+      if (element.paused && element.currentTime > 0) element.currentTime = 0
     } else if (current.method === 'direct') {
       engine.current = 'video'
       element.src = url
@@ -421,6 +426,8 @@ export default function MediaPlayer(props: Props) {
     }
     // A start the browser refuses (no click yet, after a restart) leaves a paused player, not a spinner.
     if (!latestProps.current.startPaused) element.play().catch((e: DOMException) => e.name === 'NotAllowedError' && (setLoading(false), setPaused(true)))
+    // Loaded to wait, paused: ready for Play now (iPhone and iPad load nothing before a play, so no `canplay` comes).
+    else setLoading(false)
     // The second half of a crossfade: rises from silence to the person's volume.
     const rise = latestProps.current.fadeIn
     if (rise && !previous && !fadingIn.current) {
@@ -505,6 +512,13 @@ export default function MediaPlayer(props: Props) {
     // The copy kept on this device didn't play: the server has it, from where it stopped.
     if (session_id === LOCAL_SESSION && !skipLocal.current && navigator.onLine) {
       skipLocal.current = true
+      void open(positionRef.current)
+      return
+    }
+    // Its session may have ended (the server stops one unused for a minute: a song left paused, or
+    // restored, that iPhone and iPad hadn't loaded yet): once, the file again from where it stopped.
+    if (method === 'direct' && session_id !== LOCAL_SESSION && !reopened.current) {
+      reopened.current = true
       void open(positionRef.current)
       return
     }
@@ -936,6 +950,8 @@ export default function MediaPlayer(props: Props) {
     },
     onPause: () => {
       setPaused(true)
+      // Paused while waiting for data (the system stopped it, the app put away): nothing loads now.
+      if (media.current?.paused) setLoading(false)
       latestProps.current.onPausedChange?.(true)
       reveal()
       void report(true)
@@ -946,6 +962,12 @@ export default function MediaPlayer(props: Props) {
       void report(true)
       setEnded(true)
       reveal()
+      // The next song plays on in this element: it's the next player's now, this one lets it be.
+      if (audioElement && latestProps.current.continueIn?.(audioElement)) {
+        handedOff.current = true
+        stop(sessionRef.current?.session_id)
+        media.current = null
+      }
       if (latestProps.current.onEnded) latestProps.current.onEnded()
       else if (!cancelled) playNextOnce()
     },

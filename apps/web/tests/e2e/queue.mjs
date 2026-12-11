@@ -19,6 +19,7 @@ const [musicId, albumId] = sql(
   `SELECT a.library_id, a.id FROM items a WHERE a.kind = 'album' AND (SELECT count(*) FROM items t WHERE t.parent_id = a.id) >= 2 LIMIT 1`,
 ).split('|')
 const tracks = sql(`SELECT title FROM items WHERE parent_id = ${albumId} ORDER BY index_number`).split('\n')
+const firstTrackId = sql(`SELECT id FROM items WHERE parent_id = ${albumId} ORDER BY index_number LIMIT 1`)
 
 async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
@@ -71,13 +72,43 @@ async function run(name) {
   await bar.waitFor({ timeout: 15000 })
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
 
+  // The song shown in the bar plays its own file.
+  const playsItsOwnFile = async () => {
+    const shownTitle = (await bar.getAttribute('aria-label')).replace(/^Now playing: /, '')
+    const fileOf = sql(`SELECT f.id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.kind = 'track' AND i.title = '${shownTitle.replaceAll("'", "''")}' LIMIT 1`)
+    const playingSession = await page.evaluate(() => /\/playback\/([0-9a-f]+)\//.exec(document.querySelector('audio')?.src ?? '')?.[1])
+    if (sessionFile.get(playingSession) !== fileOf) throw new Error(`“${shownTitle}” (file ${fileOf}) plays session ${playingSession} of file ${sessionFile.get(playingSession)}`)
+  }
+
   step('Next plays the next song’s own file, not the one before it under the new title')
   await bar.getByRole('button', { name: 'Next track' }).click()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
-  const shownTitle = (await bar.getAttribute('aria-label')).replace(/^Now playing: /, '')
-  const fileOf = sql(`SELECT f.id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.kind = 'track' AND i.title = '${shownTitle.replaceAll("'", "''")}' LIMIT 1`)
-  const playingSession = await page.evaluate(() => /\/playback\/([0-9a-f]+)\//.exec(document.querySelector('audio')?.src ?? '')?.[1])
-  if (sessionFile.get(playingSession) !== fileOf) throw new Error(`“${shownTitle}” (file ${fileOf}) plays session ${playingSession} of file ${sessionFile.get(playingSession)}`)
+  await playsItsOwnFile()
+
+  if (name !== 'webkit') {
+    // iPhone and iPad, locked, let only the element already playing go on (Chrome can't show that: it checks the element).
+    step('at a song’s end, the next one plays on in the same audio element, its own file')
+    // The next song is made ready a moment after this one starts.
+    await page.waitForTimeout(2500)
+    const was = await bar.getAttribute('aria-label')
+    await page.evaluate(() => {
+      const audio = document.querySelector('audio')
+      window.__ended = audio
+      audio.currentTime = audio.duration - 0.5
+    })
+    await page.waitForFunction((label) => document.querySelector('[role=region][aria-label^="Now playing"]')?.getAttribute('aria-label') !== label, was, { timeout: 15000 })
+    await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
+    if (!(await page.evaluate(() => document.querySelector('audio') === window.__ended))) throw new Error('the next song started in another audio element')
+    await playsItsOwnFile()
+
+    step('a song paused while it waits for data shows Play, not a spinner')
+    await page.evaluate(() => document.querySelector('audio').dispatchEvent(new Event('waiting')))
+    await bar.locator('.animate-spin').waitFor()
+    await page.evaluate(() => document.querySelector('audio').pause())
+    await bar.locator('.animate-spin').waitFor({ state: 'detached', timeout: 3000 })
+    await bar.getByRole('button', { name: /^Play / }).click()
+    await page.waitForFunction(() => document.querySelector('audio')?.paused === false)
+  }
 
   step('Space pauses and plays the bar, from the page and from a button')
   const audioPaused = () => page.evaluate(() => document.querySelector('audio')?.paused)
@@ -171,12 +202,27 @@ async function run(name) {
     return audio && audio.currentTime > 0.2 && audio.currentTime < 3
   }, null, { timeout: 15000 })
 
-  step('a reload restores the queue in the same music bar, paused')
+  step('a reload restores the queue in the same music bar, paused, with Play even before anything loads (as on iPhone)')
+  // iPhone and iPad load nothing of a song until it plays: here its file never answers.
+  const songFile = /\/playback\/[0-9a-f]+\/file/
+  await page.route(songFile, () => {})
   await page.reload()
   const restored = page.getByRole('region', { name: `Now playing: ${tracks[0]}` })
   await restored.getByLabel('Position').waitFor()
   await page.waitForTimeout(1500)
   if (!(await page.evaluate(() => { const a = document.querySelector('audio'); return !!a && a.paused && a.currentTime < 0.5 }))) throw new Error('a restored queue should wait, paused, in the music bar')
+  if (await restored.locator('.animate-spin').count()) throw new Error('a restored song shows a spinner until it loads')
+  await restored.getByRole('button', { name: `Play ${tracks[0]}` }).waitFor()
+  await page.unroute(songFile)
+
+  step('a restored song whose details don’t load (the server not reached as the app wakes) offers Play, which tries again')
+  const details = (url) => url.pathname === `/api/v1/items/${firstTrackId}`
+  await page.route(details, (route) => route.abort())
+  await page.reload()
+  await restored.getByRole('button', { name: `Play ${tracks[0]}` }).waitFor({ timeout: 15000 })
+  await page.unroute(details)
+  await restored.getByRole('button', { name: `Play ${tracks[0]}` }).click()
+  await page.waitForFunction(() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.3 }, null, { timeout: 15000 })
   await restored.getByRole('button', { name: 'Stop and close the player' }).click()
 
   step('videos play full screen, and the queue goes on to the next one')

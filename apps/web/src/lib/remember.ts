@@ -54,8 +54,8 @@ export function setRemember(patch: Partial<Remember>) {
   write(KEY, JSON.stringify(remember.get()))
 }
 
-/** An app (desktop, TV, Android) rather than a browser tab: reopening it is a fresh start. */
-export const isApp = () => isDesktop || isTv() || !!nativePlayer
+/** An app (desktop, TV, Android, a web app added to the home screen) rather than a browser tab: reopening it is a fresh start. */
+export const isApp = () => isDesktop || isTv() || !!nativePlayer || (typeof matchMedia !== 'undefined' && matchMedia('(display-mode: standalone)').matches)
 
 const PAGE = 'lithium-last-page'
 /**
