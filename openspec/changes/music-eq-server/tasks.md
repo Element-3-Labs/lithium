@@ -10,9 +10,9 @@
 
 ## 3. Apple TV
 
-- [ ] 3.1 `lib/equalizer.ts`: the person's equalizer by server, read on start and on `me.synced`. The song's playback request carries its curve (`curveFor` with its genres and its album's and artist's) when not flat; a new curve restarts the song where it is. Verify: `pnpm --filter appletv typecheck && pnpm --filter appletv test`; in the simulator, a song with Rock on plays converted
+- [x] 3.1 `lib/equalizer.ts`: the person's equalizer by server, read on start and on `me.synced`. The song's playback request carries its curve (`curveFor` with its genres and its album's and artist's) when not flat; a new curve restarts the song where it is. Verify: `pnpm --filter appletv typecheck && pnpm --filter appletv test`; in the simulator, a song with Rock on plays converted
   - Code done; not checked in the simulator: typecheck and tests pass, and the server side is covered by `a_song_plays_through_the_curve_sent_with_it` (a FLAC with Rock on plays converted, flat plays direct). The simulator run needs the native app built and a remote; still to do.
-- [ ] 3.2 "About this song" shows the preset and why (or Off) and the curve drawn small; the Playback settings' Equalizer card shows On/Off and the web's sentence instead of "Not available on Apple TV" (its controls are `appletv-settings-parity`'s). Verify: simulator screenshots of both
+- [ ] 3.2 "About this song" shows the preset and why (or Off) and the curve drawn small; the Playback settings' Equalizer card shows On/Off and the web's sentence instead of "Not available on Apple TV" (its controls are `appletv-settings-parity`'s). Verify: simulator screenshots of both. Checked 2026-12-11: the Equalizer card (On) in the simulator, and a song played with Rock goes through the server's conversion (HLS) and on to the next. Left: "About this song" opens from the full player, which needs a remote press (app commands can't open it)
   - Code done; not checked: no simulator screenshots taken (typecheck and tests pass). The Playback settings keep `appletv-settings-parity`'s controls (on/off, preset for all music, Flat), whose changes now reach the playing song at once.
 
 ## 4. Documentation
