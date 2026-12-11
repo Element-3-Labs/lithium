@@ -112,8 +112,26 @@ export function continueIn(element: HTMLAudioElement, key: string): boolean {
   giveAudio(prepared.element)
   ready.set(key, { ...prepared, element })
   element.src = src
+  // Safari on iPhone: a src swapped after `ended` needs its own load, or it says it plays in silence.
+  element.load()
   void element.play().catch(() => {})
+  unstick(element, src)
   return true
+}
+
+/** How long a song swapped in may sit at its start while said to play before it's started again. */
+const STUCK_MS = 2500
+
+/**
+ * The cure for a swap Safari still won't play (playing, silent, its time stuck at 0): a pause and a
+ * play, as pressing them does. Once, and only while that song is still the element's.
+ */
+export function unstick(element: HTMLMediaElement, src: string, after = STUCK_MS) {
+  setTimeout(() => {
+    if (element.src !== src || element.paused || element.currentTime > 0.2) return
+    element.pause()
+    void element.play().catch(() => {})
+  }, after)
 }
 
 /** Lets every ready song go (the queue stopped). */

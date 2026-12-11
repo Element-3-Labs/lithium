@@ -8,7 +8,7 @@ vi.mock('../src/lib/servers', () => ({
 vi.mock('../src/lib/offline/player', () => ({ localSession: async () => null }))
 vi.mock('../src/lib/capabilities', () => ({ browserCapabilities: () => ({}) }))
 
-const { claimNextUp, clearNextUp, continueIn, peekNextUp, prepareNext } = await import('../src/lib/nextUp')
+const { claimNextUp, clearNextUp, continueIn, peekNextUp, prepareNext, unstick } = await import('../src/lib/nextUp')
 const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
 vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
 
@@ -53,5 +53,25 @@ it('keeps a ready song’s session alive until it plays', async () => {
   fetch.mockClear()
   await vi.advanceTimersByTimeAsync(60_000)
   expect(fetch).not.toHaveBeenCalled()
+  vi.useRealTimers()
+})
+
+it('starts a swapped-in song again once when it sits silent at its start, and leaves one that plays', () => {
+  vi.useFakeTimers()
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  const media = (time: number) => {
+    const element = new Audio('http://server/playback/next/file')
+    Object.defineProperty(element, 'paused', { value: false })
+    Object.defineProperty(element, 'currentTime', { value: time })
+    return element
+  }
+  const stuck = media(0)
+  const moving = media(1.4)
+  unstick(stuck, stuck.src)
+  unstick(moving, moving.src)
+  vi.advanceTimersByTime(2500)
+  expect(pause.mock.contexts).toEqual([stuck])
+  expect(play.mock.contexts).toEqual([stuck])
+  pause.mockRestore()
   vi.useRealTimers()
 })
