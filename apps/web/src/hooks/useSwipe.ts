@@ -35,3 +35,15 @@ export function useSwipe(on: Partial<Record<Direction, () => void>>) {
     onPointerCancel: () => void (start.current = null),
   }
 }
+
+/**
+ * Whether a drag let go `distance` px along, at `velocity` px/ms, over something `size` px long,
+ * goes through: a flick goes the way it flicks, a slow release past a quarter of the size.
+ */
+export function goesThrough(distance: number, velocity: number, size: number): boolean {
+  if (Math.abs(velocity) > 0.5) return Math.sign(velocity) === Math.sign(distance)
+  return Math.abs(distance) > size / 4
+}
+
+/** A drag with nowhere to go gives less the further it goes (a rubber band). */
+export const resist = (distance: number) => distance / (1 + Math.abs(distance) / 100)

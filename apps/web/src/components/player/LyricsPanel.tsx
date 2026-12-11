@@ -66,9 +66,9 @@ export default function LyricsPanel({ lyrics, position, onSeek }: { lyrics: Lyri
     if (!box || !line) return
     box.scrollTo({ top: line.offsetTop - box.clientHeight / 2 + line.clientHeight / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }, [now])
-  if (!lines.length) return <p className="max-h-[50dvh] overflow-y-auto text-base leading-relaxed whitespace-pre-line">{lyrics.plain}</p>
+  if (!lines.length) return <p className="max-h-[50dvh] short:max-h-[calc(100dvh-8rem)] overflow-y-auto text-base leading-relaxed whitespace-pre-line">{lyrics.plain}</p>
   return (
-    <ol ref={list} aria-label="Lyrics" className="relative flex max-h-[50dvh] flex-col overflow-y-auto">
+    <ol ref={list} aria-label="Lyrics" className="relative flex max-h-[50dvh] short:max-h-[calc(100dvh-8rem)] flex-col overflow-y-auto">
       {lines.map((line, index) => (
         <li key={`${line.at_ms}-${index}`}>
           <button

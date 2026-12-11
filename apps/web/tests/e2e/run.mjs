@@ -114,6 +114,7 @@ const SCRIPTS = {
   'server-channels': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'fresh'), MEDIA: c.fixture.media }), before: (c) => mkdirSync(join(c.out, 'fresh'), { recursive: true }) },
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'now-playing': golden1,
+  'now-playing-gestures': golden1,
   offline: golden1,
   'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   overview: golden1,
