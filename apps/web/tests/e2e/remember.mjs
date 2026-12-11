@@ -1,5 +1,5 @@
 // Remember on this device: a reload brings the song back where it was (paused) and the queue panel
-// as it was; with "Where the song was" off, the song starts over; Back returns to where a page was scrolled.
+// as it was, saved when the app is put away too; with "Where the song was" off, the song starts over; Back returns to where a page was scrolled.
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/remember.mjs
 // The server has `alex` / "a long password", a music library (LIBRARY) with songs of 10 s or more,
 // and enough on Home to scroll.
@@ -48,6 +48,26 @@ await page.getByRole('dialog', { name: 'Queue' }).waitFor({ timeout: 5000 })
 await page.keyboard.press('Escape')
 await bar.getByRole('button', { name: /^Play / }).click()
 await page.waitForFunction((at) => (document.querySelector('audio')?.currentTime ?? 0) > at + 0.5, back, { timeout: 10000 })
+
+step('put away, the app saves where the song is: it comes back there even with no pagehide (iOS closes a home-screen app without one)')
+await page.evaluate(() => {
+  addEventListener('pagehide', (event) => event.stopImmediatePropagation(), { capture: true })
+  document.querySelector('audio').pause()
+})
+// Paused (no more time updates), then two moves: the first is saved, the second (within 2 s) only noted.
+await page.waitForTimeout(2500)
+await page.evaluate(() => (document.querySelector('audio').currentTime = 3))
+await page.waitForTimeout(300)
+await page.evaluate(() => (document.querySelector('audio').currentTime = 8))
+await page.waitForTimeout(300)
+await page.evaluate(() => {
+  Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+  document.dispatchEvent(new Event('visibilitychange'))
+})
+await page.reload()
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 2, null, { timeout: 15000 })
+const putAway = await time()
+if (putAway < 7.5 || putAway > 8.5) throw new Error(`the song came back at ${putAway}, not 8`)
 
 step('with "Where the song was" off, the song starts over')
 await page.goto(`${base}/settings/playback`)

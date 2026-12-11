@@ -3,7 +3,7 @@ import { unwrap } from '@lithium/core'
 import { readyLeaf } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { crossfade, crossfadeFor } from '@/lib/crossfade'
-import { clearNextUp, prepareNext } from '@/lib/nextUp'
+import { clearNextUp, continueIn, prepareNext } from '@/lib/nextUp'
 import { playsNatively } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
@@ -80,6 +80,9 @@ export default function QueuePlayer() {
   const away = !!controlling.use()
   const entry = current(state)
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
+  /** The current entry's details didn't load (the server unreachable, often just after the app wakes): Play tries again. */
+  const [attempt, setAttempt] = useState(0)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     // Q opens the queue and N the full player, unless typing. Space never scrolls the page: it plays or pauses what
@@ -124,6 +127,7 @@ export default function QueuePlayer() {
     if (!entry || entry.preview || entry.item.kind === 'station' || (state?.closed && entry.item.kind !== 'track')) return setDetail(null)
     // Loaded ahead (the next entry is fetched while this one plays), so the bar doesn't blink.
     setDetail(loadedDetail(entry) ?? null)
+    setFailed(false)
     let live = true
     loadDetail(entry)
       .then((found) => {
@@ -135,11 +139,11 @@ export default function QueuePlayer() {
         toast.error(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
       })
-      .catch((e: Error) => live && toast.error(e.message))
+      .catch((e: Error) => live && (toast.error(e.message), setFailed(true)))
     return () => {
       live = false
     }
-  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
+  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track', attempt])
 
   // The songs coming next: their servers read their first bytes ahead (from the NAS, slow from
   // outside its network), so jumping to any of them starts at once too.
@@ -206,7 +210,7 @@ export default function QueuePlayer() {
   return (
     <>
       <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', away && 'hidden', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
-        {playerFor(view.state, view.entry, view.detail)}
+        {playerFor(view.state, view.entry, view.detail, failed ? () => (resume(), setAttempt((n) => n + 1)) : undefined)}
       </div>
       <QueuePanel />
     </>
@@ -246,7 +250,7 @@ function useMusicCommands(state: Queue | null, entry: Entry | undefined): Palett
 }
 
 /** What plays the current entry: the music bar or full-screen video, a preview bar, or the put-away bar. */
-function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null) {
+function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null, retry?: () => void) {
   // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
   if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.item.kind === 'station')
@@ -254,7 +258,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   // Still loading: a track's bar stays, with its title and cover; a video's black screen stays.
-  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : <VideoLoading title={entry.item.title} />
+  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} retry={retry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : <VideoLoading title={entry.item.title} />
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
   return (
@@ -278,6 +282,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       // The sleep timer, at the end of this song or album: the queue moves on, paused.
       onEnded={() => (sleepsAfter(sleepTimer.get(), entry, following) ? (sleepTimer.set(null), queue.set((s) => s && { ...afterEnd(s), paused: true })) : ended())}
       nextUpKey={entry.key}
+      continueIn={following && !sleepsAfter(sleepTimer.get(), entry, following) ? (element) => continueIn(element, following.key) : undefined}
       resumeAt={() => takeRestoredAt(entry.key)}
       onPosition={entry.item.kind === 'track' ? (seconds) => notePosition(entry.key, seconds) : undefined}
       crossfade={!appleMobile && entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
@@ -529,12 +534,15 @@ function loadDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
   return found
 }
 
-/** A song whose details are loading: drawn like the music bar (same places, its length, the volume), with a spinner for play, so nothing jumps or blinks. */
-function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious: boolean; canNext: boolean }) {
+/**
+ * A song whose details are loading: drawn like the music bar (same places, its length, the volume), with a spinner for play, so nothing jumps or blinks.
+ * Once they failed to load (`retry`), Play loads them again and plays.
+ */
+function LoadingBar({ entry, retry, canPrevious, canNext }: { entry: Entry; retry?: () => void; canPrevious: boolean; canNext: boolean }) {
   const poster = entryPoster(entry)
   const volume = remembered('lithium-muted', false, isBoolean) ? 0 : remembered('lithium-volume', 1, isVolume)
   return (
-    <div role="region" aria-label={`Loading: ${entry.item.title}`} aria-busy className={dockedBar}>
+    <div role="region" aria-label={`${retry ? 'Now playing' : 'Loading'}: ${entry.item.title}`} aria-busy={!retry} className={dockedBar}>
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
@@ -549,9 +557,15 @@ function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious
           <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!canPrevious} onClick={() => step(-1)}>
             <SkipBack className="size-5 fill-current" />
           </Button>
-          <Button size="icon" className="size-11 rounded-full" aria-label={`Loading ${entry.item.title}`} disabled>
-            <span className="size-5 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden />
-          </Button>
+          {retry ? (
+            <Button size="icon" className="size-11 rounded-full" aria-label={`Play ${entry.item.title}`} onClick={retry}>
+              <Play className="size-5 fill-current" />
+            </Button>
+          ) : (
+            <Button size="icon" className="size-11 rounded-full" aria-label={`Loading ${entry.item.title}`} disabled>
+              <span className="size-5 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden />
+            </Button>
+          )}
           <Button variant="ghost" size="icon" aria-label="Next track" disabled={!canNext} onClick={() => step(1)}>
             <SkipForward className="size-5 fill-current" />
           </Button>

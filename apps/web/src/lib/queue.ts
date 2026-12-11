@@ -206,10 +206,14 @@ export function persistQueue() {
     }
   }
   const unsubscribe = [queue.subscribe(save), queue.subscribe(refillRadio), remember.subscribe(save), queuePanel.subscribe(savePanel), remember.subscribe(savePanel)]
-  // Leaving: where the song is now, not 2 s ago.
+  // Leaving: where the song is now, not 2 s ago. Put away too: iOS closes a home-screen app it
+  // suspended without a `pagehide`.
+  const hidden = () => document.visibilityState === 'hidden' && save()
   addEventListener('pagehide', save)
+  document.addEventListener('visibilitychange', hidden)
   return () => {
     unsubscribe.forEach((stop) => stop())
     removeEventListener('pagehide', save)
+    document.removeEventListener('visibilitychange', hidden)
   }
 }
