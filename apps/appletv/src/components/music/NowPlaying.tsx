@@ -104,9 +104,22 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
         </View>
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[12], paddingVertical: space[6] }}>
           <View style={{ flex: 1, alignItems: 'center' }}>
-            <View style={{ borderRadius: radius.xl, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
-              <Cover poster={poster} size={cover} rounded={radius.xl} />
-            </View>
+            {panel === 'lyrics' && props.itemId != null ? (
+              // The lyrics take the cover's place while open (web NowPlaying).
+              <View style={{ width: '100%', borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[3] }}>
+                {lyrics ? (
+                  <LyricsPanel lyrics={lyrics} position={position} height={cover} onSeek={props.onSeek} />
+                ) : (
+                  <Text accessibilityLiveRegion="polite" style={[type.body, { color: colors.muted, paddingHorizontal: space[2], paddingVertical: space[1.5] }]}>
+                    {lyricsNote(lyricsStatus)}
+                  </Text>
+                )}
+              </View>
+            ) : (
+              <View style={{ borderRadius: radius.xl, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
+                <Cover poster={poster} size={cover} rounded={radius.xl} />
+              </View>
+            )}
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
             <View>
@@ -147,17 +160,6 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
             {panel === 'details' && props.detail && (
               <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
                 <SongFacts item={props.detail} converted={props.converted} choice={props.equalizer} curve={props.curve} />
-              </View>
-            )}
-            {panel === 'lyrics' && props.itemId != null && (
-              <View style={{ borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[3] }}>
-                {lyrics ? (
-                  <LyricsPanel lyrics={lyrics} position={position} height={height * 0.5} onSeek={props.onSeek} />
-                ) : (
-                  <Text accessibilityLiveRegion="polite" style={[type.body, { color: colors.muted, paddingHorizontal: space[2], paddingVertical: space[1.5] }]}>
-                    {lyricsNote(lyricsStatus)}
-                  </Text>
-                )}
               </View>
             )}
           </ScrollView>

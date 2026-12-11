@@ -270,6 +270,8 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
   const [loaded, setLoaded] = useState(0)
   const [mediaLength, setMediaLength] = useState(0)
   const lastReport = useRef(0)
+  /** Opened again after an error since it last loaded (see onError). */
+  const reopened = useRef(false)
   /** Bumped by every start and by leaving: a start that finishes after a newer one stops its session. */
   const generation = useRef(0)
   const paused = state.paused || !!state.closed
@@ -434,6 +436,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
           onLoad={({ duration: length }) => {
             if (length > 0) setMediaLength(length)
             if (session?.method === 'direct' && session.start > 0) ref.current?.seek(session.start)
+            reopened.current = false
             setLoading(false)
           }}
           onBuffer={({ isBuffering }) => setLoading(isBuffering)}
@@ -445,6 +448,12 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
           }}
           onEnd={onEnd}
           onError={(e) => {
+            // Its session may have ended (the server stops one unused for a minute: a song left paused
+            // a while): once, a new one from where it stopped (web MediaPlayer).
+            if (!preview && !reopened.current) {
+              reopened.current = true
+              return void start(positionRef.current)
+            }
             setError(preview ? 'This preview can’t play.' : (e.error?.errorString ?? 'Playback failed.'))
             setLoading(false)
           }}
