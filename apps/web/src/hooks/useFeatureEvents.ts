@@ -9,7 +9,8 @@ import { useRef } from 'react'
 export function useFeatureEvents(feature: ((on: boolean) => void) | undefined) {
   const hovered = useRef(false)
   return {
-    onFocus: () => feature?.(true),
+    // Keys and the D-pad only: a tap, or a menu giving the focus back after "Play next", doesn't retint the page.
+    onFocus: (event: React.FocusEvent) => (event.target as Element).matches(':focus-visible') && feature?.(true),
     onPointerMove: (event: React.PointerEvent) => {
       if (event.pointerType !== 'mouse' || hovered.current || (!event.movementX && !event.movementY)) return
       hovered.current = true

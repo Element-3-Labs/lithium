@@ -58,7 +58,7 @@ export default function DiscoverTile({
       to={`/title/${title.ref}`}
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
-      onFocus={() => onFeature?.(title)}
+      onFocus={(e) => e.target.matches(':focus-visible') && onFeature?.(title)}
       onMouseEnter={() => onFeature?.(title)}
       onBlur={() => onFeature?.(null)}
       onMouseLeave={() => onFeature?.(null)}

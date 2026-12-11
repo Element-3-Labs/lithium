@@ -128,9 +128,9 @@
     padding-inline: var(--pad);
     scroll-padding-inline: var(--pad);
   }
-  /* A tile scrolled into the side margins (beside the sidebar, at the window edge) is dimmed (lib/bleedDim.ts). */
+  /* A tile scrolled into the side margins (beside the sidebar, at the window edge) is dimmed (lib/bleedDim.ts); not on phones, where nearly every tile reaches the edge. */
   .bleed > * { transition: opacity 200ms ease-out; }
-  .bleed > [data-outside] { opacity: 0.35; }
+  @media (min-width: 48rem) { .bleed > [data-outside] { opacity: 0.35; } }
   @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
   /* Fingers: a switch (32×18) takes taps over a 44 px tall area, without changing its look. */
   @media (pointer: coarse) {
