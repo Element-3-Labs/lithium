@@ -66,15 +66,15 @@ export default function LyricsPanel({ lyrics, position, onSeek }: { lyrics: Lyri
     if (!box || !line) return
     box.scrollTo({ top: line.offsetTop - box.clientHeight / 2 + line.clientHeight / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   }, [now])
-  if (!lines.length) return <p className="max-h-[50dvh] short:max-h-[calc(100dvh-8rem)] overflow-y-auto text-base leading-relaxed whitespace-pre-line">{lyrics.plain}</p>
+  if (!lines.length) return <p className="max-h-[min(calc(100vw-4rem),40dvh)] md:max-h-[50dvh] short:max-h-[calc(100dvh-8rem)] overflow-y-auto text-base leading-relaxed whitespace-pre-line">{lyrics.plain}</p>
   return (
-    <ol ref={list} aria-label="Lyrics" className="relative flex max-h-[50dvh] short:max-h-[calc(100dvh-8rem)] flex-col overflow-y-auto">
+    <ol ref={list} aria-label="Lyrics" className="relative flex max-h-[min(calc(100vw-4rem),40dvh)] md:max-h-[50dvh] short:max-h-[calc(100dvh-8rem)] flex-col overflow-y-auto">
       {lines.map((line, index) => (
         <li key={`${line.at_ms}-${index}`}>
           <button
             type="button"
             aria-current={index === now || undefined}
-            className={cn('w-full rounded-md px-2 py-1.5 text-left text-lg font-medium transition-colors hover:text-foreground', index === now ? 'text-foreground' : 'text-muted-foreground/70', !line.text && 'min-h-9')}
+            className={cn('w-full rounded-md px-2 py-1.5 text-left text-lg font-medium transition-colors hover:text-foreground', index === now ? 'text-foreground' : 'text-muted-foreground/70', !line.text && 'min-h-4')}
             onClick={() => onSeek(line.at_ms / 1000)}
           >
             {line.text || <span className="sr-only">Instrumental</span>}

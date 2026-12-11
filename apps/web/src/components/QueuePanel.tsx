@@ -8,6 +8,7 @@ import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
+import { useDragToClose } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
 import { askPlaylist } from '@/lib/playlists'
@@ -45,6 +46,8 @@ export default function QueuePanel() {
   const navigate = useNav()
   const [selected, setSelected] = useState<Set<string> | null>(null)
   const list = useRef<HTMLOListElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const dragToClose = useDragToClose(sheet, () => queuePanel.set(false))
   const [said, setSaid] = useState('')
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)
@@ -135,8 +138,9 @@ export default function QueuePanel() {
     <Dialog open={open && !!state} onOpenChange={(value) => queuePanel.set(value)}>
       <DialogContent
         showCloseButton={false}
-        // Centered over the page, nearly its full height and wide enough for each song's full line.
-        className="flex h-[calc(100dvh-3rem)] max-h-[64rem] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 sm:max-w-3xl lg:max-w-4xl"
+        ref={sheet}
+        // Centered over the page, 4rem clear of its top and bottom, wide enough for each song's full line; it rises from the bottom.
+        className="flex h-[calc(100dvh-8rem)] max-h-[64rem] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 [--sheet-from:translateY(100dvh)] data-[state=closed]:animate-[sheet-out_250ms_cubic-bezier(0.4,0,1,1)] data-[state=open]:animate-[sheet-in_400ms_cubic-bezier(0.32,0.72,0,1)] sm:max-w-3xl lg:max-w-4xl"
         onOpenAutoFocus={() => (opener.current = document.activeElement)}
         onCloseAutoFocus={(event) => {
           // Back where it was opened from; else (opened with Q, or that control was redrawn) the bar's Queue button.
@@ -146,7 +150,9 @@ export default function QueuePanel() {
           back.focus()
         }}
       >
-        <div className="flex flex-col gap-3 border-b border-border px-5 pt-5 pb-4">
+        {/* Its head drags it down to close (touch). */}
+        <div {...dragToClose} className="flex touch-none flex-col gap-3 border-b border-border px-5 pt-5 pb-4 pointer-coarse:pt-2">
+          <div aria-hidden className="mx-auto hidden h-1 w-10 rounded-full bg-muted-foreground/40 pointer-coarse:block" />
           <DialogTitle className="text-xl">{held ? `Queue on ${held.device}` : 'Queue'}</DialogTitle>
           <DialogDescription>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</DialogDescription>
           <div className="flex flex-wrap items-center gap-1">

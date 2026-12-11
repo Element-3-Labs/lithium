@@ -1,4 +1,4 @@
-import { type PointerEvent, useRef } from 'react'
+import { type MouseEvent, type PointerEvent, type RefObject, useRef } from 'react'
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -47,3 +47,72 @@ export function goesThrough(distance: number, velocity: number, size: number): b
 
 /** A drag with nowhere to go gives less the further it goes (a rubber band). */
 export const resist = (distance: number) => distance / (1 + Math.abs(distance) / 100)
+
+/** Pixels a finger moves before its drag picks an axis. */
+export const LOCK = 8
+/** How a released drag settles: the iOS sheet curve. */
+const SETTLE = 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)'
+
+/** Moves `element` to `transform`, sliding unless motion is reduced, then calls `done`. */
+export function settle(element: HTMLElement, transform: string, done?: () => void) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || element.style.transform === transform) {
+    element.style.transform = transform
+    return done?.()
+  }
+  element.style.transition = SETTLE
+  element.style.transform = transform
+  element.addEventListener('transitionend', () => ((element.style.transition = ''), done?.()), { once: true })
+}
+
+/**
+ * A sheet that follows a finger dragging it down, 1:1 (transform only), from the element given
+ * these handlers (`touch-none`): let go past a quarter of its height or with a flick down, it
+ * closes, sliding on from where it was; else it springs back. A mouse doesn't drag.
+ */
+export function useDragToClose(sheet: RefObject<HTMLElement | null>, close: () => void) {
+  const drag = useRef<{ id: number; x: number; y: number; down?: boolean; d: number; v: number; t: number } | null>(null)
+  // When a drag last ended: the click that follows it isn't a tap.
+  const ended = useRef(0)
+  return {
+    onPointerDown: (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' || drag.current || (event.target as Element).closest('input')) return
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, d: 0, v: 0, t: event.timeStamp }
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const g = drag.current
+      if (!g || g.id !== event.pointerId) return
+      const dy = event.clientY - g.y
+      if (g.down === undefined) {
+        if (Math.max(Math.abs(event.clientX - g.x), Math.abs(dy)) < LOCK) return
+        g.down = Math.abs(dy) > Math.abs(event.clientX - g.x)
+        if (!g.down) return void (drag.current = null)
+      }
+      if (event.timeStamp > g.t) g.v = 0.7 * ((dy - g.d) / (event.timeStamp - g.t)) + 0.3 * g.v
+      g.d = dy
+      g.t = event.timeStamp
+      const element = sheet.current
+      if (!element) return
+      element.style.transition = ''
+      element.style.transform = `translateY(${dy > 0 ? dy : resist(dy)}px)`
+    },
+    onPointerUp: (event: PointerEvent) => {
+      const g = drag.current
+      if (!g || g.id !== event.pointerId) return
+      drag.current = null
+      const element = sheet.current
+      if (!g.down || !element) return
+      ended.current = event.timeStamp
+      // The finger rested before letting go: no flick.
+      const v = event.timeStamp - g.t > 100 ? 0 : g.v
+      if (g.d > 0 && goesThrough(g.d, v, element.clientHeight)) return close()
+      settle(element, '')
+    },
+    onPointerCancel: () => {
+      drag.current = null
+      if (sheet.current) settle(sheet.current, '')
+    },
+    onClickCapture: (event: MouseEvent) => {
+      if (event.timeStamp - ended.current < 400) (event.preventDefault(), event.stopPropagation())
+    },
+  }
+}
