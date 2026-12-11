@@ -29,5 +29,11 @@ export function browserCapabilities(): Capabilities {
   // Apple's player (Safari, the desktop app) plays FLAC files, but FLAC inside HLS plays silent:
   // FLAC songs come as their original files, conversions in AAC.
   if (navigator.vendor.includes('Apple')) found.hls_flac_silent = true
+  // iPhone and iPad play FLAC files, but seek in them by guesswork: the time shown drifts from the
+  // sound, and a seek can land in silence. Their FLAC comes converted (AAC over HLS), timed exactly.
+  if (appleMobile) {
+    found.containers = found.containers.filter((c) => c !== 'flac')
+    found.audio_codecs = found.audio_codecs.filter((c) => c !== 'flac')
+  }
   return found
 }

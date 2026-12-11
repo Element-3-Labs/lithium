@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { hold, release as letPlay } from '@/lib/onePlaying'
-import { browserCapabilities } from '@/lib/capabilities'
+import { appleMobile, browserCapabilities } from '@/lib/capabilities'
 import { localSession } from '@/lib/offline/player'
 import { absolute, api } from '@/lib/servers'
 
@@ -56,7 +56,8 @@ export async function prepareNext(key: string, server: string, itemId: number, f
     const session =
       (await localSession(server, itemId)) ??
       (fileId == null ? null : await unwrap(api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: fileId } }, body: { capabilities: browserCapabilities(), start: 0 } })))
-    if (!session || session.method !== 'direct' || preparing !== key) {
+    // A converted song is ready ahead too where the element plays HLS itself (iPhone and iPad).
+    if (!session || !(session.method === 'direct' || appleMobile) || preparing !== key) {
       // Only files played as they are are buffered ahead (a conversion starts with its player).
       if (session && session.session_id !== 'local') void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: session.session_id } } })
       return
@@ -101,8 +102,9 @@ export function claimNextUp(key: string) {
  * that same element at once. iPhone and iPad, locked, let only the element already playing go on:
  * a new one would stay silent until the app is opened. True when it did (the ready song now
  * waits in `element` for its player).
- * shortcut: only a song ready ahead (played as it is) goes on in place; a converted one still starts
- * in an element of its own, which a locked iPhone may keep silent. Reuse the element in MediaPlayer if that shows.
+ * shortcut: only a song ready ahead goes on in place (played as it is, or converted on iPhone and
+ * iPad, whose element plays HLS itself); one not ready in time starts in an element of its own,
+ * which a locked iPhone may keep silent. Reuse the element in MediaPlayer if that shows.
  */
 export function continueIn(element: HTMLAudioElement, key: string): boolean {
   const prepared = ready.get(key)
