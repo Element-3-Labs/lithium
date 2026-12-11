@@ -1,3 +1,4 @@
+import { volumeOnDevice } from '@/lib/phone'
 import { BACK_STEP, endsAt, formatDuration, FORWARD_STEP, remaining } from '@lithium/core'
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
@@ -172,23 +173,28 @@ export default function Controls(props: Props) {
                 <Settings className="size-5" />
               </Button>
             )}
-            <Button variant="ghost" size="icon-lg" className="max-sm:hidden" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
-              <VolumeIcon className="size-5" />
-            </Button>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={muted ? 0 : volume}
-              aria-label="Volume"
-              aria-keyshortcuts="Enter"
-              aria-description="Press OK to change"
-              aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-              className="player-range player-volume hidden w-24 md:block"
-              style={{ '--fill': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
-              onChange={(event) => props.onVolume(Number(event.target.value))}
-            />
+            {/* A phone or tablet sets the volume with its own buttons. */}
+            {!volumeOnDevice() && (
+              <>
+                <Button variant="ghost" size="icon-lg" className="max-sm:hidden" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
+                  <VolumeIcon className="size-5" />
+                </Button>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={muted ? 0 : volume}
+                  aria-label="Volume"
+                  aria-keyshortcuts="Enter"
+                  aria-description="Press OK to change"
+                  aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+                  className="player-range player-volume hidden w-24 md:block"
+                  style={{ '--fill': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
+                  onChange={(event) => props.onVolume(Number(event.target.value))}
+                />
+              </>
+            )}
             {/* On phones, full screen is at the top only. */}
             {!audioOnly && (
               <Button variant="ghost" size="icon-lg" className="max-sm:hidden" aria-label={fullscreenLabel} onClick={props.onFullscreen}>

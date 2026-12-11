@@ -7,7 +7,7 @@ import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPa
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { goesThrough, resist } from '@/hooks/useSwipe'
+import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying } from '@/lib/nowPlaying'
@@ -52,7 +52,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
           ref={sheet}
           {...drag}
           aria-describedby={undefined}
-          className={cn('fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
+          className={cn('fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const target = event.currentTarget as HTMLElement
@@ -86,11 +86,11 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                   )}
                 </div>
               ) : (
-                <div data-drag="cover" className="relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none overflow-hidden rounded-xl bg-surface-raised shadow-2xl md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
-                  <div ref={strip} className="absolute inset-0">
-                    {props.onPrevious && <Cover {...coverAt(q && previousIndex(q))} className="-translate-x-full" />}
+                <div data-drag="cover" className="relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
+                  <div ref={strip} className="group/strip absolute inset-0">
+                    {props.onPrevious && <Cover {...coverAt(q && previousIndex(q))} className="-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
                     <Cover server={server} poster={poster} />
-                    {props.onNext && <Cover {...coverAt(q && nextIndex(q))} className="translate-x-full" />}
+                    {props.onNext && <Cover {...coverAt(q && nextIndex(q))} className="translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
                   </div>
                 </div>
               )}
@@ -175,31 +175,19 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   )
 }
 
-/** A cover in the strip the cover drag moves (the playing song's, or the one either side). */
+/**
+ * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
+ * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
+ */
 function Cover({ server, poster, className }: { server?: string; poster?: string | null; className?: string }) {
   return (
-    <div className={cn('absolute inset-0 grid place-items-center bg-surface-raised', className)}>
+    <div className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
       <Music className="size-16 text-muted-foreground" aria-hidden="true" />
       {poster && <ServerImg server={server} src={poster} width={640} alt="" className="absolute inset-0 size-full object-cover" />}
     </div>
   )
 }
 
-/** Pixels a finger moves before its drag picks an axis. */
-const LOCK = 8
-/** How a released drag settles: the iOS sheet curve. */
-const SETTLE = 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)'
-
-/** Moves `element` to `transform`, sliding unless motion is reduced, then calls `done`. */
-function settle(element: HTMLElement, transform: string, done?: () => void) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches || element.style.transform === transform) {
-    element.style.transform = transform
-    return done?.()
-  }
-  element.style.transition = SETTLE
-  element.style.transform = transform
-  element.addEventListener('transitionend', () => ((element.style.transition = ''), done?.()), { once: true })
-}
 
 /**
  * The player's touch drags, 1:1 with the finger (transforms only, no re-render). A drag starts in a
@@ -241,6 +229,7 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
       const element = target(g.axis)
       if (!element) return
       element.style.transition = ''
+      if (g.axis === 'x') element.dataset.sliding = ''
       element.style.transform = g.axis === 'x' ? `translateX(${neighbour(d) ? d : resist(d)}px)` : `translateY(${Math.max(0, d)}px)`
     },
     onPointerUp: (event: PointerEvent) => {
@@ -260,14 +249,15 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
       }
       const go = neighbour(g.d)
       // The next song draws the player again, its cover in the middle.
-      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(${g.d < 0 ? -100 : 100}%)`, go)
-      else settle(element, '')
+      // Skipping, the covers stay shown until the next song's player draws its own.
+      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(calc(${g.d < 0 ? '-100% - 2rem' : '100% + 2rem'}))`, go)
+      else settle(element, '', () => delete element.dataset.sliding)
     },
     onPointerCancel: () => {
       const g = drag.current
       drag.current = null
       const element = g?.axis && target(g.axis)
-      if (element) settle(element, '')
+      if (element) settle(element, '', () => delete element.dataset.sliding)
     },
     onClickCapture: (event: MouseEvent) => {
       if (event.timeStamp - ended.current < 400) (event.preventDefault(), event.stopPropagation())

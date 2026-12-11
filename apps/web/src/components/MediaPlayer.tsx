@@ -1,3 +1,4 @@
+import { volumeOnDevice } from '@/lib/phone'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, trackLabel, unwrap, upNextAt } from '@lithium/core'
@@ -43,7 +44,7 @@ import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { versionLabel } from '@/lib/sources'
-import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
+import { claimNextUp, fromStart, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { appleMobile } from '@/lib/capabilities'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
@@ -427,6 +428,8 @@ export default function MediaPlayer(props: Props) {
       // (With the equalizer on, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
       element.src = url
+      // A converted session starts where it was asked (its time 0): Safari may join it further on.
+      fromStart(element)
     } else {
       const { default: HlsPlayer } = await import('hls.js')
       if (run !== generation.current) return null
@@ -644,6 +647,13 @@ export default function MediaPlayer(props: Props) {
       setPosition(offset() + element.currentTime)
       latestProps.current.onPosition?.(offset() + element.currentTime)
       watchEnd(element)
+      // Its time moves, so it plays: a `play` missed around a song change (gone to the player
+      // before, or before this one listened) would leave Play on the lock screen and here.
+      if (!element.paused && pausedRef.current) {
+        setPaused(false)
+        setLoading(false)
+        latestProps.current.onPausedChange?.(false)
+      }
     }
     updateBuffered()
     void report()
@@ -934,11 +944,15 @@ export default function MediaPlayer(props: Props) {
   }, [sleep])
   useEffect(() => {
     if (!media.current) return
-    media.current.muted = muted
+    // A phone or tablet sets the volume with its own buttons: full here, never muted.
+    const device = volumeOnDevice()
+    const off = muted && !device
+    media.current.muted = off
     if (fadingIn.current) return
-    const level = (listening ? volume * DUCKED : volume) * sleepLevel
+    const base = device ? 1 : volume
+    const level = (listening ? base * DUCKED : base) * sleepLevel
     // Through the equalizer, the volume is its last gain (WebKit ignores the element's own then).
-    if (setLevel(media.current, muted ? 0 : level)) media.current.volume = 1
+    if (setLevel(media.current, off ? 0 : level)) media.current.volume = 1
     else media.current.volume = level
   }, [volume, muted, session, listening, sleepLevel])
 

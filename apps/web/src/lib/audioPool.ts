@@ -6,7 +6,8 @@
  */
 
 import { wakeAudio } from '@/lib/equalizer'
-import { ignoreWhen, track, untrack } from '@/lib/onePlaying'
+import { appleMobile } from '@/lib/capabilities'
+import { ignoreWhen, somethingPlays, track, untrack } from '@/lib/onePlaying'
 
 /** Current, next, previous, one fading out, and a spare. */
 const SIZE = 5
@@ -36,6 +37,9 @@ ignoreWhen((media) => free.includes(media as HTMLAudioElement))
 /** From inside a click or a key press: fills the pool and unlocks the elements not unlocked yet. */
 function unlock() {
   wakeAudio()
+  // iPhone and iPad show the last element that played on the lock screen: a silent unlock there
+  // mid-song would show Play while the song plays. Their next song plays on in its element anyway.
+  if (appleMobile && somethingPlays()) return
   while (free.length < SIZE) free.push(make())
   for (const element of free) {
     if (unlocked.has(element)) continue

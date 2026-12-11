@@ -97,9 +97,11 @@ step('a drag left past a quarter slides the next cover in and plays the next son
 const next = cover.locator('> div > div').last()
 await drag(at, { x: at.x - 160, y: at.y }, {
   during: async () => {
-    // The next cover shows in the frame, 160 px of it.
-    const [frame, incoming] = [at.box, await next.boundingBox()]
-    near(incoming.x, frame.x + frame.width - 160, 'the next cover sliding in')
+    // Whole covers slide: the playing one with its frame, the next one 2rem (32 px) behind, shown.
+    const [frame, incoming, playing] = [at.box, await next.boundingBox(), await cover.locator('> div > div').nth(-2).boundingBox()]
+    near(playing.x, frame.x - 160, 'the playing cover leaving')
+    near(incoming.x, frame.x + frame.width + 32 - 160, 'the next cover sliding in')
+    if ((await next.evaluate((el) => getComputedStyle(el).visibility)) !== 'visible') throw new Error('the next cover is hidden while it slides in')
     await page.screenshot({ path: `${out}/now-playing-gestures-cover-drag.png` })
   },
 })
@@ -117,6 +119,13 @@ step('with the lyrics open, the cover hides')
 await player.getByRole('button', { name: 'Lyrics' }).click()
 await player.getByRole('list', { name: 'Lyrics' }).waitFor({ timeout: 10000 })
 if (await cover.count()) throw new Error('the cover shows with the lyrics open')
+// However long they are, the lyrics take no more height than the cover, so the controls stay on screen.
+const fit = await page.evaluate(() => {
+  const list = document.querySelector('[aria-label="Lyrics"]')
+  const row = document.querySelector('[data-np="lyrics"]').getBoundingClientRect()
+  return { cap: parseFloat(getComputedStyle(list).maxHeight), bottom: row.bottom, height: innerHeight }
+})
+if (!(fit.cap <= fit.height * 0.4 + 1) || fit.bottom > fit.height) throw new Error(`the lyrics crowd the controls off screen: ${JSON.stringify(fit)}`)
 await page.screenshot({ path: `${out}/now-playing-gestures-lyrics.png` })
 await player.getByRole('button', { name: 'Lyrics' }).click()
 await cover.waitFor()

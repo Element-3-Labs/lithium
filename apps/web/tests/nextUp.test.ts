@@ -8,7 +8,7 @@ vi.mock('../src/lib/servers', () => ({
 vi.mock('../src/lib/offline/player', () => ({ localSession: async () => null }))
 vi.mock('../src/lib/capabilities', () => ({ appleMobile: false, browserCapabilities: () => ({}) }))
 
-const { claimNextUp, clearNextUp, continueIn, peekNextUp, prepareNext, unstick } = await import('../src/lib/nextUp')
+const { claimNextUp, clearNextUp, continueIn, fromStart, peekNextUp, prepareNext, unstick } = await import('../src/lib/nextUp')
 const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
 vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
 
@@ -74,4 +74,17 @@ it('starts a swapped-in song again once when it sits silent at its start, and le
   expect(play.mock.contexts).toEqual([stuck])
   pause.mockRestore()
   vi.useRealTimers()
+})
+
+it('brings a converted song Safari joined further on back to its start, once, and leaves one that starts at 0', () => {
+  const joined = (time: number) => {
+    const element = new Audio('http://server/playback/next/index.m3u8')
+    let at = time
+    Object.defineProperty(element, 'currentTime', { get: () => at, set: (to: number) => void (at = to) })
+    fromStart(element)
+    element.dispatchEvent(new Event('loadedmetadata'))
+    return element
+  }
+  expect(joined(9.4).currentTime).toBe(0)
+  expect(joined(0.2).currentTime).toBe(0.2)
 })

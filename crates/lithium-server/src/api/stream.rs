@@ -28,6 +28,8 @@ use crate::playback::session::{Session, SessionInfo, StartError};
 const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(20);
 /// Segments a growing playlist has before it's first served (see `session_file`).
 const MIN_SEGMENTS: usize = 3;
+/// How long a song's first playlist request waits for the whole song to be converted.
+const SONG_WHOLE_WAIT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AudioTrack {
@@ -416,17 +418,21 @@ pub async fn session_file(
         // a growing playlist with fewer than three looks too short to Apple's player, which then
         // waits a whole reload (up to 10 s) before starting.
         let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
+        let whole_by = tokio::time::Instant::now() + SONG_WHOLE_WAIT;
         loop {
             let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
                 .await
                 .unwrap_or_default();
-            let enough = index.matches("#EXTINF").count() >= MIN_SEGMENTS
-                || index.contains("#EXT-X-ENDLIST");
-            let ready = enough
-                && tokio::fs::try_exists(dir.join("master.m3u8"))
-                    .await
-                    .unwrap_or(false);
-            if ready {
+            let master = tokio::fs::read_to_string(dir.join("master.m3u8"))
+                .await
+                .unwrap_or_default();
+            let done = index.contains("#EXT-X-ENDLIST");
+            let enough = index.matches("#EXTINF").count() >= MIN_SEGMENTS || done;
+            // A song converts in a second or two: served whole, Apple's player sees a finished
+            // song and starts it at 0 (a growing one looks live and is joined near its end).
+            let song = !master.contains("RESOLUTION=");
+            let whole = done || !song || tokio::time::Instant::now() > whole_by;
+            if enough && !master.is_empty() && whole {
                 break;
             }
             if let Some(failure) = session.failed() {

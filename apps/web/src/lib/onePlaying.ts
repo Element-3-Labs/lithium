@@ -56,6 +56,9 @@ function started(media: HTMLMediaElement) {
   for (const other of othersToPause(media, all, (m) => isIgnored(m) || held.has(m))) other.pause()
 }
 
+/** Whether any song or video plays now (in the page or not). */
+export const somethingPlays = () => [...detached, ...document.querySelectorAll<HTMLMediaElement>('audio, video')].some((media) => !media.paused && !isIgnored(media))
+
 /** Watches an element that may play outside the page. */
 export function track(media: HTMLMediaElement) {
   if (detached.has(media)) return

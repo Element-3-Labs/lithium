@@ -588,3 +588,72 @@ async fn a_song_starts_without_looking_through_its_folder_or_checking_its_share(
     .await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
+    let media = tempfile::tempdir().unwrap();
+    let album = media.path().join("Artist/Album (2020)");
+    std::fs::create_dir_all(&album).unwrap();
+    // Five minutes: a growing playlist would be served at its first three segments.
+    let made = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=300",
+        ])
+        .args([
+            "-metadata",
+            "artist=Artist",
+            "-metadata",
+            "album=Album",
+            "-metadata",
+            "title=Song",
+        ])
+        .arg(album.join("01 - Song.flac"))
+        .status()
+        .is_ok_and(|s| s.success());
+    if !made {
+        eprintln!("ffmpeg missing: skipped");
+        return;
+    }
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let library = common::create_library(&app, &token, "music", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let file: i64 = sqlx::query_scalar("SELECT id FROM media_files WHERE path LIKE '%.flac'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let body =
+        json!({ "capabilities": { "containers": ["mp4"], "audio_codecs": ["aac"], "hls": true } });
+    let session = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/files/{file}/playback"),
+            Some(&token),
+            Some(body),
+        )
+        .await,
+    )
+    .await;
+    let url = session["url"].as_str().unwrap();
+    assert!(url.ends_with(".m3u8"), "{session}");
+    let base = url.rsplit_once('/').unwrap().0;
+    let index = call(&app, Method::GET, &format!("{base}/index.m3u8"), None, None).await;
+    let index = String::from_utf8(
+        axum::body::to_bytes(index.into_body(), usize::MAX)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(index.contains("#EXT-X-ENDLIST"), "{index}");
+}
