@@ -1,3 +1,4 @@
+import { volumeOnDevice } from '@/lib/phone'
 import { formatDuration } from '@lithium/core'
 import { ChevronUp, Music, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { type ComponentProps, type CSSProperties, Fragment, type ReactNode, type Ref } from 'react'
@@ -176,6 +177,7 @@ export function Volume(props: Pick<MusicBarProps, 'volume' | 'muted' | 'onMute' 
   const { muted, volume } = props
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
   const level = muted ? 0 : volume
+  if (volumeOnDevice()) return null
   return (
     <>
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>

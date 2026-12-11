@@ -64,6 +64,7 @@ export async function prepareNext(key: string, server: string, itemId: number, f
     }
     const element = takeAudio()
     element.src = session.session_id === 'local' ? session.url : absolute(session.url, server)
+    if (session.method !== 'direct') fromStart(element)
     element.load()
     keep({ key, server, session, element })
   } catch {
@@ -114,11 +115,21 @@ export function continueIn(element: HTMLAudioElement, key: string): boolean {
   giveAudio(prepared.element)
   ready.set(key, { ...prepared, element })
   element.src = src
+  if (src.includes('.m3u8')) fromStart(element)
   // Safari on iPhone: a src swapped after `ended` needs its own load, or it says it plays in silence.
   element.load()
   void element.play().catch(() => {})
   unstick(element, src)
   return true
+}
+
+/**
+ * Safari's own HLS joins a playlist still being converted like a live stream, near its end (a
+ * song then starts some 10 s in), whatever its EXT-X-START says: back to the start once loaded.
+ */
+export function fromStart(element: HTMLMediaElement) {
+  const src = element.src
+  element.addEventListener('loadedmetadata', () => element.src === src && element.currentTime > 0.5 && (element.currentTime = 0), { once: true })
 }
 
 /** How long a song swapped in may sit at its start while said to play before it's started again. */
