@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{Method, StatusCode};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use tower::{ServiceExt, service_fn};
 use tower_http::services::{ServeDir, ServeFile};
@@ -31,8 +31,26 @@ pub fn mount(app: Router, ui_dir: Option<&Path>) -> Router {
     app.fallback_service(
         ServeDir::new(dir)
             .append_index_html_on_directories(false)
-            .fallback(spa),
+            .fallback(spa)
+            .map_response(revalidate_pages),
     )
+}
+
+/// Pages are checked again on every load (cheaply, by their ETag): otherwise a browser, and a
+/// home-screen web app above all, keeps running an old build for hours after an update. The
+/// assets they load have a new name with each build, so they cache as usual.
+fn revalidate_pages<B>(mut response: axum::http::Response<B>) -> axum::http::Response<B> {
+    let html = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    if html {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
+    response
 }
 
 /// Client-side routes (no file extension) get `index.html`; missing files get 404.
@@ -46,5 +64,32 @@ async fn spa_fallback(request: Request, index: PathBuf) -> Response {
     match ServeFile::new(index).oneshot(request).await {
         Ok(response) => response.into_response(),
         Err(never) => match never {},
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_revalidate_and_assets_cache() {
+        let page = axum::http::Response::builder()
+            .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+            .body(())
+            .unwrap();
+        assert_eq!(
+            revalidate_pages(page).headers()[header::CACHE_CONTROL],
+            "no-cache"
+        );
+        let script = axum::http::Response::builder()
+            .header(header::CONTENT_TYPE, "text/javascript")
+            .body(())
+            .unwrap();
+        assert!(
+            revalidate_pages(script)
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .is_none()
+        );
     }
 }
