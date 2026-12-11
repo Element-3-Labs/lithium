@@ -29,17 +29,18 @@
 
 ## 3. iOS app
 
-- [ ] 3.1 `apps/ios`:
+- [x] 3.1 `apps/ios`:
   - `package.json` (`@capacitor/core`, `@capacitor/ios`, `@capacitor/cli`; scripts `sync` and `open`);
   - `capacitor.config.json` (`appId: computer.lithium.app`, `appName: Lithium`, `webDir: ../web/dist`);
   - `npx cap add ios`, the app icon from the web's logo, and a launch screen in the ground colour.
   Verify: `pnpm --filter ios sync` succeeds and `xcodebuild -sdk iphonesimulator` builds.
-  Status: done and `cap sync ios` succeeds; the xcodebuild is not checked yet (this Mac's Xcode 26.5 lacks the iOS platform; CI's `ios` job builds it).
+  Status: done; `pnpm --filter ios build` (sync and xcodebuild) succeeded on 2026-12-11 with Xcode 26.5's iOS 26.5 platform.
 - [ ] 3.2 `Info.plist`:
   - `NSAppTransportSecurity` with `NSAllowsLocalNetworking` and `NSAllowsArbitraryLoadsInWebContent`;
   - `NSLocalNetworkUsageDescription`;
   - `UIBackgroundModes: audio`.
   `AppDelegate` sets the `AVAudioSession` category to `.playback`. The web view allows inline playback, Picture in Picture and AirPlay. Verify: in the iOS simulator, connecting to `http://<this Mac's address>:<port>` and signing in work.
+  Status (2026-12-11): the app installs and opens on an iPhone 17 Pro simulator (iOS 26.5) at "Welcome to Lithium", in the phone layout. Connecting and signing in need typing in the simulator: not done yet.
 - [x] 3.3 `apps/ios/README.md`: build, run on a device (pick a team in Xcode's Signing tab, Developer Mode on the iPhone), and what has been tested. Verify: the README lists the steps.
 
 ## 4. CI, docs and device checks
