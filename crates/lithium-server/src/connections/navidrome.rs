@@ -121,6 +121,7 @@ fn track(song: &Value) -> Track<'_> {
             .collect(),
         album: song["album"].as_str().unwrap_or_default(),
         title: song["title"].as_str().unwrap_or_default(),
+        file: None,
     }
 }
 
