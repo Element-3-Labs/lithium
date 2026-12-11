@@ -44,6 +44,7 @@ import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, e
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { versionLabel } from '@/lib/sources'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
+import { appleMobile } from '@/lib/capabilities'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
 import { localChanged } from '@/lib/userSync'
@@ -141,6 +142,13 @@ function useLive<T>(initial: T) {
  * player handles: AAC audio, a media playlist, a start at the beginning), and on devices without
  * Media Source Extensions. hls.js elsewhere: Chrome's built-in HLS can't parse FLAC in fMP4.
  */
+/** Seconds from a song's end within which a stopped clock counts as its end (see `watchEnd`). */
+const END_SLACK = 1.5
+/** How long that clock must stay still. */
+const END_STALL_MS = 2000
+/** Seconds before its end a song gives way to the next on iPhone and iPad (`timeupdate` comes about every 0.25 s). */
+const HAND_OVER_EARLY = 0.3
+
 function preferNativeHls(element: HTMLMediaElement) {
   const native = element.canPlayType('application/vnd.apple.mpegurl') !== ''
   return native && (navigator.vendor.includes('Apple') || !('MediaSource' in window || 'ManagedMediaSource' in window))
@@ -319,6 +327,9 @@ export default function MediaPlayer(props: Props) {
   const lostServer = useRef(false)
   /** Playback waiting for data from the server: checked after a few seconds (see `onWaiting`). */
   const stall = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const endWatch = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** This song's end was handled (by `ended`, or by the clock stopping just before it). */
+  const finished = useRef(false)
   /** Last session told to stop, so closing and unmounting stop it only once. */
   const stopped = useRef<string | null>(null)
   /** Bumped by every open and by unmounting: an open that finishes after a newer one stops its session. */
@@ -401,6 +412,13 @@ export default function MediaPlayer(props: Props) {
       // Already set and buffering: it plays now (from the start, if it played before and stopped;
       // one continued in the element of the song before is already playing).
       if (element.paused && element.currentTime > 0) element.currentTime = 0
+      // Continued in the element of the song before, it plays already: no `play` event comes to say so
+      // (the lock screen would show Play).
+      if (!element.paused) {
+        setPaused(false)
+        setLoading(false)
+        latestProps.current.onPausedChange?.(false)
+      }
     } else if (current.method === 'direct') {
       engine.current = 'video'
       element.src = url
@@ -625,9 +643,33 @@ export default function MediaPlayer(props: Props) {
     if (element) {
       setPosition(offset() + element.currentTime)
       latestProps.current.onPosition?.(offset() + element.currentTime)
+      watchEnd(element)
     }
     updateBuffered()
     void report()
+  }
+  /**
+   * Safari's own HLS can stall a breath before a converted song's end and never say `ended`: near
+   * the end, a clock that stops moving ends the song (and the queue goes on).
+   */
+  function watchEnd(element: HTMLMediaElement) {
+    const total = sessionRef.current?.duration ?? element.duration
+    const left = total - (offset() + element.currentTime)
+    if (!audioOnly || !(total > 0) || !Number.isFinite(total) || left > END_SLACK) return
+    // iPhone and iPad, locked, won't start anything once the sound has stopped, even in the same
+    // element: the next song takes over just before the end, while this one still sounds.
+    if (appleMobile && left <= HAND_OVER_EARLY && !element.paused && !finished.current && latestProps.current.continueIn) {
+      recordPlayer('handed over before the end')
+      element.dispatchEvent(new Event('ended'))
+      return
+    }
+    clearTimeout(endWatch.current)
+    const at = element.currentTime
+    endWatch.current = setTimeout(() => {
+      if (media.current !== element || element.paused || finished.current || element.currentTime !== at) return
+      recordPlayer('stalled at the end')
+      element.dispatchEvent(new Event('ended'))
+    }, END_STALL_MS)
   }
   function updateBuffered() {
     const element = media.current
@@ -835,6 +877,7 @@ export default function MediaPlayer(props: Props) {
     clearTimeout(hideTimer.current)
     clearTimeout(skipTimer.current)
     clearTimeout(stall.current)
+    clearTimeout(endWatch.current)
     void report(true)
     // Handed to the fader: it stops the session when the fade ends. A song left otherwise stays
     // ready a while (its element and session), so Previous plays it at once.
@@ -947,6 +990,7 @@ export default function MediaPlayer(props: Props) {
       setPaused(false)
       latestProps.current.onPausedChange?.(false)
       setEnded(false)
+      finished.current = false
     },
     onPause: () => {
       setPaused(true)
@@ -958,6 +1002,9 @@ export default function MediaPlayer(props: Props) {
     },
     onProgress: updateBuffered,
     onEnded: () => {
+      clearTimeout(endWatch.current)
+      if (finished.current) return
+      finished.current = true
       recordPlayer('ended')
       void report(true)
       setEnded(true)

@@ -6,7 +6,7 @@ vi.mock('../src/lib/servers', () => ({
   api: () => ({ POST: async () => ({ data: { session_id: 'next', method: 'direct', url: '/playback/next/file' }, response: new Response(null) }), DELETE }),
 }))
 vi.mock('../src/lib/offline/player', () => ({ localSession: async () => null }))
-vi.mock('../src/lib/capabilities', () => ({ browserCapabilities: () => ({}) }))
+vi.mock('../src/lib/capabilities', () => ({ appleMobile: false, browserCapabilities: () => ({}) }))
 
 const { claimNextUp, clearNextUp, continueIn, peekNextUp, prepareNext, unstick } = await import('../src/lib/nextUp')
 const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
