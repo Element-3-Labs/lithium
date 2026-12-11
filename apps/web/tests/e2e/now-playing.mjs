@@ -87,6 +87,8 @@ async function run(name) {
     const box = el.getBoundingClientRect()
     const at = (type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', clientX: box.x + box.width / 2, clientY: y }))
     at('pointerdown', box.y + 20)
+    at('pointermove', box.y + 40)
+    at('pointermove', box.y + 200)
     at('pointerup', box.y + 200)
   })
   await player.waitFor({ state: 'detached' })

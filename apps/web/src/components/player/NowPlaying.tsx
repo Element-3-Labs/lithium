@@ -1,17 +1,17 @@
 import { formatDuration, SLEEP_MINUTES } from '@lithium/core'
 import { ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { Fragment, type ReactNode, useEffect, useState } from 'react'
+import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { useSwipe } from '@/hooks/useSwipe'
+import { goesThrough, resist } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying } from '@/lib/nowPlaying'
-import { queuePanel } from '@/lib/queue'
+import { entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
 import { cn } from '@/lib/utils'
 
@@ -23,7 +23,8 @@ let lastPanel: 'details' | 'lyrics' | null = null
 /**
  * The playing song full screen (Plexamp-style): its cover large, its names, the timeline and every
  * control, over its album's colours. Opened from the music bar; Escape, Back, a swipe down or the
- * chevron put it away. A swipe on the cover skips, a swipe up opens the queue.
+ * chevron put it away. Drags follow the finger: down (from the top row, the cover or the title)
+ * closes, sideways on the cover skips, up opens the queue.
  */
 export default function NowPlaying(props: MusicBarProps & { /** The song's facts (format, genres, equalizer). */ details?: ReactNode; /** The library song, for its lyrics. */ itemId?: number }) {
   const open = nowPlaying.use()
@@ -35,7 +36,12 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   // Already open when drawn: the next song, not an opening, so it doesn't slide in again.
   const [reopened] = useState(open)
   const { title, poster, server, paused, position, duration } = props
-  const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, down: closeNowPlaying, up: () => queuePanel.set(true) })
+  const sheet = useRef<HTMLDivElement>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  const drag = useDrag(sheet, strip, props)
+  // The covers either side in the queue, slid in by a sideways drag.
+  const q = queue.use()
+  const coverAt = (index: number | null) => (q && index != null && q.items[index] ? { server: q.items[index].server, poster: entryPoster(q.items[index]) } : {})
   // A new song redraws the player: the control that had focus keeps it.
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
 
@@ -43,6 +49,8 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
     <DialogPrimitive.Root open={open} onOpenChange={(value) => !value && closeNowPlaying()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
+          ref={sheet}
+          {...drag}
           aria-describedby={undefined}
           className={cn('fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
@@ -54,9 +62,9 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
           {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 object-cover opacity-35 blur-3xl" />}
-          <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-8 mac-app:pt-10">
+          <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
-            <div data-tauri-drag-region className="flex items-center justify-between gap-2">
+            <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
               <Button variant="ghost" size="icon" aria-label="Close the player" title="Close the player (the music goes on)" data-np="close" onClick={closeNowPlaying}>
                 <ChevronDown className="size-6" />
               </Button>
@@ -65,16 +73,32 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                 <Square className="size-3.5 fill-current" aria-hidden /> Stop
               </Button>
             </div>
-            <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12">
-              <div {...swipe} className="relative mx-auto grid aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl md:max-w-[min(100%,36rem,72dvh)]">
-                <Music className="size-16 text-muted-foreground" aria-hidden="true" />
-                {poster && <ServerImg server={server} src={poster} width={640} alt="" className="absolute inset-0 size-full object-cover" />}
-              </div>
-              <div className="flex min-w-0 flex-col gap-5">
-                <div className="min-w-0">
-                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl">{title}</DialogPrimitive.Title>
+            <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3">
+              {panel === 'lyrics' && props.itemId != null ? (
+                // The lyrics take the cover's place while open.
+                <div className="rounded-xl bg-surface/70 p-3 backdrop-blur">
+                  {lyrics ? (
+                    <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
+                  ) : (
+                    <p role="status" className="px-2 py-1.5 text-muted-foreground">
+                      {lyricsNote(lyricsStatus)}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div data-drag="cover" className="relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none overflow-hidden rounded-xl bg-surface-raised shadow-2xl md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
+                  <div ref={strip} className="absolute inset-0">
+                    {props.onPrevious && <Cover {...coverAt(q && previousIndex(q))} className="-translate-x-full" />}
+                    <Cover server={server} poster={poster} />
+                    {props.onNext && <Cover {...coverAt(q && nextIndex(q))} className="translate-x-full" />}
+                  </div>
+                </div>
+              )}
+              <div className="flex min-w-0 flex-col gap-5 short:gap-3">
+                <div data-drag className="min-w-0 touch-none">
+                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{title}</DialogPrimitive.Title>
                   {props.links?.length ? (
-                    <p className="mt-1 text-lg text-muted-foreground">
+                    <p className="mt-1 text-lg text-muted-foreground short:text-base">
                       {props.links.map((part, index) => (
                         <Fragment key={part.to}>
                           {index > 0 && ' · '}
@@ -86,7 +110,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                       ))}
                     </p>
                   ) : (
-                    props.subtitle && <p className="mt-1 text-lg text-muted-foreground">{props.subtitle}</p>
+                    props.subtitle && <p className="mt-1 text-lg text-muted-foreground short:text-base">{props.subtitle}</p>
                   )}
                 </div>
                 {props.error ? (
@@ -142,17 +166,6 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                     {props.details}
                   </div>
                 )}
-                {panel === 'lyrics' && props.itemId != null && (
-                  <div ref={reveal} className="scroll-mb-[calc(1.5rem+env(safe-area-inset-bottom))] rounded-xl bg-surface/70 p-3 backdrop-blur">
-                    {lyrics ? (
-                      <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
-                    ) : (
-                      <p role="status" className="px-2 py-1.5 text-muted-foreground">
-                        {lyricsNote(lyricsStatus)}
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
             </div>
           </div>
@@ -160,6 +173,106 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
+}
+
+/** A cover in the strip the cover drag moves (the playing song's, or the one either side). */
+function Cover({ server, poster, className }: { server?: string; poster?: string | null; className?: string }) {
+  return (
+    <div className={cn('absolute inset-0 grid place-items-center bg-surface-raised', className)}>
+      <Music className="size-16 text-muted-foreground" aria-hidden="true" />
+      {poster && <ServerImg server={server} src={poster} width={640} alt="" className="absolute inset-0 size-full object-cover" />}
+    </div>
+  )
+}
+
+/** Pixels a finger moves before its drag picks an axis. */
+const LOCK = 8
+/** How a released drag settles: the iOS sheet curve. */
+const SETTLE = 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)'
+
+/** Moves `element` to `transform`, sliding unless motion is reduced, then calls `done`. */
+function settle(element: HTMLElement, transform: string, done?: () => void) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || element.style.transform === transform) {
+    element.style.transform = transform
+    return done?.()
+  }
+  element.style.transition = SETTLE
+  element.style.transform = transform
+  element.addEventListener('transitionend', () => ((element.style.transition = ''), done?.()), { once: true })
+}
+
+/**
+ * The player's touch drags, 1:1 with the finger (transforms only, no re-render). A drag starts in a
+ * `data-drag` zone (`touch-none`, so the browser doesn't pan) and picks its axis after a few pixels:
+ * vertical moves the sheet (down closes, up opens the queue), sideways on the cover moves the strip
+ * of covers (skips, resisting where there's no song). A mouse doesn't drag: every gesture has a button.
+ */
+function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElement | null>, props: Pick<MusicBarProps, 'onNext' | 'onPrevious'>) {
+  const on = useRef(props)
+  on.current = props
+  const drag = useRef<{ id: number; x: number; y: number; cover: boolean; axis?: 'x' | 'y'; d: number; v: number; t: number } | null>(null)
+  // When a drag last ended: the click that follows it isn't a tap.
+  const ended = useRef(0)
+  const target = (axis: 'x' | 'y') => (axis === 'x' ? strip : sheet).current
+  const neighbour = (d: number) => (d < 0 ? on.current.onNext : on.current.onPrevious)
+  return {
+    onPointerDown: (event: PointerEvent) => {
+      const at = event.target as Element
+      const zone = at.closest('[data-drag]')
+      if (event.pointerType === 'mouse' || drag.current || !zone || at.closest('input')) return
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, cover: zone.getAttribute('data-drag') === 'cover', d: 0, v: 0, t: event.timeStamp }
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const g = drag.current
+      if (!g || g.id !== event.pointerId) return
+      const dx = event.clientX - g.x
+      const dy = event.clientY - g.y
+      if (!g.axis) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < LOCK) return
+        g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        // Sideways off the cover: nothing to move.
+        if (g.axis === 'x' && !g.cover) return void (drag.current = null)
+      }
+      const d = g.axis === 'x' ? dx : dy
+      // Smoothed, so one late event doesn't make a flick.
+      if (event.timeStamp > g.t) g.v = 0.7 * ((d - g.d) / (event.timeStamp - g.t)) + 0.3 * g.v
+      g.d = d
+      g.t = event.timeStamp
+      const element = target(g.axis)
+      if (!element) return
+      element.style.transition = ''
+      element.style.transform = g.axis === 'x' ? `translateX(${neighbour(d) ? d : resist(d)}px)` : `translateY(${Math.max(0, d)}px)`
+    },
+    onPointerUp: (event: PointerEvent) => {
+      const g = drag.current
+      if (!g || g.id !== event.pointerId) return
+      drag.current = null
+      const element = g.axis && target(g.axis)
+      if (!g.axis || !element) return
+      ended.current = event.timeStamp
+      // The finger rested before letting go: no flick.
+      const v = event.timeStamp - g.t > 100 ? 0 : g.v
+      if (g.axis === 'y') {
+        // Left where it is, the sheet slides on from there as it closes.
+        if (g.d > 0 && goesThrough(g.d, v, element.clientHeight)) return closeNowPlaying()
+        if (g.d < 0 && goesThrough(g.d, v, element.clientHeight)) queuePanel.set(true)
+        return settle(element, '')
+      }
+      const go = neighbour(g.d)
+      // The next song draws the player again, its cover in the middle.
+      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(${g.d < 0 ? -100 : 100}%)`, go)
+      else settle(element, '')
+    },
+    onPointerCancel: () => {
+      const g = drag.current
+      drag.current = null
+      const element = g?.axis && target(g.axis)
+      if (element) settle(element, '')
+    },
+    onClickCapture: (event: MouseEvent) => {
+      if (event.timeStamp - ended.current < 400) (event.preventDefault(), event.stopPropagation())
+    },
+  }
 }
 
 /** Brings the details into view as they open, clear of the screen's bottom edge (their scroll margin; stable, so not again on every render). */

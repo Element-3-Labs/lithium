@@ -8,6 +8,8 @@
 /* The Mac desktop app, whose window buttons sit over the top-left corner (main.tsx). */
 @custom-variant mac-app (:root.mac-app &);
 @custom-variant floating (:root.floating &);
+/* A phone held sideways (or any window as short): wide but too low to stack. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 32rem));
 @custom-variant focus-visible (&:focus-visible, :root[data-keys] &:focus);
 
 /*
