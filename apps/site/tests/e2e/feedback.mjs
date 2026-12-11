@@ -38,6 +38,7 @@ assert.equal(await dialog.getByRole('checkbox', { name: 'Post it on GitHub' }).i
 await dialog.getByRole('checkbox', { name: 'Post it on GitHub' }).focus()
 await page.keyboard.press('Space')
 assert.equal(await dialog.getByRole('checkbox', { name: 'Post it on GitHub' }).isChecked(), false)
+assert.equal(await dialog.locator('#fb-github-note').textContent(), 'Only the team will see it.')
 // Valid messages are answered here as lithium.stream would: the local mailer would send real email.
 let posted
 let answer = { ok: true }
@@ -72,6 +73,7 @@ await dialog.getByRole('button', { name: 'Send' }).click()
 await dialog.getByRole('alert').filter({ hasText: 'where it happened' }).waitFor()
 await dialog.getByLabel('Where?').selectOption('LG TV')
 assert.equal(await dialog.getByRole('checkbox', { name: 'Post it on GitHub' }).isChecked(), true, 'the box is ticked again on reopening')
+assert.match(await dialog.locator('#fb-github-note').textContent(), /where and which version become a public GitHub issue/)
 // This time lithium.stream opens issue #42.
 const issueUrl = 'https://github.com/Element-3-Labs/lithium/issues/42'
 answer = { ok: true, issue: { number: 42, url: issueUrl } }

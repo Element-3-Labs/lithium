@@ -113,6 +113,8 @@ const field = 'block text-sm font-medium'
   const error = document.getElementById('fb-error')!
   const box = document.getElementById('fb-turnstile')!
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  const github = form.querySelector<HTMLInputElement>('#fb-github')!
+  const githubNote = document.getElementById('fb-github-note')!
   let kind: 'feature' | 'issue' = 'feature'
   let widget: string | null = null
   // The check runs unseen once the dialog opens; its token arrives a moment later.
@@ -141,6 +143,15 @@ const field = 'block text-sm font-medium'
       document.head.append(s)
     }))
 
+  // The line under the box says what becomes public, or that nothing does.
+  const note = () =>
+    (githubNote.textContent = !github.checked
+      ? 'Only the team will see it.'
+      : kind === 'feature'
+        ? 'What you wrote becomes a public GitHub issue you can follow. Your email never does.'
+        : 'What you wrote, where and which version become a public GitHub issue you can follow. Your email never does.')
+  github.addEventListener('change', note)
+
   const show = (k: 'feature' | 'issue') => {
     kind = k
     for (const el of dialog.querySelectorAll<HTMLElement>('[data-kind]')) {
@@ -153,6 +164,7 @@ const field = 'block text-sm font-medium'
       dialog.querySelector(`[data-intro-${which}]`)!.classList.toggle('hidden', which !== k)
     }
     dialog.setAttribute('aria-labelledby', `feedback-title-${k}`)
+    note()
   }
 
   document.addEventListener('click', async (e) => {
@@ -207,7 +219,7 @@ const field = 'block text-sm font-medium'
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...data, kind, github: form.querySelector<HTMLInputElement>('#fb-github')!.checked, turnstile: check }),
+        body: JSON.stringify({ ...data, kind, github: github.checked, turnstile: check }),
       })
       const body = (await res.json().catch(() => ({}))) as { error?: string; check?: boolean; issue?: { number?: unknown; url?: unknown } }
       track('feedback_sent', { kind, ok: res.ok })
