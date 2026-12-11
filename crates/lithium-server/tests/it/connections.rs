@@ -800,6 +800,157 @@ async fn plex_copies_only_the_playlists_chosen() {
     assert_eq!(copies().await, 1);
 }
 
+/// A Plex server with one music library and a playlist, "Best of the best", that sends at most 100
+/// entries a page (whatever is asked) with the list's total, as Plex may.
+async fn plex_music(tracks: Vec<Value>, playlist: Vec<Value>) -> String {
+    use axum::extract::RawQuery;
+    fn page(items: &[Value], query: Option<String>) -> axum::Json<Value> {
+        let query = query.unwrap_or_default();
+        let param = |name: &str| {
+            query.split('&').find_map(|p| {
+                p.strip_prefix(name)?
+                    .strip_prefix('=')?
+                    .parse::<usize>()
+                    .ok()
+            })
+        };
+        let start = param("X-Plex-Container-Start")
+            .unwrap_or(0)
+            .min(items.len());
+        let size = param("X-Plex-Container-Size")
+            .unwrap_or(usize::MAX)
+            .min(100);
+        let slice = &items[start..(start + size).min(items.len())];
+        axum::Json(
+            json!({ "MediaContainer": { "size": slice.len(), "totalSize": items.len(), "Metadata": slice } }),
+        )
+    }
+    let count = playlist.len();
+    let app = Router::new()
+        .route("/api/v2/user", get(|| async { axum::Json(json!({ "uuid": "u-owner", "title": "Owner" })) }))
+        .route("/library/sections", get(|| async {
+            axum::Json(json!({ "MediaContainer": { "Directory": [{ "key": "3", "type": "artist", "title": "Music" }] } }))
+        }))
+        .route("/library/sections/3/all", get(move |RawQuery(q): RawQuery| async move { page(&tracks, q) }))
+        .route("/library/sections/3/collections", get(|RawQuery(q): RawQuery| async move { page(&[], q) }))
+        .route("/accounts", get(|| async { axum::Json(json!({ "MediaContainer": { "Account": [{ "id": 1, "name": "Owner" }] } })) }))
+        .route("/status/sessions/history/all", get(|RawQuery(q): RawQuery| async move { page(&[], q) }))
+        .route("/playlists", get(move |RawQuery(q): RawQuery| async move {
+            page(&[json!({ "ratingKey": "p9", "title": "Best of the best", "leafCount": count })], q)
+        }))
+        .route("/playlists/p9/items", get(move |RawQuery(q): RawQuery| async move { page(&playlist, q) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    url
+}
+
+#[tokio::test]
+async fn plex_copies_every_track_of_a_long_playlist_and_counts_the_ones_lithium_lacks() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    // Lithium: Daft Punk's Discovery (One More Time with its MusicBrainz id), and 250 more tracks;
+    // Digital Love's file is under another root than Plex's.
+    let [omt, _, digital_love] = discovery(&state).await;
+    let (library, album): (i64, i64) =
+        sqlx::query_as("SELECT library_id, parent_id FROM items WHERE id = ?")
+            .bind(omt)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    for n in 1..=250 {
+        sqlx::query(
+            "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, added_at)
+             VALUES (?1, ?2, 'track', ?3, ?3, ?3, '2026-01-01T00:00:00Z')",
+        )
+        .bind(library)
+        .bind(album)
+        .bind(format!("Track {n}"))
+        .execute(&state.db)
+        .await
+        .unwrap();
+    }
+    let folder: i64 = sqlx::query_scalar(
+        "INSERT INTO library_folders (library_id, path) VALUES (?, '/Volumes/Music') RETURNING id",
+    )
+    .bind(library)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO media_files (item_id, library_id, folder_id, path, size, modified_at, added_at)
+         VALUES (?, ?, ?, '/Volumes/Music/Daft Punk/Discovery/03 Digital Love.flac', 1, 0, '2026-01-01T00:00:00Z')",
+    )
+    .bind(digital_love)
+    .bind(library)
+    .bind(folder)
+    .execute(&state.db)
+    .await
+    .unwrap();
+
+    // Plex: the 250 by name, One More Time by its id under another title, Digital Love only by its
+    // file (Plex's agent renamed its artist and album), and a track Lithium hasn't.
+    let mut tracks: Vec<Value> = (1..=250)
+        .map(|n| json!({ "ratingKey": format!("t{n}"), "title": format!("Track {n}"), "parentTitle": "Discovery", "grandparentTitle": "Daft Punk" }))
+        .collect();
+    tracks.push(json!({ "ratingKey": "omt", "title": "One More Time (Radio Edit)", "parentTitle": "Singles", "grandparentTitle": "Daft Punk", "Guid": [{ "id": "mbid://mb-omt" }] }));
+    tracks.push(json!({ "ratingKey": "dl", "title": "Digital Love", "parentTitle": "Discovery (2001)", "grandparentTitle": "Daft Punk & Friends",
+        "Media": [{ "Part": [{ "file": "/data/media/Discovery/03 Digital Love.flac" }] }] }));
+    tracks.push(json!({ "ratingKey": "x", "title": "Not Here", "parentTitle": "Elsewhere", "grandparentTitle": "Nobody" }));
+    // The playlist: every track, and Track 1 twice.
+    let mut playlist: Vec<Value> = tracks
+        .iter()
+        .map(|t| json!({ "ratingKey": t["ratingKey"] }))
+        .collect();
+    playlist.push(json!({ "ratingKey": "t1" }));
+    let url = plex_music(tracks, playlist).await;
+
+    let created = json(call(&app, Method::POST, "/api/v1/integrations", Some(&owner),
+        Some(json!({ "kind": "plex", "url": url, "secret": "owner-token", "options": { "plex_tv": url } }))).await).await;
+    let id = created["id"].as_i64().unwrap();
+    let path = format!("/api/v1/integrations/{id}/sync");
+    for run in 0..2 {
+        call(&app, Method::POST, &path, Some(&owner), None).await;
+        state.connections.wait_idle().await;
+        let cards = json(
+            call(
+                &app,
+                Method::GET,
+                "/api/v1/integrations",
+                Some(&owner),
+                None,
+            )
+            .await,
+        )
+        .await;
+        assert!(cards[0]["last_error"].is_null(), "{cards}");
+        let counts = &cards[0]["last_result"]["counts"];
+        assert_eq!(counts["playlist items missing"], 1, "{cards}");
+        assert_eq!(counts["playlist repeats"], 1, "{cards}");
+        assert_eq!(
+            counts["playlist items"],
+            if run == 0 { json!(252) } else { Value::Null },
+            "the second run adds nothing: {cards}"
+        );
+        assert_eq!(
+            cards[0]["last_result"]["unmatched"],
+            json!(["Nobody · Not Here"])
+        );
+    }
+    let items: Vec<String> = sqlx::query_scalar(
+        "SELECT t.title FROM playlist_items i JOIN playlists p ON p.id = i.playlist_id JOIN items t ON t.id = i.item_id
+         WHERE p.name = 'Best of the best' ORDER BY i.position",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(items.len(), 252);
+    assert_eq!(items[0], "Track 1");
+    assert_eq!(items[249], "Track 250");
+    assert_eq!(&items[250..], ["One More Time", "Digital Love"]);
+}
+
 /// A music library made directly (no scan removes its items): Daft Punk's Discovery with One More
 /// Time (MusicBrainz id `mb-omt`), Aerodynamic and Digital Love. Returns the three tracks.
 async fn discovery(state: &AppState) -> [i64; 3] {

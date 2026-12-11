@@ -119,8 +119,15 @@ async fn all(base: &str, path: &str, token: &str, client_id: &str) -> Result<Vec
             "{base}{path}{join}X-Plex-Container-Start={}&X-Plex-Container-Size={PAGE}",
             items.len()
         );
-        let page = list(&get(&url, token, client_id).await?, "Metadata");
-        let done = page.len() < PAGE;
+        let answer = get(&url, token, client_id).await?;
+        let page = list(&answer, "Metadata");
+        // Plex may send fewer than asked: its total says when the list ends.
+        let done = page.is_empty()
+            || answer["MediaContainer"]["totalSize"]
+                .as_u64()
+                .map_or(page.len() < PAGE, |total| {
+                    (items.len() + page.len()) as u64 >= total
+                });
         items.extend(page);
         if done {
             return Ok(items);
@@ -432,6 +439,7 @@ impl Index {
                     .collect(),
                 album: item["parentTitle"].as_str().unwrap_or_default(),
                 title: item["title"].as_str().unwrap_or_default(),
+                file: item["Media"][0]["Part"][0]["file"].as_str(),
             });
         }
         for (provider, id) in ids {
@@ -849,19 +857,25 @@ pub async fn playlist_choices(
     Ok(found)
 }
 
-/// A Plex play list of items (playlist or collection) as Lithium items, in order.
+/// A Plex play list of items (playlist or collection) as Lithium items, in order, each once; and
+/// how many of its entries Lithium doesn't have, and how many repeat one already in it.
 async fn entries(
     base: &str,
     path: &str,
     token: &str,
     client_id: &str,
     keys: &HashMap<String, i64>,
-) -> Result<Vec<i64>> {
-    Ok(all(base, path, token, client_id)
-        .await?
-        .iter()
-        .filter_map(|i| i["ratingKey"].as_str().and_then(|k| keys.get(k)).copied())
-        .collect())
+) -> Result<(Vec<i64>, i64, i64)> {
+    let (mut items, mut missing, mut repeats) = (Vec::new(), 0, 0);
+    let mut seen = HashSet::new();
+    for entry in all(base, path, token, client_id).await? {
+        match entry["ratingKey"].as_str().and_then(|k| keys.get(k)) {
+            None => missing += 1,
+            Some(id) if !seen.insert(*id) => repeats += 1,
+            Some(id) => items.push(*id),
+        }
+    }
+    Ok((items, missing, repeats))
 }
 
 /// The Lithium playlist made from a Plex one (made once), with the new items added.
@@ -943,7 +957,7 @@ async fn playlists(
         if !options.copies(key) {
             continue;
         }
-        let items = entries(
+        let (items, missing, repeats) = entries(
             base,
             &format!("/playlists/{key}/items"),
             token,
@@ -951,6 +965,15 @@ async fn playlists(
             keys,
         )
         .await?;
+        // A playlist only holds leaves (tracks, episodes, movies): each one missed is one Lithium hasn't.
+        for (what, n) in [
+            ("playlist items missing", missing),
+            ("playlist repeats", repeats),
+        ] {
+            if n > 0 {
+                *result.counts.entry(what.into()).or_default() += n;
+            }
+        }
         if items.is_empty() {
             continue;
         }
@@ -999,7 +1022,8 @@ async fn collections(
         if !options.copies(key) {
             continue;
         }
-        let items = entries(
+        // A collection of shows holds no leaves: its entries aren't counted as missed.
+        let (items, _, _) = entries(
             base,
             &format!("/library/collections/{key}/children"),
             token,
