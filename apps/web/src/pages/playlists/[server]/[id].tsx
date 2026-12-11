@@ -297,7 +297,7 @@ export default function Page() {
                       aria-pressed={isNow}
                       aria-label={`${playingNow ? 'Pause' : 'Play from here'}: ${entry.title}`}
                       onClick={() => !dragged.current && playNow(queueEntries(), index)}
-                      onFocus={() => feature(entry, server)}
+                      onFocus={(e) => e.target.matches(':focus-visible') && feature(entry, server)}
                       onBlur={() => feature(null, server)}
                       // A real move onto it, not the list scrolling under a still pointer (a move of 0).
                       onPointerMove={(event) => (event.movementX || event.movementY) && event.pointerType === 'mouse' && feature(entry, server)}

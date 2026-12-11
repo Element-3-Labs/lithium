@@ -216,10 +216,17 @@ await page.waitForFunction(() => {
 }, null, { timeout: 10000 })
 await page.screenshot({ path: `${out}/radio-mosaic-${name}.png` })
 
-step('focused, the radio tints the page with its mosaic’s colours, and they go with the focus')
+step('focused from the keyboard (not after a click), the radio tints the page with its mosaic’s colours, and they go with the focus')
 const rockMix = (await owner('GET', `/libraries/${library.id}/items?q=E2E%20Rock`)).items.find((i) => i.kind === 'mix')
 if (!rockMix?.colors?.background) throw new Error(`the radio has no colours: ${JSON.stringify(rockMix)}`)
 const artBg = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--art-bg'))
+// Focus that follows a click or a tap (a menu giving it back after "Play next") leaves the page as it is.
+await rockTile.focus()
+await page.waitForTimeout(600)
+if ((await artBg()) === rockMix.colors.background) throw new Error('focus after a click tinted the page')
+await rockTile.blur()
+// From the keyboard, it tints.
+await page.keyboard.press('Shift')
 await rockTile.focus()
 await page.waitForFunction((bg) => document.documentElement.style.getPropertyValue('--art-bg') === bg, rockMix.colors.background, { timeout: 5000 })
 await page.getByRole('button', { name: 'Make a radio' }).focus()

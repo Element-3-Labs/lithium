@@ -49,7 +49,7 @@ export default function CalendarEntry({
       <Link
         data-media
         to={page}
-        onFocus={() => onFeature?.(title)}
+        onFocus={(e) => e.target.matches(':focus-visible') && onFeature?.(title)}
         onMouseEnter={() => onFeature?.(title)}
         onBlur={() => onFeature?.(null)}
         onMouseLeave={() => onFeature?.(null)}
