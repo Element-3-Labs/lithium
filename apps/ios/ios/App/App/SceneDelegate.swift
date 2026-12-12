@@ -62,15 +62,86 @@ class MainViewController: CAPBridgeViewController {
  * the snapshot's page away (`back`), within `top`…`bottom` (CSS pixels): the bars below stay still.
  */
 @objc(PageSlidePlugin)
-class PageSlidePlugin: CAPPlugin, CAPBridgedPlugin {
+class PageSlidePlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerDelegate {
     let identifier = "PageSlidePlugin"
     let jsName = "PageSlide"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "cover", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "play", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "swipeable", returnType: CAPPluginReturnPromise),
     ]
     /** The screen as it was, over the web view until the slide. */
     private var shot: UIView?
+    /** A drag from the left edge goes back (`swipeable`), the page following the finger natively. */
+    private var edge: UIScreenEdgePanGestureRecognizer?
+    /** Whether there's a page to go back to (`swipeable`). */
+    private var canGoBack = false
+    /** Where pages end (CSS pixels from the top): the bars below stay still. */
+    private var pagesEnd: CGFloat?
+    /** The page under the finger: a snapshot of it, cut to where pages show. */
+    private var dragged: UIView?
+
+    override func load() {
+        DispatchQueue.main.async {
+            guard let web = self.webView else { return }
+            let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(self.dragging(_:)))
+            edge.edges = .left
+            // Always on, refusing to start without a page to go back to: refused, it fails at once and the page scrolls.
+            edge.delegate = self
+            web.addGestureRecognizer(edge)
+            web.scrollView.panGestureRecognizer.require(toFail: edge)
+            self.edge = edge
+        }
+    }
+
+    /** Whether a drag from the left edge goes back now, and where pages end (`bottom`). */
+    @objc func swipeable(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        let bottom = call.getDouble("bottom").map { CGFloat($0) }
+        DispatchQueue.main.async {
+            self.canGoBack = on
+            self.pagesEnd = bottom
+            call.resolve()
+        }
+    }
+
+    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool { recognizer !== edge || canGoBack }
+
+    /**
+     * The drag back: the page follows the finger (a snapshot over the web view, which the web app has
+     * switched to the page underneath: `swipe` `began`); let go past half the width or flung, it slides
+     * away and the web app goes back (`ended`); else it springs back and the web app shows it again (`cancelled`).
+     */
+    @objc private func dragging(_ pan: UIScreenEdgePanGestureRecognizer) {
+        guard let web = webView, let host = web.superview else { return }
+        let width = web.bounds.width
+        let x = max(0, pan.translation(in: web).x)
+        switch pan.state {
+        case .began:
+            guard let snapshot = web.snapshotView(afterScreenUpdates: false) else { return }
+            let region = CGRect(x: 0, y: 0, width: width, height: pagesEnd ?? web.bounds.height)
+            let page = self.page(snapshot, region, in: web)
+            host.addSubview(page)
+            dragged = page
+            notifyListeners("swipe", data: ["phase": "began"])
+        case .changed:
+            dragged?.transform = CGAffineTransform(translationX: x, y: 0)
+        case .ended, .cancelled, .failed:
+            guard let page = dragged else { return }
+            dragged = nil
+            let speed = pan.velocity(in: web).x
+            let back = pan.state == .ended && (x > width / 2 || speed > 500) && speed > -300
+            if back { notifyListeners("swipe", data: ["phase": "ended"]) }
+            slide({ page.transform = back ? CGAffineTransform(translationX: width, y: 0) : .identity }) {
+                if back { return page.removeFromSuperview() }
+                self.notifyListeners("swipe", data: ["phase": "cancelled"])
+                // Once the web app shows the page again under it.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { page.removeFromSuperview() }
+            }
+        default:
+            break
+        }
+    }
 
     @objc func cover(_ call: CAPPluginCall) {
         DispatchQueue.main.async {

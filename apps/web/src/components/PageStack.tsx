@@ -1,8 +1,8 @@
-import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from 'react-router'
 import { goesThrough, LOCK } from '@/hooks/useSwipe'
 import { shell } from '@/lib/connection'
-import { nativeSlides, slideNatively } from '@/lib/nativeSlide'
+import { nativeSlides, onSwipe, slideNatively, type SwipePhase, swipeable } from '@/lib/nativeSlide'
 import { type Layer, sliding, type Step, stepTo } from '@/lib/pageStack'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
@@ -133,6 +133,11 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     const title = stack.at(-1)!.data.title
     if (title) document.title = title
     const y = stack.at(-1)!.data.y
+    // A native drag back has already slid the page away.
+    if (nativeBack.current) {
+      nativeBack.current = false
+      return (done(), scrollTo(0, y))
+    }
     if (nativeSlides && top && out && !swiped && !reduced()) {
       // The iPhone app slides natively: the page leaving shows as it was until it's captured.
       top.style.display = 'none'
@@ -160,6 +165,8 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
   useLayoutEffect(() => {
     const under = underId == null ? null : els.current.get(underId)
     const rect = stack.at(-2)?.data.rect
+    // In the iPhone app the page dragged is a native snapshot: the one underneath simply shows, where it was left.
+    if (nativeSlides) return void (peeking && scrollTo(0, stack.at(-2)?.data.y ?? 0))
     if (peeking && under && rect) (pin(under, rect, 0), (under.style.transform = `translateX(${UNDER}%)`))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the swipe starts
   }, [peeking])
@@ -221,6 +228,31 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     setPeeking(false)
   }
 
+  // The iPhone app's drag back from the left edge (nativeSlide.ts): the page follows the finger natively,
+  // while the web view shows the page underneath; let go, it goes back, or shows the page again.
+  const nativeBack = useRef(false)
+  const onNative = useRef<(phase: SwipePhase) => void>(undefined)
+  onNative.current = (phase) => {
+    const top = els.current.get(topId)
+    if (phase === 'began') {
+      if (stack.length < 2 || step) return
+      peekY.current = scrollY
+      if (top) top.style.display = 'none'
+      return setPeeking(true)
+    }
+    if (phase === 'ended') {
+      nativeBack.current = true
+      return history.back()
+    }
+    unpin(top)
+    setPeeking(false)
+    scrollTo(0, peekY.current)
+  }
+  useEffect(() => (nativeSlides ? onSwipe((phase) => onNative.current?.(phase)) : undefined), [])
+  useEffect(() => {
+    if (nativeSlides) swipeable(stack.length > 1 && !step)
+  }, [stack.length, step])
+
   // The page underneath shows while it's uncovered: during a slide or a swipe back.
   const shown = (id: number) => id === topId || id === leaving?.id || (id === underId && (step === 'push' || peeking))
   // The shown page first: what looks for the page's first tile or control finds it, not a kept one's
@@ -244,7 +276,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
             </div>
         </UNSAFE_LocationContext.Provider>
       ))}
-      {stack.length > 1 && standalone() && (
+      {stack.length > 1 && standalone() && !nativeSlides && (
         <div aria-hidden className="fixed inset-y-0 left-0 z-10 touch-none" style={{ width: EDGE }} {...swipe} onPointerCancel={cancel} />
       )}
     </>
