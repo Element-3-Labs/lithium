@@ -206,8 +206,11 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]') && (sideways || !el.closest('[data-nav-side]')),
   )
   if (!(active instanceof HTMLElement) || active === root.body) {
-    candidates[0]?.focus()
-    return !!candidates[0]
+    // Nothing focused: start in the page, never on Back.
+    const pageFirst = candidates.filter((el) => !el.closest('[data-back]'))
+    const first = pageFirst.find((el) => el.closest('main')) ?? pageFirst[0]
+    first?.focus()
+    return !!first
   }
   const from = active.getBoundingClientRect()
   // In a side-scrolling row (`data-nav-row`), Left and Right go through all its tiles first (scrolled

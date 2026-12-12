@@ -27,6 +27,7 @@ import { addToQueue, isCurrent, playNext, playNow, previewEntry, queue as playQu
 import { canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
 import { api, useServers } from '@/lib/servers'
 import { addToStreaming, useStreamTargets } from '@/lib/streaming'
+import { keyboardOrTv } from '@/lib/focusFirstMedia'
 import { cn } from '@/lib/utils'
 import { sizedSrc } from '@/lib/image'
 
@@ -132,7 +133,8 @@ export default function NotHere({
       live = false
     }
   }, [reference, maxAge, attempt])
-  const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
+  // Screen readers land on the title; keyboard and D-pad users on its main button (`data-arrival`).
+  const heading = useCallback((h: HTMLHeadingElement | null) => void (!keyboardOrTv() && h?.focus({ preventScroll: true })), [])
   /** The album's previews as queue entries, by track; null where a track has none. */
   const previews = useMemo(
     () => found?.tracks.map((t) => (t.preview ? previewEntry({ ...t, preview: t.preview }, { album: found.title, artist: found.artist, poster: found.poster && sizedSrc(found.poster, 48), ref: reference }) : null)) ?? [],
@@ -209,6 +211,7 @@ export default function NotHere({
       )}
       <TitleHeader
         ref={heading}
+        startHere={found.kind !== 'artist'}
         title={found.title}
         kicker="Not in your libraries yet"
         shape={found.kind === 'artist' ? 'round' : found.kind === 'album' ? 'square' : 'poster'}
