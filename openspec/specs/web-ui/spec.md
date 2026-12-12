@@ -336,7 +336,7 @@ A title header, a row or a tile SHALL have at most one "⋯" button. The title h
 
 ### Requirement: One look for title pages
 A title in a library and a title on Discover that no server has SHALL use the same building blocks:
-- the header: cover, title, facts, scores, overview, the main buttons and one "More actions";
+- the header: cover, title, facts, scores, overview, the main buttons and one "More actions"; the overview shows two lines and, when it is longer, "more" at the end of the second line, which opens the rest ("less" closes it), in every app (Apple TV included);
 - an album's tracks: rows that play or pause from the row, with a length and one "⋯";
 - an artist's albums as tiles;
 - episodes as rows (with season pills when there are several seasons);

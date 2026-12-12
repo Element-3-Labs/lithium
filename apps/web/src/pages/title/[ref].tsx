@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { Description } from '@/components/Description'
 import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
@@ -597,7 +598,7 @@ export default function Page() {
         )}
         {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
         {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
-        {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
+        {item.overview && <Description text={item.overview} />}
       </TitleHeader>
 
       {isAdmin && matchable && !item.match_checked && (item.match_notes.length > 0 || item.metadata_status === 'unmatched') && (

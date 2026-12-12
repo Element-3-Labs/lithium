@@ -6,6 +6,7 @@ import { type Href, router } from 'expo-router'
 import { Disc3, Film, Inbox, ListEnd, ListPlus, Play, Radio, Shuffle, Tv } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
+import { Description } from '@/components/Description'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { addsDirectly, canRequest, REQUEST_STATE } from '@/lib/requests'
 import { useProviders, useTileStatus } from '@/lib/discover'
@@ -195,7 +196,7 @@ export function NotHere({ reference, action, into }: { reference: string; action
           after={found.next && <NextAiring next={found.next} />}
         >
           <ScoreChips scores={mergeScores(found.scores, omdb)} />
-          {found.overview ? <Text style={[type.bodyLg, { maxWidth: px(18 * 0.55 * 68), color: 'rgba(236,236,236,0.9)' }]}>{found.overview}</Text> : null}
+          {found.overview ? <Description text={found.overview} /> : null}
           <ErrorText>{error}</ErrorText>
         </TitleHeader>
 

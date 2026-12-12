@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { Description } from '@/components/Description'
 import { formatRuntime, isoDay, mergeScores, unwrap } from '@lithium/core'
 import { Inbox, ListEnd, ListPlus, Play, Radio, RadioTower, Shuffle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -270,7 +271,7 @@ export default function NotHere({
         meta={<Facts facts={facts} />}
       >
         <ScoreChips scores={mergeScores(found.scores, omdb)} />
-        {found.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{found.overview}</p>}
+        {found.overview && <Description text={found.overview} />}
       </TitleHeader>
 
       {found.tracks.length > 0 && (

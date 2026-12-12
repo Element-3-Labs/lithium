@@ -34,6 +34,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { CastRow } from '@/components/CastRow'
+import { Description } from '@/components/Description'
 import { Focusable } from '@/components/Focusable'
 import { Grid } from '@/components/Grid'
 import { itemActions, ItemMenuButton, type MenuAction, openMenu, openTitle, playlistActions, queueActions } from '@/components/ItemMenu'
@@ -336,7 +337,7 @@ export default function Title() {
             <ScoreChips scores={item.scores} />
             {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
             {item.tagline ? <Text style={[type.bodyLg, { fontStyle: 'italic', color: 'rgba(236,236,236,0.8)' }]}>{item.tagline}</Text> : null}
-            {item.overview ? <Text style={[type.bodyLg, { maxWidth: px(18 * 0.55 * 68), color: 'rgba(236,236,236,0.9)' }]}>{item.overview}</Text> : null}
+            {item.overview ? <Description text={item.overview} /> : null}
             <ErrorText>{error}</ErrorText>
           </TitleHeader>
 
