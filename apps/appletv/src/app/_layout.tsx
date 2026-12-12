@@ -11,6 +11,8 @@ import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadFloatingUi } from '@/lib/floatingUi'
+import { loadFrameRates } from '@/lib/frameRates'
+import { FrameRates } from '@/components/FrameRates'
 import { loadNavSound } from '@/lib/navSound'
 import { useAppControl } from '@/lib/remote'
 import { SessionProvider, useServers, useSession } from '@/lib/session'
@@ -27,6 +29,7 @@ export default function Layout() {
   useEffect(() => {
     void loadNavSound()
     void loadFloatingUi()
+    void loadFrameRates()
     void loadLocalSettings()
     void loadAgentControl()
     void loadReceiverSettings()
@@ -40,6 +43,7 @@ export default function Layout() {
         <SearchKey />
         <MenuKey />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
+        <FrameRates />
       </ArtworkProvider>
     </SessionProvider>
   )
