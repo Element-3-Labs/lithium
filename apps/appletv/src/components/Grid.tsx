@@ -34,7 +34,7 @@ export function Grid({ children, rowGap = space[8], columnWidth }: { children: R
     <TileWidth.Provider value={tile}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gap, rowGap }}>
         {children.map((child, i) => (
-          <View key={i} ref={i === children.length - 1 ? setLast : undefined} style={{ width: tile }}>
+          <View key={i} ref={i === children.length - 1 ? setLast : undefined} collapsable={false} style={{ width: tile }}>
             {child}
           </View>
         ))}

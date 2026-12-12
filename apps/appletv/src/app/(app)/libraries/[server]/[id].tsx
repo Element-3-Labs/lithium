@@ -334,7 +334,7 @@ function Library() {
               )
             }
             renderItem={({ item, index: i }) => (
-              <View ref={i === items.length - 1 ? setLastTile : undefined} style={{ width: tile, height: cell }}>
+              <View ref={i === items.length - 1 ? setLastTile : undefined} collapsable={false} style={{ width: tile, height: cell }}>
                 {item ? (
                   <PosterTile
                     item={item}

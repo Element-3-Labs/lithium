@@ -239,11 +239,11 @@ function DayItems({ children }: { children: ReactNode }) {
       {Array.isArray(children) ? (
         <ScrollView {...notesScroll} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: space[1], padding: space[1] }}>
           {children.slice(0, -1)}
-          <View ref={setLast}>{children.at(-1)}</View>
+          <View ref={setLast} collapsable={false}>{children.at(-1)}</View>
         </ScrollView>
       ) : (
         // A lone "Nothing" stays out of a ScrollView, which would clip its focus ring.
-        <View ref={setLast}>{children}</View>
+        <View ref={setLast} collapsable={false}>{children}</View>
       )}
       <TVFocusGuideView destinations={last ? [last] : []} style={{ flex: 1 }} />
     </>
