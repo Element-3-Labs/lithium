@@ -14,6 +14,7 @@ public class FocusSoundAppDelegate: ExpoAppDelegateSubscriber {
   ) -> Bool {
     #if os(tvOS)
       FocusSound.install()
+      HoldDown.install()
     #endif
     return true
   }
