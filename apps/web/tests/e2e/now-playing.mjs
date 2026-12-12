@@ -26,6 +26,7 @@ async function run(name) {
 
   step('an album plays')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
+  await page.waitForURL(`${base}/music`)
   // On a phone each page slides in over the last: tap the top page's tiles once it has come in.
   const tap = async (target) => {
     // Marks the page under the tap: the next one is the top once it no longer carries the mark.
