@@ -19,6 +19,7 @@ import { useAllLibraries } from '@/lib/libraries'
 import { useServers } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type, withAlpha } from '@/theme'
+import { notesScroll } from '@/lib/scrolling'
 
 const KINDS: { value: CalendarKind; label: string }[] = [
   { value: 'both', label: 'All' },
@@ -183,7 +184,7 @@ export default function Calendar() {
             )}
             <View ref={strip} onLayout={fit} collapsable={false}>
             <TVFocusGuideView autoFocus key={start} style={{ height, marginHorizontal: -pad }}>
-              <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2], paddingHorizontal: pad, paddingBottom: space[3] }}>
+              <ScrollView ref={scroller} horizontal {...notesScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2], paddingHorizontal: pad, paddingBottom: space[3] }}>
                 <WeekEdge label="Previous week" onReach={() => step(false)} />
                 {days.map((day) => {
                   const list = shown.filter((r) => r.date === day)
@@ -227,7 +228,7 @@ export default function Calendar() {
 }
 
 /**
- * A day's entries, scrolling on their own, then a focus guide over the column's space below them that hands
+ * A day's entries, scrolling on their own (shrunk to the column: never taller than the screen), then a focus guide over the column's space below them that hands
  * focus to the last one: tvOS looks straight across, so Left/Right from an entry lower than all of a
  * shorter day's would skip that day (web moveFocus takes the nearest).
  */
@@ -236,7 +237,7 @@ function DayItems({ children }: { children: ReactNode }) {
   return (
     <>
       {Array.isArray(children) ? (
-        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: space[1], padding: space[1] }}>
+        <ScrollView {...notesScroll} style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: space[1], padding: space[1] }}>
           {children.slice(0, -1)}
           <View ref={setLast}>{children.at(-1)}</View>
         </ScrollView>
