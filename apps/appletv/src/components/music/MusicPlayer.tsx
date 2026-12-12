@@ -440,6 +440,12 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
             setLoading(false)
           }}
           onBuffer={({ isBuffering }) => setLoading(isBuffering)}
+          // The remote's Play/Pause and the TV's Now Playing play or pause the player itself (its remote
+          // commands): the bar follows. Not the pause at a song's end, where the queue moves on.
+          onPlaybackStateChanged={({ isPlaying, isSeeking }) => {
+            if (isSeeking || isPlaying === !paused || (!isPlaying && duration > 0 && positionRef.current >= duration - 1)) return
+            setPaused(!isPlaying)
+          }}
           onProgress={({ currentTime, playableDuration }) => {
             setPosition(offset + currentTime)
             setLoaded(playableDuration)
@@ -498,6 +504,8 @@ function StationPlayer({ entry, state, barStyle }: { entry: Entry; state: Queue;
           showNotificationControls
           onLoad={() => setLoading(false)}
           onBuffer={({ isBuffering }) => setLoading(isBuffering)}
+          // Played or paused by the remote's Play/Pause or the TV's Now Playing: the bar follows.
+          onPlaybackStateChanged={({ isPlaying, isSeeking }) => !isSeeking && isPlaying === paused && setPaused(!isPlaying)}
           onError={() => (setFailed(true), setLoading(false))}
         />
       )}
