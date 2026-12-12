@@ -60,7 +60,7 @@ Home SHALL show, in order:
 - Rediscover;
 - the library shelves, newest first.
 
-Each section SHALL be one horizontal row showing the chosen number of titles (20 by default), with "Show all". On a Home section it SHALL expand the row into a grid that loads more titles as the person scrolls (40 per server at a time); on a library shelf it SHALL open the library. Each row SHALL merge the same title from several servers into one entry: counts are added together, and badges are combined without repeating a name. Rows with nothing in them SHALL be hidden.
+Each section SHALL be one horizontal row showing the chosen number of titles (20 by default), with "Show all". On a Home section it SHALL expand the row into a grid that loads more titles as the person scrolls (40 per server at a time), except Rediscover, whose "Show all" SHALL open its own page (`/rediscover`) with the same grid; on a library shelf it SHALL open the library. Each row SHALL merge the same title from several servers into one entry: counts are added together, and badges are combined without repeating a name. Rows with nothing in them SHALL be hidden.
 
 A "Home settings" button at the top right SHALL open a modal that switches each section and each library shelf on or off and sets the titles per row (10, 20, 30 or 50). These choices SHALL be remembered on the device. Everything SHALL be usable with a D-pad, and badges SHALL have a text equivalent ("Watched by Alex, Sam and 2 others").
 

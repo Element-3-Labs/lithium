@@ -459,9 +459,13 @@ export default function Page() {
         <Row
           id="rediscover"
           title="Rediscover"
-          expanded={expanded.has('rediscover')}
-          end={fullEnd('rediscover')}
-          more={more('rediscover', rediscover.length)}
+          more={
+            rediscover.length >= sections.perRow ? (
+              <Link to="/rediscover" className={link}>
+                Show all
+              </Link>
+            ) : undefined
+          }
           tiles={rediscover.map(({ server, item }) => (
             <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
           ))}

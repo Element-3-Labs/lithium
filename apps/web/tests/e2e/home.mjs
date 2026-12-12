@@ -1,4 +1,4 @@
-// Home rows: Top watched with badges, Recently added, Home settings, and activity sharing.
+// Home rows: Top watched with badges, Recently added, Home settings, activity sharing, and Rediscover's own page.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/home.mjs
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
@@ -132,6 +132,18 @@ async function run(name) {
   await page.goto(`${base}/settings`)
   await page.getByRole('button', { name: /^Privacy/ }).click()
   await share.click()
+
+  step('Rediscover’s whole list is a page of its own')
+  await page.goto(`${base}/`)
+  await row('Recently added').waitFor()
+  const onHome = await row('Rediscover').locator('[data-media]').count()
+  // Home links to the page once the row is full; fewer titles show whole on Home.
+  if (await row('Rediscover').getByRole('link', { name: 'Show all' }).count()) await row('Rediscover').getByRole('link', { name: 'Show all' }).click()
+  else await page.goto(`${base}/rediscover`)
+  await page.waitForURL(`${base}/rediscover`)
+  await page.getByRole('heading', { level: 1, name: 'Rediscover' }).waitFor()
+  if (onHome) await page.locator('main [data-media]').nth(onHome - 1).waitFor()
+  else await page.getByText('Nothing to rediscover right now', { exact: false }).waitFor()
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] home test passed`)
