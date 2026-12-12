@@ -138,7 +138,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <header
         data-tauri-drag-region
         className={cn(
-          'sticky top-0 z-20 hidden items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 md:flex lg:hidden motion-safe:transition-transform motion-safe:duration-300 focus-within:translate-y-0',
+          'sticky top-0 z-20 hidden items-center gap-3 bg-surface/95 px-4 py-3 mac-app:pl-24 md:flex lg:hidden motion-safe:transition-transform motion-safe:duration-300 focus-within:translate-y-0',
           headerHidden && !menuOpen && '-translate-y-full',
         )}
       >

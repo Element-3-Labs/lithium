@@ -118,7 +118,7 @@ export default memo(function PosterTile({
         {!marks ? null : item.watched ? (
           <WatchedMark />
         ) : item.unwatched_count ? (
-          <span className="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white backdrop-blur-sm" aria-label={`${item.unwatched_count} unwatched`}>
+          <span className="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${item.unwatched_count} unwatched`}>
             {item.unwatched_count}
           </span>
         ) : null}

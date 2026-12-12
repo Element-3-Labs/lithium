@@ -20,7 +20,7 @@ export default function ViewerBadges({ badges, viewers, verb }: { badges: Badge[
           className={i ? '-ml-1.5 ring-2 ring-black/70' : 'ring-2 ring-black/70'}
         />
       ))}
-      {more > 0 && <span className="ml-1 rounded-full bg-black/70 px-1.5 text-[0.65rem] leading-5 font-semibold text-white backdrop-blur-sm">+{more}</span>}
+      {more > 0 && <span className="ml-1 rounded-full bg-black/70 px-1.5 text-[0.65rem] leading-5 font-semibold text-white">+{more}</span>}
     </span>
   )
 }

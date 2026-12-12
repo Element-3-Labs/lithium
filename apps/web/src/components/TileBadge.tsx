@@ -9,7 +9,7 @@ const LABEL: Record<TileState, string> = { available: 'Available', requested: 'R
 export default function TileBadge({ state, inline }: { state: TileState; /** In a row or a line of text, not a tile's corner. */ inline?: boolean }) {
   const streams = state === 'stream' || state === 'checking'
   return (
-    <span className={cn(!inline && 'absolute bottom-2 left-2', 'inline-flex flex-none items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10 backdrop-blur-md')}>
+    <span className={cn(!inline && 'absolute bottom-2 left-2', 'inline-flex flex-none items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10')}>
       {state === 'offline' ? (
         <ArrowDownToLine className="size-3 text-success" aria-hidden />
       ) : state === 'watched' ? (
@@ -27,7 +27,7 @@ export default function TileBadge({ state, inline }: { state: TileState; /** In 
 /** A tile's top-right mark: the person watched it. */
 export function WatchedMark() {
   return (
-    <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" role="img" aria-label="Watched">
+    <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white" role="img" aria-label="Watched">
       <Check className="size-4" aria-hidden />
     </span>
   )
@@ -36,7 +36,7 @@ export function WatchedMark() {
 /** A tile's top-left mark: its server doesn't answer (`label` says which). */
 export function UnplugMark({ label }: { label: string }) {
   return (
-    <span className="absolute top-2 left-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" role="img" aria-label={label} title={label}>
+    <span className="absolute top-2 left-2 grid size-6 place-items-center rounded-full bg-black/70 text-white" role="img" aria-label={label} title={label}>
       <Unplug className="size-3.5" aria-hidden />
     </span>
   )
