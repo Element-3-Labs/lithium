@@ -162,7 +162,7 @@ export function useFocusArtwork(fallback: Art | null = null) {
   const show = useCallback(
     (art: Art | null, on: boolean) => {
       clearTimeout(timer.current)
-      // The new colours and backdrop wait for the lists to be still: a recolour during a scroll makes its end stutter.
+      // The new colours and backdrop wait for the scroll to the tile to be over: a recolour during it makes it stutter.
       const apply = () => {
         const wait = stillIn()
         if (wait) timer.current = setTimeout(apply, wait)

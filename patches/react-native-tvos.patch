@@ -1,0 +1,30 @@
+diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+index b54ed00858be107be3be6158e0c18da6957be51b..315418ebb09f790070583be9c50d539e8de2b0c3 100644
+--- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+@@ -753,6 +753,25 @@ - (void)scrollViewWillEndDragging:(UIScrollView *)scrollView
+     }
+   }
+ 
++#if TARGET_OS_TV
++  // Lithium patch: a focus-driven scroll (the focus engine calls this with where it would glide to) takes
++  // 0.5 s, played by Core Animation, instead of the engine's slower glide. The engine is told to stay where
++  // it is; the animation starts on the next turn of the run loop, once the engine's (empty) scroll is done.
++  // Keep in step with SCROLL_MS in apps/appletv/src/lib/scrolling.ts.
++  if (!scrollView.isTracking && !CGPointEqualToPoint(*targetContentOffset, scrollView.contentOffset)) {
++    const CGPoint target = *targetContentOffset;
++    *targetContentOffset = scrollView.contentOffset;
++    __weak UIScrollView *weakScrollView = scrollView;
++    dispatch_async(dispatch_get_main_queue(), ^{
++      [UIView animateWithDuration:0.5
++                            delay:0
++                          options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
++                       animations:^{ weakScrollView.contentOffset = target; }
++                       completion:nil];
++    });
++  }
++#endif
++
+   if (!_eventEmitter) {
+     return;
+   }

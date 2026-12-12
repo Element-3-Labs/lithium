@@ -18,5 +18,10 @@
     "build:server-app": "./scripts/desktop-sidecar.sh server-app && pnpm --filter server-app build",
     "build:android": "pnpm --filter android build",
     "clean:rust": "cargo sweep --time 7 && cargo sweep --installed"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "react-native-tvos": "patches/react-native-tvos.patch"
+    }
   }
 }
