@@ -7,6 +7,7 @@ import { type SharedValue, useSharedValue } from 'react-native-reanimated'
 import { claimed, type Held, released } from './artStack'
 import { createContext, type ReactNode, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { colors, surfacesOf } from '@/theme'
+import { artworkColors } from './artworkColors'
 import { libraryCopy } from './discover'
 import { useSession } from './session'
 
@@ -51,7 +52,9 @@ export function ArtworkProvider({ children }: { children: ReactNode }) {
   // Only what this owner set goes: the newest still there shows (the next screen may have claimed already).
   const release = useCallback((owner: object) => startTransition(() => setHeld((now) => released(now, owner))), [])
   const art = held.at(-1)?.art ?? null
-  const theme = useMemo(() => themeOf(art?.palette), [art?.palette?.background, art?.palette?.accent, art?.palette?.text])
+  // Turned off on this TV: Lithium's own colours stay everywhere (the backdrop still shows).
+  const colours = artworkColors.use() ? art?.palette : null
+  const theme = useMemo(() => themeOf(colours), [colours?.background, colours?.accent, colours?.text])
   const actions = useMemo(() => ({ claim, release }), [claim, release])
   const live = useSharedValue(theme)
   useEffect(() => {
@@ -119,14 +122,20 @@ const FEATURE_AFTER = 350
  * has one, else the provider's artwork and its colours.
  */
 export function useFocusArtwork(fallback: Art | null = null) {
-  const { api } = useSession()
-  const [featured, setFeatured] = useState<Art | null>(null)
+  const { api, key: server } = useSession()
+  const { claim, release } = required(useContext(ActionsContext))
+  // The focused tile is claimed on its own, over the page's art (`useArtwork(fallback)`), straight from
+  // the timer: no state of the page's, which would render the whole page (every row) at each feature.
+  const owner = useRef({}).current
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const wanted = useRef<object | null>(null)
-  const show = useCallback((art: Art | null, on: boolean) => {
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => setFeatured(art), on ? FEATURE_AFTER : motion.featureOut)
-  }, [])
+  const show = useCallback(
+    (art: Art | null, on: boolean) => {
+      clearTimeout(timer.current)
+      timer.current = setTimeout(() => (art ? claim(owner, { server, ...art }) : release(owner)), on ? FEATURE_AFTER : motion.featureOut)
+    },
+    [claim, release, owner, server],
+  )
   /** `item` (on `server`, else the screen's) got the focus (`on`) or lost it; losing it is ignored once another tile has it, whichever event comes first. */
   const feature = useCallback(
     (item: Item, on: boolean, server?: string) => {
@@ -155,9 +164,19 @@ export function useFocusArtwork(fallback: Art | null = null) {
     },
     [api, show],
   )
-  useEffect(() => () => clearTimeout(timer.current), [])
-  useArtwork(featured ?? fallback)
-  return { featured, feature, featureTitle }
+  // Leaving the screen: what it featured goes with it (its tile is focused again when it's back).
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        clearTimeout(timer.current)
+        wanted.current = null
+        release(owner)
+      },
+      [owner, release],
+    ),
+  )
+  useArtwork(fallback)
+  return { feature, featureTitle }
 }
 
 /** An item's colours and the image to show behind it: its backdrop, else its poster. */

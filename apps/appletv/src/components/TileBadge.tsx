@@ -11,7 +11,6 @@ const LABEL: Record<TileState, string> = { available: 'Available', requested: 'R
  * text, or (`corner`) over a tile's bottom-left corner.
  */
 export function TileBadge({ state, corner }: { state: TileState; corner?: boolean }) {
-  const { accent } = useTheme()
   const streams = state === 'stream' || state === 'checking'
   return (
     <View
@@ -24,13 +23,18 @@ export function TileBadge({ state, corner }: { state: TileState; corner?: boolea
       {state === 'watched' ? (
         <Check size={px(12)} color={colors.success} />
       ) : streams ? (
-        <Radio size={px(12)} color={state === 'stream' ? accent : 'rgba(255,255,255,0.6)'} />
+        state === 'stream' ? <StreamMark /> : <Radio size={px(12)} color="rgba(255,255,255,0.6)" />
       ) : (
         <View style={{ width: px(6), height: px(6), borderRadius: radius.full, backgroundColor: state === 'available' ? colors.success : colors.info }} />
       )}
       <Text style={{ fontSize: px(11.2), lineHeight: px(16), fontWeight: '500', letterSpacing: 0.025 * px(11.2), color: 'rgba(255,255,255,0.9)' }}>{LABEL[state]}</Text>
     </View>
   )
+}
+
+/** Its own component: only stream badges render again when the artwork's accent changes, not every badge. */
+function StreamMark() {
+  return <Radio size={px(12)} color={useTheme().accent} />
 }
 
 /** A tile's top-right mark: the person watched it (web WatchedMark). */

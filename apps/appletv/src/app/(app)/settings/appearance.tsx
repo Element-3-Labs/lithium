@@ -6,24 +6,27 @@ import { CardGrid, SettingsCard, SettingsLayout, SwitchRow } from '@/components/
 import { Select } from '@/components/ui'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
 import { frameRates, setFrameRates } from '@/lib/frameRates'
+import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { navSoundOn, setNavSound } from '@/lib/navSound'
 import { ratingSource, scoreIcons, setRatingSource, setScoreIcons } from '@/lib/ratings'
 import { openSidebarSettings } from '@/lib/sidebar'
 import { colors, px, space, type } from '@/theme'
 
-/** web pages/settings/appearance.tsx in TV mode (artwork colours are the desktop's). */
+/** web pages/settings/appearance.tsx in TV mode. */
 export default function Screen() {
   const [sound, setSound] = useState(navSoundOn)
   const floating = floatingUi.use()
   const rates = frameRates.use()
+  const colours = artworkColors.use()
   const icons = scoreIcons.use()
   const source = ratingSource.use()
   const sourceLabel = RATING_SOURCES.find((s) => s.value === source)?.label ?? 'Best score'
   return (
     <SettingsLayout title="Appearance" description="How Lithium looks and sounds as you move around, and what your sidebar shows." cards>
       <CardGrid>
-        <SettingsCard icon={Sparkles} title="Look and feel" scope="device" status={[floating && 'Floating', sound && 'sound'].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase()) || 'All off'} autoFocus>
+        <SettingsCard icon={Sparkles} title="Look and feel" scope="device" status={[floating && 'Floating', colours && 'artwork colors', sound && 'sound'].filter(Boolean).join(' · ').replace(/^./, (c) => c.toUpperCase()) || 'All off'} autoFocus>
           <SwitchRow title="Floating UI" hint="The sidebar and the player float, with space around them and rounded corners." on={floating} onChange={setFloatingUi} />
+          <SwitchRow title="Colors from the artwork" hint="Pages and the player take on the colors of the poster or cover they show. Turn off to keep Lithium’s own colors everywhere." on={colours} onChange={setArtworkColors} />
           <SwitchRow
             title="Navigation sound"
             hint="A soft tick as you move with the arrow keys or a remote."

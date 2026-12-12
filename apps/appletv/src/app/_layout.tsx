@@ -12,6 +12,7 @@ import { menuTaken } from '@/lib/menuKey'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadFrameRates } from '@/lib/frameRates'
+import { loadArtworkColors } from '@/lib/artworkColors'
 import { FrameRates } from '@/components/FrameRates'
 import { loadNavSound } from '@/lib/navSound'
 import { useAppControl } from '@/lib/remote'
@@ -30,6 +31,7 @@ export default function Layout() {
     void loadNavSound()
     void loadFloatingUi()
     void loadFrameRates()
+    void loadArtworkColors()
     void loadLocalSettings()
     void loadAgentControl()
     void loadReceiverSettings()

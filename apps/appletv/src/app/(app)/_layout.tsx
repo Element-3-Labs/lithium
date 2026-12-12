@@ -1,6 +1,6 @@
 import { motion } from '@lithium/tokens'
 import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { AddToPlaylist } from '@/components/AddToPlaylist'
 import { FeedbackDialog } from '@/components/FeedbackDialog'
 import { ItemMenuHost } from '@/components/ItemMenu'
@@ -10,12 +10,12 @@ import { VoiceHost } from '@/components/VoiceHost'
 import { ShareDialog, SponsorDialog } from '@/components/SponsorDialog'
 import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { FocusBackdrop } from '@/components/FocusBackdrop'
 import { SidebarDialog } from '@/components/settings/SidebarSettings'
 import { Sidebar } from '@/components/Sidebar'
 import { Loading } from '@/components/ui'
-import { useTheme } from '@/lib/artwork'
+import { useLiveTheme } from '@/lib/artwork'
 import { useServers, useSession } from '@/lib/session'
 
 /** The navigation theme's ground is see-through: the shell's ground and backdrop show behind pages. */
@@ -29,14 +29,20 @@ export default function Shell() {
   const { ready, server, token } = useSession()
   const { inUse, apiFor } = useServers()
   const signedIn = inUse.map((s) => s.key).join(' ')
-  const { background } = useTheme()
   // Reduced motion: no fades or easing, as the web's `prefers-reduced-motion` rule (reanimated's timings follow it already).
   const still = useReducedMotion()
-  const ground = useSharedValue(background)
-  useEffect(() => {
-    ground.value = withTiming(background, { duration: motion.base })
-  }, [background, ground])
+  // The ground eases to the artwork's on the UI thread: new colours never render the shell (and the
+  // pages in its stack).
+  const live = useLiveTheme()
+  const ground = useSharedValue(live.value.background)
+  useAnimatedReaction(
+    () => live.value.background,
+    (now, was) => {
+      if (now !== was) ground.value = withTiming(now, { duration: motion.base })
+    },
+  )
   const eased = useAnimatedStyle(() => ({ backgroundColor: ground.value }))
+  const screens = useMemo(() => ({ headerShown: false, contentStyle: { backgroundColor: 'transparent' }, animation: still ? 'none' : 'fade', animationDuration: motion.page }) as const, [still])
   // Favorites and Later on each server: the title pages' toggles and the menus' labels follow them.
   useEffect(() => {
     for (const s of inUse) loadBuiltins(apiFor(s.key), s.key)
@@ -54,7 +60,7 @@ export default function Shell() {
         <Sidebar />
         <View style={{ flex: 1 }}>
           <ThemeProvider value={see}>
-            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
+            <Stack screenOptions={screens} />
           </ThemeProvider>
         </View>
       </View>
