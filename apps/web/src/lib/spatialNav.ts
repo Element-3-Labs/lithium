@@ -239,7 +239,20 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   // Glide to it instead of jumping (the page and side-scrolling rows alike); reduced motion jumps.
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
   next.focus({ preventScroll: true })
-  next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+  const side = next.closest('[data-nav-side]')
+  if (side) revealIn(next, side)
+  else next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
   tick()
   return true
+}
+
+/** Scrolls only the boxes between `el` and `stop`: on the sticky sidebar, scrollIntoView scrolls the page too. */
+export function revealIn(el: HTMLElement, stop: Element) {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const item = el.getBoundingClientRect()
+    const area = box.getBoundingClientRect()
+    if (item.top < area.top) box.scrollTop -= area.top - item.top
+    else if (item.bottom > area.bottom) box.scrollTop += item.bottom - area.bottom
+    if (box === stop) break
+  }
 }
