@@ -17633,7 +17633,7 @@
               "string",
               "null"
             ],
-            "description": "Device kind: desktop, browser, tv."
+            "description": "Device kind: desktop, browser, tv, phone."
           },
           "playing": {
             "oneOf": [

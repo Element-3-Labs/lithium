@@ -4785,7 +4785,7 @@ export interface components {
             page: string;
             /** @description Whether playback is paused. */
             paused?: boolean | null;
-            /** @description Device kind: desktop, browser, tv. */
+            /** @description Device kind: desktop, browser, tv, phone. */
             platform?: string | null;
             playing?: null | components["schemas"]["AppPlaying"];
             /** @description What's open, like a title's name. */
