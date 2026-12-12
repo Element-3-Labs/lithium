@@ -3,6 +3,7 @@ name: lithium-e2e
 # Every e2e script of apps/web/tests/e2e/ against a real server, through its runner (run.mjs): a
 # release build of the server, the web UI, and a prepared server (generated media, matched with TMDB
 # and MusicBrainz) copied for each script. Called by lithium-production before anything is released.
+# Split across 4 runners, which share one build of the server.
 # Skipped by the runner itself: android (needs a device) and shares (needs an SMB share).
 
 on:
@@ -15,14 +16,36 @@ on:
         default: ''
 
 jobs:
-  e2e:
+  # The server, built once for the shards below; its cache is kept even when a script fails later.
+  server:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - run: cargo build --release -p lithium-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-server
+          path: target/release/lithium-server
+          retention-days: 1
+          if-no-files-found: error
+
+  # The scripts, split across runners by name (every 4th): each shard prepares its own fixture.
+  e2e:
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     env:
       E2E_HOME: ${{ github.workspace }}/e2e-home
-      # The prepared server's matching (posters, cast and crew the scripts check).
       TMDB_KEY: ${{ secrets.TMDB_KEY }}
-      # The web UI's own (Discover, titles not in a library), as apps/web/.env.local gives it locally.
       VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
       BROWSERS: chrome
     steps:
@@ -33,30 +56,38 @@ jobs:
             echo "::error::Add the repository secret TMDB_KEY: the e2e fixture matches its titles with TMDB."
             exit 1
           fi
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: e2e-server
+          path: target/release
+      - run: chmod +x target/release/lithium-server
       - name: FFmpeg (the fixture's media, the server) and rclone (the backups script's WebDAV)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg rclone
-      - run: cargo build --release -p lithium-server
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The scripts drive the runner's Google Chrome (channel: 'chrome'), already installed.
-      - name: Every e2e script
+      - name: This shard's e2e scripts
         working-directory: apps/web
-        # A deploy (workflow_call) always runs them all.
-        run: node tests/e2e/run.mjs $SCRIPTS
         env:
           SCRIPTS: ${{ github.event_name == 'workflow_dispatch' && inputs.scripts || '' }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          # Scripts asked for by hand all run on the first shard.
+          if [ -n "$SCRIPTS" ]; then
+            if [ "$SHARD" = 0 ]; then node tests/e2e/run.mjs $SCRIPTS; fi
+            exit 0
+          fi
+          names=$(ls tests/e2e/*.mjs | xargs -n1 basename | sed 's/\.mjs$//' | grep -vxE 'run|fixture' | sort | awk -v s="$SHARD" '(NR - 1) % 4 == s')
+          echo "$names" | tr '\n' ' '; echo
+          node tests/e2e/run.mjs $names
       - name: Logs and screenshots of the scripts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-runs
-          # Not the data folders' copies: just what each script said and saw.
+          name: e2e-runs-${{ matrix.shard }}
           path: |
             e2e-home/runs/**/*.log
             e2e-home/runs/**/*.png
