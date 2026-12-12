@@ -21,6 +21,7 @@ import { useSettled } from '@/lib/scene'
 import { ServerScope, useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type } from '@/theme'
+import { noteScroll } from '@/lib/scrolling'
 
 type Item = Schemas['Item']
 const PAGE = 120
@@ -304,6 +305,7 @@ function Library() {
             key={columns}
             data={settled ? items : []}
             // Three rows to start, three screens either side: enough ahead of the remote, not hundreds of tiles mounted in batches.
+            onScroll={noteScroll}
             initialNumToRender={3}
             windowSize={7}
             extraData={`${pendingFocus} ${arrived}`}

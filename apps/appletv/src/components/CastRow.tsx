@@ -9,6 +9,7 @@ import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
 import { useMain } from './Page'
+import { notesScroll } from '@/lib/scrolling'
 
 const LABELS = { creator: 'Created by', director: 'Directed by', writer: 'Written by' } as const
 /** A cast member from a provider (a title not here): no page of their own. */
@@ -52,7 +53,7 @@ export function CastRow({ credits = [], serverKey = '', people = [] }: { credits
       )}
       {portraits.length > 0 && (
         <TVFocusGuideView autoFocus style={{ marginHorizontal: -pad }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[4], paddingTop: space[2], paddingBottom: space[3], paddingHorizontal: pad }}>
+          <ScrollView horizontal {...notesScroll} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[4], paddingTop: space[2], paddingBottom: space[3], paddingHorizontal: pad }}>
             {portraits}
           </ScrollView>
         </TVFocusGuideView>

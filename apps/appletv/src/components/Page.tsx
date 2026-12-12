@@ -8,6 +8,7 @@ import { queue } from '@/lib/queue'
 import { createStore } from '@/lib/store'
 import { colors, layout, px, space, type } from '@/theme'
 import { Focusable } from './Focusable'
+import { notesScroll } from '@/lib/scrolling'
 
 /** Bumped when the sidebar's entry for the page in front is chosen again: the page goes back to its top (web AppNav). */
 export const toTop = createStore(0)
@@ -51,7 +52,7 @@ export function Page({ children, back = true, scroll = true, style }: { children
     </View>
   )
   return <Main.Provider value={{ pad, width }}>{scroll ? (
-        <ScrollView ref={scroller} contentContainerStyle={{ flexGrow: 1 }}>
+        <ScrollView ref={scroller} {...notesScroll} contentContainerStyle={{ flexGrow: 1 }}>
           {content}
         </ScrollView>
       ) : (

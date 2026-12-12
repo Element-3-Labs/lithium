@@ -7,6 +7,7 @@ import { useMain } from './Page'
 import { shownEnough } from '@/lib/bleedDim'
 import { useSettled } from '@/lib/scene'
 import { colors, layout, space, type } from '@/theme'
+import { lastScroll } from '@/lib/scrolling'
 
 /**
  * A titled row of tiles (web components/Row.tsx): poster-high tiles (10rem posters, square and wide ones as
@@ -21,6 +22,7 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
   const scrolled = useSharedValue(0)
   const onScroll = useAnimatedScrollHandler((e) => {
     scrolled.value = e.contentOffset.x
+    lastScroll.value = Date.now()
   })
   // A screenful of tiles (and two) first; the rest once the page's cross-fade is over and the app is idle,
   // in a transition the remote's presses interrupt: a page of rows opens without mounting hundreds of tiles at once.

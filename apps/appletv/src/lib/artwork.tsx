@@ -12,6 +12,7 @@ import { artworkColors } from './artworkColors'
 import { libraryCopy } from './discover'
 import { useSettled } from './scene'
 import { useSession } from './session'
+import { stillIn } from './scrolling'
 
 type Item = Schemas['Item']
 type Palette = Schemas['Palette']
@@ -161,7 +162,14 @@ export function useFocusArtwork(fallback: Art | null = null) {
   const show = useCallback(
     (art: Art | null, on: boolean) => {
       clearTimeout(timer.current)
-      timer.current = setTimeout(() => (art ? claim(owner, { server, ...art }) : release(owner)), on ? FEATURE_AFTER : motion.featureOut)
+      // The new colours and backdrop wait for the lists to be still: a recolour during a scroll makes its end stutter.
+      const apply = () => {
+        const wait = stillIn()
+        if (wait) timer.current = setTimeout(apply, wait)
+        else if (art) claim(owner, { server, ...art })
+        else release(owner)
+      }
+      timer.current = setTimeout(apply, on ? FEATURE_AFTER : motion.featureOut)
     },
     [claim, release, owner, server],
   )
