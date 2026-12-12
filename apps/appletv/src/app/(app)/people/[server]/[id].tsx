@@ -7,7 +7,7 @@ import { AuthImage } from '@/components/AuthImage'
 import { Grid } from '@/components/Grid'
 import { Page } from '@/components/Page'
 import { PosterTile } from '@/components/PosterTile'
-import { Skeleton } from '@/components/Skeleton'
+import { Reveal, Skeleton } from '@/components/Skeleton'
 import { ErrorText } from '@/components/ui'
 import { ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { ServerScope, useSession } from '@/lib/session'
@@ -75,7 +75,7 @@ function Person() {
 
   return (
     <Page>
-      <View style={{ gap: space[12] }}>
+      <Reveal style={{ gap: space[12] }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[8] }}>
           <View style={{ width: size, height: size, borderRadius: size / 2, boxShadow: `0 ${px(24)}px ${px(48)}px ${px(-16)}px rgba(0,0,0,0.7)` }}>
             <ThemedView surface="surfaceRaised" style={{ flex: 1, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
@@ -108,7 +108,7 @@ function Person() {
             </Grid>
           </View>
         ))}
-      </View>
+      </Reveal>
     </Page>
   )
 }

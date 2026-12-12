@@ -44,7 +44,7 @@ import { PlayOn } from '@/components/PlayOn'
 import { PosterTile } from '@/components/PosterTile'
 import { ScoreChips } from '@/components/ScoreChips'
 import { ServerDownState } from '@/components/ServerDown'
-import { Skeleton } from '@/components/Skeleton'
+import { Reveal, Skeleton } from '@/components/Skeleton'
 import { TileBadge } from '@/components/TileBadge'
 import { COVER, Facts, TitleHeader } from '@/components/TitleHeader'
 import { SeasonList, THUMB } from '@/components/title/SeasonList'
@@ -248,7 +248,7 @@ export default function Title() {
       <Page>
         <ErrorText>{error}</ErrorText>
         {!error && (
-          <View accessibilityState={{ busy: true }} style={{ flexDirection: 'row', gap: space[10] }}>
+          <View accessibilityState={{ busy: true }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[10] }}>
             <Skeleton style={{ width: COVER, aspectRatio: 2 / 3, borderRadius: radius.xl }} />
             <Skeleton style={{ flex: 1, height: px(160), borderRadius: radius.xl }} />
           </View>
@@ -277,7 +277,7 @@ export default function Title() {
   return (
     <ServerScope server={server}>
       <Page>
-        <View style={{ gap: space[14] }}>
+        <Reveal style={{ gap: space[14] }}>
           <TitleHeader
             title={item.title}
             shape={coverShape(item.kind)}
@@ -402,7 +402,7 @@ export default function Title() {
           <CastRow credits={item.credits} serverKey={server} />
 
           {user?.advanced && item.files.length > 0 && <Details item={item} />}
-        </View>
+        </Reveal>
       </Page>
     </ServerScope>
   )

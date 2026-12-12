@@ -13,7 +13,7 @@ import { PlaylistCover } from '@/components/PlaylistCover'
 import { EditDialog, RulesDialog, ShareDialog } from '@/components/PlaylistDialogs'
 import { type PlaylistDialog, usePlaylistMenu } from '@/components/PlaylistMenu'
 import { Avatar } from '@/components/Sidebar'
-import { Skeleton } from '@/components/Skeleton'
+import { Reveal, Skeleton } from '@/components/Skeleton'
 import { TileBadge } from '@/components/TileBadge'
 import { Button, ErrorText } from '@/components/ui'
 import { artOf, Themed, ThemedView, useFocusArtwork, useTheme } from '@/lib/artwork'
@@ -134,9 +134,9 @@ function PlaylistPage() {
   if (playlist === undefined)
     return (
       <Page>
-        <View accessibilityState={{ busy: true }} style={{ gap: space[8] }}>
-          <Skeleton style={{ width: px(192), height: px(192), borderRadius: radius.xl }} />
-          <Skeleton style={{ height: px(160), maxWidth: px(768), borderRadius: radius.xl }} />
+        <View accessibilityState={{ busy: true }} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[8] }}>
+          <Skeleton style={{ width: COVER, height: COVER, borderRadius: radius.xl }} />
+          <Skeleton style={{ flex: 1, height: px(160), maxWidth: px(768), borderRadius: radius.xl }} />
         </View>
       </Page>
     )
@@ -175,7 +175,7 @@ function PlaylistPage() {
 
   return (
     <Page>
-      <View style={{ gap: space[10] }}>
+      <Reveal style={{ gap: space[10] }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[8] }}>
           <PlaylistCover covers={playlist.covers} kind={playlist.kind} width={COVER} style={{ boxShadow: `0 ${px(24)}px ${px(48)}px ${px(-16)}px rgba(0,0,0,0.7)` }} />
           <View style={{ flex: 1, gap: space[4] }}>
@@ -245,7 +245,7 @@ function PlaylistPage() {
         ) : (
           <Text style={[type.body, { color: colors.muted }]}>{smart ? 'Nothing matches its rules right now.' : can(playlist.role, 'add') ? 'Nothing here yet. Use “Add to playlist…” in any title’s menu.' : 'Nothing here yet.'}</Text>
         )}
-      </View>
+      </Reveal>
       {dialog}
       <ShareDialog playlist={playlist} open={open === 'share'} onClose={() => setOpen(null)} onChanged={() => void load()} />
       <EditDialog playlist={playlist} open={open === 'edit'} onClose={() => setOpen(null)} onSaved={saved} />
