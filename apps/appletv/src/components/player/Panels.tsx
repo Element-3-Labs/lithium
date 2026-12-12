@@ -9,6 +9,7 @@ import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { Dialog } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
+import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import type { PlayerEpisode } from '@/lib/series'
 import { ServerScope, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
@@ -20,10 +21,12 @@ import { colors, px, radius, space, type } from '@/theme'
 function Sheet({ open, onClose, onDismiss, title, width, children }: { open: boolean; onClose: () => void; onDismiss?: () => void; title: string; width: number; children: ReactNode }) {
   const theme = useTheme()
   const { height } = useWindowDimensions()
+  // Floating UI: inset from the screen's edges, rounded and bordered all round, as the sidebar and the bars.
+  const floating = floatingUi.use()
   return (
     <Modal transparent visible={open} animationType="none" onRequestClose={onClose} onDismiss={onDismiss}>
       <Animated.View entering={FadeIn.duration(motion.sheetIn)} style={{ flex: 1, flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.8)' }}>
-        <Animated.View entering={SlideInRight.duration(motion.sheetIn).easing(Easing.bezier(0.2, 0.8, 0.2, 1))} style={{ width, height, borderLeftWidth: 1, borderColor: theme.border, backgroundColor: theme.background }}>
+        <Animated.View entering={SlideInRight.duration(motion.sheetIn).easing(Easing.bezier(0.2, 0.8, 0.2, 1))} style={[{ width, height, borderLeftWidth: 1, borderColor: theme.border, backgroundColor: theme.background }, floating && { ...floatingPanel, height: height - 2 * space[3], margin: space[3], borderColor: theme.border }]}>
           <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight style={{ flex: 1 }}>
             <ScrollView contentContainerStyle={{ paddingBottom: space[8] }}>
               <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), letterSpacing: 0, color: colors.foreground, padding: space[6], paddingBottom: space[2] }]}>
