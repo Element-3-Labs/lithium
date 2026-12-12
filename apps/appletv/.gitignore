@@ -2,5 +2,5 @@ node_modules/
 .expo/
 dist/
 android/
-ios/
+/ios/
 expo-env.d.ts

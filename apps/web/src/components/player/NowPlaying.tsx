@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { Link } from '@/lib/nav'
-import { closeNowPlaying, leaveNowPlaying, nowPlaying } from '@/lib/nowPlaying'
+import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
 import { entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
 import { cn } from '@/lib/utils'
@@ -33,8 +33,9 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
   // Asked for only while the player shows; downloaded (LRCLIB) only while the Lyrics panel is open.
   const { lyrics, status: lyricsStatus } = useLyrics(props.server, open ? props.itemId : undefined, panel === 'lyrics')
-  // Already open when drawn: the next song, not an opening, so it doesn't slide in again.
-  const [reopened] = useState(open)
+  // Open for a while when drawn: the next song, not an opening, so it doesn't slide in again. Drawn as it
+  // opens (a phone opens it with the song it starts), it slides in.
+  const [reopened] = useState(() => open && Date.now() - openedAt > 500)
   const { title, poster, server, paused, position, duration } = props
   const sheet = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
@@ -61,7 +62,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 object-cover opacity-35 blur-3xl" />}
+          {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 transform-gpu object-cover opacity-35 blur-3xl" />}
           <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
             <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
@@ -229,6 +230,8 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
       const element = target(g.axis)
       if (!element) return
       element.style.transition = ''
+      // Its own layer while the finger moves it: slid, not drawn again on every move (settle drops it).
+      element.style.willChange = 'transform'
       if (g.axis === 'x') element.dataset.sliding = ''
       element.style.transform = g.axis === 'x' ? `translateX(${neighbour(d) ? d : resist(d)}px)` : `translateY(${Math.max(0, d)}px)`
     },

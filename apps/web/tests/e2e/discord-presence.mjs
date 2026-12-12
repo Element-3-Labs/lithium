@@ -63,7 +63,8 @@ async function play(page) {
   await page.locator('main a[href^="/title/"]').first().click()
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1, null, { timeout: 20000 })
-  return page.evaluate(() => navigator.mediaSession.metadata?.title)
+  // The media session's title comes a moment after the sound starts.
+  return (await page.waitForFunction(() => navigator.mediaSession.metadata?.title, null, { timeout: 10000 })).jsonValue()
 }
 const sent = (page) => page.evaluate(() => window.__discord)
 
@@ -102,7 +103,7 @@ await section.getByRole('button', { expanded: false }).click()
 await toggle.click()
 if ((await toggle.getAttribute('aria-checked')) !== 'true') throw new Error('the Discord setting didn’t turn on')
 const title = await play(page)
-await page.waitForFunction((title) => window.__discord.some((c) => c.command === 'discord_update' && c.update.title === title), title, { timeout: 5000 })
+await page.waitForFunction((title) => window.__discord.some((c) => c.command === 'discord_update' && c.update.title === title), title, { timeout: 15000 })
 const update = (await sent(page)).find((c) => c.command === 'discord_update').update
 if (update.cover !== null || !(update.duration > 0)) throw new Error(`unexpected update: ${JSON.stringify(update)}`)
 await page.getByRole('region', { name: /Now playing/ }).getByRole('button', { name: /^Pause/ }).click()

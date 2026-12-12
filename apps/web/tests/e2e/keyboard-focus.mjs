@@ -221,6 +221,8 @@ async function run(name) {
   await expectRing('Home’s first media')
 
   step('Enter on a tile scrolled out of view, then Back: focus returns to that same tile (a second copy of its link)')
+  // Home loads its rows again: Down can't reach the playlist's before it's there (slow runners).
+  await everything.locator('[data-media]').first().waitFor()
   await until('ArrowDown', (x) => x.row === 'Everything')
   await until('ArrowLeft', (x) => x.tile === 0)
   // The first tile out of view whose link shows earlier on the page too (an album's second song, a title in Recently added).

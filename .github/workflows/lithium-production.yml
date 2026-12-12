@@ -1,7 +1,7 @@
 name: lithium-production
 
-# A push to env/production: every test and every e2e script, then (for a new version) every app and server built into a
-# draft release, published only when all built, then the website deployed with links to it.
+# A push to env/production: every test and every e2e script while (for a new version) every app and server is built into a
+# draft release, published only when all built and all tests passed, then the website deployed with links to it.
 # Anything failing stops what comes after: nothing half-built is published or deployed.
 # See docs/RELEASING.md.
 
@@ -79,19 +79,21 @@ jobs:
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
 
+  # Built while the tests run, into a draft: publishing (below) waits for every test.
   release:
-    needs: [tested, ci, e2e, version]
-    # Tested now, or already, and every e2e script passed: never after a failed test.
-    if: >-
-      always() && needs.version.outputs.new == 'true' && needs.e2e.result == 'success' &&
-      (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true'))
+    needs: version
+    if: needs.version.outputs.new == 'true'
     uses: ./.github/workflows/lithium-release.yml
     with:
       version: ${{ needs.version.outputs.version }}
     secrets: inherit
 
   publish:
-    needs: [version, release]
+    needs: [tested, ci, e2e, version, release]
+    # Every build passed, and the tests (now or already) and every e2e script: never after a failure.
+    if: >-
+      always() && needs.release.result == 'success' && needs.e2e.result == 'success' &&
+      (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -99,13 +101,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "v${{ needs.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+      # shortcut: no Docker image while releases are macOS only (lithium-release); drop the `if`s to tag it again.
       - uses: docker/login-action@v3
+        if: false
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - uses: docker/setup-buildx-action@v3
+        if: false
       - name: The server's Docker image becomes `latest`
+        if: false
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/lithium"
           docker buildx imagetools create -t "$image:latest" "$image:${{ needs.version.outputs.version }}"

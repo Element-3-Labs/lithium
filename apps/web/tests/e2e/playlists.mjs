@@ -113,6 +113,8 @@ async function run(name) {
   step('hovering a song shows its album’s cover behind the page')
   // FocusBackdrop's picture, once it has faded in.
   const behind = () => alex.evaluate(() => [...document.images].find((i) => i.className.includes('h-[70vh]') && i.className.includes('opacity-30'))?.getAttribute('src') ?? null)
+  // The page cross-fades in: until the view transition ends, the pointer is over its snapshot, not the rows.
+  await alex.waitForFunction(() => !document.getAnimations().some((a) => String(a.effect?.pseudoElement ?? '').startsWith('::view-transition')))
   const songRow = alex.getByRole('list', { name: 'Playlist' }).locator(':scope > li[data-row]').first()
   const box = await songRow.boundingBox()
   await alex.mouse.move(box.x + 300, box.y + box.height / 2, { steps: 5 })
@@ -124,8 +126,6 @@ async function run(name) {
   step('he drags the second item first, removes one, and plays it')
   const rows = alex.getByRole('list', { name: 'Playlist' }).locator(':scope > li[data-row]')
   const titles = () => rows.evaluateAll((els) => els.map((el) => el.querySelector('[data-act="play"]')?.getAttribute('aria-label')))
-  // The page change's view transition catches the pointer while it runs.
-  await alex.waitForFunction(() => !document.getAnimations().some((a) => String(a.effect?.pseudoElement ?? '').startsWith('::view-transition')))
   const before = await titles()
   const second = await rows.nth(1).boundingBox()
   const first = await rows.nth(0).boundingBox()

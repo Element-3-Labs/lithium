@@ -23,6 +23,8 @@ on any distribution since 2018; Windows on Arm's too. The Docker image is made f
 script or a failed build stops everything after it: the release stays a draft (apps don't see it), and the website
 isn't deployed.
 
+**For now, releases are macOS only** (while the Mac and iOS apps are tested): lithium-release builds only the Mac app and server, and no Docker image; its `shortcut:` comments say what to put back.
+
 Platforms: macOS 12+ (Apple silicon and Intel), Windows 10+ (x64), Linux x64 (`.deb`, AppImage).
 Server archives for those and for Linux arm64, Linux 32-bit Arm (armv7) and Windows on Arm; the
 Docker image for `linux/amd64`, `linux/arm64` and `linux/arm/v7`. The Linux archives need glibc 2.28
@@ -85,7 +87,7 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    `pnpm --filter @lithium/api-client generate` (the API description carries the version; CI checks it). Add the version's section to `CHANGELOG.md` (`## 0.2.0 — <date>`, what changed for the people who use it): it becomes the release's notes and the apps' update prompt. Commit.
 2. Deploy: force-push `main` into `env/production`: `git push --force origin main:env/production`.
    That's the only way to deploy: `env/production` is always a copy of `main`, never committed on.
-3. **lithium-production** runs: tests → builds → release "Lithium 0.2.0" published (with
+3. **lithium-production** runs: tests and builds side by side → release "Lithium 0.2.0" published (with
    `latest.json`, the desktop app's update feed, and `server-app.json`, the Lithium Server app's,
    written by `scripts/updater-json.mjs` from the bundles' signatures) → website deployed with
    links to it. Installed desktop apps see the update at their next start and offer to install

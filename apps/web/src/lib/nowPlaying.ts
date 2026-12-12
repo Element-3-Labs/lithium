@@ -3,6 +3,9 @@ import { createStore } from './store'
 /** Whether the full-screen player shows. */
 export const nowPlaying = createStore(false)
 
+/** When it last opened (ms): a player drawn just after is the opening, later a song change. */
+export let openedAt = 0
+
 /** It added a history entry (a copy of the page's), so Back closes it rather than leaving the page. */
 let pushed = false
 
@@ -10,6 +13,7 @@ export function openNowPlaying() {
   if (nowPlaying.get()) return
   history.pushState(history.state, '')
   pushed = true
+  openedAt = Date.now()
   nowPlaying.set(true)
 }
 

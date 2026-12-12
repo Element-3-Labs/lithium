@@ -5,8 +5,8 @@ import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Compass, House, Inbox, 
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
-import { useReducedMotion } from 'react-native-reanimated'
-import { useTheme } from '@/lib/artwork'
+import Animated, { useAnimatedStyle, useReducedMotion } from 'react-native-reanimated'
+import { useLiveTheme, useTheme } from '@/lib/artwork'
 import { appVersion, feedbackOpen } from '@/lib/feedback'
 import { useAllLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
@@ -38,7 +38,6 @@ const SHOWN = 3
  */
 export function Sidebar() {
   const { api, user } = useSession()
-  const theme = useTheme()
   const pathname = usePathname()
   // Every server's libraries; the order, hidden entries and playlists are the primary server's (the person's account).
   const libraries = useAllLibraries()
@@ -116,9 +115,10 @@ export function Sidebar() {
       autoFocus
       trapFocusUp
       trapFocusDown
-      style={[{ width: layout.sidebar, backgroundColor: theme.surface, paddingHorizontal: space[4], paddingVertical: space[5] }, floating && { marginVertical: space[3], marginLeft: space[3], borderColor: theme.border }, floating && floatingPanel]}
+      style={[{ width: layout.sidebar, paddingHorizontal: space[4], paddingVertical: space[5] }, floating && { marginVertical: space[3], marginLeft: space[3], borderColor: 'transparent' }, floating && floatingPanel]}
       accessibilityLabel="Main"
     >
+      <Panel floating={floating} />
       {/* The logo (32 px, 6 px in) sits over the entries' icons; the name starts where their labels do. */}
       {/* The sidebar's own settings sit at the end of the logo's row (web AppNav). */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2], marginBottom: space[5] }}>
@@ -132,14 +132,9 @@ export function Sidebar() {
 
       {/* Keys enter the row at Search (web data-nav-entry). */}
       <TVFocusGuideView destinations={entry ? [entry] : []} accessibilityLabel="Explore" style={{ marginBottom: space[4], flexDirection: 'row', gap: space[0.5], borderRadius: radius.lg, backgroundColor: colors.foreground5, padding: space[1] }}>
-        {explore.map((link, i) => {
-          const on = link.on ?? active(link.to)
-          return (
-            <Focusable key={link.to} ref={i === 0 ? setEntry : undefined} radius={radius.md} accessibilityRole={link.press ? 'button' : 'link'} accessibilityLabel={link.label} accessibilityState={link.press ? { selected: on } : undefined} onPress={link.press ?? go(link.to)} style={{ flex: 1, height: px(36), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? theme.surfaceRaised : undefined }}>
-              <link.icon size={px(20)} color={on ? theme.accent : colors.muted} />
-            </Focusable>
-          )
-        })}
+        {explore.map((link, i) => (
+          <ExploreLink key={link.to} ref={i === 0 ? setEntry : undefined} link={link} on={link.on ?? active(link.to)} onPress={link.press ?? go(link.to)} />
+        ))}
       </TVFocusGuideView>
 
       {/* Many libraries and playlists scroll above the person's menu, which stays in place. The list reaches
@@ -150,6 +145,26 @@ export function Sidebar() {
 
       {user && <UserMenu user={user} />}
     </TVFocusGuideView>
+  )
+}
+
+/**
+ * The sidebar's surface, coloured on the UI thread: a new artwork colour doesn't render the sidebar (its
+ * libraries, playlists and covers). Floating, it draws the panel's border too, over the outer view's clear one.
+ */
+function Panel({ floating }: { floating: boolean }) {
+  const live = useLiveTheme()
+  const tinted = useAnimatedStyle(() => ({ backgroundColor: live.value.surface, borderColor: live.value.border }))
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, floating && { top: -1, left: -1, right: -1, bottom: -1, borderWidth: 1, borderRadius: floatingPanel.borderRadius }, tinted]} />
+}
+
+/** One of the Explore row's links: the current one on the raised step, its icon in the accent. */
+function ExploreLink({ ref, link, on, onPress }: { ref?: Ref<View>; link: { label: string; icon: LucideIcon; press?: () => void }; on: boolean; onPress: () => void }) {
+  const theme = useTheme()
+  return (
+    <Focusable ref={ref} radius={radius.md} accessibilityRole={link.press ? 'button' : 'link'} accessibilityLabel={link.label} accessibilityState={link.press ? { selected: on } : undefined} onPress={onPress} style={{ flex: 1, height: px(36), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? theme.surfaceRaised : undefined }}>
+      <link.icon size={px(20)} color={on ? theme.accent : colors.muted} />
+    </Focusable>
   )
 }
 
