@@ -1,6 +1,6 @@
 import { effects, motion } from '@lithium/tokens'
 import type { ReactNode } from 'react'
-import { type DimensionValue, StyleSheet, type ViewStyle } from 'react-native'
+import { type DimensionValue, StyleSheet, View, type ViewStyle } from 'react-native'
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useLiveTheme } from '@/lib/artwork'
 import { layout, px, radius } from '@/theme'
@@ -39,11 +39,13 @@ export function TileFrame({ state, width, height, aspectRatio, corner = radius.l
   )
 }
 
-/** The tile's ground (the theme's raised surface), following the artwork's colours on the UI thread. */
+/**
+ * The tile's ground: the theme's raised surface, as white over the page's ground (8% matches
+ * `surfaceMix.raised` on the default ground). It takes the artwork's tint from what's under it, so
+ * a recolour updates no tile: with a colour of its own, one recolour updated every tile on Home in one frame.
+ */
 export function Ground({ corner = radius.lg, children }: { corner?: number; children: ReactNode }) {
-  const live = useLiveTheme()
-  const ground = useAnimatedStyle(() => ({ backgroundColor: live.value.surfaceRaised }))
-  return <Animated.View style={[{ flex: 1, borderRadius: corner, overflow: 'hidden' }, ground]}>{children}</Animated.View>
+  return <View style={{ flex: 1, borderRadius: corner, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)' }}>{children}</View>
 }
 
 /** A bar in the theme's accent (the resume bar), following the artwork's colours on the UI thread. */
@@ -57,6 +59,7 @@ export function Accent({ width, style }: { width: DimensionValue; style?: ViewSt
 function FocusRing({ shown, radius: corner }: { shown: SharedValue<number>; radius: number }) {
   const live = useLiveTheme()
   const out = layout.ring + layout.ringOffset
-  const ring = useAnimatedStyle(() => ({ opacity: shown.value, borderColor: live.value.accent }))
+  // Only the shown ring takes the accent: the others keep their values, so a recolour updates none of them.
+  const ring = useAnimatedStyle(() => (shown.value ? { opacity: shown.value, borderColor: live.value.accent } : { opacity: 0, borderColor: 'transparent' }))
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: -out, left: -out, right: -out, bottom: -out, borderWidth: layout.ring, borderRadius: corner + out }, ring]} />
 }
