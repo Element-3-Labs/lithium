@@ -3,7 +3,7 @@ import { type CalendarKind, dayLabel, dayOfMonth, filterReleases, type Release, 
 import type { Found } from '@lithium/core/src/discover/cache'
 import { locale } from '@lithium/core/src/discover/tmdb'
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { CalendarEntry } from '@/components/CalendarEntry'
 import { Focusable } from '@/components/Focusable'
@@ -202,18 +202,16 @@ export default function Calendar() {
                           </>
                         )}
                       </Themed>
-                      {list.length ? (
-                        <ScrollView contentContainerStyle={{ gap: space[1], padding: space[1] }}>
-                          {list.map((r) => (
-                            <CalendarEntry key={r.title.ref} title={r.title} status={status(r.title)} onFeature={onFeature} autoFocus={(landing && r === landOn) || (!!wantOn && r === wantOn)} />
-                          ))}
-                        </ScrollView>
-                      ) : (
-                        // An empty day takes focus itself, so the remote walks through the whole week.
-                        <Focusable accessibilityLabel={`${dayLabel(day)}: nothing`} hasTVPreferredFocus={(landing && isToday) || day === wantDay} onFocus={arrive} radius={radius.md} style={{ paddingHorizontal: space[2.5], paddingBottom: space[1] }}>
-                          <Text style={muted}>Nothing</Text>
-                        </Focusable>
-                      )}
+                      <DayItems>
+                        {list.length ? (
+                          list.map((r) => <CalendarEntry key={r.title.ref} title={r.title} status={status(r.title)} onFeature={onFeature} autoFocus={(landing && r === landOn) || (!!wantOn && r === wantOn)} />)
+                        ) : (
+                          // An empty day takes focus itself, so the remote walks through the whole week.
+                          <Focusable accessibilityLabel={`${dayLabel(day)}: nothing`} hasTVPreferredFocus={(landing && isToday) || day === wantDay} onFocus={arrive} radius={radius.md} style={{ paddingHorizontal: space[2.5], paddingBottom: space[1] }}>
+                            <Text style={muted}>Nothing</Text>
+                          </Focusable>
+                        )}
+                      </DayItems>
                     </View>
                   )
                 })}
@@ -225,6 +223,29 @@ export default function Calendar() {
         )}
       </View>
     </Page>
+  )
+}
+
+/**
+ * A day's entries, scrolling on their own, then a focus guide over the column's space below them that hands
+ * focus to the last one: tvOS looks straight across, so Left/Right from an entry lower than all of a
+ * shorter day's would skip that day (web moveFocus takes the nearest).
+ */
+function DayItems({ children }: { children: ReactNode }) {
+  const [last, setLast] = useState<View | null>(null)
+  return (
+    <>
+      {Array.isArray(children) ? (
+        <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: space[1], padding: space[1] }}>
+          {children.slice(0, -1)}
+          <View ref={setLast}>{children.at(-1)}</View>
+        </ScrollView>
+      ) : (
+        // A lone "Nothing" stays out of a ScrollView, which would clip its focus ring.
+        <View ref={setLast}>{children}</View>
+      )}
+      <TVFocusGuideView destinations={last ? [last] : []} style={{ flex: 1 }} />
+    </>
   )
 }
 
