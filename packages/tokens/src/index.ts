@@ -102,7 +102,6 @@ export const effects = {
   backdropOpacity: 0.3,
   /** The default backdrop's amber glow and grain. */
   glowOpacity: 0.045,
-  glowBlur: 120,
   grainOpacity: 0.04,
   /** A row's tile less visible than this is dimmed to `dimmed`. */
   visible: 0.98,

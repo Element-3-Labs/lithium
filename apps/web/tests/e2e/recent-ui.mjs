@@ -110,6 +110,8 @@ async function run(name) {
   if ((await artBg(page)) === albumColors.background) throw new Error('the page is tinted before any song is hovered')
   const tile = row.locator('[data-media]').first()
   await tile.scrollIntoViewIfNeeded()
+  // A pointer moving while the page scrolls doesn't feature tiles (useFeatureEvents): the scroll settles first.
+  await page.waitForTimeout(300)
   const box = await tile.boundingBox()
   // In steps: the tile follows a real mouse move (with movement), not the page scrolling under it.
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3, { steps: 5 })
