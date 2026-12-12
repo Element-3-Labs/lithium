@@ -62,6 +62,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A light tap felt when a tile is pressed (navigator.vibrate). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dictation and voice commands; asked the first time the mic is held. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Music in the background: a media-playback foreground service and its notification. -->

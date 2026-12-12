@@ -5,6 +5,7 @@ import { installDesktopTray } from '@/lib/desktopTray'
 import { installDiscordPresence } from '@/lib/discordPresence'
 import { installAndroidVoice } from '@/lib/androidVoice'
 import { installDesktopUpdates } from '@/lib/desktop'
+import { installTileTaps } from '@/lib/haptics'
 import { installMediaKeysAlways } from '@/lib/mediaSession'
 import { installVoiceKey } from '@/lib/voice'
 import { Menu } from 'lucide-react'
@@ -106,6 +107,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useEffect(() => void installDesktopVoice(), [])
   useEffect(() => void installAndroidVoice(), [])
   useEffect(installMediaKeysAlways, [])
+  useEffect(installTileTaps, [])
   // The desktop app's updates, offered as they're found.
   useEffect(() => {
     const stop = installDesktopUpdates()

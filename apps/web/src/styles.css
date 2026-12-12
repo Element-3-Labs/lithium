@@ -268,3 +268,9 @@ html.tv .glow { animation: none; }
    with nothing to load again, drawn as nothing and taking no room. Not `display: none` (React's Activity):
    that stopped its effects (each page loaded everything again on Back) and lets iOS drop its decoded pictures. */
 [data-page][data-kept] { content-visibility: hidden; visibility: hidden; height: 0; overflow: hidden; }
+
+/* A media tile pressed (finger, mouse or remote's OK) sinks a little, felt before the page changes. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-media] { transition: scale 120ms ease-out; }
+  [data-media]:active { scale: 0.96; }
+}

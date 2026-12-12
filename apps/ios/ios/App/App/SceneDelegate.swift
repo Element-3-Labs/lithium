@@ -30,6 +30,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 class MainViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PageSlidePlugin())
+        bridge?.registerPluginInstance(HapticPlugin())
         #if targetEnvironment(simulator)
         testSignIn()
         #endif
@@ -223,5 +224,18 @@ class PageSlidePlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerDelegate 
         animator.addAnimations(change)
         animator.addCompletion { _ in done() }
         animator.startAnimation()
+    }
+}
+
+/** A light tap felt in the hand when a tile is pressed (the web view has no vibration on iOS). */
+@objc(HapticPlugin)
+class HapticPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "HapticPlugin"
+    let jsName = "Haptic"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "tap", returnType: CAPPluginReturnNone)]
+    private lazy var generator = UIImpactFeedbackGenerator(style: .light)
+
+    @objc func tap(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { self.generator.impactOccurred() }
     }
 }
