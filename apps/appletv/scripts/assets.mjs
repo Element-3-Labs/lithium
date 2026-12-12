@@ -66,6 +66,8 @@ pcm.writeUInt16LE(16, 34)
 pcm.write('data', 36)
 pcm.writeUInt32LE(samples * 2, 40)
 writeFileSync(out('sounds/tick.wav'), pcm)
+// tvOS plays it itself on focus moves (modules/focus-sound bundles it).
+writeFileSync(new URL('../modules/focus-sound/ios/tick.wav', import.meta.url), pcm)
 
 // Glow and grain, drawn by Chrome from styles.css's own rules, at full strength: the app applies
 // their opacity (0.045, 0.04), which keeps the 8-bit image from banding.
