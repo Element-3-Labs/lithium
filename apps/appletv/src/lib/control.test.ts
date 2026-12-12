@@ -127,6 +127,8 @@ describe('holding Play/Pause', () => {
     expect(listensOnHold(false, '/')).toBe(false)
     expect(listensOnHold(true, '/search')).toBe(true)
     expect(listensOnHold(true, '/play/12')).toBe(false)
+    expect(listensOnHold(true, '/playlists')).toBe(true)
+    expect(listensOnHold(true, '/playlists/s-key-3')).toBe(true)
     expect(listensOnHold(true, '/profiles')).toBe(false)
   })
 })

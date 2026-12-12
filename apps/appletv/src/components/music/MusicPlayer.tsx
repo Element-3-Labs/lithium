@@ -8,6 +8,7 @@ import Video, { type VideoRef } from 'react-native-video'
 import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
 import { Button } from '@/components/ui'
 import { casting, control } from '@/lib/cast'
+import { onVideoPlayer } from '@/lib/control'
 import { useEqualizer } from '@/lib/equalizer'
 import {
   closePlayer,
@@ -165,7 +166,7 @@ export function MusicPlayer() {
   }, [upcomingKey])
 
   // The remote's Play/Pause, outside the video player (which has its own).
-  const onVideo = pathname.startsWith('/play')
+  const onVideo = onVideoPlayer(pathname)
   const onVideoRef = useRef(onVideo)
   onVideoRef.current = onVideo
   // Holding Down goes to the bar's Play/Pause, from any page; not over the full player, the queue

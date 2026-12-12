@@ -149,8 +149,11 @@ export function reportDue(last: { key: string; position: number; at: number; pau
 /** Pages outside the signed-in shell (web layout 'bare'). */
 const BARE = ['/connect', '/sign-in', '/profiles']
 
+/** The video player's page, `/play/[file]` (not `/playlists`). */
+export const onVideoPlayer = (pathname: string) => pathname.startsWith('/play/')
+
 /** Holding Play/Pause speaks a command: signed in, in the shell, and not in the video player (Play/Pause is its own). */
-export const listensOnHold = (signedIn: boolean, pathname: string) => signedIn && !BARE.includes(pathname) && !pathname.startsWith('/play')
+export const listensOnHold = (signedIn: boolean, pathname: string) => signedIn && !BARE.includes(pathname) && !onVideoPlayer(pathname)
 
 /** What a remote shows of what plays (not the position): a report goes when it changes. */
 export const playingKey = (now: Now | null) => (now ? [now.kind, now.ref, now.title, now.paused, Math.round(now.duration), !!now.next, !!now.previous].join('|') : '')
