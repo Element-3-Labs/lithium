@@ -605,7 +605,8 @@ async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
     let media = tempfile::tempdir().unwrap();
     let album = media.path().join("Artist/Album (2020)");
     std::fs::create_dir_all(&album).unwrap();
-    // Five minutes: a growing playlist would be served at its first three segments.
+    // A minute (15 segments): a growing playlist would be served at its first few. Short enough to
+    // convert well within `SONG_WHOLE_WAIT` on a busy CI machine.
     let made = Command::new("ffmpeg")
         .args([
             "-v",
@@ -614,7 +615,7 @@ async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:duration=300",
+            "sine=frequency=440:duration=60",
         ])
         .args([
             "-metadata",
