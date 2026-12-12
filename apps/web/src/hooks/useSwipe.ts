@@ -55,13 +55,15 @@ const SETTLE = 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)'
 
 /** Moves `element` to `transform`, sliding unless motion is reduced, then calls `done`. */
 export function settle(element: HTMLElement, transform: string, done?: () => void) {
+  // Settled, it gives back the layer a drag gave it (`will-change`).
+  const finish = () => ((element.style.transition = ''), (element.style.willChange = ''), done?.())
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || element.style.transform === transform) {
     element.style.transform = transform
-    return done?.()
+    return finish()
   }
   element.style.transition = SETTLE
   element.style.transform = transform
-  element.addEventListener('transitionend', () => ((element.style.transition = ''), done?.()), { once: true })
+  element.addEventListener('transitionend', finish, { once: true })
 }
 
 /**
@@ -98,6 +100,7 @@ export function useDragToClose(sheet: RefObject<HTMLElement | null>, close: () =
       const element = sheet.current
       if (!element) return
       element.style.transition = ''
+      element.style.willChange = 'transform'
       element.style.transform = `translate${across ? 'X' : 'Y'}(${d > 0 ? d : resist(d)}px)`
     },
     onPointerUp: (event: PointerEvent) => {

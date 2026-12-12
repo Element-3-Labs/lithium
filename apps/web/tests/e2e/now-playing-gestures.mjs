@@ -56,6 +56,8 @@ await page.locator('[data-media]').first().click()
 await page.getByRole('button', { name: /^Play / }).first().click()
 const player = page.getByRole('dialog')
 await player.waitFor({ timeout: 15000 })
+// Opened with the song it starts, it still slides up from the bottom.
+if ((await player.evaluate((el) => getComputedStyle(el).animationName)) !== 'sheet-in') throw new Error('the full player didn’t slide in from the bottom')
 await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
 // The fixture's songs last 12 s: paused, none ends mid-test (a new song plays, so again after each).
 const pause = async () => {
@@ -73,9 +75,16 @@ await page.screenshot({ path: `${out}/now-playing-gestures-portrait.png` })
 
 step('a short drag down follows the finger and springs back')
 let at = await center(cover)
-await drag(at, { x: at.x, y: at.y + 120 }, { during: async () => near((await translate(player)).f, 120, 'the sheet under the finger') })
+const layer = () => player.evaluate((el) => el.style.willChange)
+await drag(at, { x: at.x, y: at.y + 120 }, {
+  during: async () => {
+    near((await translate(player)).f, 120, 'the sheet under the finger')
+    if ((await layer()) !== 'transform') throw new Error('the dragged sheet isn’t on its own layer')
+  },
+})
 await page.waitForTimeout(400)
 near((await translate(player)).f, 0, 'the sheet after springing back')
+if (await layer()) throw new Error('the sheet kept its drag layer after springing back')
 if (!(await player.isVisible())) throw new Error('a short drag closed the player')
 
 step('a drag down past a quarter of the screen closes it')
