@@ -14,7 +14,7 @@ import { chromium } from 'playwright-core'
 const base = process.env.BASE_URL ?? 'http://localhost:18900'
 const media = process.env.MEDIA_DIR
 if (!media) throw new Error('MEDIA_DIR is required')
-const out = new URL('../src/assets/screenshots/', import.meta.url).pathname
+const out = process.env.OUT_DIR ?? new URL('../src/assets/screenshots/', import.meta.url).pathname
 mkdirSync(out, { recursive: true })
 // A warm cover: the player and the app take its colours.
 const ALBUM = 'The Simple Life'
