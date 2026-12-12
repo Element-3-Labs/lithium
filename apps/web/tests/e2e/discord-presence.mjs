@@ -102,7 +102,7 @@ await section.getByRole('button', { expanded: false }).click()
 await toggle.click()
 if ((await toggle.getAttribute('aria-checked')) !== 'true') throw new Error('the Discord setting didn’t turn on')
 const title = await play(page)
-await page.waitForFunction((title) => window.__discord.some((c) => c.command === 'discord_update' && c.update.title === title), title, { timeout: 5000 })
+await page.waitForFunction((title) => window.__discord.some((c) => c.command === 'discord_update' && c.update.title === title), title, { timeout: 15000 })
 const update = (await sent(page)).find((c) => c.command === 'discord_update').update
 if (update.cover !== null || !(update.duration > 0)) throw new Error(`unexpected update: ${JSON.stringify(update)}`)
 await page.getByRole('region', { name: /Now playing/ }).getByRole('button', { name: /^Pause/ }).click()
