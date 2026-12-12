@@ -9,7 +9,7 @@ import { Page } from '@/components/Page'
 import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { ErrorText } from '@/components/ui'
-import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { ServerScope, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
@@ -32,7 +32,6 @@ export default function Screen() {
 function Person() {
   const { id } = useLocalSearchParams<{ server: string; id: string }>()
   const { api } = useSession()
-  const theme = useTheme()
   const { feature } = useFocusArtwork()
   const [person, setPerson] = useState<Schemas['Person'] | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -46,12 +45,12 @@ function Person() {
   if (notFound)
     return (
       <Page>
-        <View style={{ borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+        <ThemedView style={{ borderRadius: radius.xl, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
             Nobody to show here
           </Text>
           <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>This person isn’t in anything you can watch on this server.</Text>
-        </View>
+        </ThemedView>
       </Page>
     )
 
@@ -79,10 +78,10 @@ function Person() {
       <View style={{ gap: space[12] }}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[8] }}>
           <View style={{ width: size, height: size, borderRadius: size / 2, boxShadow: `0 ${px(24)}px ${px(48)}px ${px(-16)}px rgba(0,0,0,0.7)` }}>
-            <View style={{ flex: 1, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceRaised }}>
+            <ThemedView surface="surfaceRaised" style={{ flex: 1, borderRadius: size / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
               <Text style={[type.display, { color: colors.muted }]}>{initial(person.name)}</Text>
               {person.photo_url && <AuthImage path={person.photo_url} width={size} accessibilityLabel={person.name} style={{ position: 'absolute', top: 0, left: 0, width: size, height: size }} />}
-            </View>
+            </ThemedView>
           </View>
           <View>
             <Text accessibilityRole="header" style={[type.display, { color: colors.foreground }]}>

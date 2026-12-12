@@ -6,7 +6,7 @@ import { Text, View } from 'react-native'
 import { TileGrid, Tiles } from '@/components/DiscoverTile'
 import { LoadMore } from '@/components/LoadMore'
 import { Page, PageTitle } from '@/components/Page'
-import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { seedsFrom, useProviders, useTileStatus } from '@/lib/discover'
 import { useLanding } from '@/lib/landing'
 import { useSession } from '@/lib/session'
@@ -21,7 +21,6 @@ export default function DiscoverRowPage() {
   const kind = KINDS.find((k) => k === params.kind) ?? 'movie'
   const genre = kind !== 'music' && params.genre ? Number(params.genre) : undefined
   const { api } = useSession()
-  const theme = useTheme()
   const { maxAge } = useProviders()
   const [title, setTitle] = useState('')
   const [titles, setTitles] = useState<Found[] | null | undefined>(undefined)
@@ -68,12 +67,12 @@ export default function DiscoverRowPage() {
   if (titles === null)
     return (
       <Page>
-        <View style={{ gap: space[2], borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+        <ThemedView style={{ gap: space[2], borderRadius: radius.xl, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
             This list isn’t available
           </Text>
           <Text style={[type.body, { color: colors.muted }]}>Its provider can’t be reached right now, or the list no longer exists.</Text>
-        </View>
+        </ThemedView>
       </Page>
     )
   return (

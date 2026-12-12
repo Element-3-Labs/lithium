@@ -12,7 +12,7 @@ import { PosterTile } from '@/components/PosterTile'
 import { MadeForYou } from '@/components/radio/MadeForYou'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, Input, Select, styles } from '@/components/ui'
-import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { Themed, ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { libraryChanged, useReloadOn } from '@/lib/events'
 import { failed, playableOf, playNow, queue, startRadio } from '@/lib/queue'
 import { libraryCount, stationCaption } from '@/lib/radio'
@@ -51,7 +51,6 @@ function Library() {
   const { api, key: serverKey } = useSession()
   // With music playing, the grid ends clear of the bar (web `lg:pb-32`).
   const playing = !!queue.use()
-  const theme = useTheme()
   const { feature } = useFocusArtwork()
   const main = useMainSize()
   const [library, setLibrary] = useState<Schemas['Library'] | null>(null)
@@ -206,12 +205,12 @@ function Library() {
     return (
       <View style={{ flex: 1, paddingHorizontal: main.pad, paddingVertical: layout.mainPadY }}>
         {router.canGoBack() && <BackButton />}
-        <View style={{ borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+        <ThemedView style={{ borderRadius: radius.xl, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
             This library isn’t available
           </Text>
           <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>It may have been removed, or it isn’t shared with you.</Text>
-        </View>
+        </ThemedView>
       </View>
     )
 
@@ -232,7 +231,7 @@ function Library() {
           </Text>
           {(library?.kind === 'music' || library?.kind === 'other') && total > 0 && (
             <View style={{ marginTop: space[5], flexDirection: 'row', gap: space[3] }}>
-              <Button large primary label="Play" icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => void playableOf(api, serverKey, { library: id }).then((entries) => playNow(entries), (e: Error) => failed(e))} />
+              <Button large primary label="Play" icon={<Themed>{(theme) => <Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />}</Themed>} onPress={() => void playableOf(api, serverKey, { library: id }).then((entries) => playNow(entries), (e: Error) => failed(e))} />
               <Button large label="Shuffle" icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void playableOf(api, serverKey, { library: id }, true).then((entries) => playNow(entries), (e: Error) => failed(e))} />
               <ItemMenuButton label={`More for ${name}`} actions={queueActions((shuffle) => playableOf(api, serverKey, { library: id }, shuffle)).slice(1)} />
             </View>

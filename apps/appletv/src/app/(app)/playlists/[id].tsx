@@ -16,7 +16,7 @@ import { Avatar } from '@/components/Sidebar'
 import { Skeleton } from '@/components/Skeleton'
 import { TileBadge } from '@/components/TileBadge'
 import { Button, ErrorText } from '@/components/ui'
-import { artOf, useFocusArtwork, useTheme } from '@/lib/artwork'
+import { artOf, Themed, ThemedView, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { useServerEvents } from '@/lib/events'
 import { useLibraries } from '@/lib/libraries'
 import { loadPlaylists, playFrom } from '@/lib/playlists'
@@ -51,7 +51,6 @@ function PlaylistPage() {
   const params = useLocalSearchParams<{ id: string; dialog?: string }>()
   const id = Number(params.id)
   const { api, key, user } = useSession()
-  const theme = useTheme()
   const libraries = useLibraries()
   const [playlist, setPlaylist] = useState<Playlist | null | undefined>(undefined)
   const [playable, setPlayable] = useState<Playable[]>([])
@@ -144,12 +143,12 @@ function PlaylistPage() {
   if (!playlist)
     return (
       <Page>
-        <View style={{ gap: space[2], borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+        <ThemedView style={{ gap: space[2], borderRadius: radius.xl, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
             This playlist isn’t available
           </Text>
           <Text style={[type.body, { color: colors.muted }]}>It may have been deleted, or it isn’t shared with you any more.</Text>
-        </View>
+        </ThemedView>
       </Page>
     )
 
@@ -187,11 +186,15 @@ function PlaylistPage() {
             {playlist.description ? <Text style={[type.body, { maxWidth: px(16 * 0.55 * 68), color: 'rgba(236,236,236,0.9)' }]}>{playlist.description}</Text> : null}
             {smart && playlist.rules && (
               <View accessibilityLabel="Its rules" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-                {ruleChips(playlist.rules, (l) => libraries.find((x) => x.id === l)?.name).map((chip) => (
-                  <Text key={chip} style={[type.bodySm, { borderRadius: radius.full, overflow: 'hidden', backgroundColor: theme.surfaceRaised, paddingHorizontal: space[3], paddingVertical: space[1], color: colors.muted }]}>
-                    {chip}
-                  </Text>
-                ))}
+                <Themed>
+                  {(theme) =>
+                    ruleChips(playlist.rules!, (l) => libraries.find((x) => x.id === l)?.name).map((chip) => (
+                      <Text key={chip} style={[type.bodySm, { borderRadius: radius.full, overflow: 'hidden', backgroundColor: theme.surfaceRaised, paddingHorizontal: space[3], paddingVertical: space[1], color: colors.muted }]}>
+                        {chip}
+                      </Text>
+                    ))
+                  }
+                </Themed>
               </View>
             )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3], rowGap: space[1] }}>
@@ -209,7 +212,7 @@ function PlaylistPage() {
               )}
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3], paddingTop: space[1] }}>
-              <Button large primary autoFocus={!entries.length} label="Play" disabled={!playable.length} icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => playFrom(key, playable)} />
+              <Button large primary autoFocus={!entries.length} label="Play" disabled={!playable.length} icon={<Themed>{(theme) => <Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />}</Themed>} onPress={() => playFrom(key, playable)} />
               <Button large label="Shuffle" disabled={!playable.length} icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void shuffle()} />
               <ItemMenuButton actions={headerActions} />
             </View>

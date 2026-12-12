@@ -50,7 +50,7 @@ import { COVER, Facts, TitleHeader } from '@/components/TitleHeader'
 import { SeasonList, THUMB } from '@/components/title/SeasonList'
 import { TrackList } from '@/components/title/TrackList'
 import { Button, ErrorText } from '@/components/ui'
-import { artOf, useFocusArtwork, useTheme } from '@/lib/artwork'
+import { artOf, Themed, ThemedView, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
 import { addToQueue, copies, playableOf, playNext, playNow, queue as playQueue } from '@/lib/queue'
 import { saving } from '@/lib/saving'
@@ -81,7 +81,6 @@ export default function Title() {
   const keys = inUse.map((s) => s.key)
   const serversKey = keys.join(' ')
   const libraries = useAllLibraries()
-  const theme = useTheme()
   builtins.use()
   const playingMusic = playQueue.use()
   /** This title on every server that has it; details come from the first. */
@@ -236,12 +235,12 @@ export default function Title() {
   if (notFound)
     return (
       <Page>
-        <View style={{ borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+        <ThemedView style={{ borderRadius: radius.xl, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
             This isn’t available
           </Text>
           <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>It may have been removed, or it isn’t shared with you.</Text>
-        </View>
+        </ThemedView>
       </Page>
     )
   if (!item)
@@ -260,7 +259,7 @@ export default function Title() {
   const icon = (Icon: typeof Play, color: string, fill?: boolean) => <Icon size={px(16)} color={color} fill={fill ? color : 'none'} />
   /** Play for the person's own copies (the title opens on it); a streaming library's copy shows its line instead. */
   const playButtons = (copies: Source[], label: string) =>
-    copies.some((c) => !isStream(c)) ? <Button large primary autoFocus icon={icon(Play, theme.accentForeground, true)} label={label} onPress={() => resumeOrPlay(copies)} /> : null
+    copies.some((c) => !isStream(c)) ? <Button large primary autoFocus icon={<Themed>{(theme) => icon(Play, theme.accentForeground, true)}</Themed>} label={label} onPress={() => resumeOrPlay(copies)} /> : null
   const headerActions: MenuAction[] = [
     ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
     ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`) }] : []),
@@ -302,12 +301,12 @@ export default function Title() {
               <>
                 {item.kind === 'album' && children.length > 0 ? (
                   <>
-                    <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                    <Button large primary autoFocus label="Play" icon={<Themed>{(theme) => icon(Play, theme.accentForeground, true)}</Themed>} onPress={primaryPlay} />
                     <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
                   </>
                 ) : item.kind === 'artist' ? (
                   <>
-                    <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                    <Button large primary autoFocus label="Play" icon={<Themed>{(theme) => icon(Play, theme.accentForeground, true)}</Themed>} onPress={primaryPlay} />
                     <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
                   </>
                 ) : playable ? (
@@ -383,7 +382,7 @@ export default function Title() {
                       trailing: (
                         <>
                           {child.sources.every(isStream) && <TileBadge state="stream" />}
-                          {watchedAnywhere(child.sources) && <Check accessibilityLabel="Watched" size={px(20)} color={theme.accent} />}
+                          {watchedAnywhere(child.sources) && <Themed>{(theme) => <Check accessibilityLabel="Watched" size={px(20)} color={theme.accent} />}</Themed>}
                           <Button ghost accessibilityLabel={`Play ${child.title}`} icon={icon(Play, colors.foreground, true)} onPress={() => resumeOrPlay(child.sources)} />
                         </>
                       ),

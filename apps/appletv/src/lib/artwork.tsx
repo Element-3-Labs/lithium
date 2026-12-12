@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router'
 import { type SharedValue, useSharedValue } from 'react-native-reanimated'
 import { claimed, type Held, released } from './artStack'
 import { createContext, type ReactNode, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { View, type ViewProps } from 'react-native'
 import { colors, surfacesOf } from '@/theme'
 import { artworkColors } from './artworkColors'
 import { libraryCopy } from './discover'
@@ -80,6 +81,20 @@ function required<T>(value: T | null): T {
 export const useTheme = () => required(useContext(ThemeContext))
 /** The current colours as a shared value, for animated styles (`useAnimatedStyle`). */
 export const useLiveTheme = () => required(useContext(LiveThemeContext))
+
+/**
+ * The screen's colours read in a leaf: only this part redraws when the artwork recolours the screen, not the
+ * page around it (a page reading `useTheme()` itself redraws every row at each focus that features a title).
+ */
+export function Themed({ children }: { children: (theme: Theme) => ReactNode }) {
+  return children(useTheme())
+}
+
+/** A view filled with one of the screen's surfaces (see `Themed`); its children don't redraw with it. */
+export function ThemedView({ surface = 'surface', style, ...props }: ViewProps & { surface?: 'surface' | 'surfaceRaised' }) {
+  const theme = useTheme()
+  return <View {...props} style={[style, { backgroundColor: theme[surface] }]} />
+}
 /** What is featured now: the backdrop shows its image. */
 export const useFeatured = () => useContext(ArtContext)
 

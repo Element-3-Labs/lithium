@@ -4,14 +4,14 @@ import type { Found } from '@lithium/core/src/discover/cache'
 import { locale } from '@lithium/core/src/discover/tmdb'
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { CalendarEntry } from '@/components/CalendarEntry'
 import { Focusable } from '@/components/Focusable'
 import { Page, PageTitle, useMain } from '@/components/Page'
 import { Skeleton } from '@/components/Skeleton'
 import { Switch } from '@/components/Switch'
 import { Button, Notice, Pill, Select } from '@/components/ui'
-import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { Themed, useFocusArtwork } from '@/lib/artwork'
 import { artistsOn } from '@/lib/calendar'
 import { useProviders, useTileStatus } from '@/lib/discover'
 import { useLanding } from '@/lib/landing'
@@ -36,7 +36,6 @@ const COLUMN = px(300)
  * each scrolling on its own; focus lands on today.
  */
 export default function Calendar() {
-  const theme = useTheme()
   const { pad } = useMain()
   const { height: screen } = useWindowDimensions()
   const { featureTitle } = useFocusArtwork()
@@ -190,11 +189,19 @@ export default function Calendar() {
                   const list = shown.filter((r) => r.date === day)
                   const isToday = day === today
                   return (
-                    <View key={day} accessibilityLabel={dayLabel(day)} style={{ width: COLUMN, padding: space[1.5], borderRadius: radius.xl, backgroundColor: theme.surface, borderWidth: isToday ? 1 : 0, borderColor: withAlpha(theme.accent, 0.6) }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space[2], paddingHorizontal: space[2.5], paddingTop: space[1.5], paddingBottom: space[2] }}>
-                        <Text style={[type.label, { textTransform: 'uppercase', letterSpacing: 0.025 * px(12), color: isToday ? theme.accent : colors.muted }]}>{weekday(day)}</Text>
-                        <Text style={[type.titleSm, { fontVariant: ['tabular-nums'], color: isToday ? theme.accent : colors.foreground }]}>{dayOfMonth(day)}</Text>
-                      </View>
+                    <View key={day} accessibilityLabel={dayLabel(day)} style={{ width: COLUMN, padding: space[1.5] }}>
+                      {/* The artwork's colours in their own layers: a recolour redraws these, not the day's titles. */}
+                      <Themed>
+                        {(theme) => (
+                          <>
+                            <View style={[StyleSheet.absoluteFill, { borderRadius: radius.xl, backgroundColor: theme.surface, borderWidth: isToday ? 1 : 0, borderColor: withAlpha(theme.accent, 0.6) }]} />
+                            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space[2], paddingHorizontal: space[2.5], paddingTop: space[1.5], paddingBottom: space[2] }}>
+                              <Text style={[type.label, { textTransform: 'uppercase', letterSpacing: 0.025 * px(12), color: isToday ? theme.accent : colors.muted }]}>{weekday(day)}</Text>
+                              <Text style={[type.titleSm, { fontVariant: ['tabular-nums'], color: isToday ? theme.accent : colors.foreground }]}>{dayOfMonth(day)}</Text>
+                            </View>
+                          </>
+                        )}
+                      </Themed>
                       {list.length ? (
                         <ScrollView contentContainerStyle={{ gap: space[1], padding: space[1] }}>
                           {list.map((r) => (
