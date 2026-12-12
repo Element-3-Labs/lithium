@@ -3,6 +3,7 @@ import { providerImage, unwrap } from '@lithium/core'
 import type { Found } from '@lithium/core/src/discover/cache'
 import { motion } from '@lithium/tokens'
 import { useFocusEffect } from 'expo-router'
+import { type SharedValue, useSharedValue } from 'react-native-reanimated'
 import { claimed, type Held, released } from './artStack'
 import { createContext, type ReactNode, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { colors, surfacesOf } from '@/theme'
@@ -38,6 +39,8 @@ type Actions = { claim: (owner: object, art: Art | null) => void; release: (owne
 // only what reads the theme (most of the screen, so only when they really change).
 const ArtContext = createContext<Art | null>(null)
 const ThemeContext = createContext<Theme | null>(null)
+/** The theme on the UI thread: the many tiles follow its colours there, with no render. */
+const LiveThemeContext = createContext<SharedValue<Theme> | null>(null)
 const ActionsContext = createContext<Actions | null>(null)
 
 /** Holds what the page in front features (web: `useArtworkTheme` on `:root`, and the page's FocusBackdrop). */
@@ -50,11 +53,17 @@ export function ArtworkProvider({ children }: { children: ReactNode }) {
   const art = held.at(-1)?.art ?? null
   const theme = useMemo(() => themeOf(art?.palette), [art?.palette?.background, art?.palette?.accent, art?.palette?.text])
   const actions = useMemo(() => ({ claim, release }), [claim, release])
+  const live = useSharedValue(theme)
+  useEffect(() => {
+    live.value = theme
+  }, [theme, live])
   return (
     <ActionsContext.Provider value={actions}>
-      <ThemeContext.Provider value={theme}>
-        <ArtContext.Provider value={art}>{children}</ArtContext.Provider>
-      </ThemeContext.Provider>
+      <LiveThemeContext.Provider value={live}>
+        <ThemeContext.Provider value={theme}>
+          <ArtContext.Provider value={art}>{children}</ArtContext.Provider>
+        </ThemeContext.Provider>
+      </LiveThemeContext.Provider>
     </ActionsContext.Provider>
   )
 }
@@ -66,6 +75,8 @@ function required<T>(value: T | null): T {
 
 /** The current colours (the artwork's, else the default theme). */
 export const useTheme = () => required(useContext(ThemeContext))
+/** The current colours as a shared value, for animated styles (`useAnimatedStyle`). */
+export const useLiveTheme = () => required(useContext(LiveThemeContext))
 /** What is featured now: the backdrop shows its image. */
 export const useFeatured = () => useContext(ArtContext)
 
@@ -96,7 +107,13 @@ function paletteOf(api: ApiClient, url: string): Promise<Palette | null> {
 }
 
 /**
- * The focused tile features its item (web `useFocusArtwork`): after a 120 ms settle, cleared 400 ms after
+ * How long focus rests on a tile before it's featured: longer than the web's 120 ms (`motion.featureIn`),
+ * as each feature loads a new backdrop and recolours the screen, too much for a TV between presses.
+ */
+const FEATURE_AFTER = 350
+
+/**
+ * The focused tile features its item (web `useFocusArtwork`): after a 350 ms settle, cleared 400 ms after
  * focus leaves, so sweeping a row doesn't flicker. Without one featured, `fallback` (the page's own art) shows.
  * `featureTitle` features a provider title (Discover, Calendar, Search): the library's copy when this server
  * has one, else the provider's artwork and its colours.
@@ -108,7 +125,7 @@ export function useFocusArtwork(fallback: Art | null = null) {
   const wanted = useRef<object | null>(null)
   const show = useCallback((art: Art | null, on: boolean) => {
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => setFeatured(art), on ? motion.featureIn : motion.featureOut)
+    timer.current = setTimeout(() => setFeatured(art), on ? FEATURE_AFTER : motion.featureOut)
   }, [])
   /** `item` (on `server`, else the screen's) got the focus (`on`) or lost it; losing it is ignored once another tile has it, whichever event comes first. */
   const feature = useCallback(

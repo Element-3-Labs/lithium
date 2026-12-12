@@ -19,10 +19,12 @@ export function FocusBackdrop() {
   const image = featured?.image ?? null
   const clear = `${background}00`
   const still = useReducedMotion()
+  // The image is fetched at half its drawn width (`width` 35%, drawn over 70%): at 30% under two
+  // gradients it looks the same, and a TV decodes a quarter of the pixels on every featured title.
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <ServerScope server={featured?.server}>
-        <AuthImage path={image} width={width * 0.7} transition={still ? 0 : motion.backdrop} style={{ position: 'absolute', top: 0, right: 0, width: '70%', height: height * 0.7, opacity: effects.backdropOpacity }} />
+        <AuthImage path={image} width={width * 0.35} transition={still ? 0 : motion.backdrop} style={{ position: 'absolute', top: 0, right: 0, width: '70%', height: height * 0.7, opacity: effects.backdropOpacity }} />
       </ServerScope>
       <LinearGradient colors={[background, clear]} locations={[0.3, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
       <LinearGradient colors={[background, clear]} locations={[0.35, 1]} start={{ x: 0, y: 1 }} end={{ x: 0, y: 0 }} style={StyleSheet.absoluteFill} />

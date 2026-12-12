@@ -1,5 +1,5 @@
 import { effects, motion } from '@lithium/tokens'
-import type { ReactNode } from 'react'
+import { type ReactNode, startTransition, useEffect, useState } from 'react'
 import { Text, TVFocusGuideView, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Grid, TileHeight, TileWidth } from './Grid'
@@ -21,6 +21,16 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
   const onScroll = useAnimatedScrollHandler((e) => {
     scrolled.value = e.contentOffset.x
   })
+  // A screenful of tiles (and two) first; the rest once the app is idle, in a transition the remote's
+  // presses interrupt: a page of rows opens without mounting hundreds of tiles at once.
+  const first = Math.ceil(page / (width + space[6])) + 2
+  const [all, setAll] = useState(false)
+  useEffect(() => {
+    if (all || tiles.length <= first) return
+    const id = requestIdleCallback(() => startTransition(() => setAll(true)))
+    return () => cancelIdleCallback(id)
+  }, [all, tiles.length, first])
+  const shown = all ? tiles : tiles.slice(0, first)
   return (
     <View>
       <View style={{ marginBottom: space[4], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: space[4], rowGap: space[2] }}>
@@ -45,7 +55,7 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
               onScroll={onScroll}
               contentContainerStyle={{ gap: space[6], paddingTop: space[3], paddingBottom: space[4], paddingHorizontal: pad }}
             >
-              {tiles.map((tile, i) => (
+              {shown.map((tile, i) => (
                 <Dimmed key={i} scrolled={scrolled} pad={pad} page={page}>
                   {tile}
                 </Dimmed>

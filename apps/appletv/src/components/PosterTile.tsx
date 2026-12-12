@@ -1,19 +1,16 @@
 import type { Schemas } from '@lithium/api-client'
 import { episodeCode, plural, rtCaption, titleRef } from '@lithium/core'
-import { effects, motion } from '@lithium/tokens'
 import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react-native'
-import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Pressable, Text, View, type ViewStyle } from 'react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { memo, type ReactNode, useRef } from 'react'
+import { Pressable, Text, View } from 'react-native'
 import { tick } from '@/lib/navSound'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
-import { Ring } from './Focusable'
 import { useTileSize } from './Grid'
-import { useTheme } from '@/lib/artwork'
 import { ServerScope, useSession } from '@/lib/session'
 import { itemActions, openMenu, openTitle } from './ItemMenu'
 import { streamState, TileBadge } from './TileBadge'
+import { Accent, TileFrame, useTileFocus } from './TileFrame'
 import { useLibraries } from '@/lib/libraries'
 
 type Item = Schemas['Item']
@@ -78,12 +75,7 @@ function Tile({
   const { api, key } = useSession()
   const self = useRef<View>(null)
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${key}-${item.parent_id}` : titleRef(item, key))
-  const [focused, setFocused] = useState(false)
-  const grow = useSharedValue(1)
-  useEffect(() => {
-    grow.value = withTiming(focused ? effects.focusScale : 1, { duration: motion.base })
-  }, [focused, grow])
-  const lift = useAnimatedStyle(() => ({ transform: [{ scale: grow.value }] }))
+  const look = useTileFocus()
 
   // An episode shows as its show: the season's poster (else the show's), the show's name, which episode below.
   const asShow = item.kind === 'episode' && !!item.show_title
@@ -122,18 +114,17 @@ function Tile({
       onPress={onPress ?? (() => openTitle(ref))}
       onLongPress={() => openMenu(itemActions(api, item, key, ref), self.current)}
       onFocus={() => {
-        setFocused(true)
+        look.focus(true)
         tick()
         onFeature?.(item, true, key)
       }}
       onBlur={() => {
-        setFocused(false)
+        look.focus(false)
         onFeature?.(item, false, key)
       }}
       style={{ width, gap: space[3] }}
     >
-      <Animated.View style={[{ width, height, borderRadius: radius.lg, boxShadow: `0 ${px(8)}px ${px(24)}px ${px(-12)}px rgba(0,0,0,0.6)` }, lift]}>
-        <Ground>
+      <TileFrame state={look} width={width} height={height}>
           {cover ?? (poster ? (
             <AuthImage path={poster} width={width} style={{ width: '100%', height: '100%' }} accessibilityLabel={name} />
           ) : (
@@ -160,12 +151,10 @@ function Tile({
           )}
           {progress !== null && (
             <View accessibilityRole="progressbar" accessibilityLabel="Watched so far" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: space[1], backgroundColor: 'rgba(0,0,0,0.5)' }}>
-              <Accent style={{ width: `${progress}%`, height: '100%' }} />
+              <Accent width={`${progress}%`} style={{ height: '100%' }} />
             </View>
           )}
-        </Ground>
-        {focused && <Ring radius={radius.lg} />}
-      </Animated.View>
+      </TileFrame>
       <View style={{ paddingHorizontal: space[0.5] }}>
         <Text numberOfLines={1} style={[type.body, { color: colors.foreground, fontWeight: '500' }]}>
           {name}
@@ -178,17 +167,6 @@ function Tile({
       </View>
     </Pressable>
   )
-}
-
-// The theme's colours, read in these leaves alone: a new artwork palette (each focus move on Home)
-// redraws them, not every tile of the page.
-export function Ground({ corner = radius.lg, children }: { corner?: number; children: ReactNode }) {
-  const { surfaceRaised } = useTheme()
-  return <View style={{ flex: 1, borderRadius: corner, overflow: 'hidden', backgroundColor: surfaceRaised }}>{children}</View>
-}
-function Accent({ style }: { style: ViewStyle }) {
-  const { accent } = useTheme()
-  return <View style={[style, { backgroundColor: accent }]} />
 }
 
 /** The round black-70% marks at the top right (web TileBadge). */
