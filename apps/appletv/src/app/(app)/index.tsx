@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { arrange, childRef, continueRows, DEFAULT_SIDEBAR, episodeCode, homeStats, isoDay, libraryEntry, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, PER_ROW, plural, ROW_KINDS, type ServerHome, type Source, titleRef, unwrap } from '@lithium/core'
+import { motion } from '@lithium/tokens'
 import { type Href, router, useFocusEffect } from 'expo-router'
 import { Play, SlidersHorizontal } from 'lucide-react-native'
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
@@ -170,12 +171,16 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `serversKey` stands for `keys`
   }, [api, apiFor, serversKey, signOutOf, loadHome])
 
-  // Each time Home shows again: what was just watched joins Continue watching.
+  // Each time Home shows again: what was just watched joins Continue watching, once the cross-fade back
+  // to Home is over (every row renders again with what loads).
   const latest = useRef(load)
   latest.current = load
+  const visited = useRef(false)
   useFocusEffect(
     useCallback(() => {
-      void latest.current()
+      const timer = setTimeout(() => void latest.current(), visited.current ? motion.page : 0)
+      visited.current = true
+      return () => clearTimeout(timer)
     }, []),
   )
   // Rows or kinds changed in Home settings, or the servers in use.

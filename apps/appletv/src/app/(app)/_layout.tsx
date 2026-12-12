@@ -16,14 +16,22 @@ import { SidebarDialog } from '@/components/settings/SidebarSettings'
 import { Sidebar } from '@/components/Sidebar'
 import { Loading } from '@/components/ui'
 import { useLiveTheme } from '@/lib/artwork'
+import { Scene } from '@/lib/scene'
 import { useServers, useSession } from '@/lib/session'
+
+const layoutScene = ({ navigation, route, children }: { navigation: Parameters<typeof Scene>[0]['navigation']; route: { key: string }; children: React.ReactElement }) => (
+  <Scene navigation={navigation} routeKey={route.key}>
+    {children}
+  </Scene>
+)
 
 /** The navigation theme's ground is see-through: the shell's ground and backdrop show behind pages. */
 const see = { ...DarkTheme, colors: { ...DarkTheme.colors, background: 'transparent', card: 'transparent' } }
 
 /**
  * The web's Default layout in TV mode: the backdrop behind everything, the sidebar (which stays put),
- * and the pages beside it, cross-fading (220 ms). The ground eases to an artwork's colour over 200 ms.
+ * and the pages beside it, cross-fading (220 ms: the native fade of the page on top, `Scene` the one under
+ * it). The ground eases to an artwork's colour over 200 ms.
  */
 export default function Shell() {
   const { ready, server, token } = useSession()
@@ -60,7 +68,7 @@ export default function Shell() {
         <Sidebar />
         <View style={{ flex: 1 }}>
           <ThemeProvider value={see}>
-            <Stack screenOptions={screens} />
+            <Stack screenOptions={screens} screenLayout={layoutScene} />
           </ThemeProvider>
         </View>
       </View>

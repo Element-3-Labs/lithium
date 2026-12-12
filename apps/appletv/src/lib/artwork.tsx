@@ -10,6 +10,7 @@ import { View, type ViewProps } from 'react-native'
 import { colors, surfacesOf } from '@/theme'
 import { artworkColors } from './artworkColors'
 import { libraryCopy } from './discover'
+import { useSettled } from './scene'
 import { useSession } from './session'
 
 type Item = Schemas['Item']
@@ -98,18 +99,31 @@ export function ThemedView({ surface = 'surface', style, ...props }: ViewProps &
 /** What is featured now: the backdrop shows its image. */
 export const useFeatured = () => useContext(ArtContext)
 
-/** Features `art` while this screen is in front (web: a page's palette and backdrop, until it unmounts). */
+/**
+ * What a page featured stays until the next page's cross-fade is over and it featured its own: the backdrop
+ * changes once (not at all for the title just featured on Home), and not in the animation's frames.
+ */
+const LINGER = motion.page * 2
+
+/**
+ * Features `art` while this screen is in front (web: a page's palette and backdrop, until it unmounts),
+ * from the end of its cross-fade (`LINGER`).
+ */
 export function useArtwork(art: Art | null) {
   const { claim, release } = required(useContext(ActionsContext))
   const { key: server } = useSession()
   const owner = useRef({}).current
   const key = JSON.stringify(art) + server
+  const settled = useSettled()
+  const lingering = useRef<ReturnType<typeof setTimeout>>(undefined)
   useFocusEffect(
     useCallback(() => {
+      if (!settled) return
+      clearTimeout(lingering.current)
       claim(owner, art && { server, ...art })
-      return () => release(owner)
+      return () => void (lingering.current = setTimeout(() => release(owner), LINGER))
       // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `art`
-    }, [key, owner, claim, release]),
+    }, [key, owner, claim, release, settled]),
   )
 }
 
@@ -185,7 +199,7 @@ export function useFocusArtwork(fallback: Art | null = null) {
       () => () => {
         clearTimeout(timer.current)
         wanted.current = null
-        release(owner)
+        timer.current = setTimeout(() => release(owner), LINGER)
       },
       [owner, release],
     ),

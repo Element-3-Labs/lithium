@@ -17,6 +17,7 @@ import { libraryChanged, useReloadOn } from '@/lib/events'
 import { failed, playableOf, playNow, queue, startRadio } from '@/lib/queue'
 import { libraryCount, stationCaption } from '@/lib/radio'
 import { ratingSource } from '@/lib/ratings'
+import { useSettled } from '@/lib/scene'
 import { ServerScope, useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type } from '@/theme'
@@ -61,6 +62,8 @@ function Library() {
   const [items, setItems] = useState<(Item | undefined)[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  /** The grid mounts once the page's cross-fade is over, not in its frames. */
+  const settled = useSettled()
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
   const [genres, setGenres] = useState<Schemas['Count'][]>([])
@@ -299,7 +302,10 @@ function Library() {
           <FlatList
             ref={list}
             key={columns}
-            data={items}
+            data={settled ? items : []}
+            // Three rows to start, three screens either side: enough ahead of the remote, not hundreds of tiles mounted in batches.
+            initialNumToRender={3}
+            windowSize={7}
             extraData={`${pendingFocus} ${arrived}`}
             numColumns={columns}
             keyExtractor={(item, i) => (item ? String(item.id) : `cell-${i}`)}
@@ -310,7 +316,7 @@ function Library() {
             // Down from a column the short last row lacks lands on its last tile (tvOS only looks straight down).
             ListFooterComponent={items.length % columns ? <TVFocusGuideView destinations={lastTile ? [lastTile] : []} style={{ height: px(8) }} /> : null}
             ListEmptyComponent={
-              loading ? (
+              loading || !settled ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
                   {Array.from({ length: 12 }, (_, n) => (
                     <Skeleton key={n} style={{ width: tile, aspectRatio: 2 / 3, borderRadius: radius.lg }} />

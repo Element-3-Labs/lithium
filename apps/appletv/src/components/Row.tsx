@@ -5,6 +5,7 @@ import Animated, { type SharedValue, useAnimatedReaction, useAnimatedScrollHandl
 import { Grid, TileHeight, TileWidth } from './Grid'
 import { useMain } from './Page'
 import { shownEnough } from '@/lib/bleedDim'
+import { useSettled } from '@/lib/scene'
 import { colors, layout, space, type } from '@/theme'
 
 /**
@@ -21,15 +22,16 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
   const onScroll = useAnimatedScrollHandler((e) => {
     scrolled.value = e.contentOffset.x
   })
-  // A screenful of tiles (and two) first; the rest once the app is idle, in a transition the remote's
-  // presses interrupt: a page of rows opens without mounting hundreds of tiles at once.
+  // A screenful of tiles (and two) first; the rest once the page's cross-fade is over and the app is idle,
+  // in a transition the remote's presses interrupt: a page of rows opens without mounting hundreds of tiles at once.
   const first = Math.ceil(page / (width + space[6])) + 2
   const [all, setAll] = useState(false)
+  const settled = useSettled()
   useEffect(() => {
-    if (all || tiles.length <= first) return
+    if (all || !settled || tiles.length <= first) return
     const id = requestIdleCallback(() => startTransition(() => setAll(true)))
     return () => cancelIdleCallback(id)
-  }, [all, tiles.length, first])
+  }, [all, settled, tiles.length, first])
   const shown = all ? tiles : tiles.slice(0, first)
   return (
     <View>
