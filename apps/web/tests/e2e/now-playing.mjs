@@ -26,9 +26,20 @@ async function run(name) {
 
   step('an album plays')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
-  await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()
-  await page.locator('[data-media]').first().click()
-  await page.locator('[data-media]').first().click()
+  // On a phone each page slides in over the last: tap the top page's tiles once it has come in.
+  const tap = async (target) => {
+    // Marks the page under the tap: the next one is the top once it no longer carries the mark.
+    await page.evaluate(() => document.querySelector('[data-page-top]')?.setAttribute('data-was', ''))
+    await target().click()
+    await page.waitForFunction(() => {
+      const top = document.querySelector('[data-page-top]')
+      return top && !top.hasAttribute('data-was') && top.getAnimations().every((a) => a.playState !== 'running')
+    })
+  }
+  const tile = () => page.locator('[data-page-top] [data-media]').first()
+  await tap(() => page.locator('main').getByRole('link', { name: /^Music/ }).first())
+  await tap(tile)
+  await tap(tile)
   await page.getByRole('button', { name: /^Play / }).first().waitFor()
   const album = page.url()
   await page.getByRole('button', { name: /^Play / }).first().click()
