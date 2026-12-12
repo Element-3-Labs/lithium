@@ -12,6 +12,9 @@ export const MOST = 4
 /** On while pages slide pinned: the window has nothing to scroll then, and its 0 isn't where a page was. */
 export const sliding = { on: false }
 
+/** On while the phone's page stack shows the pages: it puts each one back where it was itself. */
+export const stacking = { on: false }
+
 export type Layer<T> = {
   /** The history entry the page was last shown at (Back to it is a step back). */
   key: string

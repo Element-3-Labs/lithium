@@ -3,7 +3,7 @@ import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavi
 import { goesThrough, LOCK } from '@/hooks/useSwipe'
 import { shell } from '@/lib/connection'
 import { nativeSlides, onSwipe, slideNatively, type SwipePhase, swipeable } from '@/lib/nativeSlide'
-import { type Layer, sliding, type Step, stepTo } from '@/lib/pageStack'
+import { type Layer, sliding, stacking, type Step, stepTo } from '@/lib/pageStack'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
 type Page = { id: number; location: Location; element: ReactNode; y: number; title?: string; rect?: { top: number; left: number; width: number } }
@@ -64,6 +64,11 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
   const from = useRef(0)
   /** When a touch last started at the left edge (Safari's own swipe back, in a browser tab). */
   const edgeTouch = useRef(-Infinity)
+
+  useLayoutEffect(() => {
+    stacking.on = true
+    return () => void (stacking.on = false)
+  }, [])
 
   // Touches that start at the very edge: where Safari's own swipe back starts.
   useLayoutEffect(() => {

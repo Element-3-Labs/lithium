@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
-import { sliding } from '@/lib/pageStack'
+import { sliding, stacking } from '@/lib/pageStack'
 import { remember } from '@/lib/remember'
 import { scrollPageTo } from '@/lib/smoothScroll'
 
@@ -27,6 +27,8 @@ export function useScrollMemory() {
   }, [])
 
   useLayoutEffect(() => {
+    // The phone's page stack keeps each page, scrolled where it was (a second restore raced it).
+    if (stacking.on) return
     const key = location.key
     const note = () => void (sliding.on || positions.current.set(key, scrollY))
     const y = positions.current.get(key)
