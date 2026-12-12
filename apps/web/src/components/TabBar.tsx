@@ -45,6 +45,7 @@ export default function TabBar() {
   return (
     <nav
       aria-label="Main"
+      data-bottom-bar
       // With Floating UI, inset with rounded corners like the player bars above it (styles.css adds the gap to --dock).
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] md:hidden floating:inset-x-3 floating:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] floating:rounded-xl floating:border floating:pb-0 floating:shadow-lg"
     >

@@ -2,6 +2,7 @@ import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } 
 import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from 'react-router'
 import { goesThrough, LOCK } from '@/hooks/useSwipe'
 import { shell } from '@/lib/connection'
+import { nativeSlides, slideNatively } from '@/lib/nativeSlide'
 import { type Layer, sliding, type Step, stepTo } from '@/lib/pageStack'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
@@ -109,6 +110,12 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
       const under = underId == null ? null : els.current.get(underId)
       const rect = stack.at(-2)?.data.rect
       if (!top || !under || !rect || reduced()) return done()
+      if (nativeSlides) {
+        // The iPhone app slides natively: the page arriving stays out until the screen as it was is captured.
+        top.style.display = 'none'
+        void slideNatively('push', () => (done(), scrollTo(0, 0)))
+        return
+      }
       sliding.on = true
       pin(under, rect, 0)
       // Cut to the screen while it slides, as `pin` does (it starts at the top).
@@ -126,6 +133,12 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     const title = stack.at(-1)!.data.title
     if (title) document.title = title
     const y = stack.at(-1)!.data.y
+    if (nativeSlides && top && out && !swiped && !reduced()) {
+      // The iPhone app slides natively: the page leaving shows as it was until it's captured.
+      top.style.display = 'none'
+      void slideNatively('back', () => (done(), scrollTo(0, y)))
+      return
+    }
     scrollTo(0, y)
     // In a browser tab, Safari's own swipe back has already slid the page away.
     const safari = !standalone() && performance.now() - edgeTouch.current < 1500

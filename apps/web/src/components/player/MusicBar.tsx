@@ -64,7 +64,7 @@ export default function MusicBar(props: MusicBarProps) {
   const slim = onExpand && 'hidden sm:inline-flex'
   const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, up: onExpand })
   return (
-    <div ref={props.barRef} role="region" aria-label={props.label} className={cn(dockedBar, '@container', onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
+    <div ref={props.barRef} data-bottom-bar role="region" aria-label={props.label} className={cn(dockedBar, '@container', onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
       {props.children}
       {/* A bar too narrow for its timeline (it needs about 64rem beside the song and the buttons): a line along its top shows how far the song is. */}
       {duration > 0 && (
