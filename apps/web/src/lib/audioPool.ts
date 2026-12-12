@@ -66,7 +66,14 @@ if (typeof window !== 'undefined') {
 
 /** An element to play a song in: an unlocked one when there is one, else a new one. */
 export function takeAudio(): HTMLAudioElement {
-  return free.pop() ?? make()
+  const element = free.pop()
+  if (!element) return make()
+  // Its silent unlock may still be playing (iOS starts audio slowly): lent stopped, so no `play` or
+  // `ended` of the silence reaches its song's player, which would start a song restored paused.
+  element.pause()
+  element.removeAttribute('src')
+  element.load()
+  return element
 }
 
 /** Gives an element back once its song is done (emptied first). */

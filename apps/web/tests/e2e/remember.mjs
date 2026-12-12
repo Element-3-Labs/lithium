@@ -49,6 +49,26 @@ await page.keyboard.press('Escape')
 await bar.getByRole('button', { name: /^Play / }).click()
 await page.waitForFunction((at) => (document.querySelector('audio')?.currentTime ?? 0) > at + 0.5, back, { timeout: 10000 })
 
+step('paused, it stays paused when the app opens again, even with a key or tap while it loads')
+await page.evaluate(() => document.querySelector('audio').pause())
+await page.waitForTimeout(2500)
+const pausedTitle = await page.evaluate(() => navigator.mediaSession.metadata?.title)
+// A slow server: the song's details come late, so the key press below lands while it loads.
+await page.route('**/api/v1/items/*', async (route) => (await new Promise((r) => setTimeout(r, 800)), route.fallback()))
+await page.reload()
+await page.keyboard.press('Shift')
+await bar.getByRole('button', { name: /^Play / }).waitFor({ timeout: 15000 })
+await page.unroute('**/api/v1/items/*')
+for (let i = 0; i < 6; i++) {
+  await page.waitForTimeout(500)
+  // A song playing (not the pool's silent unlock, a blob), or the bar offering Pause.
+  const playing = await page.evaluate(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.src && !a.src.startsWith('blob:')))
+  if (playing || (await bar.getByRole('button', { name: /^Pause / }).count())) throw new Error('the paused song started by itself')
+}
+if ((await page.evaluate(() => navigator.mediaSession.metadata?.title)) !== pausedTitle) throw new Error('another song came back')
+await bar.getByRole('button', { name: /^Play / }).click()
+await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused), null, { timeout: 10000 })
+
 step('put away, the app saves where the song is: it comes back there even with no pagehide (iOS closes a home-screen app without one)')
 await page.evaluate(() => {
   addEventListener('pagehide', (event) => event.stopImmediatePropagation(), { capture: true })
