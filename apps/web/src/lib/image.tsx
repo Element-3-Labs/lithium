@@ -129,16 +129,42 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   )
   const css = width === 'fill' ? box : width
   const sized = css ? sizedSrc(src, css) : width === 'fill' ? undefined : src
-  const resolved = useImageSrc(sized, server)
+  // From a token server (every image in the phone and TV apps), fetched only once near the screen: a
+  // page of rows mounts hundreds of tiles, and on an iPhone their pictures, all fetched and decoded,
+  // took the web view past its memory limit (iOS then kills it). The page's own server: `loading="lazy"`.
+  const fetched = !!sized && !!tokenPath(sized, server)
+  const [near, setNear] = useState(false)
+  const watch = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element || !fetched || near || typeof IntersectionObserver === 'undefined') return
+      // A screen ahead around the window, and (where supported) past the edges of the rows that scroll sideways.
+      const options = { rootMargin: '100% 50%', scrollMargin: '0px 100%' } as IntersectionObserverInit
+      const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && setNear(true), options)
+      observer.observe(element)
+      return () => observer.disconnect()
+    },
+    [fetched, near],
+  )
+  const waiting = fetched && !near && typeof IntersectionObserver !== 'undefined'
+  const resolved = useImageSrc(waiting ? undefined : sized, server)
   const [failed, setFailed] = useState<string | undefined>(undefined)
+  const placeholder = useCallback(
+    (element: HTMLElement | null) => {
+      const unobserve = observe(element)
+      const unwatch = watch(element)
+      return () => (unobserve?.(), unwatch?.())
+    },
+    [observe, watch],
+  )
   if (failed && failed === resolved) return null
-  // Measuring: an empty box takes the image's place until its size is known. Not an <img>: one
+  // Measuring, or waiting to come near: an empty box takes the image's place. Not an <img>: one
   // without a picture gets a white border in Safari and the desktop app (WebKit).
-  if (!resolved) return width === 'fill' && !css ? <span ref={observe} aria-hidden className={cn('block', props.className)} style={props.style} /> : null
+  if (!resolved) return (width === 'fill' && !css) || waiting ? <span ref={placeholder} aria-hidden className={cn('block', props.className)} style={props.style} /> : null
   return (
     <img
       ref={measure}
       src={resolved}
+      loading="lazy"
       // Decoded off the main thread: a picture arriving doesn't hold up a scroll frame.
       decoding="async"
       onError={(event) => {
