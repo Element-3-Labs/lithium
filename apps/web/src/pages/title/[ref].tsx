@@ -54,6 +54,7 @@ import { usePhone } from '@/lib/phone'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, playChoice, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
+import { keyboardOrTv } from '@/lib/focusFirstMedia'
 import { cn } from '@/lib/utils'
 import { noteWatchState } from '@/lib/watchState'
 
@@ -476,8 +477,8 @@ export default function Page() {
     void load()
   }, [back])
 
-  // Keyboard and D-pad users land on the page's title.
-  const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
+  // Screen readers land on the page's title; keyboard and D-pad users on Play (or the first album), see `focusFirstMedia`.
+  const heading = useCallback((h: HTMLHeadingElement | null) => void (!keyboardOrTv() && h?.focus({ preventScroll: true })), [])
 
   if (refServer && !refServerUp && !item) return <ServerDownState server={refServer} what="This title" />
   // A provider's title that no server has: its details, to request it.
@@ -517,6 +518,8 @@ export default function Page() {
       <FocusBackdrop item={item} server={server} />
       <TitleHeader
         ref={heading}
+        // An album starts on Play; an artist on its first album; the rest on their Play button (`playButtons`), else their first season or episode.
+        startHere={item.kind === 'album' && queue.length > 0}
         title={item.title}
         shape={coverShape(item.kind)}
         coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}

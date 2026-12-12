@@ -3,7 +3,8 @@
 // Left leaves for the sidebar only from the first tile, Up reaches the buttons; Enter then Back puts
 // focus back on the same tile (a later row, a tile scrolled out of view, a second copy of a title);
 // the focus ring shows throughout; TV mode (`?tv=1`) starts on the first media and Escape goes back;
-// Backspace goes back outside fields.
+// Backspace goes back outside fields; in TV mode, movies, shows, albums and playlists open on Play, an
+// artist on its first album, a settings page on its own control, and OK on Back leaves Back.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/keyboard-focus.mjs
 // The server has an `alex` / "a long password" owner and libraries Movies (3 movies), TV Shows and
 // Music; the script adds a playlist of everything ("Everything", 15 entries) to Home for a long row.
@@ -101,7 +102,7 @@ async function run(name) {
   }
   /** In the sidebar, Up or Down to its link named `label`. */
   const sideTo = async (label) => {
-    const target = await page.evaluate((label) => [...document.querySelectorAll('[data-nav-side] a[href], [data-nav-side] button')].findIndex((a) => a.tagName === 'A' && a.textContent.trim() === label), label)
+    const target = await page.evaluate((label) => [...document.querySelectorAll('[data-nav-side] a[href], [data-nav-side] button')].findIndex((a) => a.tagName === 'A' && (a.querySelector('span')?.firstChild?.textContent ?? a.textContent).trim() === label), label)
     if (target < 0) throw new Error(`no "${label}" in the sidebar`)
     for (let i = 0; i < 20; i++) {
       const at = await focused()
@@ -271,6 +272,53 @@ async function run(name) {
       throw new Error(`Escape in TV mode didn't return focus to ${show(f)}: ${show(await focused(tv))}`)
     })
   await tv.screenshot({ path: `${out}/keyboard-focus-${name}-tv.png` })
+
+  step('TV mode: each page starts where it should (Play, the first album, a settings page’s own control), never on Back')
+  /** Waits until focus is where `test` says, else fails with what has it. */
+  const startsOn = (what, test) =>
+    tv.waitForFunction(test, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`${what} didn't start where it should: ${show(await focused(tv))}`)
+    })
+  const onPlay = () => {
+    const a = document.activeElement
+    return a?.tagName === 'BUTTON' && !!a.querySelector('svg.lucide-play') && !a.closest('[data-back]')
+  }
+  const sideHref = (label) => tv.evaluate((label) => [...document.querySelectorAll('[data-nav-side] a[href]')].find((a) => (a.querySelector('span')?.firstChild?.textContent ?? a.textContent).trim() === label)?.getAttribute('href'), label)
+  const firstTile = async (href) => {
+    await tv.goto(base + href)
+    await onFirstMedia(tv)
+    return (await focused(tv)).href
+  }
+  const [movies, shows, music] = [await sideHref('Movies'), await sideHref('TV Shows'), await sideHref('Music')]
+  if (!movies || !shows || !music) throw new Error(`the sidebar lacks a library: ${movies} ${shows} ${music}`)
+  await tv.goto(base + (await firstTile(movies)))
+  await startsOn('a movie', onPlay)
+  await tv.goto(base + (await firstTile(shows)))
+  await startsOn('a show', onPlay)
+  await tv.goto(base + (await firstTile(music)))
+  await startsOn('an artist', () => !!document.activeElement?.closest('main [data-media]'))
+  const album = (await focused(tv)).href
+  await tv.goto(base + album)
+  await startsOn('an album', onPlay)
+  await tv.goto(`${base}/playlists`)
+  await onFirstMedia(tv)
+  // "Everything" (Favorites and Later are empty: their Play is off, and they start on their first button).
+  await tv.goto(base + (await tv.locator('main a[data-media]', { hasText: 'Everything' }).first().getAttribute('href')))
+  await startsOn('a playlist', onPlay)
+  await tv.goto(`${base}/settings/notifications`)
+  await startsOn('the notifications settings', () => document.activeElement?.getAttribute('role') === 'switch')
+
+  step('TV mode: OK on Back goes back, and focus leaves Back for the page before')
+  await tv.goto(base + movies)
+  await onFirstMedia(tv)
+  await press('Enter', tv)
+  await tv.waitForURL(/\/title\//)
+  await startsOn('the movie opened from the library', onPlay)
+  for (let i = 0; i < 6 && !(await tv.evaluate(() => !!document.activeElement?.closest('[data-back]'))); i++) await press('ArrowUp', tv)
+  if (!(await tv.evaluate(() => !!document.activeElement?.closest('[data-back]')))) throw new Error(`Up from Play didn't reach Back: ${show(await focused(tv))}`)
+  await press('Enter', tv)
+  await tv.waitForURL(`${base}${movies}`)
+  await startsOn('the library after Back', () => !!document.activeElement?.closest('main [data-media]'))
 
   step('Backspace goes back from a page, but only deletes in a field')
   await page.goto(`${base}/settings`)

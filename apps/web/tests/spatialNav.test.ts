@@ -130,3 +130,15 @@ describe('moving in the sidebar', () => {
     expect(pageScrolled).toBe(false)
   })
 })
+
+describe('the first arrow with nothing focused', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('starts in the page, never on Back', () => {
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => document.body })
+    document.body.innerHTML = '<header><a href="/">Logo</a></header><main><button data-back>Back</button><a href="/x" id="first">First</a></main>'
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    moveFocus('down')
+    expect(document.activeElement?.id).toBe('first')
+  })
+})

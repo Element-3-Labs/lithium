@@ -29,7 +29,7 @@ export function findSpot(main: Element, spot: Spot): HTMLElement | null {
 /** Notes what gets focus in `main` while history entry `key` shows. Returns the cleanup. */
 export function noteFocus(main: HTMLElement, key: string): () => void {
   const note = (event: FocusEvent) => {
-    if (event.target instanceof HTMLElement && main.contains(event.target)) spots.set(key, spotOf(main, event.target))
+    if (event.target instanceof HTMLElement && main.contains(event.target) && !event.target.closest('[data-back]')) spots.set(key, spotOf(main, event.target))
   }
   main.addEventListener('focusin', note)
   return () => main.removeEventListener('focusin', note)

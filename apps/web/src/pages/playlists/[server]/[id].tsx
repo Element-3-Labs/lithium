@@ -235,7 +235,8 @@ export default function Page() {
               </span>
             )}
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          {/* Keys and remotes start on Play. */}
+          <div data-arrival className="flex flex-wrap items-center gap-3 pt-1">
             <Button size="lg" disabled={!playable.length} onClick={() => playNow(queueEntries())}>
               <Play className="fill-current" /> Play
             </Button>
@@ -254,7 +255,7 @@ export default function Page() {
         {said}
       </p>
       {entries.length ? (
-        <ol ref={list} data-arrival className="relative flex flex-col gap-1" aria-label="Playlist">
+        <ol ref={list} className="relative flex flex-col gap-1" aria-label="Playlist">
           {entries.slice(0, shown).map((entry, index) => {
             const key = String(entry.entry_id)
             const floating = drag?.key === key
