@@ -119,33 +119,42 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
     },
     [width],
   )
+  const css = width === 'fill' ? box : width
+  const sized = css ? sizedSrc(src, css) : width === 'fill' ? undefined : src
+  // Shown only near the screen, and let go of far from it (its box stays): a page of rows mounts hundreds
+  // of tiles, and every picture scrolled past stayed decoded (about 1.4 MB a poster on a phone). A long
+  // scroll through a large library took the iPhone's web view to 1.5 GB, and iOS killed it. Pages kept
+  // out of sight (the phone's page stack) are far from the screen too.
+  const [near, setNear] = useState(false)
+  /** The box the picture had when let go of: its placeholder keeps it, so nothing moves. */
+  const [held, setHeld] = useState<{ width: number; height: number } | null>(null)
+  const watching = typeof IntersectionObserver !== 'undefined'
+  const watch = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element || !watching) return
+      // Two screens around the window, and (where supported) past the edges of the rows that scroll sideways.
+      const options = { rootMargin: '200% 100%', scrollMargin: '0px 100%' } as IntersectionObserverInit
+      const observer = new IntersectionObserver(([entry]) => {
+        if (!entry) return
+        if (!entry.isIntersecting && element instanceof HTMLImageElement) setHeld({ width: entry.boundingClientRect.width, height: entry.boundingClientRect.height })
+        setNear(entry.isIntersecting)
+      }, options)
+      observer.observe(element)
+      return () => observer.disconnect()
+    },
+    [watching],
+  )
   const measure = useCallback(
     (img: HTMLImageElement | null) => {
       if (typeof ref === 'function') ref(img)
       else if (ref) ref.current = img
-      return observe(img)
+      const unobserve = observe(img)
+      const unwatch = watch(img)
+      return () => (unobserve?.(), unwatch?.())
     },
-    [ref, observe],
+    [ref, observe, watch],
   )
-  const css = width === 'fill' ? box : width
-  const sized = css ? sizedSrc(src, css) : width === 'fill' ? undefined : src
-  // From a token server (every image in the phone and TV apps), fetched only once near the screen: a
-  // page of rows mounts hundreds of tiles, and on an iPhone their pictures, all fetched and decoded,
-  // took the web view past its memory limit (iOS then kills it). The page's own server: `loading="lazy"`.
-  const fetched = !!sized && !!tokenPath(sized, server)
-  const [near, setNear] = useState(false)
-  const watch = useCallback(
-    (element: HTMLElement | null) => {
-      if (!element || !fetched || near || typeof IntersectionObserver === 'undefined') return
-      // A screen ahead around the window, and (where supported) past the edges of the rows that scroll sideways.
-      const options = { rootMargin: '100% 50%', scrollMargin: '0px 100%' } as IntersectionObserverInit
-      const observer = new IntersectionObserver(([entry]) => entry?.isIntersecting && setNear(true), options)
-      observer.observe(element)
-      return () => observer.disconnect()
-    },
-    [fetched, near],
-  )
-  const waiting = fetched && !near && typeof IntersectionObserver !== 'undefined'
+  const waiting = !!sized && !near && watching
   const resolved = useImageSrc(waiting ? undefined : sized, server)
   const [failed, setFailed] = useState<string | undefined>(undefined)
   const placeholder = useCallback(
@@ -159,7 +168,7 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   if (failed && failed === resolved) return null
   // Measuring, or waiting to come near: an empty box takes the image's place. Not an <img>: one
   // without a picture gets a white border in Safari and the desktop app (WebKit).
-  if (!resolved) return (width === 'fill' && !css) || waiting ? <span ref={placeholder} aria-hidden className={cn('block', props.className)} style={props.style} /> : null
+  if (!resolved) return (width === 'fill' && !css) || waiting ? <span ref={placeholder} aria-hidden className={cn('block', props.className)} style={held ? { ...props.style, ...held } : props.style} /> : null
   return (
     <img
       ref={measure}

@@ -7,7 +7,7 @@
 //              unless E2E_UI_READY is set
 //   BROWSERS   chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
 import { PASSWORD, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
@@ -77,6 +77,24 @@ const SCRIPTS = {
     },
   },
   equalizer: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).
+  memory: {
+    servers: ['golden'],
+    env: () => ({ LIBRARY: 'Films' }),
+    before: async (c) => {
+      const films = join(c.out, 'films')
+      for (let n = 1; n <= 80; n++) {
+        const dir = join(films, `Film ${n} (${1950 + n})`)
+        mkdirSync(dir, { recursive: true })
+        linkSync(join(c.fixture.media, 'Movies/Heat (1995)/Heat (1995).mp4'), join(dir, `Film ${n} (${1950 + n}).mp4`))
+        linkSync(join(c.fixture.media, 'Music/Daft Punk/Discovery/cover.jpg'), join(dir, 'poster.jpg'))
+      }
+      const api = await session(c.urls[0])
+      await api.post('/libraries', { name: 'Films', kind: 'movies', folders: [films] })
+      await new Promise((r) => setTimeout(r, 2000))
+      await waitIdle(api, { tmdb: false })
+    },
+  },
   feedback: golden1,
   // The Tizen build (apps/tizen/build, git-ignored), opened from file://.
   filemode: {
