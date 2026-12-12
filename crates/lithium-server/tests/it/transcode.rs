@@ -84,14 +84,20 @@ struct Fixture {
 }
 
 async fn fixture(transcoder: Option<(usize, Duration)>) -> Option<Fixture> {
+    fixture_with("ffmpeg".as_ref(), transcoder).await
+}
+
+/// `fixture`, converting with the program `ffmpeg` (with `transcoder`'s limits, else the defaults).
+async fn fixture_with(ffmpeg: &Path, transcoder: Option<(usize, Duration)>) -> Option<Fixture> {
     let media = tempfile::tempdir().unwrap();
     if !sample_mkv(&media.path().join("Test Pattern (2024).mkv")) {
         return None;
     }
     let (mut state, data) = common::state().await;
-    if let Some((max, idle)) = transcoder {
+    if transcoder.is_some() || ffmpeg != Path::new("ffmpeg") {
+        let (max, idle) = transcoder.unwrap_or((4, Duration::from_secs(60)));
         state.transcoder = Transcoder::new(
-            "ffmpeg".into(),
+            ffmpeg.into(),
             data.path().join("transcode"),
             HardwareAcceleration::None,
             max,
@@ -332,8 +338,13 @@ async fn session_urls_are_the_authorization_and_expire() {
 }
 
 #[tokio::test]
+#[cfg(unix)]
 async fn conversions_are_capped() {
-    let Some(f) = fixture(Some((1, Duration::from_secs(60)))).await else {
+    // The first conversion still runs when the second asks, as a film's would (a start waits for
+    // its first segment, by when the short sample is converted).
+    let bin = tempfile::tempdir().unwrap();
+    let lingering = ffmpeg_running(bin.path(), r#"ffmpeg "$@"; exec sleep 60"#);
+    let Some(f) = fixture_with(&lingering, Some((1, Duration::from_secs(60)))).await else {
         return;
     };
     let (first, _) = f
@@ -594,7 +605,8 @@ async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
     let media = tempfile::tempdir().unwrap();
     let album = media.path().join("Artist/Album (2020)");
     std::fs::create_dir_all(&album).unwrap();
-    // Five minutes: a growing playlist would be served at its first three segments.
+    // A minute (15 segments): a growing playlist would be served at its first few. Short enough to
+    // convert well within `SONG_WHOLE_WAIT` on a busy CI machine.
     let made = Command::new("ffmpeg")
         .args([
             "-v",
@@ -603,7 +615,7 @@ async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:duration=300",
+            "sine=frequency=440:duration=60",
         ])
         .args([
             "-metadata",
@@ -656,4 +668,47 @@ async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
     )
     .unwrap();
     assert!(index.contains("#EXT-X-ENDLIST"), "{index}");
+}
+
+/// An FFmpeg in `dir` whose conversions to HLS run `hls` (a shell line; `"$@"` its arguments).
+#[cfg(unix)]
+fn ffmpeg_running(dir: &Path, hls: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = dir.join("ffmpeg");
+    let script = format!(
+        "#!/bin/sh\nfor a; do case \"$a\" in *.m3u8) {hls};; esac; done\nexec ffmpeg \"$@\"\n"
+    );
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+/// tvOS's player never starts a growing playlist whose first answer took a segment's length
+/// (4 s): the session's start waits for the first segment, and the playlist then comes at once.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_slow_conversion_answers_the_first_playlist_within_a_segment() {
+    let bin = tempfile::tempdir().unwrap();
+    // A slow server (a NAS converting at half the film's pace): the 3 s sample, one segment, takes 6 s.
+    let slow = ffmpeg_running(bin.path(), r#"exec ffmpeg -readrate 0.5 "$@""#);
+    let Some(f) = fixture_with(&slow, None).await else {
+        return;
+    };
+    // The Apple TV's (core/playback.ts `APPLE`): the MKV is repackaged as HLS.
+    let apple = json!({
+        "containers": ["mp4", "m4v", "mov"], "video_codecs": ["h264", "hevc"],
+        "audio_codecs": ["aac", "ac3", "eac3"], "hls": true, "hdr": true
+    });
+    let (status, session) = f.play(json!({ "capabilities": apple })).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let asked = std::time::Instant::now();
+    let (status, index) = f.get(session["url"].as_str().unwrap()).await;
+    let index = String::from_utf8(index).unwrap();
+    assert_eq!(status, StatusCode::OK, "{index}");
+    assert!(
+        asked.elapsed() < Duration::from_secs(4),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert!(index.contains("#EXTINF"), "{index}");
 }

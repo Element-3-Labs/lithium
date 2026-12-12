@@ -1,9 +1,10 @@
 import { effects, motion } from '@lithium/tokens'
-import { type ReactNode, useState } from 'react'
-import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
-import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated'
+import { type ReactNode, startTransition, useEffect, useState } from 'react'
+import { Text, TVFocusGuideView, View } from 'react-native'
+import Animated, { type SharedValue, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Grid, TileHeight, TileWidth } from './Grid'
 import { useMain } from './Page'
+import { shownEnough } from '@/lib/bleedDim'
 import { colors, layout, space, type } from '@/theme'
 
 /**
@@ -15,13 +16,21 @@ import { colors, layout, space, type } from '@/theme'
  */
 export function Row({ title, tiles, more, width = layout.rowTile, expanded = false, end }: { title: string; tiles: ReactNode[]; more?: ReactNode; width?: number; expanded?: boolean; end?: ReactNode }) {
   const { pad, width: page } = useMain()
-  const [scrolled, setScrolled] = useState(0)
-  // The page's edges inside the row: its own padding, `pad` on each side. `x` is in the scrolled content.
-  const visible = (x: number, w: number) => {
-    const left = x - scrolled
-    const shown = Math.min(left + w, page - pad) - Math.max(left, pad)
-    return w > 0 && shown / w >= effects.visible
-  }
+  // Where the row is scrolled, on the UI thread: the tiles' dimming follows it there, with no render.
+  const scrolled = useSharedValue(0)
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrolled.value = e.contentOffset.x
+  })
+  // A screenful of tiles (and two) first; the rest once the app is idle, in a transition the remote's
+  // presses interrupt: a page of rows opens without mounting hundreds of tiles at once.
+  const first = Math.ceil(page / (width + space[6])) + 2
+  const [all, setAll] = useState(false)
+  useEffect(() => {
+    if (all || tiles.length <= first) return
+    const id = requestIdleCallback(() => startTransition(() => setAll(true)))
+    return () => cancelIdleCallback(id)
+  }, [all, tiles.length, first])
+  const shown = all ? tiles : tiles.slice(0, first)
   return (
     <View>
       <View style={{ marginBottom: space[4], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: space[4], rowGap: space[2] }}>
@@ -39,19 +48,19 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
         <TileWidth.Provider value={width}>
           <TileHeight.Provider value={width * 1.5}>
           <TVFocusGuideView autoFocus style={{ marginHorizontal: -pad }}>
-            <ScrollView
+            <Animated.ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              scrollEventThrottle={32}
-              onScroll={(e) => setScrolled(e.nativeEvent.contentOffset.x)}
+              scrollEventThrottle={16}
+              onScroll={onScroll}
               contentContainerStyle={{ gap: space[6], paddingTop: space[3], paddingBottom: space[4], paddingHorizontal: pad }}
             >
-              {tiles.map((tile, i) => (
-                <Dimmed key={i} visible={visible}>
+              {shown.map((tile, i) => (
+                <Dimmed key={i} scrolled={scrolled} pad={pad} page={page}>
                   {tile}
                 </Dimmed>
               ))}
-            </ScrollView>
+            </Animated.ScrollView>
           </TVFocusGuideView>
           </TileHeight.Provider>
         </TileWidth.Provider>
@@ -60,13 +69,30 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
   )
 }
 
-/** A tile, dimmed while less than 98% of it is inside the page; tiles have their own widths (their shape). */
-function Dimmed({ visible, children }: { visible: (x: number, width: number) => boolean; children: ReactNode }) {
-  const [at, setAt] = useState({ x: 0, width: 0 })
-  const dim = at.width > 0 && !visible(at.x, at.width)
-  const fade = useAnimatedStyle(() => ({ opacity: withTiming(dim ? effects.dimmed : 1, { duration: motion.base }) }), [dim])
+/**
+ * A tile, dimmed while less than 98% of it is inside the page (its own padding, `pad` on each side);
+ * tiles have their own widths (their shape). `scrolled` is the row's offset.
+ */
+function Dimmed({ scrolled, pad, page, children }: { scrolled: SharedValue<number>; pad: number; page: number; children: ReactNode }) {
+  const x = useSharedValue(0)
+  const width = useSharedValue(0)
+  const opacity = useSharedValue(1)
+  useAnimatedReaction(
+    () => width.value > 0 && !shownEnough(x.value - scrolled.value, width.value, pad, page),
+    (dim, was) => {
+      if (dim !== was) opacity.value = withTiming(dim ? effects.dimmed : 1, { duration: motion.base })
+    },
+    [pad, page],
+  )
+  const fade = useAnimatedStyle(() => ({ opacity: opacity.value }))
   return (
-    <Animated.View onLayout={(e) => setAt({ x: e.nativeEvent.layout.x, width: e.nativeEvent.layout.width })} style={fade}>
+    <Animated.View
+      onLayout={(e) => {
+        x.value = e.nativeEvent.layout.x
+        width.value = e.nativeEvent.layout.width
+      }}
+      style={fade}
+    >
       {children}
     </Animated.View>
   )

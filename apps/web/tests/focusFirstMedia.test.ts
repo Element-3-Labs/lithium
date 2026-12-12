@@ -32,6 +32,19 @@ describe('focus on arrival', () => {
     expect((document.activeElement as HTMLElement).textContent).toBe('First row')
   })
 
+  it("starts on a page's own mark, not on its layout's around it", () => {
+    const main = page('<section data-arrival><button>Section</button><form data-arrival><input aria-label="Name"></form></section>')
+    focusFirstMedia(main)
+    expect(document.activeElement).toBe(main.querySelector('input'))
+  })
+
+  it('moves off Back, which keeps focus after it brought the person here', () => {
+    const main = page('<button data-back>Back</button><div data-arrival><button>Play</button></div>')
+    main.querySelector<HTMLElement>('[data-back]')!.focus()
+    focusFirstMedia(main)
+    expect((document.activeElement as HTMLElement).textContent).toBe('Play')
+  })
+
   it('focuses the first media tile, also once it loads', async () => {
     const main = page('<h1>Home</h1><a href="/x">Not media</a><a href="/t/1" data-media>One</a><a href="/t/2" data-media>Two</a>')
     focusFirstMedia(main)

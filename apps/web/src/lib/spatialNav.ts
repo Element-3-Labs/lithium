@@ -206,8 +206,11 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]') && (sideways || !el.closest('[data-nav-side]')),
   )
   if (!(active instanceof HTMLElement) || active === root.body) {
-    candidates[0]?.focus()
-    return !!candidates[0]
+    // Nothing focused: start in the page, never on Back.
+    const pageFirst = candidates.filter((el) => !el.closest('[data-back]'))
+    const first = pageFirst.find((el) => el.closest('main')) ?? pageFirst[0]
+    first?.focus()
+    return !!first
   }
   const from = active.getBoundingClientRect()
   // In a side-scrolling row (`data-nav-row`), Left and Right go through all its tiles first (scrolled
@@ -239,7 +242,20 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   // Glide to it instead of jumping (the page and side-scrolling rows alike); reduced motion jumps.
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
   next.focus({ preventScroll: true })
-  next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+  const side = next.closest('[data-nav-side]')
+  if (side) revealIn(next, side)
+  else next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
   tick()
   return true
+}
+
+/** Scrolls only the boxes between `el` and `stop`: on the sticky sidebar, scrollIntoView scrolls the page too. */
+export function revealIn(el: HTMLElement, stop: Element) {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const item = el.getBoundingClientRect()
+    const area = box.getBoundingClientRect()
+    if (item.top < area.top) box.scrollTop -= area.top - item.top
+    else if (item.bottom > area.bottom) box.scrollTop += item.bottom - area.bottom
+    if (box === stop) break
+  }
 }

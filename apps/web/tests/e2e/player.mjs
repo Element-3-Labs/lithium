@@ -106,6 +106,33 @@ async function run(name) {
   const showing = await page.evaluate(() => [...document.querySelector('video').textTracks].filter((t) => t.mode === 'showing').length)
   if (showing) throw new Error('a subtitle track still shows')
 
+  if (name === 'chrome') {
+    step('settings: a short drag right springs back, a longer one closes it (touch)')
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    /** A finger from `x` to `x + dx`, 16 ms a move, still 150 ms before letting go (no flick). */
+    const swipe = async (x, y, dx) => {
+      const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at, y }] })
+      await touch('touchStart', x)
+      for (let i = 1; i <= 12; i++) (await touch('touchMove', x + (dx * i) / 12), await page.waitForTimeout(16))
+      await page.waitForTimeout(150)
+      await touch('touchEnd')
+    }
+    await page.mouse.move(600, 400)
+    await player.getByRole('button', { name: 'Settings' }).click()
+    // Touched once it has slid in.
+    await settings.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const box = await settings.boundingBox()
+    const [x, y] = [box.x + box.width / 3, box.y + box.height / 2]
+    await swipe(x, y, 40)
+    await page.waitForTimeout(400)
+    if (!(await settings.isVisible())) throw new Error('a short drag closed the settings')
+    await swipe(x, y, box.width / 2)
+    await settings.waitFor({ state: 'detached' })
+    if ((await player.count()) !== 1) throw new Error('the drag closed the player too')
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+  }
+
   step('M mutes, and it is remembered')
   await page.keyboard.press('m')
   await page.waitForFunction(() => document.querySelector('video')?.muted)

@@ -20,7 +20,7 @@ export default function Page() {
         <h1 className="text-3xl font-semibold tracking-tight">Server</h1>
         <p className="mt-2 text-muted-foreground">Choose the server to manage. Each one keeps its own libraries, people and settings.</p>
       </header>
-      <ul className="flex flex-col gap-2">
+      <ul data-arrival className="flex flex-col gap-2">
         {administered.map((s) => (
           <li key={s.key}>
             <Link

@@ -11,12 +11,13 @@ const PHONE_WIDTH: Record<Shape, string> = { poster: 'w-24', square: 'w-28', rou
  * A title's header, the same in a library and on Discover: its cover, an optional kicker, the
  * title (focused on arrival through `ref`) and `meta` (the facts line), then `children` (scores,
  * overview) and `actions` (the main buttons and the one "⋯"). On phones, a small cover sits beside
- * the title and its facts; from `md`, a large one stands to the left of everything.
+ * the title and its facts; from `md`, a large one stands to the left of everything. `startHere` makes
+ * the first action where keys and remotes start (`data-arrival`).
  */
 export default forwardRef<
   HTMLHeadingElement,
-  { cover: ReactNode; shape: Shape; coverStyle?: CSSProperties; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; after?: ReactNode }
->(function TitleHeader({ cover, shape, coverStyle, kicker, title, meta, children, actions, after }, ref) {
+  { cover: ReactNode; shape: Shape; coverStyle?: CSSProperties; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; after?: ReactNode; startHere?: boolean }
+>(function TitleHeader({ cover, shape, coverStyle, kicker, title, meta, children, actions, after, startHere }, ref) {
   return (
     <header className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(12rem,18rem)_1fr] md:grid-rows-[1fr_auto] md:gap-x-10">
       <div
@@ -35,7 +36,7 @@ export default forwardRef<
       <div className="col-span-2 flex flex-col gap-5 md:col-span-1 md:col-start-2">
         {children}
         {/* On phones, each row of buttons fills the width; the menus (⋯) and the Favorites/Later toggles keep their size. */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 max-sm:[&>*:not([aria-haspopup]):not([aria-pressed])]:grow">{actions}</div>
+        <div data-arrival={startHere || undefined} className="flex flex-wrap items-center gap-3 pt-2 max-sm:[&>*:not([aria-haspopup]):not([aria-pressed])]:grow">{actions}</div>
         {after}
       </div>
     </header>

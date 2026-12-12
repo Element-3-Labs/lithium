@@ -1,8 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
 import { qualities, SUBTITLE_SIZES, type SubtitleSize, subtitleLabel, trackLabel } from '@lithium/core'
 import { Check } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useDragToClose } from '@/hooks/useSwipe'
 import { cn } from '@/lib/utils'
 
 export const subtitleSizes: Record<SubtitleSize, string> = { small: '1em', medium: '1.35em', large: '1.8em' }
@@ -56,9 +57,12 @@ function Group({ label, children }: { label: string; children: ReactNode }) {
 /** One panel for audio, subtitles (with search and size) and quality. */
 export default function SettingsPanel(props: Props) {
   const { session, audio, subtitle, quality, size, onCloseAutoFocus } = props
+  const panel = useRef<HTMLDivElement>(null)
+  // A swipe right closes it (touch); the list still scrolls up and down.
+  const dragToClose = useDragToClose(panel, () => props.onOpenChange(false), 'right')
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-      <SheetContent side="right" closeButton={false} className="w-full gap-0 overflow-y-auto sm:max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
+      <SheetContent ref={panel} side="right" closeButton={false} className="w-full touch-pan-y gap-0 overflow-y-auto sm:max-w-sm" onCloseAutoFocus={onCloseAutoFocus} {...dragToClose}>
         <SheetHeader className="p-6 pb-2">
           <SheetTitle className="text-xl">Settings</SheetTitle>
           <SheetDescription className="sr-only">Audio, subtitles and quality</SheetDescription>

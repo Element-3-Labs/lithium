@@ -185,32 +185,19 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 }
 
 /**
- * The web's `Input`. On tvOS the system's field is a white pill that lights up when focused, unlike the
- * web's: the box is ours (the web's border, the focus ring), and selecting it opens the tvOS keyboard
- * through a hidden field, which the focus engine skips (alpha 0). Holding Siri dictates in that keyboard.
+ * The web's `Input`. On tvOS it is the system's own field (a pill that lights up when focused), whose
+ * keyboard opens on select and stays: a hidden field opened by code had its keyboard closed at once on
+ * a real Apple TV, since the focus engine can't focus it. Our box would frame the system's twice.
  */
-export function Input({ style, hasTVPreferredFocus, onFocus, onBlur, ...props }: Omit<TextInputProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
-  const input = useRef<TextInput>(null)
-  const common = { placeholderTextColor: colors.muted, autoCapitalize: 'none', autoCorrect: false, ...props } as const
-  if (!Platform.isTV) return <TextInput {...common} onFocus={onFocus} onBlur={onBlur} hasTVPreferredFocus={hasTVPreferredFocus} style={[styles.inputText, style as object]} />
-  const text = props.value ? (props.secureTextEntry ? '•'.repeat(props.value.length) : props.value) : props.placeholder
+export function Input({ style, ...props }: Omit<TextInputProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
   return (
-    <Focusable
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
-      accessibilityValue={{ text: props.secureTextEntry ? undefined : props.value }}
-      hasTVPreferredFocus={hasTVPreferredFocus}
-      radius={radius.md}
-      onFocus={onFocus as never}
-      onBlur={onBlur as never}
-      onPress={() => input.current?.focus()}
-      style={[{ justifyContent: props.multiline ? 'flex-start' : 'center' }, style]}
-    >
-      <Text numberOfLines={props.multiline ? 3 : 1} style={[styles.inputText, { color: props.value ? colors.foreground : colors.muted }]}>{text}</Text>
-      <View pointerEvents="none" style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }}>
-        <TextInput ref={input} {...common} />
-      </View>
-    </Focusable>
+    <TextInput
+      placeholderTextColor={colors.muted}
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...props}
+      style={[styles.inputText, style as object, Platform.isTV && styles.tvBare]}
+    />
   )
 }
 
@@ -221,7 +208,8 @@ export function Input({ style, hasTVPreferredFocus, onFocus, onBlur, ...props }:
 export function SearchField({ value, onChangeText, placeholder, label, width = px(576), autoFocus, onSubmitEditing, onClear, onFocus }: { value: string; onChangeText: (text: string) => void; placeholder: string; label?: string; width?: number; autoFocus?: boolean; onSubmitEditing?: () => void; onClear?: () => void; onFocus?: () => void }) {
   return (
     <View style={{ width, maxWidth: '100%', height: px(44), flexDirection: 'row', alignItems: 'center' }}>
-      <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />
+      {/* tvOS's own field has no room for the magnifier. */}
+      {!Platform.isTV && <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />}
       <Input
         value={value}
         onChangeText={onChangeText}
@@ -276,4 +264,6 @@ export const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: colors.border, backgroundColor: withAlpha(colors.border, 0.3), borderRadius: radius.md, paddingHorizontal: space[3], height: px(44), minWidth: px(320) },
   multiline: { height: undefined, minHeight: px(64), paddingVertical: space[2] },
   inputText: { ...type.bodySm, color: colors.foreground },
+  // tvOS draws the field itself: no border, fill or icon room of ours.
+  tvBare: { borderWidth: 0, backgroundColor: 'transparent', paddingLeft: 0, paddingRight: 0 },
 })

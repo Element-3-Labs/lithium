@@ -13,7 +13,7 @@ export default function BackButton() {
   const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0
   if (pathname === '/' || (phone && TAB_ROOTS.includes(pathname)) || !canGoBack) return null
   return (
-    <Button variant="ghost" size="sm" className="-ml-3 mb-4 text-muted-foreground" onClick={() => history.back()}>
+    <Button data-back variant="ghost" size="sm" className="-ml-3 mb-4 text-muted-foreground" onClick={() => history.back()}>
       <ArrowLeft /> Back
     </Button>
   )

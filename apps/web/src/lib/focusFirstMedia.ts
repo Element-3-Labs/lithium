@@ -14,7 +14,8 @@ export const keyboardOrTv = () => isTv() || document.documentElement.hasAttribut
  * control; without a mark, the page's first media.
  */
 export function arrivalTarget(main: Element): HTMLElement | null {
-  const arrival = main.querySelector<HTMLElement>('[data-arrival]')
+  // The innermost mark: a page's own (a settings page's form) beats its layout's (the whole section).
+  const arrival = [...main.querySelectorAll<HTMLElement>('[data-arrival]')].find((el) => !el.querySelector('[data-arrival]'))
   return (
     arrival?.querySelector<HTMLElement>('[data-media]') ??
     (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
@@ -39,7 +40,8 @@ export function focusFirstMedia(main: HTMLElement, wait = WAIT_MS): () => void {
   const tryFocus = () => {
     if (done) return
     const active = document.activeElement
-    const lost = !active || active === document.body
+    // Back keeps focus after it took the person here: it's not where a page starts.
+    const lost = !active || active === document.body || !!active.closest('[data-back]')
     if (!lost) {
       // Still where this put it: move up when an earlier row shows its tiles (it loaded later).
       if (active === placed) {

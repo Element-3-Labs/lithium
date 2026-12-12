@@ -65,12 +65,14 @@ export function settle(element: HTMLElement, transform: string, done?: () => voi
 }
 
 /**
- * A sheet that follows a finger dragging it down, 1:1 (transform only), from the element given
- * these handlers (`touch-none`): let go past a quarter of its height or with a flick down, it
- * closes, sliding on from where it was; else it springs back. A mouse doesn't drag.
+ * A sheet that follows a finger dragging it toward `side` (down, or right for a side panel), 1:1
+ * (transform only), from the element given these handlers (`touch-none`, or `touch-pan-y` for a
+ * side panel that scrolls): let go past a quarter of its size or with a flick that way, it closes,
+ * sliding on from where it was; else it springs back. A mouse doesn't drag.
  */
-export function useDragToClose(sheet: RefObject<HTMLElement | null>, close: () => void) {
-  const drag = useRef<{ id: number; x: number; y: number; down?: boolean; d: number; v: number; t: number } | null>(null)
+export function useDragToClose(sheet: RefObject<HTMLElement | null>, close: () => void, side: 'down' | 'right' = 'down') {
+  const across = side === 'right'
+  const drag = useRef<{ id: number; x: number; y: number; along?: boolean; d: number; v: number; t: number } | null>(null)
   // When a drag last ended: the click that follows it isn't a tap.
   const ended = useRef(0)
   return {
@@ -81,30 +83,33 @@ export function useDragToClose(sheet: RefObject<HTMLElement | null>, close: () =
     onPointerMove: (event: PointerEvent) => {
       const g = drag.current
       if (!g || g.id !== event.pointerId) return
+      const dx = event.clientX - g.x
       const dy = event.clientY - g.y
-      if (g.down === undefined) {
-        if (Math.max(Math.abs(event.clientX - g.x), Math.abs(dy)) < LOCK) return
-        g.down = Math.abs(dy) > Math.abs(event.clientX - g.x)
-        if (!g.down) return void (drag.current = null)
+      // Along the way it closes, and the other axis.
+      const [d, other] = across ? [dx, dy] : [dy, dx]
+      if (g.along === undefined) {
+        if (Math.max(Math.abs(d), Math.abs(other)) < LOCK) return
+        g.along = Math.abs(d) > Math.abs(other)
+        if (!g.along) return void (drag.current = null)
       }
-      if (event.timeStamp > g.t) g.v = 0.7 * ((dy - g.d) / (event.timeStamp - g.t)) + 0.3 * g.v
-      g.d = dy
+      if (event.timeStamp > g.t) g.v = 0.7 * ((d - g.d) / (event.timeStamp - g.t)) + 0.3 * g.v
+      g.d = d
       g.t = event.timeStamp
       const element = sheet.current
       if (!element) return
       element.style.transition = ''
-      element.style.transform = `translateY(${dy > 0 ? dy : resist(dy)}px)`
+      element.style.transform = `translate${across ? 'X' : 'Y'}(${d > 0 ? d : resist(d)}px)`
     },
     onPointerUp: (event: PointerEvent) => {
       const g = drag.current
       if (!g || g.id !== event.pointerId) return
       drag.current = null
       const element = sheet.current
-      if (!g.down || !element) return
+      if (!g.along || !element) return
       ended.current = event.timeStamp
       // The finger rested before letting go: no flick.
       const v = event.timeStamp - g.t > 100 ? 0 : g.v
-      if (g.d > 0 && goesThrough(g.d, v, element.clientHeight)) return close()
+      if (g.d > 0 && goesThrough(g.d, v, across ? element.clientWidth : element.clientHeight)) return close()
       settle(element, '')
     },
     onPointerCancel: () => {

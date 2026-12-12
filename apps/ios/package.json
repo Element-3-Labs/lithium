@@ -4,7 +4,7 @@
   "private": true,
   "license": "Apache-2.0",
   "scripts": {
-    "sync": "pnpm --filter web build && cap sync ios",
+    "sync": "pnpm --filter web build && cap sync ios && node version.mjs",
     "build": "pnpm run sync && xcodebuild -project ios/App/App.xcodeproj -scheme App -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath build CODE_SIGNING_ALLOWED=NO build",
     "open": "cap open ios"
   },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HOLD_MS, installSpatialNav, moveFocus } from '../src/lib/spatialNav'
+import { HOLD_MS, installSpatialNav, moveFocus, revealIn } from '../src/lib/spatialNav'
 
 // A tile row on the page, a row further down (under the bar), and the docked player bar.
 function page(withLowerRow: boolean) {
@@ -99,5 +99,46 @@ describe('spatial navigation and the player bar', () => {
     for (const [id, x] of [['hidden', 0], ['first', 300]] as const) document.getElementById(id)!.dataset.box = `${x},200`
     moveFocus('left')
     expect(document.activeElement?.id).toBe('side')
+  })
+})
+
+describe('moving in the sidebar', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('scrolls the sidebar only, never the page', () => {
+    document.body.innerHTML = `
+      <aside data-nav-side id="side">
+        <div id="list">
+          <button id="a">A</button><button id="b">B</button>
+        </div>
+      </aside>`
+    // B sits 30px below the list's visible area; the list is 0..100, the aside 0..200.
+    const boxes: Record<string, [number, number]> = { a: [0, 40], b: [110, 130], list: [0, 100], side: [0, 200] }
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const [top, bottom] = boxes[this.id] ?? [0, 0]
+      const list = document.getElementById('list')!
+      const shift = this.id === 'a' || this.id === 'b' ? list.scrollTop : 0
+      return { top: top - shift, bottom: bottom - shift, left: 0, right: 80, width: 80, height: bottom - top, x: 0, y: top - shift, toJSON() {} } as DOMRect
+    })
+    let pageScrolled = false
+    HTMLElement.prototype.scrollIntoView = () => (pageScrolled = true)
+    const list = document.getElementById('list')!
+    let scrollTop = 0
+    Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => scrollTop, set: (v: number) => (scrollTop = v) })
+    revealIn(document.getElementById('b')!, document.getElementById('side')!)
+    expect(scrollTop).toBe(30)
+    expect(pageScrolled).toBe(false)
+  })
+})
+
+describe('the first arrow with nothing focused', () => {
+  afterEach(() => vi.restoreAllMocks())
+
+  it('starts in the page, never on Back', () => {
+    Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => document.body })
+    document.body.innerHTML = '<header><a href="/">Logo</a></header><main><button data-back>Back</button><a href="/x" id="first">First</a></main>'
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    moveFocus('down')
+    expect(document.activeElement?.id).toBe('first')
   })
 })
