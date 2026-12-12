@@ -14,6 +14,7 @@ import { useStreamOnly } from '@/lib/libraries'
 import { isMusic } from '@/lib/queue'
 import { useReachable } from '@/lib/reachability'
 import { servers } from '@/lib/servers'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
@@ -92,6 +93,8 @@ export default memo(function PosterTile({
     <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${ref}`}
+      // The page's loading header shapes its cover as this (a song opens its album).
+      state={{ kind: item.kind === 'track' ? 'album' : item.kind }}
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       {...featureEvents}
@@ -144,3 +147,16 @@ export default memo(function PosterTile({
     </div>
   )
 })
+
+/** A tile while it loads, as tall as one: its cover's shape, then its name and caption lines. */
+export function PosterTileSkeleton({ shape = 'aspect-[2/3]', className }: { shape?: string; className?: string }) {
+  return (
+    <div className={cn('flex flex-col gap-3', className)} aria-hidden="true">
+      <Skeleton className={cn('rounded-lg', shape)} />
+      <div className="flex flex-col gap-2 px-0.5 py-1">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-3.5 w-1/3" />
+      </div>
+    </div>
+  )
+}

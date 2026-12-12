@@ -7,13 +7,13 @@ import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, unwrap, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
 import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
 import TileBadge from '@/components/TileBadge'
-import TitleHeader, { Facts } from '@/components/title/TitleHeader'
+import TitleHeader, { Facts, TitleHeaderSkeleton } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
@@ -145,6 +145,8 @@ const downloadable = ['movie', 'episode', 'video', 'track', 'show', 'season', 'a
 export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
+  /** What the tile that opened the page showed (PosterTile): its cover is shaped as that while it loads. */
+  const openedAs = (useLocation().state as { kind?: string } | null)?.kind
   const navigate = useNav()
   // A title of one server: when that server doesn't answer, the page says so, and loads once it's back.
   const refServer = parsed?.by === 'server' ? parsed.server : null
@@ -508,10 +510,9 @@ export default function Page() {
 
   if (!item)
     return (
-      <div className="grid gap-10 md:grid-cols-[18rem_1fr]">
-        <Skeleton className="aspect-[2/3] rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-      </div>
+      <article className="flex flex-col gap-14">
+        <TitleHeaderSkeleton shape={coverShape(openedAs ?? '')} />
+      </article>
     )
 
   return (

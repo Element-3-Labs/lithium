@@ -2,8 +2,7 @@ import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import LoadMore from '@/components/LoadMore'
-import PosterTile from '@/components/PosterTile'
-import { Skeleton } from '@/components/ui/skeleton'
+import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useTitle } from '@/lib/head'
 import { mergeRediscover, type ServerHome } from '@/lib/home'
@@ -68,7 +67,7 @@ export default function Page() {
         <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-8">
           {titles
             ? titles.map(({ server, item }) => <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />)
-            : [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)}
+            : [1, 2, 3, 4, 5, 6].map((n) => <PosterTileSkeleton key={n} />)}
         </div>
         {titles && !titles.length && <p className="text-muted-foreground">Nothing to rediscover right now: well-rated titles you haven’t started show up here.</p>}
         {titles && <LoadMore more={Object.keys(next).length > 0} loading={loading} failed={failed} onMore={() => void load(Object.entries(next), false)} />}

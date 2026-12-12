@@ -6,7 +6,7 @@ import DiscoverTile from '@/components/DiscoverTile'
 import { useMaxAge } from '@/components/DiscoverGrid'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import LoadMore from '@/components/LoadMore'
-import PosterTile from '@/components/PosterTile'
+import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
@@ -125,10 +125,14 @@ export default function Page() {
         <>
           {failed.length > 0 && <p className="text-sm text-muted-foreground">Not searched: {failed.join(', ')} didn’t answer.</p>}
           {searched && !results && (
-            <div className={grid} aria-busy="true">
-              {Array.from({ length: 12 }, (_, n) => (
-                <Skeleton key={n} className="aspect-[2/3] rounded-lg" />
-              ))}
+            // As the first section will be: its heading, then tiles.
+            <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading">
+              <Skeleton className="h-7 w-44" />
+              <div className={grid}>
+                {Array.from({ length: 12 }, (_, n) => (
+                  <PosterTileSkeleton key={n} />
+                ))}
+              </div>
             </div>
           )}
           {sections && sections.own.length > 0 && (

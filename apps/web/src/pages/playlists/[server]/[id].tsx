@@ -145,10 +145,20 @@ export default function Page() {
 
   if (playlist === undefined)
     return (
-      <div className="flex flex-col gap-8">
-        <Skeleton className="size-48 rounded-xl" />
-        <Skeleton className="h-40 max-w-3xl rounded-xl" />
-      </div>
+      // Laid out as the playlist's header will be: its cover, kind, name, count and buttons.
+      <header aria-busy="true" aria-label="Loading" className="grid gap-8 md:grid-cols-[minmax(10rem,14rem)_1fr] md:items-end">
+        <Skeleton className="aspect-square w-full rounded-lg" />
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-10 w-3/5 md:h-12" />
+          <Skeleton className="h-5 w-24" />
+          <div className="flex gap-3 pt-1">
+            <Skeleton className="h-10 w-24" />
+            <Skeleton className="h-10 w-28" />
+            <Skeleton className="size-10" />
+          </div>
+        </div>
+      </header>
     )
   if (!playlist)
     return (

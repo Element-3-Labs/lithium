@@ -87,10 +87,18 @@ export default function Page() {
     )
   if (!stats)
     return (
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6" aria-busy="true">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-28 rounded-xl" />
-        ))}
+      // Laid out as the panels will be (ServerHealth): CPU, memory, disk and live, then the collection and the server.
+      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading">
+        <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-64 rounded-xl" />
+          ))}
+          <Skeleton className="h-64 rounded-xl md:col-span-3 xl:col-span-1" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Skeleton className="h-52 rounded-xl" />
+          <Skeleton className="h-52 rounded-xl" />
+        </div>
       </div>
     )
   return tab === 'collection' ? (

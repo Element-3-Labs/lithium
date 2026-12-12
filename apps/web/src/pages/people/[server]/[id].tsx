@@ -46,10 +46,14 @@ export default function Page() {
 
   if (!person)
     return (
-      <div className="flex items-center gap-8" aria-busy="true">
+      // Laid out as the person's header will be (on phones, the name under the photo).
+      <header className="flex flex-wrap items-center gap-8" aria-busy="true" aria-label="Loading">
         <Skeleton className="size-40 rounded-full" />
-        <Skeleton className="h-12 w-72" />
-      </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-10 w-64 md:h-12 md:w-80" />
+          <Skeleton className="h-4 w-40" />
+        </div>
+      </header>
     )
 
   return (

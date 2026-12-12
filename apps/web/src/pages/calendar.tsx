@@ -253,9 +253,15 @@ export default function Page() {
       )}
 
       {waiting ? (
-        <div className="bleed flex gap-2 overflow-x-hidden" aria-busy="true">
+        // The week's days as they will be: as tall as the strip, each with its date and a few entries.
+        <div ref={strip} style={{ height }} className="bleed flex gap-2 overflow-x-hidden pb-3" aria-busy="true" aria-label="Loading">
           {days.map((d) => (
-            <Skeleton key={d} className="h-40 w-[18.75rem] flex-none rounded-xl" />
+            <div key={d} className="flex w-[18.75rem] flex-none flex-col gap-2 rounded-xl bg-surface p-2.5">
+              <Skeleton className="mb-1 h-6 w-16" />
+              {[0, 1, 2].map((n) => (
+                <Skeleton key={n} className="h-16 rounded-lg" />
+              ))}
+            </div>
           ))}
         </div>
       ) : !shown.length && !mine ? (

@@ -7,14 +7,13 @@ import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
 import KindToggles from '@/components/KindToggles'
 import LoadMore from '@/components/LoadMore'
-import PosterTile from '@/components/PosterTile'
+import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import Row from '@/components/Row'
 import { ServerDownNotice } from '@/components/ServerDown'
 import ServerWarnings from '@/components/ServerWarnings'
 import SetupBanner from '@/components/SetupBanner'
 import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { filterReleases, libraryArtists, type Release, releaseIsMine, weekday, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
@@ -46,7 +45,7 @@ const FULL = 40
 const MAX_OFFSET = 900
 const link = 'text-sm text-muted-foreground hover:text-foreground'
 
-const SKELETONS = [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)
+const SKELETONS = [1, 2, 3, 4, 5, 6].map((n) => <PosterTileSkeleton key={n} />)
 
 export default function Page() {
   useTitle('Home · Lithium')
@@ -449,7 +448,7 @@ export default function Page() {
             tiles={
               shelf
                 ? shelf.slice(0, sections.perRow).map((item) => <PosterTile key={item.id} item={item} server={library.server} onFeature={feature} />)
-                : [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)
+                : [1, 2, 3, 4, 5, 6].map((n) => <PosterTileSkeleton key={n} />)
             }
           />
         )

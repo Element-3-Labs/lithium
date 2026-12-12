@@ -1,5 +1,5 @@
 import DiscoverTile from '@/components/DiscoverTile'
-import { Skeleton } from '@/components/ui/skeleton'
+import { PosterTileSkeleton } from '@/components/PosterTile'
 import type { Found } from '@/lib/discover/cache'
 import type { useTileStatus } from '@/lib/discover/servers'
 import { useServers } from '@/lib/servers'
@@ -31,7 +31,7 @@ export function Tiles({ row = false }: { row?: boolean }) {
   return (
     <div className={row ? 'flex gap-6 overflow-hidden' : 'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-8'}>
       {[1, 2, 3, 4, 5, 6].map((m) => (
-        <Skeleton key={m} className={cn('aspect-[2/3] rounded-lg', row && 'w-40 flex-none')} />
+        <PosterTileSkeleton key={m} className={cn(row && 'w-40 flex-none')} />
       ))}
     </div>
   )

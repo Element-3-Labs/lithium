@@ -1,9 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
 import { Description } from '@/components/Description'
-import { formatRuntime, isoDay, mergeScores, unwrap } from '@lithium/core'
+import { coverShape, formatRuntime, isoDay, mergeScores, unwrap } from '@lithium/core'
 import { Inbox, ListEnd, ListPlus, Play, Radio, RadioTower, Shuffle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
 import DiscoverTile from '@/components/DiscoverTile'
@@ -14,11 +14,10 @@ import RequestDialog from '@/components/RequestDialog'
 import ScoreChips from '@/components/ScoreChips'
 import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
-import TitleHeader, { Facts } from '@/components/title/TitleHeader'
+import TitleHeader, { Facts, TitleHeaderSkeleton } from '@/components/title/TitleHeader'
 import TrackList from '@/components/title/TrackList'
 import TrailerPlayer from '@/components/TrailerPlayer'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import type { Detail } from '@/lib/discover/cache'
 import { titleDetail } from '@/lib/discover/detail'
 import { requestsOn, useTileStatus } from '@/lib/discover/servers'
@@ -68,6 +67,8 @@ export default function NotHere({
   noRelease?: boolean
 }) {
   const servers = useServers()
+  /** What the tile that opened the page showed (DiscoverTile): its cover is shaped as that while it loads. */
+  const openedAs = (useLocation().state as { kind?: string } | null)?.kind
   // Requests go to a server that lets the person ask; they choose when there are several.
   const askable = servers.filter(canRequest)
   const server = askable[0]
@@ -144,10 +145,7 @@ export default function NotHere({
 
   if (detail === undefined)
     return (
-      <div className="grid gap-10 md:grid-cols-[18rem_1fr]">
-        <Skeleton className="aspect-[2/3] rounded-xl" />
-        <Skeleton className="h-40 rounded-xl" />
-      </div>
+      <TitleHeaderSkeleton shape={coverShape(openedAs ?? '')} />
     )
   if (detail === 'unreachable')
     return (

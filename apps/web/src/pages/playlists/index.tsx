@@ -12,6 +12,7 @@ import { UnplugMark } from '@/components/TileBadge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTitle } from '@/lib/head'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Link, useNav } from '@/lib/nav'
 import { loadPlaylists, playlistPath, usePlaylists } from '@/lib/playlists'
 import { useDownTest } from '@/lib/reachability'
@@ -63,7 +64,18 @@ export default function Page() {
         return (
           <section key={server.key} aria-label={server.name || 'Playlists'} className="flex flex-col gap-4">
             {servers.length > 1 && <h2 className="text-xl font-semibold">{server.name || 'Unnamed server'}</h2>}
-            {list.length ? (
+            {all[server.key] === undefined && !down ? (
+              // Loading: tiles as the playlists will show (Favorites and Later at least).
+              <ul aria-busy="true" aria-label="Loading" className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-6 gap-y-8">
+                {[0, 1].map((n) => (
+                  <li key={n} className="flex flex-col gap-3">
+                    <Skeleton className="aspect-square rounded-lg" />
+                    <Skeleton className="h-4 w-2/3" />
+                    <Skeleton className="h-3.5 w-1/3" />
+                  </li>
+                ))}
+              </ul>
+            ) : list.length ? (
               <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-6 gap-y-8">
                 {list.map((p) => (
                   <li key={p.id}>

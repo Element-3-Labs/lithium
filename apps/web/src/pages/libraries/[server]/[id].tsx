@@ -7,7 +7,7 @@ import FocusBackdrop from '@/components/FocusBackdrop'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import JumpBar from '@/components/JumpBar'
 import LibraryLanguages from '@/components/LibraryLanguages'
-import PosterTile from '@/components/PosterTile'
+import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import MadeForYou from '@/components/radio/MadeForYou'
 import StationDialog from '@/components/radio/StationDialog'
 import StationTile from '@/components/radio/StationTile'
@@ -262,7 +262,7 @@ export default function Page() {
       <FocusBackdrop item={featured} server={featuredServer} />
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="w-full sm:w-auto">
-          <h1 className="text-3xl font-semibold tracking-tight">{library?.name}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight">{library?.name ?? <span aria-label="Loading" className="inline-block h-8 w-40 animate-pulse rounded-md bg-foreground/10 align-middle" />}</h1>
           <p className="mt-2 text-muted-foreground">
             {[
               radio && !query && !filtered && mixes
@@ -410,7 +410,7 @@ export default function Page() {
             </div>
           ),
         )}
-        {loading && !items.length && Array.from({ length: 12 }, (_, n) => <Skeleton key={`loading-${n}`} className="aspect-[2/3] rounded-lg" />)}
+        {loading && !items.length && Array.from({ length: 12 }, (_, n) => <PosterTileSkeleton key={`loading-${n}`} shape={music ? 'aspect-square' : 'aspect-[2/3]'} />)}
       </div>
       <JumpBar marks={marks(index, view.sort, view.order)} current={current} onJump={jump} />
       {stationDialog && (

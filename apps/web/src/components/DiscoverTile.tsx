@@ -56,6 +56,8 @@ export default function DiscoverTile({
     <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${title.ref}`}
+      // The page's loading header shapes its cover as this.
+      state={{ kind: title.kind }}
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       onFocus={(e) => e.target.matches(':focus-visible') && onFeature?.(title)}
