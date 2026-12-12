@@ -81,7 +81,8 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                   {lyrics ? (
                     <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
                   ) : (
-                    <p role="status" className="px-2 py-1.5 text-muted-foreground">
+                    // While it looks, as tall as the words will be: the title below doesn't jump up, then down.
+                    <p role="status" className={cn('px-2 py-1.5 text-muted-foreground', (lyricsStatus === 'checking' || lyricsStatus === 'missing') && 'h-[min(calc(100vw-4rem),40dvh)] md:h-[50dvh] short:h-[calc(100dvh-8rem)]')}>
                       {lyricsNote(lyricsStatus)}
                     </p>
                   )}
