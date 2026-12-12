@@ -15,4 +15,15 @@ try {
   commit = 'unknown'
 }
 
-module.exports = ({ config }) => ({ ...config, version, extra: { ...config.extra, commit, built: new Date().toISOString() } })
+// The build number grows with every commit: App Store Connect refuses one it has seen.
+let buildNumber = '1'
+try {
+  buildNumber = execSync('git rev-list --count HEAD', { cwd: __dirname }).toString().trim()
+} catch {}
+
+module.exports = ({ config }) => ({
+  ...config,
+  version,
+  ios: { ...config.ios, buildNumber },
+  extra: { ...config.extra, commit, built: new Date().toISOString() },
+})

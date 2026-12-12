@@ -45,8 +45,11 @@
       "infoPlist": {
         "NSAppTransportSecurity": {
           "NSAllowsArbitraryLoads": true
-        }
-      }
+        },
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Lithium connects to your media server on this network."
+      },
+      "appleTeamId": "M98W23UADS"
     },
     "experiments": {
       "typedRoutes": false
