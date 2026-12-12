@@ -24,10 +24,13 @@ use crate::playback::decide::{self, Method, PlaybackRequest, codec_name, is_imag
 use crate::playback::encoders::Encoders;
 use crate::playback::session::{Session, SessionInfo, StartError};
 
-/// How long the first playlist request waits for the first segment.
+/// How long a session's start (then its first playlist request) waits for the first segment.
 const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(20);
 /// Segments a growing playlist has before it's first served (see `session_file`).
 const MIN_SEGMENTS: usize = 3;
+/// How long a playlist request waits for `MIN_SEGMENTS` when it has one: tvOS's player never
+/// starts a growing playlist whose first answer took a segment's length (4 s) or more.
+const FEWER_SEGMENTS_AFTER: Duration = Duration::from_millis(2500);
 /// How long a song's first playlist request waits for the whole song to be converted.
 const SONG_WHOLE_WAIT: Duration = Duration::from_secs(5);
 
@@ -163,6 +166,7 @@ pub(crate) async fn start_file(
         )
         .await
         .map_err(starting)?;
+    first_segment(&session).await;
     // A song has no subtitles: its folder (on a share, slow to list) isn't looked through.
     let external = if info.video.is_empty() {
         // Its genre (the equalizer's style presets), read now if it's still waiting.
@@ -187,6 +191,22 @@ pub(crate) async fn start_file(
     Ok(session_response(
         &session, decision, &info, start, &external,
     ))
+}
+
+/// Waits (up to `FIRST_SEGMENT_WAIT`) until a conversion has written its first segment, or failed:
+/// the player's first playlist request is then answered at once (see `FEWER_SEGMENTS_AFTER`).
+async fn first_segment(session: &Session) {
+    let Some(dir) = &session.dir else { return };
+    let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
+    while tokio::time::Instant::now() < deadline && session.failed().is_none() {
+        let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
+            .await
+            .unwrap_or_default();
+        if index.contains("#EXTINF") {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 /// Why a session couldn't start, for the client.
@@ -416,9 +436,11 @@ pub async fn session_file(
     if name.ends_with(".m3u8") {
         // The first request waits until FFmpeg has written a few segments (or the whole file):
         // a growing playlist with fewer than three looks too short to Apple's player, which then
-        // waits a whole reload (up to 10 s) before starting.
+        // waits a whole reload (up to 10 s) before starting. Not past `FEWER_SEGMENTS_AFTER` once
+        // there's one: tvOS's player never starts a playlist that took that long to come.
         let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
         let whole_by = tokio::time::Instant::now() + SONG_WHOLE_WAIT;
+        let fewer_by = tokio::time::Instant::now() + FEWER_SEGMENTS_AFTER;
         loop {
             let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
                 .await
@@ -427,7 +449,10 @@ pub async fn session_file(
                 .await
                 .unwrap_or_default();
             let done = index.contains("#EXT-X-ENDLIST");
-            let enough = index.matches("#EXTINF").count() >= MIN_SEGMENTS || done;
+            let segments = index.matches("#EXTINF").count();
+            let enough = segments >= MIN_SEGMENTS
+                || done
+                || (segments > 0 && tokio::time::Instant::now() > fewer_by);
             // A song converts in a second or two: served whole, Apple's player sees a finished
             // song and starts it at 0 (a growing one looks live and is joined near its end).
             let song = !master.contains("RESOLUTION=");
