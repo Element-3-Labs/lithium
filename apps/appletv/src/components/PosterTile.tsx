@@ -3,7 +3,7 @@ import { episodeCode, plural, rtCaption, titleRef } from '@lithium/core'
 import { effects, motion } from '@lithium/tokens'
 import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react-native'
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View, type ViewStyle } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { tick } from '@/lib/navSound'
 import { colors, px, radius, space, type } from '@/theme'
@@ -75,7 +75,6 @@ function Tile({
   cover,
   accessibilityLabel,
 }: TileProps) {
-  const theme = useTheme()
   const { api, key } = useSession()
   const self = useRef<View>(null)
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${key}-${item.parent_id}` : titleRef(item, key))
@@ -134,7 +133,7 @@ function Tile({
       style={{ width, gap: space[3] }}
     >
       <Animated.View style={[{ width, height, borderRadius: radius.lg, boxShadow: `0 ${px(8)}px ${px(24)}px ${px(-12)}px rgba(0,0,0,0.6)` }, lift]}>
-        <View style={{ flex: 1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>
+        <Ground>
           {cover ?? (poster ? (
             <AuthImage path={poster} width={width} style={{ width: '100%', height: '100%' }} accessibilityLabel={name} />
           ) : (
@@ -161,10 +160,10 @@ function Tile({
           )}
           {progress !== null && (
             <View accessibilityRole="progressbar" accessibilityLabel="Watched so far" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: space[1], backgroundColor: 'rgba(0,0,0,0.5)' }}>
-              <View style={{ width: `${progress}%`, height: '100%', backgroundColor: theme.accent }} />
+              <Accent style={{ width: `${progress}%`, height: '100%' }} />
             </View>
           )}
-        </View>
+        </Ground>
         {focused && <Ring radius={radius.lg} />}
       </Animated.View>
       <View style={{ paddingHorizontal: space[0.5] }}>
@@ -179,6 +178,17 @@ function Tile({
       </View>
     </Pressable>
   )
+}
+
+// The theme's colours, read in these leaves alone: a new artwork palette (each focus move on Home)
+// redraws them, not every tile of the page.
+export function Ground({ corner = radius.lg, children }: { corner?: number; children: ReactNode }) {
+  const { surfaceRaised } = useTheme()
+  return <View style={{ flex: 1, borderRadius: corner, overflow: 'hidden', backgroundColor: surfaceRaised }}>{children}</View>
+}
+function Accent({ style }: { style: ViewStyle }) {
+  const { accent } = useTheme()
+  return <View style={[style, { backgroundColor: accent }]} />
 }
 
 /** The round black-70% marks at the top right (web TileBadge). */
