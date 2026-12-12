@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
+import { sliding } from '@/lib/pageStack'
 import { remember } from '@/lib/remember'
 import { scrollPageTo } from '@/lib/smoothScroll'
 
@@ -27,7 +28,7 @@ export function useScrollMemory() {
 
   useLayoutEffect(() => {
     const key = location.key
-    const note = () => positions.current.set(key, scrollY)
+    const note = () => void (sliding.on || positions.current.set(key, scrollY))
     const y = positions.current.get(key)
     let frame = 0
     const quit = () => cancelAnimationFrame(frame)

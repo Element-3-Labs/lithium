@@ -9,6 +9,9 @@ export const TAB_ROOTS = ['/', '/search', '/music', '/video', '/you']
 /** Pages kept alive, the shown one included: one further back loads again when reached. */
 export const MOST = 4
 
+/** On while pages slide pinned: the window has nothing to scroll then, and its 0 isn't where a page was. */
+export const sliding = { on: false }
+
 export type Layer<T> = {
   /** The history entry the page was last shown at (Back to it is a step back). */
   key: string

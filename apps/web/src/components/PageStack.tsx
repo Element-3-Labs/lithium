@@ -1,7 +1,8 @@
 import { Activity, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from 'react-router'
 import { goesThrough, LOCK } from '@/hooks/useSwipe'
-import { type Layer, type Step, stepTo } from '@/lib/pageStack'
+import { shell } from '@/lib/connection'
+import { type Layer, sliding, type Step, stepTo } from '@/lib/pageStack'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
 type Page = { id: number; location: Location; element: ReactNode; y: number; rect?: { top: number; left: number; width: number } }
@@ -14,15 +15,26 @@ const EDGE = 20
 
 let ids = 0
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-/** The home-screen app: no browser Back gesture, so the app has its own. */
-const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+/** The home-screen app and the phone apps: no browser Back gesture, so the app has its own. */
+const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true || !!shell()
 
 /** The page moving over another: opaque, as tall as the screen, its edge shadowed. */
 const COVER = { position: 'relative', zIndex: '1', minHeight: '100dvh', background: 'var(--color-background)', boxShadow: '-8px 0 24px rgb(0 0 0 / 0.3)' }
 
-/** Puts `el` where it is on screen, out of the page's flow, so the window can scroll for another page. */
+/**
+ * Puts `el` where it is on screen, out of the page's flow, so the window can scroll for another page;
+ * cut to the screen (scrolled inside to where it was): a sliding page as tall as all its content is one
+ * layer iOS can't paint in time (white and black flashes) and runs short of memory for.
+ */
 function pin(el: HTMLElement, rect: { top: number; left: number; width: number }, z: number) {
-  Object.assign(el.style, { position: 'fixed', top: `${rect.top}px`, left: `${rect.left}px`, width: `${rect.width}px`, zIndex: String(z) })
+  Object.assign(el.style, { position: 'fixed', top: `${Math.max(0, rect.top)}px`, left: `${rect.left}px`, width: `${rect.width}px`, height: `calc(100dvh - ${Math.max(0, rect.top)}px)`, overflow: 'hidden', zIndex: String(z) })
+  // Scrolled up by the window: as far inside (one pinned already keeps its own).
+  if (rect.top < 0) el.scrollTop = -rect.top
+}
+/** Where `el` shows on screen now. */
+const where = (el: HTMLElement) => {
+  const box = el.getBoundingClientRect()
+  return { top: box.top, left: box.left, width: box.width }
 }
 const unpin = (el?: HTMLElement | null) => el?.removeAttribute('style')
 
@@ -50,7 +62,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
   /** Where a swipe back let go: Back slides on from there. */
   const from = useRef(0)
   /** When a touch last started at the left edge (Safari's own swipe back, in a browser tab). */
-  const edgeTouch = useRef(0)
+  const edgeTouch = useRef(-Infinity)
 
   // Touches that start at the very edge: where Safari's own swipe back starts.
   useLayoutEffect(() => {
@@ -88,6 +100,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     if (!step) return
     const done = () => {
       els.current.forEach((el) => unpin(el))
+      sliding.on = false
       setPeeking(false)
       setState((s) => (s.seen === state.seen ? { ...s, step: null, leaving: null } : s))
     }
@@ -96,8 +109,10 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
       const under = underId == null ? null : els.current.get(underId)
       const rect = stack.at(-2)?.data.rect
       if (!top || !under || !rect || reduced()) return done()
+      sliding.on = true
       pin(under, rect, 0)
-      Object.assign(top.style, COVER)
+      // Cut to the screen while it slides, as `pin` does (it starts at the top).
+      Object.assign(top.style, COVER, { height: '100dvh', overflow: 'hidden' })
       under.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${UNDER}%)` }], SLIDE)
       top.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], SLIDE).onfinish = done
       return
@@ -107,17 +122,21 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     const swiped = from.current
     from.current = 0
     unpin(top)
-    scrollTo(0, stack.at(-1)!.data.y)
+    const y = stack.at(-1)!.data.y
+    scrollTo(0, y)
     // In a browser tab, Safari's own swipe back has already slid the page away.
     const safari = !standalone() && performance.now() - edgeTouch.current < 1500
     const rect = leaving?.rect
-    if (!out || !rect || reduced() || safari) return done()
+    if (!top || !out || !rect || reduced() || safari) return done()
+    // Both pinned while they slide, the window has nothing to scroll: back where it was after.
+    sliding.on = true
+    pin(top, where(top), 0)
     pin(out, { top: rect.top, left: rect.left - swiped, width: rect.width }, 1)
     // Opaque and shadowed like a page coming in, but pinned (after `pin`, which it would undo).
     Object.assign(out.style, COVER, { position: 'fixed' })
     const at = (swiped / rect.width) * 100
-    top?.animate([{ transform: `translateX(${UNDER * (1 - at / 100)}%)` }, { transform: 'translateX(0)' }], SLIDE)
-    out.animate([{ transform: `translateX(${at}%)` }, { transform: 'translateX(100%)' }], SLIDE).onfinish = done
+    top.animate([{ transform: `translateX(${UNDER * (1 - at / 100)}%)` }, { transform: 'translateX(0)' }], SLIDE)
+    out.animate([{ transform: `translateX(${at}%)` }, { transform: 'translateX(100%)' }], SLIDE).onfinish = () => (done(), scrollTo(0, y))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per step
   }, [state.seen, step])
 
@@ -131,6 +150,8 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
 
   // A swipe back from the left edge, 1:1 with the finger.
   const drag = useRef<{ id: number; x: number; d: number; v: number; t: number } | null>(null)
+  /** The window's scroll when a swipe started: the page pinned meanwhile, it's put back if the swipe springs back. */
+  const peekY = useRef(0)
   const swipe = {
     onPointerDown: (event: PointerEvent) => {
       if (event.pointerType === 'mouse' || step) return
@@ -145,10 +166,16 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
       g.d = d
       g.t = event.timeStamp
       if (d < LOCK && !peeking) return
-      if (!peeking) setPeeking(true)
       const top = els.current.get(topId)
       const under = underId == null ? null : els.current.get(underId)
-      if (top) Object.assign(top.style, COVER, { transform: `translateX(${d}px)` })
+      if (!peeking) {
+        setPeeking(true)
+        // Pinned (cut to the screen) while it follows the finger; the window's scroll comes back after.
+        peekY.current = scrollY
+        sliding.on = true
+        if (top) (pin(top, where(top), 1), Object.assign(top.style, COVER, { position: 'fixed' }))
+      }
+      if (top) top.style.transform = `translateX(${d}px)`
       if (under) under.style.transform = `translateX(${UNDER * (1 - d / innerWidth)}%)`
     },
     onPointerUp: (event: PointerEvent) => {
@@ -165,7 +192,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
       const under = underId == null ? null : els.current.get(underId)
       under?.animate([{ transform: under.style.transform }, { transform: `translateX(${UNDER}%)` }], SLIDE)
       const back = top?.animate([{ transform: top.style.transform }, { transform: 'translateX(0)' }], SLIDE)
-      const still = () => (els.current.forEach((el) => unpin(el)), setPeeking(false))
+      const still = () => (els.current.forEach((el) => unpin(el)), scrollTo(0, peekY.current), (sliding.on = false), setPeeking(false))
       if (back) back.onfinish = still
       else still()
     },
@@ -173,6 +200,8 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
   const cancel = () => {
     drag.current = null
     els.current.forEach((el) => unpin(el))
+    if (peeking) scrollTo(0, peekY.current)
+    sliding.on = false
     setPeeking(false)
   }
 
