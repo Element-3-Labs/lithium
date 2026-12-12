@@ -43,6 +43,16 @@ async function run(name) {
   let listenBrainzRefused = false
   rita.on('response', (r) => r.url().includes('listenbrainz.org') && r.status() >= 400 && (listenBrainzRefused = true))
   rita.on('requestfailed', (r) => r.url().includes('listenbrainz.org') && (listenBrainzRefused = true))
+  // Refused calls are tried again after the wait ListenBrainz asks for (a few times), so its rows rarely miss.
+  await context.route(/^https:\/\/api\.listenbrainz\.org\//, async (route) => {
+    for (let i = 0; ; i++) {
+      const answer = await route.fetch().catch(() => null)
+      if (answer && (answer.status() < 400 || i === 4)) return route.fulfill({ response: answer })
+      if (!answer && i === 4) return route.abort()
+      const wait = Math.min(10, Number(answer?.headers()['x-ratelimit-reset-in'] ?? 1) + 1)
+      await new Promise((done) => setTimeout(done, wait * 1000))
+    }
+  })
   await signIn(rita, 'rita', 'a long password')
   const nav = rita.getByRole('navigation', { name: 'Main' })
 

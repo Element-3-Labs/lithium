@@ -63,7 +63,8 @@ async function play(page) {
   await page.locator('main a[href^="/title/"]').first().click()
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1, null, { timeout: 20000 })
-  return page.evaluate(() => navigator.mediaSession.metadata?.title)
+  // The media session's title comes a moment after the sound starts.
+  return (await page.waitForFunction(() => navigator.mediaSession.metadata?.title, null, { timeout: 10000 })).jsonValue()
 }
 const sent = (page) => page.evaluate(() => window.__discord)
 
