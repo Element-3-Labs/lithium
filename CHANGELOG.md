@@ -2,6 +2,23 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.6.2 — 2026-12-12
+
+### New
+- **iPhone and iPad app:** Lithium on your phone and tablet. Music keeps playing with the phone locked, with previous and next on the lock screen.
+- **Phone player:** the full-screen player follows your finger, the queue slides up and drags down to close, and lyrics show in the cover's place.
+- **Android phones** play music in the background, with a media notification.
+- **Apple TV** matches the other apps' TV mode: the sidebar and its settings, the music bar, full player and queue, the video player's controls, and settings per server. Songs play through your equalizer. It feels smoother: the focus moves at once, with tvOS's own navigation sound, and **Colors from the artwork** can be turned off in Appearance.
+- **Pages start where keys and remotes expect:** on Play, the first album, or a settings page's own control.
+- **Stations and radios** tint the page with their colours, and a playlist shows the cover of the song hovered or playing behind it.
+- **Customize the sidebar** from the icon beside the logo, the person menu, Home's settings or Appearance.
+- Skipping in the player adds up (⟲ 10 / ⟳ 30), and swiping the player's Settings panel to the right closes it.
+
+### Fixed
+- Converted videos start on Apple TV even when the conversion is slow.
+- Long Plex playlists are copied whole, matched by file, and the tracks missed are counted.
+- A tap outside a menu closes it without also tapping what's under it.
+
 ## 0.6.1 — 2026-12-10
 
 ### New
