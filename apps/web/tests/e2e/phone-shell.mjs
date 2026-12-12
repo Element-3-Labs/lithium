@@ -46,11 +46,20 @@ async function run(name) {
 
   step('a library opened from Music stays under Music, and so does its album')
   await tabs.getByRole('link', { name: 'Music' }).click()
-  await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()
-  // Each page once it's there: on a phone, the page left stays (hidden) under the next.
-  await page.locator('[data-page-top] [data-media]').first().click()
+  await page.waitForURL(/\/music$/)
+  // Each page once it's there: on a phone, the page left stays (hidden) under the next, which slides in.
+  const tap = async (target) => {
+    await page.evaluate(() => document.querySelector('[data-page-top]')?.setAttribute('data-was', ''))
+    await target().click()
+    await page.waitForFunction(() => {
+      const top = document.querySelector('[data-page-top]')
+      return top && !top.hasAttribute('data-was') && top.getAnimations().every((a) => a.playState !== 'running')
+    })
+  }
+  await tap(() => page.locator('main').getByRole('link', { name: /^Music/ }).first())
+  await tap(() => page.locator('[data-page-top] [data-media]').first())
   await page.waitForURL(/\/title\//)
-  await page.locator('[data-page-top] [data-media]').first().click()
+  await tap(() => page.locator('[data-page-top] [data-media]').first())
   await page.waitForURL(/\/title\//)
   await tabs.locator('a[aria-current="page"]', { hasText: 'Music' }).waitFor({ timeout: 5000 })
 

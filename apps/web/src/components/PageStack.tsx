@@ -1,11 +1,11 @@
-import { Activity, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from 'react-router'
 import { goesThrough, LOCK } from '@/hooks/useSwipe'
 import { shell } from '@/lib/connection'
 import { type Layer, sliding, type Step, stepTo } from '@/lib/pageStack'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
-type Page = { id: number; location: Location; element: ReactNode; y: number; rect?: { top: number; left: number; width: number } }
+type Page = { id: number; location: Location; element: ReactNode; y: number; title?: string; rect?: { top: number; left: number; width: number } }
 
 const SLIDE = { duration: 350, easing: 'cubic-bezier(0.32,0.72,0,1)' }
 /** How far the page underneath sits to the left while another covers it. */
@@ -40,7 +40,7 @@ const unpin = (el?: HTMLElement | null) => el?.removeAttribute('style')
 
 /**
  * The phone's pages, stacked: a page opened from another slides in on top of it, which stays alive
- * (hidden, its effects stopped) so Back shows it at once as it was. Each kept page keeps its own
+ * (out of sight, still running) so Back shows it at once as it was. Each kept page keeps its own
  * address. In the home-screen app, a drag from the left edge goes back. The window scrolls the
  * shown page; the pages underneath are pinned where they were while they show.
  */
@@ -78,7 +78,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     const next = stepTo(state.stack, { key: location.key, page, data: { id: ids++, location, element: outlet, y: 0 } }, type, location.pathname)
     if (next.step === 'push') {
       // The page left keeps where it was scrolled and where it sits.
-      next.stack[next.stack.length - 2] = { ...top, data: { ...top.data, y: scrollY, rect: box && { top: box.top, left: box.left, width: box.width } } }
+      next.stack[next.stack.length - 2] = { ...top, data: { ...top.data, y: scrollY, title: document.title, rect: box && { top: box.top, left: box.left, width: box.width } } }
     } else if (next.step === 'back') {
       // The page underneath comes back as it was: the same page, at its address.
       const under = state.stack.at(-2)!.data
@@ -122,6 +122,9 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     const swiped = from.current
     from.current = 0
     unpin(top)
+    // Kept running, the page doesn't set its title again: it gets back the one it had.
+    const title = stack.at(-1)!.data.title
+    if (title) document.title = title
     const y = stack.at(-1)!.data.y
     scrollTo(0, y)
     // In a browser tab, Safari's own swipe back has already slid the page away.
@@ -215,17 +218,17 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     <>
       {layers.map((p) => (
         <UNSAFE_LocationContext.Provider key={p.id} value={{ location: p.location, navigationType: type }}>
-          <Activity mode={shown(p.id) ? 'visible' : 'hidden'}>
-            <div
+          <div
               ref={(el) => void (el ? els.current.set(p.id, el) : els.current.delete(p.id))}
               data-page
               data-page-top={p.id === topId ? '' : undefined}
               inert={p.id !== topId}
               aria-hidden={p.id !== topId || undefined}
+              // Out of sight but still mounted and running (styles.css `[data-kept]`).
+              data-kept={shown(p.id) ? undefined : ''}
             >
               {render(p.element)}
             </div>
-          </Activity>
         </UNSAFE_LocationContext.Provider>
       ))}
       {stack.length > 1 && standalone() && (

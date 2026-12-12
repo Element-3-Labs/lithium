@@ -263,3 +263,8 @@ html.tv .glow { animation: none; }
   opacity: var(--grain, 0.12);
   mask-image: radial-gradient(closest-side, black 40%, transparent);
 }
+
+/* A phone page kept under the one shown (PageStack): still mounted and running, so Back shows it at once
+   with nothing to load again, drawn as nothing and taking no room. Not `display: none` (React's Activity):
+   that stopped its effects (each page loaded everything again on Back) and lets iOS drop its decoded pictures. */
+[data-page][data-kept] { content-visibility: hidden; visibility: hidden; height: 0; overflow: hidden; }

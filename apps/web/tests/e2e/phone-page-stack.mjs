@@ -82,8 +82,11 @@ await page.goBack()
 await settled()
 check((await top.getAttribute('data-mark')) === 'library', 'the same library page, kept alive')
 check((await layers()) === 2, 'the page left is gone')
+// Its scroll comes back as the slide ends (both pages are pinned while they slide).
+await page.waitForFunction((y) => Math.abs(scrollY - y) <= 2, libraryY, { timeout: 2000 }).catch(() => {})
 const backY = await page.evaluate(() => [scrollY, document.documentElement.scrollHeight, innerHeight]); check(Math.abs(backY[0] - libraryY) <= 2, `the library at its scroll (${libraryY}): ${backY}`)
-const again = reads.slice(before).filter((path) => /\/libraries\/[^/]+\/items/.test(path))
+// Kept running under the album, it loads nothing again (not even its pictures' details or its lists).
+const again = reads.slice(before).filter((path) => !/\/images\//.test(path))
 check(again.length === 0, `the library loaded again: ${again.join(', ')}`)
 
 step('in the home-screen app, a short drag from the left edge springs back; a long one goes back')
