@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { libraries } from '@/lib/libraries'
 import { useLongPress } from '@/lib/longPress'
 import { canDownload, download } from '@/lib/mediaDownloads'
@@ -164,6 +165,8 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
                 .catch((e: Error) => toast.error(e.message)),
           },
         ]
+  /** What it is and what its files hold (resolution, codecs, bitrate…). */
+  const info: MenuAction = { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true }
   const libraryPath = `/libraries/${server}/${item.library_id}`
   const library = libraries.list.get().find((l) => l.server === server && l.id === item.library_id)
   const toLibrary: MenuAction[] = here === libraryPath ? [] : [{ label: `Go to ${library?.name ?? 'library'}`, icon: LibraryIcon, onSelect: () => navigate(libraryPath) }]
@@ -190,6 +193,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       ...[...(up?.onSelect ? [{ ...up, onSelect: up.onSelect }] : []), ...(item.kind === 'track' ? grandparent('Go to artist', MicVocal) : []), ...toLibrary].map((a, i) => ({ ...a, group: i === 0 })),
       ...playlistActions(item, server),
       ...save,
+      info,
     ]
   }
   if (isMusic(item.kind)) return []
@@ -207,6 +211,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   actions.push(...goTo.map((a, i) => ({ ...a, group: i === 0 })))
   actions.push(...playlistActions(item, server))
   actions.push(...save)
+  actions.push(info)
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
   return actions
 }
