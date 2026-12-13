@@ -88,7 +88,10 @@ async function run(name) {
   const lines = () => description.evaluate((p) => Math.round(p.clientHeight / parseFloat(getComputedStyle(p).lineHeight)))
   await button('more').waitFor()
   if ((await lines()) !== 2) throw new Error(`the description shows ${await lines()} lines, not 2`)
-  await description.screenshot({ path: `${out}/title-actions-${name}-description.png` })
+  // “more” ends the second line, at the text's right edge (not on a line of its own).
+  const [text, more] = await Promise.all([description.boundingBox(), button('more').boundingBox()])
+  if (Math.abs(more.y + more.height - (text.y + text.height)) > 4 || Math.abs(more.x + more.width - (text.x + text.width)) > 4) throw new Error(`“more” isn't at the end of the second line: ${JSON.stringify({ text, more })}`)
+  await description.locator('..').screenshot({ path: `${out}/title-actions-${name}-description.png` })
   await button('more').click()
   await button('less').waitFor()
   if ((await lines()) <= 2) throw new Error('“more” didn’t open the description')
