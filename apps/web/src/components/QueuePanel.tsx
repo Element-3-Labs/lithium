@@ -2,7 +2,8 @@ import { useSmoothScroll } from '@/lib/smoothScroll'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { formatDuration } from '@lithium/core'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, Info, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
+import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
@@ -115,6 +116,8 @@ export default function QueuePanel() {
         ? [{ label: 'Go to album', icon: Disc3, onSelect: go(entry.albumId, entry.server), group: true }]
         : []),
     ...(entry.artistId ? [{ label: 'Go to artist', icon: MicVocal, onSelect: go(entry.artistId, entry.server) }] : []),
+    // A preview from the catalog has no file of its own.
+    ...(entry.preview ? [] : [{ label: 'Media info', icon: Info, onSelect: () => showMediaInfo(entry.server, entry.item.id), group: true }]),
   ]
   const onKey = (entry: Entry, index: number) => (event: KeyboardEvent) => {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return

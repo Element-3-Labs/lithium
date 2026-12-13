@@ -5,7 +5,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -45,6 +45,7 @@ import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { useParentPage } from '@/lib/parentPage'
 import { ServerImg } from '@/lib/image'
+import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
 import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
@@ -245,6 +246,7 @@ export default function Page() {
     ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
     ...playlistActions(entry.item, entry.server),
     ...(canDownload(entry.server) && entry.item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
+    { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(entry.server, entry.item.id), group: true },
   ]
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
@@ -268,6 +270,7 @@ export default function Page() {
             ]
           : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
+        { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
       ]
   /** Play (the person's own copies), and "Stream from…" for the streaming ones (the main button only without an own copy). */
   function playButtons(copies: Source[], label: string) {

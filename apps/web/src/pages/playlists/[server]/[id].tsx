@@ -3,7 +3,8 @@ import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { offlineReady } from '@/lib/offline/catalog'
 import { keptOffline } from '@/lib/offline/actions'
 import { audioDetails, audioFormat, formatDuration, timeAgo, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pause, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, House, Info, ListEnd, ListPlus, LogOut, Pause, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -206,6 +207,7 @@ export default function Page() {
             { label: 'Remove', icon: Trash2, onSelect: () => removeEntry(entry, index) },
           ]
         : []),
+      { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, entry.id), group: true },
     ]
   }
   const kinds = playlist.allowed_kinds?.map((k) => KIND_LABELS[k]).join(', ')
