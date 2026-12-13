@@ -30,6 +30,8 @@ public class PlayerActivity extends AppCompatActivity {
     static final String EXTRA_TITLE = "title";
     static final String EXTRA_SUBTITLE = "subtitle";
     static final String EXTRA_SUBTITLE_LANGUAGE = "subtitleLanguage";
+    /** Music: the volume leveling cut, a factor (1 at most: a boost is the server's). */
+    static final String EXTRA_VOLUME = "volume";
     static final String RESULT_POSITION = "position";
     static final String RESULT_ENDED = "ended";
     static final String RESULT_ERROR = "error";
@@ -81,6 +83,7 @@ public class PlayerActivity extends AppCompatActivity {
         player = new ExoPlayer.Builder(this).setLoadControl(load).build();
         view.setPlayer(player);
         player.setMediaItem(item.build(), (long) (intent.getDoubleExtra(EXTRA_START, 0) * 1000));
+        player.setVolume((float) Math.min(1.0, Math.max(0.0, intent.getDoubleExtra(EXTRA_VOLUME, 1.0))));
         player.addListener(new Player.Listener() {
             @Override
             public void onPlaybackStateChanged(int state) {

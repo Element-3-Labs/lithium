@@ -114,6 +114,15 @@ pub(crate) struct SongRow {
     pub codec: Option<String>,
     pub sample_rate: Option<i64>,
     pub channels: Option<i64>,
+    /// Volume leveling (dB) and true peaks (dBTP), once measured ([`crate::loudness`]).
+    #[sqlx(default)]
+    pub track_gain: Option<f64>,
+    #[sqlx(default)]
+    pub album_gain: Option<f64>,
+    #[sqlx(default)]
+    pub track_peak: Option<f64>,
+    #[sqlx(default)]
+    pub album_peak: Option<f64>,
     pub play_count: i64,
     pub played: Option<String>,
     pub starred: Option<String>,
@@ -124,6 +133,8 @@ pub(crate) struct SongRow {
 /// and the order.
 pub(crate) fn song_sql(user: &CurrentUser, rest: &str) -> String {
     let u = user.user.id;
+    let track_gain = crate::loudness::gain_sql("f.loudness", "f.loudness_peak");
+    let album_gain = crate::loudness::gain_sql("al.album_loudness", "al.album_peak");
     format!(
         "SELECT i.id, al.id AS album_id, i.title, i.sort_title, i.index_number,
             coalesce(i.year, al.year) AS year, i.added_at, {MUSIC_GENRES} AS genres,
@@ -136,6 +147,7 @@ pub(crate) fn song_sql(user: &CurrentUser, rest: &str) -> String {
             json_extract(f.probe, '$.audio[0].codec') AS codec,
             CAST(json_extract(f.probe, '$.audio[0].sample_rate') AS INTEGER) AS sample_rate,
             CAST(json_extract(f.probe, '$.audio[0].channels') AS INTEGER) AS channels,
+            {track_gain} AS track_gain, {album_gain} AS album_gain, f.loudness_peak AS track_peak, al.album_peak,
             coalesce(s.play_count, 0) AS play_count, s.last_played_at AS played,
             (SELECT e.added_at FROM playlist_items e WHERE e.playlist_id = {} AND e.item_id = i.id) AS starred,
             {} AS rating

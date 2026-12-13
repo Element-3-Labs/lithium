@@ -72,6 +72,23 @@ pub struct Equalizer {
     /// styles and before the preset for all music.
     #[serde(default)]
     pub genre_presets: bool,
+    /// Volume leveling (ReplayGain), on whether or not the equalizer is.
+    #[serde(default)]
+    pub leveling: Leveling,
+}
+
+/// How songs are brought to the same loudness ([`crate::loudness`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Leveling {
+    /// An album's gain while it plays in order (its songs keep their differences), else each song's.
+    #[default]
+    Auto,
+    /// Each song's own gain.
+    Track,
+    /// The album's gain (a song without an album: its own).
+    Album,
+    Off,
 }
 
 impl Default for Equalizer {
@@ -84,6 +101,7 @@ impl Default for Equalizer {
             custom: Vec::new(),
             styles: Vec::new(),
             genre_presets: false,
+            leveling: Leveling::Auto,
         }
     }
 }

@@ -54,6 +54,10 @@ pub struct PlaybackRequest {
     /// Music: the person's equalizer curve for this song. Not flat, the audio is converted with it
     /// (the server checks each gain is within ±12 dB).
     pub equalizer: Option<Curve>,
+    /// Music: the volume leveling gain (dB) the device can't apply itself (an iPhone; a boost on
+    /// a TV): not zero, the audio is converted with it (the server checks it's within −40 to +20 dB).
+    #[serde(default)]
+    pub gain_db: Option<f32>,
     /// The user's preferred audio language (ISO 639-2), set by the server from the account.
     #[serde(skip)]
     pub preferred_audio_language: Option<String>,
@@ -265,11 +269,24 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         .max_bitrate
         .filter(|&cap| info.bitrate.is_none_or(|bitrate| bitrate > cap));
     let max_channels = caps.max_audio_channels.unwrap_or(2).max(1);
-    // A curve that changes the sound needs the audio converted.
-    let equalizer = request
+    // A curve that changes the sound needs the audio converted, as a leveling gain does: it joins
+    // the curve's preamp (one `volume` filter).
+    let curve = request
         .equalizer
         .clone()
         .filter(|curve| audio.is_some() && !curve.is_flat());
+    let gain = request.gain_db.filter(|g| audio.is_some() && *g != 0.0);
+    let equalizer = match (curve.clone(), gain) {
+        (curve, None) => curve,
+        (Some(curve), Some(gain)) => Some(Curve {
+            preamp: curve.preamp + gain,
+            ..curve
+        }),
+        (None, Some(gain)) => Some(Curve {
+            bands: [0.0; 10],
+            preamp: gain,
+        }),
+    };
 
     let mut reasons = Vec::new();
     let video_fits = video.is_none_or(|v| video_fits(v, caps, cap, burn, burn_text, &mut reasons));
@@ -340,8 +357,11 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
     if !default_track {
         reasons.push("Repackaged to play the chosen audio track.".into());
     }
-    if equalizer.is_some() {
+    if curve.is_some() {
         reasons.push("Converted to play through your equalizer.".into());
+    }
+    if gain.is_some() {
+        reasons.push("Converted to level its volume.".into());
     }
 
     let audio_plan = audio.map(|a| {

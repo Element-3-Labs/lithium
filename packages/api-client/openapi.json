@@ -21202,6 +21202,10 @@
             "type": "boolean",
             "description": "Songs of a genre with a built-in preset (Rock, Jazz…) play with it, after the person's own\nstyles and before the preset for all music."
           },
+          "leveling": {
+            "$ref": "#/components/schemas/Leveling",
+            "description": "Volume leveling (ReplayGain), on whether or not the equalizer is."
+          },
           "preamp": {
             "type": "number",
             "format": "float"
@@ -22297,6 +22301,14 @@
             ],
             "description": "Release or air date (YYYY-MM-DD)."
           },
+          "album_gain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The same for the song's album, measured over all its songs (their differences kept)."
+          },
           "audio_channels": {
             "type": [
               "integer",
@@ -22559,6 +22571,14 @@
           },
           "title": {
             "type": "string"
+          },
+          "track_gain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "A song's volume leveling (ReplayGain) in dB: what brings its newest file, as measured, to\n−18 LUFS, kept so its peak stays under −1 dBTP. Null until measured, and for everything else."
           },
           "unwatched_count": {
             "type": [
@@ -22968,6 +22988,16 @@
             "description": "Open this page to approve Lithium, then link Last.fm with `token`."
           }
         }
+      },
+      "Leveling": {
+        "type": "string",
+        "description": "How songs are brought to the same loudness ([`crate::loudness`]).",
+        "enum": [
+          "auto",
+          "track",
+          "album",
+          "off"
+        ]
       },
       "Library": {
         "type": "object",
@@ -25400,6 +25430,14 @@
                 "description": "Music: the person's equalizer curve for this song. Not flat, the audio is converted with it\n(the server checks each gain is within ±12 dB)."
               }
             ]
+          },
+          "gain_db": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Music: the volume leveling gain (dB) the device can't apply itself (an iPhone; a boost on\na TV): not zero, the audio is converted with it (the server checks it's within −40 to +20 dB)."
           },
           "lan": {
             "type": "boolean",

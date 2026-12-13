@@ -18,6 +18,7 @@ mod jellyfin;
 pub mod jobs;
 pub mod library;
 pub mod logbuffer;
+pub mod loudness;
 pub mod mcp;
 pub mod media;
 pub mod metadata;
@@ -85,6 +86,8 @@ pub struct AppState {
     pub monitor: Arc<acquire::monitor::Monitor>,
     /// Background media analysis (media info).
     pub analysis: Arc<analysis::Analysis>,
+    /// Wakes the loudness job (volume leveling).
+    pub loudness: Arc<tokio::sync::Notify>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
@@ -169,6 +172,7 @@ impl AppState {
             ),
             monitor: Arc::default(),
             analysis: Arc::default(),
+            loudness: Arc::default(),
             remote: Arc::default(),
             remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(
@@ -328,6 +332,14 @@ pub async fn run_until(
     config: Config,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<Exit> {
+    // On the heap: its state is too large for a 2 MB thread stack in debug builds (the tests').
+    Box::pin(serve(config, shutdown)).await
+}
+
+async fn serve(
+    config: Config,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> Result<Exit> {
     // A restore applied before the last stop replaces the data now, while nothing has it open.
     if let Err(e) = backup::restore::finish(&config.data_dir) {
         tracing::error!(error = format!("{e:#}"), "restore not finished");
@@ -385,6 +397,7 @@ pub async fn run_until(
     api::shares::check_all(state.clone());
     jobs::follow(state.clone());
     analysis::spawn(state.clone());
+    loudness::spawn(state.clone());
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());
     notify::sources::spawn(state.clone());

@@ -139,6 +139,14 @@ pub(crate) async fn start_file(
             .chain([&curve.preamp])
             .try_for_each(|gain| crate::api::equalizer::check_gain(*gain))?;
     }
+    if request
+        .gain_db
+        .is_some_and(|g| !g.is_finite() || !(-40.0..=20.0).contains(&g))
+    {
+        return Err(ApiError::BadRequest(
+            "gain_db is between -40 and 20 dB".into(),
+        ));
+    }
     let file = visible_file(state, current, id).await?;
     let path = file.path.to_string_lossy().into_owned();
     // A known file (its media info cached) isn't checked on its share first: a round trip to a

@@ -66,6 +66,13 @@ pub struct Item {
     pub sample_rate: Option<i64>,
     /// Channels of the newest file's first audio stream (2 for stereo), as probed; null when unknown.
     pub audio_channels: Option<i64>,
+    /// A song's volume leveling (ReplayGain) in dB: what brings its newest file, as measured, to
+    /// −18 LUFS, kept so its peak stays under −1 dBTP. Null until measured, and for everything else.
+    #[sqlx(default)]
+    pub track_gain: Option<f64>,
+    /// The same for the song's album, measured over all its songs (their differences kept).
+    #[sqlx(default)]
+    pub album_gain: Option<f64>,
     /// Whether the signed-in user may download this item: the server, their own permission and
     /// the item's library all allow it.
     pub can_download: bool,
@@ -524,6 +531,7 @@ const PERSON_LANGUAGE: &str = "(SELECT u.content_language FROM users u WHERE u.i
 /// Item columns for the user bound as `?1`, with their language's title, summary and tagline
 /// (needs the `s` and `tr` joins from [`item_select`]).
 fn item_columns() -> String {
+    let (track_gain, album_gain) = (crate::loudness::track_gain(), crate::loudness::album_gain());
     format!(
         "i.id, i.library_id, i.parent_id, i.kind, coalesce(nullif(tr.title, ''), i.title) AS title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
@@ -555,6 +563,7 @@ fn item_columns() -> String {
     CASE WHEN i.kind = 'station' THEN (SELECT st.country FROM stations st WHERE st.item_id = i.id) END AS country,
     CASE WHEN i.kind = 'station' THEN (SELECT st.directory_id FROM stations st WHERE st.item_id = i.id) END AS directory_id,
     CASE WHEN i.kind = 'mix' THEN (SELECT m.rules FROM mixes m WHERE m.item_id = i.id) END AS mix_rules, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
+    {track_gain} AS track_gain, {album_gain} AS album_gain,
     {CAN_DOWNLOAD} AS can_download,
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
