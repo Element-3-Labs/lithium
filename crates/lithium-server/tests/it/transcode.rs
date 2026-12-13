@@ -670,6 +670,133 @@ async fn a_converted_song_is_served_whole_so_apple_starts_it_at_zero() {
     assert!(index.contains("#EXT-X-ENDLIST"), "{index}");
 }
 
+/// A slow server (a NAS, a file on a share) converting a song: its playlist comes at once, the
+/// whole song listed, and a segment not written yet comes once it is. Apple's player started a
+/// growing playlist only once complete: the whole conversion's time, spent on a spinner.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_slow_song_conversion_is_listed_whole_at_once() {
+    let bin = tempfile::tempdir().unwrap();
+    // Four times as fast as it plays: the 24 s song takes 6 s.
+    let slow = ffmpeg_running(bin.path(), r#"exec ffmpeg -readrate 4 "$@""#);
+    let media = tempfile::tempdir().unwrap();
+    let album = media.path().join("Artist/Album (2020)");
+    std::fs::create_dir_all(&album).unwrap();
+    let made = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=24",
+        ])
+        .args([
+            "-metadata",
+            "artist=Artist",
+            "-metadata",
+            "album=Album",
+            "-metadata",
+            "title=Song",
+        ])
+        .arg(album.join("01 - Song.flac"))
+        .status()
+        .is_ok_and(|s| s.success());
+    if !made {
+        eprintln!("ffmpeg missing: skipped");
+        return;
+    }
+    let (mut state, data) = common::state().await;
+    state.transcoder = Transcoder::new(
+        slow,
+        data.path().join("transcode"),
+        HardwareAcceleration::None,
+        4,
+        Duration::from_secs(60),
+    );
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let library = common::create_library(&app, &token, "music", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let file: i64 = sqlx::query_scalar("SELECT id FROM media_files WHERE path LIKE '%.flac'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let body =
+        json!({ "capabilities": { "containers": ["mp4"], "audio_codecs": ["aac"], "hls": true } });
+    let session = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/files/{file}/playback"),
+            Some(&token),
+            Some(body),
+        )
+        .await,
+    )
+    .await;
+    let base = session["url"]
+        .as_str()
+        .unwrap()
+        .rsplit_once('/')
+        .unwrap()
+        .0
+        .to_owned();
+    let asked = std::time::Instant::now();
+    let response = call(&app, Method::GET, &format!("{base}/index.m3u8"), None, None).await;
+    let index = String::from_utf8(text_bytes(response).await).unwrap();
+    assert!(
+        asked.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert!(
+        index.contains("#EXT-X-PLAYLIST-TYPE:VOD") && index.contains("#EXT-X-ENDLIST"),
+        "{index}"
+    );
+    let listed: Vec<&str> = index.lines().filter(|l| l.ends_with(".m4s")).collect();
+    assert_eq!(listed.len(), 6, "{index}");
+    // The last one isn't written yet: it comes once it is.
+    let last = call(
+        &app,
+        Method::GET,
+        &format!("{base}/{}", listed[5]),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(last.status(), StatusCode::OK);
+    // Done: FFmpeg wrote what was listed, and at most the encoder's last frame (under 50 ms) more.
+    let done = call(&app, Method::GET, &format!("{base}/index.m3u8"), None, None).await;
+    let done = String::from_utf8(text_bytes(done).await).unwrap();
+    let written: Vec<(f64, &str)> = done
+        .lines()
+        .zip(done.lines().skip(1))
+        .filter_map(|(info, name)| {
+            Some((
+                info.strip_prefix("#EXTINF:")?
+                    .trim_end_matches(',')
+                    .parse()
+                    .ok()?,
+                name,
+            ))
+        })
+        .collect();
+    assert_eq!(
+        written
+            .iter()
+            .take(listed.len())
+            .map(|w| w.1)
+            .collect::<Vec<_>>(),
+        listed,
+        "{done}"
+    );
+    assert!(written[listed.len()..].iter().all(|w| w.0 < 0.05), "{done}");
+}
+
 /// An FFmpeg in `dir` whose conversions to HLS run `hls` (a shell line; `"$@"` its arguments).
 #[cfg(unix)]
 fn ffmpeg_running(dir: &Path, hls: &str) -> std::path::PathBuf {

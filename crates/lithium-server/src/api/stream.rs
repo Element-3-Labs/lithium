@@ -166,6 +166,11 @@ pub(crate) async fn start_file(
         )
         .await
         .map_err(starting)?;
+    if info.video.is_empty()
+        && let Some(length) = info.duration.map(|d| d - start).filter(|l| *l > 0.0)
+    {
+        let _ = session.song_length.set(length);
+    }
     first_segment(&session).await;
     // A song has no subtitles: its folder (on a share, slow to list) isn't looked through.
     let external = if info.video.is_empty() {
@@ -336,6 +341,39 @@ fn valid_name(name: &str) -> bool {
 
 /// A growing (EVENT) playlist looks live to Apple's player, which then starts near its end and
 /// counts time from there; `EXT-X-START` at 0 makes every player start where the session starts.
+/// A song's playlist, every segment listed before they're all written: FFmpeg's header, then
+/// `SEGMENT_SECONDS` segments for `length` and the end. FFmpeg cuts a song at each whole step, so
+/// the times listed stay within a frame of the real ones; a last sliver under 50 ms isn't listed.
+fn whole_song(index: &str, length: f64) -> String {
+    let step = f64::from(crate::playback::command::SEGMENT_SECONDS);
+    if index.contains("#EXT-X-ENDLIST") {
+        return index.to_owned();
+    }
+    let header: String = index
+        .lines()
+        .take_while(|line| !line.starts_with("#EXTINF"))
+        .map(|line| {
+            if line.starts_with("#EXT-X-PLAYLIST-TYPE") {
+                "#EXT-X-PLAYLIST-TYPE:VOD\n".to_owned()
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    let count = ((length - 0.05) / step).ceil().max(1.0) as usize;
+    let mut playlist = header;
+    for n in 0..count {
+        let seconds = if n + 1 == count {
+            length - step * n as f64
+        } else {
+            step
+        };
+        playlist.push_str(&format!("#EXTINF:{seconds:.6},\nseg{n:05}.m4s\n"));
+    }
+    playlist.push_str("#EXT-X-ENDLIST\n");
+    playlist
+}
+
 fn start_at_beginning(playlist: &str) -> String {
     if !playlist.contains("#EXT-X-PLAYLIST-TYPE:EVENT") || playlist.contains("#EXT-X-START") {
         return playlist.to_owned();
@@ -433,6 +471,32 @@ pub async fn session_file(
         return Err(ApiError::NotFound);
     }
 
+    // A song's playlist, whole from its first segment: Apple's player starts a growing one only
+    // once it's complete, so a slow conversion (a busy server, a file on a share) kept it waiting.
+    if name == "index.m3u8"
+        && let Some(&length) = session.song_length.get()
+    {
+        first_segment(&session).await;
+        let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
+            .await
+            .map_err(|_| ApiError::NotFound)?;
+        if let Some(failure) = session.failed() {
+            tracing::warn!(session = id, failure, "conversion failed");
+            return Err(ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The server couldn’t convert this file.".into(),
+            ));
+        }
+        return Ok((
+            [
+                (header::CONTENT_TYPE, "application/vnd.apple.mpegurl"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            whole_song(&index, length),
+        )
+            .into_response());
+    }
+
     if name.ends_with(".m3u8") {
         // The first request waits until FFmpeg has written a few segments (or the whole file):
         // a growing playlist with fewer than three looks too short to Apple's player, which then
@@ -441,6 +505,7 @@ pub async fn session_file(
         let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
         let whole_by = tokio::time::Instant::now() + SONG_WHOLE_WAIT;
         let fewer_by = tokio::time::Instant::now() + FEWER_SEGMENTS_AFTER;
+        let asked = tokio::time::Instant::now();
         loop {
             let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
                 .await
@@ -458,6 +523,18 @@ pub async fn session_file(
             let song = !master.contains("RESOLUTION=");
             let whole = done || !song || tokio::time::Instant::now() > whole_by;
             if enough && !master.is_empty() && whole {
+                // How long a player waited for its stream: a slow start's first clue.
+                let waited = asked.elapsed().as_millis();
+                if waited > 500 {
+                    tracing::info!(
+                        session = id,
+                        name,
+                        waited_ms = waited as u64,
+                        segments,
+                        done,
+                        "playlist waited for the conversion"
+                    );
+                }
                 break;
             }
             if let Some(failure) = session.failed() {
@@ -495,6 +572,17 @@ pub async fn session_file(
     }
 
     let path = dir.join(&name);
+    // A song's segment its whole playlist lists before FFmpeg wrote it: it comes as it's written.
+    // shortcut: waits up to `FIRST_SEGMENT_WAIT`; a far seek on a slow server can outlast it (a 503, then the player retries).
+    if session.song_length.get().is_some() {
+        let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
+        while !tokio::fs::try_exists(&path).await.unwrap_or(false)
+            && session.running()
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
     if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
         return Err(ApiError::NotFound);
     }
@@ -819,6 +907,22 @@ mod tests {
         );
         let vod = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n";
         assert_eq!(super::start_at_beginning(vod), vod);
+    }
+
+    #[test]
+    fn a_song_converting_is_listed_whole_from_its_first_segment() {
+        let event = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4.010667,\nseg00000.m4s\n";
+        let whole = super::whole_song(event, 10.5);
+        assert_eq!(
+            whole,
+            "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-MAP:URI=\"init.mp4\"\n\
+             #EXTINF:4.000000,\nseg00000.m4s\n#EXTINF:4.000000,\nseg00001.m4s\n#EXTINF:2.500000,\nseg00002.m4s\n#EXT-X-ENDLIST\n"
+        );
+        // A whole number of steps (plus the encoder's sliver) lists no empty last segment.
+        assert_eq!(super::whole_song(event, 8.02).matches("#EXTINF").count(), 2);
+        // Done converting: FFmpeg's own playlist, exact.
+        let done = "#EXTM3U\n#EXTINF:4.01,\nseg00000.m4s\n#EXT-X-ENDLIST\n";
+        assert_eq!(super::whole_song(done, 4.0), done);
     }
 
     #[test]

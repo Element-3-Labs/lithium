@@ -37,6 +37,8 @@ pub struct Session {
     last_access: Mutex<Instant>,
     /// Last error line FFmpeg printed, if it failed.
     pub failure: Arc<Mutex<Option<String>>>,
+    /// A converted song's length from its start (s): its playlist is given whole from the first segment.
+    pub song_length: std::sync::OnceLock<f64>,
 }
 
 impl Session {
@@ -92,7 +94,7 @@ impl Session {
         Ok(stdout)
     }
 
-    fn running(&self) -> bool {
+    pub(crate) fn running(&self) -> bool {
         let mut child = self.child.lock().expect("session lock");
         child
             .as_mut()
@@ -227,6 +229,7 @@ impl Transcoder {
             child: Mutex::new(None),
             last_access: Mutex::new(Instant::now()),
             failure: Arc::default(),
+            song_length: std::sync::OnceLock::new(),
         };
 
         if decision.method != Method::Direct {
