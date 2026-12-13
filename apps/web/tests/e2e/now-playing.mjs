@@ -1,5 +1,5 @@
 // The full-screen music player: opened on a phone by playing a song, and from the music bar; kept open across songs, closed by Back
-// (the page stays), a swipe down and Escape; its sleep timer and details; side by side when wide.
+// (the page stays), a swipe down and Escape; held Up opens it from the page; its sleep timer and details; side by side when wide.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/now-playing.mjs
 // The server has an `alex` owner account and a Music library with an album of 2 songs or more,
 // its first song with a synced `.lrc` beside it; the runner's fake LRCLIB knows the second one.
@@ -118,6 +118,21 @@ async function run(name) {
   if (!art) throw new Error('the album colours are not applied')
   await page.waitForTimeout(400)
   await page.screenshot({ path: `${out}/now-playing-${name}-wide.png` })
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
+
+  step('holding Up on the page opens the full player; a short Up does not')
+  await page.locator('main').getByRole('button', { name: /^Play / }).first().focus()
+  await page.keyboard.press('ArrowUp')
+  await page.waitForTimeout(700)
+  if (await player.count()) throw new Error('a short Up opened the full player')
+  await page.locator('main').getByRole('button', { name: /^Play / }).first().focus()
+  // Playwright sends a second keydown of a key still down as a repeat, as a held key does.
+  await page.keyboard.down('ArrowUp')
+  await page.waitForTimeout(600)
+  await page.keyboard.down('ArrowUp')
+  await player.waitFor()
+  await page.keyboard.up('ArrowUp')
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
 

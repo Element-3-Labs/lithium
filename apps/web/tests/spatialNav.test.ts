@@ -54,6 +54,44 @@ describe('spatial navigation and the player bar', () => {
     expect(document.activeElement?.id).toBe('play')
   })
 
+  it('holding Up opens the full player from a song’s bar, once', () => {
+    installSpatialNav()
+    page(true)
+    document.getElementById('cover')!.insertAdjacentHTML('afterend', '<button id="expand" data-expand data-box="200,1000">A song</button>')
+    const opened = vi.fn()
+    document.getElementById('expand')!.addEventListener('click', opened)
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const press = (repeat: boolean) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', repeat, bubbles: true, cancelable: true }))
+    document.getElementById('lower')!.focus()
+    press(false)
+    expect(document.activeElement?.id).toBe('top')
+    now += 100
+    press(true) // a repeat before the hold: swallowed
+    expect(opened).not.toHaveBeenCalled()
+    now += HOLD_MS
+    press(true)
+    now += 100
+    press(true) // still held: opens it once
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect(document.activeElement?.id).toBe('top')
+  })
+
+  it('without a song’s bar, held Up keeps moving up', () => {
+    installSpatialNav()
+    page(true)
+    document.getElementById('top')!.insertAdjacentHTML('afterend', '<button id="middle" data-box="0,450">Middle</button>')
+    document.getElementById('lower')!.focus()
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const press = (repeat: boolean) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', repeat, bubbles: true, cancelable: true }))
+    press(false)
+    expect(document.activeElement?.id).toBe('middle')
+    now += HOLD_MS
+    press(true)
+    expect(document.activeElement?.id).toBe('top')
+  })
+
   it('only Up leaves the bar', () => {
     page(false)
     document.body.insertAdjacentHTML('beforeend', '<button id="behind" data-box="0,1100">Behind</button><button id="beside" data-box="300,1000">Beside</button>')

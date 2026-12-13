@@ -83,14 +83,14 @@ export function installSpatialNav(root: Document = document) {
   const html = root.documentElement
   /** Whether keyboard mode was already on before this key: else the person starts using keys now. */
   let wasKeys = false
-  /** Down was held until it jumped to the player bar: its repeats go nowhere (not even the bar's volume). */
+  /** Down or Up was held until it reached the player bar or opened the full player: its repeats go nowhere. */
   let jumped = false
   root.addEventListener('pointerdown', () => html.removeAttribute('data-keys'), true)
   root.addEventListener(
     'keydown',
     (event) => {
       if (!event.repeat) jumped = false
-      else if (jumped && event.key === 'ArrowDown') {
+      else if (jumped && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
         event.stopPropagation()
         return
@@ -130,7 +130,8 @@ export function installSpatialNav(root: Document = document) {
     },
     true,
   )
-  let downAt = 0
+  /** When the arrow being held was first pressed. */
+  let heldAt = 0
   root.addEventListener('keydown', (event) => {
     const direction = KEYS[event.key]
     if (!direction || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
@@ -139,13 +140,22 @@ export function installSpatialNav(root: Document = document) {
     const horizontal = direction === 'left' || direction === 'right'
     if ((isTextEntry(active) && horizontal) || isRange(active)) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
-    // Holding Down jumps to the player bar; its key repeats don't scroll on meanwhile.
+    // Holding Down jumps to the player bar, holding Up opens the full player (a song's bar has its
+    // expand button); their key repeats don't scroll on meanwhile.
     const bar = root.querySelector(PLAYER_BAR)
-    if (direction === 'down' && bar && !bar.contains(active) && !active?.closest('[role="dialog"]')) {
-      if (!event.repeat) downAt = performance.now()
+    const expand = bar?.querySelector<HTMLElement>('[data-expand]')
+    const holding = direction === 'down' ? bar && !bar.contains(active) : direction === 'up' && expand
+    if (holding && !active?.closest('[role="dialog"]')) {
+      if (!event.repeat) heldAt = performance.now()
       else {
         event.preventDefault()
-        if (performance.now() - downAt >= HOLD_MS) jumped = focusBar(bar)
+        if (performance.now() - heldAt >= HOLD_MS && !jumped) {
+          if (direction === 'down') jumped = focusBar(bar!)
+          else {
+            expand!.click()
+            jumped = true
+          }
+        }
         return
       }
     }
@@ -183,7 +193,7 @@ function focusFirstVisibleMedia(main: Element): boolean {
 
 /** The music or preview bar docked at the bottom. */
 const PLAYER_BAR = '[role="region"][aria-label^="Now playing"]'
-/** How long Down is held before it jumps to the player bar. */
+/** How long Down or Up is held before it acts. */
 export const HOLD_MS = 500
 
 /** Focuses the bar's Play/Pause button (else its first control); false when it has none. */
