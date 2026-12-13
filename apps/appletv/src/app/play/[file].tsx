@@ -26,6 +26,7 @@ import {
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { artOf, useArtwork, useFeatured } from '@/lib/artwork'
 import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { Controls, IconButton } from '@/components/player/Controls'
 import { PauseOverlay, SkipBubble, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
@@ -83,6 +84,9 @@ function Play() {
   const sessionRef = useRef(session)
   sessionRef.current = session
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
+  // The colours of what plays: its own, else those of the screen it was started from (an episode's show).
+  const startedOn = useRef(useFeatured()).current
+  useArtwork(detail?.colors ? artOf(detail) : startedOn)
   const [context, setContext] = useState<PlayerContext | null>(null)
   const [audio, setAudio] = useState<number | null>(null)
   const [subtitle, setSubtitle] = useState<number | null>(null)
