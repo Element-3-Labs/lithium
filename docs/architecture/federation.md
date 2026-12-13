@@ -67,9 +67,22 @@ _lithium.den.example.com  TXT  "lithium=1 key=<server key>"
 
 The name only maps to a key. The key is what gets authenticated, so a hijacked DNS record can at worst send someone to a server that isn't Den, and the iroh handshake makes that fail visibly (the key doesn't match an existing connection).
 
+## Linked servers
+
+Friend invites connect a **person** to another server. Linked servers connect **two servers**: Den's admin shares libraries with Adam's server as a whole, and Adam's admin decides which of his people see them. Adam's people need no invite and no second server in their apps (change `linked-servers`).
+
+**Linking.** Den's admin makes a link code in Settings → Linked servers: libraries, streams at once, a bitrate cap. It is an invite of kind `link` (single use, 7 days). Adam's admin pastes `lithium://link/<Den key or name>/<lnk_code>`. Adam's server redeems it over iroh (`POST /federation/link`, refused over plain HTTP). Den makes one remote account for Adam's whole server (`home_uid = 'link'`) and returns its token. Adam's server keeps the token sealed. Both sides check a link version and refuse with 426 when they differ.
+
+**Catalog.** Adam's server reads Den's `GET /federation/shared` (libraries, direct address, a stamp) every minute, and `GET /federation/catalog` when the stamp changes (in full every 6 hours). Each of Den's libraries shows in one of Adam's libraries of the same kind, in a new library, or nowhere. A title Adam already has (same TMDB, IMDb or TheTVDB id; episodes by number) gets Den's file as another source (`linked_sources`). Otherwise it becomes a title of Adam's, matched by Adam's own metadata. Access, age limits and watch history are Adam's own, kept on Adam's items.
+
+**Playing.** A linked source has a negative file id in `ItemDetail.files`, with its server's name and quality. Sources are sorted best first, reachable ones first. Playing one opens the session on Den with the link's token, so Den sees one account, never who plays. The app streams from Den's direct HTTPS address when Den set one. Otherwise it streams through Adam's server (`/linked-servers/{id}/relay/…`, playback paths only). The token never reaches an app. Den enforces the stream maximum (429 "Den is busy") and the bitrate cap, and lists the link's streams and recent titles.
+
+**Removing.** Either admin removes the link. Den deletes the account, so its token stops working. Adam's server then drops Den's sources, and titles left with no source go; watch history stays by provider id.
+
 ## Threat notes
 
 - **Invite leakage:** a forwarded link can be used by whoever opens it first. Invites are single use and expire (1–30 days, default 7). Pending invites are listed and can be revoked. Repeated failures on one code are throttled.
 - **Impersonating a home server:** not possible without its secret key; the home key comes from the authenticated connection.
 - **Remote privilege:** remote accounts are always role `user`; a database check enforces it.
+- **Linked servers:** the link token stays on the linking server, sealed; apps get only playback session URLs, which end with the session. A link shares only its libraries, within its limits. Link only with people you trust: it widens who can play your files.
 - **Token theft:** tokens are stored hashed, revocable per device or per account, and only valid on the server that issued them.

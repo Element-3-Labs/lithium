@@ -285,7 +285,7 @@ Stack: Nuxt 4 (SPA/static), shadcn-vue, Tailwind CSS v4. Served by `lithium-serv
 | W1 | **Libraries** | Create, edit and delete libraries; choose type, sources, naming template, profile, scan schedule. |
 | W2 | **Sources** | Create, edit and delete local, SMB/NFS, torrent and external sources; connection test; free-space display. |
 | W3 | **Users** | Create, edit and delete users; roles, per-library access, parental limits, remote bitrate cap, invite friends (link/QR). |
-| W4 | **Sharing** | Manage shared libraries per friend; revoke access; view active remote sessions. |
+| W4 | **Sharing** | Manage shared libraries per friend; revoke access; view active remote sessions. Linked servers: share libraries with a friend's whole server (streams and bitrate limits, activity), and show a linked server's libraries inside your own. |
 | W5 | **Library management** | Metadata fix-up (FR-10), rename preview/apply (FR-11), monitoring status, missing/wanted lists, upgrade candidates (FR-16). |
 | W6 | **Activity & downloads** | Downloads/tasks view (FR-7/FR-8), queue, history, blocklist, import issues. Live playback sessions with transcode reasons. |
 | W7 | **Calendar** | FR-9. |
@@ -350,6 +350,7 @@ Cross-cutting UI requirements:
 | Remote access (G7, G8) | **[iroh](https://iroh.computer)**: QUIC peer-to-peer connections dialed by server **NodeID** (public key), with NAT hole punching and a fallback to public relay servers (n0 public relays by default; self-hostable relay configurable). No port forwarding needed. |
 | Port mapping (optimization) | UPnP-IGD / NAT-PMP / PCP for direct inbound connections when the router allows it. |
 | Sharing with friends (G8) | The owner invites a **person**. The link (or QR) carries the server key (or public name) and a one-time code. The friend's **home server** redeems it over iroh and receives a token for a remote account with the granted libraries. The friend's apps list such connections from their home server and connect directly. See [architecture/federation.md](architecture/federation.md). |
+| Linked servers | The owner links **their server** with a friend's. The friend's libraries join their own libraries (merged by TMDB id); their people play them with no invite, and their watch history stays at home. Streams come from the friend's server directly, or through their own. See [architecture/federation.md](architecture/federation.md#linked-servers). |
 | Public name (G8) | Optional: the owner's own domain, proven by the DNS TXT record `_lithium.<domain>` = `lithium=1 key=<server key>`. No central directory. |
 | Transport security | iroh connections are end-to-end encrypted (QUIC/TLS 1.3 with keys pinned to the NodeID). LAN HTTP can upgrade to HTTPS with a self-signed certificate pinned via mDNS TXT record or pairing. |
 | Web UI remote access | Through the app (iroh tunnel). Optional user-provided reverse proxy / domain for browsers. |

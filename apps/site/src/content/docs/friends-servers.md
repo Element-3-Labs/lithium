@@ -1,6 +1,6 @@
 ---
 title: Several servers
-description: "Use more than one server on a device, and share your libraries with a friend."
+description: "Use more than one server on a device, share your libraries with a friend, and link your server with a friend's."
 group: The big picture
 order: 3
 builtOn: [iroh, dalek]
@@ -38,10 +38,36 @@ Each server in **Settings → Servers** has a switch. Turn it off and the server
 
 Open **Settings → Servers → Link a device**: it shows an address and a code. On the new device, choose **From another device** and type them. The code works once, for 10 minutes. The new device gets its own sign-in on each server, which you can remove in [Your devices](/docs/away-from-home/#your-devices).
 
+## Linking your server with a friend's
+
+When a friend runs Lithium too, link your two servers. Your friend's films and shows then appear in your own libraries, for the people you choose. Nobody needs an invite or a second server in their app. It's all set up by the two admins, in **Server → Settings → Linked servers**.
+
+### Sharing with a friend's server
+
+1. Choose **Share with a server**.
+2. Pick the libraries their server sees.
+3. Pick how many **streams at once** it can play, and the **quality of each stream**. These spare your upload and your computer.
+4. Choose **Make a link code**, and send the code to your friend's admin. It works once, for a week.
+
+Each linked server is listed with what it plays now and its recent titles, never who watches. **Change** its libraries and limits, or **Remove** it: its people stop seeing your titles.
+
+Give your server an HTTPS address under **Direct address** (optional), and your friend's apps stream from it directly. Without one, streams go through their own server.
+
+### Showing a friend's server
+
+1. Paste the code your friend sent in **Link code from the other server**, and choose **Link**.
+2. For each of their libraries, choose where it shows: in one of your libraries of the same kind (their "Films" in your "Movies"), in a new library, or **not shown**.
+
+Their titles then appear in that library, with your own posters and info. A film you both have shows once: the best copy plays, and the title's **⋯** menu offers **Play from** each server. The people who see that library see them, within their age limits. Their progress and watch history stay on your server.
+
+When your friend's server is off, its titles say **not reachable now**, and your own copies still play. When your friend has as many streams playing as they allow, a play says so.
+
+Link only with people you trust: your files play on their side.
+
 ## Common questions
 
 **How do I share my libraries with a friend?**
 In your server's **Users**, choose **Invite someone**, pick the libraries they'll see, then **Create link** and send it. It opens your server's address in a browser, where they create an account on your server. That address must be one they can reach from where they are. See [Profiles and users](/docs/profiles/).
 
 **Can a friend who runs their own Lithium server use it to watch mine?**
-Not yet. Linking friends' servers is coming.
+Yes: [link your servers](#linking-your-server-with-a-friends). Their people then see your shared libraries inside their own.

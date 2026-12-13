@@ -10,6 +10,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Back always goes up:** an episode to its season, an album to its artist, then the library, then Home, however you got there. The page you go back to shows as you left it, with a quick fade.
 - **Trackpad gestures:** two fingers sideways go back and forward; on the music bar they skip songs; in the video player they scrub, and a pinch fits or fills the picture; a pinch sizes a library's posters.
 - **Watch trailer** on movies and shows, in every app: a trailer file next to the media plays first (it no longer counts as a copy), else the official one from TMDB. On Apple TV the server fetches it so it plays in the app.
+- **Linked servers:** link your server with a friend's (Server → Settings → Linked servers). Their films and shows join your own libraries, for the people you choose, with no invite; a title you both have shows once, the best copy plays, and progress stays on your server. Each side sets what it shares, streams at once and quality.
 - **Volume leveling** for music: songs (or whole albums) play at the same loudness, measured by the server (Settings → Playback).
 - **Media info** in every media menu: what the title is, its files, and their video, audio and subtitle streams.
 - **Go to artist, show or library** in media menus.
