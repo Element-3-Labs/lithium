@@ -116,50 +116,71 @@ async function run(name) {
   await rita.screenshot({ path: `${out}/discover-${name}-shows.png` })
   const series = await requestFrom(trending, 'show')
 
-  step('Music: rows render')
-  await rita.goto(`${base}/discover`)
-  await rita.getByRole('navigation', { name: 'Kind' }).getByRole('button', { name: 'Music' }).click()
+  // Discover's music is MetaBrainz's (ListenBrainz's charts, MusicBrainz's search), asked from the browser.
+  // When a music step fails while MetaBrainz answers with its bot check or not at all, the step can't pass
+  // anywhere: it says so and the test goes on. While MetaBrainz answers, a failure is a failure.
+  const needsMetaBrainz = async (what, steps) => {
+    try {
+      await steps()
+    } catch (error) {
+      const up = await rita.evaluate(async () => {
+        for (const url of ['https://api.listenbrainz.org/1/stats/sitewide/release-groups?range=week&count=40', 'https://musicbrainz.org/ws/2/release-group?query=ok%20computer&fmt=json&limit=1']) {
+          const r = await fetch(url).catch(() => null)
+          if (!r?.ok || !(r.headers.get('content-type') ?? '').includes('json')) return false
+        }
+        return true
+      })
+      if (up) throw error
+      console.log(`• [${name}] skipped: ${what} (MetaBrainz isn’t answering)`)
+    }
+  }
   const albums = rita.getByRole('region', { name: 'Trending albums' })
-  await albums.waitFor({ timeout: 30000 })
-  await rita.getByRole('heading', { name: 'Top artists' }).waitFor()
-  await covers(rita)
-  await rita.screenshot({ path: `${out}/discover-${name}-music.png` })
-  step('she requests an album')
-  const album = await requestFrom(albums, 'album')
+  let album
+  await needsMetaBrainz('the music rows and their album', async () => {
+    step('Music: rows render')
+    await rita.goto(`${base}/discover`)
+    await rita.getByRole('navigation', { name: 'Kind' }).getByRole('button', { name: 'Music' }).click()
+    await albums.waitFor({ timeout: 30000 })
+    await rita.getByRole('heading', { name: 'Top artists' }).waitFor()
+    await covers(rita)
+    await rita.screenshot({ path: `${out}/discover-${name}-music.png` })
+    step('she requests an album')
+    album = await requestFrom(albums, 'album')
 
-  step('the album lists its tracks like a library album, and a preview plays in the bar')
-  await rita.getByRole('heading', { name: 'Tracks' }).waitFor({ timeout: 30000 })
-  const tracks = rita.getByRole('list').filter({ has: rita.locator('button[aria-pressed]') }).last()
-  const play = tracks.locator('button[aria-pressed]:not([disabled])').first()
-  await play.waitFor({ timeout: 30000 })
-  // The same row as a library album: one control and a length; its menu opens by right-click, no "⋯".
-  const row = play.locator('xpath=ancestor::li[1]')
-  if ((await row.getByRole('button', { name: /^More for / }).count()) !== 0) throw new Error('a Discover track row should have no "⋯"')
-  const label = await play.getAttribute('aria-label')
-  if (!/\(preview\)$/.test(label ?? '')) throw new Error(`row label: ${label}`)
-  await play.click()
-  const bar = rita.getByRole('region', { name: /^Now playing: .*\(preview\)$/ })
-  await bar.getByText('Preview').waitFor()
-  await rita.waitForFunction(() => {
-    const audio = document.querySelector('audio')
-    // Playing for real: the preview's time moves.
-    return !!audio?.src && !audio.paused && audio.currentTime > 0
-  }, null, { timeout: 20000 })
-  await play.click()
-  await rita.waitForFunction(() => document.querySelector('audio')?.paused === true)
-  await rita.screenshot({ path: `${out}/discover-${name}-album-tracks.png` })
-  await bar.getByRole('button', { name: 'Stop and close the player' }).click()
+    step('the album lists its tracks like a library album, and a preview plays in the bar')
+    await rita.getByRole('heading', { name: 'Tracks' }).waitFor({ timeout: 30000 })
+    const tracks = rita.getByRole('list').filter({ has: rita.locator('button[aria-pressed]') }).last()
+    const play = tracks.locator('button[aria-pressed]:not([disabled])').first()
+    await play.waitFor({ timeout: 30000 })
+    // The same row as a library album: one control and a length; its menu opens by right-click, no "⋯".
+    const row = play.locator('xpath=ancestor::li[1]')
+    if ((await row.getByRole('button', { name: /^More for / }).count()) !== 0) throw new Error('a Discover track row should have no "⋯"')
+    const label = await play.getAttribute('aria-label')
+    if (!/\(preview\)$/.test(label ?? '')) throw new Error(`row label: ${label}`)
+    await play.click()
+    const bar = rita.getByRole('region', { name: /^Now playing: .*\(preview\)$/ })
+    await bar.getByText('Preview').waitFor()
+    await rita.waitForFunction(() => {
+      const audio = document.querySelector('audio')
+      // Playing for real: the preview's time moves.
+      return !!audio?.src && !audio.paused && audio.currentTime > 0
+    }, null, { timeout: 20000 })
+    await play.click()
+    await rita.waitForFunction(() => document.querySelector('audio')?.paused === true)
+    await rita.screenshot({ path: `${out}/discover-${name}-album-tracks.png` })
+    await bar.getByRole('button', { name: 'Stop and close the player' }).click()
 
-  step('Show all opens the row’s page, and Back returns')
-  await rita.goto(`${base}/discover?kind=music`)
-  await albums.getByRole('link', { name: 'Show all: Trending albums' }).click()
-  await rita.waitForURL(/\/discover\/albums\?kind=music/)
-  await rita.getByRole('heading', { level: 1, name: 'Trending albums' }).waitFor()
-  await rita.getByRole('main').getByRole('listitem').first().waitFor({ timeout: 30000 })
-  await covers(rita)
-  await rita.screenshot({ path: `${out}/discover-${name}-row-page.png` })
-  await rita.getByRole('button', { name: 'Back' }).click()
-  await albums.waitFor({ timeout: 30000 })
+    step('Show all opens the row’s page, and Back returns')
+    await rita.goto(`${base}/discover?kind=music`)
+    await albums.getByRole('link', { name: 'Show all: Trending albums' }).click()
+    await rita.waitForURL(/\/discover\/albums\?kind=music/)
+    await rita.getByRole('heading', { level: 1, name: 'Trending albums' }).waitFor()
+    await rita.getByRole('main').getByRole('listitem').first().waitFor({ timeout: 30000 })
+    await covers(rita)
+    await rita.screenshot({ path: `${out}/discover-${name}-row-page.png` })
+    await rita.getByRole('button', { name: 'Back' }).click()
+    await albums.waitFor({ timeout: 30000 })
+  })
 
   step('a TMDB row’s page loads more titles as she scrolls')
   await rita.goto(`${base}/discover/trending?kind=movie`)
@@ -171,12 +192,14 @@ async function run(name) {
   await rita.screenshot({ path: `${out}/discover-${name}-endless.png` })
   await rita.goto(`${base}/discover?kind=music`)
 
-  step('she searches music')
-  await rita.getByRole('searchbox', { name: 'Search albums and artists' }).fill('OK Computer')
-  await rita.getByRole('heading', { name: '“OK Computer”', exact: false }).waitFor()
-  await rita.getByRole('main').getByRole('link', { name: /OK Computer/ }).first().waitFor({ timeout: 60000 })
-  await covers(rita)
-  await rita.screenshot({ path: `${out}/discover-${name}-search.png` })
+  await needsMetaBrainz('the music search', async () => {
+    step('she searches music')
+    await rita.getByRole('searchbox', { name: 'Search albums and artists' }).fill('OK Computer')
+    await rita.getByRole('heading', { name: '“OK Computer”', exact: false }).waitFor()
+    await rita.getByRole('main').getByRole('link', { name: /OK Computer/ }).first().waitFor({ timeout: 60000 })
+    await covers(rita)
+    await rita.screenshot({ path: `${out}/discover-${name}-search.png` })
+  })
 
   step('all three are under Requests')
   await nav.getByRole('link', { name: 'Requests' }).click()
@@ -184,9 +207,11 @@ async function run(name) {
   for (const title of [film, series, album].filter(Boolean)) await rita.locator('li', { hasText: title }).first().getByText('Waiting for an answer').waitFor()
   await rita.screenshot({ path: `${out}/discover-${name}-requests.png` })
 
-  step('back on Discover, the album says it was requested')
-  await rita.goto(`${base}/discover?kind=music`)
-  await albums.getByRole('link', { name: new RegExp(album.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().getByText('Requested').waitFor({ timeout: 30000 })
+  if (album) await needsMetaBrainz('the album marked requested', async () => {
+    step('back on Discover, the album says it was requested')
+    await rita.goto(`${base}/discover?kind=music`)
+    await albums.getByRole('link', { name: new RegExp(album.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().getByText('Requested').waitFor({ timeout: 30000 })
+  })
 
   step('a title that is here opens its normal page')
   const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } })
