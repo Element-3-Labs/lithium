@@ -284,7 +284,12 @@ async function run(name) {
     }
     const cdp = await context.newCDPSession(page)
     const point = [{ x: box.x + box.width / 2, y: box.y + box.height / 3 }]
-    const hit = await target.evaluate((el, [{ x, y }]) => { const at = document.elementFromPoint(x, y); return el.contains(at) ? '' : at?.outerHTML.slice(0, 120) ?? 'nothing' }, point)
+    // Until the tile is what a finger there would touch (a slower machine is still ending Back's transition).
+    let hit
+    for (let i = 0; i < 30 && hit !== ''; i++) {
+      if (i) await page.waitForTimeout(150)
+      hit = await target.evaluate((el, [{ x, y }]) => { const at = document.elementFromPoint(x, y); return el.contains(at) ? '' : at?.outerHTML.slice(0, 120) ?? 'nothing' }, point)
+    }
     if (hit) throw new Error(`the touch would land on ${hit}, not the tile`)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point })
     // Held well past the browser's long-press delay, which a busy CI machine stretches.
