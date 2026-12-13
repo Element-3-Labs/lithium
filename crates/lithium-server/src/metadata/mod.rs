@@ -817,7 +817,7 @@ impl Agent {
             }
         }
         sqlx::query(
-            "UPDATE items SET runtime = ?1, tagline = ?2, studios = ?3, scores = ?4, details_status = 'done',
+            "UPDATE items SET runtime = ?1, tagline = ?2, studios = ?3, scores = ?4, details_status = 'done', trailer_key = ?8,
                 content_rating = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN content_rating ELSE ?5 END,
                 min_age = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN min_age ELSE ?6 END,
                 rating_source = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN rating_source ELSE 'provider' END
@@ -830,6 +830,7 @@ impl Agent {
         .bind(rating.map(|(r, _)| r))
         .bind(rating.map(|(_, age)| age))
         .bind(item_id)
+        .bind(&details.trailer)
         .execute(&mut *tx)
         .await?;
         sqlx::query("DELETE FROM item_credits WHERE item_id = ?")

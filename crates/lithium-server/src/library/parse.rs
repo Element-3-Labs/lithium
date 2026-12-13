@@ -77,7 +77,28 @@ pub fn is_media(kind: LibraryKind, path: &Path, size: u64) -> bool {
         return AUDIO_EXTENSIONS.contains(&ext.as_str());
     }
     let is_sample = stem(path).to_lowercase().contains("sample") && size < SAMPLE_MAX_BYTES;
-    VIDEO_EXTENSIONS.contains(&ext.as_str()) && !is_sample
+    VIDEO_EXTENSIONS.contains(&ext.as_str()) && !is_sample && !is_trailer(path)
+}
+
+/// A trailer file, as Plex, Jellyfin and Radarr name them: `trailer.mkv`, `Heat (1995)-trailer.mkv`
+/// (or `.trailer`, `_trailer`), or any video in a `trailers` folder. It belongs to its title.
+pub fn is_trailer(path: &Path) -> bool {
+    let video = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    let stem = stem(path).to_lowercase();
+    let in_trailers = path
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("trailers"));
+    video
+        && (in_trailers
+            || stem == "trailer"
+            || ["-trailer", ".trailer", "_trailer"]
+                .iter()
+                .any(|s| stem.ends_with(s)))
 }
 
 pub fn parse_movie(rel: &Path) -> Movie {
@@ -300,6 +321,17 @@ mod tests {
             50 * 1024 * 1024
         ));
         assert!(is_media(LibraryKind::Movies, &p("Sampled (2020).mkv"), gb));
+        for trailer in [
+            "Heat (1995)/Heat (1995)-trailer.mkv",
+            "Heat (1995)/trailer.mp4",
+            "Heat (1995)/Trailers/Teaser.mkv",
+            "Show/Show.Trailer.mkv",
+        ] {
+            assert!(is_trailer(&p(trailer)), "{trailer}");
+            assert!(!is_media(LibraryKind::Movies, &p(trailer), gb), "{trailer}");
+        }
+        assert!(!is_trailer(&p("Trailer Park Boys (2001)/S01E01.mkv")));
+        assert!(!is_trailer(&p("Heat (1995)/Heat (1995)-trailer.nfo")));
         assert!(!is_media(LibraryKind::Shows, &p("noext"), gb));
     }
 

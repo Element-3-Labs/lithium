@@ -305,6 +305,7 @@ impl Nfo {
                 .iter()
                 .map(|c| (region.to_owned(), c.clone()))
                 .collect(),
+            trailer: None,
         }
     }
 

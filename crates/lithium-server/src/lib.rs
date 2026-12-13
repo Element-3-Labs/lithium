@@ -33,6 +33,7 @@ mod subsonic;
 pub mod subtitles;
 pub mod sync;
 pub mod tools;
+pub mod trailers;
 mod ui;
 pub mod zip;
 

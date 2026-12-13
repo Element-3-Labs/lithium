@@ -58,6 +58,7 @@ mod sync;
 mod system;
 mod tmdb;
 mod tokens;
+mod trailers;
 mod users;
 pub(crate) mod wanted;
 mod warnings;
@@ -157,6 +158,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(server_settings::resolve))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
+        .routes(routes!(trailers::file))
         .routes(routes!(stream::subtitles))
         .routes(routes!(stream::stop))
         // Download links: the token is the authorization.
@@ -303,6 +305,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::genres))
         .routes(routes!(items::index))
         .routes(routes!(items::get))
+        .routes(routes!(trailers::prepare))
         .routes(routes!(items::children))
         .routes(routes!(items::item_playable))
         .routes(routes!(items::item_lyrics, items::fetch_item_lyrics))

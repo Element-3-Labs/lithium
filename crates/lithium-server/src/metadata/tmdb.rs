@@ -394,8 +394,47 @@ struct Credits {
     crew: Vec<CrewMember>,
 }
 
+#[derive(Deserialize, Default)]
+struct Videos {
+    #[serde(default)]
+    results: Vec<Video>,
+}
+
+#[derive(Deserialize)]
+struct Video {
+    site: String,
+    #[serde(rename = "type")]
+    kind: String,
+    key: String,
+    #[serde(default)]
+    official: bool,
+}
+
+/// The YouTube key of a title's trailer: an official one first (core `trailerOf`).
+fn trailer_of(videos: Videos) -> Option<String> {
+    let trailers: Vec<Video> = videos
+        .results
+        .into_iter()
+        .filter(|v| v.site == "YouTube" && v.kind == "Trailer")
+        .collect();
+    let official = trailers.iter().position(|v| v.official).unwrap_or(0);
+    trailers.into_iter().nth(official).map(|v| v.key)
+}
+
+/// Videos in the server's language first, then English, then those without one.
+fn video_languages(language: &str) -> String {
+    let short = language.split('-').next().unwrap_or("en");
+    if short == "en" {
+        "en,null".into()
+    } else {
+        format!("{short},en,null")
+    }
+}
+
 #[derive(Deserialize)]
 struct MovieDetails {
+    #[serde(default)]
+    videos: Videos,
     runtime: Option<i64>,
     tagline: Option<String>,
     vote_average: Option<f64>,
@@ -409,6 +448,8 @@ struct MovieDetails {
 
 #[derive(Deserialize)]
 struct TvDetails {
+    #[serde(default)]
+    videos: Videos,
     tagline: Option<String>,
     vote_average: Option<f64>,
     vote_count: Option<i64>,
@@ -515,8 +556,10 @@ pub async fn movie_details(
     language: &str,
     id: &str,
 ) -> Result<Option<Details>> {
-    let request = get(http, key, &format!("/movie/{id}"), language)
-        .query(&[("append_to_response", "credits,release_dates")]);
+    let request = get(http, key, &format!("/movie/{id}"), language).query(&[
+        ("append_to_response", "credits,release_dates,videos"),
+        ("include_video_language", &video_languages(language)),
+    ]);
     let Some(movie): Option<MovieDetails> = http.json(request).await? else {
         return Ok(None);
     };
@@ -546,6 +589,7 @@ pub async fn movie_details(
         scores: tmdb_score(movie.vote_average, movie.vote_count),
         credits,
         ratings,
+        trailer: trailer_of(movie.videos),
     }))
 }
 
@@ -569,8 +613,13 @@ pub async fn show_details(
         }
     }
     let Some(tv_id) = tv_id else { return Ok(None) };
-    let request = get(http, key, &format!("/tv/{tv_id}"), language)
-        .query(&[("append_to_response", "aggregate_credits,content_ratings")]);
+    let request = get(http, key, &format!("/tv/{tv_id}"), language).query(&[
+        (
+            "append_to_response",
+            "aggregate_credits,content_ratings,videos",
+        ),
+        ("include_video_language", &video_languages(language)),
+    ]);
     let Some(show): Option<TvDetails> = http.json(request).await? else {
         return Ok(None);
     };
@@ -599,6 +648,7 @@ pub async fn show_details(
             .filter(|r| !r.rating.trim().is_empty())
             .map(|r| (r.iso_3166_1, r.rating))
             .collect(),
+        trailer: trailer_of(show.videos),
     }))
 }
 

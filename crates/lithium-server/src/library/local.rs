@@ -26,12 +26,12 @@ pub struct LocalFiles {
     pub mtime: i64,
 }
 
-/// Whether `path` is artwork or an NFO file.
+/// Whether `path` is artwork, an NFO file or a trailer.
 pub fn is_sidecar(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         let e = e.to_ascii_lowercase();
         e == "nfo" || IMAGE_EXTENSIONS.contains(&e.as_str())
-    })
+    }) || super::parse::is_trailer(path)
 }
 
 /// Where an item sits, as seen by [`find`].

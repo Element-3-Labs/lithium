@@ -152,6 +152,8 @@ pub struct ItemDetail {
     /// Music: the genres around this one's own, for an equalizer to fall back on when its own
     /// name no style: a track's album's then its artist's, an album's artist's. Empty otherwise.
     pub family_genres: Vec<String>,
+    /// A movie's or show's trailer; null when it has none (and for other kinds).
+    pub trailer: Option<super::trailers::Trailer>,
 }
 
 /// What a streaming library's title streams from.
@@ -767,6 +769,7 @@ pub async fn get(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<ItemDetail>, ApiError> {
     let item = visible_item(&state, &current, id).await?;
+    let kind = item.kind;
     let files: Vec<(i64, String, i64)> =
         sqlx::query_as("SELECT id, path, size FROM media_files WHERE item_id = ? ORDER BY path")
             .bind(id)
@@ -845,6 +848,7 @@ pub async fn get(
         match_saved_to: file_name(saved),
         stream,
         family_genres,
+        trailer: super::trailers::of(&state, id, kind).await?,
     }))
 }
 

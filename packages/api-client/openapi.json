@@ -5686,6 +5686,60 @@
         "x-admin": true
       }
     },
+    "/api/v1/items/{id}/trailer": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Prepares a movie's or show's trailer as an MP4 (a local trailer file, else TMDB's YouTube\ntrailer fetched by the server) and answers once it's ready.",
+        "operationId": "prepare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedTrailer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such title, or it has no trailer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The trailer couldn't be fetched or converted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/items/{id}/watched": {
       "put": {
         "tags": [
@@ -15761,6 +15815,44 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/trailers/{file}": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "A prepared trailer, with byte ranges.",
+        "operationId": "file",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "description": "`<token>.mp4`, as `POST /items/{id}/trailer` gave it (authorizes the request)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The trailer (video/mp4)"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -22576,6 +22668,17 @@
                     "description": "A streaming library's title (seasons and episodes: their show's): whether a release was\nfound to stream it. Null outside streaming libraries."
                   }
                 ]
+              },
+              "trailer": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Trailer",
+                    "description": "A movie's or show's trailer; null when it has none (and for other kinds)."
+                  }
+                ]
               }
             }
           }
@@ -25863,6 +25966,19 @@
           },
           "term": {
             "type": "string"
+          }
+        }
+      },
+      "PreparedTrailer": {
+        "type": "object",
+        "description": "Where a prepared trailer plays.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Address of the MP4 (byte ranges), relative to the server; works for a day without signing in."
           }
         }
       },
@@ -29249,6 +29365,26 @@
           "name": {
             "type": "string",
             "description": "The torrent's name, usually the release name."
+          }
+        }
+      },
+      "Trailer": {
+        "type": "object",
+        "description": "A movie's or show's trailer.",
+        "required": [
+          "local"
+        ],
+        "properties": {
+          "local": {
+            "type": "boolean",
+            "description": "A trailer file sits next to the media."
+          },
+          "youtube": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The YouTube key of the trailer TMDB lists; null when none."
           }
         }
       },

@@ -1665,6 +1665,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/trailer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepares a movie's or show's trailer as an MP4 (a local trailer file, else TMDB's YouTube
+         *     trailer fetched by the server) and answers once it's ready.
+         */
+        post: operations["prepare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/watched": {
         parameters: {
             query?: never;
@@ -4301,6 +4321,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/trailers/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A prepared trailer, with byte ranges. */
+        get: operations["file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -6454,6 +6491,7 @@ export interface components {
              */
             match_saved_to?: string | null;
             stream?: null | components["schemas"]["StreamInfo"];
+            trailer?: null | components["schemas"]["Trailer"];
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video" | "station" | "mix";
@@ -7639,6 +7677,11 @@ export interface components {
             score: number;
             term: string;
         };
+        /** @description Where a prepared trailer plays. */
+        PreparedTrailer: {
+            /** @description Address of the MP4 (byte ranges), relative to the server; works for a day without signing in. */
+            url: string;
+        };
         /**
          * @description How the user has a title.
          * @enum {string}
@@ -8779,6 +8822,13 @@ export interface components {
             info_hash: string;
             /** @description The torrent's name, usually the release name. */
             name: string;
+        };
+        /** @description A movie's or show's trailer. */
+        Trailer: {
+            /** @description A trailer file sits next to the media. */
+            local: boolean;
+            /** @description The YouTube key of the trailer TMDB lists; null when none. */
+            youtube?: string | null;
         };
         TranscodingStatus: {
             encoders: components["schemas"]["Encoders"];
@@ -13188,6 +13238,46 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    prepare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreparedTrailer"];
+                };
+            };
+            /** @description No such title, or it has no trailer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The trailer couldn't be fetched or converted */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20355,6 +20445,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TmdbStatus"];
+                };
+            };
+        };
+    };
+    file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `<token>.mp4`, as `POST /items/{id}/trailer` gave it (authorizes the request) */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The trailer (video/mp4) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

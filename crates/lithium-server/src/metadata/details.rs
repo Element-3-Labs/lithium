@@ -65,6 +65,8 @@ pub struct Details {
     pub credits: Vec<Credit>,
     /// (country, certification) pairs, best source first.
     pub ratings: Vec<(String, String)>,
+    /// The YouTube key of its trailer.
+    pub trailer: Option<String>,
 }
 
 impl Details {
@@ -73,6 +75,7 @@ impl Details {
     pub fn merge(&mut self, other: Details) {
         self.runtime = self.runtime.or(other.runtime);
         self.tagline = self.tagline.take().or(other.tagline);
+        self.trailer = self.trailer.take().or(other.trailer);
         if self.studios.is_empty() {
             self.studios = other.studios;
         }

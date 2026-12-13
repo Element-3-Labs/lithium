@@ -70,7 +70,7 @@ async fn tmdb_search(Query(q): Q) -> Response {
 async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>, Query(q): Q) -> Response {
     let details = q
         .get("append_to_response")
-        .is_some_and(|a| a == "credits,release_dates");
+        .is_some_and(|a| a.starts_with("credits,release_dates"));
     // A French translation of The Matrix only; Reloaded has none (TMDB then sends no summary).
     if q.get("language").is_some_and(|l| l == "fr-FR") && !details {
         return match id.as_str() {
@@ -98,6 +98,12 @@ async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>, Query(
     if details && id == "603" {
         body["runtime"] = json!(136);
         body["tagline"] = json!("Welcome to the Real World.");
+        // The official trailer is picked over a fan one and a clip.
+        body["videos"] = json!({ "results": [
+            { "site": "YouTube", "type": "Trailer", "key": "fan", "official": false },
+            { "site": "YouTube", "type": "Clip", "key": "clip", "official": true },
+            { "site": "YouTube", "type": "Trailer", "key": "m4tr1x", "official": true },
+        ] });
         body["vote_average"] = json!(8.217);
         body["vote_count"] = json!(26000);
         body["production_companies"] = json!([{ "name": "Warner Bros. Pictures" }]);
@@ -1216,6 +1222,8 @@ async fn movies_get_details_scores_and_credits() {
     let matrix = movies.iter().find(|m| m["title"] == "The Matrix").unwrap();
     assert_eq!(matrix["runtime"], 136);
     assert_eq!(matrix["tagline"], "Welcome to the Real World.");
+    let detail = f.get(&format!("/api/v1/items/{}", matrix["id"])).await;
+    assert_eq!(detail["trailer"], json!({ "local": false, "youtube": "m4tr1x" }));
     assert_eq!(matrix["studios"], json!(["Warner Bros. Pictures"]));
     let scores: Vec<(String, f64)> = matrix["scores"]
         .as_array()
