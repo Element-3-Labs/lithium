@@ -40,6 +40,7 @@ import { Focusable } from '@/components/Focusable'
 import { Grid } from '@/components/Grid'
 import { goToLibrary, itemActions, ItemMenuButton, type MenuAction, openMenu, openTitle, playlistActions, queueActions } from '@/components/ItemMenu'
 import { UpcomingOf } from '@/components/NextAiring'
+import { mediaInfoAction } from '@/components/MediaInfo'
 import { NotHere } from '@/components/NotHere'
 import { Page } from '@/components/Page'
 import { PlayOn } from '@/components/PlayOn'
@@ -270,6 +271,7 @@ export default function Title() {
     ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`) }] : []),
     ...goToLibrary(server, item),
     ...playlistActions(api, server, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
+    mediaInfoAction(server, item.id),
   ]
   const trackActions = ({ server: on, item: track }: Source, index: number): MenuAction[] => [
     { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
@@ -277,6 +279,7 @@ export default function Title() {
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(copies(albumQueue.slice(index, index + 1))) },
     ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`), group: true }] : []),
     ...playlistActions(apiFor(on), on, track),
+    mediaInfoAction(on, track.id),
   ]
   const heading = CHILDREN_HEADING[item.kind] ?? 'Contents'
 

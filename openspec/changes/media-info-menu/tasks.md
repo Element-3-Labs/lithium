@@ -7,4 +7,4 @@
 - [x] 2.3 e2e `apps/web/tests/e2e/media-info.mjs`: a movie tile's menu → Media info shows its file's streams; a track row's menu too; Escape closes it
 
 ## 3. Apple TV
-- [ ] 3.1 Media info in the Apple TV's `ItemMenu`, a dialog listing `mediaInfoSections` (handed to the Apple TV session)
+- [x] 3.1 Media info in the Apple TV's `ItemMenu`, a dialog listing `mediaInfoSections` (handed to the Apple TV session)

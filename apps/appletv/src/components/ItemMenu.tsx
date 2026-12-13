@@ -12,6 +12,7 @@ import { addToQueue, failed, notice, playableOf, playNext, playNow, startRadio }
 import { createStore } from '@/lib/store'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
+import { mediaInfoAction } from './MediaInfo'
 import { Button } from './ui'
 
 type Item = Schemas['Item']
@@ -211,6 +212,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
       ...(item.kind === 'video' ? watchedActions(true) : []),
       ...go,
       ...playlistActions(api, key, item),
+      mediaInfoAction(key, item.id),
     ]
   }
   if (isMusic(item.kind)) return []
@@ -228,5 +230,6 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   ]
   actions.push(...go.map((g, i) => ({ ...g, group: i === 0 })))
   actions.push(...playlistActions(api, key, item))
+  actions.push(mediaInfoAction(key, item.id))
   return actions
 }

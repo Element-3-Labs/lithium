@@ -148,6 +148,16 @@ try {
   await gone('Add to playlist…')
   step('the tile’s menu')
 
+  // Media info, the menu's last entry: what the movie is, then its file; Menu closes it.
+  await tv.hold(movie.title)
+  await press('Media info')
+  await see('Media info')
+  await see('File', { partial: true })
+  await shot('media-info')
+  await remote('menu')
+  await gone('Media info')
+  step('Media info')
+
   // A movie's page: the web's actions in its order, focus on Play.
   await press(movie.title)
   await see('Back')
