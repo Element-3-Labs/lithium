@@ -1,8 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { levelGain, unwrap } from '@lithium/core'
 import { readyLeaf } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { crossfade, crossfadeFor } from '@/lib/crossfade'
+import { equalizers } from '@/lib/equalizer'
 import { clearNextUp, continueIn, prepareNext } from '@/lib/nextUp'
 import { playsNatively } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
@@ -171,7 +172,7 @@ export default function QueuePlayer() {
     const following = nextEntry
     const soon = setTimeout(() => {
       void loadDetail(following)
-        .then((d) => prepareNext(following.key, following.server, d.id, d.files[0]?.id))
+        .then((d) => prepareNext(following.key, following.server, d.id, d.files[0]?.id, gainAt(state, state.items.indexOf(following), d)))
         .catch(() => {})
     }, 400)
     return () => clearTimeout(soon)
@@ -184,6 +185,8 @@ export default function QueuePlayer() {
   const present = !!(state && entry)
   // The crossfade follows the sleep timer (none into a stop).
   sleepTimer.use()
+  // Volume leveling follows the person's choice as it changes.
+  equalizers.use()
   // The full player goes with the music (else the next song would open in it).
   const playingSong = present && entry?.item.kind === 'track' && !away
   useEffect(() => {
@@ -290,6 +293,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       nextUpKey={entry.key}
       continueIn={following && !sleepsAfter(sleepTimer.get(), entry, following) ? (element) => continueIn(element, following.key) : undefined}
       resumeAt={() => takeRestoredAt(entry.key)}
+      gain={entry.item.kind === 'track' ? gainAt(state, state.index, detail) : undefined}
       onPosition={entry.item.kind === 'track' ? (seconds) => (notePosition(entry.key, seconds), seconds > 0 && soundingKey.get() !== entry.key && soundingKey.set(entry.key)) : undefined}
       crossfade={!appleMobile && entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
       onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
@@ -624,4 +628,15 @@ function PutAway({ entry, canNext }: { entry: Entry; canNext: boolean }) {
       </div>
     </div>
   )
+}
+
+/**
+ * The volume leveling gain (dB) of the queue's entry at `index`, `song` its details (fresher than
+ * the queue's copy): the person's choice on its server, its album's gain while its neighbours
+ * play its album in order.
+ */
+function gainAt(state: Queue, index: number, song: Schemas['Item']) {
+  const entry = state.items[index]
+  if (!entry) return 0
+  return levelGain(equalizers.get()[entry.server]?.leveling, song, state.items[index - 1]?.item, state.items[index + 1]?.item)
 }

@@ -1,4 +1,5 @@
-import { AppWindow, CloudDownload, Headphones, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
+import { AppWindow, AudioLines, CloudDownload, Headphones, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
+import type { Leveling } from '@lithium/core'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout from '@/components/SettingsLayout'
 import { CrossfadeSettings, MediaKeysAlwaysSwitch, MediaKeysSwitch, OfflineSettings, RememberSettings } from '@/components/settings/DeviceControls'
@@ -11,7 +12,8 @@ import { crossfade } from '@/lib/crossfade'
 import { trayPlayer } from '@/lib/desktopTray'
 import { isDesktop } from '@/lib/desktop'
 import { discordAvailable, discordPresence, loadDiscordAvailable, setDiscordPresence } from '@/lib/discordPresence'
-import { equalizers, OFF } from '@/lib/equalizer'
+import { equalizers, OFF, setEqualizer } from '@/lib/equalizer'
+import { toast } from 'sonner'
 import { useTitle } from '@/lib/head'
 import { mediaKeys } from '@/lib/mediaSession'
 import { offlineSupported } from '@/lib/offline/actions'
@@ -62,6 +64,9 @@ export default function Page() {
           <CrossfadeSettings />
           {appleMobile && <NotHere />}
         </SettingsSection>
+        <SettingsSection icon={AudioLines} title="Volume leveling" scope="everywhere" status={LEVELING.find((l) => l.id === (eq.leveling ?? 'auto'))?.name} description="Songs play at the same loudness, from what your server measured, so a quiet album and a loud one sound even.">
+          <LevelingSettings />
+        </SettingsSection>
         <SettingsSection icon={SlidersVertical} title="Equalizer" scope="everywhere" status={onOff(eq.enabled)} defaultOpen={openEqualizer}>
           <EqualizerSettings />
           {appleMobile && <NotHere />}
@@ -76,6 +81,34 @@ export default function Page() {
         )}
       </CardGrid>
     </SettingsLayout>
+  )
+}
+
+const LEVELING: { id: Leveling; name: string; hint: string }[] = [
+  { id: 'auto', name: 'Auto', hint: 'Album leveling while an album plays in order, so its quiet songs stay quiet; song by song otherwise.' },
+  { id: 'track', name: 'Each song', hint: 'Every song at the same loudness.' },
+  { id: 'album', name: 'Each album', hint: 'Albums at the same loudness, their songs as mastered.' },
+  { id: 'off', name: 'Off', hint: 'Songs as they are.' },
+]
+
+/** The person's volume leveling, kept with their equalizer on this server (so every device follows it). */
+function LevelingSettings() {
+  const server = activeKey() ?? ''
+  const eq = equalizers.use()[server] ?? OFF
+  const chosen = eq.leveling ?? 'auto'
+  return (
+    <fieldset className="flex flex-col gap-3">
+      <legend className="sr-only">Volume leveling</legend>
+      {LEVELING.map((l) => (
+        <label key={l.id} className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="radio" name="leveling" value={l.id} checked={chosen === l.id} onChange={() => setEqualizer(server, { ...eq, leveling: l.id }, (e) => toast.error(e.message))} className="mt-0.5 size-4 accent-[var(--primary)]" />
+          <span>
+            <span className="block font-medium">{l.name}</span>
+            <span className="mt-1 block text-muted-foreground">{l.hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   )
 }
 

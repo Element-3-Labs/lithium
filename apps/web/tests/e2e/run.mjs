@@ -192,6 +192,7 @@ const SCRIPTS = {
       await (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' })
     },
   },
+  'volume-leveling': { servers: ['golden'], env: (c) => ({ ALBUM: String(c.fixture.album) }) },
   voice: golden1,
   whatsapp: golden1,
 }

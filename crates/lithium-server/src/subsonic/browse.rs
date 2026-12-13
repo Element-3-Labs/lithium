@@ -105,7 +105,19 @@ pub(crate) fn song_json(s: &SongRow) -> Value {
         "displayArtist": s.artist.as_deref().unwrap_or(""),
         "albumArtists": artist_refs(s.artist_id, s.artist.as_deref()),
         "displayAlbumArtist": s.artist.as_deref().unwrap_or(""),
+        // OpenSubsonic: the apps level the volume themselves (peaks are linear).
+        "replayGain": s.track_gain.map(|track| json!({
+            "trackGain": track,
+            "albumGain": s.album_gain,
+            "trackPeak": s.track_peak.map(linear),
+            "albumPeak": s.album_peak.map(linear),
+        })),
     })
+}
+
+/// A peak in dB as a linear sample value (1.0 = full scale).
+fn linear(db: f64) -> f64 {
+    (10f64.powf(db / 20.0) * 10_000.0).round() / 10_000.0
 }
 
 /// An album as Subsonic's `AlbumID3`.

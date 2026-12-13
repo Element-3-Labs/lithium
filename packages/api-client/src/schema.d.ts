@@ -5927,6 +5927,8 @@ export interface components {
              *     styles and before the preset for all music.
              */
             genre_presets?: boolean;
+            /** @description Volume leveling (ReplayGain), on whether or not the equalizer is. */
+            leveling?: components["schemas"]["Leveling"];
             /** Format: float */
             preamp: number;
             /** @description The preset for all music: a built-in id, a custom one's, or `custom` (the `bands` below). */
@@ -6299,6 +6301,11 @@ export interface components {
             /** @description Release or air date (YYYY-MM-DD). */
             air_date?: string | null;
             /**
+             * Format: double
+             * @description The same for the song's album, measured over all its songs (their differences kept).
+             */
+            album_gain?: number | null;
+            /**
              * Format: int64
              * @description Channels of the newest file's first audio stream (2 for stereo), as probed; null when unknown.
              */
@@ -6417,6 +6424,12 @@ export interface components {
             studios: string[];
             tagline?: string | null;
             title: string;
+            /**
+             * Format: double
+             * @description A song's volume leveling (ReplayGain) in dB: what brings its newest file, as measured, to
+             *     −18 LUFS, kept so its peak stays under −1 dBTP. Null until measured, and for everything else.
+             */
+            track_gain?: number | null;
             /**
              * Format: int64
              * @description For shows, seasons, artists and albums: playable items below not yet watched.
@@ -6567,6 +6580,11 @@ export interface components {
             /** @description Open this page to approve Lithium, then link Last.fm with `token`. */
             url: string;
         };
+        /**
+         * @description How songs are brought to the same loudness ([`crate::loudness`]).
+         * @enum {string}
+         */
+        Leveling: "auto" | "track" | "album" | "off";
         Library: {
             /** @description People may download this library's media (when the server and their own permission allow it). */
             allow_downloads: boolean;
@@ -7438,6 +7456,12 @@ export interface components {
             audio_stream?: number | null;
             capabilities: components["schemas"]["Capabilities"];
             equalizer?: null | components["schemas"]["Curve"];
+            /**
+             * Format: float
+             * @description Music: the volume leveling gain (dB) the device can't apply itself (an iPhone; a boost on
+             *     a TV): not zero, the audio is converted with it (the server checks it's within −40 to +20 dB).
+             */
+            gain_db?: number | null;
             /** @description For a casting device: the session's URLs are absolute, on the server's LAN address. */
             lan?: boolean;
             /**

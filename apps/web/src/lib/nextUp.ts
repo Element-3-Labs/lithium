@@ -48,14 +48,14 @@ function keep(prepared: Prepared, forMs?: number) {
   while (ready.size > MOST) release(ready.keys().next().value!)
 }
 
-/** Prepares song `fileId` (`itemId` of `server`) for queue entry `key`; nothing when it's already ready. */
-export async function prepareNext(key: string, server: string, itemId: number, fileId: number | undefined) {
+/** Prepares song `fileId` (`itemId` of `server`) for queue entry `key`, its volume leveling `gain` (dB) converted in where the device can't apply it (iPhone and iPad); nothing when it's already ready. */
+export async function prepareNext(key: string, server: string, itemId: number, fileId: number | undefined, gain = 0) {
   if (ready.has(key) || preparing === key) return
   preparing = key
   try {
     const session =
       (await localSession(server, itemId)) ??
-      (fileId == null ? null : await unwrap(api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: fileId } }, body: { capabilities: browserCapabilities(), start: 0 } })))
+      (fileId == null ? null : await unwrap(api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: fileId } }, body: { capabilities: browserCapabilities(), start: 0, gain_db: appleMobile && gain ? gain : null } })))
     // A converted song is ready ahead too where the element plays HLS itself (iPhone and iPad).
     if (!session || !(session.method === 'direct' || appleMobile) || preparing !== key) {
       // Only files played as they are are buffered ahead (a conversion starts with its player).

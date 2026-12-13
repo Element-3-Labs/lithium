@@ -34,7 +34,7 @@ import { nativePlayer, playsNatively } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { showOnly } from '@/lib/textTracks'
-import { timeAgo } from '@lithium/core'
+import { gainSplit, timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
 import { readyLeaf } from '@/lib/offline/catalog'
@@ -98,6 +98,8 @@ type Props = {
   fadeIn?: number
   /** Music: where the song starts, asked once as it opens (a restored queue); from the start otherwise. */
   resumeAt?: () => number | undefined
+  /** Music: the volume leveling gain (dB) for this song (see `levelGain`); none by default. */
+  gain?: number
   /** Music: where the song is, as it plays. */
   onPosition?: (seconds: number) => void
   /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
@@ -229,12 +231,16 @@ export default function MediaPlayer(props: Props) {
   const [audioElement] = useState(() => (audioOnly ? (prepared?.element ?? takeAudio()) : null))
   // Music plays through the person's equalizer on this server: its curve for this song's genres.
   const eqs = equalizers.use()
+  // Its volume leveling: through that chain here; on an iPhone (no chain when locked) and for a
+  // boost on a TV, converted in by the server (`gain_db`); a cut on a TV, ExoPlayer's volume.
+  const leveling = appleMobile ? { volume: 1, server: props.gain ?? 0 } : gainSplit(props.gain ?? 0, !playsNatively(audioOnly))
   const songCardId = useId()
   useEffect(() => {
     if (!audioElement || !server) return
     loadEqualizer(server)
-    applyCurve(audioElement, curveFor(eqs[server] ?? OFF, item?.genres ?? [], item?.family_genres ?? []))
-  }, [eqs, item?.id])
+    const curve = curveFor(eqs[server] ?? OFF, item?.genres ?? [], item?.family_genres ?? [])
+    applyCurve(audioElement, { ...curve, preamp: curve.preamp + (props.gain ?? 0) - leveling.server })
+  }, [eqs, item?.id, props.gain])
   /** Handed to the fader: its session stops when the fade ends, not with this player. */
   const handedOff = useRef(false)
   /** Rising from silence: the volume follows the fade, not the volume control. */
@@ -385,7 +391,7 @@ export default function MediaPlayer(props: Props) {
     try {
       capabilities.current ??= playsNatively(audioOnly) ? await nativePlayer!.capabilities() : browserCapabilities()
       const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
-      const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
+      const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current, gain_db: leveling.server || null }
       const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
       // The song prepared ahead: its session, its element already buffering.
       const ready = prepared && !previous && at === 0 ? prepared : null
@@ -446,8 +452,8 @@ export default function MediaPlayer(props: Props) {
       engine.current = 'video'
       element.src = url
       element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
-    } else if (preferNativeHls(element) && !attached(element) && !equalizers.get()[server ?? '']?.enabled) {
-      // (With the equalizer on, hls.js: Safari's own HLS gives Web Audio silence.)
+    } else if (preferNativeHls(element) && !attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain) {
+      // (With the equalizer on or a leveling gain, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
       element.src = url
       // A converted session starts where it was asked (its time 0): Safari may join it further on.
@@ -501,6 +507,7 @@ export default function MediaPlayer(props: Props) {
         title: latestProps.current.item?.title ?? latestProps.current.download?.title ?? '',
         subtitle: chosen?.url ? absolute(chosen.url, server) : undefined,
         subtitleLanguage: chosen?.language,
+        volume: leveling.volume,
       })
       if (run !== generation.current) return
       setPosition(origin + result.position)

@@ -104,6 +104,7 @@ public class NativePlayerPlugin extends Plugin {
         intent.putExtra(PlayerActivity.EXTRA_HLS, call.getBoolean("hls", false));
         intent.putExtra(PlayerActivity.EXTRA_START, call.getDouble("start", 0.0));
         intent.putExtra(PlayerActivity.EXTRA_TITLE, call.getString("title", ""));
+        intent.putExtra(PlayerActivity.EXTRA_VOLUME, call.getDouble("volume", 1.0));
         String subtitle = call.getString("subtitle");
         if (subtitle != null && (subtitle.startsWith("http://") || subtitle.startsWith("https://"))) {
             intent.putExtra(PlayerActivity.EXTRA_SUBTITLE, subtitle);

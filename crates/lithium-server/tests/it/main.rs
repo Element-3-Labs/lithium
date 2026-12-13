@@ -24,6 +24,7 @@ mod jellyfin;
 mod libraries;
 mod library_sort;
 mod links;
+mod loudness;
 mod lyrics;
 mod manager;
 mod media_downloads;

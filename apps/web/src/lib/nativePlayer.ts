@@ -5,7 +5,8 @@ import { shell } from './connection'
 /** ExoPlayer in the Android app (`apps/android`, NativePlayerPlugin.java). */
 type NativePlayerPlugin = {
   capabilities(): Promise<Capabilities>
-  play(options: { url: string; hls: boolean; start: number; title: string; subtitle?: string; subtitleLanguage?: string | null }): Promise<{
+  /** `volume`: music's volume leveling cut, a factor up to 1. */
+  play(options: { url: string; hls: boolean; start: number; title: string; subtitle?: string; subtitleLanguage?: string | null; volume?: number }): Promise<{
     position: number
     ended: boolean
     error?: string

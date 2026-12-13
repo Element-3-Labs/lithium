@@ -80,6 +80,7 @@ pub fn spawn(state: AppState) {
                         && event["data"]["state"] == "finished"
                     {
                         listener.analysis.request();
+                        listener.loudness.notify_one();
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
@@ -104,7 +105,7 @@ async fn pass(state: &AppState) -> Result<()> {
         if left == 0 {
             state.jobs.finish(JOB, "done");
         } else if busy(state) {
-            show_waiting(state, left).await;
+            show_waiting(state, JOB, NAME, PAUSE, left).await;
         } else {
             state.jobs.start(JOB, NAME, left, PAUSE);
         }
@@ -113,7 +114,7 @@ async fn pass(state: &AppState) -> Result<()> {
             state.jobs.finish(JOB, "done");
             return Ok(());
         };
-        wait_for_playback(state, left).await;
+        wait_for_playback(state, JOB, NAME, PAUSE, left).await;
         probe(state, id, Path::new(&path)).await?;
     }
 }
@@ -165,27 +166,41 @@ async fn probe(state: &AppState, id: i64, path: &Path) -> Result<()> {
 }
 
 /// Something is playing: a conversion session, or a direct stream within the last minute.
-fn busy(state: &AppState) -> bool {
+pub(crate) fn busy(state: &AppState) -> bool {
     !state.analysis.reads().is_empty() || !state.transcoder.active().is_empty()
 }
 
-/// Shows the job waiting behind what plays now.
-async fn show_waiting(state: &AppState, left: i64) {
+/// Shows a background job (`job`, named `name`) waiting behind what plays now.
+pub(crate) async fn show_waiting(
+    state: &AppState,
+    job: &str,
+    name: &str,
+    controls: &'static [crate::jobs::Control],
+    left: i64,
+) {
     // shortcut: a database error only blurs the reason ("something stops playing").
     let playing = playing_now(state).await.unwrap_or_default();
-    state.jobs.wait(JOB, NAME, &behind(&playing), left, PAUSE);
+    state
+        .jobs
+        .wait(job, name, &behind(&playing), left, controls);
 }
 
 /// Waits while something plays, saying what at each check; the job runs again after.
-async fn wait_for_playback(state: &AppState, left: i64) {
+pub(crate) async fn wait_for_playback(
+    state: &AppState,
+    job: &str,
+    name: &str,
+    controls: &'static [crate::jobs::Control],
+    left: i64,
+) {
     let mut waited = false;
     while busy(state) {
-        show_waiting(state, left).await;
+        show_waiting(state, job, name, controls, left).await;
         waited = true;
         tokio::time::sleep(CHECK_EVERY).await;
     }
     if waited {
-        state.jobs.start(JOB, NAME, left, PAUSE);
+        state.jobs.start(job, name, left, controls);
     }
 }
 
