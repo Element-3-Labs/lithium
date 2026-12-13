@@ -57,7 +57,7 @@ function Screen() {
             <Labelled label="Language you speak" hint="Your other devices’ voice commands and dictation listen for it, and their spoken replies use it. On Apple TV, Siri listens in the TV’s own language.">
               <Select label="Language you speak" value={languages.spoken_language} onChange={(spoken_language) => set({ spoken_language })} options={[{ value: '', label: 'Same as this device' }, ...localeChoices]} minWidth={px(288)} />
             </Labelled>
-            <Labelled label="Language of descriptions" hint="Titles and summaries in Discover. The app itself is in English for now.">
+            <Labelled label="Language of descriptions" hint="Titles and summaries in your libraries and Discover. The app itself is in English for now.">
               <Select label="Language of descriptions" value={languages.content_language} onChange={(content_language) => set({ content_language })} options={[{ value: '', label: 'Same as this device' }, ...localeChoices]} minWidth={px(288)} />
             </Labelled>
             <Labelled label="Audio" hint="Plays this language when a file has it.">

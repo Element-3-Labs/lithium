@@ -64,6 +64,17 @@ const SCRIPTS = {
   'discover-server-key': { servers: ['golden'], keylessUi: true },
   discover: golden1,
   'download-plan': golden1,
+  'description-language': {
+    servers: ['golden'],
+    env: (c) => ({ MOVIE: String(c.heat) }),
+    before: async (c) => {
+      const api = await session(c.urls[0])
+      const sam = (await api.get('/users')).find((u) => u.username === 'sam')
+      await api.put(`/users/${sam.id}/libraries`, { library_ids: (await api.get('/libraries')).map((l) => l.id) })
+      const found = await api.get('/search?q=Heat')
+      c.heat = (found.items ?? found).find((i) => i.kind === 'movie' && i.title === 'Heat').id
+    },
+  },
   // Heat and the Discovery album; Sam (who sees no library in the golden data) gets them all.
   downloads: {
     servers: ['golden'],

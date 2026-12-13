@@ -657,3 +657,114 @@ pub async fn list(http: &Http, key: &str, path: &str, page: i64) -> Result<(Vec<
         page < found.total_pages,
     ))
 }
+
+/// A title's name, summary and tagline in one language (empty where TMDB has none in it).
+#[derive(Debug, Default, PartialEq)]
+pub struct Text {
+    pub title: Option<String>,
+    pub overview: Option<String>,
+    pub tagline: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct TextFields {
+    title: Option<String>,
+    name: Option<String>,
+    overview: Option<String>,
+    tagline: Option<String>,
+}
+
+impl From<TextFields> for Text {
+    fn from(f: TextFields) -> Self {
+        Text {
+            title: non_empty(f.title.or(f.name)),
+            overview: non_empty(f.overview),
+            tagline: non_empty(f.tagline),
+        }
+    }
+}
+
+/// A movie's (`kind` "movie") or a show's ("tv") text in `language`; `None` when TMDB doesn't know it.
+pub async fn text(
+    http: &Http,
+    key: &str,
+    language: &str,
+    kind: &str,
+    id: &str,
+) -> Result<Option<Text>> {
+    let fields: Option<TextFields> = http
+        .json(get(http, key, &format!("/{kind}/{id}"), language))
+        .await?;
+    Ok(fields.map(Text::from))
+}
+
+#[derive(Deserialize, Default)]
+struct SeasonFields {
+    name: Option<String>,
+    overview: Option<String>,
+    #[serde(default)]
+    episodes: Vec<EpisodeFields>,
+}
+
+#[derive(Deserialize)]
+struct EpisodeFields {
+    episode_number: i64,
+    name: Option<String>,
+    overview: Option<String>,
+}
+
+/// A season's text in `language`, and its episodes' by number; `None` when TMDB doesn't have it.
+pub async fn season_text(
+    http: &Http,
+    key: &str,
+    language: &str,
+    show: &str,
+    number: i64,
+) -> Result<Option<(Text, Vec<(i64, Text)>)>> {
+    let season: Option<SeasonFields> = http
+        .json(get(
+            http,
+            key,
+            &format!("/tv/{show}/season/{number}"),
+            language,
+        ))
+        .await?;
+    Ok(season.map(|s| {
+        let episodes = s
+            .episodes
+            .into_iter()
+            .map(|e| {
+                (
+                    e.episode_number,
+                    Text {
+                        title: non_empty(e.name),
+                        overview: non_empty(e.overview),
+                        tagline: None,
+                    },
+                )
+            })
+            .collect();
+        (
+            Text {
+                title: non_empty(s.name),
+                overview: non_empty(s.overview),
+                tagline: None,
+            },
+            episodes,
+        )
+    }))
+}
+
+#[derive(Deserialize, Default)]
+struct FoundShows {
+    #[serde(default)]
+    tv_results: Vec<FoundTv>,
+}
+
+/// TMDB id of the show with this IMDb (`source` "imdb_id") or TheTVDB ("tvdb_id") id.
+pub async fn find_show(http: &Http, key: &str, source: &str, id: &str) -> Result<Option<String>> {
+    let request =
+        get(http, key, &format!("/find/{id}"), "en-US").query(&[("external_source", source)]);
+    let found: FoundShows = http.json(request).await?.unwrap_or_default();
+    Ok(found.tv_results.first().map(|s| s.id.to_string()))
+}

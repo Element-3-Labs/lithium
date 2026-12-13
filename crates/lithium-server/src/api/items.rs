@@ -468,7 +468,6 @@ macro_rules! newest_probe {
     };
 }
 
-/// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
 /// [`Item::length`] of the row `i`: its newest file's probed duration.
 pub(crate) const FILE_LENGTH: &str =
     newest_probe!("CAST(json_extract(f.probe, '$.duration') AS REAL)");
@@ -517,15 +516,21 @@ pub(crate) const MUSIC_GENRES: &str = "CASE
         (SELECT r.genres FROM items r WHERE r.id = i.parent_id AND r.genres != '[]'), i.genres)
     ELSE i.genres END";
 
+/// The "Language of descriptions" of the user bound as `?1` (null: the server's).
+const PERSON_LANGUAGE: &str = "(SELECT u.content_language FROM users u WHERE u.id = ?1)";
+
+/// Item columns for the user bound as `?1`, with their language's title, summary and tagline
+/// (needs the `s` and `tr` joins from [`item_select`]).
 fn item_columns() -> String {
     format!(
-        "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
+        "i.id, i.library_id, i.parent_id, i.kind, coalesce(nullif(tr.title, ''), i.title) AS title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
-    i.overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
-    i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
+    coalesce(nullif(tr.overview, ''), i.overview) AS overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
+    i.content_rating, i.min_age, i.rating_source, i.runtime, coalesce(nullif(tr.tagline, ''), i.tagline) AS tagline, i.studios, i.scores,
     (SELECT a.state FROM availability a WHERE a.item_id = i.id AND NOT {OWN_COPY}) AS stream_state,
     {} AS poster_url,
-    CASE WHEN i.kind = 'episode' THEN (SELECT g.title FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS show_title,
+    CASE WHEN i.kind = 'episode' THEN (SELECT coalesce((SELECT nullif(t.title, '') FROM item_translations t WHERE t.item_id = g.id AND t.language = {PERSON_LANGUAGE}), g.title)
+        FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS show_title,
     CASE WHEN i.kind = 'episode' THEN (SELECT p.index_number FROM items p WHERE p.id = i.parent_id) END AS season_number,
     CASE WHEN i.kind = 'episode' THEN (SELECT {} FROM items p WHERE p.id = i.parent_id) END AS show_poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
@@ -579,7 +584,8 @@ pub(crate) fn item_select(rest: &str) -> String {
 /// [`item_select`] with more columns (`extra` starts with a comma), for rows that flatten an [`Item`].
 pub(crate) fn item_select_with(extra: &str, rest: &str) -> String {
     format!(
-        "SELECT {}{extra} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1 {rest}",
+        "SELECT {}{extra} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1
+         LEFT JOIN item_translations tr ON tr.item_id = i.id AND tr.language = {PERSON_LANGUAGE} {rest}",
         item_columns()
     )
 }

@@ -71,6 +71,15 @@ async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>, Query(
     let details = q
         .get("append_to_response")
         .is_some_and(|a| a == "credits,release_dates");
+    // A French translation of The Matrix only; Reloaded has none (TMDB then sends no summary).
+    if q.get("language").is_some_and(|l| l == "fr-FR") && !details {
+        return match id.as_str() {
+            "603" => axum::Json(json!({ "id": 603, "title": "Matrix", "overview": "Neo se réveille.", "tagline": "Bienvenue dans le monde réel." })),
+            "604" => axum::Json(json!({ "id": 604, "title": "The Matrix Reloaded", "overview": "" })),
+            _ => return StatusCode::NOT_FOUND.into_response(),
+        }
+        .into_response();
+    }
     let keanu = json!({ "id": 6384, "name": "Keanu Reeves", "character": "Neo", "profile_path": "/keanu.jpg", "order": 0 });
     let mut body = match id.as_str() {
         "603" => json!({ "id": 603, "title": "The Matrix", "overview": "Neo wakes up.",
@@ -3043,4 +3052,63 @@ async fn a_clip_picture_is_a_frame_of_its_video() {
     assert_eq!(response.status(), StatusCode::OK);
     let frame = image::load_from_memory(&common::text_bytes(response).await).unwrap();
     assert_eq!((frame.width(), frame.height()), (160, 120));
+}
+
+#[tokio::test]
+async fn each_person_reads_descriptions_in_their_language() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (id, _media) = f
+        .library(
+            "movies",
+            &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
+        )
+        .await;
+    let (_, other) = create_user(&f.app, &f.token, "other", "admin").await;
+    let body = json!({ "content_language": "fr-FR" });
+    let response = call(
+        &f.app,
+        Method::PATCH,
+        "/api/v1/me",
+        Some(&f.token),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    f.state.metadata.wait_idle().await;
+
+    let by_title = |items: Vec<Value>, tmdb: &str| {
+        items
+            .into_iter()
+            .find(|i| i["external_ids"]["tmdb"] == tmdb)
+            .unwrap()
+    };
+    let matrix = by_title(f.top(id).await, "603");
+    assert_eq!(matrix["title"], "Matrix");
+    assert_eq!(matrix["overview"], "Neo se réveille.");
+    let item = f.get(&format!("/api/v1/items/{}", matrix["id"])).await;
+    assert_eq!(item["tagline"], "Bienvenue dans le monde réel.");
+    // No French summary: the server's English one.
+    let reloaded = by_title(f.top(id).await, "604");
+    assert_eq!(reloaded["overview"], "More Neo.");
+
+    let theirs = json(
+        call(
+            &f.app,
+            Method::GET,
+            &format!("/api/v1/items/{}", matrix["id"]),
+            Some(&other),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(theirs["title"], "The Matrix");
+    assert_eq!(theirs["overview"], "Neo wakes up.");
+
+    // Fetched once: another run asks TMDB nothing more.
+    let asked = f.requests("/tmdb/movie/603?language=fr-FR");
+    f.state.metadata.request();
+    f.state.metadata.wait_idle().await;
+    assert_eq!(f.requests("/tmdb/movie/603?language=fr-FR"), asked);
 }

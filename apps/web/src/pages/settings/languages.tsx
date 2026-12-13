@@ -77,7 +77,7 @@ export default function Page() {
                 onChange={(content_language) => setLanguages({ ...languages, content_language })}
                 options={[{ value: '', label: 'Same as this device' }, ...localeChoices]}
               />
-              <p className="text-sm text-muted-foreground">Titles and summaries in Discover. The app itself is in English for now.</p>
+              <p className="text-sm text-muted-foreground">Titles and summaries in your libraries and Discover. The app itself is in English for now.</p>
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="audio-language">Audio</Label>

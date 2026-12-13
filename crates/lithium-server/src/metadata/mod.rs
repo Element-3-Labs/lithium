@@ -11,6 +11,7 @@ pub mod ratings;
 pub mod scoring;
 pub mod storage;
 pub mod tmdb;
+mod translations;
 pub mod tvdb;
 pub mod tvmaze;
 
@@ -580,6 +581,7 @@ impl Agent {
         self.details(&settings).await?;
         self.artwork_pass().await?;
         self.omdb_pass(&settings).await?;
+        self.translations_pass(&settings).await?;
         // What's left waits for the next run (work queued meanwhile made these passes give way).
         self.report(None, &settings).await?;
         self.finish().await

@@ -260,6 +260,9 @@ pub async fn update(
     }
     crate::api::profiles::cap(&mut tx, id).await?;
     tx.commit().await?;
+    if synced.contains(&"content_language") {
+        state.metadata.request(); // fetches descriptions in the new language
+    }
     if !synced.is_empty() {
         crate::sync::stamp_settings(&state, id, &synced).await?;
     }
