@@ -197,6 +197,14 @@ try {
   await see('Add to playlist…', { button: true })
   await remote('menu')
   await gone('Add to playlist…')
+  // Watch trailer: the server prepares it, the app plays it in its own player; Menu comes back.
+  if (before.trailer) {
+    await press('Watch trailer')
+    await see(`${movie.title} ·`, { partial: true })
+    await remote('menu')
+    await see('More actions', { button: true })
+    step('Watch trailer opens its player, Menu comes back')
+  } else step('no trailer for this movie: no Watch trailer button, as on the web')
   // Cast & crew: a person's page.
   if (movieCast.length) {
     await see('Cast & crew')

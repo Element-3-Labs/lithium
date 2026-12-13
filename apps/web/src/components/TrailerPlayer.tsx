@@ -43,15 +43,43 @@ function loadYouTube(): Promise<YT> {
 }
 
 const PLAYING = 1
+
+/** A `<video>` behind the same calls as YouTube's player (a trailer file the server prepared). */
+function filePlayer(host: HTMLElement, src: string, events: { onReady: () => void; onStateChange: (e: { data: number }) => void; onError: () => void }): YTPlayer {
+  const video = document.createElement('video')
+  Object.assign(video, { src, autoplay: true, playsInline: true })
+  video.className = 'h-full w-full object-contain'
+  host.replaceChildren(video)
+  video.addEventListener('loadedmetadata', events.onReady, { once: true })
+  video.addEventListener('play', () => events.onStateChange({ data: PLAYING }))
+  video.addEventListener('pause', () => events.onStateChange({ data: 2 }))
+  video.addEventListener('error', events.onError)
+  return {
+    playVideo: () => void video.play().catch(() => {}),
+    pauseVideo: () => video.pause(),
+    seekTo: (seconds) => void (video.currentTime = seconds),
+    getCurrentTime: () => video.currentTime,
+    getDuration: () => (Number.isFinite(video.duration) ? video.duration : 0),
+    getVideoLoadedFraction: () => (video.buffered.length && video.duration ? video.buffered.end(video.buffered.length - 1) / video.duration : 0),
+    getPlayerState: () => (video.paused ? 2 : PLAYING),
+    setVolume: (volume) => void (video.volume = volume / 100),
+    mute: () => void (video.muted = true),
+    unMute: () => void (video.muted = false),
+    destroy: () => {
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    },
+  }
+}
 /** Controls hide after this long without moving the pointer or pressing a key, while playing. */
 const IDLE = 3000
 
 /**
- * A trailer in the app's own player: YouTube's player plays it, without YouTube's controls.
- * shortcut: TMDB lists YouTube trailers only, which can't be played but through YouTube's player;
- * a provider of trailer files would let the app's video player play them.
+ * A trailer in the app's own player, with the app's controls: a YouTube one (`videoId`) through
+ * YouTube's player, or a file (`file`: gives its address, e.g. once the server prepared it).
  */
-export default function TrailerPlayer({ videoId, title, onClose }: { videoId: string; title: string; onClose: () => void }) {
+export default function TrailerPlayer({ videoId, file, title, onClose }: { videoId?: string; file?: () => Promise<string>; title: string; onClose: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const player = useRef<YTPlayer | null>(null)
@@ -69,6 +97,24 @@ export default function TrailerPlayer({ videoId, title, onClose }: { videoId: st
 
   useEffect(() => {
     let live = true
+    const events = {
+      onReady: () => live && setReady(true),
+      onStateChange: (event: { data: number }) => live && setPaused(event.data !== PLAYING),
+      onError: () => live && setFailed(true),
+    }
+    if (file) {
+      file()
+        .then((src) => {
+          if (live && frame.current) player.current = filePlayer(frame.current, src, events)
+        })
+        .catch(() => live && setFailed(true))
+      return () => {
+        live = false
+        player.current?.destroy()
+        player.current = null
+      }
+    }
+    if (!videoId) return
     loadYouTube()
       .then((YT) => {
         if (!live || !frame.current) return
@@ -78,11 +124,7 @@ export default function TrailerPlayer({ videoId, title, onClose }: { videoId: st
           width: '100%',
           height: '100%',
           playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, modestbranding: 1, playsinline: 1, rel: 0 },
-          events: {
-            onReady: () => live && setReady(true),
-            onStateChange: (event: { data: number }) => live && setPaused(event.data !== PLAYING),
-            onError: () => live && setFailed(true),
-          },
+          events,
         })
       })
       .catch(() => live && setFailed(true))
@@ -91,6 +133,7 @@ export default function TrailerPlayer({ videoId, title, onClose }: { videoId: st
       player.current?.destroy()
       player.current = null
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `file` is read once, when it opens
   }, [videoId])
 
   // The player reports its time only when asked.
@@ -184,7 +227,7 @@ export default function TrailerPlayer({ videoId, title, onClose }: { videoId: st
     >
       {/* YouTube's frame takes no clicks: the app's controls drive it. */}
       <div className="pointer-events-none absolute inset-0">
-        <div ref={frame} />
+        <div ref={frame} className="h-full w-full" />
       </div>
       <button type="button" tabIndex={-1} aria-hidden className="absolute inset-0 cursor-default" onClick={toggle} />
       {failed ? (
@@ -192,11 +235,11 @@ export default function TrailerPlayer({ videoId, title, onClose }: { videoId: st
           <div className="flex max-w-md flex-col items-center gap-4 text-center">
             <p className="text-lg font-medium">This trailer can’t play here.</p>
             <div className="flex gap-3">
-              <Button asChild variant="secondary">
+              {videoId && <Button asChild variant="secondary">
                 <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`} target="_blank" rel="noreferrer">
                   <ExternalLink /> Watch on YouTube
                 </a>
-              </Button>
+              </Button>}
               <Button variant="ghost" onClick={onClose} data-autofocus>
                 Close
               </Button>

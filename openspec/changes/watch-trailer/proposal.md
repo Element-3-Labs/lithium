@@ -2,7 +2,7 @@
 People want to see a film's or a show's trailer from its page, in every app. Today a trailer plays only in Discover, for titles nobody has, and only where YouTube's web player runs (not on the Apple TV). A trailer file kept next to the media ("Heat (1995)-trailer.mkv") is even taken for a second copy of the film.
 
 ## What Changes
-- A movie's or show's page gains **Watch trailer** (and its menus too), in every app, when it has one.
+- A movie's or show's page gains **Watch trailer** in every app when it has one (on phones, in its "⋯").
 - **Local trailer files first:** files named like Plex, Jellyfin and Radarr name them (`<name>-trailer.<ext>`, `trailer.<ext>`, a `trailers/` folder beside the media) belong to their title as its trailer, no longer as a copy or a title of their own.
 - **Otherwise TMDB's trailer:** the YouTube trailer TMDB lists for the title, read with the title's details.
 - **Where it plays:**

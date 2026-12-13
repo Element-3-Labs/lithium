@@ -5,7 +5,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clapperboard, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -50,7 +50,8 @@ import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, pl
 import { Link, useNav } from '@/lib/nav'
 import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
 import MonitorSwitch from '@/components/MonitorSwitch'
-import { api, isAdminOf, inUse, servers, useServers } from '@/lib/servers'
+import { absolute, api, isAdminOf, inUse, servers, useServers } from '@/lib/servers'
+import TrailerPlayer from '@/components/TrailerPlayer'
 import { usePhone } from '@/lib/phone'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
@@ -172,6 +173,7 @@ export default function Page() {
   const [notFound, setNotFound] = useState(false)
   const [rating, setRating] = useState({ content_rating: '', min_age: '' })
   const [matchOpen, setMatchOpen] = useState(false)
+  const [trailer, setTrailer] = useState(false)
   const [ratingOpen, setRatingOpen] = useState(false)
   /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
   const [nextUp, setNextUp] = useState<MergedChild | null>(null)
@@ -259,6 +261,7 @@ export default function Page() {
           ? [{ label: watchedLabel(watched, playable), icon: Check, onSelect: () => void setWatched(!watched), group: !(playable && resumable) }]
           : []),
         ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
+        ...(phone && item.trailer ? [{ label: 'Watch trailer', icon: Clapperboard, onSelect: () => setTrailer(true), group: true }] : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
         ...playlistActions(item, server, { builtin: phone || !builtinKinds.includes(item.kind) || item.kind === 'track' }),
         ...(isAdmin && matchable
@@ -582,6 +585,11 @@ export default function Page() {
                 <Check /> {watchedLabel(watched, playable)}
               </Button>
             )}
+            {!phone && item.trailer && (
+              <Button size="lg" variant="secondary" onClick={() => setTrailer(true)}>
+                <Clapperboard /> Watch trailer
+              </Button>
+            )}
             {!phone && builtinKinds.includes(item.kind) && item.kind !== 'track' && (
               <>
                 <BuiltinToggle server={server} item={item.id} kind="favorites" />
@@ -750,6 +758,15 @@ export default function Page() {
 
       {isAdmin && matchable && (
         <FixMatchDialog server={server} item={item} open={matchOpen} onOpenChange={setMatchOpen} onMatched={(detail) => setItem(detail)} />
+      )}
+      {trailer && item.trailer && (
+        <TrailerPlayer
+          title={item.title}
+          // A trailer file plays from the server; else TMDB's YouTube one.
+          videoId={item.trailer.local ? undefined : (item.trailer.youtube ?? undefined)}
+          file={item.trailer.local ? () => unwrap(api(server).POST('/api/v1/items/{id}/trailer', { params: { path: { id: item.id } } })).then((r) => absolute(r.url, server)) : undefined}
+          onClose={() => setTrailer(false)}
+        />
       )}
       {isAdmin && item.stream && <KeepCopyDialog item={item} server={server} open={keeping} onOpenChange={setKeeping} />}
 

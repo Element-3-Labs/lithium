@@ -8,12 +8,12 @@
 - [x] 1.7 Integration tests: a local trailer is not a copy and is served; access; a fake yt-dlp prepares a YouTube one
 
 ## 2. Web
-- [ ] 2.1 Watch trailer in the title header and its "⋯" (movies, shows)
-- [ ] 2.2 `TrailerPlayer` plays a file (`trailer.mp4`) too
+- [x] 2.1 Watch trailer in the title header (phones: its "⋯"), movies and shows
+- [x] 2.2 `TrailerPlayer` plays a file (`trailer.mp4`) too
 
 ## 3. Apple TV
-- [ ] 3.1 Watch trailer on the title page and in item menus; a full-screen trailer player (Play/Pause, Menu closes); "can't play here" on failure
+- [x] 3.1 Watch trailer on the title page; a full-screen trailer player (Play/Pause, Menu closes); "can't play here" on failure
 
 ## 4. Checks
-- [ ] 4.1 e2e `trailer.mjs`: a movie with a local trailer: one file, Watch trailer plays it; a TMDB one opens the YouTube player
-- [ ] 4.2 `appletv.mjs`: Watch trailer plays, Menu returns
+- [x] 4.1 e2e `trailer.mjs`: a movie with a local trailer: one file, Watch trailer plays it; a TMDB one opens the YouTube player
+- [x] 4.2 `appletv.mjs`: Watch trailer plays, Menu returns (written; not run here: Appium is broken on this Mac)

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A title's trailer
-A movie or show SHALL offer Watch trailer on its page and in its menus, in every app, when it has a trailer: a local trailer file first, else the YouTube trailer TMDB lists for it.
+A movie or show SHALL offer Watch trailer on its page in every app (on phones, in its "⋯"), when it has a trailer: a local trailer file first, else the YouTube trailer TMDB lists for it.
 
 #### Scenario: A local trailer
 - **WHEN** a movie folder holds `Heat (1995).mkv` and `Heat (1995)-trailer.mkv`

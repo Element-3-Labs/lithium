@@ -107,6 +107,19 @@ const SCRIPTS = {
     },
   },
   feedback: golden1,
+  // A film with a trailer file beside it (links to the fixture's Heat: no copies), in its own library.
+  trailer: {
+    servers: ['golden'],
+    before: async (c) => {
+      const dir = join(c.out, 'films', 'Dusk (2001)')
+      mkdirSync(dir, { recursive: true })
+      for (const name of ['Dusk (2001).mp4', 'Dusk (2001)-trailer.mp4']) linkSync(join(c.fixture.media, 'Movies/Heat (1995)/Heat (1995).mp4'), join(dir, name))
+      const api = await session(c.urls[0])
+      await api.post('/libraries', { name: 'Films', kind: 'movies', folders: [join(c.out, 'films')] })
+      await new Promise((r) => setTimeout(r, 2000))
+      await waitIdle(api, { tmdb: false })
+    },
+  },
   // The Tizen build (apps/tizen/build, git-ignored), opened from file://.
   filemode: {
     servers: ['golden'],

@@ -30,7 +30,7 @@ import {
   watchedLabel,
 } from '@lithium/core'
 import { type Href, router, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router'
-import { Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RotateCcw, Shuffle } from 'lucide-react-native'
+import { Check, Clapperboard, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RotateCcw, Shuffle } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
@@ -326,6 +326,14 @@ export default function Title() {
                 {playable && item.kind !== 'track' && item.files.length > 0 && <PlayOn item={item} start={() => (item.position > 0 && !item.watched ? item.position : 0)} />}
                 {playable && resumable && <Button large label="From the start" icon={icon(RotateCcw, colors.foreground)} onPress={() => resumeOrPlay(sources, true)} />}
                 {!isMusic(item.kind) && <Button large label={watchedLabel(watched, playable)} icon={icon(Check, colors.foreground)} onPress={() => void setWatched(!watched)} />}
+                {item.trailer && (
+                  <Button
+                    large
+                    label="Watch trailer"
+                    icon={icon(Clapperboard, colors.foreground)}
+                    onPress={() => router.push({ pathname: '/trailer/[item]', params: { item: String(item.id), server, title: item.title } })}
+                  />
+                )}
                 {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
                   <>
                     <BuiltinToggle server={server} item={item.id} kind="favorites" />
