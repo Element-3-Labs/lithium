@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, RATING_SOURCES, type Sort, SORTS, toEntries, unwrap, viewQuery } from '@lithium/core'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react-native'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlatList, Platform, Text, TVFocusGuideView, View, type ViewToken } from 'react-native'
 import { TileWidth } from '@/components/Grid'
@@ -11,7 +11,7 @@ import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
 import { MadeForYou } from '@/components/radio/MadeForYou'
 import { Skeleton } from '@/components/Skeleton'
-import { Button, ErrorText, Input, Select, styles } from '@/components/ui'
+import { Button, ErrorText, SearchField, Select } from '@/components/ui'
 import { Themed, ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { libraryChanged, useReloadOn } from '@/lib/events'
 import { failed, playableOf, playNow, queue, startRadio } from '@/lib/queue'
@@ -215,7 +215,7 @@ function Library() {
   if (notFound)
     return (
       <View style={{ flex: 1, paddingHorizontal: main.pad, paddingVertical: layout.mainPadY }}>
-        {router.canGoBack() && <BackButton />}
+        <BackButton />
         <ThemedView style={{ borderRadius: radius.xl, padding: space[10] }}>
           <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
             This library isn’t available
@@ -233,8 +233,8 @@ function Library() {
   const sortLabel = (s: (typeof SORTS)[number]) => (music && s.value === 'played' ? 'Recently played' : s.value === 'rating' && source !== 'best' ? `Rating (${RATING_SOURCES.find((r) => r.value === source)?.label})` : s.label)
   const header = (
     <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
-      {router.canGoBack() && <BackButton />}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', columnGap: space[6], rowGap: space[4] }}>
+      <BackButton />
+      <View style={{ gap: space[6] }}>
         <View>
           <PageTitle>{name}</PageTitle>
           <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>
@@ -248,8 +248,8 @@ function Library() {
             </View>
           )}
         </View>
-        {/* One line, as the web's (beside the title when it fits, else on its own row): a tight one narrows the search. */}
-        <View style={{ maxWidth: '100%', flexGrow: 1, flexShrink: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: space[3] }}>
+        {/* Under the title (beside it, a long name met controls that couldn't shrink: they ran over it); wraps when they don't fit. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3] }}>
           <Select
             label="Sort by"
             minWidth={px(176)}
@@ -274,17 +274,7 @@ function Library() {
               onChange={(genre) => setView({ genre: genre === 'all' ? '' : genre })}
             />
           )}
-          <View style={{ width: px(256), flexShrink: 1, minWidth: px(160), height: px(44), flexDirection: 'row', alignItems: 'center' }}>
-            <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />
-            <Input
-              value={query}
-              onChangeText={setQuery}
-              placeholder={`Search ${name}`}
-              accessibilityLabel={`Search ${name}`}
-              returnKeyType="search"
-              style={[styles.input, { paddingLeft: px(40), flex: 1, minWidth: 0 }]}
-            />
-          </View>
+          <SearchField value={query} onChangeText={setQuery} placeholder={`Search ${name}`} width={px(360)} />
         </View>
       </View>
       <ErrorText>{error}</ErrorText>

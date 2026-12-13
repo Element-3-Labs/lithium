@@ -18,7 +18,7 @@ export function TitleHeader({ cover, shape, kicker, title, meta, children, actio
   const theme = useTheme()
   const round = shape === 'round' ? COVER / 2 : radius.xl
   return (
-    <TVFocusGuideView autoFocus style={{ flexDirection: 'row', alignItems: 'flex-end', columnGap: space[10] }}>
+    <TVFocusGuideView autoFocus style={{ flexDirection: 'row', alignItems: 'flex-start', columnGap: space[10] }}>
       <View style={{ width: COVER, aspectRatio: ASPECT[shape], borderRadius: round, boxShadow: `0 ${px(24)}px ${px(48)}px ${px(-16)}px rgba(0,0,0,0.7)` }}>
         <View style={{ flex: 1, borderRadius: round, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>{cover}</View>
       </View>

@@ -2,7 +2,7 @@ diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewCompon
 index b54ed00858be107be3be6158e0c18da6957be51b..315418ebb09f790070583be9c50d539e8de2b0c3 100644
 --- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
 +++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
-@@ -753,6 +753,25 @@ - (void)scrollViewWillEndDragging:(UIScrollView *)scrollView
+@@ -753,6 +753,35 @@ - (void)scrollViewWillEndDragging:(UIScrollView *)scrollView
      }
    }
  
@@ -11,8 +11,18 @@ index b54ed00858be107be3be6158e0c18da6957be51b..315418ebb09f790070583be9c50d539e
 +  // 0.5 s, played by Core Animation, instead of the engine's slower glide. The engine is told to stay where
 +  // it is; the animation starts on the next turn of the run loop, once the engine's (empty) scroll is done.
 +  // Keep in step with SCROLL_MS in apps/appletv/src/lib/scrolling.ts.
-+  if (!scrollView.isTracking && !CGPointEqualToPoint(*targetContentOffset, scrollView.contentOffset)) {
-+    const CGPoint target = *targetContentOffset;
++  // Where the focused item also shows with the list at its start, the list goes back there: a page opened
++  // with the remote keeps its heading (the engine scrolled its first item to the edge), a row its first tile.
++  CGPoint target = *targetContentOffset;
++  id<UIFocusItem> focused = [UIFocusSystem focusSystemForEnvironment:scrollView].focusedItem;
++  if (!scrollView.isTracking && [(id)focused isKindOfClass:UIView.class]) {
++    UIView *view = (UIView *)focused;
++    CGRect frame = [view convertRect:view.bounds toView:scrollView];
++    const CGFloat margin = 60;
++    if (CGRectGetMaxY(frame) + margin <= scrollView.bounds.size.height) target.y = 0;
++    if (CGRectGetMaxX(frame) + margin <= scrollView.bounds.size.width) target.x = 0;
++  }
++  if (!scrollView.isTracking && !CGPointEqualToPoint(target, scrollView.contentOffset)) {
 +    *targetContentOffset = scrollView.contentOffset;
 +    __weak UIScrollView *weakScrollView = scrollView;
 +    dispatch_async(dispatch_get_main_queue(), ^{
