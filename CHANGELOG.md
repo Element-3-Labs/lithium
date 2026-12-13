@@ -2,6 +2,24 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.6.3 — 2026-12-13
+
+### New
+- **Phones:** pages slide in over the one before, and Back (or a swipe from the left edge) shows it exactly as you left it, scrolled where it was, with nothing to load again. On iPhone the slides are native and smooth, even on older models.
+- **Pressing a poster** sinks it a little, and the iPhone and Android apps add a light tap you feel.
+- **Descriptions** show two lines with "more" on tablets, desktops and Apple TV; phones show them whole.
+- **Loading pages look like the pages they become**, on every screen size: a title's header, playlists, a person, a server's status, the calendar, search, and the Music and Video tabs.
+- Rediscover's **Show all** opens its own page.
+
+### Faster
+- **iPhone:** pictures load only near the screen and are let go far from it, so long libraries no longer run the app out of memory; no more blur redrawn on every frame.
+- **Apple TV:** scrolling to the focused item is quicker and smooth, a title's colours change as soon as it ends, and pages cross-fade cleanly.
+
+### Fixed
+- Lyrics no longer make the player jump the first time they show.
+- **Apple TV:** the calendar's focus no longer gets lost between days, holding Down and Play/Pause work on playlist pages, and the music bar shows the right Play/Pause.
+- The full-screen player slides up from the bottom and follows your finger when dragged down.
+
 ## 0.6.2 — 2026-12-12
 
 ### New
