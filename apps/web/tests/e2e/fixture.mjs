@@ -2,7 +2,7 @@
 // "golden" server data folder built from it once (accounts, libraries, matched metadata). Each script
 // then runs on its own copy (see run.mjs). Everything lives under E2E_HOME (default: the system's temp folder).
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -153,12 +153,18 @@ export async function waitIdle(api, { timeout = 600_000, tmdb = true } = {}) {
   throw new Error('libraries still busy')
 }
 
-/** Builds (once per VERSION) the media and the golden data folder; returns where they are and the ids scripts need. */
+/**
+ * Builds (once per VERSION, and again after a new migration) the media and the golden data folder;
+ * returns where they are and the ids scripts need. A golden data folder older than the migrations would
+ * migrate in each copy, and a migration that queues work (details, a rescan) makes the server busy mid-script.
+ */
 export async function golden(uiDir, log) {
   const media = join(home, `media-v${VERSION}`)
   const data = join(home, `golden-v${VERSION}`)
   const meta = join(data, 'e2e.json')
-  if (existsSync(meta)) return { media, data, ...JSON.parse(readFileSync(meta, 'utf8')) }
+  const migration = readdirSync(join(repo, 'crates/lithium-server/migrations')).sort().at(-1)
+  const kept = existsSync(meta) && JSON.parse(readFileSync(meta, 'utf8'))
+  if (kept?.migration === migration) return { media, data, ...kept }
   if (!existsSync(join(media, '.done'))) {
     rmSync(media, { recursive: true, force: true })
     makeMedia(media)
@@ -185,7 +191,7 @@ export async function golden(uiDir, log) {
     const artist = (await search('Daft Punk')).find((i) => i.kind === 'artist')
     const album = artist && (await api.get(`/items/${artist.id}/children`)).find((i) => i.title === 'Discovery')
     const ids = { movie: movie?.id, album: album?.id, tmdb: !!key }
-    writeFileSync(meta, JSON.stringify(ids))
+    writeFileSync(meta, JSON.stringify({ ...ids, migration }))
     return { media, data, ...ids }
   } finally {
     await server.stop()
