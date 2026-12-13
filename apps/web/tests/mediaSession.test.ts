@@ -27,6 +27,21 @@ describe('media keys', () => {
     expect(paused.toggle).toHaveBeenCalledOnce()
   })
 
+  it('follows the sound itself, not the last render’s copy (iOS paused it while the app slept)', () => {
+    // The copy says playing, the sound is paused: the lock screen's Play plays, its Pause does nothing.
+    const stale = playing({ paused: false, playing: () => false })
+    actionHandlers(stale).pause!({ action: 'pause' })
+    expect(stale.toggle).not.toHaveBeenCalled()
+    actionHandlers(stale).play!({ action: 'play' })
+    expect(stale.toggle).toHaveBeenCalledOnce()
+    // The other way round.
+    const started = playing({ paused: true, playing: () => true })
+    actionHandlers(started).play!({ action: 'play' })
+    expect(started.toggle).not.toHaveBeenCalled()
+    actionHandlers(started).pause!({ action: 'pause' })
+    expect(started.toggle).toHaveBeenCalledOnce()
+  })
+
   it('greys next at the queue’s end; previous always restarts or goes back', () => {
     expect(actionHandlers(playing()).nexttrack).toBeNull()
     // Previous stays: on the first song it starts it again.

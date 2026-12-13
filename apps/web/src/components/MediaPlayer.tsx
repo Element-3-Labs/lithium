@@ -254,6 +254,7 @@ export default function MediaPlayer(props: Props) {
           position,
           duration,
           toggle,
+          playing: () => !!media.current && !media.current.paused,
           seek,
           skip: skipBy,
           next: next ? () => next.play() : undefined,
@@ -288,6 +289,18 @@ export default function MediaPlayer(props: Props) {
   useEffect(() => {
     if (error) recordPlayer('player-error', { message: error })
   }, [error])
+  // Back in front: the sound may have been paused or started meanwhile (a call, the lock screen)
+  // without this page hearing it, asleep. Play / Pause here and on the lock screen follow the sound again.
+  useEffect(() => {
+    const awake = () => {
+      const element = media.current
+      if (document.visibilityState !== 'visible' || !element || element.paused === pausedRef.current) return
+      setPaused(element.paused)
+      latestProps.current.onPausedChange?.(element.paused)
+    }
+    document.addEventListener('visibilitychange', awake)
+    return () => document.removeEventListener('visibilitychange', awake)
+  }, [])
   useEffect(() => {
     if (session) recordPlayer('tracks', { audio: audioStream, subtitle, quality })
   }, [audioStream, subtitle, quality])

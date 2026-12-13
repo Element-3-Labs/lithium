@@ -25,6 +25,8 @@ export type NowPlaying = {
   position: number
   duration: number
   toggle: () => void
+  /** Whether the sound plays now, read from the media element: `paused` is the last render's copy, out of date once iOS paused it while the app slept. */
+  playing?: () => boolean
   /** Absent for a live stream (a radio station): no seeking, from any control. */
   seek?: (seconds: number) => void
   /** ⟲ / ⟳ by `seconds` (negative: back), as the player's own buttons do (its skip bubble); else a seek. */
@@ -136,8 +138,8 @@ export function actionHandlers(now: NowPlaying): Handlers {
   // Songs skip by track: iOS shows ⟲ / ⟳ in place of previous / next whenever they're offered.
   const steps = now.seek && now.kind !== 'music'
   return {
-    play: () => now.paused && now.toggle(),
-    pause: () => !now.paused && now.toggle(),
+    play: () => !(now.playing?.() ?? !now.paused) && now.toggle(),
+    pause: () => (now.playing?.() ?? !now.paused) && now.toggle(),
     seekto: now.seek ? (details) => details.seekTime != null && now.seek!(details.seekTime) : null,
     seekbackward: steps ? (details) => skipBy(now, -(details.seekOffset ?? BACK_STEP)) : null,
     seekforward: steps ? (details) => skipBy(now, details.seekOffset ?? FORWARD_STEP) : null,
