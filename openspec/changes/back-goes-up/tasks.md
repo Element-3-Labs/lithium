@@ -11,7 +11,7 @@
 - [x] 2.7 e2e `tests/e2e/back-goes-up.mjs` (desktop and iPad sizes); `phone-page-stack`, `keyboard-focus` and `library` follow the new behaviour
 
 ## 3. Apple TV (lithium-c6)
-- [ ] 3.1 Back goes to the page above, through `pageParent` / `titleParent` (dismissTo when in the stack, else replace)
+- [x] 3.1 Back goes to the page above, through `pageParent` / `titleParent` (dismissTo when in the stack, else replace); `appletv.mjs` checks episode → season → show
 - [x] 3.2 Only a held Back leaves the app; Back on Home goes to its top (0bd30f6e)
 - [x] 3.3 ItemMenu: Go to artist, Go to show, Go to <library> (0bd30f6e)
 - [ ] 3.4 Check on a real remote that holding Back still leaves the app

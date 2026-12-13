@@ -22,13 +22,14 @@ import {
   type Source,
   streamLine,
   titleFacts,
+  titleParent,
   titleRef,
   toEntries,
   unwrap,
   watchedAnywhere,
   watchedLabel,
 } from '@lithium/core'
-import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { type Href, router, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router'
 import { Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RotateCcw, Shuffle } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -54,6 +55,7 @@ import { Button, ErrorText } from '@/components/ui'
 import { artOf, Themed, ThemedView, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
 import { addToQueue, copies, playableOf, playNext, playNow, queue as playQueue } from '@/lib/queue'
+import { useParentPage } from '@/lib/parentPage'
 import { saving } from '@/lib/saving'
 import { useAllLibraries } from '@/lib/libraries'
 import { childrenOf, resolve } from '@/lib/series'
@@ -100,6 +102,8 @@ export default function Title() {
   const server = sources[0]?.server ?? (parsed?.by === 'server' && keys.includes(parsed.server) ? parsed.server : (keys[0] ?? ''))
   const api = apiFor(server)
   const serverName = inUse.find((s) => s.key === server)?.name || null
+  // Back goes up: an episode to its season, a season to its show, an album to its artist, else the library.
+  useParentPage(usePathname(), item && server ? titleParent(ref, item, server) : null)
   const { feature } = useFocusArtwork(item && { ...artOf(item), server })
 
   const load = useCallback(async () => {

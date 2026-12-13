@@ -97,6 +97,14 @@ if (radioLibrary) await api(`/libraries/${radioLibrary.id}/stations`, { method: 
 
 const tv = await launch({ app: APPLETV_APP, out: OUT })
 const { see, press, remote, shot, gone } = tv
+/** Menu until Home: Back goes up a page at a time (a title to its parent, then its library, then Home). */
+async function toHome() {
+  for (let i = 0; i < 6; i++) {
+    if (await tv.find('Continue watching', { ms: 1500 }).then(() => true, () => false)) return
+    await remote('menu')
+  }
+  await see('Continue watching')
+}
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const menuLabel = `${me.display_name}: profile, settings and servers`
 /** Home's sidebar and its rows are there. */
@@ -258,7 +266,7 @@ try {
   if (!(sought.position < detail.position)) throw new Error(`the remote's left clicks did not seek back: ${detail.position}s → ${sought.position}s`)
   step(`remote seek back: ${detail.position}s → ${sought.position}s`)
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
 
   // An episode in the player: Episodes lists the season, the one playing marked; Next episode when there is one.
   await tv.openUrl(`lithium://title/s-${encodeURIComponent(serverKey)}-${episode.id}`)
@@ -276,7 +284,7 @@ try {
   await remote('menu')
   step('episode player: Episodes and Next episode')
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
 
   // A show: its next episode, seasons, then episodes and one of them.
   await press(show.title)
@@ -290,8 +298,13 @@ try {
   await see(`Episode ${episode.index_number}`, { partial: true })
   await see('Play', { button: true })
   step(`${show.title} → ${season.title} → ${episode.title}`)
-  for (let i = 0; i < 3; i++) await remote('menu')
-  await see('Continue watching')
+  // Back goes up, whatever the way in: the episode to its season, the season to its show.
+  await remote('menu')
+  await see(`Play ${episode.title}`, { button: true })
+  await remote('menu')
+  await see('Seasons')
+  step('Back goes up: episode → season → show')
+  await toHome()
 
   // An album: its tracks, and a track's menu.
   if (album && track) {
@@ -352,7 +365,7 @@ try {
     await gone('Stop and close the player')
     step('Stop closes the music bar')
     await remote('menu')
-    await see('Continue watching')
+    await toHome()
   }
 
   // Start radio from a music tile's menu: the bar says "Radio · <title>", without shuffle or repeat.
@@ -369,7 +382,7 @@ try {
     await press('Stop and close the player')
     await gone('Stop and close the player')
     await remote('menu')
-    await see('Continue watching')
+    await toHome()
   }
 
   // A radio station: its square tile plays it live in the bar (LIVE, its country and genres, Next station); Stop ends it.
@@ -387,7 +400,7 @@ try {
     await press('Stop and close the player')
     await gone('Stop and close the player')
     await remote('menu')
-    await see('Continue watching')
+    await toHome()
   } else step('skipped the radio station: no fake station (E2E_RADIO_URL)')
 
   // The sidebar: a library page, Menu goes back to Home.
@@ -416,7 +429,7 @@ try {
   step(`jumped to ${jumpTo.label}: ${jumpTitle.title}`)
   await shot('library-sorted')
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
 
   // A person's page by its address (and from the movie's cast above, when it has one).
   if (!person) step('skipped the person pages: no cast or crew on this server (no TMDB metadata)')
@@ -426,7 +439,7 @@ try {
   await see(`In ${person.credits.length} title${person.credits.length === 1 ? '' : 's'} on this server`)
   await see(person.credits[0].item.title, { button: true })
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
   }
 
   // A provider's title no library has (TVmaze answers without a key): what it is, to request it.
@@ -437,7 +450,7 @@ try {
     if (me.requests !== 'none') await see('Request to add', { button: true })
     await shot('not-here')
     await remote('menu')
-    await see('Continue watching')
+    await toHome()
     step('a title not here')
   } else step('skipped the title not here: TVmaze is out of reach (or the server has it)')
   // Search: the field comes first; a fixture title is found in the libraries, then opened.
@@ -450,7 +463,7 @@ try {
   await shot('search')
   await remote('menu')
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
   step(`search found ${movie.title}`)
 
   // Speak a command: holding Siri dictates into its field (typed here); a player command answers at once.
@@ -460,13 +473,13 @@ try {
   await see('Paused')
   await shot('voice')
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
   step('a spoken command')
   // Holding Play/Pause opens Search, from anywhere but the player and Search.
   await tv.wd('POST', `/session/${tv.session()}/execute/sync`, { script: 'mobile: pressButton', args: [{ name: 'playpause', durationSeconds: 1.5 }] })
   await see('Search every library')
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
   step('holding Play/Pause opens Search')
   // The TV reports itself to the person's other apps, and obeys them (here, the API's session).
   const tvApp = (await api('/apps')).find((a) => a.mine && !a.this_app && a.report?.platform === 'tv')
@@ -484,7 +497,7 @@ try {
   await see('No other app is open', { partial: true })
   await shot('apps')
   await remote('menu')
-  await see('Continue watching')
+  await toHome()
   step('Your other apps')
 
   // Discover, Calendar, Requests, Playlists: each opens with the focus on its content (or its first control).
@@ -542,7 +555,7 @@ try {
   await see('Close player', { button: true, ms: 30000 })
   // Out: the player, the title page, the playlist, the grid.
   for (let i = 0; i < 4; i++) await remote('menu')
-  await see('Continue watching')
+  await toHome()
   step('a playlist opens and plays')
 
   // The user menu, with no server administration.

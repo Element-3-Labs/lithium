@@ -1,4 +1,4 @@
-import { router } from 'expo-router'
+import { usePathname } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
 import { createContext, type ReactNode, useContext, useEffect, useRef } from 'react'
 import { ScrollView, Text, useWindowDimensions, View, type ViewStyle } from 'react-native'
@@ -9,6 +9,7 @@ import { createStore } from '@/lib/store'
 import { colors, layout, px, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 import { notesScroll } from '@/lib/scrolling'
+import { goUp, useParentOf } from '@/lib/parentPage'
 
 /** Bumped when the sidebar's entry for the page in front is chosen again: the page goes back to its top (web AppNav). */
 export const toTop = createStore(0)
@@ -47,7 +48,7 @@ export function Page({ children, back = true, scroll = true, style }: { children
   useToTop(() => scroller.current?.scrollTo({ y: 0, animated: true }))
   const content = (
     <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(floating ? 144 : 128) : layout.mainPadY }, style]}>
-      {back && router.canGoBack() && <BackButton />}
+      {back && <BackButton />}
       {children}
     </View>
   )
@@ -60,13 +61,15 @@ export function Page({ children, back = true, scroll = true, style }: { children
       )}</Main.Provider>
 }
 
-/** "← Back" to the page before (web components/BackButton.tsx: a ghost small button, muted). */
+/** "← Back" to the page above (lib/parentPage) (web components/BackButton.tsx: a ghost small button, muted). */
 export function BackButton() {
+  const pathname = usePathname()
+  if (!useParentOf(pathname)) return null
   return (
     <Focusable
       accessibilityRole="button"
       accessibilityLabel="Back"
-      onPress={() => router.back()}
+      onPress={() => goUp(pathname)}
       style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space[1.5], height: px(36), paddingHorizontal: space[3], marginLeft: -space[3], marginBottom: space[4] }}
     >
       <ArrowLeft size={px(16)} color={colors.muted} />
