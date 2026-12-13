@@ -4,6 +4,7 @@
 // The server has an `alex` owner account.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -21,23 +22,28 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('Settings lists its sections; each opens as a page, and Back returns to the list')
   await page.goto(`${base}/settings`)
   const list = page.getByRole('list', { name: 'Settings sections' })
   await list.getByRole('link', { name: 'Playback' }).click()
   await page.waitForURL(`${base}/settings/playback`)
+  await shown(page)
   if (await page.getByRole('navigation', { name: 'Settings sections' }).count()) throw new Error('a section shows the tabs on a phone')
   await page.getByRole('button', { name: 'Back' }).click()
   await page.waitForURL(`${base}/settings`)
+  await shown(page)
   await list.getByRole('link', { name: 'Account' }).click()
   await page.waitForURL(`${base}/settings/account`)
+  await shown(page)
   await page.getByRole('heading', { name: 'Your account' }).waitFor()
   await page.screenshot({ path: `${out}/phone-settings-${name}-account.png` })
 
   step('a server: status, requests and downloads; its settings ask for a bigger screen')
   await page.goto(`${base}/server`)
   await page.waitForURL(/\/server\/[^/?]+$/)
+  await shown(page)
   const server = page.url()
   const sections = page.getByRole('navigation', { name: 'Server sections' })
   if ((await sections.getByRole('link').count()) !== 3) throw new Error('a phone should show 3 server sections')

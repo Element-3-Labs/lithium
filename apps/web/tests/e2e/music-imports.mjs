@@ -8,6 +8,7 @@
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 import { PASSWORD } from './fixture.mjs'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const jellyfinUrl = process.env.JELLYFIN_URL
@@ -28,6 +29,7 @@ async function run(name) {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
   const alex = await page.evaluate(async () => (await (await fetch('/api/v1/users')).json()).find((u) => u.username === 'alex').display_name)
   const playlists = () => page.evaluate(async () => (await (await fetch('/api/v1/playlists')).json()).map((p) => p.name))

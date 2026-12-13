@@ -3,6 +3,7 @@
 // Both servers have "Breaking Bad" (B only its first episode), and an `alex` / "a long password" account.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const A = process.env.A_URL ?? 'http://localhost:18802'
 const B = process.env.B_URL ?? 'http://localhost:18801'
@@ -22,6 +23,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill(password)
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${A}/`)
+await shown(page)
 
 step('add Claudy and sign in there')
 await page.goto(`${A}/connect`)
@@ -32,6 +34,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill(password)
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${A}/`)
+await shown(page)
 
 step('libraries of both servers, labelled with their server')
 await page.getByRole('link', { name: /TV Shows.*Claudy/ }).first().waitFor()
@@ -83,6 +86,7 @@ step('the Server menu lists only servers Alex administers')
 await page.getByRole('button', { name: /profile, settings and servers/ }).click()
 await page.locator('[role=menu] a[href^="/server/"]').first().click()
 await page.waitForURL(/\/server\/[^/]+$/)
+await shown(page)
 const administered = decodeURIComponent(new URL(page.url()).pathname.split('/')[2])
 const own = (await (await fetch(`${A}/api/v1/health`)).json()).public_key
 if (administered !== own) throw new Error('Server menu opened another server')
@@ -134,6 +138,7 @@ await tv.getByLabel('Address shown on the other device').fill(address)
 await tv.getByLabel('Code').fill(code.slice(0, 3) + ' ' + code.slice(3))
 await tv.getByRole('button', { name: 'Add my servers' }).click()
 await tv.waitForURL(`${B}/`)
+await shown(tv)
 await tv.getByRole('link', { name: /TV Shows.*Claudy/ }).first().waitFor()
 await tv.getByRole('link', { name: /TV Shows.*Den/ }).first().waitFor()
 await tv.reload()

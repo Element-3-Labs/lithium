@@ -2,6 +2,7 @@
 // Home's checklist then offers to add a library.
 // Usage: LITHIUM_URL=http://localhost:18814 OUT_DIR=… node tests/e2e/setup-skip.mjs (a blank server)
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18814'
 const out = process.env.OUT_DIR ?? '.'
@@ -13,6 +14,7 @@ const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
 step('you')
 await page.goto(base)
 await page.waitForURL('**/setup')
+await shown(page)
 await page.getByLabel('Your name').fill('Alex')
 await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')

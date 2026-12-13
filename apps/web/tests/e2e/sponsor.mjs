@@ -5,6 +5,7 @@
 // The server's owner is `alex` ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18880'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -23,6 +24,7 @@ try {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('the profile menu offers Sponsor Lithium; it opens the dialog by keyboard')
   const menu = page.getByRole('button', { name: /profile, settings and servers/ })

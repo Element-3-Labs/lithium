@@ -4,6 +4,7 @@
 // ("a long password"); FRIEND_TOKEN (optional) signs in a friend's (remote) account.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18850'
 const item = process.env.ITEM ?? '1'
@@ -20,6 +21,7 @@ async function signIn(browser, username) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   return page
 }
 

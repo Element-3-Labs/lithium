@@ -6,6 +6,7 @@
 // Usage: BASE_URL=http://localhost:18818 OUT_DIR=… node tests/e2e/whatsapp.mjs
 import { chromium } from 'playwright-core'
 import { PASSWORD } from './fixture.mjs'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18818'
 const out = process.env.OUT_DIR ?? '.'
@@ -28,6 +29,7 @@ const signIn = async (username) => {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   return page
 }
 

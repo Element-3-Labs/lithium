@@ -7,6 +7,7 @@ import http from 'node:http'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { PASSWORD, session } from './fixture.mjs'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18818'
 const out = process.env.OUT_DIR ?? '.'
@@ -47,6 +48,7 @@ const signIn = async (username) => {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   return page
 }
 const errors = []
@@ -55,6 +57,7 @@ const page = await signIn('alex')
 step('the old Email page leads to Notifications, with the mail server and the channels')
 await page.goto(server('/settings/email'))
 await page.waitForURL(/\/settings\/notifications$/)
+await shown(page)
 const channels = page.getByRole('region', { name: 'Channels', exact: true })
 await channels.getByText('No channel yet: the server posts nowhere.').waitFor()
 await page.getByRole('region', { name: 'Mail server', exact: true }).waitFor()

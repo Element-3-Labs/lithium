@@ -6,6 +6,7 @@
 // from the browser: the email test and the Sonarr test are stubbed. Fake keys only.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -62,6 +63,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   // Expert options (the metadata language) show with Advanced on.
   await api('PATCH', '/me', { advanced: true })
 

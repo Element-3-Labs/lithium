@@ -3,6 +3,7 @@
 // it's off by default and nothing is sent; turned on, a playing song is sent and pausing clears it.
 // Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… LIBRARY=Music node tests/e2e/discord-presence.mjs
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const server = process.env.SERVER ?? 'http://localhost:18802'
 const library = process.env.LIBRARY ?? 'Music'
@@ -60,7 +61,11 @@ async function settings(page) {
 async function play(page) {
   await page.goto(`${app}/`)
   await page.getByRole('link', { name: library, exact: true }).click()
-  await page.locator('main a[href^="/title/"]').first().click()
+  await page.waitForURL(/\/libraries\//)
+  await shown(page)
+  await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+  await page.waitForURL(/\/title\//)
+  await shown(page)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1, null, { timeout: 20000 })
   // The media session's title comes a moment after the sound starts.
@@ -76,6 +81,7 @@ await page.getByLabel('Username').fill(process.env.USER_NAME)
 await page.getByLabel('Password').fill(process.env.USER_PASSWORD)
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${server}/`)
+await shown(page)
 await page.goto(`${server}/settings/playback`)
 await page.getByRole('region', { name: 'Crossfade between songs' }).waitFor()
 if (await page.getByText(SWITCH).count()) throw new Error('the Discord setting shows in a browser')

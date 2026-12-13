@@ -10,6 +10,7 @@
 import { mkdirSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const tmdbKey = process.env.TMDB_KEY
@@ -72,6 +73,7 @@ async function run(name, indexerUrl) {
     await page.getByLabel('Password').fill('a long password')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await page.waitForURL(`${base}/`)
+    await shown(page)
 
     step('add a streaming movies library: the notice comes first')
     await page.goto(`${base}/server/${key}/libraries`)

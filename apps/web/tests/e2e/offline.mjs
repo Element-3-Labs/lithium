@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const db = process.env.DB
@@ -25,6 +26,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 await page.evaluate(() => fetch('/api/v1/settings/server', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ downloads: true }) }))
 await page.reload()
 
@@ -41,7 +43,7 @@ await page.getByRole('button', { name: 'Keep offline' }).click()
 
 step('a clip: its languages, subtitles and quality are asked, then it downloads')
 await page.getByRole('link', { name: 'Clips', exact: true }).click()
-await page.locator('main a[href^="/title/"]', { hasText: clipTitle }).first().click()
+await page.locator('main a[href^="/title/"]:not([inert] a)', { hasText: clipTitle }).first().click()
 await heading(clipTitle)
 await page.getByRole('button', { name: 'Keep offline' }).click()
 const choices = page.getByRole('dialog', { name: `Keep “${clipTitle}” offline` })

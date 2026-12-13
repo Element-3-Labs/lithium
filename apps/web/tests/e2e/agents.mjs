@@ -5,6 +5,7 @@
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/agents.mjs
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18817'
 const name = process.env.BROWSER ?? 'chrome'
@@ -32,6 +33,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('make a token in Settings → Agents & API')
 await page.goto(`${base}/settings/agents`)
@@ -73,6 +75,7 @@ step('it opens a page in the app')
 const opened = await tool('app_navigate', { app_id: app, path: '/search?q=sintel' })
 if (!opened.ok || !opened.report.page.startsWith('/search')) fail(`navigate: ${JSON.stringify(opened)}`)
 await page.waitForURL(`${base}/search?q=sintel`)
+await shown(page)
 
 step('the token’s event connection hears the app’s reports, as Home Assistant does')
 const events = new WebSocket(`${base.replace(/^http/, 'ws')}/api/v1/events`, ['lithium', `bearer.${token}`])
@@ -97,6 +100,7 @@ if (listed.includes('do:sign-out')) fail('sign out is offered to agents')
 const went = await tool('app_action', { app_id: app, action_id: 'go:/settings' })
 if (!went.ok) fail(`go to: ${JSON.stringify(went)}`)
 await page.waitForURL(`${base}/settings`)
+await shown(page)
 
 step('it gives a command in words, and the app says an agent is at work')
 const paused = await tool('app_command', { app_id: app, text: 'pause' })

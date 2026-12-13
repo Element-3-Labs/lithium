@@ -4,6 +4,7 @@
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/voice.mjs
 // The server has an `alex` / "a long password" owner and music by Daft Punk.
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18817'
 const name = process.env.BROWSER ?? 'chrome'
@@ -35,6 +36,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 /** Holds ⌥ Space while `words` are said, then lets go. */
 async function say(words) {
@@ -50,6 +52,7 @@ async function say(words) {
 step('"Daft Punk" opens the artist')
 await say('Daft Punk')
 await page.waitForURL(/\/title\//)
+await shown(page)
 await page.getByRole('heading', { name: 'Daft Punk' }).first().waitFor()
 
 step('"Play" on the artist\'s page plays the artist')

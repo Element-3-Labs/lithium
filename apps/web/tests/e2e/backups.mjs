@@ -6,6 +6,7 @@
 // is a WebDAV folder with user `me` / password `pw` (`rclone serve webdav DIR --user me --pass pw`).
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18850'
 const fresh = process.env.NEW_URL ?? 'http://localhost:18851'
@@ -25,6 +26,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
 
   step('the page opens on “Back up now”, which makes a backup')
@@ -88,6 +90,7 @@ async function run(name) {
   await page.getByRole('button', { name: 'Replace this server and restart' }).click()
   await page.getByText('Restarting…').waitFor()
   await page.waitForURL((url) => !url.pathname.startsWith('/setup'), { timeout: 90_000 })
+  await shown(page)
   const restored = (await (await fetch(`${fresh}/api/v1/health`)).json()).public_key
   if (restored !== key) throw new Error('the restored server has another identity')
   // Sign-ins come along: the session made on the first server works on the restored one.

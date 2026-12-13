@@ -3,6 +3,7 @@
 // Uses the locally installed Google Chrome (no browser download).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18800'
 const media = process.env.MEDIA_DIR
@@ -63,6 +64,7 @@ async function pickFolder(scope, path) {
 step('blank server opens the setup wizard')
 await page.goto(base)
 await page.waitForURL('**/setup')
+await shown(page)
 await page.getByLabel('Your name').fill('Alex')
 await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
@@ -86,6 +88,7 @@ await page.getByRole('heading', { name: 'Bring what your other apps know' }).wai
 await page.getByRole('button', { name: 'Skip for now' }).click()
 await page.getByRole('link', { name: 'My libraries' }).click()
 await page.waitForURL('**/libraries')
+await shown(page)
 
 step('add music and movies libraries from the dialog')
 for (const [kind, folder] of [['Music', 'Music'], ['Movies', 'Movies']]) {
@@ -125,7 +128,11 @@ await page.setViewportSize({ width: 1440, height: 900 })
 
 step('browse TV shows and open a show (artwork-adaptive page)')
 await page.getByRole('link', { name: 'Browse TV Shows' }).click()
+await page.waitForURL(/\/libraries\//)
+await shown(page)
 await page.getByRole('link', { name: /Breaking Bad/ }).first().click()
+await page.waitForURL(/\/title\//)
+await shown(page)
 await page.getByRole('heading', { name: 'Breaking Bad', level: 1 }).waitFor()
 // The palette comes with the artwork's colours: on a busy machine, a moment after the page.
 const artTint = () => getComputedStyle(document.documentElement).getPropertyValue('--art-bg').trim()
@@ -181,6 +188,7 @@ step('a movie plays with sound, seeks and shows subtitles')
 await page.getByRole('button', { name: /profile, settings and servers/ }).click()
 await page.locator('[role=menu] a[href^="/server/"]').first().click()
 await page.waitForURL(/\/server\/[^/]+$/)
+await shown(page)
 await page.goto(`${page.url()}/libraries`)
 await page.getByRole('link', { name: 'Browse Movies' }).click()
 await page.getByRole('link', { name: /Night Sky/ }).first().click()
@@ -263,6 +271,7 @@ await join.getByLabel('Username').fill('robin')
 await join.getByLabel('Password').fill('robin password')
 await join.getByRole('button', { name: 'Create account' }).click()
 await join.waitForURL(`${base}/`)
+await shown(join)
 const granted = await join.evaluate(async () => (await (await fetch('/api/v1/libraries')).json()).map((l) => l.name))
 if (granted.join() !== 'TV Shows') throw new Error(`invited account sees ${granted.join() || 'nothing'}, expected only TV Shows`)
 await join.goto(link)
@@ -316,6 +325,7 @@ await shared.keyboard.type('2468')
 await shared.screenshot({ path: `${out}/profiles-pin.png` })
 await shared.keyboard.press('Enter')
 await shared.waitForURL(`${base}/`)
+await shown(shared)
 const switched = await shared.evaluate(async () => (await (await fetch('/api/v1/me')).json()).display_name)
 if (switched !== 'Kid') throw new Error(`profile switch landed on ${switched}`)
 await tv.close()
@@ -410,6 +420,7 @@ await kidPage.getByLabel('Username').fill('sam')
 await kidPage.getByLabel('Password').fill('another password')
 await kidPage.getByRole('button', { name: 'Sign in' }).click()
 await kidPage.waitForURL(`${base}/`)
+await shown(kidPage)
 const kidMovies = await kidPage.evaluate(async () => {
   const libraries = await (await fetch('/api/v1/libraries')).json()
   const movies = libraries.find((l) => l.kind === 'movies')
@@ -501,7 +512,7 @@ await page.setViewportSize({ width: 1920, height: 1080 })
 await page.goto(`${base}/libraries/${serverKey}/1?tv=1`)
 await page.getByRole('heading', { name: 'TV Shows', level: 1 }).waitFor()
 await page.keyboard.press('ArrowRight')
-await page.locator('main a[href^="/title/"]').first().focus()
+await page.locator('main a[href^="/title/"]:not([inert] a)').first().focus()
 await page.keyboard.press('ArrowRight')
 const focused = await page.evaluate(() => document.activeElement?.getAttribute('href'))
 if (!focused?.startsWith('/title/')) throw new Error(`D-pad focus left the grid (${focused})`)

@@ -4,6 +4,7 @@
 // The server has an `alex` owner account and a Music library with an album.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -16,6 +17,7 @@ async function signIn(page) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 }
 
 async function run(name) {
@@ -33,6 +35,7 @@ async function run(name) {
   for (const [label, path] of [['Search', '/search'], ['Music', '/music'], ['Video', '/video'], ['You', '/you'], ['Home', '/']]) {
     await tabs.getByRole('link', { name: label }).click()
     await page.waitForURL(`${base}${path}`)
+    await shown(page)
     await tabs.locator('a[aria-current="page"]', { hasText: label }).waitFor({ timeout: 5000 })
     if ((await wider()) > 0) throw new Error(`${path} is wider than the screen`)
     if (path !== '/' && (await page.getByRole('button', { name: 'Back' }).count())) throw new Error(`${path} shows Back on a tab page`)
@@ -47,6 +50,7 @@ async function run(name) {
   step('a library opened from Music stays under Music, and so does its album')
   await tabs.getByRole('link', { name: 'Music' }).click()
   await page.waitForURL(/\/music$/)
+  await shown(page)
   // Each page once it's there: on a phone, the page left stays (hidden) under the next, which slides in.
   const tap = async (target) => {
     await page.evaluate(() => document.querySelector('[data-page-top]')?.setAttribute('data-was', ''))
@@ -59,8 +63,10 @@ async function run(name) {
   await tap(() => page.locator('main').getByRole('link', { name: /^Music/ }).first())
   await tap(() => page.locator('[data-page-top] [data-media]').first())
   await page.waitForURL(/\/title\//)
+  await shown(page)
   await tap(() => page.locator('[data-page-top] [data-media]').first())
   await page.waitForURL(/\/title\//)
+  await shown(page)
   await tabs.locator('a[aria-current="page"]', { hasText: 'Music' }).waitFor({ timeout: 5000 })
 
   step('the mini player sits above the tab bar')

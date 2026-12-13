@@ -3,6 +3,7 @@
 // Usage: LITHIUM_URL=http://localhost:18816 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/sidebar.mjs
 // The server has an `alex` / "a long password" owner, 8 libraries (Lib 1…Lib 8) and 8 pinned playlists.
 import { chromium, webkit } from 'playwright-core'
+import { shown as pageShown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18816'
 const name = process.env.BROWSER ?? 'chrome'
@@ -19,6 +20,7 @@ const open = async () => {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await pageShown(page)
   await page.locator('nav a[href^="/libraries/"]').first().waitFor()
   return page
 }
@@ -39,8 +41,10 @@ step('header icons')
 const nav = page.getByRole('navigation', { name: 'Main' })
 await nav.getByRole('link', { name: 'Discover' }).click()
 await page.waitForURL(`${base}/discover`)
+await pageShown(page)
 await nav.getByRole('link', { name: 'Calendar' }).click()
 await page.waitForURL(`${base}/calendar`)
+await pageShown(page)
 await nav.getByRole('button', { name: 'Search or jump to' }).click()
 await page.getByRole('dialog', { name: 'Search or jump to' }).waitFor()
 await page.keyboard.press('Escape')
@@ -83,6 +87,7 @@ step('a page opened with the keys starts on its first item')
 await nav.getByRole('link', { name: /All playlists/ }).focus()
 await page.keyboard.press('Enter')
 await page.waitForURL(`${base}/playlists`)
+await pageShown(page)
 await page.waitForFunction(() => document.activeElement?.matches('main a[data-media][href^="/playlists/"]'))
 
 step('the person menu, with the keys')

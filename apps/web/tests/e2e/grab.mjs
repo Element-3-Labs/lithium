@@ -6,6 +6,7 @@
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -25,6 +26,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
 
   await page.route(/\/api\/v1\/releases\/search/, (route) => route.fulfill({ json: [release('a', 'Good.Release.2021.1080p'), release('b', 'Refused.Release.2021.720p')] }))
@@ -55,6 +57,7 @@ async function run(name) {
   await page.screenshot({ path: `${out}/grab-${name}.png` })
   await page.getByRole('button', { name: 'Open Downloads' }).click()
   await page.waitForURL(/\/downloads$/)
+  await shown(page)
 
   step('a wanted title being downloaded: its numbers instead of "Downloading"')
   const entry = { id: 77, kind: 'movie', title: 'Dune', year: 2021, status: 'downloading', monitor: 'all', library_id: 1, missing: 0, episodes: [], external_ids: {}, provider_id: 'tmdb:1', added_at: '2026-12-01T00:00:00Z' }

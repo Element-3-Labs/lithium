@@ -5,6 +5,7 @@
 // The server has an `alex` / "a long password" owner.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -40,6 +41,7 @@ async function signIn(username) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   return page
 }
 
@@ -53,6 +55,7 @@ await page.screenshot({ path: `${out}/server-warnings-${name}.png` })
 step('its line opens the server’s Name and access settings')
 await line.click()
 await page.waitForURL(`${base}/server/${encodeURIComponent(key)}/settings/server`)
+await shown(page)
 await page.getByText('media.example.invalid', { exact: false }).first().waitFor()
 
 step('“Got it” hides the warning, and it stays hidden after a reload')

@@ -1,5 +1,6 @@
 // App mode check: the web build on another origin, as a TV shell, connects to a server with a token.
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
 await context.addInitScript(() => { window.lithiumShell = { platform: 'tizen', tv: true } })
@@ -36,6 +37,7 @@ await page.getByLabel('Username').fill(process.env.USER_NAME)
 await page.getByLabel('Password').fill(process.env.USER_PASSWORD)
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${app}/`)
+await shown(page)
 const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]'))
 if (!stored.some((s) => s.url === `http://${server}` && s.token)) throw new Error('not stored: ' + JSON.stringify(stored))
 step('artwork loads through the token (blob URLs)')

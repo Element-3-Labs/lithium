@@ -3,6 +3,7 @@
 // The server has Movies (3), TV Shows (3), Music (2 artists) and Clips (1 video), and the `alex` owner ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -37,6 +38,7 @@ async function run(name) {
   const hub = async (tab, path) => {
     await tabs.getByRole('link', { name: tab }).click()
     await page.waitForURL(`${base}${path}`)
+    await shown(page)
     await main.getByRole('heading', { name: tab, level: 1 }).waitFor()
   }
   const rowNames = async () => (await libraries.getByRole('link').allTextContents()).map((t) => t.trim())
@@ -47,6 +49,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('Music: only the music library, with its count, then the playlists')
   await hub('Music', '/music')
@@ -59,11 +62,14 @@ async function run(name) {
   step('a Music library row opens the library; All playlists opens the playlists')
   await libraries.getByRole('link').first().click()
   await page.waitForURL(/\/libraries\//)
+  await shown(page)
   await page.locator('[data-media]').first().waitFor()
   await page.goBack()
   await page.waitForURL(`${base}/music`)
+  await shown(page)
   await playlists.getByRole('link', { name: 'All playlists' }).click()
   await page.waitForURL(`${base}/playlists`)
+  await shown(page)
 
   step('Video: movies, shows and other videos with their counts, no music; Discover and Calendar')
   await hub('Video', '/video')
@@ -76,12 +82,15 @@ async function run(name) {
   const more = main.getByRole('list', { name: 'More' })
   await more.getByRole('link', { name: /^Discover/ }).click()
   await page.waitForURL(`${base}/discover`)
+  await shown(page)
   await page.goBack()
   await more.getByRole('link', { name: /^Calendar/ }).click()
   await page.waitForURL(`${base}/calendar`)
+  await shown(page)
   await page.goBack()
   await libraries.getByRole('link', { name: /^TV Shows/ }).click()
   await page.waitForURL(/\/libraries\//)
+  await shown(page)
   await page.getByRole('link', { name: /Breaking Bad/ }).first().waitFor()
 
   step('keys land on a hub’s first library')
@@ -89,6 +98,7 @@ async function run(name) {
   await tabs.getByRole('link', { name: 'Video' }).focus()
   await page.keyboard.press('Enter')
   await page.waitForURL(`${base}/video`)
+  await shown(page)
   await page.waitForFunction(() => document.activeElement && document.activeElement === document.querySelector('main [aria-label="Libraries"] a'), null, { timeout: 5000 })
 
   step('You: the name, Settings, the managed server, feedback; no Switch profile without PINs')
@@ -96,6 +106,7 @@ async function run(name) {
   // Its heading is the person's name.
   await tabs.getByRole('link', { name: 'You' }).click()
   await page.waitForURL(`${base}/you`)
+  await shown(page)
   await main.getByRole('heading', { name: 'Alex', level: 1 }).waitFor()
   const you = main.getByRole('list', { name: 'You' })
   await you.getByRole('link', { name: 'Settings' }).waitFor()
@@ -113,9 +124,11 @@ async function run(name) {
   await page.keyboard.press('Escape')
   await servers.getByRole('link').click()
   await page.waitForURL(/\/server/)
+  await shown(page)
   await page.goBack()
   await you.getByRole('link', { name: 'Settings' }).click()
   await page.waitForURL(/\/settings/)
+  await shown(page)
 
   step('Who’s watching? with nobody to switch to says how to add someone, and goes back')
   await page.goto(`${base}/profiles`)
@@ -123,6 +136,7 @@ async function run(name) {
   await page.getByText('No profiles yet.', { exact: false }).waitFor()
   await page.getByRole('link', { name: 'Back to Alex' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('Alex adds Rita and Sam, with PINs: You offers Switch profile, which lists them (not Alex)')
   await profile(rita, 'Rita', '1234')
@@ -130,6 +144,7 @@ async function run(name) {
   await page.goto(`${base}/you`)
   await main.getByRole('link', { name: 'Switch profile' }).click()
   await page.waitForURL(`${base}/profiles`)
+  await shown(page)
   const people = page.locator('li > button > span.text-lg')
   await page.getByRole('button', { name: 'Rita' }).waitFor()
   const names = (await people.allTextContents()).map((t) => t.trim())
@@ -171,6 +186,7 @@ async function run(name) {
   await page.getByLabel('4 digits entered').waitFor()
   await page.keyboard.press('Enter')
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.goto(`${base}/you`)
   await main.getByRole('heading', { name: 'Rita', level: 1 }).waitFor()
   if (await page.getByRole('region', { name: 'Servers you manage' }).count()) throw new Error('Rita sees Servers you manage')

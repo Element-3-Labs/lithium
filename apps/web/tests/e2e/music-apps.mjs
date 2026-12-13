@@ -6,6 +6,7 @@
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
 import { createHash, randomBytes } from 'node:crypto'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18817'
 const name = process.env.BROWSER ?? 'chrome'
@@ -32,11 +33,13 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('Settings → Music apps, from the settings sections')
 await page.goto(`${base}/settings`)
 await page.getByRole('link', { name: 'Music apps' }).first().click()
 await page.waitForURL(`${base}/settings/music-apps`)
+await shown(page)
 await page.getByText('Off', { exact: true }).waitFor()
 for (const label of ['Subsonic server address', 'Jellyfin server address']) {
   const address = await page.getByRole('textbox', { name: label }).inputValue()

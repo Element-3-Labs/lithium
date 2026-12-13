@@ -5,6 +5,7 @@
 // The share holds Music/<Artist>/<Album>/<track> audio files; the server has an `alex` owner account.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const share = process.env.SMB_URL
@@ -24,6 +25,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   // Leftovers of an interrupted run: its library, then its share.
   for (const l of await (await page.request.get(`${base}/api/v1/libraries`)).json())
@@ -81,10 +83,12 @@ async function run(name) {
   }
   if (!first) throw new Error('no title found in the share library')
   await page.goto(`${base}/libraries/${encodeURIComponent(key)}/${created.id}`)
-  await page.locator('main a[href^="/title/"]').first().click()
+  await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+  await page.waitForURL(/\/title\//)
+  await shown(page)
   // An artist: open its album.
   await page.waitForLoadState('networkidle')
-  if (!(await page.locator('button[aria-pressed]').count())) await page.locator('main a[href^="/title/"]').first().click()
+  if (!(await page.locator('button[aria-pressed]').count())) await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
   const row = page.getByRole('list').last().locator('button[aria-pressed]').first()
   await row.waitFor({ timeout: 20000 })
   await row.click()

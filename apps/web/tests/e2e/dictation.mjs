@@ -4,6 +4,7 @@
 // The server's owner is `alex` ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18880'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -42,6 +43,7 @@ try {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   // The app is up (its shortcuts listen) once the sidebar shows.
   await page.getByRole('navigation', { name: 'Main' }).waitFor()
 

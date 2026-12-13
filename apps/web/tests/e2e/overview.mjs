@@ -3,6 +3,7 @@
 // The server has movies, "Breaking Bad" and music, and an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -22,6 +23,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.waitForLoadState('networkidle')
 
   step('a play is recorded from progress reports')
@@ -71,6 +73,7 @@ async function run(name) {
   step('collection: libraries, quality and insights, kept in the address')
   await tab('Collection').click()
   await page.waitForURL(/[?&]tab=collection/)
+  await shown(page)
   await page.reload()
   await tab('Collection').waitFor()
   if ((await tab('Collection').getAttribute('aria-current')) !== 'page') throw new Error('Collection is not kept after a reload')

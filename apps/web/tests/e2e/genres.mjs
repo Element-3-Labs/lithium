@@ -4,6 +4,7 @@
 // The server has `alex` / "a long password" and a music library (LIBRARY); DB is its database (sqlite3 on the PATH).
 import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const db = process.env.DB
@@ -20,6 +21,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 const id = sql(`SELECT id FROM libraries WHERE name = '${library.replace(/'/g, "''")}'`)
 const entry = page.locator(`nav a[href$="/${id}"]`).first()

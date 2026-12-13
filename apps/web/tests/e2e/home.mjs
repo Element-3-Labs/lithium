@@ -3,6 +3,7 @@
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -23,6 +24,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const played = await page.evaluate(async () => {
     const json = async (url, init) => (await fetch(url, init)).json()
     await json('/api/v1/me', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ share_activity: true }) })
@@ -141,6 +143,7 @@ async function run(name) {
   if (await row('Rediscover').getByRole('link', { name: 'Show all' }).count()) await row('Rediscover').getByRole('link', { name: 'Show all' }).click()
   else await page.goto(`${base}/rediscover`)
   await page.waitForURL(`${base}/rediscover`)
+  await shown(page)
   await page.getByRole('heading', { level: 1, name: 'Rediscover' }).waitFor()
   if (onHome) await page.locator('main [data-media]').nth(onHome - 1).waitFor()
   else await page.getByText('Nothing to rediscover right now', { exact: false }).waitFor()

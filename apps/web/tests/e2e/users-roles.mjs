@@ -6,6 +6,7 @@
 // libraries Movies, TV Shows, Music and Clips.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -51,6 +52,7 @@ async function run(name) {
     await page.getByLabel('Password').fill(pass)
     await page.getByRole('button', { name: 'Sign in' }).click()
     await page.waitForURL(`${base}/`)
+    await shown(page)
     return page
   }
   /** The libraries in the sidebar. */
@@ -105,6 +107,7 @@ async function run(name) {
   await jo.getByLabel('Username').fill(joiner)
   await jo.getByRole('button', { name: 'Create account' }).click()
   await jo.waitForURL(`${base}/`)
+  await shown(jo)
   const joSees = await librariesOf(jo)
   if (joSees.length !== 1 || joSees[0] !== 'Movies') fail(`Jo sees ${JSON.stringify(joSees)}, not only Movies`)
   await jo.screenshot({ path: `${out}/users-joined-${name}.png` })
@@ -123,6 +126,7 @@ async function run(name) {
   const sam = await signIn('sam')
   await sam.goto(server('/users'))
   await sam.waitForURL(`${base}/`)
+  await shown(sam)
   if (await sam.getByRole('heading', { name: 'Users' }).count()) fail('Sam sees the users page')
   const refused = await sam.evaluate(async () => (await fetch('/api/v1/users')).status)
   if (refused !== 403) fail(`GET /users answers ${refused} to Sam`)

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { apiAs, launch, step } from './lib/tvos.mjs'
+import { shown } from './lib/pages.mjs'
 
 const { APP_URL, LITHIUM_URL, SERVER, USER_NAME, USER_PASSWORD, OUT, APPLETV_APP } = process.env
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -78,6 +79,8 @@ const screens = [
     name: 'library',
     web: async (page) => {
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: library.name }).click()
+      await page.waitForURL(/\/libraries\//)
+      await shown(page)
       await page.getByRole('heading', { name: library.name, level: 1 }).waitFor()
     },
     tv: async (d) => {

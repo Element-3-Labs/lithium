@@ -3,6 +3,7 @@
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Movies OUT_DIR=… node tests/e2e/library-icons.mjs
 // The server has an `alex` / "a long password" owner and a folder library named LIBRARY.
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const library = process.env.LIBRARY ?? 'Movies'
@@ -18,6 +19,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 // The server's pages: its link in the sidebar.
 await page.getByRole('button', { name: /profile, settings and servers/ }).click()
 const serverPage = await page.locator('[role=menu] a[href^="/server/"]').first().getAttribute('href')

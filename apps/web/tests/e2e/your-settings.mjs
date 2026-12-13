@@ -8,6 +8,7 @@
 // albums with covers.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -40,6 +41,7 @@ async function run(name) {
   const page = await open()
   await signIn(page)
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('only running text and fields are selectable, not buttons or headings')
   await page.goto(`${base}/settings`)
@@ -152,7 +154,11 @@ async function run(name) {
   step('Appearance: rating icons off shows the scores’ names')
   await page.goto(`${base}/`)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Movies', exact: true }).click()
-  await page.locator('main a[data-media]', { hasText: 'Night Sky' }).first().click()
+  await page.waitForURL(/\/libraries\//)
+  await shown(page)
+  await page.locator('main a[data-media]:not([inert] a)', { hasText: 'Night Sky' }).first().click()
+  await page.waitForURL(/\/title\//)
+  await shown(page)
   const scores = page.getByRole('list', { name: 'Scores' })
   await scores.waitFor()
   const nameShown = () => scores.locator('li > span:not(.font-semibold)').first().evaluate((s) => !s.classList.contains('sr-only'))
@@ -194,6 +200,7 @@ async function run(name) {
   const phone = await open({ width: 390, height: 844 })
   await signIn(phone)
   await phone.waitForURL(`${base}/`)
+  await shown(phone)
   const tabs = phone.getByRole('navigation', { name: 'Main' }).filter({ hasText: 'You' })
   const bar = () =>
     tabs.evaluate((el) => {
@@ -217,6 +224,7 @@ async function run(name) {
   const tv = await open({ width: 1920, height: 1080 })
   await signIn(tv)
   await tv.waitForURL(`${base}/`)
+  await shown(tv)
   await tv.goto(`${base}/?tv=1`)
   const side = tv.locator('[data-nav-side]')
   await side.waitFor()
@@ -231,6 +239,7 @@ async function run(name) {
   const other = await open()
   await signIn(other)
   await other.waitForURL(`${base}/`)
+  await shown(other)
   // The other session names itself, to be told apart from the fixture's own sessions.
   const renamed = await other.evaluate(async () => (await fetch('/api/v1/me/device', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Other laptop' }) })).ok)
   if (!renamed) throw new Error('the other session couldn’t name itself')
@@ -291,11 +300,13 @@ async function run(name) {
   await card(page, 'Sign out')
   await page.locator('main').getByRole('button', { name: 'Sign out', exact: true }).click()
   await page.waitForURL(`${base}/login`)
+  await shown(page)
   await signIn(page, 'a long password')
   await page.getByRole('alert').waitFor()
   if (page.url() !== `${base}/login`) throw new Error('the old password still signs in')
   await signIn(page, 'a newer password')
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] your settings test passed`)

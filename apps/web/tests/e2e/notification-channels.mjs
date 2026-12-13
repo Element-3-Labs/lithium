@@ -5,6 +5,7 @@
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
 import http from 'node:http'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18818'
 const out = process.env.OUT_DIR ?? '.'
@@ -41,6 +42,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('the page opens on the main switch')
 await page.goto(`${base}/settings/notifications`)

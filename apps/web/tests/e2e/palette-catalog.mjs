@@ -3,6 +3,7 @@
 // Usage: BASE_URL=http://localhost:18831 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/palette-catalog.mjs
 // The server has a library named "Movies" and the owner `alex` ("a long password").
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18831'
 const name = process.env.BROWSER ?? 'chrome'
@@ -21,6 +22,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 const mod = (await page.evaluate(() => /Mac|iPhone|iPad/.test(navigator.platform))) ? 'Meta' : 'Control'
 const input = page.getByRole('combobox', { name: 'Actions' })
 const option = (label) => page.getByRole('option', { name: label })
