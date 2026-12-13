@@ -37,7 +37,7 @@ import { CastRow } from '@/components/CastRow'
 import { Description } from '@/components/Description'
 import { Focusable } from '@/components/Focusable'
 import { Grid } from '@/components/Grid'
-import { itemActions, ItemMenuButton, type MenuAction, openMenu, openTitle, playlistActions, queueActions } from '@/components/ItemMenu'
+import { goToLibrary, itemActions, ItemMenuButton, type MenuAction, openMenu, openTitle, playlistActions, queueActions } from '@/components/ItemMenu'
 import { UpcomingOf } from '@/components/NextAiring'
 import { NotHere } from '@/components/NotHere'
 import { Page } from '@/components/Page'
@@ -264,6 +264,7 @@ export default function Title() {
   const headerActions: MenuAction[] = [
     ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
     ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`) }] : []),
+    ...goToLibrary(server, item),
     ...playlistActions(api, server, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
   ]
   const trackActions = ({ server: on, item: track }: Source, index: number): MenuAction[] => [

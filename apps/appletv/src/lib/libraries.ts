@@ -40,6 +40,12 @@ export function useAllLibraries(): ServerLibrary[] {
   return loadedFor === servers ? libraries : []
 }
 
+/** A library's name, once the sidebar has read every server's libraries. */
+export const libraryName = (server: string, id: number) => everyStore.get().libraries.find((l) => l.server === server && l.id === id)?.name
+
+/** The library page in front (`server:id`): its titles' menus don't offer to go to it. */
+export const shownLibrary = createStore<string | null>(null)
+
 /** Every server's libraries, in server order; a server that doesn't answer is left out (web lib/libraries.ts). */
 export async function allLibraries(keys: string[], apiFor: (key: string) => ApiClient): Promise<ServerLibrary[]> {
   const lists = await Promise.all(

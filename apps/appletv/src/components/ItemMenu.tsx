@@ -1,12 +1,13 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
 import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
-import { Check, Clock, Disc3, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
+import { Check, Clock, Disc3, Ellipsis, Heart, LibraryBig, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
 import { Fragment, useRef } from 'react'
 import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
+import { libraryName, shownLibrary } from '@/lib/libraries'
 import { addToQueue, failed, notice, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
 import { createStore } from '@/lib/store'
 import { colors, px, radius, space, type } from '@/theme'
@@ -153,6 +154,12 @@ export function playlistActions(api: ApiClient, server: string, item: Pick<Item,
 export const openTitle = (ref: string, what?: 'play' | 'start' | 'request' | 'stream', into?: number) =>
   router.push(`/title/${encodeURIComponent(ref)}${what ? `?do=${what}${into !== undefined ? `&in=${into}` : ''}` : ''}` as Href)
 
+/** "Go to Movies": the item's library (named once known), unless it's the library page in front. */
+export const goToLibrary = (server: string, item: Pick<Item, 'library_id'>): MenuAction[] =>
+  shownLibrary.get() === `${server}:${item.library_id}`
+    ? []
+    : [{ label: `Go to ${libraryName(server, item.library_id) ?? 'library'}`, icon: LibraryBig, onSelect: () => router.push(`/libraries/${server}/${item.library_id}` as Href) }]
+
 /** What a radio can start from (web ItemMenu RADIO_SEEDS). */
 const RADIO_SEEDS = ['artist', 'album', 'track']
 
@@ -162,6 +169,16 @@ const RADIO_SEEDS = ['artist', 'album', 'track']
  */
 export function itemActions(api: ApiClient, item: Item, key: string, ref: string, onChanged?: () => void): MenuAction[] {
   const up = (id: number | null | undefined) => (id == null ? undefined : () => openTitle(`s-${key}-${id}`))
+  /** Two levels up (a track's artist, an episode's show): its parent's parent, read when chosen. */
+  const upTwice = (id: number | null | undefined) =>
+    id == null
+      ? undefined
+      : () =>
+          void unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id } } })).then(
+            (parent) => (parent.parent_id == null ? notice.set('Nothing to go to.') : openTitle(`s-${key}-${parent.parent_id}`)),
+            (e: Error) => failed(e),
+          )
+  const library = goToLibrary(key, item)
   // A station or a radio only plays (its tile does); its Edit and Remove are for admins, in the web.
   if (item.kind === 'station' || item.kind === 'mix') return []
   const setWatched = (watched: boolean) => () => {
@@ -178,12 +195,21 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
     ...(item.watched || item.position > 0 ? [{ label: 'Mark unwatched', icon: RotateCcw, onSelect: setWatched(false), group: group && !!item.watched }] : []),
   ]
   if (isQueueable(item.kind)) {
-    const parent = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: up(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: up(item.parent_id) } : null
+    const goTo: { label: string; icon: LucideIcon; onSelect?: () => void }[] =
+      item.kind === 'track'
+        ? [
+            { label: 'Go to album', icon: Disc3, onSelect: up(item.parent_id) },
+            { label: 'Go to artist', icon: MicVocal, onSelect: upTwice(item.parent_id) },
+          ]
+        : item.kind === 'album'
+          ? [{ label: 'Go to artist', icon: MicVocal, onSelect: up(item.parent_id) }]
+          : []
+    const go = [...goTo.flatMap((g) => (g.onSelect ? [{ ...g, onSelect: g.onSelect }] : [])), ...library].map((g, i) => ({ ...g, group: i === 0 }))
     return [
       ...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(api, key, { seed: item.id }, item.title) }] : []),
       ...(item.kind === 'video' ? watchedActions(true) : []),
-      ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []),
+      ...go,
       ...playlistActions(api, key, item),
     ]
   }
@@ -193,8 +219,14 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   if (resumable) actions.push({ label: 'Play from the beginning', icon: RotateCcw, onSelect: () => openTitle(ref, 'start') })
   actions.push(...watchedActions())
   const parent = up(item.parent_id)
-  if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
-  if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
+  const show = upTwice(item.parent_id)
+  const go: MenuAction[] = [
+    ...(parent && item.kind === 'episode' ? [{ label: 'Go to season', icon: Tv, onSelect: parent }] : []),
+    ...(show && item.kind === 'episode' ? [{ label: 'Go to show', icon: Tv, onSelect: show }] : []),
+    ...(parent && item.kind === 'season' ? [{ label: 'Go to show', icon: Tv, onSelect: parent }] : []),
+    ...library,
+  ]
+  actions.push(...go.map((g, i) => ({ ...g, group: i === 0 })))
   actions.push(...playlistActions(api, key, item))
   return actions
 }

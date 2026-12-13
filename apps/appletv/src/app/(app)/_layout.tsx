@@ -1,4 +1,5 @@
 import { motion } from '@lithium/tokens'
+import { useAllLibraries } from '@/lib/libraries'
 import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
 import { useEffect, useMemo } from 'react'
 import { AddToPlaylist } from '@/components/AddToPlaylist'
@@ -36,6 +37,8 @@ const see = { ...DarkTheme, colors: { ...DarkTheme.colors, background: 'transpar
 export default function Shell() {
   const { ready, server, token } = useSession()
   const { inUse, apiFor } = useServers()
+  // Read once here so menus can name a title's library ("Go to Movies").
+  useAllLibraries()
   const signedIn = inUse.map((s) => s.key).join(' ')
   // Reduced motion: no fades or easing, as the web's `prefers-reduced-motion` rule (reanimated's timings follow it already).
   const still = useReducedMotion()

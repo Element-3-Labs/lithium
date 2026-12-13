@@ -12,7 +12,7 @@ import { DiscoverTile } from '@/components/DiscoverTile'
 import { HomeSettings } from '@/components/HomeSettings'
 import { KindToggles } from '@/components/KindToggles'
 import { LoadMore } from '@/components/LoadMore'
-import { Page } from '@/components/Page'
+import { Page, useToTop } from '@/components/Page'
 import { openTitle, watchChanged } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
 import { Row } from '@/components/Row'
@@ -109,6 +109,8 @@ export default function Home() {
   const [comingArtists, setComingArtists] = useState<Set<string>>(new Set())
   /** Keys land on content once: after a tile has had the focus, rows loading later don't take it. */
   const [arrived, setArrived] = useState(false)
+  // Menu on Home (or Home chosen again): the focus goes back to the first tile, as on arrival.
+  useToTop(() => setArrived(false))
 
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
   const kindsQuery = { top_kinds: sections.topKinds.join(','), recent_kinds: sections.recentKinds.join(',') }

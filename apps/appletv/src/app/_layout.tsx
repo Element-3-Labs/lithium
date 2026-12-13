@@ -9,11 +9,11 @@ import { listen } from '@/lib/voice'
 import { useEventConnections, useServerEvents } from '@/lib/events'
 import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
-import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadFrameRates } from '@/lib/frameRates'
 import { loadArtworkColors } from '@/lib/artworkColors'
 import { FrameRates } from '@/components/FrameRates'
+import { toTop } from '@/components/Page'
 import { loadNavSound } from '@/lib/navSound'
 import { useAppControl } from '@/lib/remote'
 import { SessionProvider, useServers, useSession } from '@/lib/session'
@@ -95,23 +95,25 @@ function SearchKey() {
 }
 
 /**
- * Menu goes back wherever the focus is (the sidebar too, outside the page), and leaves the app only
- * when there's nothing to go back to (Home), as on tvOS and the web's TV mode (Escape).
+ * Menu goes back wherever the focus is (the sidebar too, outside the page). It never leaves the app:
+ * with nothing to go back to it goes Home, and on Home back to its top. Only a held Menu leaves (tvOS's own).
  */
 function MenuKey() {
+  const { token } = useSession()
   const pathname = usePathname()
-  // The full-screen player and the queue sheet close with Menu, even over Home.
-  const full = nowPlaying.use()
-  const sheet = queuePanel.use()
-  const over = full || sheet
+  // Signed out there's no Home: with nothing to go back to, Menu leaves the app (connect, sign in).
+  const leaves = !token && !router.canGoBack()
   useEffect(() => {
-    if (!router.canGoBack() && !over) return TVEventControl.disableTVMenuKey()
+    if (leaves) return TVEventControl.disableTVMenuKey()
     TVEventControl.enableTVMenuKey()
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!menuTaken()) router.back()
+      if (menuTaken()) return true
+      if (router.canGoBack()) router.back()
+      else if (pathname !== '/') router.replace('/')
+      else toTop.set((n) => n + 1)
       return true
     })
     return () => listener.remove()
-  }, [pathname, over])
+  }, [pathname, leaves])
   return null
 }

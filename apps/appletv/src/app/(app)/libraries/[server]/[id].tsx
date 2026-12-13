@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, RATING_SOURCES, type Sort, SORTS, toEntries, unwrap, viewQuery } from '@lithium/core'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlatList, Platform, Text, TVFocusGuideView, View, type ViewToken } from 'react-native'
@@ -15,6 +15,7 @@ import { Button, ErrorText, Input, Select, styles } from '@/components/ui'
 import { Themed, ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { libraryChanged, useReloadOn } from '@/lib/events'
 import { failed, playableOf, playNow, queue, startRadio } from '@/lib/queue'
+import { shownLibrary } from '@/lib/libraries'
 import { libraryCount, stationCaption } from '@/lib/radio'
 import { ratingSource } from '@/lib/ratings'
 import { useSettled } from '@/lib/scene'
@@ -51,6 +52,12 @@ function Library() {
   const params = useLocalSearchParams<{ server: string; id: string }>()
   const id = Number(params.id)
   const { api, key: serverKey } = useSession()
+  useFocusEffect(
+    useCallback(() => {
+      shownLibrary.set(`${serverKey}:${id}`)
+      return () => shownLibrary.set(null)
+    }, [serverKey, id]),
+  )
   // With music playing, the grid ends clear of the bar (web `lg:pb-32`).
   const playing = !!queue.use()
   const { feature } = useFocusArtwork()
