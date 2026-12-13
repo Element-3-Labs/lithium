@@ -1,5 +1,5 @@
-import { unwrap } from '@lithium/core'
-import { History, Shuffle, SlidersVertical } from 'lucide-react-native'
+import { type Leveling, unwrap } from '@lithium/core'
+import { AudioLines, History, Shuffle, SlidersVertical } from 'lucide-react-native'
 import { useRef } from 'react'
 import { Text, View } from 'react-native'
 import { CardGrid, Muted, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
@@ -13,6 +13,12 @@ import { colors, px, space, type } from '@/theme'
 
 const onOff = (on: boolean) => (on ? 'On' : 'Off')
 const secondsText = (seconds: number) => (seconds ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` : 'Off')
+const LEVELING: { value: Leveling; label: string; hint: string }[] = [
+  { value: 'auto', label: 'Auto', hint: 'Album leveling while an album plays in order, so its quiet songs stay quiet; song by song otherwise.' },
+  { value: 'track', label: 'Each song', hint: 'Every song at the same loudness.' },
+  { value: 'album', label: 'Each album', hint: 'Albums at the same loudness, their songs as mastered.' },
+  { value: 'off', label: 'Off', hint: 'Songs as they are.' },
+]
 const CROSSFADE = Array.from({ length: 13 }, (_, seconds) => ({ value: String(seconds), label: secondsText(seconds) }))
 
 /**
@@ -25,6 +31,7 @@ export default function Screen() {
   const { seconds, albums } = crossfade.use()
   const keep = remember.use()
   const eq = useEqualizerSettings()
+  const level = LEVELING.find((l) => l.value === (eq.value?.leveling ?? 'auto')) ?? LEVELING[0]!
   return (
     <SettingsLayout title="Playback" description="How music and videos play, sound, and are kept for offline." cards>
       <CardGrid>
@@ -35,6 +42,15 @@ export default function Screen() {
           </View>
           <SwitchRow small title="Not within an album" hint="An album’s songs follow each other without a gap, as recorded." on={albums} onChange={(on) => setCrossfade({ albums: on })} />
           <Muted>Applies on your other devices: on Apple TV, each song starts when the one before ends.</Muted>
+        </SettingsCard>
+        <SettingsCard icon={AudioLines} title="Volume leveling" scope="everywhere" status={level.label} description="Songs play at the same loudness, from what your server measured, so a quiet album and a loud one sound even.">
+          {eq.value && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[6] }}>
+              <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>{level.label}</Text>
+              <Select label="Volume leveling" value={level.value} options={LEVELING} onChange={(v) => eq.value && eq.change({ ...eq.value, leveling: v as Leveling })} minWidth={px(176)} />
+            </View>
+          )}
+          <Muted>{level.hint}</Muted>
         </SettingsCard>
         <SettingsCard icon={SlidersVertical} title="Equalizer" scope="everywhere" status={eq.value ? onOff(eq.value.enabled) : ''}>
           {eq.value && <EqualizerSettings eq={eq.value} change={eq.change} />}

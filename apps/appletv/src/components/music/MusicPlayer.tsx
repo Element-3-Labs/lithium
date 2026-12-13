@@ -1,5 +1,5 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
-import { absolute, afterEnd, APPLE_MUSIC, bufferedRanges, currentEntry, curveFor, type Entry, entryLine, entryPoster, equalizerChoice, isFlat, nextIndex, previousIndex, type Queue, sleepGain, sleepsAfter, unwrap } from '@lithium/core'
+import { absolute, afterEnd, APPLE_MUSIC, bufferedRanges, currentEntry, curveFor, type Entry, entryLine, entryPoster, equalizerChoice, gainSplit, isFlat, levelGain, nextIndex, previousIndex, type Queue, sleepGain, sleepsAfter, unwrap } from '@lithium/core'
 import { usePathname } from 'expo-router'
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useTVEventHandler, View } from 'react-native'
@@ -254,8 +254,10 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
   const curve = equalizer && !preview && detail ? curveFor(equalizer, genres, detail.family_genres) : null
   /** The curve the session plays with, as text ('' for none): a change restarts it. */
   const curveKey = curve && !isFlat(curve) ? JSON.stringify(curve) : ''
-  const curveRef = useRef({ curve, curveKey })
-  curveRef.current = { curve, curveKey }
+  // Volume leveling (web QueuePlayer gainAt): AVPlayer's volume can only cut, so a boost is converted in by the server.
+  const leveling = gainSplit(!preview && detail && equalizer ? levelGain(equalizer.leveling, detail, state.items[state.index - 1]?.item, state.items[state.index + 1]?.item) : 0, false)
+  const curveRef = useRef({ curve, curveKey, boost: leveling.server })
+  curveRef.current = { curve, curveKey, boost: leveling.server }
   const startedWith = useRef<string | null>(null)
   const [session, setSession] = useState<PlaybackSession | null>(null)
   const sessionRef = useRef(session)
@@ -289,10 +291,10 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
     setError('')
     setLoading(true)
     stopSession(sessionRef.current?.session_id)
-    const { curve: now, curveKey: nowKey } = curveRef.current
+    const { curve: now, curveKey: nowKey, boost } = curveRef.current
     startedWith.current = nowKey
     try {
-      const body = { capabilities: APPLE_MUSIC, start: at, ...(now && nowKey ? { equalizer: now } : {}) }
+      const body = { capabilities: APPLE_MUSIC, start: at, gain_db: boost || null, ...(now && nowKey ? { equalizer: now } : {}) }
       const next = await unwrap(api.POST('/api/v1/files/{id}/playback', { params: { path: { id: detail.files[0].id } }, body }))
       if (run !== generation.current) return stopSession(next.session_id)
       setSession(next)
@@ -428,7 +430,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
           }}
           style={{ width: 0, height: 0 }}
           paused={paused}
-          volume={sleepLevel}
+          volume={sleepLevel * leveling.volume}
           playInBackground
           playWhenInactive
           ignoreSilentSwitch="ignore"

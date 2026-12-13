@@ -12,7 +12,7 @@
 - [x] 2.2 Web player: the gain in the Web Audio preamp; `gain_db` on iPhone and iPad (also for the song prepared ahead)
 - [x] 2.3 Settings → Playback → Volume leveling
 - [x] 2.4 Android TV: ExoPlayer volume for a cut, `gain_db` for a boost
-- [ ] 2.5 Apple TV: the same split in its music player, and the setting (lithium-c6)
+- [x] 2.5 Apple TV: the same split in its music player, and the setting (lithium-c6)
 
 ## 3. Checks
 
