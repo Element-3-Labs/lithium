@@ -1,7 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, AudioLines, Play, Plus, Search, Shuffle } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { usePinch } from '@/hooks/useTrackpad'
+import { nextTileScale, tileScale } from '@/lib/tileScale'
 import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
@@ -109,6 +111,14 @@ export default function Page() {
   /** A jump waiting for its page: the position to focus once its title is there. */
   const [pendingFocus, setPendingFocus] = useState<number | null>(null)
   const grid = useRef<HTMLDivElement>(null)
+  // A pinch on the grid makes its tiles bigger or smaller, remembered for this library on this device.
+  const scaleKey = `lithium-tile-scale:${server}:${id}`
+  const [scale, setScale] = useState(() => tileScale(localStorage.getItem(scaleKey)))
+  usePinch(grid, (way) => {
+    const next = nextTileScale(scale, way)
+    setScale(next)
+    localStorage.setItem(scaleKey, String(next))
+  })
 
   /** Loads page `n` (120 titles) of the current list into its place; `fresh` replaces the whole list. */
   async function loadPage(n: number, mine = generation.current, fresh = false) {
@@ -385,7 +395,11 @@ export default function Page() {
 
       {radio && <MadeForYou server={server} library={id} admin={admin} onSaved={() => void load()} onFeature={feature} />}
       {/* Clips (16:9 frames) get tiles half again as wide as posters. */}
-      <div ref={grid} className={cn('grid gap-x-6 gap-y-10', library?.kind === 'other' ? 'grid-cols-[repeat(auto-fill,minmax(14.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]')}>
+      <div
+        ref={grid}
+        style={{ '--tile': scale } as CSSProperties}
+        className={cn('grid gap-x-6 gap-y-10', library?.kind === 'other' ? 'grid-cols-[repeat(auto-fill,minmax(calc(14.25rem*var(--tile)),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(calc(9.5rem*var(--tile)),1fr))]')}
+      >
         {items.map((item, i) =>
           item ? (
             <div key={item.id} data-index={i}>

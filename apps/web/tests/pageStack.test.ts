@@ -33,6 +33,29 @@ describe('stepTo', () => {
     expect(stepTo(two, at('z', '/old'), 'POP', '/old').stack).toEqual([at('z', '/old')])
   })
 
+  it('goes back several kept pages at once, to that page as it was', () => {
+    let stack = music
+    for (const k of ['b', 'c']) stack = stepTo(stack, at(k, `/${k}`), 'PUSH', `/${k}`).stack
+    const { stack: after, step, under } = stepTo(stack, at('a', '/music'), 'POP', '/music')
+    expect(pages(after)).toEqual(['/music'])
+    expect(step).toBe('back')
+    expect(under).toEqual(music[0])
+  })
+
+  it('Back to a page above that isn\'t kept takes this page\'s place, sliding back', () => {
+    const two = stepTo(music, at('b', '/album'), 'PUSH', '/album').stack
+    const { stack, step } = stepTo(two, at('c', '/artist'), 'REPLACE', '/artist', true)
+    expect(pages(stack)).toEqual(['/music', '/artist'])
+    expect(step).toBe('up')
+  })
+
+  it('beside a sidebar, a tab page slides in like any other', () => {
+    const two = stepTo(music, at('b', '/artist'), 'PUSH', '/artist').stack
+    const { stack, step } = stepTo(two, at('d', '/search'), 'PUSH', '/search', false, false)
+    expect(pages(stack)).toEqual(['/music', '/artist', '/search'])
+    expect(step).toBe('push')
+  })
+
   it(`keeps at most ${MOST} pages`, () => {
     let stack = music
     for (const k of ['b', 'c', 'd', 'e', 'f']) stack = stepTo(stack, at(k, `/${k}`), 'PUSH', `/${k}`).stack

@@ -1,4 +1,5 @@
 import { formatDuration, SLEEP_MINUTES } from '@lithium/core'
+import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
@@ -38,6 +39,8 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   const [reopened] = useState(() => open && Date.now() - openedAt > 500)
   const { title, poster, server, paused, position, duration } = props
   const sheet = useRef<HTMLDivElement>(null)
+  // Two fingers down on a trackpad close it, as a swipe down does (lyrics scrolled down scroll back first).
+  useTrackpadSwipe(sheet, { down: closeNowPlaying }, open)
   const strip = useRef<HTMLDivElement>(null)
   const drag = useDrag(sheet, strip, props)
   // The covers either side in the queue, slid in by a sideways drag.

@@ -1,12 +1,13 @@
 // Phones stack their pages: a page opened from another slides in from the right on top of it, which
 // stays alive; Back slides it away and shows the page underneath at once, as it was left (the same
 // elements, nothing loaded again). In the home-screen app, a drag from the left edge goes back (a
-// short one springs back). A tab starts a new stack. Wider windows don't stack, and no page fades.
+// short one springs back). A tab starts a new stack. Wider windows stack too (beside the sidebar), and no page fades.
 // Chrome only (real touches through the DevTools protocol).
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/phone-page-stack.mjs
 // The server has an `alex` owner account and a Music library with an album.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -46,10 +47,12 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('the Music tab starts a stack; a library opened from it slides in on top')
 await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
 await page.waitForURL(`${base}/music`)
+await shown(page)
 check((await layers()) === 1, 'a tab page starts a new stack')
 await top.getByRole('link', { name: /^Music/ }).first().click()
 await page.waitForFunction(() => document.querySelectorAll('[data-page]').length === 2)
@@ -111,17 +114,17 @@ check((await top.getAttribute('data-mark')) === 'library', 'the swipe went back 
 step('a tab starts a new stack')
 await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Search' }).click()
 await page.waitForURL(`${base}/search`)
+await shown(page)
 await settled()
 check((await layers()) === 1, 'one page after opening a tab')
 
-step('wider windows show one page, without a stack or a fade')
+step('wider windows keep the stack, and their pages cross-fade quickly instead of sliding')
 await page.setViewportSize({ width: 1280, height: 800 })
-await page.waitForFunction(() => !document.querySelector('[data-page]'), null, { timeout: 5000 }).catch(() => {})
-check((await layers()) === 0, 'no stack on a wide window')
+check((await layers()) >= 1, 'the stack on a wide window')
 const fades = await page.evaluate(() =>
-  [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r.selectorText?.includes('::view-transition-new(root)')).map((r) => r.style.animationName),
+  [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r.selectorText?.includes('::view-transition-new(root)')).map((r) => r.style.animationDuration),
 )
-check(fades.length > 0 && fades.every((a) => a === 'none'), `the page cross-fade is off: ${fades}`)
+check(fades.some((d) => d === '150ms' || d === '0.15s'), `a 150 ms page cross-fade: ${fades}`)
 
 check(errors.length === 0, `page errors: ${errors.join(' | ')}`)
 await browser.close()

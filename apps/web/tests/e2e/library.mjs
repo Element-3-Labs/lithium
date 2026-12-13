@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -26,8 +27,8 @@ async function run(name) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  const titles = () => page.locator('main a[href^="/title/"] p.font-medium').allTextContents()
-  const waitFirst = (title) => page.waitForFunction((t) => document.querySelector('main a[href^="/title/"] p.font-medium')?.textContent === t, title)
+  const titles = () => page.locator('main a[href^="/title/"]:not([inert] a) p.font-medium').allTextContents()
+  const waitFirst = (title) => page.waitForFunction((t) => document.querySelector('main a[href^="/title/"]:not([inert] a) p.font-medium')?.textContent === t, title)
   const choose = async (label, option) => {
     await page.getByRole('combobox', { name: label }).click()
     await page.getByRole('option', { name: option }).click()
@@ -39,6 +40,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lithium-library-view:')).forEach((k) => localStorage.removeItem(k)))
 
   step('TV Shows by release year: newest first, then flipped')
@@ -49,10 +51,12 @@ async function run(name) {
   await waitFirst('The Bear')
   await choose('Sort by', 'Release year')
   await page.waitForURL(/sort=year/)
+  await shown(page)
   // 2022 (The Bear, Severance: tie broken by title), then 2008.
-  await page.waitForFunction(() => [...document.querySelectorAll('main a[href^="/title/"] p.font-medium')].map((p) => p.textContent).join() === 'The Bear,Severance,Breaking Bad')
+  await page.waitForFunction(() => [...document.querySelectorAll('main a[href^="/title/"]:not([inert] a) p.font-medium')].map((p) => p.textContent).join() === 'The Bear,Severance,Breaking Bad')
   await page.getByRole('button', { name: 'Descending' }).click()
   await page.waitForURL(/order=asc/)
+  await shown(page)
   await waitFirst('Breaking Bad')
   await page.screenshot({ path: `${out}/library-${name}.png` })
 
@@ -67,16 +71,36 @@ async function run(name) {
   const genreName = pick.replace(/ \(\d+\)$/, '')
   await page.getByText(new RegExp(`found · ${genreName}`)).waitFor()
   // The count line follows the address at once; the grid follows when the narrowed list loads.
-  await page.waitForFunction((n) => document.querySelectorAll('main a[href^="/title/"]').length < n, before)
+  await page.waitForFunction((n) => document.querySelectorAll('main a[href^="/title/"]:not([inert] a)').length < n, before)
 
   step('the view survives a reload and Back')
   await page.reload()
   await page.getByText(new RegExp(`found · ${genreName}`)).waitFor()
-  await page.locator('main a[href^="/title/"]').first().click()
+  await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
   await page.waitForURL(/\/title\//)
+  await shown(page)
   await page.goBack()
   await page.getByText(new RegExp(`found · ${genreName}`)).waitFor()
   await choose('Genre', 'All genres')
+
+  step('a pinch on the grid makes its tiles bigger, remembered after a reload')
+  const tile = () => page.evaluate(() => document.querySelector('main [style*="--tile"]:not([inert] *)')?.style.getPropertyValue('--tile'))
+  const gridBox = await page.locator('main [style*="--tile"]').first().boundingBox()
+  await page.mouse.move(gridBox.x + 100, gridBox.y + 100)
+  await page.waitForTimeout(300)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -60)
+  await page.keyboard.up('Control')
+  if ((await tile()) !== '1.25') throw new Error(`a pinch out set the tiles to ${await tile()}`)
+  await page.reload()
+  await page.locator('main [style*="--tile"]').first().waitFor()
+  if ((await tile()) !== '1.25') throw new Error(`the tile size wasn't kept: ${await tile()}`)
+  await page.waitForTimeout(300)
+  await page.mouse.move(gridBox.x + 100, gridBox.y + 100)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, 60)
+  await page.keyboard.up('Control')
+  if ((await tile()) !== '1') throw new Error(`a pinch in set the tiles to ${await tile()}`)
 
   step('Unwatched hides a finished movie')
   const watched = await page.evaluate(async () => {
@@ -89,9 +113,10 @@ async function run(name) {
   await page.goto(`${base}${new URL(page.url()).pathname.replace(/\/\d+$/, `/${watched.library}`)}`)
   await page.getByRole('button', { name: 'Unwatched' }).click()
   await page.waitForURL(/unwatched=1/)
-  await page.waitForFunction((t) => ![...document.querySelectorAll('main a[href^="/title/"] p.font-medium')].some((p) => p.textContent === t), watched.title)
+  await shown(page)
+  await page.waitForFunction((t) => ![...document.querySelectorAll('main a[href^="/title/"]:not([inert] a) p.font-medium')].some((p) => p.textContent === t), watched.title)
   await page.getByRole('button', { name: 'Unwatched' }).click()
-  await page.waitForFunction((t) => [...document.querySelectorAll('main a[href^="/title/"] p.font-medium')].some((p) => p.textContent === t), watched.title)
+  await page.waitForFunction((t) => [...document.querySelectorAll('main a[href^="/title/"]:not([inert] a) p.font-medium')].some((p) => p.textContent === t), watched.title)
 
   step('jump bar: decades for years (flipping reverses them), letters for titles')
   const bar = page.getByRole('navigation', { name: 'Jump to' })
@@ -128,7 +153,7 @@ async function run(name) {
       const cells = document.querySelectorAll('[data-index]').length
       return cells > 120 && document.querySelector('h1 + p')?.textContent === `${cells} items`
     })
-    const loaded = await page.locator('main a[href^="/title/"]').count()
+    const loaded = await page.locator('main a[href^="/title/"]:not([inert] a)').count()
     if (loaded >= 300) throw new Error('every page loaded up front')
     await bar.getByRole('button', { name: /^Jump to W,/ }).click()
     await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('W'))

@@ -3,7 +3,6 @@ import { memo, type ReactNode } from 'react'
 import { episodeCode, plural, rtCaption } from '@lithium/core'
 import { Clapperboard, Film, Music, Radio, Tv } from 'lucide-react'
 import { useFeatureEvents } from '@/hooks/useFeatureEvents'
-import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
 import { downText } from '@/components/ServerDown'
@@ -62,7 +61,6 @@ export default memo(function PosterTile({
   // Music isn't "watched": no marks or counts on it.
   const marks = !isMusic(item.kind)
   const progress = marks && showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
-  const { named, claim } = useHeroTile(ref)
   const caption =
     subtitle ??
     (asShow
@@ -98,14 +96,12 @@ export default memo(function PosterTile({
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       {...featureEvents}
-      onClick={claim}
     >
       <div
         className={cn(
           'relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid',
           shape,
         )}
-        style={named ? { viewTransitionName: 'poster' } : undefined}
       >
         {poster ? (
           <ServerImg server={server} src={poster} width="fill" alt={name} className={cn('size-full object-cover', down && 'opacity-50 grayscale')} loading="lazy" />

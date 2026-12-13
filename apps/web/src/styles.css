@@ -157,12 +157,9 @@
   }
 }
 
-/* Page transitions: no fade, the page changes at once; the selected poster moves into place. */
+/* Page changes beside the phone's slides (lib/nav.tsx): a quick cross-fade. */
 ::view-transition-old(root),
-::view-transition-new(root) { animation: none; }
-::view-transition-group(poster) { animation-duration: 320ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-::view-transition-old(poster),
-::view-transition-new(poster) { animation-duration: 320ms; height: 100%; object-fit: cover; }
+::view-transition-new(root) { animation-duration: 150ms; }
 /* The navigation stays put. */
 ::view-transition-group(nav) { animation: none; }
 /* The players' seek and volume sliders (the video player's and the trailer's). */

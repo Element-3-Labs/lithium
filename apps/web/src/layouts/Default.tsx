@@ -65,7 +65,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const launch = first.current
     first.current = false
-    // On a phone, the shown page of the stack (the ones under it are kept in the page too).
+    // The shown page of the stack (the ones under it are kept in the page too).
     const shown = main.current?.querySelector<HTMLElement>('[data-page-top]') ?? main.current
     if (!shown) return
     const unnote = noteFocus(shown, location.key)
@@ -171,8 +171,9 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
           playing && 'pb-[calc(var(--dock)+7rem)] lg:pb-32 floating:pb-[calc(var(--dock)+8rem)] lg:floating:pb-36',
         )}
       >
-        {/* Phones: pages stack, each kept alive under the next (server pages excepted: their own layout). */}
-        {phone && !/^\/server\//.test(location.pathname) ? (
+        {/* Pages stack, each kept alive under the next, so Back shows it as it was (not in TV mode, where
+            memory is short; server pages excepted: their own layout). */}
+        {!isTv() && !/^\/server\//.test(location.pathname) ? (
           <PageStack
             render={(page) => (
               <>

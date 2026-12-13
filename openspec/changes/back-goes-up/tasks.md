@@ -1,0 +1,17 @@
+## 1. Shared
+- [x] 1.1 `packages/core/src/parents.ts`: `pageParent(pathname)` and `titleParent(ref, item, server)`, with `tests/parents.test.ts`
+
+## 2. Web
+- [x] 2.1 `lib/parentPage.ts`: parents told by pages (by address), aliases, `goBack` (kept → history.go, else replace with `state.up`)
+- [x] 2.2 Every Back goes through it: `BackButton`, Escape and Backspace (`lib/tv.ts`), ⌘[ / Alt+← and the mouse's back button (`main.tsx`)
+- [x] 2.3 The title page tells its parent and its `s-` addresses
+- [x] 2.4 `PageStack` at every width outside TV mode: kept pages' history indexes, Back several pages at once, `up` steps back; slides (and native slides) at phone width only; wider, a 150 ms view-transition cross-fade (`lib/nav.tsx`, `fade` in `lib/parentPage.ts`), the poster morph removed
+- [x] 2.5 `ItemMenu`: Go to artist (track), Go to show (episode), Go to <library>
+- [x] 2.6 Tests: `parentPage.test.tsx`, `pageStack.test.ts`, `goToMenu.test.ts`, `backspaceBack.test.ts`
+- [x] 2.7 e2e `tests/e2e/back-goes-up.mjs` (desktop and iPad sizes); `phone-page-stack`, `keyboard-focus` and `library` follow the new behaviour
+
+## 3. Apple TV (lithium-c6)
+- [ ] 3.1 Back goes to the page above, through `pageParent` / `titleParent` (dismissTo when in the stack, else replace)
+- [x] 3.2 Only a held Back leaves the app; Back on Home goes to its top (0bd30f6e)
+- [x] 3.3 ItemMenu: Go to artist, Go to show, Go to <library> (0bd30f6e)
+- [ ] 3.4 Check on a real remote that holding Back still leaves the app
