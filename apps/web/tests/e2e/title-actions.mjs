@@ -86,6 +86,9 @@ async function run(name) {
   sql(`UPDATE items SET overview = '${'A long night under a clear sky, told from the ground and from far above. '.repeat(12)}' WHERE id = ${movie.id}`)
   await page.goto(movie.url)
   await heading('Night Sky').waitFor()
+  // The cover starts level with the title, at the top of the header (not at its bottom).
+  const [poster, top] = await Promise.all([page.locator('header > div').first().boundingBox(), heading('Night Sky').boundingBox()])
+  if (Math.abs(poster.y - top.y) > 8) throw new Error(`the cover starts at ${poster.y}, the title at ${top.y}`)
   const description = page.locator('p', { hasText: 'A long night under a clear sky' })
   const lines = () => description.evaluate((p) => Math.round(p.clientHeight / parseFloat(getComputedStyle(p).lineHeight)))
   await button('more').waitFor()

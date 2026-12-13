@@ -6,7 +6,7 @@ export type Shape = 'poster' | 'square' | 'round' | 'video'
 const SHAPES: Record<Shape, string> = { poster: 'aspect-[2/3] rounded-xl', square: 'aspect-square rounded-xl', round: 'aspect-square rounded-full', video: 'aspect-video rounded-xl' }
 
 /** The header's grid: on phones a small cover beside the title; from `md`, a large one to the left of everything. */
-const GRID = 'grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(12rem,18rem)_1fr] md:grid-rows-[1fr_auto] md:gap-x-10'
+const GRID = 'grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(12rem,18rem)_1fr] md:grid-rows-[auto_1fr] md:gap-x-10'
 
 /** On phones the cover sits beside the title, this wide. */
 const PHONE_WIDTH: Record<Shape, string> = { poster: 'w-24', square: 'w-28', round: 'w-28', video: 'w-36' }
@@ -25,11 +25,11 @@ export default forwardRef<
   return (
     <header className={GRID}>
       <div
-        className={cn('overflow-hidden bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)] md:row-span-2 md:w-auto md:self-end', SHAPES[shape], PHONE_WIDTH[shape])}
+        className={cn('overflow-hidden bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)] md:row-span-2 md:w-auto md:self-start', SHAPES[shape], PHONE_WIDTH[shape])}
       >
         {cover}
       </div>
-      <div className="flex min-w-0 flex-col gap-2 md:gap-5 md:self-end">
+      <div className="flex min-w-0 flex-col gap-2 md:gap-5 md:self-start">
         {kicker && <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase md:text-sm">{kicker}</p>}
         <h1 ref={ref} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none sm:text-4xl md:text-5xl">
           {title}
@@ -53,8 +53,8 @@ export default forwardRef<
 export function TitleHeaderSkeleton({ shape = 'poster' }: { shape?: Shape }) {
   return (
     <header aria-busy="true" aria-label="Loading" className={GRID}>
-      <Skeleton className={cn('md:row-span-2 md:w-auto md:self-end', SHAPES[shape], PHONE_WIDTH[shape])} />
-      <div className="flex min-w-0 flex-col gap-3 md:gap-5 md:self-end">
+      <Skeleton className={cn('md:row-span-2 md:w-auto md:self-start', SHAPES[shape], PHONE_WIDTH[shape])} />
+      <div className="flex min-w-0 flex-col gap-3 md:gap-5 md:self-start">
         <Skeleton className="h-7 w-4/5 sm:h-9 md:h-12" />
         <Skeleton className="h-4 w-1/2 sm:h-5" />
       </div>
