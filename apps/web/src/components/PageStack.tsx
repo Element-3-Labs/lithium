@@ -114,7 +114,8 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     if (step === 'push') {
       const under = underId == null ? null : els.current.get(underId)
       const rect = stack.at(-2)?.data.rect
-      if (!top || !under || !rect || reduced()) return done()
+      // A new page starts at the top (the page left keeps its place, pinned while it shows).
+      if (!top || !under || !rect || reduced()) return (done(), scrollTo(0, 0))
       if (nativeSlides) {
         // The iPhone app slides natively: the page arriving stays out until the screen as it was is captured.
         top.style.display = 'none'
@@ -125,6 +126,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
       pin(under, rect, 0)
       // Cut to the screen while it slides, as `pin` does (it starts at the top).
       Object.assign(top.style, COVER, { height: '100dvh', overflow: 'hidden' })
+      scrollTo(0, 0)
       under.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${UNDER}%)` }], SLIDE)
       top.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], SLIDE).onfinish = done
       return
@@ -165,6 +167,12 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     out.animate([{ transform: `translateX(${at}%)` }, { transform: 'translateX(100%)' }], SLIDE).onfinish = () => (done(), scrollTo(0, y))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per step
   }, [state.seen, step])
+
+  // The same page at a new address (a filter, a tab) starts at the top, as a new page does.
+  useLayoutEffect(() => {
+    if (!step && type === 'PUSH') scrollTo(0, 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per address
+  }, [state.seen])
 
   // Uncovered by a swipe, the page underneath shows where it was left.
   useLayoutEffect(() => {
