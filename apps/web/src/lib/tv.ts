@@ -1,8 +1,11 @@
 import { shell } from './connection'
 import { installSpatialNav } from './spatialNav'
 
-/** TV support: `?tv=1` (remembered for the session) or a TV app shell turns on the 10-foot scale; arrows move focus everywhere. */
-export function installTv(back: () => void) {
+/**
+ * TV support: `?tv=1` (remembered for the session) or a TV app shell turns on the 10-foot scale; arrows move focus everywhere.
+ * `back` goes to the page above; `canGoBack`: there is one (not on Home).
+ */
+export function installTv(back: () => void, canGoBack: () => boolean) {
   const params = new URLSearchParams(location.search)
   try {
     if (params.has('tv')) sessionStorage.setItem('lithium-tv', params.get('tv') === '0' ? '0' : '1')
@@ -14,7 +17,7 @@ export function installTv(back: () => void) {
   // Escape goes back on TV remotes, unless a dialog handles it; so does Backspace outside fields.
   addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role="dialog"]')) back()
-    else if (backspaceGoesBack(event)) {
+    else if (backspaceGoesBack(event, canGoBack())) {
       event.preventDefault()
       back()
     }
@@ -23,13 +26,12 @@ export function installTv(back: () => void) {
 
 /**
  * Whether Backspace goes back: alone, not while typing (a field, a list to pick from, editable
- * text), not over a dialog, and never out of the app (only when it has a page to go back to).
+ * text), not over a dialog, and only when there is a page above (`canGoBack`).
  */
-export function backspaceGoesBack(event: KeyboardEvent): boolean {
+export function backspaceGoesBack(event: KeyboardEvent, canGoBack: boolean): boolean {
   const target = event.target as HTMLElement | null
   const typing = !!target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')
   const alone = !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
-  const canGoBack = ((history.state as { idx?: number } | null)?.idx ?? 0) > 0
   return event.key === 'Backspace' && alone && !event.defaultPrevented && !typing && !document.querySelector('[role="dialog"]') && canGoBack
 }
 

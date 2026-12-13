@@ -3,6 +3,7 @@
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/instant-music.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 2+ songs of 10 s or more.
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const library = process.env.LIBRARY ?? 'Music'
@@ -17,12 +18,17 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 const starts = []
 page.on('request', (r) => /\/files\/\d+\/playback/.test(r.url()) && starts.push(r.url()))
 const playing = () => page.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused && a.currentTime > 0.02).length)
 const playAlbum = async () => {
   await page.getByRole('link', { name: library, exact: true }).click()
-  await page.locator('main a[href^="/title/"]').first().click()
+  await page.waitForURL(/\/libraries\//)
+  await shown(page)
+  await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+  await page.waitForURL(/\/title\//)
+  await shown(page)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
 }
 

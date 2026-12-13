@@ -7,6 +7,7 @@
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -75,6 +76,7 @@ async function run(name, site) {
     await page.getByLabel('Password').fill('a long password')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await page.waitForURL(`${base}/`)
+    await shown(page)
 
     step('Add a site asks for the definitions link first')
     await page.goto(`${base}/server/${key}/settings/indexers`)

@@ -5,6 +5,7 @@
 // Firefox is Playwright's: `npx playwright-core install firefox`.
 import { mkdirSync } from 'node:fs'
 import { chromium, firefox, webkit } from 'playwright-core'
+import { shown as pageShown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const movie = process.env.MOVIE
@@ -36,6 +37,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await pageShown(page)
   // WebKit reports the home page's requests cut short by leaving it as page errors.
   await page.waitForLoadState('networkidle')
 
@@ -171,6 +173,22 @@ async function run(name) {
   await page.screenshot({ path: `${out}/player-${name}-upnext.png` })
   await player.getByRole('link', { name: "S01E03 · ...and the Bag's in the River", exact: true }).waitFor({ timeout: 30_000 })
   await playingPast(page, 0.5)
+
+  step('a trackpad: two fingers left go back 10 s; a pinch out fills the screen, a pinch in fits the picture again')
+  await page.mouse.move(720, 400)
+  for (let i = 0; i < 2; i++) await page.mouse.wheel(40, 0)
+  await player.getByTestId('skip-bubble').getByText(/^[−-]10 s$/).waitFor({ timeout: 2_000 })
+  const fit = () => page.evaluate(() => getComputedStyle(document.querySelector('video')).objectFit)
+  await page.waitForTimeout(300)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -60)
+  await page.keyboard.up('Control')
+  if ((await fit()) !== 'cover') throw new Error(`a pinch out left the picture at ${await fit()}`)
+  await page.waitForTimeout(300)
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, 60)
+  await page.keyboard.up('Control')
+  if ((await fit()) !== 'contain') throw new Error(`a pinch in left the picture at ${await fit()}`)
 
   step('→ with the controls hidden jumps forward, shows "+30 s" and leaves the controls hidden')
   await page.waitForTimeout(3_500)

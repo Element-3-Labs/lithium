@@ -7,6 +7,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -26,6 +27,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
   const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alex', password: 'a long password' }) })
   const { token } = await login.json()

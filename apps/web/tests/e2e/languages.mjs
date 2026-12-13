@@ -3,6 +3,7 @@
 // answered aloud in it when it can't act (what it did shows, unsaid); Settings → Languages changes it. Speech recognition and text-to-speech are faked.
 // Usage: LITHIUM_URL=http://localhost:18895 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/languages.mjs
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18895'
 const name = process.env.BROWSER ?? 'chrome'
@@ -58,6 +59,7 @@ try {
   step('the wizard asks both languages, preset to the device’s')
   await page.goto(base)
   await page.waitForURL('**/setup')
+  await shown(page)
   await page.getByLabel('Your name').fill('Alex')
   await page.getByLabel('Username').fill('alex')
   await page.getByLabel('Password').fill('a long password')
@@ -80,6 +82,7 @@ try {
   step('a voice command is heard in French and answered aloud in French')
   await page.goto(base)
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await command('Rien après celle-ci', 'fr-FR', 'suivant')
   if ((await page.evaluate(() => window.__heardIn.at(-1))) !== 'fr-FR') fail('not recognized in French')
 

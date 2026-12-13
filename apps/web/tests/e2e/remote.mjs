@@ -6,6 +6,7 @@
 // The server has an `alex` account ("a long password") and a library named Music with an album of 2+ tracks of 30 s or more.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -21,6 +22,7 @@ async function signIn(browser, name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.waitForLoadState('networkidle')
   return page
 }
@@ -36,6 +38,8 @@ async function run(name) {
     step('the desk plays music')
     // The served page's own server isn't in localStorage: its library link has its key.
     await desk.getByRole('link', { name: 'Music', exact: true }).first().click()
+    await desk.waitForURL(/\/libraries\//)
+    await shown(desk)
     await desk.getByRole('button', { name: 'Shuffle', exact: true }).click()
     await audio(desk, () => (document.querySelector('audio')?.currentTime ?? 0) > 0.3)
     const song = (await desk.getByRole('region', { name: /Now playing/ }).getAttribute('aria-label')).replace(/^Now playing: /, '')
@@ -91,6 +95,8 @@ async function run(name) {
 
     step('the laptop’s own player picks the desk again from its "Your other apps" menu')
     await laptop.getByRole('link', { name: 'Music', exact: true }).first().click()
+    await laptop.waitForURL(/\/libraries\//)
+    await shown(laptop)
     await laptop.getByRole('button', { name: 'Shuffle', exact: true }).click()
     const own = laptop.getByRole('region', { name: /^Now playing: / })
     await own.getByRole('button', { name: 'Your other apps' }).click()

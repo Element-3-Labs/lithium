@@ -3,6 +3,7 @@
 // The server has a movie titled TITLE and the owner `alex` ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18880'
 const title = process.env.TITLE ?? 'Test Pattern'
@@ -22,6 +23,7 @@ try {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
   const palette = page.getByRole('dialog', { name: /^(Search or jump to|Actions)$/ })
   const input = palette.getByRole('combobox')
@@ -71,6 +73,7 @@ try {
   await page.keyboard.press('ArrowDown')
   await palette.getByRole('option', { name: /Download settings/ }).click()
   await page.waitForURL(/\/settings\/downloads$/)
+  await shown(page)
 
   step('Find has no actions; Shift switches to the actions, its shortcut again closes them')
   await open()
@@ -91,6 +94,7 @@ try {
   await input.fill('zzz nothing')
   await palette.getByRole('option', { name: 'Search for “zzz nothing”' }).click()
   await page.waitForURL(/\/search\?q=zzz(\+|%20)nothing/)
+  await shown(page)
 
   if (album) {
     const bar = page.getByRole('region', { name: /^Now playing: / })
@@ -150,6 +154,7 @@ try {
     step('"Unwatched Movies" opens the filtered library')
     await run('unwatched mov', 'Unwatched Movies')
     await page.waitForURL(/\/libraries\/.+\?unwatched=1$/)
+    await shown(page)
 
     step('in the video player: "Subtitles: Off", and focus back to the player')
     await page.goto(`${base}/`)

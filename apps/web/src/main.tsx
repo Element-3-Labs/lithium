@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router'
 import { router } from './router'
 import { externalLink, isDesktop } from './lib/desktop'
 import { installTv } from './lib/tv'
+import { goBack, parentOf } from './lib/parentPage'
 import { installDiagnostics } from './lib/diagnosticsLog'
 import { installBleedDim } from './lib/bleedDim'
 import { installSmoothScroll } from './lib/smoothScroll'
@@ -12,7 +13,9 @@ import { installPageMemory } from './lib/remember'
 import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 
-installTv(() => history.back())
+/** Back, from a key or a mouse button: to the page above, wherever the person came from. */
+const back = () => goBack(router.state.location.pathname, (to, options) => void router.navigate(to, options))
+installTv(back, () => !!parentOf(router.state.location.pathname))
 // The Mac app draws under its own title bar (the window buttons float over the sidebar): see styles.css.
 // First, so errors while the app starts are recorded for issue reports.
 installDiagnostics()
@@ -45,7 +48,7 @@ if (isDesktop) {
     addEventListener('mouseup', (event) => {
       if (event.button !== 3 && event.button !== 4) return
       event.preventDefault()
-      if (event.button === 3) history.back()
+      if (event.button === 3) back()
       else history.forward()
     })
   }
@@ -53,11 +56,11 @@ if (isDesktop) {
     const target = event.target as HTMLElement | null
     if (event.defaultPrevented || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')) return
     // ⌘[ and ⌘] on macOS, Alt+← and Alt+→ elsewhere.
-    const back = mac ? event.metaKey && event.key === '[' : event.altKey && event.key === 'ArrowLeft'
+    const goingBack = mac ? event.metaKey && event.key === '[' : event.altKey && event.key === 'ArrowLeft'
     const forward = mac ? event.metaKey && event.key === ']' : event.altKey && event.key === 'ArrowRight'
-    if (!back && !forward) return
+    if (!goingBack && !forward) return
     event.preventDefault()
-    if (back) history.back()
+    if (goingBack) back()
     else history.forward()
   })
 }

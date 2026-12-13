@@ -4,9 +4,9 @@ import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, unwrap, watchedLabel } from '@lithium/core'
+import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
@@ -18,7 +18,6 @@ import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackLi
 import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
-import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import DownloadButton from '@/components/DownloadButton'
 import OfflineToggle from '@/components/OfflineToggle'
@@ -42,9 +41,9 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
-import { useHeroDetail } from '@/hooks/useHeroPoster'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { useParentPage } from '@/lib/parentPage'
 import { ServerImg } from '@/lib/image'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
@@ -158,9 +157,7 @@ export default function Page() {
   const [params, setParams] = useSearchParams()
   const [advanced] = useAdvanced()
   const signedIn = useServers()
-  const heroNamed = useHeroDetail(ref)
   /** Episode thumbnails by reference, so opening a row moves its picture. */
-  const thumbs = useRef<Record<string, HeroThumbHandle | null>>({})
   /** This title on every server that has it; details come from the first. */
   const [sources, setSources] = useState<Source[]>([])
   const [item, setItem] = useState<ItemDetail | null>(null)
@@ -188,6 +185,13 @@ export default function Page() {
   const resumable = latest(sources)
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
+  // Back goes up: an episode to its season, a season to its show, an album to its artist, else the library.
+  const { pathname } = useLocation()
+  useParentPage(
+    pathname,
+    item && server ? titleParent(ref, item, server) : null,
+    sources.map((s) => `/title/s-${encodeURIComponent(s.server)}-${s.item.id}`),
+  )
   useArtworkTheme(item?.colors)
   // An album or season focused here tints the page with its colours (its backdrop stays the page's).
   const { feature } = useFocusArtwork()
@@ -524,7 +528,6 @@ export default function Page() {
         startHere={item.kind === 'album' && queue.length > 0}
         title={item.title}
         shape={coverShape(item.kind)}
-        coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}
         cover={item.poster_url && <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" />}
         meta={
           <div className="flex flex-col gap-2">
@@ -652,17 +655,10 @@ export default function Page() {
                       title: child.title,
                       line: copy.overview,
                       picture: copy.poster_url && (
-                        <HeroThumb
-                          ref={(thumb) => {
-                            thumbs.current[link] = thumb
-                          }}
-                          id={link}
-                          server={on}
-                          src={copy.poster_url}
-                        />
+                        <ServerImg server={on} src={copy.poster_url} width={160} alt="" className="hidden aspect-video w-40 rounded-md object-cover sm:block" loading="lazy" />
                       ),
                       titleLink: (title) => (
-                        <Link to={`/title/${link}`} className="min-w-0 flex-1" onClick={() => thumbs.current[link]?.claim()}>
+                        <Link to={`/title/${link}`} className="min-w-0 flex-1">
                           {title}
                         </Link>
                       ),

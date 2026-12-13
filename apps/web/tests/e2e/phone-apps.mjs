@@ -3,6 +3,7 @@
 // to the server, signs in with a token, shows the tab bar (not TV mode) and names itself.
 // Usage: APP_URL=… SERVER=localhost:18802 USER_NAME=alex USER_PASSWORD=… OUT=… node tests/e2e/phone-apps.mjs
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const server = process.env.SERVER ?? 'localhost:18802'
 const app = process.env.APP_URL ?? 'http://localhost:4173'
@@ -48,6 +49,7 @@ for (const phone of PHONES) {
   await page.getByLabel('Password').fill(process.env.USER_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).tap()
   await page.waitForURL(`${app}/`)
+  await shown(page)
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]'))
   if (!stored.some((s) => s.url === `http://${server}` && s.token)) throw new Error('not stored: ' + JSON.stringify(stored))
 

@@ -7,6 +7,7 @@
 // The server has an `alex` owner account and the LIBRARY library of 80 films with posters.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const library = process.env.LIBRARY ?? 'Films'
@@ -29,6 +30,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step(`the ${library} library opens with its first posters shown`)
 const id = await page.evaluate(async (name) => (await (await fetch('/api/v1/libraries')).json()).find((l) => l.name === name).id, library)

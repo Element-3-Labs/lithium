@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { session, startServer } from './fixture.mjs'
+import { shown } from './lib/pages.mjs'
 
 const A = process.env.A_URL
 const B = process.env.B_URL
@@ -46,6 +47,7 @@ try {
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${A}/`)
+  await shown(page)
   await page.goto(`${A}/connect`)
   await page.getByLabel('Server address').fill(new URL(B).host)
   await page.getByRole('button', { name: 'Connect' }).click()
@@ -53,6 +55,7 @@ try {
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${A}/`)
+  await shown(page)
   let a = await session(A)
   let b = await session(B)
   const episodeA = await firstEpisode(a)

@@ -6,6 +6,7 @@
 // has a key) and ListenBrainz are live, so the titles listed change from week to week.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown as pageShown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -48,6 +49,7 @@ async function run(name) {
     await page.getByLabel('Password').fill('a long password')
     await page.getByRole('button', { name: 'Sign in' }).click()
     await page.waitForURL(`${base}/`)
+    await pageShown(page)
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Calendar' }).click()
     await page.getByRole('heading', { name: 'Calendar', level: 1 }).waitFor()
     const toggle = page.getByRole('switch', { name: 'Only my libraries' })
@@ -75,10 +77,12 @@ async function run(name) {
       }
       await page.keyboard.press('ArrowRight')
       await page.waitForURL((u) => !!u.searchParams.get('week'))
+      await pageShown(page)
       await focusInWeek(page)
       if (!(await page.evaluate(onDayStart))) throw new Error('next week did not open on its first day')
       await page.keyboard.press('ArrowLeft')
       await page.waitForURL((u) => u.searchParams.get('week') === mineWeek)
+      await pageShown(page)
       await focusInWeek(page)
       await page.goto(`${base}/calendar`)
       await main.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 60000 })
@@ -88,12 +92,14 @@ async function run(name) {
     await toggle.focus()
     await page.keyboard.press('Space')
     await page.waitForURL(/mine=0/)
+    await pageShown(page)
     await main.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 60000 })
     await main.locator('li a').first().waitFor()
 
     step('next week')
     await page.getByRole('link', { name: 'Next week' }).click()
     await page.waitForURL(/week=\d{4}-\d{2}-\d{2}/)
+    await pageShown(page)
     const week = new URL(page.url()).searchParams.get('week')
     // The new week, not the old one still on screen for a moment.
     await main.locator(`section[data-day="${week}"]`).waitFor({ timeout: 60000 })
@@ -126,6 +132,7 @@ async function run(name) {
     await ((await lastDay.locator('li a').count()) ? lastDay.locator('li a').first() : lastDay).focus()
     await page.keyboard.press('ArrowRight')
     await page.waitForURL((u) => u.searchParams.get('week') !== week)
+    await pageShown(page)
     await focusInWeek(page)
     const focusedDay = await page.evaluate(() => document.activeElement.closest('section[data-day]').dataset.day)
     const firstFilled = await main.locator('section[data-day]').first().getAttribute('data-day')
@@ -137,6 +144,7 @@ async function run(name) {
     if (!ring) throw new Error('the focus outline is drawn outside the entry, where the list clips it')
     await page.keyboard.press('ArrowLeft')
     await page.waitForURL((u) => u.searchParams.get('week') === week)
+    await pageShown(page)
     await focusInWeek(page)
     const backDay = await page.evaluate(() => document.activeElement.closest('section[data-day]').dataset.day)
     const lastFilled = await main.locator('section[data-day]').last().getAttribute('data-day')
@@ -162,6 +170,7 @@ async function run(name) {
     step('Music: albums and EPs coming out, square covers, opening their album page')
     await page.getByRole('navigation', { name: 'Kind' }).getByRole('link', { name: 'Music' }).click()
     await page.waitForURL(/kind=music/)
+    await pageShown(page)
     await main.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 60000 })
     const album = main.locator('li a[href*="/title/mb-"]').first()
     await album.waitFor({ timeout: 60000 })
@@ -180,6 +189,7 @@ async function run(name) {
     await album.focus()
     await page.keyboard.press('Enter')
     await page.waitForURL(/\/title\/mb-/)
+    await pageShown(page)
     // MusicBrainz is often busy (503): the page then offers Try again, pressed as a person would.
     const heading = page.getByRole('heading', { name: albumName, level: 1 })
     const retry = page.getByRole('button', { name: 'Try again' })

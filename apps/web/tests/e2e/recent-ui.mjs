@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = resolve(process.env.OUT_DIR ?? '.impeccable/review')
@@ -29,6 +30,7 @@ async function signIn(page) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   // WebKit reports Home's requests cut short by leaving it as page errors.
   await page.waitForLoadState('networkidle')
 }
@@ -88,6 +90,7 @@ async function run(name) {
   const to = await links.last().getAttribute('href')
   await links.last().click()
   await page.waitForURL((url) => url.pathname + url.search === to)
+  await shown(page)
   await page.goto(`${base}/`)
 
   step('a playlist on Home: its row has Play beside Show all')

@@ -6,6 +6,7 @@
 // album of 2+ tracks, and a Movies library.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -19,6 +20,7 @@ async function signIn(page, username) {
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 }
 
 /** Alex's API, through his signed-in page. */
@@ -47,12 +49,15 @@ async function run(name) {
   const albumPage = async (page) => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).first().click()
     await page.waitForURL(/\/libraries\//)
-    await page.locator('main a[href^="/title/"]').first().click()
+    await shown(page)
+    await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+    await page.waitForURL(/\/title\//)
+    await shown(page)
     await page.getByRole('heading', { level: 1 }).waitFor()
     // An artist's page opens on their albums: then open the first one. Wait for the tracks first, since
     // an album's page also links its artist.
     const tracks = await page.getByRole('heading', { name: 'Tracks' }).waitFor({ timeout: 5000 }).then(() => true, () => false)
-    if (!tracks) await page.locator('main a[href^="/title/"]').first().click()
+    if (!tracks) await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
     await page.getByRole('heading', { name: 'Tracks' }).waitFor()
   }
   await albumPage(alex)
@@ -91,7 +96,9 @@ async function run(name) {
   await signIn(page, 'rita')
   await page.getByRole('group', { name: 'Playlists' }).getByRole('link', { name: /Road trip/ }).waitFor()
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Movies', exact: false }).first().click()
-  const tile = page.locator('main a[href^="/title/"]').first()
+  await page.waitForURL(/\/libraries\//)
+  await shown(page)
+  const tile = page.locator('main a[href^="/title/"]:not([inert] a)').first()
   await tile.waitFor()
   await tile.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add to playlist…' }).click()
@@ -157,8 +164,11 @@ async function run(name) {
 
   step('♥ on a movie puts it in Favorites, from the sidebar')
   await alex.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Movies' }).first().click()
-  await alex.locator('main a[href^="/title/"]').first().click()
+  await alex.waitForURL(/\/libraries\//)
+  await shown(alex)
+  await alex.locator('main a[href^="/title/"]:not([inert] a)').first().click()
   await alex.waitForURL(/\/title\//)
+  await shown(alex)
   await alex.getByRole('button', { name: 'Add to Favorites' }).waitFor()
   const movie = (await alex.getByRole('heading', { level: 1 }).textContent()).trim()
   await alex.getByRole('button', { name: 'Add to Favorites' }).click()

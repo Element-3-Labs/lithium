@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties, type ReactNode } from 'react'
+import { forwardRef, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 
@@ -20,13 +20,12 @@ const PHONE_WIDTH: Record<Shape, string> = { poster: 'w-24', square: 'w-28', rou
  */
 export default forwardRef<
   HTMLHeadingElement,
-  { cover: ReactNode; shape: Shape; coverStyle?: CSSProperties; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; after?: ReactNode; startHere?: boolean }
->(function TitleHeader({ cover, shape, coverStyle, kicker, title, meta, children, actions, after, startHere }, ref) {
+  { cover: ReactNode; shape: Shape; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; after?: ReactNode; startHere?: boolean }
+>(function TitleHeader({ cover, shape, kicker, title, meta, children, actions, after, startHere }, ref) {
   return (
     <header className={GRID}>
       <div
         className={cn('overflow-hidden bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)] md:row-span-2 md:w-auto md:self-end', SHAPES[shape], PHONE_WIDTH[shape])}
-        style={coverStyle}
       >
         {cover}
       </div>

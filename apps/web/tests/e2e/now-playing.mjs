@@ -1,10 +1,11 @@
 // The full-screen music player: opened on a phone by playing a song, and from the music bar; kept open across songs, closed by Back
-// (the page stays), a swipe down and Escape; held Up opens it from the page; its sleep timer and details; side by side when wide.
+// (the page stays), a swipe down and Escape; held Up opens it from the page; a trackpad's two fingers open and close it; its sleep timer and details; side by side when wide.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/now-playing.mjs
 // The server has an `alex` owner account and a Music library with an album of 2 songs or more,
 // its first song with a synced `.lrc` beside it; the runner's fake LRCLIB knows the second one.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown as pageShown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -23,10 +24,12 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await pageShown(page)
 
   step('an album plays')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
   await page.waitForURL(`${base}/music`)
+  await pageShown(page)
   // On a phone each page slides in over the last: tap the top page's tiles once it has come in.
   const tap = async (target) => {
     // Marks the page under the tap: the next one is the top once it no longer carries the mark.
@@ -135,6 +138,26 @@ async function run(name) {
   await page.keyboard.up('ArrowUp')
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
+
+  step('a trackpad: two fingers up on the bar open the full player, down close it, left play the next song')
+  const onBar = async () => {
+    const box = await bar.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.waitForTimeout(300)
+  }
+  await onBar()
+  for (let i = 0; i < 2; i++) await page.mouse.wheel(0, 40)
+  await player.waitFor()
+  // Over its header: in the queue or the lyrics, scrolled down, two fingers down scroll back first.
+  const close = await player.getByRole('button', { name: 'Close the player' }).first().boundingBox()
+  await page.mouse.move(close.x + close.width / 2, close.y + close.height / 2)
+  await page.waitForTimeout(300)
+  for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -40)
+  await player.waitFor({ state: 'detached' })
+  const song = await bar.getAttribute('aria-label')
+  await onBar()
+  for (let i = 0; i < 2; i++) await page.mouse.wheel(40, 0)
+  await page.waitForFunction((was) => document.querySelector('[role="region"][aria-label^="Now playing"]')?.getAttribute('aria-label') !== was, song)
 
   step('the bar’s cover shows an up arrow while its title has keyboard focus, none otherwise')
   const hint = bar.locator('[data-expand-hint]')

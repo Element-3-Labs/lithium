@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { PASSWORD, session } from './fixture.mjs'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18850'
 const speaker = process.env.SPEAKER_URL
@@ -42,6 +43,7 @@ try {
   await page.getByLabel('Password').fill(PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('Discovery plays in the music bar')
   await page.goto(`${base}/items/${album.id}`)

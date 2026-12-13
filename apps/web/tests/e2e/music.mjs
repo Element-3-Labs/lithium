@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const db = process.env.DB
@@ -31,6 +32,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const key = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key)
 
   step('a song’s own address opens its album')
@@ -38,6 +40,7 @@ async function run(name) {
   await page.waitForLoadState('networkidle')
   await page.goto(`${base}/title/s-${key}-${firstTrack}`)
   await page.waitForURL(`${base}/title/s-${key}-${albumId}`)
+  await shown(page)
   const rows = page.getByRole('list').last().locator('button[aria-pressed]')
   await rows.first().waitFor()
   if (await page.getByRole('button', { name: /Mark (un)?watched|Mark all watched/ }).count()) throw new Error('music shows "Mark watched"')
@@ -85,6 +88,7 @@ async function run(name) {
   step('it keeps playing on another page')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Discover' }).click()
   await page.waitForURL(`${base}/discover`)
+  await shown(page)
   const before = await time()
   await page.waitForTimeout(1200)
   if (!((await time()) > before)) throw new Error('music stopped on navigation')
@@ -99,6 +103,7 @@ async function run(name) {
   await page.goto(`${base}/title/s-${key}-${albumId}`)
   await page.locator('main').getByRole('link', { name: artistName, exact: true }).click()
   await page.waitForURL(`${base}/title/s-${key}-${artistId}`)
+  await shown(page)
   await page.getByRole('heading', { level: 1, name: artistName }).waitFor()
 
   if (errors.length) throw new Error(errors.join('\n'))

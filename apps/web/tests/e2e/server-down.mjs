@@ -4,6 +4,7 @@
 // The server has a "Movies" library with at least one title, and an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -39,6 +40,7 @@ try {
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.locator('[data-media]').first().waitFor({ timeout: 20_000 })
 
   step('the server stops answering')

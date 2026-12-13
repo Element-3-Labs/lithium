@@ -3,6 +3,7 @@
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/equalizer.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) whose songs have genre tags.
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const library = process.env.LIBRARY ?? 'Music'
@@ -32,6 +33,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.request.put(`${base}/api/v1/me/equalizer`, { data: { enabled: false, preset: 'flat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 } })
 
   const openCard = async () => {
@@ -69,7 +71,11 @@ async function run(name) {
 
   step('music plays through the equalizer')
   await page.getByRole('link', { name: library, exact: true }).first().click()
-  await page.locator('main a[href^="/title/"]').first().click()
+  await page.waitForURL(/\/libraries\//)
+  await shown(page)
+  await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+  await page.waitForURL(/\/title\//)
+  await shown(page)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1.5, null, { timeout: 20000 })
   if ((await page.evaluate(() => window.__routed)) < 1) throw new Error('the song didn’t go through the equalizer')
@@ -102,8 +108,10 @@ async function run(name) {
   if (!artist || artist === album) throw new Error(`the artist doesn’t link to its own page: ${artist}`)
   await links.nth(1).click()
   await page.waitForURL((url) => url.pathname === album)
+  await shown(page)
   await links.nth(0).click()
   await page.waitForURL((url) => url.pathname === artist)
+  await shown(page)
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   console.log(`✓ [${name}] equalizer`)

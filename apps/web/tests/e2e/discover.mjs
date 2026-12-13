@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const db = process.env.DB
@@ -22,6 +23,7 @@ async function signIn(page, username, password) {
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 }
 
 /** Covers come from the Cover Art Archive through archive.org: give them a moment before a screenshot. */
@@ -174,6 +176,7 @@ async function run(name) {
     await rita.goto(`${base}/discover?kind=music`)
     await albums.getByRole('link', { name: 'Show all: Trending albums' }).click()
     await rita.waitForURL(/\/discover\/albums\?kind=music/)
+    await shown(rita)
     await rita.getByRole('heading', { level: 1, name: 'Trending albums' }).waitFor()
     await rita.getByRole('main').getByRole('listitem').first().waitFor({ timeout: 30000 })
     await covers(rita)

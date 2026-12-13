@@ -1,4 +1,5 @@
 import { volumeOnDevice } from '@/lib/phone'
+import { startsGesture, usePinch } from '@/hooks/useTrackpad'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt } from '@lithium/core'
@@ -164,6 +165,9 @@ function preferNativeHls(element: HTMLMediaElement) {
 /** The music's share of its volume while a voice command is heard. */
 const DUCKED = 0.12
 
+
+/** Trackpad pixels per 5 s of scrubbing. */
+const SCRUB_PX = 40
 export default function MediaPlayer(props: Props) {
   const { item, fileId, download, meta, episodes, next, markers } = props
   const latestProps = useRef(props)
@@ -1072,6 +1076,35 @@ export default function MediaPlayer(props: Props) {
       else close()
     }
   }
+  // A trackpad on the video: two fingers sideways scrub (5 s each 40 px, fingers right go forward),
+  // a pinch out fills the screen (cropping the picture), a pinch in fits it again.
+  const [fill, setFill] = useState(false)
+  usePinch(root, (way) => setFill(way === 'out'), !audioOnly)
+  const skipRef = useRef(skipBy)
+  skipRef.current = skipBy
+  useEffect(() => {
+    const el = root.current
+    if (!el || audioOnly) return
+    let sum = 0
+    let sideways = false
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return
+      if (startsGesture(event)) {
+        sum = 0
+        sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY)
+      }
+      if (!sideways) return
+      event.preventDefault()
+      sum -= event.deltaX
+      while (Math.abs(sum) >= SCRUB_PX) {
+        skipRef.current(Math.sign(sum) * 5)
+        sum -= Math.sign(sum) * SCRUB_PX
+      }
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [audioOnly])
+
   if (audioOnly) {
     const poster = meta?.poster ?? item?.poster_url
     const song = item && {
@@ -1170,7 +1203,7 @@ export default function MediaPlayer(props: Props) {
           </div>
         )}
         {/* Fits the window both ways (a phone on its side is shorter than the picture), letterboxed. */}
-        <video {...mediaProps} className="size-full object-contain" />
+        <video {...mediaProps} className={cn('size-full', fill ? 'object-cover' : 'object-contain')} />
         {loading && !error && (
           <div className="pointer-events-none absolute grid place-items-center gap-4" aria-live="polite">
             <span className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-white" />

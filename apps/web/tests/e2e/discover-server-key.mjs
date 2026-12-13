@@ -3,6 +3,7 @@
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/discover-server-key.mjs
 // The UI is built without VITE_TMDB_KEY; the server has a TMDB key and a `rita` user. TMDB is live.
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.'
@@ -22,6 +23,7 @@ await page.getByLabel('Username').fill('rita')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('Discover → Movies: rows from TMDB, through the server')
 await page.goto(`${base}/discover`)
@@ -35,6 +37,7 @@ await page.screenshot({ path: `${out}/discover-server-key.png` })
 step('a movie’s page opens with its details')
 await page.getByRole('region', { name: 'Trending this week' }).locator('a[href^="/title/tmdb-"]').first().click()
 await page.waitForURL(/\/title\/tmdb-/)
+await shown(page)
 await page.getByRole('heading', { level: 1 }).waitFor()
 if (await page.getByText('need a TMDB key').count()) throw new Error('movie details ask for a key')
 

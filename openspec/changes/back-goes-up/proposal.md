@@ -1,0 +1,19 @@
+## Why
+Back went to whatever page came before, so its target depended on how the person got there, and on desktop and iPad the page it returned to was built again (layout shifts, lost place). People expect Back to climb the app: an album to its artist, its library, then Home. On the Apple TV, pressing Back a few times too many left the app.
+
+## What Changes
+- Back (the Back button, Escape, Backspace, ⌘[ / Alt+←, the mouse's back button, a TV remote's Back) goes to the page above, wherever the person came from:
+  - album → artist → its library → Home; track → album;
+  - episode → season → show → its library → Home;
+  - movie, show, artist, video → its library → Home;
+  - a Discover row → Discover, a playlist → Playlists, a settings page → Settings, server pages up their own tree, everything else → Home.
+  Back on Home does nothing. A page above that is kept (below) shows again as it was; otherwise it replaces the page in history.
+- Pages are kept alive under the next one at every width (desktop, iPad), not only on phones, ; beside the phone's slides, page changes are a quick cross-fade (no poster morph); TV mode keeps one page (memory).
+- The media menu gains "Go to artist" (track), "Go to show" (episode) and "Go to <library>" (every title, not on that library's page).
+- Apple TV: only holding Back leaves the app; Back with nothing to go back to goes to Home, and on Home brings the focus back to its top. The Apple TV follows the same parents.
+
+## Impact
+- `packages/core/src/parents.ts` (`pageParent`, `titleParent`), shared by the web and the Apple TV.
+- Web: `lib/parentPage.ts`, `BackButton`, `lib/tv.ts`, `main.tsx`, `lib/nav.tsx` (the cross-fade beside the phone), `layouts/Default.tsx`, `PageStack`, `lib/pageStack.ts`, the title page, `ItemMenu`.
+- Apple TV: `_layout.tsx` (Menu key), `ItemMenu.tsx`, Back.
+- Risk: App Review may reject an Apple TV app whose Back doesn't leave from Home; the fallback is "press Back twice to leave".

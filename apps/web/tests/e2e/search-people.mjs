@@ -3,6 +3,7 @@
 // The server has Movies (Heat 1995, Night Sky), TV Shows (Breaking Bad, Severance), Music (Daft Punk), Clips (Sunset clip) matched with TMDB, and an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -27,6 +28,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
 
   step('Search opens with the box focused and a hint')
   await page.goto(`${base}/search`)
@@ -44,6 +46,7 @@ async function run(name) {
   ]) {
     await box.fill(query)
     await page.waitForURL(`${base}/search?q=${encodeURIComponent(query).replace(/%20/g, '+')}`)
+    await shown(page)
     await own.locator('a[data-media][href^="/title/"]', { hasText: title }).first().waitFor()
   }
   // The movie's tile names its year.
@@ -66,9 +69,11 @@ async function run(name) {
   if (!focused?.includes('Heat')) throw new Error(`Down from the box focused ${focused ?? 'no result'}`)
   await page.keyboard.press('Enter')
   await page.waitForURL(/\/title\//)
+  await shown(page)
   await titleIs('Heat')
   await page.goBack()
   await page.waitForURL(/\/search\?q=Heat/)
+  await shown(page)
 
   step('nothing found says so, and an empty box shows the hint again')
   await box.fill('zqxjvw nothing here')
@@ -77,6 +82,7 @@ async function run(name) {
   await box.fill('')
   await page.getByText('Search your server, then titles you could add or stream.').waitFor()
   await page.waitForURL(`${base}/search`)
+  await shown(page)
 
   step('a result opens its title, with its cast')
   await box.fill('Heat')
@@ -88,6 +94,7 @@ async function run(name) {
   step('an actor in the cast opens their page: name, count, their role, the title')
   await cast.getByRole('link', { name: /Al Pacino/ }).click()
   await page.waitForURL(/\/people\//)
+  await shown(page)
   await titleIs('Al Pacino')
   await main.getByRole('heading', { name: 'Al Pacino', level: 1 }).waitFor()
   await main.getByText('In 1 title on this server').waitFor()

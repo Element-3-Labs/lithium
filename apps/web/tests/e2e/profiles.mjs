@@ -4,6 +4,7 @@
 // Usage (through the runner): A_URL (the golden fixture), B_URL (a blank server with the `alex` owner),
 // OUT_DIR. Both owners are `alex` / "a long password".
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const A = process.env.A_URL
 const B = process.env.B_URL
@@ -51,27 +52,32 @@ try {
   await page.goto(`${A}/login`)
   await signIn(page)
   await page.waitForURL(`${A}/`)
+  await shown(page)
   await page.goto(`${A}/connect`)
   await page.getByLabel('Server address').fill(new URL(B).host)
   await page.getByRole('button', { name: 'Connect' }).click()
   await page.getByLabel('Username').waitFor()
   await signIn(page)
   await page.waitForURL(`${A}/`)
+  await shown(page)
 
   step('no profiles yet: Who’s watching? says where to add them')
   await page.goto(`${A}/profiles`)
   await page.getByText('No profiles yet.', { exact: false }).waitFor()
   await page.getByRole('link', { name: 'Settings → Profiles' }).click()
   await page.waitForURL(`${A}/settings/profiles`)
+  await shown(page)
 
   step('Add a PIN opens Alex’s PIN form, ready to type')
   await page.getByRole('link', { name: 'Add a PIN' }).click()
   await page.waitForURL(/\/settings\?pin/)
+  await shown(page)
   await page.locator('#pin-new:focus').waitFor()
 
   step('Profiles is a section of Settings')
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Profiles' }).click()
   await page.waitForURL(`${A}/settings/profiles`)
+  await shown(page)
 
   step('a kid: a PIN, up to 12, one library on A, nothing on B')
   await page.getByRole('button', { name: 'Add a profile' }).click()
@@ -97,6 +103,7 @@ try {
   for (const digit of '1234') await page.keyboard.press(digit)
   await page.keyboard.press('Enter')
   await page.waitForURL(`${A}/`)
+  await shown(page)
   await page.locator('nav a[href^="/libraries/"]').first().waitFor()
   const libraries = await page.locator('nav a[href^="/libraries/"]').allInnerTexts()
   if (libraries.length !== 1 || !libraries[0].includes(libraryName)) throw new Error(`the kid sees ${JSON.stringify(libraries)}, not only ${libraryName}`)
@@ -116,6 +123,7 @@ try {
   step('back to Alex, who has no PIN')
   await enter(page, 'Alex')
   await page.waitForURL(`${A}/`)
+  await shown(page)
   const asAlex = await whoIsIn(page)
   for (const url of [A, B]) if (asAlex[new URL(url).origin]?.display_name !== 'Alex') throw new Error(`on ${url} the device is not Alex's again`)
   if (asAlex[new URL(A).origin].audio_language === 'fre') throw new Error('the kid’s language reached Alex')
@@ -125,6 +133,7 @@ try {
   await second.goto(`${B}/login`)
   await signIn(second)
   await second.waitForURL(`${B}/`)
+  await shown(second)
   await second.goto(`${B}/profiles`)
   await second.getByRole('button', { name: 'Kid' }).waitFor()
   await second.screenshot({ path: `${out}/profiles-second-device.png` })

@@ -5,6 +5,7 @@
 // The golden fixture (owner `alex`, Daft Punk's "Aerodynamic"); the server talks to the stand-ins.
 import { chromium, webkit } from 'playwright-core'
 import { PASSWORD, session } from './fixture.mjs'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18817'
 const fake = process.env.E2E_LISTENING_URL
@@ -42,6 +43,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill(PASSWORD)
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('Settings → Music apps → Listening history')
 await page.goto(`${base}/settings/music-apps`)

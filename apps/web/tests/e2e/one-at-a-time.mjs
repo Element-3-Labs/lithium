@@ -4,6 +4,7 @@
 // Usage: BASE_URL=http://localhost:18880 LIBRARY=Music BROWSERS=chrome node tests/e2e/one-at-a-time.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 4+ songs.
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18880'
 const library = process.env.LIBRARY ?? 'Music'
@@ -28,8 +29,13 @@ for (const name of browsers) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   await page.getByRole('link', { name: library, exact: true }).click()
-  await page.locator('main a[href^="/title/"]').first().click()
+  await page.waitForURL(/\/libraries\//)
+  await shown(page)
+  await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+  await page.waitForURL(/\/title\//)
+  await shown(page)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
   const bar = page.getByRole('region', { name: /Now playing/ })
   await page.waitForFunction(() => window.__playing() === 1, null, { timeout: 20000 })

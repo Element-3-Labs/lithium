@@ -1,13 +1,15 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
+import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { libraries } from '@/lib/libraries'
 import { useLongPress } from '@/lib/longPress'
 import { canDownload, download } from '@/lib/mediaDownloads'
 import { useNav } from '@/lib/nav'
@@ -124,7 +126,10 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   // Favorites and Later labels follow what's in them.
   builtins.use()
   const admin = isAdminOf(useServers().find((s) => s.key === server))
-  return itemActions(item, server, ref, { navigate, admin })
+  // "Go to" names the library once the list is in, and isn't offered on the library's own page.
+  libraries.list.use()
+  const here = useLocation().pathname
+  return itemActions(item, server, ref, { navigate, admin, here })
 }
 
 /** What a radio can start from. */
@@ -133,7 +138,7 @@ const RADIO_SEEDS = ['artist', 'album', 'track']
 const OFFLINE_KINDS = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
 
 /** `useItemActions` outside React (the command palette's actions on a result). */
-export function itemActions(item: Item, server: string, ref: string, { navigate, admin }: { navigate: (to: string) => unknown; admin: boolean }): MenuAction[] {
+export function itemActions(item: Item, server: string, ref: string, { navigate, admin, here }: { navigate: (to: string) => unknown; admin: boolean; here?: string }): MenuAction[] {
   const save: MenuAction[] = canDownload(server) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void download(server, item.id).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`)), group: true }] : []
   // Kept on this device to play without a network (videos in the device's chosen quality).
   if (item.can_download && offlineSupported() && OFFLINE_KINDS.includes(item.kind)) {
@@ -145,6 +150,23 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
     )
   }
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
+  /** Two levels up (an episode's show, a track's artist): items know only their parent, so it's read first. */
+  const grandparent = (label: string, icon: LucideIcon): MenuAction[] =>
+    item.parent_id == null
+      ? []
+      : [
+          {
+            label,
+            icon,
+            onSelect: () =>
+              void unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id: item.parent_id! } } }))
+                .then((parent) => (parent.parent_id == null ? toast.error(`Couldn’t find it: ${parent.title} has none`) : navigate(`/title/s-${server}-${parent.parent_id}`)))
+                .catch((e: Error) => toast.error(e.message)),
+          },
+        ]
+  const libraryPath = `/libraries/${server}/${item.library_id}`
+  const library = libraries.list.get().find((l) => l.server === server && l.id === item.library_id)
+  const toLibrary: MenuAction[] = here === libraryPath ? [] : [{ label: `Go to ${library?.name ?? 'library'}`, icon: LibraryIcon, onSelect: () => navigate(libraryPath) }]
   async function setWatched(watched: boolean) {
     const path = { params: { path: { id: item.id } } }
     try {
@@ -165,7 +187,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(server, { seed: item.id }, item.title) }] : []),
       ...(item.kind === 'video' ? watchedActions(true) : []),
-      ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
+      ...[...(up?.onSelect ? [{ ...up, onSelect: up.onSelect }] : []), ...(item.kind === 'track' ? grandparent('Go to artist', MicVocal) : []), ...toLibrary].map((a, i) => ({ ...a, group: i === 0 })),
       ...playlistActions(item, server),
       ...save,
     ]
@@ -177,8 +199,12 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   if (resumable) actions.push({ label: 'Play from the beginning', icon: RotateCcw, onSelect: go('start') })
   actions.push(...watchedActions())
   const parent = open(item.parent_id)
-  if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
-  if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
+  const goTo: MenuAction[] = [
+    ...(parent && item.kind === 'episode' ? [{ label: 'Go to season', icon: Tv, onSelect: parent }, ...grandparent('Go to show', Tv)] : []),
+    ...(parent && item.kind === 'season' ? [{ label: 'Go to show', icon: Tv, onSelect: parent }] : []),
+    ...toLibrary,
+  ]
+  actions.push(...goTo.map((a, i) => ({ ...a, group: i === 0 })))
   actions.push(...playlistActions(item, server))
   actions.push(...save)
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })

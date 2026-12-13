@@ -1,4 +1,5 @@
 import { useSmoothScroll } from '@/lib/smoothScroll'
+import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { formatDuration } from '@lithium/core'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
@@ -48,6 +49,8 @@ export default function QueuePanel() {
   const list = useRef<HTMLOListElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const dragToClose = useDragToClose(sheet, () => queuePanel.set(false))
+  // Two fingers down on a trackpad close it too, once its list is at its top.
+  useTrackpadSwipe(sheet, { down: () => queuePanel.set(false) }, open)
   const [said, setSaid] = useState('')
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)

@@ -1,7 +1,7 @@
 import { volumeOnDevice } from '@/lib/phone'
 import { formatDuration } from '@lithium/core'
 import { ChevronUp, Music, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
-import { type ComponentProps, type CSSProperties, Fragment, type ReactNode, type Ref } from 'react'
+import { type ComponentProps, type CSSProperties, Fragment, type ReactNode, type Ref, useRef } from 'react'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
@@ -9,6 +9,7 @@ import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { dockedBar } from '@/lib/floatingUi'
 import { useSwipe } from '@/hooks/useSwipe'
+import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 
 export type MusicBarProps = {
   barRef?: Ref<HTMLDivElement>
@@ -62,9 +63,18 @@ export default function MusicBar(props: MusicBarProps) {
   const { onExpand } = props
   // On phones, what the full player has: the queue's buttons, the app picker and stop.
   const slim = onExpand && 'hidden sm:inline-flex'
-  const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, up: onExpand })
+  const ways = { left: props.onNext, right: props.onPrevious, up: onExpand }
+  const swipe = useSwipe(ways)
+  // The same with two fingers on a trackpad.
+  const bar = useRef<HTMLDivElement | null>(null)
+  useTrackpadSwipe(bar, ways, !!onExpand)
+  const ref = (el: HTMLDivElement | null) => {
+    bar.current = el
+    if (typeof props.barRef === 'function') props.barRef(el)
+    else if (props.barRef) props.barRef.current = el
+  }
   return (
-    <div ref={props.barRef} data-bottom-bar role="region" aria-label={props.label} className={cn(dockedBar, '@container', onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
+    <div ref={ref} data-swipes={onExpand ? '' : undefined} data-bottom-bar role="region" aria-label={props.label} className={cn(dockedBar, '@container', onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
       {props.children}
       {/* A bar too narrow for its timeline (it needs about 64rem beside the song and the buttons): a line along its top shows how far the song is. */}
       {duration > 0 && (

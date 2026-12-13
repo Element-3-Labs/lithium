@@ -10,6 +10,7 @@
 // Music; the script adds a playlist of everything ("Everything", 15 entries) to Home for a long row.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -119,6 +120,7 @@ async function run(name) {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  await shown(page)
   const made = await page.evaluate(async () => {
     const send = async (method, url, body) => {
       const r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -197,6 +199,7 @@ async function run(name) {
   await sideTo('Movies')
   await press('Enter')
   await page.waitForURL(/\/libraries\//)
+  await shown(page)
   await onFirstMedia()
   await expectRing('the library’s first media')
 
@@ -207,6 +210,7 @@ async function run(name) {
   if (!f.media || f.href === first.href) throw new Error(`Right in the library went to ${show(f)}`)
   await press('Enter')
   await page.waitForURL(`${base}${f.href}`)
+  await shown(page)
   await page.waitForTimeout(800)
   await backTo(f)
   await expectRing('the library tile after Back')
@@ -216,6 +220,7 @@ async function run(name) {
   await sideTo('Home')
   await press('Enter')
   await page.waitForURL(`${base}/`)
+  await shown(page)
   // Also when a lower row (the playlist's) loads before the ones above it.
   await onFirstMedia()
   await expectRing('Home’s first media')
@@ -234,6 +239,7 @@ async function run(name) {
   f = await focused()
   await press('Enter')
   await page.waitForURL(/\/title\//)
+  await shown(page)
   await page.waitForTimeout(800)
   await backTo(f)
   await expectRing('the tile after Back')
@@ -245,12 +251,13 @@ async function run(name) {
   if (f.nth < 1) throw new Error(`the Movies row's first title isn't a second copy: ${show(f)}`)
   await press('Enter')
   await page.waitForURL(`${base}${f.href}`)
+  await shown(page)
   await page.waitForTimeout(800)
   await backTo(f)
   await expectRing('the later row’s tile after Back')
   await page.screenshot({ path: `${out}/keyboard-focus-${name}-back.png` })
 
-  step('TV mode: Home starts on its first media; Right, Enter, then Escape (Back) return to the tile')
+  step('TV mode: Home starts on its first media; Right, Enter, then Escape (Back) climbs to Home, one page above at a time, and Home starts on its first media')
   const tv = await context.newPage()
   tv.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
   await tv.goto(`${base}/?tv=1`)
@@ -262,17 +269,17 @@ async function run(name) {
   await expectRing('a tile in TV mode', tv)
   await press('Enter', tv)
   await tv.waitForURL(/\/title\//)
+  await shown(tv)
   await tv.waitForTimeout(800)
-  await tv.keyboard.press('Escape')
-  await tv.waitForURL(`${base}/?tv=1`)
-  await tv
-    .waitForFunction(({ href, nth }) => {
-      const a = document.activeElement
-      return a?.getAttribute('href') === href && [...document.querySelectorAll(`main a[href="${CSS.escape(href)}"]`)].indexOf(a) === nth
-    }, f, { timeout: 10000 })
-    .catch(async () => {
-      throw new Error(`Escape in TV mode didn't return focus to ${show(f)}: ${show(await focused(tv))}`)
-    })
+  // The title's artist or library, then Home: each Escape one page up, never more than three.
+  for (let i = 0; new URL(tv.url()).pathname !== '/'; i++) {
+    if (i === 3) throw new Error(`Escape in TV mode didn't reach Home: ${tv.url()}`)
+    const was = tv.url()
+    await tv.keyboard.press('Escape')
+    await tv.waitForFunction((w) => location.href !== w, was)
+    await tv.waitForTimeout(500)
+  }
+  await onFirstMedia(tv)
   await tv.screenshot({ path: `${out}/keyboard-focus-${name}-tv.png` })
 
   step('TV mode: each page starts where it should (Play, the first album, a settings page’s own control), never on Back')
@@ -305,7 +312,7 @@ async function run(name) {
   await tv.goto(`${base}/playlists`)
   await onFirstMedia(tv)
   // "Everything" (Favorites and Later are empty: their Play is off, and they start on their first button).
-  await tv.goto(base + (await tv.locator('main a[data-media]', { hasText: 'Everything' }).first().getAttribute('href')))
+  await tv.goto(base + (await tv.locator('main a[data-media]:not([inert] a)', { hasText: 'Everything' }).first().getAttribute('href')))
   await startsOn('a playlist', onPlay)
   await tv.goto(`${base}/settings/notifications`)
   await startsOn('the notifications settings', () => document.activeElement?.getAttribute('role') === 'switch')
@@ -315,11 +322,13 @@ async function run(name) {
   await onFirstMedia(tv)
   await press('Enter', tv)
   await tv.waitForURL(/\/title\//)
+  await shown(tv)
   await startsOn('the movie opened from the library', onPlay)
   for (let i = 0; i < 6 && !(await tv.evaluate(() => !!document.activeElement?.closest('[data-back]'))); i++) await press('ArrowUp', tv)
   if (!(await tv.evaluate(() => !!document.activeElement?.closest('[data-back]')))) throw new Error(`Up from Play didn't reach Back: ${show(await focused(tv))}`)
   await press('Enter', tv)
   await tv.waitForURL(`${base}${movies}`)
+  await shown(tv)
   await startsOn('the library after Back', () => !!document.activeElement?.closest('main [data-media]'))
 
   step('Backspace goes back from a page, but only deletes in a field')
@@ -327,9 +336,11 @@ async function run(name) {
   const before = page.url()
   await page.getByRole('link', { name: 'Playback', exact: true }).first().click()
   await page.waitForURL(`${base}/settings/playback`)
+  await shown(page)
   await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press('Backspace')
   await page.waitForURL(before)
+  await shown(page)
   await page.locator('main').getByRole('button', { name: /^Profile/ }).first().click()
   const field = page.getByLabel('Name')
   await field.fill('Alex')

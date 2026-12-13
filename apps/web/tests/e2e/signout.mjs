@@ -2,6 +2,7 @@
 // Usage: APP_URL=http://localhost:4173 SERVER=localhost:18814 node tests/e2e/signout.mjs
 // The server has an `alex` / "a long password" account; APP_URL serves the web build (vite preview).
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const app = process.env.APP_URL ?? 'http://localhost:4173'
 const server = process.env.SERVER ?? 'localhost:18814'
@@ -27,6 +28,7 @@ await page.getByLabel('Server address').fill(server)
 await page.getByRole('button', { name: 'Connect' }).click()
 await signIn()
 await page.waitForURL(`${app}/`)
+await shown(page)
 
 step('signing out of the only server stays in Lithium')
 await page.goto(`${app}/settings/servers`)
@@ -37,12 +39,14 @@ if (!page.url().endsWith('/settings/servers')) throw new Error(`left for ${page.
 step('opening Home comes back to the servers')
 await page.goto(`${app}/`)
 await page.waitForURL(`${app}/settings/servers`)
+await shown(page)
 await page.getByRole('link', { name: 'Add a server' }).waitFor()
 
 step('signs in again from there')
 await page.getByRole('link', { name: 'Sign in again' }).click()
 await signIn()
 await page.waitForURL(`${app}/`)
+await shown(page)
 await page.goto(`${app}/settings/servers`)
 await page.getByRole('button', { name: 'Sign out of this server' }).waitFor()
 

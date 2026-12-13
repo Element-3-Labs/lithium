@@ -4,6 +4,7 @@
 // The server has `alex` / "a long password", a music library (LIBRARY) with songs of 10 s or more,
 // and enough on Home to scroll.
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const library = process.env.LIBRARY ?? 'Music'
@@ -18,6 +19,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 await page.evaluate(() => localStorage.removeItem('lithium-remember'))
 
 const bar = page.getByRole('region', { name: /Now playing/ })
@@ -25,7 +27,11 @@ const time = () => page.evaluate(() => document.querySelector('audio')?.currentT
 
 step('a reload brings the song back where it was, paused, with the queue panel open')
 await page.getByRole('link', { name: library, exact: true }).click()
-await page.locator('main a[href^="/title/"]').first().click()
+await page.waitForURL(/\/libraries\//)
+await shown(page)
+await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+await page.waitForURL(/\/title\//)
+await shown(page)
 await page.getByRole('button', { name: 'Play', exact: true }).first().click()
 await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1, null, { timeout: 20000 })
 const title = await page.evaluate(() => navigator.mediaSession.metadata?.title)
@@ -108,7 +114,7 @@ await page.getByRole('switch', { name: 'Where the song was' }).click()
 step('Back returns to where the page was scrolled')
 // Home: its rows of titles make a page long enough to scroll.
 await page.goto(base + '/')
-await page.locator('main a[href^="/title/"]').first().waitFor()
+await page.locator('main a[href^="/title/"]:not([inert] a)').first().waitFor()
 await page.waitForTimeout(1500)
 const scrolled = Math.min(1500, await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - 50))
 if (scrolled <= 600) throw new Error('Home isn’t long enough to scroll')
@@ -116,10 +122,11 @@ await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), scrolled)
 await page.waitForTimeout(300)
 const at = await page.evaluate(() => scrollY)
 await page.evaluate(() => {
-  const link = [...document.querySelectorAll('main a[href^="/title/"]')].find((a) => a.getBoundingClientRect().top > 0)
+  const link = [...document.querySelectorAll('main a[href^="/title/"]:not([inert] a)')].find((a) => a.getBoundingClientRect().top > 0)
   link.click()
 })
 await page.waitForURL(/\/title\//)
+await shown(page)
 await page.waitForTimeout(800)
 if ((await page.evaluate(() => scrollY)) > 5) throw new Error('a new page didn’t start at the top')
 await page.goBack()

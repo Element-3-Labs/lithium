@@ -7,6 +7,7 @@
 // The server has an `alex` owner account and a Music library with an album of 3 songs or more, its first with a synced `.lrc`.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -47,10 +48,12 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 
 step('an album plays; on a phone the full player opens')
 await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
 await page.waitForURL(`${base}/music`)
+await shown(page)
 // On a phone each page slides in over the last, which stays (hidden) under it: tap the top page's
 // tiles once it has come in (the address changes a moment before the new page is drawn on top).
 const tap = async (target) => {

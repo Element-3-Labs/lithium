@@ -2,7 +2,7 @@ import { type ComponentProps, forwardRef } from 'react'
 import { isPhone } from '@/lib/phone'
 import { Link as RouterLink, type NavigateOptions, type To, useNavigate } from 'react-router'
 
-/** A link with the app's page transition (the poster's move; on a phone, the page stack slides instead). */
+/** A link with the app's page transition: a quick cross-fade; at phone width the page stack slides instead. */
 export const Link = forwardRef<HTMLAnchorElement, ComponentProps<typeof RouterLink>>(function Link(props, ref) {
   return <RouterLink ref={ref} viewTransition={!isPhone()} {...props} />
 })

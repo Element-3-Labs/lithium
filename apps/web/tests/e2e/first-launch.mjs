@@ -2,6 +2,7 @@
 // profile with a PIN, the other apps skipped), then Who's watching? and the checklist on Home.
 // Usage: LITHIUM_URL=http://localhost:18814 MEDIA_DIR=/folder/holding/TV\ Shows BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/first-launch.mjs
 import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18814'
 const media = process.env.MEDIA_DIR
@@ -33,6 +34,7 @@ async function pickFolder(path) {
 step('you')
 await page.goto(base)
 await page.waitForURL('**/setup')
+await shown(page)
 await page.getByLabel('Your name').fill('Alex')
 await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
@@ -83,6 +85,7 @@ step('the equalizer by genre: a step of its own, ticked once it follows the genr
 if (await ticked('Try the equalizer by genre')) throw new Error('the equalizer step is ticked before trying it')
 await checklist.getByRole('link', { name: 'Try the equalizer by genre' }).click()
 await page.waitForURL(/\/settings\/playback\?equalizer/)
+await shown(page)
 // The Equalizer opens by itself: its switch shows without a click.
 const equalizerOn = page.getByRole('switch', { name: 'Equalizer', exact: true })
 await equalizerOn.waitFor()
@@ -101,6 +104,7 @@ await page.getByRole('button', { name: 'Kid' }).click()
 for (const digit of '1234') await page.keyboard.press(digit)
 await page.keyboard.press('Enter')
 await page.waitForURL(`${base}/`)
+await shown(page)
 await page.locator('nav a[href^="/libraries/"]').first().waitFor()
 
 if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)

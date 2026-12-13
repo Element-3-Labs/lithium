@@ -2,6 +2,7 @@
 // a poster or link dragged inside the app does nothing (no overlay, no "Drop a .torrent file").
 // Usage: BASE_URL=http://localhost:18802 node tests/e2e/torrent-drop.mjs (an admin `alex` / "a long password")
 import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const step = (text) => console.log(`• [chrome] ${text}`)
@@ -14,6 +15,7 @@ await page.getByLabel('Username').fill('alex')
 await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
+await shown(page)
 await page.locator('[data-media] img').first().waitFor()
 
 step('a poster dragged inside the app: the drag is refused, no overlay')
@@ -44,6 +46,7 @@ await page.dispatchEvent('body', 'dragover', { dataTransfer })
 await page.getByText(overlay).waitFor()
 await page.dispatchEvent('body', 'drop', { dataTransfer })
 await page.waitForURL(/\/server\/[^/]+\/downloads/)
+await shown(page)
 await page.getByText(overlay).waitFor({ state: 'hidden' })
 
 console.log('✓ only files from outside the app count as torrent drops')
