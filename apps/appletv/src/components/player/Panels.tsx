@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { qualities, SUBTITLE_SIZES, type SubtitleSize, streamInfoRows, subtitleLabel, trackLabel, unwrap } from '@lithium/core'
+import { NUDGE_MS, offsetLabel, qualities, SUBTITLE_SIZES, type SubtitleSize, streamInfoRows, subtitleLabel, timingSource, trackLabel, unwrap } from '@lithium/core'
 import { motion } from '@lithium/tokens'
 import { Check } from 'lucide-react-native'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
 import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import type { PlayerEpisode } from '@/lib/series'
+import type { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { ServerScope, useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
@@ -82,6 +83,8 @@ export function SettingsPanel(props: {
   onFind?: () => void
   /** Once the sheet is gone (a dialog opened under it couldn't take the focus). */
   onDismiss?: () => void
+  /** The shown subtitle's timing; absent without one. */
+  timing?: ReturnType<typeof useSubtitleTiming>
 }) {
   const theme = useTheme()
   const { session, audio, subtitle, quality, size } = props
@@ -121,6 +124,8 @@ export function SettingsPanel(props: {
             </Focusable>
           )}
         </Group>
+
+        {props.timing && <TimingControls timing={props.timing} />}
 
         <Group label="Subtitle size">
           {SUBTITLE_SIZES.map((value) => (
@@ -209,5 +214,36 @@ export function EpisodeList({ open, onClose, episodes, current, onPlay }: { open
         })}
       </View>
     </Sheet>
+  )
+}
+
+/** Earlier / later by 0.1 s, the value and where it comes from, Sync to voices, Reset (web SettingsPanel's). */
+function TimingControls({ timing }: { timing: ReturnType<typeof useSubtitleTiming> }) {
+  const theme = useTheme()
+  const button = (label: string, onPress: () => void, options: { accent?: boolean; disabled?: boolean; name?: string; grow?: boolean } = {}) => (
+    <Focusable ring={false} accessibilityRole="button" accessibilityLabel={options.name ?? label} disabled={options.disabled} onPress={onPress} style={options.grow ? { flex: 1 } : undefined}>
+      {({ focused }) => (
+        <View style={{ paddingHorizontal: space[3], paddingVertical: space[2.5], borderRadius: radius.md, alignItems: 'center', backgroundColor: focused ? theme.surfaceRaised : undefined, opacity: options.disabled ? 0.5 : 1 }}>
+          <Text style={[type.body, { color: options.accent ? theme.accent : colors.foreground, fontVariant: ['tabular-nums'] }]}>{label}</Text>
+        </View>
+      )}
+    </Focusable>
+  )
+  return (
+    <View style={{ gap: space[1] }}>
+      <Text style={[type.label, { letterSpacing: 0.025 * px(12), textTransform: 'uppercase', color: colors.muted, paddingHorizontal: space[3], paddingBottom: space[1] }]}>Subtitle timing</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[1] }}>
+        {button('−0.1 s', () => timing.nudge(-NUDGE_MS), { name: 'Subtitles 0.1 s earlier' })}
+        <View style={{ flex: 1, alignItems: 'center' }} accessibilityLiveRegion="polite">
+          <Text style={[type.title, { color: colors.foreground, fontVariant: ['tabular-nums'] }]}>{offsetLabel(timing.timing?.offset_ms ?? 0)}</Text>
+          <Text style={[type.label, { fontWeight: '400', color: colors.muted }]}>{timing.syncing ? 'Syncing to the voices…' : timingSource(timing.timing?.source ?? null)}</Text>
+        </View>
+        {button('+0.1 s', () => timing.nudge(NUDGE_MS), { name: 'Subtitles 0.1 s later' })}
+      </View>
+      <View style={{ flexDirection: 'row', gap: space[1] }}>
+        {button('Sync to voices', () => void timing.syncAgain(), { accent: true, disabled: timing.syncing, grow: true })}
+        {button('Reset', timing.reset, { disabled: !timing.timing, grow: true })}
+      </View>
+    </View>
   )
 }

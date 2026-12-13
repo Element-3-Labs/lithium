@@ -1,7 +1,7 @@
 import { volumeOnDevice } from '@/lib/phone'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, trackLabel, unwrap, upNextAt } from '@lithium/core'
+import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -46,6 +46,7 @@ import { fadeIn, fadeOut } from '@/lib/fader'
 import { versionLabel } from '@/lib/sources'
 import { claimNextUp, fromStart, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { appleMobile } from '@/lib/capabilities'
+import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
 import { localChanged } from '@/lib/userSync'
@@ -306,6 +307,7 @@ export default function MediaPlayer(props: Props) {
   }, [audioStream, subtitle, quality])
 
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
+  const timing = useSubtitleTiming(server ?? undefined, session?.session_id, audioOnly ? null : textSubtitle)
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const skipTo = skipAt(position, markers, upNextVisible)
   const skip = skipTo && { label: skipTo.label, onSkip: () => (skipTo.to !== 'next' ? seek(skipTo.to) : next ? next.play() : close()) }
@@ -1052,7 +1054,8 @@ export default function MediaPlayer(props: Props) {
     },
     onError: onMediaError,
     children: textSubtitle?.url && (
-      <track key={`${session?.session_id}-${textSubtitle.index}`} kind="subtitles" src={session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server)} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default ref={showTrack} />
+      // A new timing reloads it (a new element: shown again by `showTrack`), served retimed.
+      <track key={`${session?.session_id}-${textSubtitle.index}-${timing.version}`} kind="subtitles" src={session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server) + (timing.version ? `?v=${timing.version}` : '')} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default ref={showTrack} />
     ),
   }
 
@@ -1176,6 +1179,13 @@ export default function MediaPlayer(props: Props) {
         )}
       </div>
 
+      {(timing.syncing || timing.outcome) && !error && (
+        <p role="status" className={cn('pointer-events-none absolute right-6 z-20 flex items-center gap-2.5 rounded-full bg-black/70 px-4 py-2 text-sm text-white transition-[top]', controlsVisible ? 'top-20' : 'top-6')}>
+          {timing.syncing && <span className="size-4 animate-spin rounded-full border-2 border-white/25 border-t-white" aria-hidden />}
+          {syncNotice(timing.syncing, timing.outcome)}
+        </p>
+      )}
+
       {castFrom && props.cast && (
         <p role="status" className="pointer-events-none absolute inset-x-0 top-6 z-20 mx-auto w-fit rounded-full bg-black/70 px-5 py-2 text-white">
           Cast from {props.cast.from.user} · {props.cast.from.device}
@@ -1271,6 +1281,7 @@ export default function MediaPlayer(props: Props) {
         onQuality={chooseQuality}
         onSize={changeSize}
         onCloseAutoFocus={restoreFocus}
+        timing={textSubtitle && timing.available ? timing : undefined}
         onFind={
           canFind
             ? () => {

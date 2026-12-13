@@ -143,6 +143,7 @@ const SCRIPTS = {
   profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
+  'subtitle-timing': golden1,
   playlists: golden1,
   // Two short videos, Clip 1 and Clip 2 (the fixture's Clips library has one).
   queue: {

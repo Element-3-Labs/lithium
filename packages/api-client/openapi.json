@@ -10910,6 +10910,240 @@
         ]
       }
     },
+    "/api/v1/playback/{session}/subtitles/{name}/sync": {
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Syncs the track to the voices and answers its timing (`unmatched` when nothing lined up). A\ntrack with a timing already answers it at once, unless asked `again`.",
+        "operationId": "sync_subtitle",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The track's name, as in its URL",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncTrack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timing"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/playback/{session}/subtitles/{name}/timing": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "The track's timing; `null` when it has none.",
+        "operationId": "subtitle_timing",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The track's name, as in its URL (`x0`, `3`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Timing"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      },
+      "put": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Sets the track's offset by hand (its speed, if synced, stays).",
+        "operationId": "set_subtitle_timing",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The track's name, as in its URL",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOffset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "delete": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Removes the track's timing: it's served as the file has it.",
+        "operationId": "reset_subtitle_timing",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "description": "Session id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The track's name, as in its URL",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Reset"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/playback/{session}/{name}": {
       "get": {
         "tags": [
@@ -27137,6 +27371,19 @@
           }
         }
       },
+      "SetOffset": {
+        "type": "object",
+        "required": [
+          "offset_ms"
+        ],
+        "properties": {
+          "offset_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds; positive shows the cues later (at most ten minutes either way)."
+          }
+        }
+      },
       "SetPin": {
         "type": "object",
         "required": [
@@ -27623,6 +27870,14 @@
             ]
           }
         }
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "synced",
+          "hand",
+          "unmatched"
+        ]
       },
       "Spend": {
         "type": "object",
@@ -28316,6 +28571,15 @@
           }
         }
       },
+      "SyncTrack": {
+        "type": "object",
+        "properties": {
+          "again": {
+            "type": "boolean",
+            "description": "Sync even when the track has a timing already (one set by hand included)."
+          }
+        }
+      },
       "SystemCounts": {
         "type": "object",
         "required": [
@@ -28690,6 +28954,29 @@
               "null"
             ],
             "description": "For SFTP: the server's key, to save with the destination (`host_key`) so later backups\ntrust only that server."
+          }
+        }
+      },
+      "Timing": {
+        "type": "object",
+        "required": [
+          "offset_ms",
+          "speed",
+          "source"
+        ],
+        "properties": {
+          "offset_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds; positive shows the cues later."
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          },
+          "speed": {
+            "type": "number",
+            "format": "double",
+            "description": "Cue times multiplied by this first (a release at another frame rate); 1 for most."
           }
         }
       },

@@ -601,6 +601,38 @@ pub async fn session_file(
     }
 }
 
+/// A session's subtitle track `name` (`x<n>`: the n-th external file, in the order the session
+/// listed them; else an embedded stream): its stored timing's key, and its cues as the file has them.
+pub(crate) async fn subtitle_track(
+    state: &AppState,
+    session: &Session,
+    name: &str,
+) -> Result<(String, String), ApiError> {
+    let name = name.strip_suffix(".vtt").unwrap_or(name);
+    if session.file_id <= 0 {
+        return Err(ApiError::NotFound);
+    }
+    if let Some(n) = name.strip_prefix('x') {
+        let n: usize = n.parse().map_err(|_| ApiError::NotFound)?;
+        let external = crate::subtitles::external(
+            &state.db,
+            &crate::share::Blocking::new(&state.shares),
+            session.file_id,
+            &session.input,
+        )
+        .await?;
+        let file = external.into_iter().nth(n).ok_or(ApiError::NotFound)?;
+        let vtt = extract(state, &file.path, 0.0, 0).await?;
+        return Ok((
+            crate::subtitles::timing::external_key(&file),
+            String::from_utf8_lossy(&vtt).into_owned(),
+        ));
+    }
+    let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
+    let whole = embedded_track(state, session.file_id, &session.input, stream).await?;
+    Ok((crate::subtitles::timing::embedded_key(stream), whole))
+}
+
 /// A text subtitle track as WebVTT, timed for the session's start.
 #[utoipa::path(
     get,
@@ -616,34 +648,16 @@ pub async fn subtitles(
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
     let name = name.strip_suffix(".vtt").ok_or(ApiError::NotFound)?;
-    // `x<n>`: the n-th external subtitle file, in the order the session listed them.
-    let vtt = match name.strip_prefix('x') {
-        // `x<n>`: the n-th external subtitle file, in the order the session listed them.
-        Some(n) => {
-            let n: usize = n.parse().map_err(|_| ApiError::NotFound)?;
-            if session.file_id <= 0 {
-                return Err(ApiError::NotFound);
-            }
-            let external = crate::subtitles::external(
-                &state.db,
-                &crate::share::Blocking::new(&state.shares),
-                session.file_id,
-                &session.input,
-            )
-            .await?;
-            let path = external.into_iter().nth(n).ok_or(ApiError::NotFound)?.path;
-            extract(&state, &path, session.start, 0).await?
-        }
-        None => {
-            let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
-            if session.file_id > 0 {
-                let whole = embedded_track(&state, session.file_id, &session.input, stream).await?;
-                command::shift_vtt(&whole, session.start).into_bytes()
-            } else {
-                extract(&state, &session.input, session.start, stream).await?
-            }
-        }
-    };
+    // A download's session (no library file) has no stored timing: its tracks come as they are.
+    if session.file_id <= 0 {
+        let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
+        let vtt = extract(&state, &session.input, session.start, stream).await?;
+        return Ok(([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], vtt).into_response());
+    }
+    let (track, whole) = subtitle_track(&state, &session, name).await?;
+    let timing = crate::subtitles::timing::get(&state.db, session.file_id, &track).await?;
+    let (offset, speed) = timing.map_or((0.0, 1.0), |t| (t.offset_ms as f64 / 1000.0, t.speed));
+    let vtt = command::shift_vtt(&whole, session.start, offset, speed).into_bytes();
     Ok(([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], vtt).into_response())
 }
 

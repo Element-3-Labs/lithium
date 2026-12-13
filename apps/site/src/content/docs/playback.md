@@ -46,6 +46,18 @@ The player's **Settings** panel also has:
 - **Find subtitles…**: search for more subtitles and download them.
 - **Subtitle size**: how big subtitles look, on every device you use.
 
+### When subtitles are early or late
+
+A downloaded subtitle is often made for another release of the film, so it can show too early or too late. The first time you choose a subtitle file, the server matches it to the voices: the player says **Syncing subtitles to the voices…** at its top right, then how much it moved them. It listens to only a few minutes of the film, so this takes seconds. Subtitles inside the video file are made for it and aren't synced unless you ask.
+
+To fix it yourself, open **Settings** while the subtitles show. Under **Subtitle timing**:
+
+- **−0.1 s** and **+0.1 s** show the subtitles earlier or later. The change shows within a second.
+- **Sync to voices** matches them to the voices again.
+- **Reset** puts them back as the file has them.
+
+The timing is saved for this file, for everyone on the server. On Android TV, the app's own player uses the saved timing but has no buttons to change it.
+
 Text subtitles are shown by the device, so you can switch them freely. Picture subtitles have to be drawn into the video by the server: turning them on or off converts the video and restarts it from where you were.
 
 Your usual languages are in **Settings**, under **Languages**: **Audio**, and **Subtitles** (**Off**, **Only for foreign dialogue and signs**, or **Always**). The player starts with these.

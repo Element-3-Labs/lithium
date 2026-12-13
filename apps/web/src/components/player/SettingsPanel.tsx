@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
-import { qualities, SUBTITLE_SIZES, type SubtitleSize, subtitleLabel, trackLabel } from '@lithium/core'
+import { NUDGE_MS, offsetLabel, qualities, SUBTITLE_SIZES, type SubtitleSize, subtitleLabel, timingSource, trackLabel } from '@lithium/core'
 import { Check } from 'lucide-react'
 import { type ReactNode, useRef } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { useDragToClose } from '@/hooks/useSwipe'
+import type { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { cn } from '@/lib/utils'
 
 export const subtitleSizes: Record<SubtitleSize, string> = { small: '1em', medium: '1.35em', large: '1.8em' }
@@ -21,6 +22,8 @@ type Props = {
   onSubtitle: (index: number | null) => void
   onQuality: (value: number | null) => void
   onSize: (size: SubtitleSize) => void
+  /** The shown subtitle's timing; absent without one (none shown, or a copy on this device). */
+  timing?: ReturnType<typeof useSubtitleTiming>
   /** Opens subtitle search; absent where search isn't offered. */
   onFind?: () => void
   /** Where focus goes back to on close (the panels open without a trigger). */
@@ -96,6 +99,8 @@ export default function SettingsPanel(props: Props) {
             </button>
           )}
 
+          {props.timing && <TimingControls timing={props.timing} />}
+
           <Group label="Subtitle size">
             {SUBTITLE_SIZES.map((value) => (
               <Option key={value} checked={value === size} onSelect={() => props.onSize(value)}>
@@ -116,5 +121,39 @@ export default function SettingsPanel(props: Props) {
         </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** Earlier / later by 0.1 s, the value and where it comes from, Sync to voices, Reset. */
+function TimingControls({ timing }: { timing: ReturnType<typeof useSubtitleTiming> }) {
+  const offset = timing.timing?.offset_ms ?? 0
+  const source = timingSource(timing.timing?.source ?? null)
+  const button = 'rounded-md px-3 py-2.5 transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised disabled:opacity-50'
+  return (
+    <section className="flex flex-col gap-1" aria-labelledby="subtitle-timing">
+      <h3 id="subtitle-timing" className="px-3 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        Subtitle timing
+      </h3>
+      <div className="flex items-center gap-1">
+        <button type="button" className={cn(button, 'tabular-nums')} aria-label="Subtitles 0.1 s earlier" onClick={() => timing.nudge(-NUDGE_MS)}>
+          −0.1 s
+        </button>
+        <p className="flex-1 text-center" aria-live="polite">
+          <span className="block text-lg font-medium tabular-nums">{offsetLabel(offset)}</span>
+          <span className="block text-xs text-muted-foreground">{timing.syncing ? 'Syncing to the voices…' : source}</span>
+        </p>
+        <button type="button" className={cn(button, 'tabular-nums')} aria-label="Subtitles 0.1 s later" onClick={() => timing.nudge(NUDGE_MS)}>
+          +0.1 s
+        </button>
+      </div>
+      <div className="flex gap-1">
+        <button type="button" className={cn(button, 'flex-1 text-primary')} disabled={timing.syncing} onClick={() => void timing.syncAgain()}>
+          Sync to voices
+        </button>
+        <button type="button" className={cn(button, 'flex-1')} disabled={!timing.timing} onClick={timing.reset}>
+          Reset
+        </button>
+      </div>
+    </section>
   )
 }

@@ -313,3 +313,223 @@ async fn subtitle_settings_are_admin_only_and_files_need_access() {
     let response = call(&f.app, Method::GET, &uri, Some(&user), None).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+/// A 100 s film whose audio speaks (a tone) where `lines` say, and its subtitle file next to it,
+/// timed `early` seconds before the voices.
+fn film_with_subtitle(dir: &std::path::Path, early: f64) -> bool {
+    let mut lines = Vec::new();
+    let (mut at, mut n) = (3.0f64, 0u32);
+    while at < 90.0 {
+        let long = 1.0 + f64::from(n * 7 % 5) * 0.6;
+        lines.push((at, at + long));
+        at += long + 0.8 + f64::from(n * 13 % 7) * 0.9;
+        n += 1;
+    }
+    let spoken: Vec<String> = lines
+        .iter()
+        .map(|(a, b)| format!("between(t,{a:.2},{b:.2})"))
+        .collect();
+    let made = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=160x90:d=100:r=10",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=frequency=300:duration=100"])
+        .args([
+            "-af",
+            &format!("volume=0:enable='not({})'", spoken.join("+")),
+        ])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ])
+        .arg(dir.join("Film (2020).mkv"))
+        .status()
+        .is_ok_and(|s| s.success());
+    let srt: String = lines
+        .iter()
+        .enumerate()
+        .map(|(i, (a, b))| {
+            let time = |t: f64| {
+                let ms = ((t - early) * 1000.0).round() as i64;
+                format!(
+                    "00:{:02}:{:02},{:03}",
+                    ms / 60_000,
+                    ms / 1000 % 60,
+                    ms % 1000
+                )
+            };
+            format!("{}\n{} --> {}\nLine {i}\n\n", i + 1, time(*a), time(*b))
+        })
+        .collect();
+    std::fs::write(dir.join("Film (2020).en.srt"), srt).unwrap();
+    made
+}
+
+/// A subtitle made for another release, 2.4 s early: synced to the voices, the timing is shared
+/// with later sessions; one set by hand stays until synced again; someone else's session can't change it.
+#[tokio::test]
+async fn a_subtitle_is_synced_to_the_voices_and_its_timing_shared() {
+    let media = tempfile::tempdir().unwrap();
+    if !film_with_subtitle(media.path(), 2.4) {
+        eprintln!("ffmpeg missing: skipped");
+        return;
+    }
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let library = common::create_library(&app, &token, "movies", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let file: i64 = sqlx::query_scalar("SELECT id FROM media_files")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let play = |token: String| {
+        let app = app.clone();
+        async move {
+            let body = json!({ "capabilities": { "containers": ["mkv", "matroska"], "video_codecs": ["h264"], "audio_codecs": ["aac"] } });
+            let session = json(
+                call(
+                    &app,
+                    Method::POST,
+                    &format!("/api/v1/files/{file}/playback"),
+                    Some(&token),
+                    Some(body),
+                )
+                .await,
+            )
+            .await;
+            session["session_id"].as_str().unwrap().to_owned()
+        }
+    };
+    let session = play(token.clone()).await;
+    let track = format!("/api/v1/playback/{session}/subtitles/x0");
+    let send = |method: Method, uri: String, token: String, body: Option<Value>| {
+        let app = app.clone();
+        async move {
+            let response = call(&app, method, &uri, Some(&token), body).await;
+            let status = response.status();
+            (
+                status,
+                serde_json::from_str::<Value>(&common::text(response).await).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let first_cue = |vtt: String| {
+        let line = vtt.lines().find(|l| l.contains("-->")).unwrap().to_owned();
+        let from = line.split(" --> ").next().unwrap().to_owned();
+        let parts: Vec<f64> = from.split(':').map(|p| p.parse().unwrap()).collect();
+        parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
+    };
+    let served = |session: String| {
+        let app = app.clone();
+        async move {
+            common::text(
+                call(
+                    &app,
+                    Method::GET,
+                    &format!("/api/v1/playback/{session}/subtitles/x0.vtt"),
+                    None,
+                    None,
+                )
+                .await,
+            )
+            .await
+        }
+    };
+    // As the file has it: 0.6 s, the first line's 3 s less 2.4.
+    assert!((first_cue(served(session.clone()).await) - 0.6).abs() < 0.01);
+    assert_eq!(
+        send(Method::GET, format!("{track}/timing"), token.clone(), None)
+            .await
+            .1,
+        Value::Null
+    );
+
+    let (status, synced) = send(
+        Method::POST,
+        format!("{track}/sync"),
+        token.clone(),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{synced}");
+    assert_eq!(synced["source"], "synced", "{synced}");
+    assert!(
+        (synced["offset_ms"].as_i64().unwrap() - 2400).abs() <= 100,
+        "{synced}"
+    );
+    // Served on time, in a later session too.
+    let later = play(token.clone()).await;
+    assert!((first_cue(served(later.clone()).await) - 3.0).abs() <= 0.1);
+
+    // Set by hand: kept by a sync not asked again, replaced by one asked again.
+    let (status, hand) = send(
+        Method::PUT,
+        format!("{track}/timing"),
+        token.clone(),
+        Some(json!({ "offset_ms": 1000 })),
+    )
+    .await;
+    assert_eq!((status, &hand["source"]), (StatusCode::OK, &json!("hand")));
+    assert!((first_cue(served(session.clone()).await) - 1.6).abs() < 0.01);
+    assert_eq!(
+        send(
+            Method::POST,
+            format!("{track}/sync"),
+            token.clone(),
+            Some(json!({}))
+        )
+        .await
+        .1["source"],
+        "hand"
+    );
+    assert_eq!(
+        send(
+            Method::POST,
+            format!("{track}/sync"),
+            token.clone(),
+            Some(json!({ "again": true }))
+        )
+        .await
+        .1["source"],
+        "synced"
+    );
+
+    // Someone else can't change it through a session that isn't theirs.
+    let (_, other) = common::create_user(&app, &token, "rita", "user").await;
+    let (status, _) = send(
+        Method::PUT,
+        format!("{track}/timing"),
+        other,
+        Some(json!({ "offset_ms": 0 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Reset: as the file has it again.
+    assert_eq!(
+        send(
+            Method::DELETE,
+            format!("{track}/timing"),
+            token.clone(),
+            None
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    assert!((first_cue(served(session).await) - 0.6).abs() < 0.01);
+}

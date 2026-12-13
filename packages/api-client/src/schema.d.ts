@@ -2994,6 +2994,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/{session}/subtitles/{name}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Syncs the track to the voices and answers its timing (`unmatched` when nothing lined up). A
+         *     track with a timing already answers it at once, unless asked `again`.
+         */
+        post: operations["sync_subtitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/{session}/subtitles/{name}/timing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The track's timing; `null` when it has none. */
+        get: operations["subtitle_timing"];
+        /** Sets the track's offset by hand (its speed, if synced, stays). */
+        put: operations["set_subtitle_timing"];
+        post?: never;
+        /** Removes the track's timing: it's served as the file has it. */
+        delete: operations["reset_subtitle_timing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback/{session}/{name}": {
         parameters: {
             query?: never;
@@ -8087,6 +8126,13 @@ export interface components {
         SetMonitoring: {
             monitored: boolean;
         };
+        SetOffset: {
+            /**
+             * Format: int64
+             * @description Milliseconds; positive shows the cues later (at most ten minutes either way).
+             */
+            offset_ms: number;
+        };
         SetPin: {
             /** @description The account password, to confirm it's really you. */
             password: string;
@@ -8250,6 +8296,8 @@ export interface components {
             security: string;
             user?: string | null;
         };
+        /** @enum {string} */
+        Source: "synced" | "hand" | "unmatched";
         /** @description What a model's calls used, and cost when it has prices. */
         Spend: {
             /** Format: int64 */
@@ -8478,6 +8526,10 @@ export interface components {
             /** @description Titles not found in Lithium (at most 200), as the other app names them. */
             unmatched: string[];
         };
+        SyncTrack: {
+            /** @description Sync even when the track has a timing already (one set by hand included). */
+            again?: boolean;
+        };
         SystemCounts: {
             /**
              * Format: int64
@@ -8629,6 +8681,19 @@ export interface components {
              *     trust only that server.
              */
             host_key?: string | null;
+        };
+        Timing: {
+            /**
+             * Format: int64
+             * @description Milliseconds; positive shows the cues later.
+             */
+            offset_ms: number;
+            source: components["schemas"]["Source"];
+            /**
+             * Format: double
+             * @description Cue times multiplied by this first (a release at another frame rate); 1 for most.
+             */
+            speed: number;
         };
         /** @description A title to show with its poster. */
         Title: {
@@ -16791,6 +16856,149 @@ export interface operations {
                 content: {
                     "text/vtt": unknown;
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+                /** @description The track's name, as in its URL */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncTrack"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timing"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    subtitle_timing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+                /** @description The track's name, as in its URL (`x0`, `3`) */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["Timing"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_subtitle_timing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+                /** @description The track's name, as in its URL */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOffset"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timing"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset_subtitle_timing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+                /** @description The track's name, as in its URL */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

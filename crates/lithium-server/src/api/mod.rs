@@ -52,6 +52,7 @@ mod stats;
 mod stream;
 mod stream_items;
 mod subsonic;
+pub(crate) mod subtitle_timing;
 pub(crate) mod subtitles;
 mod sync;
 mod system;
@@ -409,6 +410,12 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(quality_profiles::update, quality_profiles::delete))
         .routes(routes!(subtitles::list, subtitles::download))
         .routes(routes!(subtitles::search))
+        .routes(routes!(
+            subtitle_timing::get,
+            subtitle_timing::set,
+            subtitle_timing::reset
+        ))
+        .routes(routes!(subtitle_timing::sync))
         .routes(routes!(subtitles::remove))
         .routes(routes!(subtitles::get_settings, subtitles::update_settings))
         .routes(routes!(federation::list, federation::add))

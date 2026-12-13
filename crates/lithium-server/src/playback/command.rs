@@ -389,7 +389,7 @@ pub fn webvtt_args(input: &Path, start: f64, stream: i64) -> Vec<String> {
 
 /// WebVTT timed from the start of the file, re-timed for a session that starts at `start` s:
 /// cues that ended before it are dropped, the others move earlier by `start`.
-pub fn shift_vtt(vtt: &str, start: f64) -> String {
+pub fn shift_vtt(vtt: &str, start: f64, offset: f64, speed: f64) -> String {
     let normalized = vtt.replace("\r\n", "\n");
     let mut kept = Vec::new();
     for block in normalized.split("\n\n") {
@@ -409,6 +409,8 @@ pub fn shift_vtt(vtt: &str, start: f64) -> String {
         let (Some(from), Some(to)) = (vtt_seconds(from), vtt_seconds(to)) else {
             continue;
         };
+        // The track's timing (a release at another speed, an offset), then the session's start.
+        let (from, to) = (from * speed + offset, to * speed + offset);
         if to <= start {
             continue;
         }
@@ -797,9 +799,23 @@ mod tests {
     fn webvtt_moves_to_the_session_start() {
         let vtt = "WEBVTT\r\n\r\n00:00:05.000 --> 00:00:08.000\r\nGone\r\n\r\n1\n00:01:29.000 --> 00:01:32.250 align:start\nSpans\nthe start\n\n02:00.000 --> 02:01.500\nLater\n";
         assert_eq!(
-            shift_vtt(vtt, 90.5),
+            shift_vtt(vtt, 90.5, 0.0, 1.0),
             "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.750 align:start\nSpans\nthe start\n\n00:00:29.500 --> 00:00:31.000\nLater\n"
         );
-        assert!(shift_vtt(vtt, 0.0).contains("00:00:05.000 --> 00:00:08.000\nGone"));
+        assert!(shift_vtt(vtt, 0.0, 0.0, 1.0).contains("00:00:05.000 --> 00:00:08.000\nGone"));
+        // A track's timing: 25 fps cues for a 23.976 fps release, 1.5 s later; then the start.
+        let speed = 25.0 / 23.976;
+        let timed = shift_vtt(
+            "WEBVTT\n\n00:01:40.000 --> 00:01:42.000\nLate\n",
+            10.0,
+            1.5,
+            speed,
+        );
+        assert!(
+            timed.contains("00:01:35.771 --> 00:01:37.856\nLate"),
+            "{timed}"
+        );
+        // Moved before the start: gone.
+        assert!(!shift_vtt(vtt, 0.0, -10.0, 1.0).contains("Gone"));
     }
 }

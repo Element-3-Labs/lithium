@@ -21,6 +21,7 @@ import {
   skipTally,
   unwrap,
   upNextAt,
+  syncNotice,
 } from '@lithium/core'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
@@ -41,6 +42,7 @@ import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { ServerScope, useServers, useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { addedSubtitle } from '@/lib/subtitles'
+import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { Player } from '@/player/Player'
 import { colors, px, space, type } from '@/theme'
 
@@ -209,11 +211,14 @@ function Play() {
 
   // Text subtitles, drawn here: the chosen track's cues.
   const track = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image && t.url)
+  const timing = useSubtitleTiming(grant ? null : api, session?.session_id, track)
+  const notice = syncNotice(timing.syncing, timing.outcome)
   useEffect(() => {
-    setCues([])
+    // A new timing keeps the cues shown until the retimed ones come.
+    if (!timing.version) setCues([])
     if (!track?.url || !server) return
     let live = true
-    fetch(absolute(server, track.url))
+    fetch(absolute(server, track.url) + (timing.version ? `?v=${timing.version}` : ''))
       .then((r) => (r.ok ? r.text() : ''))
       .then(
         (text) => live && setCues(parseVtt(text)),
@@ -222,7 +227,7 @@ function Play() {
     return () => {
       live = false
     }
-  }, [track?.url, server, session?.session_id])
+  }, [track?.url, server, session?.session_id, timing.version])
 
   const report = useCallback(
     (force = false, stopped = false) => {
@@ -500,6 +505,13 @@ function Play() {
         </View>
       ) : null}
 
+      {notice ? (
+        <View pointerEvents="none" accessibilityLiveRegion="polite" style={{ position: 'absolute', top: space[6], right: space[6], flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[5], paddingVertical: space[2], borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.7)' }}>
+          {timing.syncing && <ActivityIndicator color={colors.foreground} />}
+          <Text style={[type.body, { color: colors.foreground }]}>{notice}</Text>
+        </View>
+      ) : null}
+
       {paused && !visible && !loading && !error && session && <PauseOverlay title={title} subtitle={context?.subtitle} overview={context?.overview ?? detail?.overview} />}
 
       {skipped && !error && <SkipBubble tally={skipped} />}
@@ -573,6 +585,7 @@ function Play() {
         // The settings close first; Find subtitles opens once they're gone, to take the focus.
         onFind={fileId != null ? () => ((findNext.current = true), openPanel(null)) : undefined}
         onDismiss={() => findNext.current && ((findNext.current = false), openPanel('find'))}
+        timing={track && timing.available ? timing : undefined}
       />
       {fileId != null && <SubtitleSearch fileId={fileId} open={panel === 'find'} onClose={() => openPanel(null)} onAdded={(language) => void subtitleAdded(language)} />}
       <StreamInfo

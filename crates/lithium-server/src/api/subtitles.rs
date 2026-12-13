@@ -230,6 +230,7 @@ pub async fn remove(
             .fetch_optional(&state.db)
             .await?
             .ok_or(ApiError::NotFound)?;
+    crate::subtitles::timing::clear(&state.db, id, &format!("d{subtitle}")).await?;
     // Only files under the data folder: these are Lithium's own.
     if std::path::Path::new(&path).starts_with(state.data_dir.join("subtitles")) {
         let _ = tokio::fs::remove_file(&path).await;
