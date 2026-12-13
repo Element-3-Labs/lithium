@@ -50,11 +50,21 @@ await page.waitForURL(`${base}/`)
 
 step('an album plays; on a phone the full player opens')
 await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
-await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()
-// Each page once it's there: on a phone, the page left stays (hidden) under the next.
-await page.locator('[data-page-top] [data-media]').first().click()
-await page.waitForURL(/\/title\//)
-await page.locator('[data-page-top] [data-media]').first().click()
+await page.waitForURL(`${base}/music`)
+// On a phone each page slides in over the last, which stays (hidden) under it: tap the top page's
+// tiles once it has come in (the address changes a moment before the new page is drawn on top).
+const tap = async (target) => {
+  await page.evaluate(() => document.querySelector('[data-page-top]')?.setAttribute('data-was', ''))
+  await target().click()
+  await page.waitForFunction(() => {
+    const top = document.querySelector('[data-page-top]')
+    return top && !top.hasAttribute('data-was') && top.getAnimations().every((a) => a.playState !== 'running')
+  })
+}
+const tile = () => page.locator('[data-page-top] [data-media]').first()
+await tap(() => page.locator('main').getByRole('link', { name: /^Music/ }).first())
+await tap(tile)
+await tap(tile)
 await page.getByRole('button', { name: /^Play / }).first().click()
 const player = page.getByRole('dialog')
 await player.waitFor({ timeout: 15000 })
