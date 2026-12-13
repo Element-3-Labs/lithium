@@ -15,6 +15,9 @@ const FRESH: &str =
     "EXISTS (SELECT 1 FROM item_translations t WHERE t.item_id = {i}.id AND t.language = ?1
                      AND t.fetched_at >= coalesce({i}.metadata_updated_at, ''))";
 
+/// (id, library, TMDB id, IMDb id, TheTVDB id).
+type ShowRow = (i64, i64, Option<String>, Option<String>, Option<String>);
+
 fn fresh(alias: &str) -> String {
     FRESH.replace("{i}", alias)
 }
@@ -87,7 +90,7 @@ impl Agent {
             if self.others_waiting() {
                 return Ok(done);
             }
-            let shows: Vec<(i64, i64, Option<String>, Option<String>, Option<String>)> =
+            let shows: Vec<ShowRow> =
                 sqlx::query_as(sqlx::AssertSqlSafe(format!(
                     "SELECT s.id, s.library_id, json_extract(s.external_ids, '$.tmdb'),
                             json_extract(s.external_ids, '$.imdb'), json_extract(s.external_ids, '$.thetvdb')

@@ -2,6 +2,26 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.6.4 — 2026-12-13
+
+### New
+- **Descriptions in your language:** titles, summaries and taglines in your libraries follow your own "Language of descriptions" (Settings → Languages), for movies, shows, seasons and episodes. Everyone on the server reads them in the language they chose.
+- **Subtitles in sync:** a downloaded subtitle is matched to the voices on its own, and the player's Subtitle timing lets you move it by a tenth of a second, or sync it again. The timing is kept for everyone on the server.
+- **Back always goes up:** an episode to its season, an album to its artist, then the library, then Home, however you got there. The page you go back to shows as you left it, with a quick fade.
+- **Trackpad gestures:** two fingers sideways go back and forward; on the music bar they skip songs; in the video player they scrub, and a pinch fits or fills the picture; a pinch sizes a library's posters.
+- **Media info** in every media menu: what the title is, its files, and their video, audio and subtitle streams.
+- **Go to artist, show or library** in media menus.
+- Holding Up opens the full music player while a song plays.
+- **Apple TV:** Menu never leaves the app by accident: from Home it goes back to the top, and only holding it leaves.
+
+### Fixed
+- **iPhone:** a song starts within a few seconds, even away from home or from a slow server (it could take 30 seconds or more).
+- **iPhone:** play and pause on the lock screen always work, and the app shows the right button.
+- Radio stations on Home play when chosen, instead of opening a page.
+- The video player keeps the colours of what plays instead of going back to orange.
+- A title's "more" sits at the end of its description's second line, and its cover lines up with the top of the title.
+- **Apple TV:** a library's name no longer hides under its controls, the search field fits its text, and pages open at their top.
+
 ## 0.6.3 — 2026-12-13
 
 ### New
