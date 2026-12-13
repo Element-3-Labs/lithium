@@ -51,6 +51,7 @@ const SETTING_GROUPS = [
       { path: '/settings/server', label: 'Name and access' },
       { path: '/settings/shares', label: 'Network shares' },
       { path: '/settings/connections', label: 'Connections' },
+      { path: '/settings/linked', label: 'Linked servers' },
       { path: '/settings/notifications', label: 'Notifications' },
       { path: '/settings/backups', label: 'Backups' },
       { path: '/settings/models', label: 'AI models' },

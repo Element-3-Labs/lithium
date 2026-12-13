@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatDuration } from './format'
 import { languageName } from './playback'
+import { versionLabel } from './player'
 import { audioDetails, audioFormat } from './tracks'
 
 // The "Media info" an item's menu opens, the same in every app (web components/MediaInfoDialog,
@@ -67,6 +68,9 @@ export function mediaInfoSections(item: Schemas['ItemDetail'], files: InfoFile[]
     title: files.length > 1 ? `File ${i + 1}` : 'File',
     rows: keep([
       ['Name', file.file_name],
+      // A linked server's copy: its details stay on that server, so what the link knows.
+      ['Server', file.server ? `${file.server}${file.reachable ? '' : ' (not reachable now)'}` : null],
+      ['Quality', file.server && !info ? versionLabel({ width: file.width, height: file.height, hdr: file.hdr ? 'HDR' : null }, undefined) : null],
       ['Size', formatBytes(file.size)],
       ['Container', info?.container.toUpperCase()],
       ['Length', info?.duration ? formatDuration(info.duration) : null],

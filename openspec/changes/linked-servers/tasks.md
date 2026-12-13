@@ -8,7 +8,7 @@
 
   Verify: `tests/it/linked.rs` covers plain HTTP (403), reuse (409), a non-admin (403), and a version mismatch (426).
 - [x] 1.3 Linking side: `POST/GET/DELETE /api/v1/linked-servers` redeems the code over iroh, stores the link with its token sealed, and its libraries as not shown. Removing tells the other server. Verify: `linked.rs` covers the sealed token being unusable, and removal from Home deleting Den's account.
-- [ ] 1.4 Docs: a "Linked servers" section in `docs/architecture/federation.md`, and the PRD's sharing row. Verify: read through.
+- [x] 1.4 Docs: a "Linked servers" section in `docs/architecture/federation.md`, and the PRD's sharing row. Verify: read through.
 
 ## 2. The catalog copy
 - [x] 2.1 Sharing side: `GET /api/v1/federation/shared` (libraries, address, stamp) and `GET /api/v1/federation/catalog?library=&after=`, for link accounts only. Verify: `linked.rs` covers a regular account getting 403.
@@ -34,14 +34,14 @@
 - [x] 3.4 Unreachable links: their sources sort last with `reachable: false`, and a play says "On Den, not reachable now". Verify: covered by `linked::start`'s error path; the web shows it (4.2).
 
 ## 4. Web
-- [ ] 4.1 Settings → Linked servers:
+- [x] 4.1 Settings → Linked servers:
   - **Share with a server:** make a code (libraries, streams, quality), pending codes, linked servers with their libraries, limits, activity and removal, and the direct address.
   - **Show a server:** link with a code; each link's libraries and where they show; status; remove.
   - D-pad usable, with `data-arrival`.
 
   Verify: e2e `apps/web/tests/e2e/linked-servers.mjs` (two servers from the runner) links them and places Films in Movies.
-- [ ] 4.2 Title page: "Play from…" lists a title's files with their server, and Media info names a linked source's server. Verify: `linked-servers.mjs` covers Sam seeing Heat once with two sources, playing Den's film, and his progress kept at home; `node tests/e2e/run.mjs linked-servers title-actions` passes.
-- [ ] 4.3 Site docs: the sharing page explains linked servers. Verify: `pnpm --filter site build`.
+- [x] 4.2 Title page: "Play from…" lists a title's files with their server, and Media info names a linked source's server. Verify: `linked-servers.mjs` covers Sam playing Den's film through the relay, the "Play from Den" entry, Den's activity, and his progress kept at home (merging into one title is covered by `linked.rs`: the e2e servers have no TMDB key to match by); `node tests/e2e/run.mjs linked-servers title-actions multiserver` passes.
+- [x] 4.3 Site docs: the sharing page explains linked servers. Verify: `pnpm --filter site build`.
 
 ## 5. Apple TV
-- [ ] 5.1 Media info names a linked source's server. Linked titles already play through `files[0]`. Verify: `npx tsc --noEmit` in `apps/appletv`, and a step in `appletv.mjs`.
+- [x] 5.1 Media info names a linked source's server. Linked titles already play through `files[0]`. Media info is core's `mediaInfoSections`, shared with the web. Verify: `packages/core/tests/mediaInfo.test.ts` covers the Server and Quality rows; `npx tsc --noEmit` in `apps/appletv`.

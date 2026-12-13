@@ -4,7 +4,7 @@ import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, watchedLabel } from '@lithium/core'
+import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clapperboard, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
@@ -272,6 +272,15 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
+        // Its sources on linked servers: the best plays by default; these pick one.
+        ...(item.files.some((f) => f.server)
+          ? item.files.map((f, i) => ({
+              label: `Play from ${f.server ?? 'this server'} · ${versionLabel({ width: f.width, height: f.height, hdr: f.hdr ? 'HDR' : null }, f.size) || 'unknown quality'}${f.reachable ? '' : ' (not reachable now)'}`,
+              icon: Play,
+              onSelect: () => void playSource({ server, item }, false, f.id),
+              group: i === 0,
+            }))
+          : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
       ]
@@ -381,11 +390,11 @@ export default function Page() {
     }
   }
 
-  /** Plays one copy: its first file, from its resume position unless `fromStart`. */
-  async function playSource({ server: from, item: target }: Source, fromStart = false) {
+  /** Plays one copy: file `fileId`, else its first (the best one the server can reach), from its resume position unless `fromStart`. */
+  async function playSource({ server: from, item: target }: Source, fromStart = false, fileId?: number) {
     setChoosing(null)
     const detail = await unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
-    const file = detail.files[0]
+    const file = detail.files.find((f) => f.id === fileId) ?? detail.files[0]
     // A streaming library's title has no file: it streams (see MediaPlayer `streams`).
     if (!file && !detail.stream) return void toast.error('This item has no file to play.')
     setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from })

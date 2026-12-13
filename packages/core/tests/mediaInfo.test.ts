@@ -57,6 +57,11 @@ describe('media info', () => {
     ])
   })
 
+  it('names a linked server’s copy, its quality, and whether it can be reached', () => {
+    const [, file] = mediaInfoSections(item, [{ file: { id: -3, file_name: 'On Den', size: 8_000_000_000, server: 'Den', reachable: false, width: 3840, height: 2160, hdr: true }, info: null }])
+    expect(Object.fromEntries(file!.rows)).toMatchObject({ Server: 'Den (not reachable now)', Quality: '4K · HDR' })
+  })
+
   it('describes streams with what is known only', () => {
     expect(videoLine({ index: 0, codec: 'h264' })).toBe('H264')
     expect(audioLine({ index: 0, codec: 'flac', channels: 2, sample_rate: 44100, default: true })).toBe('FLAC · 44.1 kHz · Stereo · default')

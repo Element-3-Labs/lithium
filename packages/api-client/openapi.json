@@ -13995,7 +13995,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/LinkCode"
+                    "$ref": "#/components/schemas/ServerLinkCode"
                   }
                 }
               }
@@ -14037,7 +14037,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LinkCode"
+                  "$ref": "#/components/schemas/ServerLinkCode"
                 }
               }
             }
@@ -28680,6 +28680,56 @@
             "type": "integer",
             "format": "int64",
             "description": "Streams playing now."
+          }
+        }
+      },
+      "ServerLinkCode": {
+        "type": "object",
+        "description": "A pending link code. The code itself is only in `link`, once, when it's made.",
+        "required": [
+          "id",
+          "library_ids",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "link": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`lithium://link/<server>/<code>`: pasted in the other server's Linked servers."
+          },
+          "max_bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "max_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },

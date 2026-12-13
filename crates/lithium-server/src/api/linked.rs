@@ -45,7 +45,7 @@ pub struct CreateLinkCode {
 
 /// A pending link code. The code itself is only in `link`, once, when it's made.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct LinkCode {
+pub struct ServerLinkCode {
     pub id: i64,
     pub library_ids: Vec<i64>,
     pub max_streams: Option<i64>,
@@ -73,7 +73,7 @@ fn ids(list: Option<String>) -> Vec<i64> {
         .collect()
 }
 
-impl From<CodeRow> for LinkCode {
+impl From<CodeRow> for ServerLinkCode {
     fn from(row: CodeRow) -> Self {
         Self {
             id: row.id,
@@ -87,7 +87,7 @@ impl From<CodeRow> for LinkCode {
     }
 }
 
-async fn codes(state: &AppState, id: Option<i64>) -> Result<Vec<LinkCode>, ApiError> {
+async fn codes(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLinkCode>, ApiError> {
     let rows: Vec<CodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, (SELECT group_concat(library_id) FROM invite_libraries WHERE invite_id = i.id) AS library_ids,
                 i.max_streams, i.max_bitrate, i.created_at, i.expires_at
@@ -98,7 +98,7 @@ async fn codes(state: &AppState, id: Option<i64>) -> Result<Vec<LinkCode>, ApiEr
     .bind(id)
     .fetch_all(&state.db)
     .await?;
-    Ok(rows.into_iter().map(LinkCode::from).collect())
+    Ok(rows.into_iter().map(ServerLinkCode::from).collect())
 }
 
 fn check_limits(max_streams: Option<i64>, max_bitrate: Option<i64>) -> Result<(), ApiError> {
@@ -138,12 +138,12 @@ async fn check_libraries(
 /// chosen libraries.
 #[utoipa::path(operation_id = "create_link_code", post, path = "/server-links/codes", tag = "users",
     request_body = CreateLinkCode,
-    responses((status = 201, body = LinkCode), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+    responses((status = 201, body = ServerLinkCode), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn create_code(
     State(state): State<AppState>,
     Admin(current): Admin,
     ApiJson(body): ApiJson<CreateLinkCode>,
-) -> Result<(StatusCode, Json<LinkCode>), ApiError> {
+) -> Result<(StatusCode, Json<ServerLinkCode>), ApiError> {
     let days = body.expires_in_days.unwrap_or(DEFAULT_DAYS);
     if !(1..=MAX_DAYS).contains(&days) {
         return Err(ApiError::BadRequest(format!(
@@ -198,11 +198,11 @@ pub async fn create_code(
 
 /// Pending link codes, newest first. Revoke one with `DELETE /invites/{id}`.
 #[utoipa::path(operation_id = "list_link_codes", get, path = "/server-links/codes", tag = "users",
-    responses((status = 200, body = Vec<LinkCode>), (status = 403, body = crate::error::Problem)))]
+    responses((status = 200, body = Vec<ServerLinkCode>), (status = 403, body = crate::error::Problem)))]
 pub async fn list_codes(
     State(state): State<AppState>,
     _: Admin,
-) -> Result<Json<Vec<LinkCode>>, ApiError> {
+) -> Result<Json<Vec<ServerLinkCode>>, ApiError> {
     Ok(Json(codes(&state, None).await?))
 }
 

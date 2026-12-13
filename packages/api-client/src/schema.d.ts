@@ -8556,6 +8556,20 @@ export interface components {
              */
             streams: number;
         };
+        /** @description A pending link code. The code itself is only in `link`, once, when it's made. */
+        ServerLinkCode: {
+            created_at: string;
+            expires_at: string;
+            /** Format: int64 */
+            id: number;
+            library_ids: number[];
+            /** @description `lithium://link/<server>/<code>`: pasted in the other server's Linked servers. */
+            link?: string | null;
+            /** Format: int64 */
+            max_bitrate?: number | null;
+            /** Format: int64 */
+            max_streams?: number | null;
+        };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
@@ -19479,7 +19493,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkCode"][];
+                    "application/json": components["schemas"]["ServerLinkCode"][];
                 };
             };
             403: {
@@ -19510,7 +19524,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkCode"];
+                    "application/json": components["schemas"]["ServerLinkCode"];
                 };
             };
             400: {

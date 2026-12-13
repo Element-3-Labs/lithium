@@ -136,6 +136,25 @@ const SCRIPTS = {
   jobs: golden1,
   languages: { servers: ['blank'] },
   'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },
+  // Alex's server (golden) and Den, a friend's (blank) with one film, Dusk, in its "Films". Sam sees Movies here.
+  'linked-servers': {
+    servers: ['golden', 'owner'],
+    env: (c) => ({ HOME_URL: c.urls[0], FRIEND_URL: c.urls[1] }),
+    before: async (c) => {
+      const dir = join(c.out, 'den-films', 'Dusk (2001)')
+      mkdirSync(dir, { recursive: true })
+      linkSync(join(c.fixture.media, 'Movies/Heat (1995)/Heat (1995).mp4'), join(dir, 'Dusk (2001).mp4'))
+      const den = await session(c.urls[1])
+      await den.put('/settings/server', { name: 'Den' })
+      await den.post('/libraries', { name: 'Films', kind: 'movies', folders: [join(c.out, 'den-films')] })
+      await new Promise((r) => setTimeout(r, 2000))
+      await waitIdle(den, { tmdb: false })
+      const home = await session(c.urls[0])
+      const sam = (await home.get('/users')).find((u) => u.username === 'sam')
+      const movies = (await home.get('/libraries')).find((l) => l.name === 'Movies')
+      await home.put(`/users/${sam.id}/libraries`, { library_ids: [movies.id] })
+    },
+  },
   library: golden1,
   matches: golden1,
   models: golden1,
