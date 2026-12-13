@@ -1,6 +1,5 @@
 import { pageParent } from '@lithium/core'
 import { useLayoutEffect } from 'react'
-import { isPhone } from './phone'
 import { createStore } from './store'
 
 /**
@@ -43,32 +42,35 @@ export function useParentPage(pathname: string, parent: string | null | undefine
 
 const historyIdx = () => (history.state as { idx?: number } | null)?.idx
 
+/** The address of each history entry visited since the app loaded, by index. */
+const trail: string[] = []
+
+/**
+ * Without PageStack (wider windows), the entries under this one stand in for kept pages: Back steps
+ * through history to the page above when it's there, so Forward still comes back.
+ */
+export function useHistoryTrail(on: boolean, pathname: string) {
+  useLayoutEffect(() => {
+    const idx = historyIdx()
+    if (!on || idx === undefined) return
+    trail[idx] = pathname
+    trail.length = idx + 1
+    keptPages.pages = trail.slice(0, -1).flatMap((path, i) => (path ? [{ path, idx: i }] : []))
+  }, [on, pathname])
+}
+
 /**
  * Back: to the page above. Kept under this one (PageStack), history goes back to it, so it shows as
  * it was; else the parent replaces this page's history entry. Nothing on Home.
  */
-export function goBack(pathname: string, navigate: (to: string, options: { replace: true; state: { up: true }; viewTransition: boolean }) => void) {
+export function goBack(pathname: string, navigate: (to: string, options: { replace: true; state: { up: true } }) => void) {
   const to = parentOf(pathname)
   if (!to) return
   const at = historyIdx()
   const kept = [...keptPages.pages].reverse().find((p) => p.path === to || aliases.get(p.path)?.includes(to))
   const steps = kept?.idx !== undefined && at !== undefined && kept.idx < at ? kept.idx - at : 0
-  if (steps) return fade(() => history.go(steps))
-  navigate(to, { replace: true, state: { up: true }, viewTransition: !isPhone() })
-}
-
-/** Beside the phone's slides, a step through history cross-fades as links do (lib/nav.tsx). */
-export function fade(go: () => void) {
-  if (isPhone() || !document.startViewTransition) return go()
-  const change = () =>
-    new Promise<void>((done) => {
-      // The page underneath shows once the router has handled the step back (a frame after it).
-      addEventListener('popstate', () => requestAnimationFrame(() => done()), { once: true })
-      setTimeout(done, 500)
-      go()
-    })
-  // A page change right after skips this fade: nothing to report.
-  document.startViewTransition(change).ready.catch(() => {})
+  if (steps) return history.go(steps)
+  navigate(to, { replace: true, state: { up: true } })
 }
 
 /** The current history entry's index (React Router numbers them), for the pages PageStack keeps. */

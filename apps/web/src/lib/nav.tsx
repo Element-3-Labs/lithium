@@ -1,16 +1,15 @@
 import { type ComponentProps, forwardRef } from 'react'
-import { isPhone } from '@/lib/phone'
 import { Link as RouterLink, type NavigateOptions, type To, useNavigate } from 'react-router'
 
-/** A link with the app's page transition: a quick cross-fade; at phone width the page stack slides instead. */
+/** A link (pages change at once: a cross-fade made each page change wait for it; phones slide them, PageStack). */
 export const Link = forwardRef<HTMLAnchorElement, ComponentProps<typeof RouterLink>>(function Link(props, ref) {
-  return <RouterLink ref={ref} viewTransition={!isPhone()} {...props} />
+  return <RouterLink ref={ref} {...props} />
 })
 
-/** `navigate` with the app's page transition (see `Link`). */
+/** `navigate` (see `Link`). */
 export function useNav() {
   const navigate = useNavigate()
-  return (to: To, options?: NavigateOptions) => navigate(to, { viewTransition: !isPhone(), ...options })
+  return (to: To, options?: NavigateOptions) => navigate(to, options)
 }
 
 // TV apps that load the UI from files (Tizen, webOS, Xbox's packaged folder) open `…/index.html`

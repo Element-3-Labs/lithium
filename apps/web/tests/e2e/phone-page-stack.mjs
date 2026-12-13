@@ -118,13 +118,10 @@ await shown(page)
 await settled()
 check((await layers()) === 1, 'one page after opening a tab')
 
-step('wider windows keep the stack, and their pages cross-fade quickly instead of sliding')
+step('wider windows render one page, which changes at once: no stack, no fade')
 await page.setViewportSize({ width: 1280, height: 800 })
-check((await layers()) >= 1, 'the stack on a wide window')
-const fades = await page.evaluate(() =>
-  [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r.selectorText?.includes('::view-transition-new(root)')).map((r) => r.style.animationDuration),
-)
-check(fades.some((d) => d === '150ms' || d === '0.15s'), `a 150 ms page cross-fade: ${fades}`)
+await page.waitForFunction(() => !document.querySelector('[data-page]'))
+check(!(await page.evaluate(() => [...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => r.cssText.includes('::view-transition')))), 'no page cross-fade')
 
 check(errors.length === 0, `page errors: ${errors.join(' | ')}`)
 await browser.close()
