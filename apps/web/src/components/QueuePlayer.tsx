@@ -9,6 +9,7 @@ import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { createStore } from '@/lib/store'
 import { toast } from 'sonner'
 import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
 import VideoLoading from '@/components/VideoLoading'
@@ -74,6 +75,9 @@ export function QueueButtons() {
 }
 
 /** Plays the queue's current entry: a track in the bar along the bottom, a video full screen. */
+/** The queue entry whose song has started sounding (the next one is prepared only then). */
+const soundingKey = createStore<string | null>(null)
+
 export default function QueuePlayer() {
   const state = queue.use()
   // While another app is controlled, its bar takes this one's place (this one stays, paused).
@@ -157,11 +161,13 @@ export default function QueuePlayer() {
   }, [upcomingKey])
 
   // The next song gets ready while this one plays (its session, its opening buffered), so Next
-  // and the end of this song switch at once. A moment in: skipping through doesn't prepare each.
+  // and the end of this song switch at once. Once this one sounds: both converting at once
+  // slowed the start of this one. A moment in: skipping through doesn't prepare each.
   const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined
+  const sounding = soundingKey.use()
   useEffect(() => {
     if (!state) return clearNextUp()
-    if (!entry || entry.item.kind !== 'track' || !nextEntry || nextEntry.preview || nextEntry.item.kind !== 'track' || playsNatively(true)) return
+    if (!entry || sounding !== entry.key || entry.item.kind !== 'track' || !nextEntry || nextEntry.preview || nextEntry.item.kind !== 'track' || playsNatively(true)) return
     const following = nextEntry
     const soon = setTimeout(() => {
       void loadDetail(following)
@@ -169,7 +175,7 @@ export default function QueuePlayer() {
         .catch(() => {})
     }, 400)
     return () => clearTimeout(soon)
-  }, [entry?.key, nextEntry?.key, !!state])
+  }, [entry?.key, nextEntry?.key, !!state, sounding])
 
   usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
 
@@ -284,7 +290,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       nextUpKey={entry.key}
       continueIn={following && !sleepsAfter(sleepTimer.get(), entry, following) ? (element) => continueIn(element, following.key) : undefined}
       resumeAt={() => takeRestoredAt(entry.key)}
-      onPosition={entry.item.kind === 'track' ? (seconds) => notePosition(entry.key, seconds) : undefined}
+      onPosition={entry.item.kind === 'track' ? (seconds) => (notePosition(entry.key, seconds), seconds > 0 && soundingKey.get() !== entry.key && soundingKey.set(entry.key)) : undefined}
       crossfade={!appleMobile && entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
       onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
       fadeIn={fadingInto?.key === entry.key ? fadingInto.seconds : undefined}

@@ -335,6 +335,8 @@ export default function MediaPlayer(props: Props) {
   const convertInstead = useRef(false)
   /** The file failed once and was opened again (a new session) before converting. */
   const reopened = useRef(false)
+  /** When the last open asked for its stream: the log says how long it took to sound (a slow start's report). */
+  const openedAt = useRef(0)
   /** This device's copy didn't play here: the server's file instead, from where it stopped. */
   const skipLocal = useRef(false)
   /** The server was lost mid-play (a tunnel) while its copy finished downloading: the copy plays on. */
@@ -368,6 +370,7 @@ export default function MediaPlayer(props: Props) {
   /** Starts (or restarts) playback at `at` seconds with the current choices; returns the new session. */
   async function open(at: number): Promise<PlaybackSession | null> {
     const run = ++generation.current
+    openedAt.current = performance.now()
     setLoading(true)
     setError('')
     const previous = sessionRef.current
@@ -413,7 +416,7 @@ export default function MediaPlayer(props: Props) {
       setSubtitle(chosen ?? initialSubtitle(current.subtitle_tracks, language, entry(server)?.user ?? { subtitle_mode: 'forced' }))
     }
     setPosition(at)
-    recordPlayer('session', { method: current.method, reasons: current.reasons, start: at })
+    recordPlayer('session', { method: current.method, reasons: current.reasons, start: at, ms: Math.round(performance.now() - openedAt.current) })
     if (playsNatively(audioOnly)) {
       engine.current = 'exoplayer'
       void playNative(current, at, run)
@@ -706,6 +709,8 @@ export default function MediaPlayer(props: Props) {
     latestProps.current.next.play()
   }
   function onPlaying() {
+    if (openedAt.current) recordPlayer('sounding', { ms: Math.round(performance.now() - openedAt.current), engine: engine.current })
+    openedAt.current = 0
     clearTimeout(stall.current)
     setLoading(false)
     setPaused(false)
