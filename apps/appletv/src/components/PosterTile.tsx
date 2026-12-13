@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
-import { episodeCode, plural, rtCaption, titleRef } from '@lithium/core'
+import { episodeCode, plural, rtCaption, titleRef, toEntries } from '@lithium/core'
 import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react-native'
 import { memo, type ReactNode, useRef } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { tick } from '@/lib/navSound'
+import { playNow, startRadio } from '@/lib/queue'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { useTileSize } from './Grid'
@@ -111,7 +112,8 @@ function Tile({
       accessibilityRole="link"
       accessibilityLabel={accessibilityLabel ?? name}
       ref={self}
-      onPress={onPress ?? (() => openTitle(ref))}
+      // A station or a radio has no page worth opening: it plays (as in its library).
+      onPress={onPress ?? (item.kind === 'station' ? () => playNow(toEntries(key, [item])) : item.kind === 'mix' ? () => startRadio(api, key, { mix: item.id }, item.title) : () => openTitle(ref))}
       onLongPress={() => openMenu(itemActions(api, item, key, ref), self.current)}
       onFocus={() => {
         look.focus(true)

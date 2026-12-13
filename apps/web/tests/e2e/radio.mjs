@@ -246,6 +246,11 @@ await counts.goto(`${base}/`)
 await counts.getByText('1 radio', { exact: false }).first().waitFor()
 const line = await counts.locator('p', { hasText: ' radio' }).first().textContent()
 if (!/stations? · 1 radio/.test(line ?? '')) throw new Error(`Home’s line: ${line}`)
+
+step('a station’s tile on Home plays it, without opening a page')
+await counts.getByRole('button', { name: /^Play (E2E Jazz|Talk Live)$/ }).first().click()
+await counts.getByRole('region', { name: /^Now playing: .* \(live radio\)$/ }).waitFor()
+if (new URL(counts.url()).pathname !== '/') throw new Error(`a station's tile opened ${counts.url()}`)
 await counts.close()
 
 step('Start radio from an album’s menu')

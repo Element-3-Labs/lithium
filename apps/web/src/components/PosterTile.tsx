@@ -11,11 +11,12 @@ import TileBadge, { streamState, UnplugMark, WatchedMark } from '@/components/Ti
 import { keptOffline } from '@/lib/offline/actions'
 import { offlineReady } from '@/lib/offline/catalog'
 import { useStreamOnly } from '@/lib/libraries'
-import { isMusic } from '@/lib/queue'
+import { isMusic, playNow, startRadio, toEntries } from '@/lib/queue'
 import { useReachable } from '@/lib/reachability'
 import { servers } from '@/lib/servers'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Link } from '@/lib/nav'
+import StationTile from '@/components/radio/StationTile'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
 import { useWatchState } from '@/lib/watchState'
@@ -24,19 +25,7 @@ type Item = Schemas['Item']
 
 const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio, mix: Radio } as const
 
-/**
- * A focusable artwork tile linking to a title page, with progress and watched marks. `server` is the
- * key of the server the item comes from; `reference` replaces the title reference (seasons, episodes).
- */
-export default memo(function PosterTile({
-  item: loaded,
-  server,
-  reference,
-  subtitle,
-  badges,
-  showProgress = true,
-  onFeature,
-}: {
+type Props = {
   item: Item
   server: string
   reference?: string
@@ -46,7 +35,29 @@ export default memo(function PosterTile({
   /** Off where the person's own progress isn't the point (Top watched). */
   showProgress?: boolean
   onFeature?: (item: Item | null, server: string) => void
-}) {
+}
+
+/**
+ * A focusable artwork tile linking to a title page, with progress and watched marks. `server` is the
+ * key of the server the item comes from; `reference` replaces the title reference (seasons, episodes).
+ * A station or a radio plays instead (its page has nothing to do), as in its library.
+ */
+export default memo(function PosterTile(props: Props) {
+  const { item, server, onFeature } = props
+  if (item.kind === 'station') return <StationTile station={item} server={server} onFeature={onFeature} onPlay={() => playNow(toEntries(server, [item]))} />
+  if (item.kind === 'mix') return <StationTile station={item} server={server} onFeature={onFeature} onPlay={() => startRadio(server, { mix: item.id }, item.title)} />
+  return <MediaTile {...props} />
+})
+
+function MediaTile({
+  item: loaded,
+  server,
+  reference,
+  subtitle,
+  badges,
+  showProgress = true,
+  onFeature,
+}: Props) {
   const item = useWatchState(loaded, server)
   // A song has no page of its own: its tile opens the album.
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${server}-${item.parent_id}` : titleRef(item, server))
@@ -146,7 +157,7 @@ export default memo(function PosterTile({
     </ItemContextMenu>
     </div>
   )
-})
+}
 
 /** A tile while it loads, as tall as one: its cover's shape, then its name and caption lines. */
 export function PosterTileSkeleton({ shape = 'aspect-[2/3]', className }: { shape?: string; className?: string }) {
