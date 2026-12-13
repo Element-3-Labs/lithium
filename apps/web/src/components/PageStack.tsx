@@ -1,11 +1,11 @@
 import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigate, useNavigationType, useOutlet } from 'react-router'
+import { flushSync } from 'react-dom'
+import { type Location, UNSAFE_LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from 'react-router'
 import { goesThrough, LOCK } from '@/hooks/useSwipe'
 import { shell } from '@/lib/connection'
 import { nativeSlides as nativeShell, onSwipe, slideNatively, type SwipePhase, swipeable } from '@/lib/nativeSlide'
 import { type Layer, sliding, stacking, type Step, stepTo } from '@/lib/pageStack'
-import { currentIdx, fade, goBack, keptPages, parentOf } from '@/lib/parentPage'
-import { scrollsFirst, startsGesture } from '@/hooks/useTrackpad'
+import { currentIdx, keptPages } from '@/lib/parentPage'
 import { isPhone } from '@/lib/phone'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
@@ -48,10 +48,6 @@ const where = (el: HTMLElement) => {
 }
 const unpin = (el?: HTMLElement | null) => el?.removeAttribute('style')
 
-/** How far two fingers slide sideways on a trackpad before the page changes. */
-const SWIPE = 80
-/** Whether history has a page ahead (the Navigation API knows; without it, `history.forward()` simply does nothing). */
-const canGoForward = () => (window as { navigation?: { canGoForward?: boolean } }).navigation?.canGoForward ?? true
 
 /**
  * The phone's pages, stacked: a page opened from another slides in on top of it, which stays alive
@@ -150,12 +146,17 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
         return
       }
       sliding.on = true
-      pin(under, rect, 0)
-      // Cut to the screen while it slides, as `pin` does (it starts at the top).
-      Object.assign(top.style, COVER, { height: '100dvh', overflow: 'hidden' })
-      scrollTo(0, 0)
-      under.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${shift()}%)` }], slide())
-      top.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], slide()).onfinish = done
+      // The page left stays still, in place: pinning it (out of the flow, cut to the screen) laid out all
+      // of it again, a library's every tile, before the new page could show; and moved whole, a tall page
+      // is a layer iOS can't paint in time. The new page is pinned instead, cut to the screen where it will
+      // sit once the window is back at the top, slides over it, and takes its place at the end.
+      pin(top, { top: Math.max(0, rect.top + stack.at(-2)!.data.y), left: rect.left, width: rect.width }, 1)
+      Object.assign(top.style, COVER, { position: 'fixed' })
+      top.animate([{ transform: 'translateX(100%)' }, { transform: 'translateX(0)' }], slide()).onfinish = () => {
+        // The page left hidden first, then the window back at the top for the new one.
+        flushSync(done)
+        scrollTo(0, 0)
+      }
       return
     }
     // Back: the page left slides out from where it is; the one underneath shows as it was left.
@@ -269,39 +270,6 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
     },
   }
 
-  // A trackpad's two-finger swipe to the right: Back to the page above; to the left: forward again
-  // (the page changes as a link's does, with a cross-fade).
-  const navigate = useNavigate()
-  const pad = useRef<{ d: number; forward: boolean; done?: boolean } | null>(null)
-  const onWheel = useRef<(event: WheelEvent) => void>(undefined)
-  onWheel.current = (event) => {
-    if (event.ctrlKey) return
-    if (startsGesture(event)) {
-      pad.current = null
-      const target = event.target as Element | null
-      // Sideways, not where something has swipes of its own (the music bar, a player, a dialog).
-      if (step || !event.deltaX || Math.abs(event.deltaX) < 2 * Math.abs(event.deltaY) || target?.closest?.('[role="dialog"], [data-swipes], input[type="range"]')) return
-      // Fingers moving right go back (to the page above), left go forward again; a row that scrolls that way scrolls first.
-      const forward = event.deltaX > 0
-      if (scrollsFirst(target, null, forward ? 'left' : 'right')) return
-      if (forward ? !canGoForward() : !parentOf(location.pathname)) return
-      pad.current = { d: 0, forward }
-    }
-    const p = pad.current
-    if (!p) return
-    event.preventDefault()
-    if (p.done) return
-    p.d += p.forward ? event.deltaX : -event.deltaX
-    if (p.d < SWIPE) return
-    p.done = true
-    if (p.forward) fade(() => history.forward())
-    else goBack(location.pathname, navigate)
-  }
-  useEffect(() => {
-    const listener = (event: WheelEvent) => onWheel.current?.(event)
-    addEventListener('wheel', listener, { passive: false })
-    return () => removeEventListener('wheel', listener)
-  }, [])
   const cancel = () => {
     drag.current = null
     els.current.forEach((el) => unpin(el))

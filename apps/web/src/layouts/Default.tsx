@@ -52,6 +52,8 @@ import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
 import { isTv } from '@/lib/tv'
 import { usePhone } from '@/lib/phone'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
+import { useTrackpadBack } from '@/hooks/useTrackpadBack'
+import { useHistoryTrail } from '@/lib/parentPage'
 import { noteFocus, restoreFocus } from '@/lib/focusMemory'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
@@ -91,6 +93,10 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   // Each server's equalizer, ready before music plays (it decides how a song is streamed).
   useEffect(() => servers.get().forEach((s) => loadEqualizer(s.key)), [])
   useScrollMemory()
+  useTrackpadBack()
+  const stacked = phone && !/^\/server\//.test(location.pathname)
+  // TV mode keeps Back's own steps up (each Back a new page, starting on its first media).
+  useHistoryTrail(!stacked && !isTv(), location.pathname)
   // Titles kept offline follow their servers: at start, every 15 minutes, and when the network is back.
   useEffect(() => {
     if (!offlineSupported()) return
@@ -130,7 +136,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <FocusBackdrop item={null} fallback />
       <TorrentDrop />
       {/* Floating UI: an inset panel; in the Mac app it starts below the window buttons. */}
-      <aside data-nav-side className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block floating:top-3 floating:my-3 floating:ml-3 floating:h-[calc(100dvh-1.5rem)] floating:rounded-xl floating:border floating:border-border floating:shadow-lg mac-app:floating:top-10 mac-app:floating:mt-10 mac-app:floating:h-[calc(100dvh-3.25rem)] mac-app:floating:pt-0">
+      <aside data-nav-side className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface mac-app:pt-10 lg:block floating:top-3 floating:my-3 floating:ml-3 floating:h-[calc(100dvh-1.5rem)] floating:rounded-xl floating:border floating:border-border floating:shadow-lg mac-app:floating:top-10 mac-app:floating:mt-10 mac-app:floating:h-[calc(100dvh-3.25rem)] mac-app:floating:pt-0">
         {/* Mac app: room for the window buttons (the padding above, within the height), and a handle to move the window by. */}
         <div data-tauri-drag-region className="absolute inset-x-0 top-0 hidden h-10 mac-app:block" />
         <AppNav />
@@ -172,9 +178,11 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
           playing && 'pb-[calc(var(--dock)+7rem)] lg:pb-32 floating:pb-[calc(var(--dock)+8rem)] lg:floating:pb-36',
         )}
       >
-        {/* Pages stack, each kept alive under the next, so Back shows it as it was (not in TV mode, where
-            memory is short; server pages excepted: their own layout). */}
-        {!isTv() && !/^\/server\//.test(location.pathname) ? (
+        {/* Phones: pages stack, each kept alive under the next, so Back slides it in as it was (server
+            pages excepted: their own layout). Wider windows render one page: kept ones tripled the page
+            and made Back slower (showing a hidden library grid lays out every tile); the scroll memory
+            brings a page back where it was. */}
+        {stacked ? (
           <PageStack
             render={(page) => (
               <>

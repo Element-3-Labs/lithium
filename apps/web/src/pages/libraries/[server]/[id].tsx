@@ -17,7 +17,6 @@ import { ServerDownState } from '@/components/ServerDown'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
@@ -165,10 +164,10 @@ export default function Page() {
     const container = grid.current
     if (!container) return
     const observer = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => entry.isIntersecting && void loadPage(Number((entry.target as HTMLElement).dataset.page))),
+      (entries) => entries.forEach((entry) => entry.isIntersecting && void loadPage(Number((entry.target as HTMLElement).dataset.loadPage))),
       { rootMargin: '800px 0px' },
     )
-    container.querySelectorAll<HTMLElement>('[data-page]').forEach((cell) => observer.observe(cell))
+    container.querySelectorAll<HTMLElement>('[data-load-page]').forEach((cell) => observer.observe(cell))
     return () => observer.disconnect()
   }, [items])
 
@@ -417,9 +416,10 @@ export default function Page() {
               )}
             </div>
           ) : (
-            // Same size as a tile; the first of each unloaded page loads it when near the screen.
-            <div key={`cell-${i}`} data-index={i} data-page={i % PAGE === 0 ? i / PAGE : undefined} className="flex flex-col gap-3" aria-hidden="true">
-              <Skeleton className={cn('rounded-lg', music ? 'aspect-square' : 'aspect-[2/3]')} />
+            // Same size as a tile; the first of each unloaded page loads it when near the screen. Still, not
+            // pulsing: a large library has hundreds of these, each animating every frame.
+            <div key={`cell-${i}`} data-index={i} data-load-page={i % PAGE === 0 ? i / PAGE : undefined} className="flex flex-col gap-3" aria-hidden="true">
+              <div className={cn('rounded-lg bg-foreground/10', music ? 'aspect-square' : 'aspect-[2/3]')} />
               <div className="h-11" />
             </div>
           ),
