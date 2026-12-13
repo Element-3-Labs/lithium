@@ -8,16 +8,17 @@ use lithium_server::{AppState, build_router};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-struct Server {
-    app: Router,
-    state: AppState,
-    token: String,
+/// A server with remote access on loopback (also used by `linked`).
+pub struct Server {
+    pub app: Router,
+    pub state: AppState,
+    pub token: String,
     _dir: TempDir,
 }
 
 impl Server {
     /// A server named `name` with remote access on loopback, no relays.
-    async fn start(name: &str) -> Self {
+    pub async fn start(name: &str) -> Self {
         let (mut state, dir) = common::state().await;
         state.remote_network.offline = true;
         let app = build_router(state.clone(), None);
@@ -54,7 +55,12 @@ impl Server {
         server
     }
 
-    async fn send(&self, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+    pub async fn send(
+        &self,
+        method: Method,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
         let response = call(&self.app, method, uri, Some(&self.token), body).await;
         let status = response.status();
         (
@@ -64,7 +70,7 @@ impl Server {
     }
 
     /// Lets this server dial `other` directly (no address lookup offline).
-    async fn knows(&self, other: &Server) {
+    pub async fn knows(&self, other: &Server) {
         self.state
             .remote
             .remember(other.state.remote.addr().await.unwrap());

@@ -30,7 +30,7 @@ const info: Schemas['MediaInfo'] = {
 
 describe('media info', () => {
   it('lists the item, then its file and every stream', () => {
-    const [about, file] = mediaInfoSections(item, [{ file: { id: 9, file_name: 'Night Sky (2021).mkv', size: 16_000_000_000 }, info }])
+    const [about, file] = mediaInfoSections(item, [{ file: { id: 9, file_name: 'Night Sky (2021).mkv', size: 16_000_000_000, reachable: true, hdr: false }, info }])
     expect(about!.rows).toEqual([
       ['Kind', 'Movie'],
       ['Year', '2021'],
@@ -47,8 +47,8 @@ describe('media info', () => {
 
   it('numbers several files, and shows a file not read yet by name and size', () => {
     const sections = mediaInfoSections(item, [
-      { file: { id: 1, file_name: 'a.mkv', size: 2048 }, info: null },
-      { file: { id: 2, file_name: 'b.mkv', size: 4096 }, info: null },
+      { file: { id: 1, file_name: 'a.mkv', size: 2048, reachable: true, hdr: false }, info: null },
+      { file: { id: 2, file_name: 'b.mkv', size: 4096, reachable: true, hdr: false }, info: null },
     ])
     expect(sections.map((s) => s.title)).toEqual(['About', 'File 1', 'File 2'])
     expect(sections[1]!.rows).toEqual([
@@ -64,7 +64,7 @@ describe('media info', () => {
   })
 
   it('gives a song’s bitrate in kbps', () => {
-    const [, file] = mediaInfoSections(item, [{ file: { id: 1, file_name: 'a.mp3', size: 1 }, info: { container: 'mp3', bitrate: 320_000, video: [], audio: [], subtitles: [] } }])
+    const [, file] = mediaInfoSections(item, [{ file: { id: 1, file_name: 'a.mp3', size: 1, reachable: true, hdr: false }, info: { container: 'mp3', bitrate: 320_000, video: [], audio: [], subtitles: [] } }])
     expect(Object.fromEntries(file!.rows).Bitrate).toBe('320 kbps')
   })
 })

@@ -2153,6 +2153,69 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/federation/catalog": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "One page of a shared library's movies, shows or videos, with their files.",
+        "operationId": "federation_catalog",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/federation/join": {
       "post": {
         "tags": [
@@ -2235,6 +2298,157 @@
         "security": [
           {}
         ]
+      }
+    },
+    "/api/v1/federation/link": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Redeems a link code for the calling server. Only over iroh: the caller's key comes from the\nconnection's handshake.",
+        "operationId": "federation_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkJoined"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not over a server-to-server connection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown, revoked or expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "426": {
+            "description": "Another link version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/federation/shared": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "What this server shares with the calling linked server, and a stamp of it all.",
+        "operationId": "federation_shared",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shared"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/federation/unlink": {
+      "delete": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The linked server ends the link from its side: its account here goes.",
+        "operationId": "federation_unlink",
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/files/{id}/info": {
@@ -7332,6 +7546,261 @@
           }
         },
         "x-scope": "full"
+      }
+    },
+    "/api/v1/linked-servers": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Servers whose libraries this one shows.",
+        "operationId": "list_links",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Link"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Links this server to another with its link code. Its libraries come not shown: place them.",
+        "operationId": "add_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a link code, unknown, expired, or versions apart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "That server can't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/linked-servers/{id}": {
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Unlinks: the other server is told (when reachable), and its titles leave this one. People's\nwatch state stays.",
+        "operationId": "remove_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/linked-servers/{id}/libraries/{library}": {
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Where a linked server's library shows here: in one of this server's libraries, in a new one,\nor nowhere. Its titles move there.",
+        "operationId": "place_link_library",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "library",
+            "in": "path",
+            "description": "The link's library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceLibrary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/linked-servers/{id}/sync": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Checks a link and copies its catalog again now.",
+        "operationId": "sync_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Link id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Link"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/links": {
@@ -13391,6 +13860,314 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/server-links": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Servers linked to this one.",
+        "operationId": "list_server_links",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServerLink"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
+    "/api/v1/server-links/address": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Where linked servers' apps reach this server directly.",
+        "operationId": "get_link_address",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAddress"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Sets (or clears) the address linked servers' apps stream from.",
+        "operationId": "put_link_address",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAddress"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkAddress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/server-links/codes": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Pending link codes, newest first. Revoke one with `DELETE /invites/{id}`.",
+        "operationId": "list_link_codes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkCode"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Makes a link code: another server's admin links with it, and that server's people see the\nchosen libraries.",
+        "operationId": "create_link_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLinkCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkCode"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/server-links/{id}": {
+      "put": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Changes what a linked server may see and play. Its server follows within a minute.",
+        "operationId": "update_server_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The linked server's account id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateServerLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Ends a link: the linked server's account and tokens go; it shows none of this server's titles\nfrom its next check.",
+        "operationId": "remove_server_link",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The linked server's account id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/server/backups": {
       "get": {
         "tags": [
@@ -17222,6 +17999,18 @@
           }
         }
       },
+      "AddLink": {
+        "type": "object",
+        "required": [
+          "link"
+        ],
+        "properties": {
+          "link": {
+            "type": "string",
+            "description": "`lithium://link/<server key or public name>/<code>`."
+          }
+        }
+      },
       "AddWanted": {
         "type": "object",
         "required": [
@@ -19204,6 +19993,99 @@
           }
         }
       },
+      "CatalogEpisode": {
+        "type": "object",
+        "required": [
+          "season",
+          "episode",
+          "title",
+          "files"
+        ],
+        "properties": {
+          "episode": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogFile"
+            }
+          },
+          "season": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "size",
+          "hdr"
+        ],
+        "properties": {
+          "hdr": {
+            "type": "boolean"
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "length": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Seconds."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "CatalogPage": {
+        "type": "object",
+        "required": [
+          "titles"
+        ],
+        "properties": {
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; null on the last."
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogTitle"
+            }
+          }
+        }
+      },
       "CatalogQuery": {
         "type": "object",
         "required": [
@@ -19264,6 +20146,84 @@
           }
         ],
         "description": "One site of the catalog, with the settings adding it asks for."
+      },
+      "CatalogTitle": {
+        "type": "object",
+        "description": "A movie, show or video a linked server shares: its ids and files (a show's: its episodes').",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "external_ids",
+          "files",
+          "episodes"
+        ],
+        "properties": {
+          "content_rating": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "episodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogEpisode"
+            }
+          },
+          "external_ids": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogFile"
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movie`, `show` or `video`."
+          },
+          "min_age": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
       },
       "ChangePassword": {
         "type": "object",
@@ -19833,6 +20793,47 @@
           "source": {
             "$ref": "#/components/schemas/LibrarySource",
             "description": "`folders` (default) or `indexers`: a streaming library of movies or shows, with no folders."
+          }
+        }
+      },
+      "CreateLinkCode": {
+        "type": "object",
+        "required": [
+          "library_ids"
+        ],
+        "properties": {
+          "expires_in_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "1 to 30 (7 by default).",
+            "minimum": 0
+          },
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Movies, shows and other videos libraries to share."
+          },
+          "max_bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bits per second at most for each stream; original quality when absent."
+          },
+          "max_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Streams the linked server may play at once; unlimited when absent."
           }
         }
       },
@@ -23369,6 +24370,75 @@
           }
         }
       },
+      "Link": {
+        "type": "object",
+        "description": "A server whose libraries this one shows.",
+        "required": [
+          "id",
+          "server_key",
+          "server_name",
+          "status",
+          "created_at",
+          "libraries"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where its streams come from: its own address, or null (through this server)."
+          },
+          "checked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last check failed."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkLibrary"
+            }
+          },
+          "server_key": {
+            "type": "string"
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`active`, `unreachable` or `removed` (by its admin)."
+          }
+        }
+      },
+      "LinkAddress": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`https://…`: linked servers' apps stream from it directly. Without it, streams go\nthrough their own server."
+          }
+        }
+      },
       "LinkBundle": {
         "type": "object",
         "required": [
@@ -23412,6 +24482,65 @@
           }
         }
       },
+      "LinkJoined": {
+        "type": "object",
+        "required": [
+          "token",
+          "server_key",
+          "server_name",
+          "link_version"
+        ],
+        "properties": {
+          "link_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_key": {
+            "type": "string"
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "LinkLibrary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "titles"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movies`, `shows` or `other`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "target_library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library here that shows it; null: not shown."
+          },
+          "titles": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its titles here."
+          }
+        }
+      },
       "LinkOffer": {
         "type": "object",
         "required": [
@@ -23423,6 +24552,27 @@
             "items": {
               "$ref": "#/components/schemas/LinkedServer"
             }
+          }
+        }
+      },
+      "LinkRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "server_name",
+          "link_version"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "link_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_name": {
+            "type": "string",
+            "description": "The linking server's name."
           }
         }
       },
@@ -23732,18 +24882,49 @@
         "required": [
           "id",
           "file_name",
-          "size"
+          "size",
+          "reachable",
+          "hdr"
         ],
         "properties": {
           "file_name": {
             "type": "string"
           },
+          "hdr": {
+            "type": "boolean"
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
           "id": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Negative for a linked server's file (it plays from that server)."
+          },
+          "reachable": {
+            "type": "boolean",
+            "description": "False while its linked server can't be reached."
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The linked server it's on; null for this server's own."
           },
           "size": {
             "type": "integer",
+            "format": "int64"
+          },
+          "width": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           }
         }
@@ -25316,6 +26497,23 @@
           }
         }
       },
+      "PlaceLibrary": {
+        "type": "object",
+        "properties": {
+          "new": {
+            "type": "boolean",
+            "description": "A new library, named after the shared one and its server."
+          },
+          "target_library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "One of this server's libraries of the same kind; null with `new` false: not shown."
+          }
+        }
+      },
       "Placement": {
         "type": "object",
         "description": "Where an AI model puts a wanted title.",
@@ -26533,6 +27731,26 @@
           "speaker"
         ]
       },
+      "RecentPlay": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "title",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "RecentTitle": {
         "type": "object",
         "required": [
@@ -27403,6 +28621,68 @@
           }
         }
       },
+      "ServerLink": {
+        "type": "object",
+        "description": "A server linked to this one: what it may see and play, and what it plays.",
+        "required": [
+          "id",
+          "name",
+          "server_key",
+          "library_ids",
+          "created_at",
+          "streams",
+          "recent"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its account here."
+          },
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "max_bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "max_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentPlay"
+            },
+            "description": "The newest titles it played (never who played them: that stays on its server)."
+          },
+          "server_key": {
+            "type": "string"
+          },
+          "streams": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Streams playing now."
+          }
+        }
+      },
       "ServerSettings": {
         "type": "object",
         "required": [
@@ -27863,6 +29143,63 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Shared": {
+        "type": "object",
+        "description": "What a server shares with a linked one, and a stamp that changes when any of it does.",
+        "required": [
+          "server_name",
+          "stamp",
+          "libraries",
+          "link_version"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where apps reach it directly (`https://…`), if its admin set it."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedLibrary"
+            }
+          },
+          "link_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "stamp": {
+            "type": "string"
+          }
+        }
+      },
+      "SharedLibrary": {
+        "type": "object",
+        "description": "A library a server shares with a linked one.",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`movies`, `shows` or `other`."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -29965,6 +31302,35 @@
               "null"
             ],
             "description": "A self-hosted iroh relay (`https://…`); an empty string goes back to n0's public relays."
+          }
+        }
+      },
+      "UpdateServerLink": {
+        "type": "object",
+        "required": [
+          "library_ids"
+        ],
+        "properties": {
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "max_bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "max_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },

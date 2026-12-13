@@ -59,7 +59,7 @@ pub struct SubtitleTrack {
     pub external: bool,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct PlaybackSession {
     pub session_id: String,
     pub method: Method,
@@ -114,10 +114,16 @@ impl PlaybackSession {
     /// Makes the stream and subtitle URLs absolute on `base` (`http://ip:port`), for a device
     /// that fetches them itself.
     pub fn on_lan(&mut self, base: &str) {
-        self.url = format!("{base}{}", self.url);
+        // A linked server's session may already be on that server's own address.
+        let rebase = |url: &mut String| {
+            if url.starts_with('/') {
+                *url = format!("{base}{url}");
+            }
+        };
+        rebase(&mut self.url);
         for track in &mut self.subtitle_tracks {
             if let Some(url) = &mut track.url {
-                *url = format!("{base}{url}");
+                rebase(url);
             }
         }
     }
@@ -147,7 +153,11 @@ pub(crate) async fn start_file(
             "gain_db is between -40 and 20 dB".into(),
         ));
     }
+    if id < 0 {
+        return crate::linked::start(state, current, -id, request).await;
+    }
     let file = visible_file(state, current, id).await?;
+    crate::linked::admit(state, current, id, &mut request).await?;
     let path = file.path.to_string_lossy().into_owned();
     // A known file (its media info cached) isn't checked on its share first: a round trip to a
     // NAS on every start. If it's gone, reading it says so and its library is scanned again.
@@ -841,7 +851,7 @@ pub async fn stop(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<String>,
 ) -> Result<StatusCode, ApiError> {
-    if state.transcoder.stop(&id) {
+    if state.transcoder.stop(&id) || crate::linked::stop(&state, &id).await {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::NotFound)

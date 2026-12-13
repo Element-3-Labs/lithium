@@ -107,7 +107,7 @@ async fn pending(state: &AppState, id: Option<i64>) -> Result<Vec<Invite>, ApiEr
         "SELECT i.id, i.role, i.note, u.display_name AS created_by, i.created_at, i.expires_at,
                 (SELECT group_concat(library_id) FROM invite_libraries WHERE invite_id = i.id) AS library_ids
          FROM invites i JOIN users u ON u.id = i.created_by
-         WHERE i.used_at IS NULL AND i.expires_at > {NOW} AND (?1 IS NULL OR i.id = ?1)
+         WHERE i.used_at IS NULL AND i.expires_at > {NOW} AND i.kind = 'person' AND (?1 IS NULL OR i.id = ?1)
          ORDER BY i.id DESC"
     )))
     .bind(id)
@@ -258,15 +258,17 @@ pub(crate) struct CodeRow {
 }
 
 /// Finds a usable invite by code: unknown, revoked and expired codes are `404`, used ones `409`.
-pub(crate) async fn by_code(state: &AppState, code: &str) -> Result<CodeRow, ApiError> {
+/// `kind` is `person` (invites) or `link` (server link codes): one can't be used as the other.
+pub(crate) async fn by_code(state: &AppState, code: &str, kind: &str) -> Result<CodeRow, ApiError> {
     let row: Option<CodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.role, u.display_name AS invited_by, i.expires_at,
                 i.used_at IS NOT NULL AS used, i.expires_at <= {NOW} AS expired,
                 (SELECT count(*) FROM invite_libraries WHERE invite_id = i.id) AS library_count
          FROM invites i JOIN users u ON u.id = i.created_by
-         WHERE i.code_hash = ?"
+         WHERE i.code_hash = ? AND i.kind = ?"
     )))
     .bind(auth::token_hash(code))
+    .bind(kind)
     .fetch_optional(&state.db)
     .await?;
     match row {
@@ -296,7 +298,7 @@ pub async fn info(
     State(state): State<AppState>,
     ApiPath(code): ApiPath<String>,
 ) -> Result<Json<InviteInfo>, ApiError> {
-    let row = by_code(&state, &code).await?;
+    let row = by_code(&state, &code, "person").await?;
     let (server_name,): (String,) =
         sqlx::query_as("SELECT name FROM server_identity WHERE id = 'self'")
             .fetch_one(&state.db)
@@ -355,7 +357,7 @@ async fn create_account(
     code: &str,
     body: AcceptInvite,
 ) -> Result<(User, Option<String>), ApiError> {
-    let invite = by_code(state, code).await?;
+    let invite = by_code(state, code, "person").await?;
     auth::validate_username(&body.username)?;
     let display_name = auth::validate_display_name(&body.display_name)?;
     auth::validate_password(&body.password)?;

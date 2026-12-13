@@ -23,6 +23,7 @@ mod invites;
 mod jellyfin;
 mod libraries;
 mod library_sort;
+mod linked;
 mod links;
 mod loudness;
 mod lyrics;

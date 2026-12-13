@@ -126,11 +126,19 @@ pub struct Item {
     pub mix_rules: Option<DbJson<crate::radio::mix::MixRules>>,
 }
 
-#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct MediaFile {
+    /// Negative for a linked server's file (it plays from that server).
     pub id: i64,
     pub file_name: String,
     pub size: i64,
+    /// The linked server it's on; null for this server's own.
+    pub server: Option<String>,
+    /// False while its linked server can't be reached.
+    pub reachable: bool,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub hdr: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -779,21 +787,7 @@ pub async fn get(
 ) -> Result<Json<ItemDetail>, ApiError> {
     let item = visible_item(&state, &current, id).await?;
     let kind = item.kind;
-    let files: Vec<(i64, String, i64)> =
-        sqlx::query_as("SELECT id, path, size FROM media_files WHERE item_id = ? ORDER BY path")
-            .bind(id)
-            .fetch_all(&state.db)
-            .await?;
-    let files = files
-        .into_iter()
-        .map(|(id, path, size)| MediaFile {
-            id,
-            file_name: std::path::Path::new(&path)
-                .file_name()
-                .map_or(path.clone(), |n| n.to_string_lossy().into_owned()),
-            size,
-        })
-        .collect();
+    let files = crate::linked::files(&state, id).await?;
     let credits = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.person_id, p.name, c.role, c.character, {PERSON_PHOTO_URL} AS photo_url
          FROM item_credits c JOIN people p ON p.id = c.person_id

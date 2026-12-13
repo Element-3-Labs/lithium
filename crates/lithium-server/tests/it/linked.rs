@@ -1,0 +1,554 @@
+//! Linked servers: Den shares libraries with the Home server, whose people see them in their own.
+use crate::common;
+use crate::federation::Server;
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// A library `name` of `kind` with `files` (paths in it; videos made with ffmpeg when `real`).
+async fn library(
+    server: &Server,
+    name: &str,
+    kind: &str,
+    files: &[&str],
+    real: bool,
+) -> (i64, TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    for file in files {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if !(real && common::sample_video(&path)) {
+            std::fs::write(&path, b"not really a video").unwrap();
+        }
+    }
+    let (status, library) = server
+        .send(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(json!({ "name": name, "kind": kind, "folders": [dir.path()] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{library}");
+    let id = library["id"].as_i64().unwrap();
+    server.state.scanner.wait_idle(id).await;
+    (id, dir)
+}
+
+/// Gives the titles of `server` named `title` a TMDB id, as matching would.
+async fn tmdb(server: &Server, title: &str, id: &str) {
+    sqlx::query("UPDATE items SET external_ids = json_object('tmdb', ?) WHERE title = ? AND parent_id IS NULL")
+        .bind(id)
+        .bind(title)
+        .execute(&server.state.db)
+        .await
+        .unwrap();
+}
+
+/// Den makes a link code for `libraries` with `limits`; Home links with it. Returns Home's link.
+async fn link(den: &Server, home: &Server, libraries: Vec<i64>, limits: Value) -> Value {
+    let mut body = json!({ "library_ids": libraries });
+    body.as_object_mut()
+        .unwrap()
+        .extend(limits.as_object().unwrap().clone());
+    let (status, code) = den
+        .send(Method::POST, "/api/v1/server-links/codes", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{code}");
+    let (status, link) = home
+        .send(
+            Method::POST,
+            "/api/v1/linked-servers",
+            Some(json!({ "link": code["link"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    link
+}
+
+/// Puts the link's first library in `target` (a library id, "new", or null).
+async fn place(home: &Server, link: &Value, target: Value) -> Value {
+    let body = if target == "new" {
+        json!({ "new": true })
+    } else {
+        json!({ "target_library_id": target })
+    };
+    let (status, link) = home
+        .send(
+            Method::PUT,
+            &format!(
+                "/api/v1/linked-servers/{}/libraries/{}",
+                link["id"], link["libraries"][0]["id"]
+            ),
+            Some(body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    link
+}
+
+async fn titles(server: &Server, library: i64) -> Vec<Value> {
+    let (_, page) = server
+        .send(
+            Method::GET,
+            &format!("/api/v1/libraries/{library}/items"),
+            None,
+        )
+        .await;
+    page["items"].as_array().unwrap().clone()
+}
+
+fn find<'a>(titles: &'a [Value], title: &str) -> Option<&'a Value> {
+    titles.iter().find(|t| t["title"] == title)
+}
+
+async fn sync(home: &Server, link: &Value) -> Value {
+    let (status, link) = home
+        .send(
+            Method::POST,
+            &format!("/api/v1/linked-servers/{}/sync", link["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{link}");
+    link
+}
+
+#[tokio::test]
+async fn a_linked_servers_titles_join_this_servers_libraries() {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    let (den_movies, den_dir) = library(
+        &den,
+        "Films",
+        "movies",
+        &[
+            "Heat (1995)/Heat (1995).mp4",
+            "Ronin (1998)/Ronin (1998).mp4",
+        ],
+        false,
+    )
+    .await;
+    let (_private, _p) = library(
+        &den,
+        "Private",
+        "movies",
+        &["Secret (2001)/Secret (2001).mp4"],
+        false,
+    )
+    .await;
+    let (movies, _m) = library(
+        &home,
+        "Movies",
+        "movies",
+        &["Heat (1995)/Heat (1995).mp4"],
+        false,
+    )
+    .await;
+    tmdb(&den, "Heat", "949").await;
+    tmdb(&home, "Heat", "949").await;
+    tmdb(&den, "Ronin", "8195").await;
+
+    // A code over plain HTTP, or used twice, doesn't link.
+    let (_, code) = den
+        .send(
+            Method::POST,
+            "/api/v1/server-links/codes",
+            Some(json!({ "library_ids": [den_movies] })),
+        )
+        .await;
+    let raw = code["link"]
+        .as_str()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let (status, _) = den
+        .send(
+            Method::POST,
+            "/api/v1/federation/link",
+            Some(json!({ "code": raw, "server_name": "Mallory", "link_version": 1 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = home
+        .send(
+            Method::POST,
+            "/api/v1/linked-servers",
+            Some(json!({ "link": code["link"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = home
+        .send(
+            Method::POST,
+            "/api/v1/linked-servers",
+            Some(json!({ "link": code["link"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Den has one account for the whole Home server, with only the shared library.
+    let (_, links) = den.send(Method::GET, "/api/v1/server-links", None).await;
+    assert_eq!(links.as_array().unwrap().len(), 1, "{links}");
+    assert_eq!(links[0]["name"], "Home");
+    assert_eq!(links[0]["library_ids"], json!([den_movies]));
+    // Home keeps the token sealed: what's stored can't be used.
+    let stored: String = sqlx::query_scalar("SELECT token FROM links")
+        .fetch_one(&home.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        common::me_status(&den.app, &stored).await,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // The shared library comes not shown.
+    let (_, list) = home.send(Method::GET, "/api/v1/linked-servers", None).await;
+    let link = list[0].clone();
+    assert_eq!(link["status"], "active", "{link}");
+    assert_eq!(link["libraries"][0]["name"], "Films");
+    assert_eq!(link["libraries"][0]["target_library_id"], Value::Null);
+    assert!(find(&titles(&home, movies).await, "Ronin").is_none());
+
+    // Films into Movies: Heat once with two sources (Den's second), Ronin from Den.
+    let placed = place(&home, &link, json!(movies)).await;
+    assert_eq!(placed["libraries"][0]["titles"], 2, "{placed}");
+    let list = titles(&home, movies).await;
+    assert_eq!(list.iter().filter(|t| t["title"] == "Heat").count(), 1);
+    let heat = find(&list, "Heat").unwrap()["id"].clone();
+    let ronin = find(&list, "Ronin").expect("Ronin from Den")["id"].clone();
+    let (_, detail) = home
+        .send(Method::GET, &format!("/api/v1/items/{heat}"), None)
+        .await;
+    let files = detail["files"].as_array().unwrap();
+    assert_eq!(files.len(), 2, "{detail}");
+    assert_eq!(files[0]["server"], Value::Null);
+    assert_eq!(files[1]["server"], "Den");
+    assert!(files[1]["id"].as_i64().unwrap() < 0);
+    let (_, detail) = home
+        .send(Method::GET, &format!("/api/v1/items/{ronin}"), None)
+        .await;
+    assert_eq!(detail["files"][0]["server"], "Den", "{detail}");
+
+    // A new library, then back: Ronin moves, the same title (its watch state with it).
+    let placed = place(&home, &link, json!("new")).await;
+    let made = placed["libraries"][0]["target_library_id"]
+        .as_i64()
+        .unwrap();
+    let (_, made_library) = home
+        .send(Method::GET, &format!("/api/v1/libraries/{made}"), None)
+        .await;
+    assert_eq!(made_library["name"], "Films · Den");
+    assert_eq!(
+        find(&titles(&home, made).await, "Ronin").unwrap()["id"],
+        ronin
+    );
+    assert!(find(&titles(&home, movies).await, "Ronin").is_none());
+    place(&home, &link, json!(movies)).await;
+    assert_eq!(
+        find(&titles(&home, movies).await, "Ronin").unwrap()["id"],
+        ronin
+    );
+
+    // Not shown: Ronin leaves, Heat keeps only its own file.
+    place(&home, &link, Value::Null).await;
+    assert!(find(&titles(&home, movies).await, "Ronin").is_none());
+    let (_, detail) = home
+        .send(Method::GET, &format!("/api/v1/items/{heat}"), None)
+        .await;
+    assert_eq!(detail["files"].as_array().unwrap().len(), 1);
+    place(&home, &link, json!(movies)).await;
+
+    // Deleted on Den: gone from Home at the next check.
+    std::fs::remove_dir_all(den_dir.path().join("Ronin (1998)")).unwrap();
+    den.send(
+        Method::POST,
+        &format!("/api/v1/libraries/{den_movies}/scan"),
+        None,
+    )
+    .await;
+    den.state.scanner.wait_idle(den_movies).await;
+    sync(&home, &link).await;
+    assert!(find(&titles(&home, movies).await, "Ronin").is_none());
+    assert!(find(&titles(&home, movies).await, "Heat").is_some());
+
+    // Den ends the link: Home marks it removed, and keeps only its own.
+    let account = links[0]["id"].as_i64().unwrap();
+    let (status, _) = den
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/server-links/{account}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let link = sync(&home, &link).await;
+    assert_eq!(link["status"], "removed", "{link}");
+    let (_, detail) = home
+        .send(Method::GET, &format!("/api/v1/items/{heat}"), None)
+        .await;
+    assert_eq!(detail["files"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_linked_title_plays_from_its_server_within_its_limits() {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    let (den_movies, _d) = library(
+        &den,
+        "Films",
+        "movies",
+        &["Ronin (1998)/Ronin (1998).mp4"],
+        true,
+    )
+    .await;
+    // Without ffmpeg the file is a stand-in, too small to play: skipped.
+    if sqlx::query_scalar::<_, i64>("SELECT size FROM media_files")
+        .fetch_one(&den.state.db)
+        .await
+        .unwrap()
+        < 1000
+    {
+        return;
+    }
+    let (movies, _m) = library(&home, "Movies", "movies", &[], false).await;
+    let link = link(&den, &home, vec![den_movies], json!({ "max_streams": 1 })).await;
+    place(&home, &link, json!(movies)).await;
+    let ronin = find(&titles(&home, movies).await, "Ronin").unwrap()["id"]
+        .as_i64()
+        .unwrap();
+    let (_, detail) = home
+        .send(Method::GET, &format!("/api/v1/items/{ronin}"), None)
+        .await;
+    let source = detail["files"][0]["id"].as_i64().unwrap();
+    assert!(source < 0, "{detail}");
+
+    let (sam, sam_token) = common::create_user(&home.app, &home.token, "sam", "user").await;
+    let (rita, rita_token) = common::create_user(&home.app, &home.token, "rita", "user").await;
+    let (_kid, kid_token) = common::create_user(&home.app, &home.token, "kid", "user").await;
+    for user in [sam, rita, _kid] {
+        home.send(
+            Method::PUT,
+            &format!("/api/v1/users/{user}/libraries"),
+            Some(json!({ "library_ids": [movies] })),
+        )
+        .await;
+    }
+    let play = |token: String| {
+        let app = home.app.clone();
+        async move {
+            let response = common::call(
+                &app,
+                Method::POST,
+                &format!("/api/v1/files/{source}/playback"),
+                Some(&token),
+                Some(json!({ "capabilities": crate::transcode::chrome() })),
+            )
+            .await;
+            let status = response.status();
+            (status, common::json(response).await)
+        }
+    };
+
+    // Sam's play opens on Den, and streams through Home (Den has no address of its own).
+    let (status, session) = play(sam_token.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let url = session["url"].as_str().unwrap();
+    assert!(
+        url.starts_with(&format!(
+            "/api/v1/linked-servers/{}/relay/api/v1/playback/",
+            link["id"]
+        )),
+        "{url}"
+    );
+    let response = common::call(&home.app, Method::GET, url, None, None).await;
+    assert!(response.status().is_success(), "{}", response.status());
+    assert!(!common::text_bytes(response).await.is_empty());
+
+    // His progress stays on Home; Den only knows its link played Ronin.
+    let response = common::call(
+        &home.app,
+        Method::PUT,
+        &format!("/api/v1/items/{ronin}/progress"),
+        Some(&sam_token),
+        Some(json!({ "position": 60.0, "duration": 2.0 })),
+    )
+    .await;
+    assert!(response.status().is_success());
+    let den_states: i64 = sqlx::query_scalar("SELECT count(*) FROM user_item_state")
+        .fetch_one(&den.state.db)
+        .await
+        .unwrap();
+    assert_eq!(den_states, 0);
+    let (_, links) = den.send(Method::GET, "/api/v1/server-links", None).await;
+    assert_eq!(links[0]["streams"], 1, "{links}");
+    assert_eq!(links[0]["recent"][0]["title"], "Ronin");
+
+    // One stream allowed: Sam playing again replaces his own, Rita is refused until he stops.
+    let (status, again) = play(sam_token.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{again}");
+    let (status, busy) = play(rita_token.clone()).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{busy}");
+    assert!(
+        busy["detail"].as_str().unwrap().starts_with("Den is busy"),
+        "{busy}"
+    );
+    let stop = format!("/api/v1/playback/{}", again["session_id"].as_str().unwrap());
+    assert_eq!(
+        common::call(&home.app, Method::DELETE, &stop, None, None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    // The stop reaches Den in the background.
+    let mut status = StatusCode::TOO_MANY_REQUESTS;
+    for _ in 0..50 {
+        let (s, session) = play(rita_token.clone()).await;
+        status = s;
+        if s == StatusCode::OK {
+            let stop = format!(
+                "/api/v1/playback/{}",
+                session["session_id"].as_str().unwrap()
+            );
+            common::call(&home.app, Method::DELETE, &stop, None, None).await;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(status, StatusCode::OK);
+
+    // A child's age limit applies to linked titles as to the server's own.
+    sqlx::query("UPDATE items SET min_age = 18 WHERE id = ?")
+        .bind(ronin)
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE users SET max_age = 12 WHERE username = 'kid'")
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    assert_eq!(play(kid_token).await.0, StatusCode::NOT_FOUND);
+
+    // With Den's own address, streams come straight from there.
+    for _ in 0..50 {
+        if den.state.transcoder.active().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let (status, _) = den
+        .send(
+            Method::PUT,
+            "/api/v1/server-links/address",
+            Some(json!({ "address": "https://den.example.com" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    sync(&home, &link).await;
+    let (status, session) = play(sam_token).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert!(
+        session["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("https://den.example.com/api/v1/playback/"),
+        "{session}"
+    );
+}
+
+#[tokio::test]
+async fn links_refuse_what_they_must() {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    let (den_movies, _d) = library(
+        &den,
+        "Films",
+        "movies",
+        &["Heat (1995)/Heat (1995).mp4"],
+        false,
+    )
+    .await;
+
+    // Only admins make codes; only a linked server's account reads what's shared.
+    let (_, token) = common::create_user(&den.app, &den.token, "rita", "user").await;
+    let response = common::call(
+        &den.app,
+        Method::POST,
+        "/api/v1/server-links/codes",
+        Some(&token),
+        Some(json!({ "library_ids": [den_movies] })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    for uri in [
+        "/api/v1/federation/shared",
+        &format!("/api/v1/federation/catalog?library={den_movies}"),
+    ] {
+        assert_eq!(
+            common::call(&den.app, Method::GET, uri, Some(&token), None)
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    // Another link version is refused, naming the server to update.
+    let (_, code) = den
+        .send(
+            Method::POST,
+            "/api/v1/server-links/codes",
+            Some(json!({ "library_ids": [den_movies] })),
+        )
+        .await;
+    let raw = code["link"]
+        .as_str()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_owned();
+    let body =
+        serde_json::to_vec(&json!({ "code": raw, "server_name": "Home", "link_version": 0 }))
+            .unwrap();
+    match lithium_server::linked::send(
+        &home.state,
+        &den.state.identity.public_key,
+        Method::POST,
+        "/api/v1/federation/link",
+        None,
+        Some(body),
+    )
+    .await
+    {
+        Err(lithium_server::linked::CallError::Refused(status, detail)) => {
+            assert_eq!(status, StatusCode::UPGRADE_REQUIRED);
+            assert_eq!(detail, "Home needs to update Lithium to link these servers");
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // Unlinked from Home: Den's account for it goes too.
+    let (status, link) = home
+        .send(
+            Method::POST,
+            "/api/v1/linked-servers",
+            Some(json!({ "link": code["link"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    let (status, _) = home
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/linked-servers/{}", link["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, links) = den.send(Method::GET, "/api/v1/server-links", None).await;
+    assert_eq!(links, json!([]));
+}

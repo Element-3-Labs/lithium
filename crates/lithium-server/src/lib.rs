@@ -17,6 +17,7 @@ pub mod identity;
 mod jellyfin;
 pub mod jobs;
 pub mod library;
+pub mod linked;
 pub mod logbuffer;
 pub mod loudness;
 pub mod mcp;
@@ -397,6 +398,7 @@ async fn serve(
     api::shares::check_all(state.clone());
     jobs::follow(state.clone());
     analysis::spawn(state.clone());
+    linked::spawn(state.clone());
     loudness::spawn(state.clone());
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());

@@ -1,0 +1,929 @@
+//! Linked servers: another Lithium server's movies and shows, copied into this server's libraries
+//! and played from there (docs/architecture/federation.md, "Linked servers").
+//!
+//! Linking side: `sync` copies each linked server's catalog (polled every minute for a change,
+//! in full every 6 hours); a linked file is a source of a title here, played as file id `-id`
+//! through `start`. Sharing side: `admit` applies a link's limits to its plays.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, anyhow};
+use axum::body::{Body, Bytes};
+use axum::http::{Method, Request, StatusCode, header};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::api::items::MediaFile;
+use crate::api::stream::PlaybackSession;
+use crate::auth::{CurrentUser, NOW};
+use crate::error::ApiError;
+use crate::library::parse;
+use crate::playback::decide::PlaybackRequest;
+
+/// The link protocol: both servers must speak the same.
+pub const VERSION: i64 = 1;
+/// How often each link is checked for a change.
+const CHECK_EVERY: Duration = Duration::from_secs(60);
+/// How often each link's catalog is copied again in full.
+const FULL_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Titles per catalog page.
+pub const PAGE: i64 = 100;
+/// Plays kept per link for its activity.
+const RECENT_PLAYS: i64 = 20;
+/// The largest answer read from a linked server (a catalog page).
+const MAX_ANSWER: usize = 32 << 20;
+
+/// A library a server shares with a linked one.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct SharedLibrary {
+    pub id: i64,
+    pub name: String,
+    /// `movies`, `shows` or `other`.
+    pub kind: String,
+}
+
+/// What a server shares with a linked one, and a stamp that changes when any of it does.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct Shared {
+    pub server_name: String,
+    /// Where apps reach it directly (`https://…`), if its admin set it.
+    pub address: Option<String>,
+    pub stamp: String,
+    pub libraries: Vec<SharedLibrary>,
+    pub link_version: i64,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CatalogFile {
+    pub id: i64,
+    pub size: i64,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub hdr: bool,
+    /// Seconds.
+    pub length: Option<f64>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CatalogEpisode {
+    pub season: i64,
+    pub episode: i64,
+    pub title: String,
+    pub files: Vec<CatalogFile>,
+}
+
+/// A movie, show or video a linked server shares: its ids and files (a show's: its episodes').
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CatalogTitle {
+    pub id: i64,
+    /// `movie`, `show` or `video`.
+    pub kind: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    pub provider_id: Option<String>,
+    pub external_ids: BTreeMap<String, String>,
+    pub content_rating: Option<String>,
+    pub min_age: Option<i64>,
+    pub files: Vec<CatalogFile>,
+    pub episodes: Vec<CatalogEpisode>,
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct CatalogPage {
+    pub titles: Vec<CatalogTitle>,
+    /// The `after` of the next page; null on the last.
+    pub next: Option<i64>,
+}
+
+/// A call to a linked server that didn't give what was asked.
+#[derive(Debug)]
+pub enum CallError {
+    /// It couldn't be reached.
+    Unreachable(String),
+    /// It answered with an error status (and its problem's detail).
+    Refused(StatusCode, String),
+}
+
+/// Sends a request to the server `key` over iroh, with `token` when given.
+pub async fn send(
+    state: &AppState,
+    key: &str,
+    method: Method,
+    path: &str,
+    token: Option<&str>,
+    body: Option<Vec<u8>>,
+) -> Result<Bytes, CallError> {
+    let unreachable = |e: String| CallError::Unreachable(e);
+    let id = crate::remote::node_id(key).map_err(|e| unreachable(e.to_string()))?;
+    let mut request = Request::builder().method(method).uri(path);
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body)),
+        None => request.body(Body::empty()),
+    }
+    .map_err(|e| unreachable(e.to_string()))?;
+    let response = state
+        .remote
+        .request(id, request)
+        .await
+        .map_err(|e| unreachable(format!("{e:#}")))?;
+    let status = response.status();
+    let bytes = axum::body::to_bytes(Body::new(response.into_body()), MAX_ANSWER)
+        .await
+        .map_err(|e| unreachable(e.to_string()))?;
+    if status.is_success() {
+        Ok(bytes)
+    } else {
+        let detail = serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|v| v["detail"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        Err(CallError::Refused(status, detail))
+    }
+}
+
+async fn get<T: DeserializeOwned>(
+    state: &AppState,
+    link: &Link,
+    path: &str,
+) -> Result<T, CallError> {
+    let bytes = send(
+        state,
+        &link.server_key,
+        Method::GET,
+        path,
+        Some(&link.token),
+        None,
+    )
+    .await?;
+    serde_json::from_slice(&bytes)
+        .map_err(|e| CallError::Unreachable(format!("unexpected answer: {e}")))
+}
+
+/// A link with its token opened.
+#[derive(sqlx::FromRow)]
+pub struct Link {
+    pub id: i64,
+    pub server_key: String,
+    pub server_name: String,
+    pub address: Option<String>,
+    pub token: String,
+    pub status: String,
+    pub stamp: Option<String>,
+}
+
+pub async fn link(state: &AppState, id: i64) -> Result<Option<Link>, ApiError> {
+    let link: Option<Link> = sqlx::query_as(
+        "SELECT id, server_key, server_name, address, token, status, stamp FROM links WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    link.map(|mut link| {
+        link.token = state
+            .shares
+            .secrets
+            .open(&link.token)
+            .map_err(|_| anyhow!("this link's token can't be read: link the server again"))?;
+        Ok(link)
+    })
+    .transpose()
+}
+
+/// Checks every link every minute, copying a catalog that changed (all of them every 6 hours).
+pub fn spawn(state: AppState) {
+    tokio::spawn(async move {
+        let mut full_at = Instant::now() + FULL_EVERY;
+        loop {
+            tokio::time::sleep(CHECK_EVERY).await;
+            let full = Instant::now() >= full_at;
+            if full {
+                full_at = Instant::now() + FULL_EVERY;
+            }
+            let ids: Vec<i64> =
+                sqlx::query_scalar("SELECT id FROM links WHERE status != 'removed'")
+                    .fetch_all(&state.db)
+                    .await
+                    .unwrap_or_default();
+            for id in ids {
+                if let Err(e) = sync(&state, id, full).await {
+                    tracing::warn!(link = id, error = %e, "cannot copy a linked server's catalog");
+                }
+            }
+        }
+    });
+}
+
+/// One copy at a time, so the minute's check and an admin's change don't interleave.
+static SYNCING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
+
+/// Brings link `id` up to date: its status, its shared libraries, and (when they changed, or
+/// `full`) the copy of the mapped ones.
+pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError> {
+    let _one = SYNCING.lock().await;
+    let Some(link) = link(state, id).await? else {
+        return Ok(());
+    };
+    if link.status == "removed" {
+        return Ok(());
+    }
+    let shared: Shared = match get(state, &link, "/api/v1/federation/shared").await {
+        Ok(shared) => shared,
+        Err(CallError::Refused(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _)) => {
+            return removed(state, id).await;
+        }
+        Err(e) => return unreachable(state, id, &describe(&e)).await,
+    };
+    if shared.link_version != VERSION {
+        let newer = if shared.link_version > VERSION {
+            "this server"
+        } else {
+            link.server_name.as_str()
+        };
+        return unreachable(
+            state,
+            id,
+            &format!("{newer} needs to update Lithium to stay linked"),
+        )
+        .await;
+    }
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE links SET status = 'active', error = NULL, server_name = ?, address = ?, checked_at = {NOW} WHERE id = ?"
+    )))
+    .bind(&shared.server_name)
+    .bind(&shared.address)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+
+    // Libraries no longer shared take their titles with them.
+    let mut touched = items_of(state, "link_id = ?1 AND link_library_id IN (SELECT id FROM link_libraries WHERE link_id = ?1 AND target_library_id IS NULL)", id).await?;
+    for library in &shared.libraries {
+        sqlx::query(
+            "INSERT INTO link_libraries (link_id, remote_id, name, kind) VALUES (?, ?, ?, ?)
+             ON CONFLICT (link_id, remote_id) DO UPDATE SET name = excluded.name, kind = excluded.kind",
+        )
+        .bind(id)
+        .bind(library.id)
+        .bind(&library.name)
+        .bind(&library.kind)
+        .execute(&state.db)
+        .await?;
+    }
+    let kept = serde_json::to_string(&shared.libraries.iter().map(|l| l.id).collect::<Vec<_>>())
+        .map_err(anyhow::Error::from)?;
+    let unshared: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT s.item_id FROM linked_sources s JOIN link_libraries ll ON ll.id = s.link_library_id
+         WHERE ll.link_id = ? AND ll.remote_id NOT IN (SELECT value FROM json_each(?))",
+    )
+    .bind(id)
+    .bind(&kept)
+    .fetch_all(&state.db)
+    .await?;
+    touched.extend(unshared);
+    sqlx::query("DELETE FROM link_libraries WHERE link_id = ? AND remote_id NOT IN (SELECT value FROM json_each(?))")
+        .bind(id)
+        .bind(&kept)
+        .execute(&state.db)
+        .await?;
+    sqlx::query(
+        "DELETE FROM linked_sources WHERE link_id = ? AND link_library_id IN
+            (SELECT id FROM link_libraries WHERE target_library_id IS NULL)",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+
+    if full || link.stamp.as_deref() != Some(shared.stamp.as_str()) {
+        let libraries: Vec<(i64, i64, i64)> = sqlx::query_as(
+            "SELECT id, remote_id, target_library_id FROM link_libraries
+             WHERE link_id = ? AND target_library_id IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_all(&state.db)
+        .await?;
+        for (link_library, remote, target) in libraries {
+            match copy_library(state, &link, link_library, remote, target).await {
+                Ok(items) => touched.extend(items),
+                Err(Ok(e)) => return Err(e),
+                Err(Err(e)) => {
+                    tidy(state, touched).await?;
+                    return unreachable(state, id, &describe(&e)).await;
+                }
+            }
+        }
+        sqlx::query("UPDATE links SET stamp = ? WHERE id = ?")
+            .bind(&shared.stamp)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+    }
+    tidy(state, touched).await
+}
+
+fn describe(e: &CallError) -> String {
+    match e {
+        CallError::Unreachable(e) => format!("not reachable: {e}"),
+        CallError::Refused(status, detail) => format!("refused ({status}): {detail}"),
+    }
+}
+
+async fn unreachable(state: &AppState, id: i64, error: &str) -> Result<(), ApiError> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE links SET status = 'unreachable', error = ?, checked_at = {NOW} WHERE id = ? AND status != 'removed'"
+    )))
+    .bind(error)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// The other server ended the link: its titles go, the link stays listed as removed.
+pub async fn removed(state: &AppState, id: i64) -> Result<(), ApiError> {
+    forget(state, id).await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE links SET status = 'removed', error = NULL, stamp = NULL, checked_at = {NOW} WHERE id = ?"
+    )))
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Removes everything link `id` brought: its sources, the titles left with nothing to play, and
+/// the libraries made for it. People's watch state stays (kept by provider id, `sync`).
+pub async fn forget(state: &AppState, id: i64) -> Result<(), ApiError> {
+    let touched = items_of(state, "link_id = ?1", id).await?;
+    sqlx::query("DELETE FROM linked_sources WHERE link_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    sqlx::query("DELETE FROM libraries WHERE link_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    tidy(state, touched).await
+}
+
+/// Titles with a source matching `filter` (a condition on `linked_sources`, the link as `?1`).
+async fn items_of(state: &AppState, filter: &str, id: i64) -> Result<Vec<i64>, ApiError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT item_id FROM linked_sources WHERE {filter}"
+    )))
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?)
+}
+
+/// Removes the titles among `items` (and their seasons and shows) left with nothing to play, the
+/// way a scan removes a title whose last file went.
+async fn tidy(state: &AppState, items: Vec<i64>) -> Result<(), ApiError> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let ids = serde_json::to_string(&items).map_err(anyhow::Error::from)?;
+    let libraries: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT library_id FROM items WHERE id IN (SELECT value FROM json_each(?))",
+    )
+    .bind(&ids)
+    .fetch_all(&state.db)
+    .await?;
+    for library in libraries {
+        let mut tx = crate::db::begin_write(&state.db).await?;
+        crate::library::scan::remove_orphans(&mut tx, library).await?;
+        tx.commit().await?;
+    }
+    Ok(())
+}
+
+/// Copies one shared library into its target: titles matched or made, their sources added, and
+/// sources gone there removed. Returns the titles whose sources changed. `Err(Err)`: the other
+/// server failed.
+async fn copy_library(
+    state: &AppState,
+    link: &Link,
+    link_library: i64,
+    remote: i64,
+    target: i64,
+) -> Result<Vec<i64>, Result<ApiError, CallError>> {
+    let mut touched: Vec<i64> =
+        sqlx::query_scalar("SELECT DISTINCT item_id FROM linked_sources WHERE link_library_id = ?")
+            .bind(link_library)
+            .fetch_all(&state.db)
+            .await
+            .map_err(|e| Ok(e.into()))?;
+    let kind: String = sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
+        .bind(target)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|e| Ok(e.into()))?;
+    let mut seen = HashSet::new();
+    let mut after = 0;
+    let mut made = false;
+    loop {
+        let page: CatalogPage = get(
+            state,
+            link,
+            &format!("/api/v1/federation/catalog?library={remote}&after={after}"),
+        )
+        .await
+        .map_err(Err)?;
+        for title in &page.titles {
+            made |= place(
+                state,
+                link.id,
+                link_library,
+                target,
+                &kind,
+                title,
+                &mut seen,
+            )
+            .await
+            .map_err(Ok)?;
+        }
+        match page.next {
+            Some(next) => after = next,
+            None => break,
+        }
+    }
+    let sources: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT id, remote_file_id, item_id FROM linked_sources WHERE link_library_id = ?",
+    )
+    .bind(link_library)
+    .fetch_all(&state.db)
+    .await
+    .map_err(|e| Ok(e.into()))?;
+    for (id, remote_file, item) in sources {
+        if !seen.contains(&remote_file) {
+            sqlx::query("DELETE FROM linked_sources WHERE id = ?")
+                .bind(id)
+                .execute(&state.db)
+                .await
+                .map_err(|e| Ok(e.into()))?;
+            touched.push(item);
+        }
+    }
+    if made {
+        // New titles get their info and artwork, and the history people had of them comes back.
+        state.metadata.request();
+        if let Err(e) = crate::sync::apply_pending(&state.db).await {
+            tracing::warn!(error = %e, "cannot apply pending watch state");
+        }
+    }
+    Ok(touched)
+}
+
+/// Finds or makes `title` in library `target` (of `kind`), and records its files as sources.
+/// Returns whether a title was made.
+async fn place(
+    state: &AppState,
+    link_id: i64,
+    link_library: i64,
+    target: i64,
+    kind: &str,
+    title: &CatalogTitle,
+    seen: &mut HashSet<i64>,
+) -> Result<bool, ApiError> {
+    let item_kind = match kind {
+        "movies" => "movie",
+        "shows" => "show",
+        "other" => "video",
+        _ => return Ok(false),
+    };
+    if title.kind != item_kind {
+        return Ok(false);
+    }
+    let mut made = false;
+    let id = match find_title(state, link_id, target, item_kind, title).await? {
+        Some(id) => id,
+        None => {
+            made = true;
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO items (library_id, kind, title, sort_title, match_key, year, overview, external_ids,
+                                    provider_id, content_rating, min_age, metadata_status, added_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+            )))
+            .bind(target)
+            .bind(item_kind)
+            .bind(&title.title)
+            .bind(parse::sort_title(&title.title))
+            .bind(match_key(link_id, item_kind, title))
+            .bind(title.year)
+            .bind(&title.overview)
+            .bind(serde_json::to_string(&title.external_ids).map_err(anyhow::Error::from)?)
+            .bind(&title.provider_id)
+            .bind(&title.content_rating)
+            .bind(title.min_age)
+            .bind(if item_kind == "video" { "none" } else { "pending" })
+            .fetch_one(&state.db)
+            .await?
+        }
+    };
+    for file in &title.files {
+        add_source(state, link_id, link_library, id, file, seen).await?;
+    }
+    for episode in &title.episodes {
+        let season_title = if episode.season == 0 {
+            "Specials".to_owned()
+        } else {
+            format!("Season {}", episode.season)
+        };
+        let (season, new_season) =
+            child(state, id, "season", episode.season, &season_title).await?;
+        let (item, new_episode) =
+            child(state, season, "episode", episode.episode, &episode.title).await?;
+        made |= new_season || new_episode;
+        for file in &episode.files {
+            add_source(state, link_id, link_library, item, file, seen).await?;
+        }
+    }
+    Ok(made)
+}
+
+/// The key a scan gives the same title, so a file added here later joins it.
+fn match_key(link_id: i64, kind: &str, title: &CatalogTitle) -> String {
+    match kind {
+        "movie" => format!(
+            "{}|{}",
+            parse::normalize(&title.title),
+            title.year.unwrap_or(0)
+        ),
+        "show" => parse::normalize(&title.title),
+        _ => format!("link:{link_id}:{}", title.id),
+    }
+}
+
+/// This server's title for `title`: by TMDB, IMDb or TVDB id in any folder library of its kind
+/// (the target first), else the one made for it before in `target`.
+async fn find_title(
+    state: &AppState,
+    link_id: i64,
+    target: i64,
+    kind: &str,
+    title: &CatalogTitle,
+) -> Result<Option<i64>, ApiError> {
+    let ids = |name: &str| {
+        title
+            .external_ids
+            .get(name)
+            .filter(|v| !v.is_empty())
+            .cloned()
+    };
+    let (tmdb, imdb, tvdb) = (ids("tmdb"), ids("imdb"), ids("thetvdb"));
+    if kind != "video" && (tmdb.is_some() || imdb.is_some() || tvdb.is_some()) {
+        let found: Option<i64> = sqlx::query_scalar(
+            "SELECT i.id FROM items i JOIN libraries l ON l.id = i.library_id
+             WHERE i.parent_id IS NULL AND i.kind = ?1 AND l.source = 'folders'
+               AND (json_extract(i.external_ids, '$.tmdb') = ?2
+                    OR json_extract(i.external_ids, '$.imdb') = ?3
+                    OR json_extract(i.external_ids, '$.thetvdb') = ?4)
+             ORDER BY coalesce(json_extract(i.external_ids, '$.tmdb') = ?2, 0) DESC,
+                      coalesce(json_extract(i.external_ids, '$.imdb') = ?3, 0) DESC,
+                      i.library_id = ?5 DESC, i.id
+             LIMIT 1",
+        )
+        .bind(kind)
+        .bind(&tmdb)
+        .bind(&imdb)
+        .bind(&tvdb)
+        .bind(target)
+        .fetch_optional(&state.db)
+        .await?;
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM items WHERE library_id = ? AND parent_id IS NULL AND kind = ? AND match_key = ?",
+    )
+    .bind(target)
+    .bind(kind)
+    .bind(match_key(link_id, kind, title))
+    .fetch_optional(&state.db)
+    .await?)
+}
+
+/// The season or episode `index` under `parent`, made when missing. Returns it and whether it was made.
+async fn child(
+    state: &AppState,
+    parent: i64,
+    kind: &str,
+    index: i64,
+    title: &str,
+) -> Result<(i64, bool), ApiError> {
+    if let Some(id) = sqlx::query_scalar(
+        "SELECT id FROM items WHERE parent_id = ? AND kind = ? AND index_number = ?",
+    )
+    .bind(parent)
+    .bind(kind)
+    .bind(index)
+    .fetch_optional(&state.db)
+    .await?
+    {
+        return Ok((id, false));
+    }
+    let id = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, index_number, metadata_status, added_at)
+         SELECT library_id, id, ?2, ?3, ?4, ?5, ?6, 'pending', {NOW} FROM items WHERE id = ?1 RETURNING id"
+    )))
+    .bind(parent)
+    .bind(kind)
+    .bind(title)
+    .bind(parse::sort_title(title))
+    .bind(index.to_string())
+    .bind(index)
+    .fetch_one(&state.db)
+    .await?;
+    Ok((id, true))
+}
+
+async fn add_source(
+    state: &AppState,
+    link_id: i64,
+    link_library: i64,
+    item: i64,
+    file: &CatalogFile,
+    seen: &mut HashSet<i64>,
+) -> Result<(), ApiError> {
+    seen.insert(file.id);
+    sqlx::query(
+        "INSERT INTO linked_sources (link_id, link_library_id, item_id, remote_file_id, width, height, hdr, size, length)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (link_id, remote_file_id) DO UPDATE SET link_library_id = excluded.link_library_id,
+            item_id = excluded.item_id, width = excluded.width, height = excluded.height, hdr = excluded.hdr,
+            size = excluded.size, length = excluded.length",
+    )
+    .bind(link_id)
+    .bind(link_library)
+    .bind(item)
+    .bind(file.id)
+    .bind(file.width)
+    .bind(file.height)
+    .bind(file.hdr)
+    .bind(file.size)
+    .bind(file.length)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Item `id`'s files: its own, and its linked sources (shown and not removed). With linked ones,
+/// the best first: reachable, then the highest resolution, then HDR, then this server's own.
+#[allow(clippy::type_complexity)]
+pub async fn files(state: &AppState, id: i64) -> Result<Vec<MediaFile>, ApiError> {
+    let own: Vec<(i64, String, i64, Option<i64>, Option<i64>, bool)> = sqlx::query_as(
+        "SELECT id, path, size, CAST(json_extract(probe, '$.video[0].width') AS INTEGER),
+                CAST(json_extract(probe, '$.video[0].height') AS INTEGER),
+                json_extract(probe, '$.video[0].hdr') IS NOT NULL
+         FROM media_files WHERE item_id = ? ORDER BY path",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    let mut files: Vec<MediaFile> = own
+        .into_iter()
+        .map(|(id, path, size, width, height, hdr)| MediaFile {
+            id,
+            file_name: std::path::Path::new(&path)
+                .file_name()
+                .map_or(path.clone(), |n| n.to_string_lossy().into_owned()),
+            size,
+            server: None,
+            reachable: true,
+            width,
+            height,
+            hdr,
+        })
+        .collect();
+    let linked: Vec<(i64, String, i64, Option<i64>, Option<i64>, bool, bool)> = sqlx::query_as(
+        "SELECT s.id, l.server_name, s.size, s.width, s.height, s.hdr, l.status = 'active'
+         FROM linked_sources s JOIN links l ON l.id = s.link_id
+         JOIN link_libraries ll ON ll.id = s.link_library_id
+         WHERE s.item_id = ? AND l.status != 'removed' AND ll.target_library_id IS NOT NULL
+         ORDER BY s.id",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    if linked.is_empty() {
+        return Ok(files);
+    }
+    files.extend(
+        linked.into_iter().map(
+            |(id, server, size, width, height, hdr, reachable)| MediaFile {
+                id: -id,
+                file_name: format!("On {server}"),
+                size,
+                server: Some(server),
+                reachable,
+                width,
+                height,
+                hdr,
+            },
+        ),
+    );
+    files.sort_by_key(|f| {
+        (
+            !f.reachable,
+            std::cmp::Reverse(f.height.unwrap_or(0)),
+            !f.hdr,
+            f.server.is_some(),
+        )
+    });
+    Ok(files)
+}
+
+/// A session opened on a linked server for a person here.
+struct Opened {
+    server_key: String,
+    user_id: i64,
+    device: i64,
+    at: Instant,
+}
+
+/// Sessions opened on linked servers, by session id: stopping one here stops it there.
+static OPENED: LazyLock<Mutex<HashMap<String, Opened>>> = LazyLock::new(Default::default);
+
+/// Plays linked source `source` for `current`: the session is opened on its server with the
+/// link's token, and its URLs lead there (its own address), or through this server.
+pub async fn start(
+    state: &AppState,
+    current: &CurrentUser,
+    source: i64,
+    mut request: PlaybackRequest,
+) -> Result<PlaybackSession, ApiError> {
+    let row: Option<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT s.item_id, s.link_id, s.remote_file_id FROM linked_sources s
+         JOIN link_libraries ll ON ll.id = s.link_library_id
+         WHERE s.id = ? AND ll.target_library_id IS NOT NULL",
+    )
+    .bind(source)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((item, link_id, remote_file)) = row else {
+        return Err(ApiError::NotFound);
+    };
+    crate::api::items::visible_item(state, current, item).await?;
+    let link = link(state, link_id).await?.ok_or(ApiError::NotFound)?;
+    if link.status == "removed" {
+        return Err(ApiError::NotFound);
+    }
+    // A device plays one thing: the session it had there (a seek, the next episode) stops first,
+    // so the link's stream count stays right.
+    stop_device(state, current.user.id, current.session_id);
+    // The LAN address (casting) is this server's; the other one only streams.
+    request.lan = false;
+    let body = serde_json::to_vec(&request).map_err(anyhow::Error::from)?;
+    let answer = send(
+        state,
+        &link.server_key,
+        Method::POST,
+        &format!("/api/v1/files/{remote_file}/playback"),
+        Some(&link.token),
+        Some(body),
+    )
+    .await;
+    let bytes = match answer {
+        Ok(bytes) => bytes,
+        Err(CallError::Refused(StatusCode::UNAUTHORIZED, _)) => {
+            removed(state, link_id).await?;
+            return Err(ApiError::NotFound);
+        }
+        Err(CallError::Refused(StatusCode::NOT_FOUND, _)) => return Err(ApiError::NotFound),
+        Err(CallError::Refused(StatusCode::TOO_MANY_REQUESTS, detail)) => {
+            return Err(ApiError::Rejected(
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("{} is busy: {detail}", link.server_name),
+            ));
+        }
+        Err(CallError::Refused(status, detail)) => return Err(ApiError::Rejected(status, detail)),
+        Err(e @ CallError::Unreachable(_)) => {
+            unreachable(state, link_id, &describe(&e)).await?;
+            return Err(ApiError::Rejected(
+                StatusCode::BAD_GATEWAY,
+                format!("On {}, not reachable now", link.server_name),
+            ));
+        }
+    };
+    let mut session: PlaybackSession =
+        serde_json::from_slice(&bytes).context("a linked server's playback session")?;
+    match &link.address {
+        Some(address) => session.on_lan(address.trim_end_matches('/')),
+        None => session.on_lan(&format!("/api/v1/linked-servers/{link_id}/relay")),
+    }
+    let mut opened = OPENED.lock().expect("linked sessions");
+    // Sessions never stopped (an app gone) end on their own there.
+    opened.retain(|_, o| o.at.elapsed() < Duration::from_secs(24 * 3600));
+    opened.insert(
+        session.session_id.clone(),
+        Opened {
+            server_key: link.server_key,
+            user_id: current.user.id,
+            device: current.session_id,
+            at: Instant::now(),
+        },
+    );
+    Ok(session)
+}
+
+/// Stops session `id` on the linked server it was opened on; false when it wasn't.
+pub async fn stop(state: &AppState, id: &str) -> bool {
+    let Some(opened) = OPENED.lock().expect("linked sessions").remove(id) else {
+        return false;
+    };
+    stop_there(state, opened.server_key, id.to_owned());
+    true
+}
+
+fn stop_device(state: &AppState, user_id: i64, device: i64) {
+    let mut opened = OPENED.lock().expect("linked sessions");
+    let ids: Vec<String> = opened
+        .iter()
+        .filter(|(_, o)| o.user_id == user_id && o.device == device)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in ids {
+        if let Some(o) = opened.remove(&id) {
+            stop_there(state, o.server_key, id);
+        }
+    }
+}
+
+fn stop_there(state: &AppState, key: String, id: String) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let _ = send(
+            &state,
+            &key,
+            Method::DELETE,
+            &format!("/api/v1/playback/{id}"),
+            None,
+            None,
+        )
+        .await;
+    });
+}
+
+/// Sharing side: a play of file `file` by a linked server's account keeps to the link's stream
+/// maximum and bitrate cap, and is recorded for the link's activity. Others pass.
+pub async fn admit(
+    state: &AppState,
+    current: &CurrentUser,
+    file: i64,
+    request: &mut PlaybackRequest,
+) -> Result<(), ApiError> {
+    let limits: Option<(Option<i64>, Option<i64>)> =
+        sqlx::query_as("SELECT max_streams, max_bitrate FROM server_links WHERE user_id = ?")
+            .bind(current.user.id)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((max_streams, max_bitrate)) = limits else {
+        return Ok(());
+    };
+    if let Some(max) = max_streams {
+        let playing = state
+            .transcoder
+            .active()
+            .iter()
+            .filter(|s| s.user_id == current.user.id)
+            .count() as i64;
+        if playing >= max {
+            return Err(ApiError::Rejected(
+                StatusCode::TOO_MANY_REQUESTS,
+                format!(
+                    "it plays {max} stream{} at a time for this server",
+                    if max == 1 { "" } else { "s" }
+                ),
+            ));
+        }
+    }
+    if let Some(cap) = max_bitrate {
+        request.max_bitrate = Some(request.max_bitrate.map_or(cap, |b| b.min(cap)));
+    }
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO link_plays (user_id, item_id, at) SELECT ?, item_id, {NOW} FROM media_files WHERE id = ?"
+    )))
+    .bind(current.user.id)
+    .bind(file)
+    .execute(&state.db)
+    .await?;
+    sqlx::query(
+        "DELETE FROM link_plays WHERE user_id = ?1 AND rowid NOT IN
+            (SELECT rowid FROM link_plays WHERE user_id = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2)",
+    )
+    .bind(current.user.id)
+    .bind(RECENT_PLAYS)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}

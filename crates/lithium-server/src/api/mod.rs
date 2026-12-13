@@ -22,6 +22,7 @@ pub mod indexers;
 mod invites;
 pub(crate) mod items;
 mod libraries;
+mod linked;
 mod links;
 pub mod manager;
 mod matches;
@@ -49,7 +50,7 @@ mod settings;
 pub(crate) mod shares;
 pub(crate) mod sidebar;
 mod stats;
-mod stream;
+pub(crate) mod stream;
 mod stream_items;
 mod subsonic;
 pub(crate) mod subtitle_timing;
@@ -133,6 +134,25 @@ impl Modify for SecuritySchemes {
 #[allow(dead_code)] // Documentation only; the route is served by a closure in `router`.
 fn openapi_json() {}
 
+/// Linked servers' private routes (their own function: one long chain overflows a debug build's stack).
+fn linked_routes() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(linked::create_code, linked::list_codes))
+        .routes(routes!(linked::list_server_links))
+        .routes(routes!(
+            linked::update_server_link,
+            linked::remove_server_link
+        ))
+        .routes(routes!(linked::get_address, linked::put_address))
+        .routes(routes!(linked::shared))
+        .routes(routes!(linked::catalog))
+        .routes(routes!(linked::unlink))
+        .routes(routes!(linked::list_links, linked::add_link))
+        .routes(routes!(linked::place_library))
+        .routes(routes!(linked::sync_link))
+        .routes(routes!(linked::remove_link))
+}
+
 /// Public and private route sets; private ones get the auth layer in [`router`].
 fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
     let public = OpenApiRouter::new()
@@ -155,6 +175,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         // The invite code is the authorization.
         .routes(routes!(invites::info, invites::accept))
         .routes(routes!(federation::join))
+        // The link code is the authorization; only over iroh.
+        .routes(routes!(linked::join))
         .routes(routes!(server_settings::resolve))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
@@ -424,6 +446,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(federation::list, federation::add))
         .routes(routes!(federation::check))
         .routes(routes!(federation::remove))
+        .merge(linked_routes())
         .routes(routes!(calendar::mine))
         .routes(routes!(calendar::discover))
         .routes(routes!(wanted::discover))
@@ -511,11 +534,13 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /invites/{id}",
     "DELETE /items/{id}/rating",
     "DELETE /libraries/{id}",
+    "DELETE /linked-servers/{id}",
     "DELETE /mixes/{id}",
     "DELETE /models/{id}",
     "DELETE /monitored-artists/{id}",
     "DELETE /network-shares/{id}",
     "DELETE /quality-profiles/{id}",
+    "DELETE /server-links/{id}",
     "DELETE /server/channels/{id}",
     "DELETE /server/whatsapp",
     "DELETE /settings/scan-hook",
@@ -546,6 +571,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /items/{id}/monitoring",
     "GET /libraries/{id}/access",
     "GET /libraries/{id}/organize",
+    "GET /linked-servers",
     "GET /matches",
     "GET /matches/ai",
     "GET /matches/ai/review",
@@ -559,6 +585,9 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /releases/identify",
     "GET /releases/search",
     "GET /remote",
+    "GET /server-links",
+    "GET /server-links/address",
+    "GET /server-links/codes",
     "GET /server/channels",
     "GET /server/email",
     "GET /server/warnings",
@@ -623,6 +652,8 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /libraries/{id}/organize",
     "POST /libraries/{id}/scan",
     "POST /libraries/{id}/stations",
+    "POST /linked-servers",
+    "POST /linked-servers/{id}/sync",
     "POST /matches/ai/run",
     "POST /matches/ai/validate",
     "POST /matches/check",
@@ -638,6 +669,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /quality-profiles",
     "POST /requests/{id}/accept",
     "POST /requests/{id}/refuse",
+    "POST /server-links/codes",
     "POST /server/channels",
     "POST /server/channels/{id}/test",
     "POST /server/email/test",
@@ -658,9 +690,12 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /items/{id}/monitoring",
     "PUT /items/{id}/rating",
     "PUT /libraries/{id}/access",
+    "PUT /linked-servers/{id}/libraries/{library}",
     "PUT /matches/ai",
     "PUT /models/{id}",
     "PUT /quality-profiles/{id}",
+    "PUT /server-links/address",
+    "PUT /server-links/{id}",
     "PUT /server/email",
     "PUT /settings/downloads",
     "PUT /settings/indexers",
@@ -690,6 +725,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         // Unknown API paths get a problem-details 404, never the web UI.
         .merge(manager::routes())
+        // A linked server's stream for apps that can't reach it: the session id is the authorization.
+        .route(
+            "/api/v1/linked-servers/{id}/relay/{*path}",
+            get(linked::relay),
+        )
         .route("/api", any(not_found))
         .route("/api/{*rest}", any(not_found));
     // MCP tools call this same API with the caller's token (see `mcp`).

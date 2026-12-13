@@ -730,6 +730,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/federation/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One page of a shared library's movies, shows or videos, with their files. */
+        get: operations["federation_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/federation/join": {
         parameters: {
             query?: never;
@@ -745,6 +762,60 @@ export interface paths {
          */
         post: operations["federation_join"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeems a link code for the calling server. Only over iroh: the caller's key comes from the
+         *     connection's handshake.
+         */
+        post: operations["federation_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/shared": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What this server shares with the calling linked server, and a stamp of it all. */
+        get: operations["federation_shared"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** The linked server ends the link from its side: its account here goes. */
+        delete: operations["federation_unlink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1968,6 +2039,81 @@ export interface paths {
          *     for a release at once. `201` with the item when added, `200` when it was there already.
          */
         post: operations["add_library_title"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Servers whose libraries this one shows. */
+        get: operations["list_links"];
+        put?: never;
+        /** Links this server to another with its link code. Its libraries come not shown: place them. */
+        post: operations["add_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unlinks: the other server is told (when reachable), and its titles leave this one. People's
+         *     watch state stays.
+         */
+        delete: operations["remove_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/libraries/{library}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Where a linked server's library shows here: in one of this server's libraries, in a new one,
+         *     or nowhere. Its titles move there.
+         */
+        put: operations["place_link_library"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-servers/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a link and copies its catalog again now. */
+        post: operations["sync_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3640,6 +3786,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Servers linked to this one. */
+        get: operations["list_server_links"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server-links/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where linked servers' apps reach this server directly. */
+        get: operations["get_link_address"];
+        /** Sets (or clears) the address linked servers' apps stream from. */
+        put: operations["put_link_address"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server-links/codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending link codes, newest first. Revoke one with `DELETE /invites/{id}`. */
+        get: operations["list_link_codes"];
+        put?: never;
+        /**
+         * Makes a link code: another server's admin links with it, and that server's people see the
+         *     chosen libraries.
+         */
+        post: operations["create_link_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server-links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes what a linked server may see and play. Its server follows within a minute. */
+        put: operations["update_server_link"];
+        post?: never;
+        /**
+         * Ends a link: the linked server's account and tokens go; it shows none of this server's titles
+         *     from its next check.
+         */
+        delete: operations["remove_server_link"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/backups": {
         parameters: {
             query?: never;
@@ -4625,6 +4848,10 @@ export interface components {
             /** @description Items to add; albums, artists, shows and seasons add their tracks or episodes. */
             item_ids: number[];
         };
+        AddLink: {
+            /** @description `lithium://link/<server key or public name>/<code>`. */
+            link: string;
+        };
         AddWanted: {
             /** @description `movie`, `show` or `album`. */
             kind: string;
@@ -5281,6 +5508,38 @@ export interface components {
             /** @description Why it can't be added; none: it can. */
             unsupported?: string | null;
         };
+        CatalogEpisode: {
+            /** Format: int64 */
+            episode: number;
+            files: components["schemas"]["CatalogFile"][];
+            /** Format: int64 */
+            season: number;
+            title: string;
+        };
+        CatalogFile: {
+            hdr: boolean;
+            /** Format: int64 */
+            height?: number | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            length?: number | null;
+            /** Format: int64 */
+            size: number;
+            /** Format: int64 */
+            width?: number | null;
+        };
+        CatalogPage: {
+            /**
+             * Format: int64
+             * @description The `after` of the next page; null on the last.
+             */
+            next?: number | null;
+            titles: components["schemas"]["CatalogTitle"][];
+        };
         CatalogQuery: {
             /** @description A key being typed; without one, the saved key of `model_id`. */
             api_key?: string | null;
@@ -5294,6 +5553,26 @@ export interface components {
         CatalogSite: components["schemas"]["CatalogEntry"] & {
             links: string[];
             settings: components["schemas"]["Setting"][];
+        };
+        /** @description A movie, show or video a linked server shares: its ids and files (a show's: its episodes'). */
+        CatalogTitle: {
+            content_rating?: string | null;
+            episodes: components["schemas"]["CatalogEpisode"][];
+            external_ids: {
+                [key: string]: string;
+            };
+            files: components["schemas"]["CatalogFile"][];
+            /** Format: int64 */
+            id: number;
+            /** @description `movie`, `show` or `video`. */
+            kind: string;
+            /** Format: int64 */
+            min_age?: number | null;
+            overview?: string | null;
+            provider_id?: string | null;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
         };
         ChangePassword: {
             current_password: string;
@@ -5472,6 +5751,25 @@ export interface components {
             name: string;
             /** @description `folders` (default) or `indexers`: a streaming library of movies or shows, with no folders. */
             source?: components["schemas"]["LibrarySource"];
+        };
+        CreateLinkCode: {
+            /**
+             * Format: int32
+             * @description 1 to 30 (7 by default).
+             */
+            expires_in_days?: number | null;
+            /** @description Movies, shows and other videos libraries to share. */
+            library_ids: number[];
+            /**
+             * Format: int64
+             * @description Bits per second at most for each stream; original quality when absent.
+             */
+            max_bitrate?: number | null;
+            /**
+             * Format: int64
+             * @description Streams the linked server may play at once; unlimited when absent.
+             */
+            max_streams?: number | null;
         };
         CreateUser: {
             display_name: string;
@@ -6785,6 +7083,29 @@ export interface components {
             at_ms: number;
             text: string;
         };
+        /** @description A server whose libraries this one shows. */
+        Link: {
+            /** @description Where its streams come from: its own address, or null (through this server). */
+            address?: string | null;
+            checked_at?: string | null;
+            created_at: string;
+            /** @description Why the last check failed. */
+            error?: string | null;
+            /** Format: int64 */
+            id: number;
+            libraries: components["schemas"]["LinkLibrary"][];
+            server_key: string;
+            server_name: string;
+            /** @description `active`, `unreachable` or `removed` (by its admin). */
+            status: string;
+        };
+        LinkAddress: {
+            /**
+             * @description `https://…`: linked servers' apps stream from it directly. Without it, streams go
+             *     through their own server.
+             */
+            address?: string | null;
+        };
         LinkBundle: {
             servers: components["schemas"]["LinkedServer"][];
         };
@@ -6797,8 +7118,39 @@ export interface components {
             /** Format: int64 */
             expires_in_seconds: number;
         };
+        LinkJoined: {
+            /** Format: int64 */
+            link_version: number;
+            server_key: string;
+            server_name: string;
+            token: string;
+        };
+        LinkLibrary: {
+            /** Format: int64 */
+            id: number;
+            /** @description `movies`, `shows` or `other`. */
+            kind: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description The library here that shows it; null: not shown.
+             */
+            target_library_id?: number | null;
+            /**
+             * Format: int64
+             * @description Its titles here.
+             */
+            titles: number;
+        };
         LinkOffer: {
             servers: components["schemas"]["LinkedServer"][];
+        };
+        LinkRequest: {
+            code: string;
+            /** Format: int64 */
+            link_version: number;
+            /** @description The linking server's name. */
+            server_name: string;
         };
         /**
          * @description Where the linked number stands.
@@ -6892,10 +7244,22 @@ export interface components {
         };
         MediaFile: {
             file_name: string;
+            hdr: boolean;
             /** Format: int64 */
+            height?: number | null;
+            /**
+             * Format: int64
+             * @description Negative for a linked server's file (it plays from that server).
+             */
             id: number;
+            /** @description False while its linked server can't be reached. */
+            reachable: boolean;
+            /** @description The linked server it's on; null for this server's own. */
+            server?: string | null;
             /** Format: int64 */
             size: number;
+            /** Format: int64 */
+            width?: number | null;
         };
         MediaInfo: {
             audio: components["schemas"]["AudioStream"][];
@@ -7458,6 +7822,15 @@ export interface components {
             character: string;
             role: components["schemas"]["CreditRole"];
         };
+        PlaceLibrary: {
+            /** @description A new library, named after the shared one and its server. */
+            new?: boolean;
+            /**
+             * Format: int64
+             * @description One of this server's libraries of the same kind; null with `new` false: not shown.
+             */
+            target_library_id?: number | null;
+        };
         /** @description Where an AI model puts a wanted title. */
         Placement: {
             /** Format: int64 */
@@ -7882,6 +8255,12 @@ export interface components {
          * @enum {string}
          */
         ReceiverKind: "tv" | "desktop" | "browser" | "dlna" | "speaker";
+        RecentPlay: {
+            at: string;
+            /** Format: int64 */
+            item_id: number;
+            title: string;
+        };
         RecentTitle: {
             /** @description When it last got something new (a show: its newest episode). */
             added_at: string;
@@ -8154,6 +8533,29 @@ export interface components {
             default: boolean;
             key: string;
         };
+        /** @description A server linked to this one: what it may see and play, and what it plays. */
+        ServerLink: {
+            created_at: string;
+            /**
+             * Format: int64
+             * @description Its account here.
+             */
+            id: number;
+            library_ids: number[];
+            /** Format: int64 */
+            max_bitrate?: number | null;
+            /** Format: int64 */
+            max_streams?: number | null;
+            name: string;
+            /** @description The newest titles it played (never who played them: that stays on its server). */
+            recent: components["schemas"]["RecentPlay"][];
+            server_key: string;
+            /**
+             * Format: int64
+             * @description Streams playing now.
+             */
+            streams: number;
+        };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
@@ -8300,6 +8702,24 @@ export interface components {
             /** @description `smb://host[:port]/share[/path]`, or `smb://host[:port]` to list the server's shares. */
             url: string;
             username?: string | null;
+        };
+        /** @description What a server shares with a linked one, and a stamp that changes when any of it does. */
+        Shared: {
+            /** @description Where apps reach it directly (`https://…`), if its admin set it. */
+            address?: string | null;
+            libraries: components["schemas"]["SharedLibrary"][];
+            /** Format: int64 */
+            link_version: number;
+            server_name: string;
+            stamp: string;
+        };
+        /** @description A library a server shares with a linked one. */
+        SharedLibrary: {
+            /** Format: int64 */
+            id: number;
+            /** @description `movies`, `shows` or `other`. */
+            kind: string;
+            name: string;
         };
         Sidebar: {
             /** @description Entry ids not shown. */
@@ -9024,6 +9444,13 @@ export interface components {
             enabled?: boolean | null;
             /** @description A self-hosted iroh relay (`https://…`); an empty string goes back to n0's public relays. */
             relay?: string | null;
+        };
+        UpdateServerLink: {
+            library_ids: number[];
+            /** Format: int64 */
+            max_bitrate?: number | null;
+            /** Format: int64 */
+            max_streams?: number | null;
         };
         UpdateServerSettings: {
             /** @description Allow people to download media. */
@@ -10840,6 +11267,45 @@ export interface operations {
             };
         };
     };
+    federation_catalog: {
+        parameters: {
+            query: {
+                library: number;
+                /** @description The previous page's `next`. */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     federation_join: {
         parameters: {
             query?: never;
@@ -10897,6 +11363,134 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    federation_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkJoined"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not over a server-to-server connection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown, revoked or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Another link version */
+            426: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    federation_shared: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shared"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    federation_unlink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14302,6 +14896,186 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddLink"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            /** @description Not a link code, unknown, expired, or versions apart */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description That server can't be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Link id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    place_link_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Link id */
+                id: number;
+                /** @description The link's library id */
+                library: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceLibrary"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Link id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Link"];
                 };
             };
             404: {
@@ -18594,6 +19368,236 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Everything"];
+                };
+            };
+        };
+    };
+    list_server_links: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerLink"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_link_address: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkAddress"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_link_address: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkAddress"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkAddress"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_link_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCode"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_link_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateLinkCode"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCode"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_server_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The linked server's account id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateServerLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerLink"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_server_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The linked server's account id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

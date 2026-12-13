@@ -6,7 +6,7 @@ use utoipa::ToSchema;
 use crate::media::{AudioStream, MediaInfo, VideoStream};
 
 /// What the client can play, as it reports it.
-#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct Capabilities {
     /// Containers playable as files, e.g. `mp4`, `webm`, `mp3`, `flac`.
     #[serde(default)]
@@ -33,7 +33,7 @@ pub struct Capabilities {
     pub hls_flac_silent: bool,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct PlaybackRequest {
     pub capabilities: Capabilities,
     /// Audio stream index (from media info); default track when absent.
@@ -67,7 +67,7 @@ pub struct PlaybackRequest {
 pub const EQUALIZER_BANDS: [u32; 10] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
 /// An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB).
-#[derive(Debug, Clone, PartialEq, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Curve {
     pub bands: [f32; 10],
     pub preamp: f32,
@@ -113,7 +113,7 @@ pub fn same_language(a: &str, b: &str) -> bool {
         })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Method {
     /// The file as is.

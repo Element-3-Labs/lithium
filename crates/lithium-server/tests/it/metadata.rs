@@ -1223,7 +1223,10 @@ async fn movies_get_details_scores_and_credits() {
     assert_eq!(matrix["runtime"], 136);
     assert_eq!(matrix["tagline"], "Welcome to the Real World.");
     let detail = f.get(&format!("/api/v1/items/{}", matrix["id"])).await;
-    assert_eq!(detail["trailer"], json!({ "local": false, "youtube": "m4tr1x" }));
+    assert_eq!(
+        detail["trailer"],
+        json!({ "local": false, "youtube": "m4tr1x" })
+    );
     assert_eq!(matrix["studios"], json!(["Warner Bros. Pictures"]));
     let scores: Vec<(String, f64)> = matrix["scores"]
         .as_array()

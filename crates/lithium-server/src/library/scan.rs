@@ -1510,11 +1510,15 @@ async fn import(
 }
 
 /// Deletes items with no files and no children, bottom-up.
-async fn remove_orphans(tx: &mut Transaction<'_, Sqlite>, library_id: i64) -> Result<()> {
+pub(crate) async fn remove_orphans(
+    tx: &mut Transaction<'_, Sqlite>,
+    library_id: i64,
+) -> Result<()> {
     loop {
         let deleted = sqlx::query(
             "DELETE FROM items WHERE library_id = ?
              AND NOT EXISTS (SELECT 1 FROM media_files f WHERE f.item_id = items.id)
+             AND NOT EXISTS (SELECT 1 FROM linked_sources l WHERE l.item_id = items.id)
              AND NOT EXISTS (SELECT 1 FROM items c WHERE c.parent_id = items.id)",
         )
         .bind(library_id)

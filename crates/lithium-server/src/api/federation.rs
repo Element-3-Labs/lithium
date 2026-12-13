@@ -62,7 +62,7 @@ pub struct AddConnection {
 const CONNECTION_COLUMNS: &str =
     "id, server_key, server_name, public_name, token, status, error, created_at, checked_at";
 
-async fn server_name(state: &AppState) -> Result<String, ApiError> {
+pub(crate) async fn server_name(state: &AppState) -> Result<String, ApiError> {
     Ok(
         sqlx::query_scalar("SELECT name FROM server_identity WHERE id = 'self'")
             .fetch_one(&state.db)
@@ -138,7 +138,7 @@ async fn redeem(
     display_name: &str,
     home_name: &str,
 ) -> Result<User, ApiError> {
-    let invite = by_code(state, code).await?;
+    let invite = by_code(state, code, "person").await?;
     if invite.role != Role::User {
         return Err(ApiError::BadRequest(
             "this invite gives management rights; it's only for people with an account here".into(),
@@ -200,7 +200,7 @@ fn parse_link(link: &str) -> Result<(String, String), ApiError> {
 }
 
 /// The server key a link names: the key itself, or a public name resolved through DNS.
-async fn server_key(state: &AppState, server: &str) -> Result<String, ApiError> {
+pub(crate) async fn server_key(state: &AppState, server: &str) -> Result<String, ApiError> {
     if remote::node_id(server).is_ok() {
         return Ok(server.to_owned());
     }
