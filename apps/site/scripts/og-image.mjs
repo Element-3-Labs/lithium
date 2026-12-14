@@ -6,8 +6,8 @@ const url = process.argv[2] ?? 'http://127.0.0.1:4391/'
 const browser = await chromium.launch({ channel: 'chrome' })
 const page = await browser.newPage({ viewport: { width: 1500, height: 788 }, deviceScaleFactor: 0.8 })
 await page.goto(url, { waitUntil: 'networkidle' })
-// Only the headline and the screenshot: no bar, lead, buttons or cookie banner.
-await page.addStyleTag({ content: `header[data-site-header], #cookie-banner, main section:first-of-type :is(p, .btn, ul) { display: none !important }
+// Only the headline and the screenshot: no bar, animated logo, lead, buttons or cookie banner.
+await page.addStyleTag({ content: `header[data-site-header], #cookie-banner, [data-hero-logo], main section:first-of-type :is(p, .btn, ul) { display: none !important }
   main section:first-of-type .wrap.pt-16 { padding-top: 0 !important } * { animation-play-state: paused !important }` })
 // The Lithium mark and name above the headline: the header's own logo link, copied without its Beta badge.
 await page.evaluate(() => {

@@ -28,6 +28,7 @@ for (const d of devices) {
   // Search also suggests titles from TVmaze, which aren't credited works.
   await context.route(/tvmaze\.com/, (r) => r.abort())
   const page = await context.newPage()
+  await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
   let n = 0
   const shoot = async (what) => {
     await page.waitForTimeout(2500)

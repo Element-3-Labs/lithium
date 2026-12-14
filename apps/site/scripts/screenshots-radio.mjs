@@ -17,6 +17,7 @@ const user = { username: 'demo', display_name: 'Alex', password: 'a long demo pa
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 const page = await context.newPage()
+await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 const step = (t) => console.log(`• ${t}`)
 const api = (path, method = 'GET', body) =>
   page.evaluate(async ([path, method, body]) => {
@@ -76,6 +77,11 @@ for (const [i, t] of tracks.filter((t) => t.kind === 'track').entries()) {
   const length = t.length || 2
   for (let n = 0; n < 1 + (i % 4); n++) await api(`/api/v1/items/${t.id}/progress`, 'PUT', { position: 0, duration: length, played_at: day(2 + ((i + n * 5) % 40)), played_seconds: length })
 }
+
+// No job chips in the captures: wait until matching, pictures and loudness are done (10 min at most).
+for (let i = 0; i < 300 && ((await api('/api/v1/activity')).body?.jobs ?? []).length; i++) await page.waitForTimeout(2000)
+// No warning banner in a capture that isn't about it: "Got it" on every server warning.
+for (const w of (await api('/api/v1/server/warnings')).body ?? []) await api('/api/v1/server/warnings/ack', 'POST', { kind: w.kind, text: w.text })
 
 step('three radios')
 // Made again on each run: a radio's cover is composed from its albums' covers when it is saved.

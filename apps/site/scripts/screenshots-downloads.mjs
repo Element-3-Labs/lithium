@@ -27,6 +27,7 @@ if (schedule.length !== 168) throw new Error(`schedule has ${schedule.length} ho
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage()
+await page.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 const step = (t) => console.log(`• ${t}`)
 const api = (path, method = 'GET', body) =>
   page.evaluate(async ([path, method, body]) => {
@@ -67,6 +68,9 @@ const shoot = async (name, target) => {
   await (target ?? page).screenshot({ path: `${out}${name}.jpg`, type: 'jpeg', quality: 88 })
   step(`captured ${name}`)
 }
+
+// No warning banner in a capture that isn't about it: "Got it" on every server warning.
+for (const w of (await api('/api/v1/server/warnings')).body ?? []) await api('/api/v1/server/warnings/ack', 'POST', { kind: w.kind, text: w.text })
 
 step('the Downloads page')
 await page.goto(`${base}/server/${encodeURIComponent(serverKey)}/downloads`)

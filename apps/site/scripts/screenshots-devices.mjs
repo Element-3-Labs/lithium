@@ -24,6 +24,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 // An iPhone's screen: 390 × 844 points at 3×.
 const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })
 const page = await context.newPage()
+await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 // Search also suggests titles from TVmaze, which aren't credited works: keep those out of the captures.
 await context.route(/tvmaze\.com/, (r) => r.abort())
 const step = (t) => console.log(`• ${t}`)
@@ -138,6 +139,11 @@ for (let i = 0; i < 120; i++) {
 }
 if (!album) throw new Error(`${ALBUM} is not ready`)
 
+// No job chips in the captures: wait until matching, pictures and loudness are done (10 min at most).
+for (let i = 0; i < 300 && ((await api('/api/v1/activity')).body?.jobs ?? []).length; i++) await page.waitForTimeout(2000)
+// No warning banner in a capture that isn't about it: "Got it" on every server warning.
+for (const w of (await api('/api/v1/server/warnings')).body ?? []) await api('/api/v1/server/warnings/ack', 'POST', { kind: w.kind, text: w.text })
+
 step('every title with its artwork, then some history')
 const allLibs = (await api('/api/v1/libraries')).body
 for (let i = 0; i < 90; i++) {
@@ -241,6 +247,7 @@ await shoot(page, 'phone-search')
 step('a tablet, upright: the album with the music bar')
 const tablet = await browser.newContext({ viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true })
 const tab = await tablet.newPage()
+await tablet.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 await tab.goto(base + '/login')
 await tab.getByLabel('Username').fill(user.username)
 await tab.getByLabel('Password').fill(user.password)
@@ -304,6 +311,7 @@ await shoot(tab, 'tablet-admin')
 step('a computer: the album kept offline')
 const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 const desk = await desktop.newPage()
+await desktop.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 await desk.goto(base + '/login')
 await desk.getByLabel('Username').fill(user.username)
 await desk.getByLabel('Password').fill(user.password)

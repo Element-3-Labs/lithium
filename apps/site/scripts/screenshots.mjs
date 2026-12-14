@@ -21,6 +21,7 @@ const user = { username: 'demo', display_name: 'Alex', password: 'a long demo pa
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 const page = await context.newPage()
+await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 const step = (t) => console.log(`• ${t}`)
 const api = (path, method = 'GET', body) =>
   page.evaluate(async ([path, method, body]) => {
@@ -99,6 +100,11 @@ for (const [i, title] of favourites.entries()) {
   }
 }
 
+// No job chips in the captures: wait until matching, pictures and loudness are done (10 min at most).
+for (let i = 0; i < 300 && ((await api('/api/v1/activity')).body?.jobs ?? []).length; i++) await page.waitForTimeout(2000)
+// No warning banner in a capture that isn't about it: "Got it" on every server warning.
+for (const w of (await api('/api/v1/server/warnings')).body ?? []) await api('/api/v1/server/warnings/ack', 'POST', { kind: w.kind, text: w.text })
+
 const shoot = async (name, clip) => {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(600) // artwork theme eases in over 200 ms
@@ -152,14 +158,12 @@ await go('/settings')
 await shoot('settings')
 
 step('people at home, for "Who\'s watching?"')
-const users = (await api('/api/v1/users')).body ?? []
-// "Who's watching?" lists people with a PIN, and kids profiles.
-for (const [username, display_name, patch] of [['sam', 'Sam', { pin: '2468' }], ['mia', 'Mia', { max_age: 10 }], ['leo', 'Leo', { max_age: 12 }]]) {
-  const user = users.find((u) => u.username === username) ?? (await api('/api/v1/users', 'POST', { username, display_name, password: 'a long demo password' })).body
-  await api(`/api/v1/users/${user.id}`, 'PATCH', patch)
+// The family's profiles belong to the account; fixed uids, so a rerun updates them.
+for (const [uid, display_name, extra] of [['demo-sam', 'Sam', { pin: '2468' }], ['demo-mia', 'Mia', { max_age: 10 }], ['demo-leo', 'Leo', { max_age: 12 }]]) {
+  await api(`/api/v1/me/profiles/${uid}`, 'PUT', { display_name, library_ids: libs.map((l) => l.id), ...extra })
 }
 await go('/profiles')
-await shoot('household', { x: 320, y: 180, width: 800, height: 450 })
+await shoot('household', { x: 320, y: 140, width: 800, height: 450 })
 
 step('a wanted list of Blender shorts (no search, nothing is downloaded)')
 const moviesLib = libs.find((l) => l.name === 'Movies').id

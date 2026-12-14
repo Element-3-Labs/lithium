@@ -18,6 +18,7 @@ const user = { username: 'demo', display_name: 'Alex', password: 'a long demo pa
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 const page = await context.newPage()
+await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 const step = (t) => console.log(`• ${t}`)
 const api = (path, method = 'GET', body) =>
   page.evaluate(async ([path, method, body]) => {
@@ -62,6 +63,11 @@ const go = async (path) => {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(800)
 }
+
+// No job chips in the captures: wait until matching, pictures and loudness are done (10 min at most).
+for (let i = 0; i < 300 && ((await api('/api/v1/activity')).body?.jobs ?? []).length; i++) await page.waitForTimeout(2000)
+// No warning banner in a capture that isn't about it: "Got it" on every server warning.
+for (const w of (await api('/api/v1/server/warnings')).body ?? []) await api('/api/v1/server/warnings/ack', 'POST', { kind: w.kind, text: w.text })
 
 step('server overview: totals and recently added (the gauges show the capturing machine, and Disks its paths)')
 await go('')
