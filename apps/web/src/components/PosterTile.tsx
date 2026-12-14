@@ -63,6 +63,9 @@ function MediaTile({
   // An episode shows as its show: the season's poster (else the show's), the show's name, and
   // which episode underneath.
   const asShow = item.kind === 'episode' && !!item.show_title
+  // It opens its season, whose Play starts the next episode not seen (its menu still acts on the episode).
+  const toSeason = asShow && !reference && item.parent_id != null
+  const to = toSeason ? `s-${server}-${item.parent_id}` : ref
   const poster = asShow ? item.show_poster_url : item.poster_url
   const name = asShow ? item.show_title! : item.title
   const shape = ['artist', 'album', 'track', 'station', 'mix'].includes(item.kind) ? 'aspect-square' : !asShow && ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
@@ -101,9 +104,9 @@ function MediaTile({
     <div className="group/tile relative" data-shape={shape === 'aspect-video' ? 'wide' : shape === 'aspect-square' ? 'square' : 'poster'}>
     <ItemContextMenu actions={actions}>
     <Link
-      to={`/title/${ref}`}
-      // The page's loading header shapes its cover as this (a song opens its album).
-      state={{ kind: item.kind === 'track' ? 'album' : item.kind }}
+      to={`/title/${to}`}
+      // The page's loading header shapes its cover as this (a song opens its album, an episode its season).
+      state={{ kind: item.kind === 'track' ? 'album' : toSeason ? 'season' : item.kind }}
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       {...featureEvents}
