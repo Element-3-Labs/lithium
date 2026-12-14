@@ -13,8 +13,16 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Lithium" />
     <title>Lithium</title>
+    <style>
+      #splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #141518; transition: opacity 0.3s; }
+      #splash img { width: min(50vmin, 360px); }
+      #splash.gone { opacity: 0; pointer-events: none; }
+      @media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
+    </style>
   </head>
   <body>
+    <div id="splash" aria-hidden="true"><img src="/icon-512.png" alt="" /></div>
+    <script src="/splash.js"></script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

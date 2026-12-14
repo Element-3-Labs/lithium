@@ -38,7 +38,16 @@
           ]
         }
       ],
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-logo.png",
+          "imageWidth": 360,
+          "backgroundColor": "#141518",
+          "resizeMode": "contain"
+        }
+      ]
     ],
     "ios": {
       "bundleIdentifier": "computer.lithium.client",

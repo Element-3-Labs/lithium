@@ -54,6 +54,9 @@ function Root() {
     const idle = 'requestIdleCallback' in window ? requestIdleCallback(preload, { timeout: 5000 }) : setTimeout(preload, 3000)
     return () => ('cancelIdleCallback' in window ? cancelIdleCallback(idle as number) : clearTimeout(idle))
   }, [])
+  useEffect(() => {
+    if (loaded || error) (window as { __hideSplash?: () => void }).__hideSplash?.()
+  }, [loaded, error])
 
   // The desktop tray's mini player is fed by the main window: no session or sign-in of its own.
   if (location.pathname === '/tray') return <Outlet />
