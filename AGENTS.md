@@ -53,9 +53,11 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - **Keys land on content.** A page opened with the keyboard or a remote focuses its first item: mark media tiles `data-media`, or the place to start (a list, a form, the Play button) `data-arrival` (`lib/focusFirstMedia.ts`).
 
 ## Feedback issues
-Issues labelled `from app` come from the apps' "Declare an issue". When one says **Diagnostic report: kept privately for the team, ref `<ref>`**, read the full report (kept 90 days) with the team's secret, from the environment, never pasted anywhere:
-`curl -sf -H "Authorization: Bearer $LITHIUM_REPORTS_TOKEN" https://lithium.stream/api/reports/<ref>`.
-It holds private data (server addresses, titles, names): use it to find the cause, and never quote it in an issue, commit or PR.
+Issues labelled `from app` come from the apps' "Declare an issue". To check one, download its diagnostic report first (when the issue says **Diagnostic report: kept privately for the team, ref …**):
+`scripts/issue-report.sh <issue number> <scratchpad>/report-<number>.json`
+- The key it needs is in `~/.config/lithium/reports-token` (or `$LITHIUM_REPORTS_TOKEN`). The script reads it: never print, copy or commit the key.
+- Reports are kept 90 days; older issues and those sent without diagnostics have none.
+- The report holds private data (server addresses, titles, names): use it to find the cause, never quote it in an issue, commit or PR, and delete your copy when done.
 
 ## Design (impeccable)
 UI work follows [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Run `/impeccable audit` and `/impeccable polish` on UI changes.
