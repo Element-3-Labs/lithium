@@ -89,8 +89,35 @@ pub struct CatalogTitle {
     pub external_ids: BTreeMap<String, String>,
     pub content_rating: Option<String>,
     pub min_age: Option<i64>,
+    /// Its poster and backdrop at their provider (absent from servers before them): the title here
+    /// shows them before (or without) its own match.
+    #[serde(default)]
+    pub poster: Option<String>,
+    #[serde(default)]
+    pub backdrop: Option<String>,
     pub files: Vec<CatalogFile>,
     pub episodes: Vec<CatalogEpisode>,
+}
+
+/// Image hosts of the metadata providers: the only artwork URLs taken from a linked server, which
+/// this server then fetches (anything else could point it at its own network).
+const ARTWORK_HOSTS: [&str; 3] = [
+    "image.tmdb.org",
+    "artworks.thetvdb.com",
+    "static.tvmaze.com",
+];
+
+/// `url` when it's an https image of a known provider.
+fn provider_image(url: Option<&str>) -> Option<&str> {
+    let url = url?;
+    let parsed = reqwest::Url::parse(url).ok()?;
+    (parsed.scheme() == "https"
+        && parsed.port().is_none()
+        && parsed.username().is_empty()
+        && parsed
+            .host_str()
+            .is_some_and(|h| ARTWORK_HOSTS.contains(&h)))
+    .then_some(url)
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -529,6 +556,22 @@ async fn place(
             .await?
         }
     };
+    // The linked server's artwork, where this title has none of its own yet.
+    let (poster, backdrop) = (
+        provider_image(title.poster.as_deref()),
+        provider_image(title.backdrop.as_deref()),
+    );
+    if poster.is_some() || backdrop.is_some() {
+        sqlx::query(
+            "UPDATE items SET poster_remote = coalesce(poster_remote, ?), backdrop_remote = coalesce(backdrop_remote, ?)
+             WHERE id = ? AND (poster_remote IS NULL OR backdrop_remote IS NULL)",
+        )
+        .bind(poster)
+        .bind(backdrop)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    }
     for file in &title.files {
         add_source(state, link_id, link_library, id, file, seen).await?;
     }
@@ -926,4 +969,33 @@ pub async fn admit(
     .execute(&state.db)
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::provider_image;
+
+    #[test]
+    fn only_provider_images_are_taken() {
+        for good in [
+            "https://image.tmdb.org/t/p/original/a.jpg",
+            "https://artworks.thetvdb.com/banners/b.jpg",
+            "https://static.tvmaze.com/uploads/c.jpg",
+        ] {
+            assert_eq!(provider_image(Some(good)), Some(good));
+        }
+        for bad in [
+            "http://image.tmdb.org/t/p/a.jpg",
+            "https://image.tmdb.org:8443/a.jpg",
+            "https://user@image.tmdb.org/a.jpg",
+            "https://image.tmdb.org.evil.com/a.jpg",
+            "https://127.0.0.1/a.jpg",
+            "https://localhost/a.jpg",
+            "file:///etc/passwd",
+            "not a url",
+        ] {
+            assert_eq!(provider_image(Some(bad)), None, "{bad}");
+        }
+        assert_eq!(provider_image(None), None);
+    }
 }

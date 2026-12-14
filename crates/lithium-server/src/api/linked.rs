@@ -633,9 +633,9 @@ pub async fn catalog(
         return Err(ApiError::NotFound);
     }
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(i64, String, String, Option<i64>, Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>)> =
+    let rows: Vec<(i64, String, String, Option<i64>, Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, Option<String>, Option<String>)> =
         sqlx::query_as(
-            "SELECT id, kind, title, year, overview, provider_id, external_ids, content_rating, min_age
+            "SELECT id, kind, title, year, overview, provider_id, external_ids, content_rating, min_age, poster_remote, backdrop_remote
              FROM items WHERE library_id = ? AND parent_id IS NULL AND kind IN ('movie', 'show', 'video') AND id > ?
              ORDER BY id LIMIT ?",
         )
@@ -646,8 +646,19 @@ pub async fn catalog(
         .await?;
     let more = rows.len() as i64 > linked::PAGE;
     let mut titles = Vec::new();
-    for (id, kind, title, year, overview, provider_id, external_ids, content_rating, min_age) in
-        rows.into_iter().take(linked::PAGE as usize)
+    for (
+        id,
+        kind,
+        title,
+        year,
+        overview,
+        provider_id,
+        external_ids,
+        content_rating,
+        min_age,
+        poster,
+        backdrop,
+    ) in rows.into_iter().take(linked::PAGE as usize)
     {
         let mut episodes = Vec::new();
         if kind == "show" {
@@ -688,6 +699,8 @@ pub async fn catalog(
             external_ids,
             content_rating,
             min_age,
+            poster,
+            backdrop,
             files,
             episodes,
         });

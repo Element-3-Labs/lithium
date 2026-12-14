@@ -5556,6 +5556,7 @@ export interface components {
         };
         /** @description A movie, show or video a linked server shares: its ids and files (a show's: its episodes'). */
         CatalogTitle: {
+            backdrop?: string | null;
             content_rating?: string | null;
             episodes: components["schemas"]["CatalogEpisode"][];
             external_ids: {
@@ -5569,6 +5570,11 @@ export interface components {
             /** Format: int64 */
             min_age?: number | null;
             overview?: string | null;
+            /**
+             * @description Its poster and backdrop at their provider (absent from servers before them): the title here
+             *     shows them before (or without) its own match.
+             */
+            poster?: string | null;
             provider_id?: string | null;
             title: string;
             /** Format: int64 */

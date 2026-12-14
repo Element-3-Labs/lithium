@@ -149,6 +149,11 @@ async fn a_linked_servers_titles_join_this_servers_libraries() {
     tmdb(&den, "Heat", "949").await;
     tmdb(&home, "Heat", "949").await;
     tmdb(&den, "Ronin", "8195").await;
+    // Den's artwork at its provider; a backdrop elsewhere (here, Home's own network) isn't taken.
+    sqlx::query("UPDATE items SET poster_remote = 'https://image.tmdb.org/t/p/original/ronin.jpg', backdrop_remote = 'https://127.0.0.1:8730/api/v1/settings' WHERE title = 'Ronin'")
+        .execute(&den.state.db)
+        .await
+        .unwrap();
 
     // A code over plain HTTP, or used twice, doesn't link.
     let (_, code) = den
@@ -232,6 +237,19 @@ async fn a_linked_servers_titles_join_this_servers_libraries() {
         .send(Method::GET, &format!("/api/v1/items/{ronin}"), None)
         .await;
     assert_eq!(detail["files"][0]["server"], "Den", "{detail}");
+    // Its poster from Den's provider, before (or without) a match here.
+    assert!(detail["poster_url"].as_str().is_some(), "{detail}");
+    let (poster, backdrop): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT poster_remote, backdrop_remote FROM items WHERE id = ?")
+            .bind(ronin.as_i64().unwrap())
+            .fetch_one(&home.state.db)
+            .await
+            .unwrap();
+    assert_eq!(
+        poster.as_deref(),
+        Some("https://image.tmdb.org/t/p/original/ronin.jpg")
+    );
+    assert_eq!(backdrop, None);
 
     // A new library, then back: Ronin moves, the same title (its watch state with it).
     let placed = place(&home, &link, json!("new")).await;
