@@ -18,17 +18,23 @@ export const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web bro
  * accepting casts; picking one plays the title there, from where `start` says.
  * shortcut: the TV only sends it: the web's remote for what it cast (and AirPlay or Cast devices)
  * aren't here; the other screen is controlled from itself. Speakers play music: the bar's Play on… (music/SpeakersButton.tsx).
+ * Given `open`, it has no button of its own (a menu row opens it: web CastButton `buttonless`), and
+ * `onScreens` says whether there is a screen to offer.
  */
-export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: number; title: string }; start: () => number; tracks?: () => { audio_stream: number | null; subtitle_stream: number | null }; compact?: boolean; onCast?: () => void }) {
+export function PlayOn({ item, start, tracks, compact, onCast, open: opened, onClose, onScreens }: { item: { id: number; title: string }; start: () => number; tracks?: () => { audio_stream: number | null; subtitle_stream: number | null }; compact?: boolean; onCast?: () => void; open?: boolean; onClose?: () => void; onScreens?: (any: boolean) => void }) {
   const { api } = useSession()
   const [screens, setScreens] = useState<Receiver[]>([])
-  const [open, setOpen] = useState(false)
+  const [shown, setOpen] = useState(false)
+  const buttonless = opened !== undefined
+  const open = buttonless ? opened : shown
+  const close = () => (buttonless ? onClose?.() : setOpen(false))
   const [sending, setSending] = useState<number | null>(null)
   const [error, setError] = useState('')
   const refresh = () => unwrap(api.GET('/api/v1/cast/receivers')).then((list) => setScreens(list.filter((r) => !r.this_device && r.kind !== 'speaker')), () => setScreens([]))
   useEffect(() => {
     void refresh()
-  }, [api])
+  }, [api, opened])
+  useEffect(() => onScreens?.(screens.length > 0), [screens.length > 0])
   if (!screens.length) return null
 
   const opener = () => {
@@ -42,7 +48,7 @@ export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: n
     setError('')
     try {
       await unwrap(api.POST('/api/v1/cast/{receiver}/play', { params: { path: { receiver: receiver.id } }, body: { item_id: item.id, start: start(), ...tracks?.() } }))
-      setOpen(false)
+      close()
       onCast?.()
     } catch (e) {
       setError(`Couldn’t play on ${receiver.name}: ${(e as Error).message}`)
@@ -54,13 +60,13 @@ export function PlayOn({ item, start, tracks, compact, onCast }: { item: { id: n
 
   return (
     <>
-      {compact ? (
+      {buttonless ? null : compact ? (
         // The player's top bar (web CastButton `compact`): an icon, handing over where it plays; the player then closes.
         <IconButton label="Play on another screen" icon={Cast} onPress={opener} />
       ) : (
         <Button large label="Play on…" icon={<Cast size={px(16)} color={colors.foreground} />} onPress={opener} />
       )}
-      <Dialog open={open} onClose={() => setOpen(false)} title="Play on…" description={`${item.title} plays there; control it from that screen.`}>
+      <Dialog open={open} onClose={close} title="Play on…" description={`${item.title} plays there; control it from that screen.`}>
         <View style={{ gap: space[1] }}>
           {screens.map((receiver, i) => {
             const Icon = KIND_ICONS[receiver.kind]
