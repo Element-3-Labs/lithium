@@ -23,19 +23,20 @@
 Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and a torrent client. It is one system with one set of users:
 
 - **Your library, organized.** Point it at your folders. It recognizes every movie, show and album, and fetches posters, summaries, cast and track lists. You can fix a wrong match in two clicks, or let AI matching suggest one.
-- **Press play. It plays.** Lithium sends the original file when the screen can play it, and converts only what it must, with hardware acceleration when available. Subtitles, resume, Up next.
+- **Press play. It plays.** Lithium sends the original file when the screen can play it, and converts only what it must, with hardware acceleration when available. Play takes your best copy. Move along the timeline and a picture of that moment shows, made on demand with nothing stored. Subtitles synced to the voices, trailers, resume, Up next.
 - **Finds what's missing.** Follow a movie, a show or an artist, and Lithium fetches new releases from the sources you set up, in the quality you want. The torrent engine is built in.
-- **Music too.** Albums, a queue, an equalizer by genre (on the Apple TV too, applied by the server), smart playlists, synced lyrics (from your files, or found on LRCLIB and kept), and endless radios picked by rules, or started from any artist, album or song. Send the queue to Sonos and other DLNA speakers. On the desktop, a mini player in the menu bar keeps playing when the window closes, and Discord can show what you're listening to.
+- **Music too.** Albums, a queue, volume leveling, an equalizer by genre (on the Apple TV too, applied by the server), smart playlists, synced lyrics (from your files, or found on LRCLIB and kept), and endless radios picked by rules, or started from any artist, album or song. Send the queue to Sonos and other DLNA speakers. On the desktop, a mini player in the menu bar keeps playing when the window closes, and Discord can show what you're listening to.
 - **Your music apps and history.** Prefer Symfonium, Finamp, Feishin, Amperfy or Music Assistant? Lithium speaks the Subsonic API and the music part of the Jellyfin API, so they play your music too. Plays go to ListenBrainz or Last.fm, and your past plays, or your favorites, plays and playlists from Jellyfin and Navidrome, come in once.
 - **Scores you can trust.** TMDB, IMDb, Rotten Tomatoes and Metacritic on every movie and show, filled in with a free OMDb key. Sort a library by the source you trust.
 - **Offline.** Keep a film or an album on your device and play it without the server.
-- **Remote access with no router setup (coming soon).** Your apps will reach your server from anywhere over peer-to-peer connections (iroh), with no Lithium account and no central service.
+- **Remote access with no router setup.** Your apps reach your server from anywhere over peer-to-peer connections (iroh), with no Lithium account and no central service.
+- **Link your server with a friend's.** Their films and shows appear in your libraries, for the people you choose, and play from their server, within the streams and quality they allow.
 - **Every screen is a remote.** Each app you have open shows what it plays, and any other can take the controls: pause the TV from your computer, or rearrange its queue.
 - **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, WhatsApp, email or a webhook, with posters. Each person chooses what, from which libraries and genres, and where, and the server can post to channels of its own, like a public Telegram channel of what's new.
 - **One account, the whole family.** Profiles for the people who share a screen, each with its own history, settings, age limit and optional PIN, behind a *Who's watching?* screen. Your history, favorites, playlists and settings are kept on every server you use.
 - **AI agents and your own tools.** Connect Claude or another agent over MCP, with a token that sets what it may do (Read, Control, Manage or Full), and a documented REST API for scripts. A Home Assistant integration shows your open apps and speakers as media players. A Raycast extension is coming soon.
 - **A server you fully control.** An overview with live CPU, memory and disks, plays, most watched and most listened. A Jobs page shows what runs, what waits and why. Owners and admins see on Home what needs fixing (a public name not verified, a failing backup or indexer), each with a link to its setting. Every setting is in the app. One archive per platform, FFmpeg included.
-- **One app for each screen.** Desktop today; TVs next. Every screen works with a remote alone, and with your voice: tap the mic, say what you want, and it acts when you stop talking.
+- **One app for each screen.** Desktop today, iPhone, iPad and Android to build yourself, TVs next. Every screen works with a remote alone, and with your voice: tap the mic, say what you want, and it acts when you stop talking.
 
 <table>
   <tr>
@@ -100,6 +101,7 @@ Checks: `cargo nextest run`, `pnpm typecheck`, `pnpm test`. [AGENTS.md](AGENTS.m
 | [`apps/web`](apps/web) | The web UI (React). The server serves it to browsers, and every app below wraps it. |
 | [`apps/desktop`](apps/desktop) | Desktop app (Tauri 2): macOS, Windows, Linux. Runs a server for you if you want one. |
 | [`apps/android`](apps/android), [`apps/tizen`](apps/tizen), [`apps/webos`](apps/webos), [`apps/xbox`](apps/xbox) | TV apps around the web UI: Android TV, Google TV and Fire TV; Samsung; LG; Xbox. |
+| [`apps/ios`](apps/ios) | iPhone and iPad app around the web UI (Capacitor). Android phones and tablets use the Android app. |
 | [`apps/appletv`](apps/appletv) | Apple TV app (React Native). tvOS has no web view, so this app rebuilds the web UI's TV mode natively. |
 | [`apps/site`](apps/site) | The website, [lithium.stream](https://lithium.stream). |
 | [`packages`](packages) | Shared TypeScript: `core`, the generated `api-client`, design `tokens`. |
