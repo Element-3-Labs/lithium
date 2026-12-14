@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
-import { PASSWORD, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
+import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
 
 const web = join(repo, 'apps/web')
 const browsers = process.env.BROWSERS ?? 'chrome'
@@ -22,6 +22,18 @@ const one = browsers.split(',')[0]
  * `skip`: why it can't run here.
  */
 const golden1 = { servers: ['golden'] }
+const benchServer = {
+  servers: ['golden'],
+  before: async (c) => {
+    const media = benchMedia()
+    const api = await session(c.urls[0])
+    await api.post('/libraries', { name: 'Bench films', kind: 'movies', folders: [join(media, 'Films')] })
+    await api.post('/libraries', { name: 'Bench music', kind: 'music', folders: [join(media, 'Music')] })
+    await new Promise((r) => setTimeout(r, 2000))
+    // The files scanned is enough: a lookup service that's down (MusicBrainz) can't hold the benchmark.
+    await waitIdle(api, { metadata: false })
+  },
+}
 const appletvApp = process.env.APPLETV_APP ?? join(repo, 'apps/appletv/ios/build/dd/Build/Products/Release-appletvsimulator/Lithium.app')
 const hasAppium = () => {
   try {
@@ -185,6 +197,11 @@ const SCRIPTS = {
   'phone-settings': golden1,
   profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
+  // The playback benchmark: a long film and an album, in their own libraries (lib/network.mjs).
+  'playback-direct': benchServer,
+  'playback-converted': benchServer,
+  'playback-audio': benchServer,
+  'playback-offline': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'subtitle-timing': golden1,

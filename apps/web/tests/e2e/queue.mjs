@@ -78,6 +78,16 @@ async function run(name) {
   const playsItsOwnFile = async () => {
     const shownTitle = (await bar.getAttribute('aria-label')).replace(/^Now playing: /, '')
     const fileOf = sql(`SELECT f.id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.kind = 'track' AND i.title = '${shownTitle.replaceAll("'", "''")}' LIMIT 1`)
+    // A song held whole in memory plays from a blob: it is that file when it has its size.
+    const held = await page.evaluate(async () => {
+      const src = document.querySelector('audio')?.src ?? ''
+      return src.startsWith('blob:') ? (await (await fetch(src)).blob()).size : null
+    })
+    if (held != null) {
+      const size = Number(sql(`SELECT size FROM media_files WHERE id = ${fileOf}`))
+      if (held !== size) throw new Error(`“${shownTitle}” (file ${fileOf}, ${size} bytes) plays a song held in memory of ${held} bytes`)
+      return
+    }
     const playingSession = await page.evaluate(() => /\/playback\/([0-9a-f]+)\//.exec(document.querySelector('audio')?.src ?? '')?.[1])
     if (sessionFile.get(playingSession) !== fileOf) throw new Error(`“${shownTitle}” (file ${fileOf}) plays session ${playingSession} of file ${sessionFile.get(playingSession)}`)
   }
