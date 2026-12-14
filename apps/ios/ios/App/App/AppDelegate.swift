@@ -11,7 +11,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Music goes on with the screen locked or the app in the background (UIBackgroundModes: audio),
         // and plays with the silent switch on.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+        // Kept-offline downloads go on in the background: their session is joined again at launch.
+        _ = OfflineDownloads.shared.session
         return true
+    }
+
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        OfflineDownloads.shared.finishEvents = completionHandler
+        _ = OfflineDownloads.shared.session
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
