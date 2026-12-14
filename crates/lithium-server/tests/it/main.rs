@@ -16,6 +16,7 @@ mod downloads;
 mod equalizer;
 mod events;
 mod federation;
+mod frames;
 mod home;
 mod indexer_catalog;
 mod indexers;

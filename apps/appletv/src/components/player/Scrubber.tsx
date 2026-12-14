@@ -1,9 +1,11 @@
-import { BACK_STEP, formatDuration, FORWARD_STEP, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
+import { absolute, BACK_STEP, FRAME_SETTLE_MS, formatDuration, FORWARD_STEP, framePath, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
+import { Image } from 'expo-image'
 import { useEffect, useRef, useState } from 'react'
 import { Text, TVEventControl, TVFocusGuideView, useTVEventHandler, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { useTheme } from '@/lib/artwork'
 import { useMenuKey } from '@/lib/menuKey'
+import { useSession } from '@/lib/session'
 import { colors, px, radius, type } from '@/theme'
 
 type Props = {
@@ -21,10 +23,39 @@ type Props = {
    * and `pending`) without OK first, and the focus stays on the bar.
    */
   onStep?: (seconds: number) => void
+  /** The file whose frames to preview (web Scrubber). */
+  fileId?: number
 }
 
 /** Width of the time bubble over the handle. */
 const TIP = 88
+/** Width of the preview frame (CSS px on the web: not scaled for TV). */
+const PREVIEW = 192
+
+/** `value`, once it has stayed the same for `ms` (web Scrubber). */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
+/** The frame at the scrubbed time, made by the server on demand (web Scrubber's Preview); the last one stays while the next loads. */
+function Preview({ path }: { path: string | null }) {
+  const { server, token } = useSession()
+  if (!path || !server) return null
+  return (
+    <Image
+      testID="scrub-frame"
+      source={{ uri: absolute(server, path), headers: token ? { Authorization: `Bearer ${token}` } : undefined }}
+      cachePolicy="memory"
+      contentFit="contain"
+      style={{ width: PREVIEW, aspectRatio: 16 / 9, marginBottom: px(4), borderRadius: radius.sm, backgroundColor: 'black' }}
+    />
+  )
+}
 /** How often a held arrow moves the handle again. */
 const REPEAT_MS = 150
 
@@ -35,7 +66,7 @@ const REPEAT_MS = 150
  * the finger; the seek happens once they settle (800 ms), on OK, or when focus leaves; Menu drops
  * the change. Focus can't leave sideways while adjusting.
  */
-export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep }: Props) {
+export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep, fileId }: Props) {
   const theme = useTheme()
   const [width, setWidth] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -151,7 +182,8 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
 
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
   const tip = focused || scrubbing != null || pending != null ? value : null
-  const tipWidth = px(TIP)
+  const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
+  const tipWidth = fileId != null ? PREVIEW + px(8) : px(TIP)
   const tipLeft = Math.min(Math.max(0, fraction(tip ?? 0) * width - tipWidth / 2), Math.max(0, width - tipWidth))
   const thumb = adjusting ? 16 * 1.4 : 16
 
@@ -165,6 +197,7 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
       </View>
       {tip != null && duration > 0 && width > 0 && (
         <View pointerEvents="none" testID="scrub-tip" style={{ position: 'absolute', bottom: px(24) + px(8), left: tipLeft, width: tipWidth, alignItems: 'center', padding: px(4), borderRadius: radius.md, backgroundColor: 'rgba(0,0,0,0.85)' }}>
+          {fileId != null && <Preview path={frame} />}
           <Text style={[type.bodySm, { color: colors.foreground, paddingHorizontal: px(4) }]}>{formatDuration(tip)}</Text>
         </View>
       )}

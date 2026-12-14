@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { cueAt, hideAfter, isSubtitleSize, nudge, parseVtt, skipAt, skipLabel, skipTally, streamInfoRows, subtitleLabel, trackLabel, versionLabel } from '../src/player'
+import { cueAt, framePath, hideAfter, isSubtitleSize, nudge, parseVtt, skipAt, skipLabel, skipTally, streamInfoRows, subtitleLabel, trackLabel, versionLabel } from '../src/player'
 
 describe('version label', () => {
   it('names resolution, HDR and size', () => {
@@ -124,5 +124,24 @@ describe('skip tally', () => {
   it('reads −10 s and +30 s', () => {
     expect(skipLabel(-10)).toBe('−10 s')
     expect(skipLabel(60)).toBe('+60 s')
+  })
+})
+
+describe('seek preview frame', () => {
+  it('snaps the time down to 10 s', () => {
+    expect(framePath(7, 0, 600)).toBe('/api/v1/files/7/frame?t=0')
+    expect(framePath(7, 754.6, 600 * 2)).toBe('/api/v1/files/7/frame?t=750')
+    expect(framePath(7, 759.9, 1200)).toBe('/api/v1/files/7/frame?t=750')
+  })
+  it('stays within the file', () => {
+    expect(framePath(7, -5, 600)).toBe('/api/v1/files/7/frame?t=0')
+    // A 2:05 file: 120 s is the last 10 s mark before its end, and its very end too.
+    expect(framePath(7, 125, 125)).toBe('/api/v1/files/7/frame?t=120')
+    expect(framePath(7, 999, 125)).toBe('/api/v1/files/7/frame?t=120')
+    // Exactly on a mark at the end: the one before, the end has no picture.
+    expect(framePath(7, 130, 130)).toBe('/api/v1/files/7/frame?t=120')
+    // Shorter than a step, or unknown: the start.
+    expect(framePath(7, 4, 8)).toBe('/api/v1/files/7/frame?t=0')
+    expect(framePath(7, 40, 0)).toBe('/api/v1/files/7/frame?t=0')
   })
 })

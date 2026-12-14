@@ -2451,6 +2451,67 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/files/{id}/frame": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "The seek preview frame at `t`: the keyframe at or before it, made on demand and never stored on\nthe server (no pass over the file, no disk). Only that keyframe is decoded, so it takes a fraction\nof a second; FFmpeg stops when the client gives up on the request.",
+        "operationId": "frame",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Media file id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "t",
+            "in": "query",
+            "description": "Seconds into the file. Clients snap it to a few seconds so the browser's cache serves repeats.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The frame, 320 px wide",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": "Not visible, missing, or no picture at that time",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "FFmpeg is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/files/{id}/info": {
       "get": {
         "tags": [

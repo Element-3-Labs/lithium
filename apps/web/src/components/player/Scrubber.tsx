@@ -1,5 +1,6 @@
-import { formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
+import { FRAME_SETTLE_MS, formatDuration, framePath, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
+import { useImageSrc } from '@/lib/image'
 
 type Props = {
   position: number
@@ -7,13 +8,50 @@ type Props = {
   /** Loaded parts of the file, as fractions of its duration. */
   buffered: { start: number; end: number }[]
   onSeek: (seconds: number) => void
+  /** The file whose frames to preview, and its server (none for a downloaded copy). */
+  fileId?: number
+  server?: string
 }
 
+/** Width of the preview frame in CSS pixels; the bubble is that wide with it. */
+const PREVIEW = 192
 /** Half the time bubble's width at most, so it stays over the bar at either end. */
 const TIP_HALF = 40
 
+/** `value`, once it has stayed the same for `ms`. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
+/**
+ * The frame at the scrubbed time, made by the server on demand (nothing stored there): asked once
+ * the time rests, and the last one stays until the next has loaded, so a scrub doesn't flicker.
+ */
+function Preview({ path, server }: { path: string | null; server?: string }) {
+  const src = useImageSrc(path, server)
+  const [shown, setShown] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!src) return
+    const image = new Image()
+    image.onload = () => setShown(src)
+    image.onerror = () => setFailed(src)
+    image.src = src
+    return () => {
+      image.onload = image.onerror = null
+    }
+  }, [src])
+  if (!shown || shown === failed) return null
+  return <img src={shown} alt="" width={PREVIEW} className="mb-1 aspect-video rounded-sm bg-black object-contain" data-testid="scrub-frame" />
+}
+
 /** The position slider: what is loaded behind the handle, and the time under the pointer or at the handle while focused. */
-export default function Scrubber({ position, duration, buffered, onSeek }: Props) {
+export default function Scrubber({ position, duration, buffered, onSeek, fileId, server }: Props) {
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
@@ -60,6 +98,8 @@ export default function Scrubber({ position, duration, buffered, onSeek }: Props
   }, [])
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
   const tip = hover ?? (focused || scrubbing != null ? value : null)
+  const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
+  const half = fileId != null ? PREVIEW / 2 + 4 : TIP_HALF
 
   return (
     <div className="relative flex h-6 items-center">
@@ -71,12 +111,13 @@ export default function Scrubber({ position, duration, buffered, onSeek }: Props
       </div>
       {tip != null && duration > 0 && (
         <span
-          className="pointer-events-none absolute bottom-full mb-2 -translate-x-1/2 rounded-md bg-black/85 px-2 py-1 text-sm tabular-nums"
-          style={{ left: `clamp(${TIP_HALF}px, ${fraction(tip) * 100}%, calc(100% - ${TIP_HALF}px))` }}
+          className="pointer-events-none absolute bottom-full mb-2 flex -translate-x-1/2 flex-col items-center rounded-md bg-black/85 p-1 text-sm tabular-nums"
+          style={{ left: `clamp(${half}px, ${fraction(tip) * 100}%, calc(100% - ${half}px))` }}
           aria-hidden="true"
           data-testid="scrub-tip"
         >
-          {formatDuration(tip)}
+          {fileId != null && <Preview path={frame} server={server} />}
+          <span className="px-1">{formatDuration(tip)}</span>
         </span>
       )}
       <input

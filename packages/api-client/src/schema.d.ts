@@ -821,6 +821,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The seek preview frame at `t`: the keyframe at or before it, made on demand and never stored on
+         *     the server (no pass over the file, no disk). Only that keyframe is decoded, so it takes a fraction
+         *     of a second; FFmpeg stops when the client gives up on the request.
+         */
+        get: operations["frame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{id}/info": {
         parameters: {
             query?: never;
@@ -11516,6 +11537,50 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    frame: {
+        parameters: {
+            query: {
+                /** @description Seconds into the file. Clients snap it to a few seconds so the browser's cache serves repeats. */
+                t: number;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frame, 320 px wide */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            /** @description Not visible, missing, or no picture at that time */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description FFmpeg is not available */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

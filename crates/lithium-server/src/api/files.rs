@@ -1,17 +1,17 @@
-//! Media files: direct streaming and media information.
+//! Media files: direct streaming, media information and seek preview frames.
 
 use std::path::PathBuf;
 
 use axum::Json;
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
 use crate::AppState;
 use crate::auth::CurrentUser;
-use crate::error::{ApiError, ApiPath};
+use crate::error::{ApiError, ApiPath, ApiQuery};
 use crate::library;
 use crate::media::{self, MediaInfo, ProbeError};
 
@@ -109,6 +109,91 @@ pub async fn info(
     let file = visible_file(&state, &current, id).await?;
     let info = media_info(&state, id, &file).await?;
     Ok(Json(info))
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FrameQuery {
+    /// Seconds into the file. Clients snap it to a few seconds so the browser's cache serves repeats.
+    pub t: u32,
+}
+
+/// Frames made at once, server-wide: scrubbing never takes the CPU from playback.
+static FRAMES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+
+/// Width of a seek preview frame, in pixels.
+const FRAME_WIDTH: u32 = 320;
+
+/// The seek preview frame at `t`: the keyframe at or before it, made on demand and never stored on
+/// the server (no pass over the file, no disk). Only that keyframe is decoded, so it takes a fraction
+/// of a second; FFmpeg stops when the client gives up on the request.
+#[utoipa::path(
+    get,
+    path = "/files/{id}/frame",
+    tag = "playback",
+    params(("id" = i64, Path, description = "Media file id"), FrameQuery),
+    responses(
+        (status = 200, description = "The frame, 320 px wide", content_type = "image/jpeg"),
+        (status = 404, description = "Not visible, missing, or no picture at that time", body = crate::error::Problem),
+        (status = 503, description = "FFmpeg is not available", body = crate::error::Problem),
+    )
+)]
+pub async fn frame(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<FrameQuery>,
+) -> Result<Response, ApiError> {
+    let file = visible_file(&state, &current, id).await?;
+    let path = file.path.to_string_lossy();
+    if !state.shares.exists(&path).await {
+        return Err(ApiError::NotFound);
+    }
+    let _slot = FRAMES.acquire().await.map_err(anyhow::Error::from)?;
+    let run = tokio::process::Command::new(&state.transcoder.ffmpeg)
+        // Only keyframes are decoded, and the seek stops at the one before `t` instead of decoding on to it.
+        .args([
+            "-hide_banner",
+            "-v",
+            "error",
+            "-nostdin",
+            "-skip_frame",
+            "nokey",
+            "-noaccurate_seek",
+            "-ss",
+        ])
+        .arg(query.t.to_string())
+        .arg("-i")
+        .arg(state.shares.input(&path))
+        // `V`: the picture, not an attached cover.
+        .args(["-map", "0:V:0", "-frames:v", "1", "-vf"])
+        .arg(format!("scale={FRAME_WIDTH}:-2"))
+        .args(["-q:v", "5", "-f", "image2", "-c:v", "mjpeg", "pipe:1"])
+        .kill_on_drop(true)
+        .output();
+    let output = match tokio::time::timeout(std::time::Duration::from_secs(15), run).await {
+        Err(_) => return Err(ApiError::NotFound),
+        Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "FFmpeg is not available on the server".into(),
+            ));
+        }
+        Ok(result) => result.map_err(anyhow::Error::from)?,
+    };
+    if !output.status.success() || output.stdout.is_empty() {
+        tracing::debug!(id, t = query.t, stderr = %String::from_utf8_lossy(&output.stderr).trim(), "no frame");
+        return Err(ApiError::NotFound);
+    }
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            // The client's cache is the only one: the server keeps nothing.
+            (header::CACHE_CONTROL, "private, max-age=86400"),
+        ],
+        output.stdout,
+    )
+        .into_response())
 }
 
 /// Media info of a file: cached after the first probe (a changed file gets a new row).

@@ -1287,6 +1287,7 @@ export default function MediaPlayer(props: Props) {
           server={server}
           audioOnly={audioOnly}
           offline={session?.session_id === LOCAL_SESSION}
+          fileId={download ? undefined : fileId}
           to={meta?.to ?? (item && server && !props.cast ? `/title/s-${encodeURIComponent(server)}-${item.id}` : undefined)}
           subtitleTo={meta?.subtitleTo}
           cardId={songCardId}

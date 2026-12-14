@@ -369,6 +369,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(server_settings::update_remote))
         .routes(routes!(files::stream))
         .routes(routes!(files::info))
+        .routes(routes!(files::frame))
         .routes(routes!(playback::progress))
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))

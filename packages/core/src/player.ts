@@ -13,6 +13,21 @@ export const SCRUB_HELD_STEP = 30
 /** Quiet time after the last arrow before the new position is applied (OK applies it at once). */
 export const SCRUB_SETTLE_MS = 800
 
+/** Seconds between seek preview frames: times snap to them, so the HTTP cache serves repeats. */
+export const FRAME_STEP = 10
+/** Quiet time on one spot before its preview frame is asked for, so a fast scrub asks for few. */
+export const FRAME_SETTLE_MS = 150
+
+/**
+ * The seek preview frame for `seconds` (`GET /files/{id}/frame`, made on demand from the keyframe
+ * before it): its time snapped down to FRAME_STEP, before the end of a file of `duration`.
+ */
+export function framePath(fileId: number, seconds: number, duration: number): string {
+  const last = duration > FRAME_STEP ? Math.floor((duration - 1) / FRAME_STEP) * FRAME_STEP : 0
+  const t = Math.min(last, Math.max(0, Math.floor(seconds / FRAME_STEP) * FRAME_STEP))
+  return `/api/v1/files/${fileId}/frame?t=${t}`
+}
+
 /** How long the controls stay without input: 3 s while playing, 5 s paused (the pause screen then shows). */
 export const hideAfter = (paused: boolean) => (paused ? 5000 : 3000)
 
