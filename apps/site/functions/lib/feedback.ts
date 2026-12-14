@@ -109,7 +109,7 @@ export function diagnosticsVersions(json: string): string {
 }
 
 /** The public GitHub issue: only what the sender wrote, plus platform and version (and the report's versions). Never the email or the rest of the diagnostics. */
-export function feedbackIssue(f: Feedback, source: Source): { title: string; body: string; labels: string[] } {
+export function feedbackIssue(f: Feedback, source: Source, report?: string): { title: string; body: string; labels: string[] } {
   const footer = `\n\n---\n_Sent through ${source === 'app' ? 'the Lithium app' : 'the form on lithium.stream'}._`
   const labels = [f.kind === 'feature' ? 'feature request' : 'bug', source === 'app' ? 'from app' : 'from website']
   if (f.kind === 'feature') return { title: defuse(f.title), body: defuse(f.description) + footer, labels }
@@ -118,6 +118,8 @@ export function feedbackIssue(f: Feedback, source: Source): { title: string; bod
   parts.push(`**Where:** ${f.platform}${f.version ? ` · version ${f.version}` : ''}`)
   const versions = f.diagnostics ? diagnosticsVersions(f.diagnostics) : ''
   if (versions) parts.push(`**Versions:** ${versions}`)
+  // Kept privately (`keepReport`): the team's agent reads it by this reference.
+  if (report) parts.push(`**Diagnostic report:** kept privately for the team, ref \`${report}\``)
   return { title: defuse([...f.what.split('\n')[0]!].slice(0, TITLE_MAX).join('')), body: defuse(parts.join('\n\n')) + footer, labels }
 }
 
@@ -145,7 +147,7 @@ export function feedbackEmail(f: Feedback, id: string, source: Source = 'website
 }
 
 /** Opens the public issue; null when GitHub refuses or takes more than 10 s. */
-export async function openIssue(token: string, f: Feedback, source: Source, fetchImpl: typeof fetch = fetch): Promise<Issue | null> {
+export async function openIssue(token: string, f: Feedback, source: Source, fetchImpl: typeof fetch = fetch, report?: string): Promise<Issue | null> {
   try {
     const res = await fetchImpl(`https://api.github.com/repos/${REPO}/issues`, {
       method: 'POST',
@@ -156,7 +158,7 @@ export async function openIssue(token: string, f: Feedback, source: Source, fetc
         'user-agent': 'lithium.stream',
         'x-github-api-version': '2022-11-28',
       },
-      body: JSON.stringify(feedbackIssue(f, source)),
+      body: JSON.stringify(feedbackIssue(f, source, report)),
       signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) {
@@ -171,13 +173,31 @@ export async function openIssue(token: string, f: Feedback, source: Source, fetc
   }
 }
 
+/** How long a kept diagnostic report stays readable. */
+export const REPORT_DAYS = 90
+
+/** Keeps a posted issue's diagnostic report privately under `id`; false when there is nowhere to keep it or that failed. */
+export async function keepReport(env: Env, id: string, report: string): Promise<boolean> {
+  if (!env.REPORTS) return false
+  try {
+    await env.REPORTS.put(id, report, { expirationTtl: REPORT_DAYS * 24 * 60 * 60 })
+    return true
+  } catch (e) {
+    console.error('report not kept', e)
+    return false
+  }
+}
+
 /**
- * Opens the GitHub issue when the sender asked for it, then emails the team (with the issue's link).
- * Succeeds when either went out: a message is lost only when both fail. Nothing is stored.
+ * Opens the GitHub issue when the sender asked for it (its diagnostic report kept privately, by
+ * reference), then emails the team (with the issue's link). Succeeds when either went out: a message
+ * is lost only when both fail. Only a posted issue's report is stored.
  */
 export async function sendFeedback(env: Env, f: Feedback, source: Source, headers: Record<string, string> = {}, fetchImpl: typeof fetch = fetch): Promise<Response> {
   const id = crypto.randomUUID()
-  const issue = f.github && env.GITHUB_ISSUES_TOKEN ? await openIssue(env.GITHUB_ISSUES_TOKEN, f, source, fetchImpl) : null
+  const posting = !!f.github && !!env.GITHUB_ISSUES_TOKEN
+  const report = posting && f.kind === 'issue' && f.diagnostics && (await keepReport(env, id, f.diagnostics)) ? id : undefined
+  const issue = posting ? await openIssue(env.GITHUB_ISSUES_TOKEN!, f, source, fetchImpl, report) : null
   const posted: Posted = !f.github ? 'private' : (issue ?? 'failed')
   let mailed = false
   if (env.MAILER) {

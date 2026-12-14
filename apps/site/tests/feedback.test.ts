@@ -288,4 +288,43 @@ describe('sendFeedback with GitHub', () => {
     const { env, fetchImpl } = setup({ mail: 500, gh: 503 })
     expect((await sendFeedback(env, f, 'app', {}, fetchImpl)).status).toBe(502)
   })
+
+  describe('a diagnostic report', () => {
+    const r = checkFeedback({ ...issue, github: true, diagnostics: { app: { version: '0.6.5', route: '/secret-route' } } }, { diagnostics: true })
+    if (!r.ok) throw new Error(r.error)
+    const report = r.feedback
+    const kept = () => {
+      const puts: { key: string; value: string; ttl?: number }[] = []
+      const REPORTS = { put: async (key: string, value: string, o?: { expirationTtl?: number }) => void puts.push({ key, value, ttl: o?.expirationTtl }) } as unknown as Env['REPORTS']
+      return { puts, REPORTS }
+    }
+
+    it('is kept privately for 90 days, the issue giving its reference only', async () => {
+      const { env, fetchImpl, calls, mails } = setup()
+      const { puts, REPORTS } = kept()
+      await sendFeedback({ ...env, REPORTS }, report, 'app', {}, fetchImpl)
+      expect(puts).toHaveLength(1)
+      expect(puts[0]!.value).toContain('/secret-route')
+      expect(puts[0]!.ttl).toBe(90 * 24 * 60 * 60)
+      const posted = calls[0]!.init.body as string
+      expect(posted).toContain(`kept privately for the team, ref \`${puts[0]!.key}\``)
+      expect(posted).not.toContain('secret-route')
+      expect(mails[0]!.text).toContain(`Ref: ${puts[0]!.key}`)
+    })
+
+    it('is not kept for a private message', async () => {
+      const { env, fetchImpl } = setup()
+      const { puts, REPORTS } = kept()
+      await sendFeedback({ ...env, REPORTS }, { ...report, github: undefined }, 'app', {}, fetchImpl)
+      expect(puts).toHaveLength(0)
+    })
+
+    it('leaves the reference out when it could not be kept', async () => {
+      const { env, fetchImpl, calls } = setup()
+      const REPORTS = { put: async () => Promise.reject(new Error('down')) } as unknown as Env['REPORTS']
+      const res = await sendFeedback({ ...env, REPORTS }, report, 'app', {}, fetchImpl)
+      expect(res.status).toBe(200)
+      expect(calls[0]!.init.body as string).not.toContain('Diagnostic report')
+    })
+  })
 })

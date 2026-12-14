@@ -6,6 +6,10 @@ export type Env = {
   GITHUB_SPONSORS_TOKEN?: string
   /** A fine-grained token with Issues: read and write on Element-3-Labs/lithium only, to post feedback as issues. */
   GITHUB_ISSUES_TOKEN?: string
+  /** Diagnostic reports of issues posted on GitHub, kept privately for the team and its agent (see `api/reports/[id].ts`). */
+  REPORTS?: KVNamespace
+  /** The secret that reads a kept report (`Authorization: Bearer …`). */
+  REPORTS_TOKEN?: string
   /** GitHub logins kept off the supporters board. */
   HIDDEN_SPONSORS?: string
 }
