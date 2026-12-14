@@ -47,6 +47,7 @@ export const qualities: { label: string; value: number | null }[] = [
   { label: '8 Mb/s', value: 8_000_000 },
   { label: '4 Mb/s', value: 4_000_000 },
   { label: '2 Mb/s', value: 2_000_000 },
+  { label: '1 Mb/s', value: 1_000_000 },
 ]
 
 export const SUBTITLE_SIZES = ['small', 'medium', 'large'] as const
