@@ -43,6 +43,7 @@ import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { useKeep, useSaved } from '@/lib/pageMemory'
 import { useParentPage } from '@/lib/parentPage'
 import { ServerImg } from '@/lib/image'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
@@ -141,6 +142,8 @@ async function seriesOf(from: string, episode: ItemDetail): Promise<Series | nul
 }
 
 /** What can be downloaded: titles (their file) and collections (a ZIP). */
+type TitleMemory = { sources: Source[]; item: ItemDetail | null; children: MergedChild[]; nextUp: MergedChild | null; seasonOf: number | null; artist: string | null }
+
 const downloadable = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
 
 export default function Page() {
@@ -160,10 +163,12 @@ export default function Page() {
   const [advanced] = useAdvanced()
   const signedIn = useServers()
   /** Episode thumbnails by reference, so opening a row moves its picture. */
+  // Back to a title: as it was, then refreshed in place (a season's next episode may have changed).
+  const saved = useSaved<TitleMemory>('title')
   /** This title on every server that has it; details come from the first. */
-  const [sources, setSources] = useState<Source[]>([])
-  const [item, setItem] = useState<ItemDetail | null>(null)
-  const [children, setChildren] = useState<MergedChild[]>([])
+  const [sources, setSources] = useState<Source[]>(saved?.sources ?? [])
+  const [item, setItem] = useState<ItemDetail | null>(saved?.item ?? null)
+  const [children, setChildren] = useState<MergedChild[]>(saved?.children ?? [])
   /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
   const [childrenComing, setChildrenComing] = useState(0)
   const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null } | null>(null)
@@ -176,8 +181,8 @@ export default function Page() {
   const [trailer, setTrailer] = useState(false)
   const [ratingOpen, setRatingOpen] = useState(false)
   /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
-  const [nextUp, setNextUp] = useState<MergedChild | null>(null)
-  const [seasonOf, setSeasonOf] = useState<number | null>(null)
+  const [nextUp, setNextUp] = useState<MergedChild | null>(saved?.nextUp ?? null)
+  const [seasonOf, setSeasonOf] = useState<number | null>(saved?.seasonOf ?? null)
   const server = sources[0]?.server ?? ''
   const id = item?.id ?? 0
   /** Item management acts on the first copy: only its server's admins see it. */
@@ -217,9 +222,9 @@ export default function Page() {
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
   /** An album's tracks, each on the album's server when it has a copy there. */
   /** An album's artist: under its title, and for the queue's "Artist · Album" line. */
-  const [artist, setArtist] = useState<string | null>(null)
+  const [artist, setArtist] = useState<string | null>(saved?.artist ?? null)
+  useKeep<TitleMemory>('title', { sources, item, children, nextUp, seasonOf, artist })
   useEffect(() => {
-    setArtist(null)
     if (item?.kind !== 'album' || item.parent_id == null) return
     void unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id: item.parent_id } } })).then((found) => setArtist(found.title), () => {})
   }, [item?.id, server])
@@ -354,14 +359,13 @@ export default function Page() {
   }
   usePaletteCommands('title', item?.title ?? '', paletteItems)
 
+  // Set once known, not cleared first: a page shown again keeps its button until the new one is there.
   async function findNextUp(kind: Item['kind'], kids: MergedChild[]) {
-    setNextUp(null)
-    setSeasonOf(null)
-    if (kind === 'season') setNextUp(pickEpisode(kids))
+    if (kind === 'season') return setNextUp(pickEpisode(kids))
     if (kind !== 'show') return
     const unwatched = (season: MergedChild) => season.sources.some((s) => (s.item.unwatched_count ?? 0) > 0)
     const season = kids.find((s) => unwatched(s) && (s.index ?? 0) > 0) ?? kids.find((s) => (s.index ?? 0) > 0) ?? kids[0]
-    if (!season) return
+    if (!season) return setNextUp(null)
     const episodes = await childrenOf(season.sources)
     setSeasonOf(season.index)
     setNextUp(pickEpisode(episodes))
@@ -379,8 +383,8 @@ export default function Page() {
       setSources(found)
       setItem(loaded)
       const withChildren = found.filter((s) => s.item.child_count)
-      setChildren([])
-      setChildrenComing(Math.max(0, ...withChildren.map((s) => s.item.child_count ?? 0)))
+      // Placeholders only on a page that has none of them yet: one shown again keeps its own until replaced.
+      if (!children.length) setChildrenComing(Math.max(0, ...withChildren.map((s) => s.item.child_count ?? 0)))
       const kids = withChildren.length ? await childrenOf(withChildren).finally(() => setChildrenComing(0)) : []
       setChildren(kids)
       await findNextUp(loaded.kind, kids)

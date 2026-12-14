@@ -16,7 +16,7 @@ Back (the Back button, Escape, Backspace outside fields, ⌘[ or Alt+←, the mo
 - **THEN** the Back button shows and goes to the album's artist
 
 ### Requirement: Pages are kept on phones, changed at once elsewhere
-At phone width, a page opened from another SHALL keep the page underneath alive and slide in over it; Back to a kept page SHALL show it as it was, at its scroll position, without loading it again. Wider (desktop, iPad, browsers) and in TV mode, one page SHALL be rendered at a time, so a large library left behind costs nothing; a page change SHALL show the new page at once, with no fade, nothing sliding and no poster moving between pages (a cross-fade made every page change wait for its snapshots and animation: a title opened about 40% slower). Back SHALL bring a page back scrolled where it was left.
+At phone width, a page opened from another SHALL keep the page underneath alive and slide in over it; Back to a kept page SHALL show it as it was, at its scroll position, without loading it again. Wider (desktop, iPad, browsers) and in TV mode, one page SHALL be rendered at a time, so a large library left behind costs nothing; a page change SHALL show the new page at once, with no fade, nothing sliding and no poster moving between pages (a cross-fade made every page change wait for its snapshots and animation: a title opened about 40% slower). Back (and Forward) SHALL bring a page back scrolled where it was left and as it was: its titles and their pictures in its first frame, with no skeletons and nothing moving; a library SHALL not load its titles again, Home and a title page MAY refresh in place.
 
 #### Scenario: A page change on a desktop window
 - **WHEN** the person opens a title from a library on a desktop window
@@ -24,7 +24,7 @@ At phone width, a page opened from another SHALL keep the page underneath alive 
 
 #### Scenario: Back to a library on a desktop window
 - **WHEN** the person opens a show from a scrolled library on a desktop window and goes back
-- **THEN** the library shows again, scrolled where it was
+- **THEN** the library shows again, scrolled where it was, its titles and pictures in its first frame, without loading its titles again
 
 #### Scenario: Back to a library on a phone
 - **WHEN** the person opens a show from a library on a phone and goes back

@@ -19,6 +19,7 @@ import { filterReleases, libraryArtists, type Release, releaseIsMine, weekday, w
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
+import { useKeep, useSaved, useStillRestored } from '@/lib/pageMemory'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
 import { homeSections, PER_ROW, ROW_KINDS } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
@@ -45,6 +46,19 @@ const FULL = 40
 const MAX_OFFSET = 900
 const link = 'text-sm text-muted-foreground hover:text-foreground'
 
+type HomeMemory = {
+  continueItems: Source[]
+  homes: ServerHome[]
+  homesFor: string
+  shelves: Record<string, Item[]>
+  seen: Set<string>
+  expanded: Set<Expandable>
+  full: Partial<Record<Section, ServerHome[]>>
+  fullNext: Partial<Record<Section, Record<string, number>>>
+  coming: Release[] | null
+  comingArtists: Set<string>
+}
+
 const SKELETONS = [1, 2, 3, 4, 5, 6].map((n) => <PosterTileSkeleton key={n} />)
 
 export default function Page() {
@@ -54,29 +68,31 @@ export default function Page() {
   const signedIn = useServers()
   const sections = homeSections.use()
   const { featured, featuredServer, featuredImage, feature, featureTitle } = useFocusArtwork()
+  // Back to Home: its rows as they were, refreshed in place by the loads below.
+  const saved = useSaved<HomeMemory>('home')
 
-  const [continueItems, setContinueItems] = useState<Source[]>([])
+  const [continueItems, setContinueItems] = useState<Source[]>(saved?.continueItems ?? [])
   const changedStates = watchStates.use()
-  const [homes, setHomes] = useState<ServerHome[]>([])
+  const [homes, setHomes] = useState<ServerHome[]>(saved?.homes ?? [])
   /** What `homes` was loaded for: until it matches, rows show skeletons, not "nothing". */
-  const [homesFor, setHomesFor] = useState('')
-  const [shelves, setShelves] = useState<Record<string, Item[]>>({})
+  const [homesFor, setHomesFor] = useState(saved?.homesFor ?? '')
+  const [shelves, setShelves] = useState<Record<string, Item[]>>(saved?.shelves ?? {})
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** "Now available" titles dismissed or opened here (`server:request`). */
-  const [seen, setSeen] = useState<Set<string>>(new Set())
+  const [seen, setSeen] = useState<Set<string>>(saved?.seen ?? new Set())
   /** Rows expanded with "Show all", and the longer lists (per server) of Home sections once loaded. */
-  const [expanded, setExpanded] = useState<Set<Expandable>>(new Set())
-  const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>({})
+  const [expanded, setExpanded] = useState<Set<Expandable>>(saved?.expanded ?? new Set())
+  const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>(saved?.full ?? {})
   /** Per expanded section, the servers with more and the offset of their next page. */
-  const [fullNext, setFullNext] = useState<Partial<Record<Section, Record<string, number>>>>({})
+  const [fullNext, setFullNext] = useState<Partial<Record<Section, Record<string, number>>>>(saved?.fullNext ?? {})
   const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
   const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
   /** The next 7 days of the Calendar, before keeping what's here. */
   /** `null` while loading. */
-  const [coming, setComing] = useState<Release[] | null>(null)
+  const [coming, setComing] = useState<Release[] | null>(saved?.coming ?? null)
   const comingStatus = useTileStatus((coming ?? []).map((r) => r.title))
   /** The artists in the music libraries: albums coming out are "here" by artist. */
-  const [comingArtists, setComingArtists] = useState<Set<string>>(new Set())
+  const [comingArtists, setComingArtists] = useState<Set<string>>(saved?.comingArtists ?? new Set())
   const down = useUnreachable(signedIn.map((s) => s.key))
   // A server that answers again: what it couldn't send reloads.
   const back = useComeback(signedIn.map((s) => s.key))
@@ -85,6 +101,9 @@ export default function Page() {
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
   const kindsQuery = { top_kinds: sections.topKinds.join(','), recent_kinds: sections.recentKinds.join(',') }
   const homesKey = `${keys}|${enabled}|${kindsQuery.top_kinds}|${kindsQuery.recent_kinds}`
+  useKeep<HomeMemory>('home', { continueItems, homes, homesFor, shelves, seen, expanded, full, fullNext, coming, comingArtists })
+  // Rows shown as they were keep their longer lists: they reload only when their kinds change.
+  const sameKinds = useStillRestored(saved, kindsQuery.top_kinds, kindsQuery.recent_kinds)
 
   useEffect(() => {
     // Every server in parallel; one that fails is left out.
@@ -197,9 +216,9 @@ export default function Page() {
     if (expanded.has(row)) void loadFull(row, null)
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
-  useEffect(() => refreshFull('top'), [kindsQuery.top_kinds])
+  useEffect(() => void (!sameKinds && refreshFull('top')), [kindsQuery.top_kinds])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
-  useEffect(() => refreshFull('recent'), [kindsQuery.recent_kinds])
+  useEffect(() => void (!sameKinds && refreshFull('recent')), [kindsQuery.recent_kinds])
   /** A narrowed row's tiles: skeletons while loading, a line when none is left. */
   const narrowed = (tiles: ReactNode[]) =>
     tiles.length ? tiles : homesFor !== homesKey ? SKELETONS : [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">Nothing of these.</p>]
