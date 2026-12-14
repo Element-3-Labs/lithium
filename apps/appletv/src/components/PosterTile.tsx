@@ -80,6 +80,8 @@ function Tile({
 
   // An episode shows as its show: the season's poster (else the show's), the show's name, which episode below.
   const asShow = item.kind === 'episode' && !!item.show_title
+  // It opens its season, whose Play starts the next episode not seen; its menu still acts on the episode (web PosterTile).
+  const to = asShow && !reference && item.parent_id != null ? `s-${key}-${item.parent_id}` : ref
   const poster = asShow ? item.show_poster_url : item.poster_url
   const name = asShow ? item.show_title! : item.title
   const aspect = MUSIC.includes(item.kind) ? 1 : !asShow && ['episode', 'video'].includes(item.kind) ? 16 / 9 : 2 / 3
@@ -113,7 +115,7 @@ function Tile({
       accessibilityLabel={accessibilityLabel ?? name}
       ref={self}
       // A station or a radio has no page worth opening: it plays (as in its library).
-      onPress={onPress ?? (item.kind === 'station' ? () => playNow(toEntries(key, [item])) : item.kind === 'mix' ? () => startRadio(api, key, { mix: item.id }, item.title) : () => openTitle(ref))}
+      onPress={onPress ?? (item.kind === 'station' ? () => playNow(toEntries(key, [item])) : item.kind === 'mix' ? () => startRadio(api, key, { mix: item.id }, item.title) : () => openTitle(to))}
       onLongPress={() => openMenu(itemActions(api, item, key, ref), self.current)}
       onFocus={() => {
         look.focus(true)

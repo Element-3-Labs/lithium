@@ -7,5 +7,5 @@ on its season, where Play starts or resumes the next episode not seen and the ot
 - The season page's main button is unchanged: "Resume S1 · E2 from …" for the episode in progress, else "Play" for the first one not watched.
 
 ## Impact
-- Web: `components/PosterTile.tsx`.
+- Web: `components/PosterTile.tsx`; Apple TV: `apps/appletv/src/components/PosterTile.tsx`.
 - e2e: `tests/e2e/back-goes-up.mjs` (the episode in Continue watching opens its season).
