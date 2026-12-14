@@ -98,6 +98,7 @@ async function run(name) {
   await call(page, 'POST', `/playlists/${playlist.id}/items`, { item_ids: [albumId] })
   await call(page, 'PATCH', `/playlists/${playlist.id}/me`, { on_home: true })
   await page.reload()
+  await shown(page)
   const row = page.getByRole('region', { name: 'Road trip', exact: true })
   const play = row.getByRole('button', { name: 'Play Road trip' })
   await play.waitFor()

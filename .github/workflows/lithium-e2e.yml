@@ -74,6 +74,8 @@ jobs:
         env:
           SCRIPTS: ${{ github.event_name == 'workflow_dispatch' && inputs.scripts || '' }}
           SHARD: ${{ matrix.shard }}
+          # The playback benchmarks' timings are a developer Mac's; here they're recorded, and only what a person would notice fails.
+          BENCH_TIMING: report
         run: |
           # Scripts asked for by hand all run on the first shard.
           if [ -n "$SCRIPTS" ]; then

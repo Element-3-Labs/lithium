@@ -187,8 +187,13 @@ export async function recovery(page, from, limit = 60_000) {
 export { samplesSince }
 
 /** Results: printed, written to OUT_DIR as bench.json and bench.md, and added to E2E_HOME/bench-history.jsonl. */
+// What a person would notice whatever the machine: these always fail. The rest are timings (stalls, time to
+// start or recover), calibrated on a developer's Mac; BENCH_TIMING=report (CI's 2-core runners, which convert
+// video far slower) records them without failing.
+const hard = /error was shown|never played|progress lost|did not (play|run)|asked the server|page errors|gap between songs|queue stopped/
 export function report(name, out, rows) {
-  const failed = rows.filter((r) => r.failures.length)
+  const counts = (f) => process.env.BENCH_TIMING !== 'report' || hard.test(f)
+  const failed = rows.filter((r) => r.failures.some(counts))
   const keys = ['scenario', 'firstFrameSeconds', 'playedSeconds', 'stalls', 'stallSeconds', 'longestStallSeconds', 'recoverySeconds', 'minAhead', 'maxAhead', 'sessions', 'errorSeen', 'progressSaved']
   const md = [
     `# ${name}`,

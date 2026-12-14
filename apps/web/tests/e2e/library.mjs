@@ -94,6 +94,7 @@ async function run(name) {
   if ((await tile()) !== '1.25') throw new Error(`a pinch out set the tiles to ${await tile()}`)
   await page.reload()
   await page.locator('main [style*="--tile"]').first().waitFor()
+  await shown(page)
   if ((await tile()) !== '1.25') throw new Error(`the tile size wasn't kept: ${await tile()}`)
   await page.waitForTimeout(300)
   await page.mouse.move(gridBox.x + 100, gridBox.y + 100)

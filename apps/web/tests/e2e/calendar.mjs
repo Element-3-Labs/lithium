@@ -198,7 +198,8 @@ async function run(name) {
       if (await heading.isVisible()) break
       if (attempt === 5) throw new Error('the album’s details stayed unreachable (MusicBrainz busy)')
       await page.waitForTimeout(3000 * (attempt + 1))
-      await retry.click()
+      // The page may have loaded meanwhile, taking Try again away.
+      if (await retry.isVisible()) await retry.click()
     }
     await page.goBack()
     await page.getByRole('heading', { name: 'Calendar', level: 1 }).waitFor()
