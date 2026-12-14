@@ -9,3 +9,7 @@
 
 ## 3. Web
 - [x] 3.1 e2e `apps/web/tests/e2e/play-menu.mjs` still passes on core's rows
+
+## 4. Since
+- [x] 4.1 One focus stop: the ▾ inside Play (`Button` `trailing`)
+- [x] 4.2 Menu rows on one line, the menu as wide as they need

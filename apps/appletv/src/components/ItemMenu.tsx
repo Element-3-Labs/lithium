@@ -2,7 +2,7 @@ import type { ApiClient, Schemas } from '@lithium/api-client'
 import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
 import { Check, Clock, Disc3, Ellipsis, Heart, LibraryBig, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
-import { Fragment, useRef } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
@@ -44,6 +44,8 @@ export function ItemMenuHost() {
   const theme = useTheme()
   const still = useReducedMotion()
   const { width, height } = useWindowDimensions()
+  // The menu grows to fit its rows (web 8e4a170d): placed from its measured width once drawn.
+  const [drawn, setDrawn] = useState(px(240))
   // The action runs once the menu is gone: a page or dialog opened under it couldn't take the focus.
   const chosen = useRef<(() => void) | null>(null)
   const run = () => {
@@ -51,7 +53,7 @@ export function ItemMenuHost() {
     chosen.current = null
   }
   if (!menu) return null
-  const w = px(240)
+  const w = Math.max(px(240), drawn)
   const row = type.bodySm.lineHeight! + 2 * space[1.5]
   const tall = menu.actions.length * row + menu.actions.filter((a, i) => a.group && i > 0).length * (space[2] + 1) + 2 * space[1]
   const below = menu.anchor.y + menu.anchor.height + space[1]
@@ -66,7 +68,8 @@ export function ItemMenuHost() {
         trapFocusLeft
         trapFocusRight
         accessibilityLabel="More actions"
-        style={{ position: 'absolute', left, top, width: w, borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1], boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)' }}
+        onLayout={(e) => setDrawn(e.nativeEvent.layout.width)}
+        style={{ position: 'absolute', left, top, minWidth: px(240), maxWidth: width - 2 * space[4], borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1], boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)' }}
       >
         {menu.actions.map((action, i) => (
           <Fragment key={action.label}>
@@ -95,7 +98,8 @@ export function MenuItem({ icon: Icon, label, count, first, color, disabled, onP
       {({ focused }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[2], paddingVertical: space[1.5], borderRadius: radius.sm, backgroundColor: focused ? colors.foreground15 : undefined }}>
           {Icon && <Icon size={px(16)} color={color ?? colors.muted} />}
-          <Text numberOfLines={1} style={[type.bodySm, { flex: 1, color: color ?? colors.foreground }]}>
+          {/* One line: the menu widens to fit it (up to the screen's width). */}
+          <Text numberOfLines={1} style={[type.bodySm, { flexGrow: 1, flexShrink: 1, color: color ?? colors.foreground }]}>
             {label}
           </Text>
           {count !== undefined && <Text style={[type.bodySm, { color: colors.muted }]}>{count}</Text>}

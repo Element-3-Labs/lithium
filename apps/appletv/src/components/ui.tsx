@@ -47,7 +47,7 @@ export function Loading() {
  * corners. Icon-only it's square unless `width` says otherwise (a large "⋯" is h-12 px-5). `selected`
  * is a toggle's state that doesn't fill it (Favorite, Later).
  */
-export function Button({ label, onPress, onLongPress, primary, ghost, large, small, height, width, pressed, selected, disabled, autoFocus, icon, accessibilityLabel, onFocus }: { label?: string; onPress: () => void; onLongPress?: () => void; primary?: boolean; ghost?: boolean; large?: boolean; small?: boolean; height?: number; width?: number; pressed?: boolean; selected?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode; accessibilityLabel?: string; onFocus?: () => void }) {
+export function Button({ label, onPress, onLongPress, primary, ghost, large, small, height, width, pressed, selected, disabled, autoFocus, icon, trailing, accessibilityLabel, accessibilityHint, onFocus }: { label?: string; onPress: () => void; onLongPress?: () => void; primary?: boolean; ghost?: boolean; large?: boolean; small?: boolean; height?: number; width?: number; pressed?: boolean; selected?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode; /** After the label, inside the one button (a split button's ▾). */ trailing?: ReactNode; accessibilityLabel?: string; accessibilityHint?: string; onFocus?: () => void }) {
   const theme = useTheme()
   const filled = primary || pressed
   const padding = !label ? 0 : small ? (icon ? space[3] : space[4]) : large ? (icon ? space[5] : px(28)) : icon ? space[4] : space[5]
@@ -61,6 +61,7 @@ export function Button({ label, onPress, onLongPress, primary, ghost, large, sma
       hasTVPreferredFocus={autoFocus}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={state === undefined ? undefined : { selected: state }}
       radius={radius.md}
       style={[
@@ -72,6 +73,7 @@ export function Button({ label, onPress, onLongPress, primary, ghost, large, sma
     >
       {icon}
       {label ? <Text style={[large && !height ? type.body : type.bodySm, { fontWeight: '500', color: filled ? theme.accentForeground : colors.foreground }]}>{label}</Text> : null}
+      {trailing}
     </Focusable>
   )
 }

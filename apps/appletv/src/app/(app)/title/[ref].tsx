@@ -316,10 +316,30 @@ export default function Title() {
   /** Play for the person's own copies (the title opens on it); a streaming library's copy shows its line instead. */
   const playButtons = (copies: Source[], label: string) =>
     copies.some((c) => !isStream(c)) ? (
-      // A split button (web PlayMenuButton): Play plays at once; its ▾, or holding select on Play, opens the other ways to play.
-      <View ref={playAt} collapsable={false} style={{ flexDirection: 'row', gap: space[1] }}>
-        <Button large primary autoFocus icon={<Themed>{(theme) => icon(Play, theme.accentForeground, true)}</Themed>} label={label} onPress={() => resumeOrPlay(copies)} onLongPress={playActions.length ? () => openMenu(playActions, playAt.current) : undefined} />
-        {playActions.length > 0 && <Button large primary width={px(40)} accessibilityLabel="More ways to play" icon={<Themed>{(theme) => <ChevronDown size={px(16)} color={theme.accentForeground} />}</Themed>} onPress={() => openMenu(playActions, playAt.current)} />}
+      // A split button (web PlayMenuButton): one focus stop; select plays at once, holding it opens the other ways to play (its ▾ only shows there are some).
+      <View ref={playAt} collapsable={false}>
+        <Button
+          large
+          primary
+          autoFocus
+          icon={<Themed>{(theme) => icon(Play, theme.accentForeground, true)}</Themed>}
+          label={label}
+          accessibilityHint={playActions.length ? 'Hold to see other ways to play' : undefined}
+          trailing={
+            playActions.length > 0 && (
+              <Themed>
+                {(theme) => (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: space[2], marginLeft: space[1] }}>
+                    <View style={{ width: 1, alignSelf: 'stretch', marginVertical: space[2], backgroundColor: theme.accentForeground, opacity: 0.3 }} />
+                    <ChevronDown size={px(16)} color={theme.accentForeground} />
+                  </View>
+                )}
+              </Themed>
+            )
+          }
+          onPress={() => resumeOrPlay(copies)}
+          onLongPress={playActions.length ? () => openMenu(playActions, playAt.current) : undefined}
+        />
       </View>
     ) : null
   /** A show's or season's episodes in order: a season's own, else those of `season` (the first regular one by default). */
