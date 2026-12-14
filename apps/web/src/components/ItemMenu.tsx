@@ -38,8 +38,8 @@ function Items({ actions, Item, Separator }: { actions: MenuAction[]; Item: type
 }
 
 /**
- * Gives `children` (one focusable element) its menu: right-click, a long press (finger, or Enter,
- * Space or a remote's OK held), the ContextMenu key or Shift+F10. Esc gives focus back to it.
+ * Gives `children` (one focusable element) its menu: right-click, a long press (finger, or Enter
+ * or a remote's OK held), the ContextMenu key or Shift+F10. Esc gives focus back to it.
  */
 export function ItemContextMenu({ actions, children }: { actions: MenuAction[]; children: ReactElement }) {
   const press = useLongPress()

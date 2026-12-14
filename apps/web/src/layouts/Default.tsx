@@ -28,6 +28,7 @@ import SidebarDialog from '@/components/settings/SidebarDialog'
 import { canSponsor } from '@/lib/sponsor'
 import SponsorDialog from '@/components/SponsorDialog'
 import ShareDialog from '@/components/ShareDialog'
+import ShortcutsDialog from '@/components/ShortcutsDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import JobsPill from '@/components/JobsPill'
 import TorrentDrop from '@/components/TorrentDrop'
@@ -209,6 +210,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <SidebarDialog />
       {canSponsor() && <SponsorDialog />}
       {canSponsor() && <ShareDialog />}
+      <ShortcutsDialog />
       <AddToPlaylistDialog />
       <MediaInfoDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
