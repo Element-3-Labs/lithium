@@ -39,7 +39,7 @@ export default forwardRef<
       <div className="col-span-2 flex flex-col gap-5 md:col-span-1 md:col-start-2">
         {children}
         {/* On phones, each row of buttons fills the width; the menus (⋯) and the Favorites/Later toggles keep their size. */}
-        <div data-arrival={startHere || undefined} className="flex flex-wrap items-center gap-3 pt-2 max-sm:[&>*:not([aria-haspopup]):not([aria-pressed])]:grow">{actions}</div>
+        <div data-arrival={startHere || undefined} className="flex flex-wrap items-center gap-3 pt-2 max-md:flex-col max-md:items-stretch max-sm:[&>*:not([aria-haspopup]):not([aria-pressed])]:grow">{actions}</div>
         {after}
       </div>
     </header>

@@ -20,7 +20,7 @@ import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import DownloadButton from '@/components/DownloadButton'
-import OfflineToggle from '@/components/OfflineToggle'
+import { useOfflineToggle } from '@/components/OfflineToggle'
 import KeepCopyDialog from '@/components/KeepCopyDialog'
 import MediaPlayer from '@/components/MediaPlayer'
 import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
@@ -255,6 +255,10 @@ export default function Page() {
     ...(canDownload(entry.server) && entry.item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
     { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(entry.server, entry.item.id), group: true },
   ]
+  // A stream has no file to send to another screen (yet).
+  const castable = !!item && playable && item.kind !== 'track' && item.files.length > 0
+  const keepable = !!item && downloadable.includes(item.kind) && item.can_download
+  const offline = useOfflineToggle({ server, kind: 'item', id: item?.id ?? 0, title: item?.title ?? '', video: !!item && !isMusic(item.kind) })
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
     ? []
@@ -267,6 +271,8 @@ export default function Page() {
           : []),
         ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
         ...(phone && item.trailer ? [{ label: 'Watch trailer', icon: Clapperboard, onSelect: () => setTrailer(true), group: true }] : []),
+        ...(phone && castable ? [{ label: 'Play on…', icon: Cast, onSelect: () => castPickerOpen.set('page'), group: true }] : []),
+        ...(phone && keepable ? offline.actions : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
         ...playlistActions(item, server, { builtin: phone || !builtinKinds.includes(item.kind) || item.kind === 'track' }),
         ...(isAdmin && matchable
@@ -581,12 +587,15 @@ export default function Page() {
               playButtons(nextUp.sources, nextUpLabel)
             ) : null}
             {!phone && downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
-            {downloadable.includes(item.kind) && item.can_download && (
-              <OfflineToggle server={server} kind="item" id={item.id} title={item.title} video={!isMusic(item.kind)} />
+            {/* Phones: only the play buttons and "More", each across the width; these are in its menu. */}
+            {keepable && (
+              <>
+                {!phone && offline.button}
+                {offline.dialogs}
+              </>
             )}
-            {/* A stream has no file to send to another screen (yet). */}
-            {playable && item.kind !== 'track' && item.files.length > 0 && (
-              <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
+            {castable && (
+              <CastButton buttonless={phone} pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
             {!phone && playable && resumable && (
               <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>
@@ -609,7 +618,7 @@ export default function Page() {
                 <BuiltinToggle server={server} item={item.id} kind="later" />
               </>
             )}
-            <ItemMenuButton size="lg" label="More actions" actions={headerActions} />
+            <ItemMenuButton size="lg" label="More actions" text={phone ? 'More' : undefined} actions={headerActions} />
           </>
         }
       >

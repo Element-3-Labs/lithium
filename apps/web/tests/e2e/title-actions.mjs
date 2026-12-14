@@ -1,7 +1,8 @@
 // Title page actions on a movie and a show: Play and Resume, Mark watched / unwatched, Favorite and
 // Later, the ⋯ menu (Add to playlist…, Fill in missing info, Replace all info, Fix match…, Change
 // rating…), and the Monitored switch (admins, matched movies and shows only, never music, clips or
-// phones). On a phone: a small cover beside the title, Play in the button row, the rest in the ⋯ menu.
+// phones). On a phone: a small cover beside the title, Play and a “More” menu each across the width,
+// everything else (Keep offline and Play on… too) in that menu.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/title-actions.mjs
 // The server has the movie "Night Sky" (10 s or more, matched with TMDB), the show "Breaking Bad" (matched),
 // the album "Discovery", the clip "Sunset clip", an `alex` owner and a `rita` user ("a long password").
@@ -297,7 +298,7 @@ async function run(name) {
   if (ritaLabels.some((l) => ['Fix match…', 'Replace all info', 'Change rating…'].includes(l))) throw new Error(`a user who isn’t an admin has info tools: ${ritaLabels.join(', ')}`)
   await rita.close()
 
-  step('a phone: a small cover beside the title, Play in the row, the rest in ⋯')
+  step('a phone: a small cover beside the title, Resume and More each across the width, the rest in More')
   const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   await signIn(phone)
   await call(phone, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
@@ -312,14 +313,18 @@ async function run(name) {
   const resume = phone.getByRole('button', { name: /^Resume from / })
   const play = await resume.boundingBox()
   if (play.y < cover.y + cover.height || play.y + play.height > 844) throw new Error('Resume isn’t in the button row under the title')
-  for (const label of ['Mark watched', 'Add to Favorites', 'Save for later', 'From the start']) {
+  // Each on its own line, across the content's width (the page's side margins aside).
+  const moreBox = await phone.getByRole('button', { name: 'More actions' }).boundingBox()
+  if (play.width < 300 || Math.abs(moreBox.width - play.width) > 1 || moreBox.y < play.y + play.height) throw new Error(`Resume (${JSON.stringify(play)}) and More (${JSON.stringify(moreBox)}) aren’t each across the width`)
+  if (!(await phone.getByRole('button', { name: 'More actions' }).innerText()).includes('More')) throw new Error('the phone’s menu button doesn’t say More')
+  for (const label of ['Mark watched', 'Add to Favorites', 'Save for later', 'From the start', 'Keep offline', 'Play on…']) {
     if (await phone.getByRole('button', { name: label, exact: true }).count()) throw new Error(`"${label}" stays a button on a phone`)
   }
   if (await phone.getByRole('button', { name: /^Download/ }).count()) throw new Error('Download stays a button on a phone')
   if (await phone.getByRole('switch', { name: 'Monitored' }).count()) throw new Error('Monitored shows on a phone')
   const can = (await call(phone, 'GET', `/items/${movie.id}`)).can_download
   const phoneLabels = await menuLabels(phone)
-  expectIn(phoneLabels, ['Play from the beginning', 'Mark watched', 'Add to Favorites', 'Save for later', 'Add to playlist…', ...(can ? ['Download'] : [])], 'phone')
+  expectIn(phoneLabels, ['Play from the beginning', 'Mark watched', 'Play on…', 'Add to Favorites', 'Save for later', 'Add to playlist…', ...(can ? ['Download', 'Keep offline'] : [])], 'phone')
   await phone.screenshot({ path: `${out}/title-actions-${name}-phone-menu.png` })
   await phone.keyboard.press('Escape')
 
@@ -335,7 +340,14 @@ async function run(name) {
   await phone.waitForFunction(async (id) => (await (await fetch(`/api/v1/items/${id}`)).json()).watched, movie.id)
   expectIn(await menuLabels(phone), ['Mark unwatched'], 'phone after marking')
   await phone.getByRole('menuitem', { name: 'Mark unwatched' }).click()
+  await phone.getByRole('menu').waitFor({ state: 'detached' })
   await phone.screenshot({ path: `${out}/title-actions-${name}-phone.png` })
+
+  step('the phone menu’s Play on… opens the picker (or says there’s no other screen)')
+  await phone.getByRole('button', { name: 'More actions' }).click()
+  await phone.getByRole('menuitem', { name: 'Play on…' }).click()
+  await phone.getByRole('dialog', { name: 'Play on…' }).or(phone.getByText('No other screen to play on right now.')).first().waitFor()
+  await phone.keyboard.press('Escape')
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   await browser.close()
