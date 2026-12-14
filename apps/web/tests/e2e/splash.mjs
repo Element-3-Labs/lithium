@@ -1,4 +1,4 @@
-// The splash: the logo, large and centered, from launch until the app shows, never longer than 2 s,
+// The splash: the animated logo (muted, 250 px), centered, from launch until the app shows, never longer than 2 s,
 // even when the server is slow to answer. The desktop tray's window opens without it.
 // Usage: BASE_URL=http://localhost:18880 OUT_DIR=… node tests/e2e/splash.mjs
 // The server's owner is `alex` ("a long password").
@@ -13,8 +13,9 @@ const step = (text) => console.log(`• ${text}`)
 const splash = (page) => page.evaluate(() => {
   const el = document.getElementById('splash')
   if (!el || el.classList.contains('gone')) return null
-  const img = el.querySelector('img').getBoundingClientRect()
-  return { width: img.width, centerX: img.x + img.width / 2, centerY: img.y + img.height / 2, loaded: el.querySelector('img').naturalWidth > 0 }
+  const video = el.querySelector('video')
+  const box = video.getBoundingClientRect()
+  return { width: box.width, centerX: box.x + box.width / 2, centerY: box.y + box.height / 2, muted: video.muted, playing: !video.paused && video.currentTime > 0 }
 })
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -27,15 +28,15 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
 
-  step('opening the app shows the logo, large and centered')
+  step('opening the app plays the animated logo, muted, 250 px and centered')
   // The server answers slowly: the splash shows meanwhile, but goes at 2 s.
   await page.route('**/api/**', async (route) => { await new Promise((r) => setTimeout(r, 3000)); await route.fallback() })
   const started = Date.now()
   await page.goto(base, { waitUntil: 'commit' })
-  await page.waitForFunction(() => document.querySelector('#splash img')?.complete)
+  await page.waitForFunction(() => document.querySelector('#splash video')?.currentTime > 0)
   const seen = await splash(page)
-  if (!seen?.loaded) throw new Error(`no logo on the splash: ${JSON.stringify(seen)}`)
-  if (seen.width < 300) throw new Error(`the logo is too small: ${seen.width}px`)
+  if (!seen?.playing || !seen.muted) throw new Error(`the logo isn't playing, muted: ${JSON.stringify(seen)}`)
+  if (seen.width !== 250) throw new Error(`the logo is ${seen.width}px wide, not 250`)
   if (Math.abs(seen.centerX - 640) > 2 || Math.abs(seen.centerY - 400) > 2) throw new Error(`the logo is off center: ${JSON.stringify(seen)}`)
   await page.screenshot({ path: `${out}/splash.png` })
 

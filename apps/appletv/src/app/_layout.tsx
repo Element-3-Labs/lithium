@@ -1,7 +1,8 @@
 import { router, Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect } from 'react'
-import { BackHandler, TVEventControl, useTVEventHandler } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, BackHandler, StyleSheet, TVEventControl, useTVEventHandler } from 'react-native'
+import Video from 'react-native-video'
 import { ArtworkProvider } from '@/lib/artwork'
 import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
 import { listensOnHold } from '@/lib/control'
@@ -47,8 +48,36 @@ export default function Layout() {
         <MenuKey />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
         <FrameRates />
+        <Splash />
       </ArtworkProvider>
     </SessionProvider>
+  )
+}
+
+/**
+ * The animated logo over the app at launch (web index.html's #splash), taking over from the native
+ * splash's still of its first frame: gone once the saved servers are read, never later than 2 s.
+ */
+function Splash() {
+  const { ready } = useServers()
+  const still = useReducedMotion()
+  const [timeUp, setTimeUp] = useState(false)
+  const [shown, setShown] = useState(true)
+  const opacity = useRef(new Animated.Value(1)).current
+  useEffect(() => {
+    const t = setTimeout(() => setTimeUp(true), 2000)
+    return () => clearTimeout(t)
+  }, [])
+  const done = ready || timeUp
+  useEffect(() => {
+    if (done) Animated.timing(opacity, { toValue: 0, duration: still ? 0 : 300, useNativeDriver: true }).start(() => setShown(false))
+  }, [done, opacity, still])
+  if (!shown) return null
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', opacity }]}>
+      {/* CSS px on the web: the same 250 points as the native splash, not scaled for TV. */}
+      <Video source={require('../../assets/splash.mp4')} muted paused={still} resizeMode="contain" style={{ width: 250, height: 250 }} />
+    </Animated.View>
   )
 }
 
