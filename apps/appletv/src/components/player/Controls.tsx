@@ -24,6 +24,8 @@ type Props = {
   to?: Href
   subtitleTo?: Href
   paused: boolean
+  /** The file playing, for the seek preview frames. */
+  fileId?: number
   position: number
   duration: number
   buffered: { start: number; end: number }[]
@@ -119,7 +121,7 @@ export function Controls(props: Props) {
       </Animated.View>
 
       <Animated.View {...fade} style={[styles.bottom, { borderColor: theme.border, backgroundColor: withAlpha(colors.surfaceRaisedFlat, 0.95) }]}>
-        <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} onAdjusting={props.onAdjusting} onStep={props.onSkip} />
+        <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} onAdjusting={props.onAdjusting} onStep={props.onSkip} fileId={props.fileId} />
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Text style={[type.bodySm, styles.time]}>{formatDuration(position)}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space[3] }}>

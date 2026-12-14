@@ -56,14 +56,25 @@ async function run(name) {
   await page.mouse.move(700, 450)
   await page.screenshot({ path: `${out}/player-${name}-controls.png` })
 
-  step('hovering the seek bar shows the time there, without a preview picture')
+  step('hovering the seek bar shows the time and that moment\'s frame, made by the server on demand')
+  const frames = []
+  page.on('request', (r) => r.url().includes('/frame?') && frames.push(new URL(r.url()).searchParams.get('t')))
   const bar = await player.getByLabel('Position').boundingBox()
   await page.mouse.move(bar.x + bar.width * 0.6, bar.y + bar.height / 2)
   const tip = page.locator('[data-testid=scrub-tip]')
   await tip.waitFor({ timeout: 10_000 })
-  if (!/^(\d+:)?\d+:\d\d$/.test((await tip.textContent()).trim())) throw new Error(`the seek bar tip reads "${await tip.textContent()}"`)
-  if (await tip.locator('[style*="background-image"], img').count()) throw new Error('the seek bar shows a preview picture')
+  if (!/^(\d+:)?\d+:\d\d$/.test((await tip.locator('> span').textContent()).trim())) throw new Error(`the seek bar tip reads "${await tip.textContent()}"`)
+  const frame = tip.locator('[data-testid=scrub-frame]')
+  await frame.waitFor({ timeout: 10_000 })
+  await page.waitForFunction((img) => img.complete && img.naturalWidth === 320, await frame.elementHandle())
+  if (!frames.length || frames.some((t) => Number(t) % 10)) throw new Error(`frames asked off the 10 s grid: ${frames.join(', ')}`)
   await page.screenshot({ path: `${out}/player-${name}-scrub.png` })
+
+  step('a quick sweep asks for the frame where the pointer rests, not every one it passed')
+  const asked = frames.length
+  for (let x = 0.1; x <= 0.9; x += 0.05) await page.mouse.move(bar.x + bar.width * x, bar.y + bar.height / 2, { steps: 1 })
+  await page.waitForTimeout(600)
+  if (frames.length - asked > 2) throw new Error(`a sweep asked for ${frames.length - asked} frames`)
 
   step('arrows pass the seek bar; OK adjusts it, and Back stops adjusting without closing the player')
   const seek = player.getByLabel('Position')

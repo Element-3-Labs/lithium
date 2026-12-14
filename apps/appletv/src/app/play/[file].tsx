@@ -549,6 +549,7 @@ function Play() {
           to={grant ? undefined : context?.to}
           subtitleTo={grant ? undefined : context?.subtitleTo}
           paused={paused}
+          fileId={fileId}
           position={position}
           duration={duration}
           buffered={buffered}
