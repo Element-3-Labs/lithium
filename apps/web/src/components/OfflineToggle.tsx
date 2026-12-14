@@ -146,7 +146,7 @@ export function useOfflineToggle({ server, kind, id, title, video }: OfflineProp
           {state}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
+      <DropdownMenuContent align="start" className="min-w-72">
         {problem && <p className="px-2 py-1.5 text-sm text-warning">{problem}</p>}
         {choicesDialog && (
           <DropdownMenuItem onSelect={() => setChoosing(true)}>

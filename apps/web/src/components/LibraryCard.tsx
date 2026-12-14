@@ -94,7 +94,7 @@ export default function LibraryCard({
                 <Ellipsis />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="min-w-56">
               <DropdownMenuItem onSelect={onEdit}>{library.source === 'indexers' ? 'Edit' : 'Edit name and folders'}</DropdownMenuItem>
               <DropdownMenuItem onSelect={onAccess}>Who can see it</DropdownMenuItem>
               {library.source !== 'indexers' && <DropdownMenuItem onSelect={onRescan}>Look for new files</DropdownMenuItem>}

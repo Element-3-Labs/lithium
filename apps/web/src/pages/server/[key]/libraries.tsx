@@ -90,7 +90,7 @@ export default function Page() {
                   <RefreshCw /> Refresh all info <ChevronDown />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuContent align="end" className="min-w-64">
                 <DropdownMenuItem className="flex-col items-start" onSelect={() => void refreshInfo(null, 'missing')}>
                   Fill in missing info<span className="text-xs text-muted-foreground">Quick: only what’s absent</span>
                 </DropdownMenuItem>

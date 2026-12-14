@@ -204,7 +204,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             <DropdownMenuContent
               side="top"
               align="start"
-              className="w-60"
+              className="min-w-60"
               onCloseAutoFocus={(e) => {
                 // Focus goes back to the menu's button without scrolling the page (the default does).
                 e.preventDefault()

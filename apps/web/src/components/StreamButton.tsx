@@ -43,7 +43,7 @@ export default function StreamButton({ copies, primary, onPick }: { copies: Sour
           <Radio /> Stream from… <ChevronDown className="opacity-70" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
+      <DropdownMenuContent align="start" className="min-w-72">
         {copies.map((copy) => {
           const library = libraries.find((l) => l.server === copy.server && l.id === copy.item.library_id)
           const server = servers.length > 1 ? servers.find((s) => s.key === copy.server)?.name : undefined

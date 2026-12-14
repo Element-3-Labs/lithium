@@ -37,7 +37,7 @@ export default function AppPicker({ large, onLeave }: { large?: boolean; onLeave
           {held && <span className="hidden max-w-36 truncate text-sm font-medium lg:inline">{held.device}</span>}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="end" className="w-72">
+      <DropdownMenuContent side="top" align="end" className="min-w-72">
         <DropdownMenuLabel>Control</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={held ? String(held.id) : HERE} onValueChange={choose}>
           <DropdownMenuRadioItem value={HERE}>This app</DropdownMenuRadioItem>
