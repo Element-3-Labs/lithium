@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activity, activityDetails, type Library } from '@/lib/libraries'
 
 const library = (scanning: boolean, stats: Partial<Library['stats']>) =>
-  ({ scanning, stats: { metadata_refreshing: 0, metadata_fetching: 0, artwork_moving: 0, images_generating: 0, genres_reading: 0, ...stats } }) as Library
+  ({ scanning, stats: { metadata_refreshing: 0, metadata_fetching: 0, metadata_waiting_key: 0, artwork_moving: 0, images_generating: 0, genres_reading: 0, ...stats } }) as Library
 
 describe('activity', () => {
   it('is null when idle, failed matches included', () => {
@@ -26,6 +26,13 @@ describe('activityDetails', () => {
       'Scanning files',
       'Fetching posters and info: 120 titles left',
       'Reading genres: 1 track left',
+    ])
+  })
+  it('says a movie waits for a TMDB key, not that it is being fetched', () => {
+    expect(activity(library(false, { metadata_fetching: 1, metadata_waiting_key: 1 }))).toBe('Waiting for a TMDB key')
+    expect(activityDetails(library(false, { metadata_fetching: 3, metadata_waiting_key: 1 }))).toEqual([
+      'Fetching posters and info: 2 titles left',
+      'Waiting for a TMDB key: 1 movie (Settings → Metadata)',
     ])
   })
 })

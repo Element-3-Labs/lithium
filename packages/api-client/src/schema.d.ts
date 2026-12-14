@@ -7043,6 +7043,11 @@ export interface components {
             metadata_refreshing: number;
             /**
              * Format: int64
+             * @description Of those, movies held until a TMDB key is set (none is).
+             */
+            metadata_waiting_key: number;
+            /**
+             * Format: int64
              * @description Radios: endless music picked by rules (Radio libraries only).
              */
             mix_count: number;

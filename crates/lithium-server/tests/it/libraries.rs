@@ -308,6 +308,10 @@ async fn libraries_report_statistics() {
         stats["metadata_fetching"], 3,
         "no TMDB key: movies stay pending"
     );
+    assert_eq!(
+        stats["metadata_waiting_key"], 3,
+        "no TMDB key: they wait for one"
+    );
     let samples = stats["samples"].as_array().unwrap();
     assert_eq!(samples.len(), 3);
     assert!(

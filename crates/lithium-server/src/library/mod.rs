@@ -121,6 +121,8 @@ pub struct LibraryStats {
     pub metadata_pending: i64,
     /// Items whose metadata is still pending (not failed): the matcher is still at work.
     pub metadata_fetching: i64,
+    /// Of those, movies held until a TMDB key is set (none is).
+    pub metadata_waiting_key: i64,
     /// Items still queued by a metadata refresh.
     pub metadata_refreshing: i64,
     /// Items whose artwork or NFO is still being moved after a settings change.
@@ -192,6 +194,8 @@ async fn with_folders(
             (SELECT count(*) FROM items WHERE library_id = ?1
                 AND metadata_status IN ('pending', 'failed')) AS metadata_pending,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND metadata_status = 'pending') AS metadata_fetching,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND metadata_status = 'pending' AND kind = 'movie'
+                AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'tmdb_api_key' AND value != '')) AS metadata_waiting_key,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND images_pending != 0) AS images_generating,

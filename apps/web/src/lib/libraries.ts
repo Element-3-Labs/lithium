@@ -153,7 +153,8 @@ export function activityDetails(library: Library, scan?: { found: number; proces
     library.scanning && (scanLeft > 0 ? line('scan', 'Scanning files', scanLeft, 'file') : 'Scanning files'),
     !library.scanning && line('scan', '', 0, ''),
     line('refresh', 'Refreshing info', stats.metadata_refreshing, 'title'),
-    line('fetching', 'Fetching posters and info', stats.metadata_fetching, 'title'),
+    line('fetching', 'Fetching posters and info', stats.metadata_fetching - stats.metadata_waiting_key, 'title'),
+    !!stats.metadata_waiting_key && `Waiting for a TMDB key: ${plural(stats.metadata_waiting_key, 'movie')} (Settings → Metadata)`,
     line('artwork', 'Moving artwork', stats.artwork_moving, 'title'),
     line('pictures', 'Generating pictures', stats.images_generating, 'video'),
     line('genres', 'Reading genres', stats.genres_reading, 'track'),
@@ -163,7 +164,8 @@ export function activityDetails(library: Library, scan?: { found: number; proces
 export function activity(library: Library): string | null {
   if (library.scanning) return 'Scanning files'
   if (library.stats.metadata_refreshing > 0) return 'Refreshing info'
-  if (library.stats.metadata_fetching > 0) return 'Fetching posters and info'
+  if (library.stats.metadata_fetching > library.stats.metadata_waiting_key) return 'Fetching posters and info'
+  if (library.stats.metadata_waiting_key) return 'Waiting for a TMDB key'
   if (library.stats.artwork_moving > 0) return 'Moving artwork'
   if (library.stats.images_generating > 0) return 'Generating pictures'
   if (library.stats.genres_reading > 0) return 'Reading genres'

@@ -24245,6 +24245,7 @@
           "total_size",
           "metadata_pending",
           "metadata_fetching",
+          "metadata_waiting_key",
           "metadata_refreshing",
           "artwork_moving",
           "images_generating",
@@ -24290,6 +24291,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Items still queued by a metadata refresh."
+          },
+          "metadata_waiting_key": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, movies held until a TMDB key is set (none is)."
           },
           "mix_count": {
             "type": "integer",
