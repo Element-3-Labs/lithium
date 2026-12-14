@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
+import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
 import { entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
@@ -23,8 +24,8 @@ let lastPanel: 'details' | 'lyrics' | null = null
 
 /**
  * The playing song full screen (Plexamp-style): its cover large, its names, the timeline and every
- * control, over its album's colours. Opened from the music bar; Escape, Back, a swipe down or the
- * chevron put it away. Drags follow the finger: down (from the top row, the cover or the title)
+ * control, over its album's colours. Opened from the music bar; Escape, Back, a swipe down, Down held
+ * or the chevron put it away. Drags follow the finger: down (from the top row, the cover or the title)
  * closes, sideways on the cover skips, up opens the queue.
  */
 export default function NowPlaying(props: MusicBarProps & { /** The song's facts (format, genres, equalizer). */ details?: ReactNode; /** The library song, for its lyrics. */ itemId?: number }) {
@@ -41,6 +42,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   const sheet = useRef<HTMLDivElement>(null)
   // Two fingers down on a trackpad close it, as a swipe down does (lyrics scrolled down scroll back first).
   useTrackpadSwipe(sheet, { down: closeNowPlaying }, open)
+  useHoldDownToClose(open)
   const strip = useRef<HTMLDivElement>(null)
   const drag = useDrag(sheet, strip, props)
   // The covers either side in the queue, slid in by a sideways drag.
@@ -193,6 +195,37 @@ function Cover({ server, poster, className }: { server?: string; poster?: string
   )
 }
 
+
+/**
+ * Down held (a key, a remote's ▼) puts the player away, as a swipe down does; a short press still
+ * moves focus (or scrolls a step). While it's held its repeats are kept back, so focus doesn't run
+ * down the controls first; once closed, the rest of the press reaches nothing underneath.
+ */
+function useHoldDownToClose(open: boolean) {
+  useEffect(() => {
+    if (!open) return
+    const press = createLongPress(() => {
+      swallowHeldKey('ArrowDown')
+      closeNowPlaying()
+    })
+    const down = (event: KeyboardEvent) => {
+      if (event.key !== 'ArrowDown' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      // Typing, or the queue open over it: Down is theirs.
+      if (queuePanel.get() || (event.target as HTMLElement).closest?.('input:not([type=range]), textarea, select, [contenteditable]')) return
+      if (!event.repeat) return press.start()
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const up = (event: KeyboardEvent) => void (event.key === 'ArrowDown' && press.end())
+    addEventListener('keydown', down, true)
+    addEventListener('keyup', up, true)
+    return () => {
+      press.cancel()
+      removeEventListener('keydown', down, true)
+      removeEventListener('keyup', up, true)
+    }
+  }, [open])
+}
 
 /**
  * The player's touch drags, 1:1 with the finger (transforms only, no re-render). A drag starts in a

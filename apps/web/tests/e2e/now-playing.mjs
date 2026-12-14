@@ -136,8 +136,18 @@ async function run(name) {
   await page.keyboard.down('ArrowUp')
   await player.waitFor()
   await page.keyboard.up('ArrowUp')
-  await page.keyboard.press('Escape')
+
+  step('holding Down in the full player closes it; a short Down does not')
+  await page.keyboard.press('ArrowDown')
+  await page.waitForTimeout(700)
+  if (!(await player.count())) throw new Error('a short Down closed the full player')
+  await page.keyboard.down('ArrowDown')
+  await page.waitForTimeout(600)
+  await page.keyboard.down('ArrowDown')
   await player.waitFor({ state: 'detached' })
+  await page.keyboard.down('ArrowDown')
+  await page.keyboard.up('ArrowDown')
+  if (await player.count()) throw new Error('the held Down reopened something')
 
   step('a trackpad: two fingers up on the bar open the full player, down close it, left play the next song')
   const onBar = async () => {

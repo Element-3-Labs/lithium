@@ -46,7 +46,7 @@ function openMenu(element: HTMLElement, at?: { x: number; y: number }) {
  * After a menu opened by holding a key, that key's auto-repeat and release reach nothing: the
  * menu's first item would take them as its own press. The next press picks.
  */
-function swallowHeldKey(key: string) {
+export function swallowHeldKey(key: string) {
   const swallow = (event: globalThis.KeyboardEvent) => {
     if (event.key !== key) return
     event.preventDefault()
