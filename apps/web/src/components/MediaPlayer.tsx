@@ -451,7 +451,8 @@ export default function MediaPlayer(props: Props) {
       // A title kept on this device always plays from its copy (the app's local server), online or not.
       const local = ready || skipLocal.current ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
       // The server waits up to 20 s for a conversion's first part: a request that hangs longer is lost.
-      const signal = AbortSignal.timeout(30_000)
+      // A streaming library's title is different: the server may try several releases for minutes.
+      const signal = streams ? undefined : AbortSignal.timeout(30_000)
       current = ready ? ready.session : local ?? await unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body, signal })
@@ -464,7 +465,9 @@ export default function MediaPlayer(props: Props) {
     } catch (e) {
       if (run !== generation.current) return null
       // Out of reach, timed out, or the server busy: tried again, with growing waits, for a while.
-      if (retryable(e instanceof ApiError ? e.status : 0) && stillTrying()) {
+      // A streaming library's title already tried its releases on the server: its refusal is the answer.
+      const status = e instanceof ApiError ? e.status : 0
+      if ((latestProps.current.streams ? status === 0 : retryable(status)) && stillTrying()) {
         recordPlayer('open-retry', { message: (e as Error).message, attempt: attempt.current })
         clearTimeout(retryTimer.current)
         retryTimer.current = setTimeout(() => run === generation.current && void open(at), retryDelay(attempt.current++))
