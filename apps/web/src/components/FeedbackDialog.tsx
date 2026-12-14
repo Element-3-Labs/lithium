@@ -162,7 +162,7 @@ export default function FeedbackDialog() {
                   ? 'Only the team will see it.'
                   : kind === 'feature'
                     ? 'What you wrote becomes a public GitHub issue you can follow. Your email never does.'
-                    : 'What you wrote, your device and app version become a public GitHub issue you can follow. Your email and the diagnostics never do.'}
+                    : 'What you wrote, your device and app version become a public GitHub issue you can follow. Your email never does, and of the diagnostics only the app and server versions.'}
               </p>
             </div>
 

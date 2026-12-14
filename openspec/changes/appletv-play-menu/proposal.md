@@ -12,3 +12,7 @@ The web's Play became a split button that plays the best copy at once, with the 
 - Core: `packages/core/src/playMenu.ts` (moved from `apps/web/src/lib/playMenu.ts`, its test with it).
 - Apple TV: the title page, `PlayWithDialog`, `PlayOn` (opened from the menu), `ItemMenu` (disabled rows), the player's start params, `lib/playMenu.ts`.
 - Web: `lib/playMenu.ts` reads core's rows (no change in behavior).
+
+## Since
+- Play is one focus stop (web 5108348f): the ▾ is drawn inside it, and holding select opens the menu.
+- Menu rows stay on one line; the menu widens to fit them (web 8e4a170d).

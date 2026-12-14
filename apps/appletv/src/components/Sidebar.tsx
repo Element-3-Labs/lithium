@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
-import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2 } from 'lucide-react-native'
+import { Bug, CalendarDays, Gamepad2, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2 } from 'lucide-react-native'
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
@@ -22,6 +22,7 @@ import { Wordmark } from './ui'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
 import { MenuItem, openMenu } from './ItemMenu'
+import { remoteButtonsOpen } from './RemoteButtonsDialog'
 import { PLAYLIST_ICONS, PlaylistCover } from './PlaylistCover'
 import { usePlaylistMenu } from './PlaylistMenu'
 import { toTop } from './Page'
@@ -273,6 +274,7 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
           <MenuItem icon={Info} label={`About ${appVersion()}`} first onPress={choose('/about')} />
           <MenuItem icon={Lightbulb} label="Request a feature" onPress={after(() => feedbackOpen.set('feature'))} />
           <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
+          <MenuItem icon={Gamepad2} label="Remote buttons" onPress={after(() => remoteButtonsOpen.set(true))} />
           <Separator />
           <MenuItem icon={Settings} label="Settings" onPress={choose('/settings')} />
           <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={after(openSidebarSettings)} />

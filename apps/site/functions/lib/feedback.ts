@@ -100,7 +100,15 @@ export type Posted = Issue | 'private' | 'failed'
 /** Stops GitHub linking (and notifying) an account named in the sender's text. */
 const defuse = (s: string) => s.replace(/@(?=[A-Za-z0-9])/g, '@​')
 
-/** The public GitHub issue: only what the sender wrote, plus platform and version. Never the email or diagnostics. */
+/** The versions in a diagnostic report: the only part of it safe to make public (not the page, what played, errors or addresses). */
+export function diagnosticsVersions(json: string): string {
+  const r: unknown = JSON.parse(json)
+  const app = [pick(r, 'app', 'version'), pick(r, 'app', 'platform')].filter(Boolean).join(' · ')
+  const server = pick(r, 'servers', 0, 'diagnostics', 'version')
+  return [app && `app ${app}`, server && `server ${server}`].filter(Boolean).join(', ')
+}
+
+/** The public GitHub issue: only what the sender wrote, plus platform and version (and the report's versions). Never the email or the rest of the diagnostics. */
 export function feedbackIssue(f: Feedback, source: Source): { title: string; body: string; labels: string[] } {
   const footer = `\n\n---\n_Sent through ${source === 'app' ? 'the Lithium app' : 'the form on lithium.stream'}._`
   const labels = [f.kind === 'feature' ? 'feature request' : 'bug', source === 'app' ? 'from app' : 'from website']
@@ -108,6 +116,8 @@ export function feedbackIssue(f: Feedback, source: Source): { title: string; bod
   const parts = [`### What happened\n\n${f.what}`]
   if (f.steps) parts.push(`### Steps to reproduce\n\n${f.steps}`)
   parts.push(`**Where:** ${f.platform}${f.version ? ` · version ${f.version}` : ''}`)
+  const versions = f.diagnostics ? diagnosticsVersions(f.diagnostics) : ''
+  if (versions) parts.push(`**Versions:** ${versions}`)
   return { title: defuse([...f.what.split('\n')[0]!].slice(0, TITLE_MAX).join('')), body: defuse(parts.join('\n\n')) + footer, labels }
 }
 
