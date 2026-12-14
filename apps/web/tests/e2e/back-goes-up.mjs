@@ -1,8 +1,9 @@
 // Back goes up, wherever the person came from: an album to its artist, its library, then Home; an
 // episode to its season, its show, its library, then Home; never out of Home. A library left for a title
-// comes back where it was scrolled, on a desktop window and an iPad-sized one (pages are kept alive on
+// comes back where it was scrolled and as it was (its titles and pictures at once, nothing loaded again), on a desktop window and an iPad-sized one (pages are kept alive on
 // phones only: phone-page-stack.mjs); a trackpad's two-finger swipe right goes back too, and left forward again. A link
-// straight to an album has Back too, and a track's menu goes to its artist.
+// straight to an album has Back too, and a track's menu goes to its artist. An episode's tile opens its season,
+// whose Play resumes it.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/back-goes-up.mjs
 // The server is the golden fixture: an `alex` owner, Music (Daft Punk, Discovery) and TV Shows (Breaking Bad, season 1).
 import { mkdirSync } from 'node:fs'
@@ -81,7 +82,26 @@ async function run(name, viewport) {
   await page.waitForTimeout(500)
   if (page.url() !== `${base}/`) throw new Error(`Back on Home left it: ${page.url()}`)
 
-  step('a library left for a title comes back where it was scrolled')
+  step('an episode in Continue watching opens its season, whose Play resumes that episode')
+  const season = await page.evaluate(async () => {
+    const get = (path) => fetch(`/api/v1${path}`).then((r) => r.json())
+    const tv = (await get('/libraries')).find((l) => l.name === 'TV Shows')
+    const show = (await get(`/libraries/${tv.id}/items?limit=100`)).items.find((i) => i.title === 'Breaking Bad')
+    const [first] = await get(`/items/${show.id}/children`)
+    const two = (await get(`/items/${first.id}/children`)).find((e) => e.index_number === 2)
+    await fetch(`/api/v1/items/${two.id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 20, duration: 60 }) })
+    return first.id
+  })
+  await page.reload()
+  await pageShown(page)
+  const episode = top().locator('[data-media]').filter({ hasText: 'S01E02' }).first()
+  await episode.waitFor()
+  const to = await episode.getAttribute('href')
+  if (!to?.endsWith(`-${season}`)) throw new Error(`the episode's tile links to ${to}, not its season (${season})`)
+  await open(episode)
+  await top().getByRole('button', { name: /^Resume S1 · E2 from/ }).waitFor({ timeout: 10000 })
+
+  step('a library left for a title comes back where it was scrolled, at once: its titles and pictures in its first frame, nothing loaded again')
   await page.goto(`${base}/video`)
   await open(page.locator('main').getByRole('link', { name: /^TV Shows/ }).first())
   const library = page.url()
@@ -90,13 +110,33 @@ async function run(name, viewport) {
   const scrolled = await page.evaluate(() => scrollY)
   await open(top().locator('[data-media]').filter({ hasText: 'Breaking Bad' }).first())
   await expectHeading('Breaking Bad', 'the show')
+  // The first frame the library shows in again: its titles in view, and which of them have their picture drawn.
+  await page.evaluate(() => {
+    window.__back = null
+    const look = () => {
+      if (document.querySelector('main h1')?.textContent?.trim() !== 'TV Shows') return requestAnimationFrame(look)
+      const tiles = [...document.querySelectorAll('main [data-media]')].filter((t) => t.getBoundingClientRect().bottom > 0 && t.getBoundingClientRect().top < innerHeight)
+      window.__back = { tiles: tiles.length, drawn: tiles.filter((t) => t.querySelector('img')?.complete).length }
+    }
+    requestAnimationFrame(look)
+  })
+  const reloads = []
+  const listen = (request) => /\/api\/v1\/libraries\/\d+(\/items|$)/.test(new URL(request.url()).pathname) && reloads.push(request.url())
+  page.on('request', listen)
   await top().getByRole('button', { name: 'Back' }).click()
   await page.waitForURL(library)
+  await page.waitForFunction(() => document.querySelector('main h1')?.textContent?.trim() === 'TV Shows', null, { timeout: 10000 })
   await pageShown(page)
   await heading()
   await page.waitForFunction((want) => Math.abs(scrollY - want) <= 2, scrolled, { timeout: 5000 }).catch(() => {})
   const y = await page.evaluate(() => scrollY)
   if (Math.abs(y - scrolled) > 2) throw new Error(`the library came back at ${y}px, it was left at ${scrolled}px`)
+  page.off('request', listen)
+  const first = await page.evaluate(() => window.__back)
+  const drawn = await page.evaluate(() => [...document.querySelectorAll('main [data-media]')].filter((t) => t.getBoundingClientRect().bottom > 0 && t.getBoundingClientRect().top < innerHeight && t.querySelector('img')?.complete).length)
+  if (!first?.tiles) throw new Error(`the library came back without its titles: ${JSON.stringify(first)}`)
+  if (first.drawn < drawn) throw new Error(`pictures popped in after the library came back: ${first.drawn} of ${drawn} in its first frame`)
+  if (reloads.length) throw new Error(`the library loaded again: ${reloads.join(', ')}`)
 
   step('a trackpad swipe right: a short one does nothing, a longer one goes back to the library')
   await open(top().locator('[data-media]').filter({ hasText: 'Breaking Bad' }).first())

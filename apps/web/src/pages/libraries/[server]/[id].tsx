@@ -26,12 +26,23 @@ import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView,
 import { unreachable } from '@/lib/offline/progress'
 import { playableOf, playNow, startRadio, toEntries } from '@/lib/queue'
 import { useComeback, useReachable } from '@/lib/reachability'
+import { useKeep, useSaved } from '@/lib/pageMemory'
 import { api } from '@/lib/servers'
 import { useAdministered } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
 const PAGE = 120
+
+type LibraryMemory = {
+  library: Schemas['Library'] | null
+  items: (Schemas['Item'] | undefined)[]
+  total: number
+  query: string
+  genres: Schemas['Count'][]
+  index: Group[]
+  loadedFor: string
+}
 
 export default function Page() {
   const params = useParams()
@@ -40,15 +51,17 @@ export default function Page() {
   const down = !useReachable(server)
   // Opens again when its server answers again.
   const back = useComeback([server])
-  const [library, setLibrary] = useState<Schemas['Library'] | null>(null)
+  // Back to a library: its titles as they were loaded and its search, without starting over.
+  const saved = useSaved<LibraryMemory>('library')
+  const [library, setLibrary] = useState<Schemas['Library'] | null>(saved?.library ?? null)
   /** One entry per title in the list; `undefined` until its page has loaded. */
-  const [items, setItems] = useState<(Schemas['Item'] | undefined)[]>([])
-  const [total, setTotal] = useState(0)
-  const [query, setQuery] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [items, setItems] = useState<(Schemas['Item'] | undefined)[]>(saved?.items ?? [])
+  const [total, setTotal] = useState(saved?.total ?? 0)
+  const [query, setQuery] = useState(saved?.query ?? '')
+  const [debounced, setDebounced] = useState(saved?.query ?? '')
+  const [loading, setLoading] = useState(!saved)
   const [notFound, setNotFound] = useState(false)
-  const [genres, setGenres] = useState<Schemas['Count'][]>([])
+  const [genres, setGenres] = useState<Schemas['Count'][]>(saved?.genres ?? [])
   const [searchParams, setSearchParams] = useSearchParams()
   const ref = `${server}:${id}`
   const radio = library?.kind === 'radio'
@@ -105,7 +118,7 @@ export default function Page() {
   const generation = useRef(0)
   /** Pages asked for in the current generation. */
   const requested = useRef(new Set<number>())
-  const [index, setIndex] = useState<Group[]>([])
+  const [index, setIndex] = useState<Group[]>(saved?.index ?? [])
   const [current, setCurrent] = useState<string | null>(null)
   /** A jump waiting for its page: the position to focus once its title is there. */
   const [pendingFocus, setPendingFocus] = useState<number | null>(null)
@@ -231,7 +244,7 @@ export default function Page() {
 
   // Once per library (and when its server is back): a phone's page kept under another, shown
   // again, keeps its titles and where they were loaded rather than starting its list over.
-  const opened = useRef('')
+  const opened = useRef(saved?.loadedFor === debounced + viewKey ? `${server}/${id}/${back}` : '')
   useEffect(() => {
     if (opened.current === `${server}/${id}/${back}`) return
     opened.current = `${server}/${id}/${back}`
@@ -240,6 +253,7 @@ export default function Page() {
 
   // A new search or view reloads from the first page; the first load comes from `open`.
   const loaded = useRef(debounced + viewKey)
+  useKeep<LibraryMemory>('library', { library, items, total, query, genres, index, loadedFor: loaded.current })
   useEffect(() => {
     if (debounced + viewKey === loaded.current) return
     loaded.current = debounced + viewKey

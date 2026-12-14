@@ -40,7 +40,21 @@ export function sizedSrc<T extends string | null | undefined>(src: T, css: numbe
 
 /** Blob URLs of server images fetched with a token, keyed by server and path, most recent last. */
 const cache = new Map<string, Promise<string>>()
+/** The same, once fetched: an image shown again has its URL at once, not a render later. */
+const ready = new Map<string, string>()
 const LIMIT = 400
+
+/**
+ * Pictures shown lately (by server and `src`), with the width they were drawn at: on a page shown
+ * again (Back), they come back at once at that size instead of measuring, waiting and fading in.
+ */
+const shown = new Map<string, number>()
+const SHOWN = 3000
+function remember(id: string, width: number) {
+  shown.delete(id)
+  shown.set(id, width)
+  if (shown.size > SHOWN) shown.delete(shown.keys().next().value!)
+}
 
 function fetchImage(server: string, path: string): Promise<string> {
   const id = `${server} ${path}`
@@ -55,13 +69,16 @@ function fetchImage(server: string, path: string): Promise<string> {
   // WebP when the server can make it: smaller than JPEG for the same picture.
   const request = client.GET(path, { parseAs: 'blob', headers: { Accept: 'image/webp,image/*' } }).then(({ data, response }) => {
     if (!response.ok || !data) throw new Error(`image ${response.status}`)
-    return URL.createObjectURL(data)
+    const url = URL.createObjectURL(data)
+    ready.set(id, url)
+    return url
   })
   request.catch(() => cache.delete(id))
   cache.set(id, request)
   if (cache.size > LIMIT) {
     const [oldest, blob] = cache.entries().next().value as [string, Promise<string>]
     cache.delete(oldest)
+    ready.delete(oldest)
     void blob.then(URL.revokeObjectURL, () => {})
   }
   return request
@@ -80,11 +97,16 @@ function tokenPath(src: string, key: string | undefined): string | null {
  * the page's own server (its cookie), a blob fetched with the token from any other.
  */
 export function useImageSrc(src: string | null | undefined, server?: string): string | undefined {
-  const [resolved, setResolved] = useState<string | undefined>(() => (src && !tokenPath(src, server) ? src : undefined))
+  const [resolved, setResolved] = useState<string | undefined>(() => {
+    const path = src ? tokenPath(src, server) : null
+    return path ? ready.get(`${entry(server)!.key} ${path}`) : (src ?? undefined)
+  })
   useEffect(() => {
     if (!src) return setResolved(undefined)
     const path = tokenPath(src, server)
     if (!path) return setResolved(src)
+    const id = `${entry(server)!.key} ${path}`
+    if (ready.has(id)) return setResolved(ready.get(id))
     let live = true
     fetchImage(entry(server)!.key, path).then(
       (blob) => live && setResolved(blob),
@@ -104,10 +126,13 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
  * Renders nothing until it loads from a token server, or once it fails: what's behind it shows.
  */
 export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string; width?: number | 'fill' }>(function ServerImg(
-  { src, server, width, onError, ...props },
+  { src, server, width, onError, onLoad, ...props },
   ref,
 ) {
-  const [box, setBox] = useState(0)
+  const id = `${server ?? ''} ${src ?? ''}`
+  // Shown lately: drawn at once at its last size (see `shown`).
+  const [seen] = useState(() => shown.get(id))
+  const [box, setBox] = useState(seen ?? 0)
   // Follows the box (the image, or the placeholder before it) when the size comes from the layout.
   const observe = useCallback(
     (element: HTMLElement | null) => {
@@ -125,7 +150,7 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   // of tiles, and every picture scrolled past stayed decoded (about 1.4 MB a poster on a phone). A long
   // scroll through a large library took the iPhone's web view to 1.5 GB, and iOS killed it. Pages kept
   // out of sight (the phone's page stack) are far from the screen too.
-  const [near, setNear] = useState(false)
+  const [near, setNear] = useState(seen !== undefined)
   /** The box the picture had when let go of: its placeholder keeps it, so nothing moves. */
   const [held, setHeld] = useState<{ width: number; height: number } | null>(null)
   const watching = typeof IntersectionObserver !== 'undefined'
@@ -173,9 +198,14 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
     <img
       ref={measure}
       src={resolved}
-      loading="lazy"
-      // Decoded off the main thread: a picture arriving doesn't hold up a scroll frame.
-      decoding="async"
+      loading={seen === undefined ? 'lazy' : 'eager'}
+      // Decoded off the main thread: a picture arriving doesn't hold up a scroll frame. One shown
+      // lately is still decoded: drawn with the page rather than a frame after it.
+      decoding={seen === undefined ? 'async' : 'auto'}
+      onLoad={(event) => {
+        if (src) remember(id, width === 'fill' ? box : 0)
+        onLoad?.(event)
+      }}
       onError={(event) => {
         setFailed(resolved)
         onError?.(event)
