@@ -208,8 +208,9 @@ describe('GitHub issues', () => {
   })
 
   it('builds a bug report without the email or the diagnostics', () => {
-    const f = checked({ ...issue, diagnostics: { app: { version: '0.4.1', route: '/secret-route' } } })
+    const f = checked({ ...issue, diagnostics: { app: { version: '0.4.1', platform: 'tizen', route: '/secret-route' }, servers: [{ address: 'http://10.0.0.9:8730', diagnostics: { version: '0.6.5' } }] } })
     const i = feedbackIssue(f, 'app')
+    expect(i.body).toContain('**Versions:** app 0.4.1 · tizen, server 0.6.5')
     expect(i.title).toBe('The TV app freezes')
     expect(i.body).toContain('### Steps to reproduce\n\n1. Open')
     expect(i.body).toContain('**Where:** LG TV · version 0.4.1')
@@ -217,6 +218,7 @@ describe('GitHub issues', () => {
     const all = JSON.stringify(i)
     expect(all).not.toContain('mia@example.org')
     expect(all).not.toContain('secret-route')
+    expect(all).not.toContain('10.0.0.9')
   })
 
   it('cuts a long first line to the title limit', () => {

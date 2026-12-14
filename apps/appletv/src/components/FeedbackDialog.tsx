@@ -22,6 +22,7 @@ export function FeedbackDialog() {
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [includeReport, setIncludeReport] = useState(true)
+  const [github, setGithub] = useState(true)
   const [showReport, setShowReport] = useState(false)
   /** Built when the dialog opens: what "See what's sent" shows is what's sent. */
   const [report, setReport] = useState<Record<string, unknown> | null>(null)
@@ -32,6 +33,7 @@ export function FeedbackDialog() {
     setError('')
     setSent(false)
     setIncludeReport(true)
+    setGithub(true)
     setShowReport(false)
     setReport(null)
     if (open !== 'issue') return
@@ -49,7 +51,7 @@ export function FeedbackDialog() {
     setSending(true)
     setError('')
     const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, platform: 'Apple TV', version: appVersion() }
-    const result = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
+    const result = await sendFeedback({ kind, ...fields, email: form.email, github, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
     setSending(false)
     if ('error' in result) setError(result.error)
     else setSent(true)
@@ -87,6 +89,16 @@ export function FeedbackDialog() {
               )}
             </View>
           )}
+          <View style={{ gap: space[2] }}>
+            <SwitchRow small title="Post it on GitHub" on={github} onChange={setGithub} />
+            <Muted>
+              {!github
+                ? 'Only the team will see it.'
+                : kind === 'feature'
+                  ? 'What you wrote becomes a public GitHub issue you can follow. Your email never does.'
+                  : 'What you wrote, your device and app version become a public GitHub issue you can follow. Your email never does, and of the diagnostics only the app and server versions.'}
+            </Muted>
+          </View>
           {error ? (
             <Text accessibilityRole="alert" style={[type.bodySm, { color: colors.danger }]}>
               {error}
