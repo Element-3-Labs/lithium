@@ -53,4 +53,28 @@ describe('ServerImg from a token server', () => {
     // Back from the cache: not fetched again.
     expect(GET).toHaveBeenCalledOnce()
   })
+
+  it('keeps a shown picture’s URL while hundreds of others come and go', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver)
+    const revoked: string[] = []
+    let n = 0
+    URL.createObjectURL = () => `blob:${++n}`
+    URL.revokeObjectURL = (url: string) => void revoked.push(url)
+    const box = document.createElement('div')
+    act(() => createRoot(box).render(<ServerImg server="other" src="/api/v1/items/3/poster" width={160} alt="" />))
+    await act(async () => reach())
+    await act(async () => {})
+    const shown = box.querySelector('img')?.getAttribute('src')
+    expect(shown).toMatch(/^blob:/)
+    // Four hundred more, each shown and let go of.
+    for (let i = 0; i < 400; i++) {
+      const other = document.createElement('div')
+      const root = createRoot(other)
+      act(() => root.render(<ServerImg server="other" src={`/api/v1/items/${100 + i}/poster`} width={160} alt="" />))
+      await act(async () => reach())
+      act(() => root.unmount())
+    }
+    expect(revoked.length).toBeGreaterThan(0)
+    expect(revoked).not.toContain(shown)
+  })
 })
