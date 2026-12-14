@@ -57,6 +57,21 @@ try {
   await den.reload()
   await den.getByText('Nothing playing').waitFor()
 
+  step('each server’s overview shows the link and its state; a name opens Linked servers')
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}`)
+  const alexLinks = alex.getByRole('region', { name: 'Linked servers' })
+  await alexLinks.getByText('1 title from 1 library').waitFor()
+  await alexLinks.getByText(/^Linked · checked /).waitFor()
+  await alexLinks.screenshot({ path: `${out}/linked-overview.png` })
+  await alexLinks.getByRole('link').first().click()
+  await alex.waitForURL(/\/settings\/linked$/)
+  await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}`)
+  const denLinks = den.getByRole('region', { name: 'Linked servers' })
+  await denLinks.getByText('Linked to this server').waitFor()
+  await denLinks.getByText('Nothing playing').waitFor()
+  await denLinks.getByText('Sees 1 library').waitFor()
+  await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}/settings/linked`)
+
   step('Sam finds Den’s film in Movies and plays it')
   const sam = await signIn(HOME, 'sam')
   const relayed = []

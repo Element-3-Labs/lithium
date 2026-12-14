@@ -4,6 +4,7 @@ import { formatBytes, formatDuration, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { BarList, Meter, Panel, PlaysChart } from '@/components/overview/charts'
 import ServerAbout from '@/components/overview/ServerAbout'
+import LinkedServers from '@/components/overview/LinkedServers'
 import ServerHealth from '@/components/overview/ServerHealth'
 import { OVERVIEW_TABS, useOverviewTab } from '@/components/ServerLayout'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -199,6 +200,8 @@ function StatusTab({ stats, activity }: { stats: Stats; activity: Activity | nul
           </ul>
         </Panel>
       )}
+
+      <LinkedServers />
 
       {stats.recently_added.length > 0 && (
         <Panel title="Recently added">
