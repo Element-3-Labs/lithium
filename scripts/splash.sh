@@ -2,7 +2,7 @@
 # Generates every app's splash from the animated logo (assets/lithium-logo-animated.mp4, on black):
 # the videos the web UI and the Apple TV app play, and each native launch screen, which shows the
 # video's first frame at the same 250 px (dp, pt) the video plays at, so one hands over to the other.
-# Needs ffmpeg and ImageMagick 7 (`magick`). Rerun after changing the animation, then rebuild the apps.
+# Needs ffmpeg (with VideoToolbox: run on a Mac) and ImageMagick 7 (`magick`). Rerun after changing the animation, then rebuild the apps.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -19,6 +19,13 @@ OUT='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
 # shellcheck disable=SC2086
 ffmpeg -v error -y -i "$SRC" -vf "$IN,colorlevels=rimin=0.02:gimin=0.02:bimin=0.02,$OUT" $H264 apps/web/public/splash.mp4
 ffmpeg -v error -y -i apps/web/public/splash.mp4 -frames:v 1 -q:v 3 apps/web/public/splash.jpg
+# The website's hero loops it (apps/site/src/pages/index.astro), over a gradient in an isolated
+# layer where no blend mode reaches the page: transparent instead, its alpha its brightness (exact
+# on a dark ground). VP9 for Chrome and Firefox, HEVC with alpha for Safari; 384 px, 192 at 2x.
+A='max(max(r(X,Y),g(X,Y)),b(X,Y))'
+ALPHA="scale=384:384:flags=lanczos:in_color_matrix=bt709:in_range=tv,format=gbrp,colorlevels=rimin=0.02:gimin=0.02:bimin=0.02,format=gbrap,geq=r='clip(255*r(X,Y)/max($A,1),0,255)':g='clip(255*g(X,Y)/max($A,1),0,255)':b='clip(255*b(X,Y)/max($A,1),0,255)':a='$A'"
+ffmpeg -v error -y -i "$SRC" -vf "$ALPHA,format=yuva420p" -an -c:v libvpx-vp9 -pix_fmt yuva420p -crf 34 -b:v 0 -row-mt 1 -auto-alt-ref 0 apps/site/public/logo-animated.webm
+ffmpeg -v error -y -i "$SRC" -vf "$ALPHA,format=bgra" -an -c:v hevc_videotoolbox -alpha_quality 0.75 -q:v 55 -tag:v hvc1 -movflags +faststart apps/site/public/logo-animated.mov
 
 # 2. Apple TV: no blend modes in React Native, so the ground is screened into the video itself.
 # shellcheck disable=SC2086
