@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 LOGO=assets/lithium-logo.png
-BG='#000000'                             # black, the logo's own ground (assets/lithium-logo-black.png)
+BG='#141518'                             # the UI's charcoal, the splash screens' ground (DESIGN.md)
 FONT=${FONT:-/System/Library/Fonts/SFNS.ttf}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -56,7 +56,7 @@ mark 128 apps/web/src/assets/logo.png     # imported by the UI, so file builds r
 app 1024 "$TMP/desktop.png"
 pnpm --filter desktop exec tauri icon "$TMP/desktop.png" -o "$TMP/desktop-icons" >/dev/null
 for f in 32x32.png 128x128.png 128x128@2x.png icon.icns icon.ico icon.png; do cp "$TMP/desktop-icons/$f" apps/desktop/src-tauri/icons/; done
-# macOS 26's own icon (Icon Composer): the mark on icon.json's black fill.
+# macOS 26's own icon (Icon Composer): the mark on icon.json's charcoal fill.
 cp "$MARK" apps/desktop/src-tauri/icons/Icon.icon/Assets/mark.png
 
 # 4. Android (TV and phones): launcher icons, adaptive foreground, TV banner (splash: scripts/splash.sh).

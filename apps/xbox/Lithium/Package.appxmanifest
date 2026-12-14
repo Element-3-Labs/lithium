@@ -18,7 +18,7 @@
   </Resources>
   <Applications>
     <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="Lithium.App">
-      <uap:VisualElements DisplayName="Lithium" Description="Your Lithium media server on Xbox." BackgroundColor="#000000"
+      <uap:VisualElements DisplayName="Lithium" Description="Your Lithium media server on Xbox." BackgroundColor="#141518"
                           Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#141518" />
