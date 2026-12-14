@@ -169,12 +169,14 @@ export function MusicPlayer() {
   const onVideo = onVideoPlayer(pathname)
   const onVideoRef = useRef(onVideo)
   onVideoRef.current = onVideo
-  // Holding Down goes to the bar's Play/Pause, from any page; not over the full player, the queue
-  // or a dialog (dialogs are modals: the focus can't leave them anyway).
+  // Holding Down goes to the bar's Play/Pause, from any page, and closes the full player (web
+  // NowPlaying `useHoldDownToClose`); not over the queue or a dialog (dialogs are modals: the focus
+  // can't leave them anyway).
   useTVEventHandler((event) => {
     if (event.eventType !== 'longDown' || event.eventKeyAction !== 0) return
-    if (onVideoRef.current || nowPlaying.get() || queuePanel.get() || addingToPlaylist.get()) return
-    barPlay.current?.requestTVFocus()
+    if (onVideoRef.current || queuePanel.get() || addingToPlaylist.get()) return
+    if (nowPlaying.get()) nowPlaying.set(false)
+    else barPlay.current?.requestTVFocus()
   })
   // Music cast to a speaker comes first (web: Space plays or pauses what plays, here or cast).
   useTVEventHandler((event) => {
