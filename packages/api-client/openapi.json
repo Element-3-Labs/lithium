@@ -20159,6 +20159,12 @@
           "episodes"
         ],
         "properties": {
+          "backdrop": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content_rating": {
             "type": [
               "string",
@@ -20206,6 +20212,13 @@
               "string",
               "null"
             ]
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its poster and backdrop at their provider (absent from servers before them): the title here\nshows them before (or without) its own match."
           },
           "provider_id": {
             "type": [
