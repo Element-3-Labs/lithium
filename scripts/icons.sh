@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 LOGO=assets/lithium-logo.png
-BG='#141518'                             # the UI's charcoal (DESIGN.md)
+BG='#000000'                             # black, the logo's own ground (assets/lithium-logo-black.png)
 FONT=${FONT:-/System/Library/Fonts/SFNS.ttf}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -47,6 +47,9 @@ banner() {
 # 2. Web UI: favicon, home-screen icon, and the mark shown in the UI.
 mark 64 apps/web/public/favicon.png
 app 180 apps/web/public/apple-touch-icon.png
+# The web app's install icons (manifest.json): full squares, the platform rounds them.
+tile 192 192 0.78 apps/web/public/icon-192.png
+tile 512 512 0.78 apps/web/public/icon-512.png
 mark 128 apps/web/src/assets/logo.png     # imported by the UI, so file builds resolve it too
 
 # 3. Desktop (Tauri): every format from one rounded icon; keep only the files tauri.conf.json lists.
@@ -82,7 +85,11 @@ magick -size 150x150 xc:none \( "$MARK" -resize 100x100 \) -gravity center -comp
 magick -size 310x310 xc:none \( "$MARK" -resize 200x200 \) -gravity center -composite "$X/Square310x310Logo.png"
 magick -size 310x150 xc:none \( "$MARK" -resize 100x100 \) -gravity center -composite "$X/Wide310x150Logo.png"
 
-# 7. Apple TV: opaque app icons (the mark) and top shelf images (mark and name).
+# 7. iPhone and iPad: one 1024 px square, opaque (the App Store refuses transparency); iOS rounds it.
+tile 1024 1024 0.78 "$TMP/ios.png"
+magick "$TMP/ios.png" -alpha off apps/ios/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png
+
+# 8. Apple TV: opaque app icons (the mark) and top shelf images (mark and name).
 A=apps/appletv/assets/images
 tile 400 240 0.62 "$A/icon-400x240.png"
 tile 800 480 0.62 "$A/icon-800x480.png"
