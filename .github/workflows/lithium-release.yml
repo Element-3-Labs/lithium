@@ -38,9 +38,9 @@ jobs:
         include:
           - { os: macos-15, triple: aarch64-apple-darwin }
           - { os: macos-15-intel, triple: x86_64-apple-darwin }
-          # shortcut: macOS only while the Mac and iOS apps are tested; put Linux and Windows back
-          # (and the `if: false` jobs below) to release every platform again.
-          # - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
+          # shortcut: no Windows while the Mac, Linux and iOS apps are tested; put it back (and the
+          # `if: false` job below, and server-archives' need of it) to release every platform again.
           # - { os: windows-latest, triple: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -195,7 +195,6 @@ jobs:
   # What every server archive built apart needs: the web UI, and Lithium's FFmpeg for its
   # platform (checked against the pins).
   prepare:
-    if: false # shortcut: macOS-only releases (see the desktop matrix)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -226,7 +225,6 @@ jobs:
   # Linux's server archives: built on an old glibc so they run on any distribution since 2018
   # (glibc 2.28; 2.31 for 32-bit Arm, cross-built on Ubuntu 20.04).
   server-linux:
-    if: false # shortcut: macOS-only releases (see the desktop matrix)
     needs: prepare
     strategy:
       fail-fast: false
@@ -282,7 +280,7 @@ jobs:
 
   # Windows on Arm has no desktop build: its server archive is built on its own.
   server-windows-arm64:
-    if: false # shortcut: macOS-only releases (see the desktop matrix)
+    if: false # shortcut: no Windows releases for now (see the desktop matrix)
     needs: prepare
     runs-on: windows-11-arm
     timeout-minutes: 60
@@ -310,8 +308,7 @@ jobs:
   # The archives built apart go to the draft release (made by the desktop builds), and Linux's
   # make the Docker image: tagged with the version here, `latest` once the release is published.
   server-archives:
-    if: false # shortcut: macOS-only releases (see the desktop matrix)
-    needs: [desktop, server-linux, server-windows-arm64]
+    needs: [desktop, server-linux] # shortcut: add server-windows-arm64 back with Windows
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

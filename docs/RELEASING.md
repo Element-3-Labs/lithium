@@ -23,7 +23,7 @@ on any distribution since 2018; Windows on Arm's too. The Docker image is made f
 script or a failed build stops everything after it: the release stays a draft (apps don't see it), and the website
 isn't deployed.
 
-**For now, releases are macOS only** (while the Mac and iOS apps are tested): lithium-release builds only the Mac app and server, and no Docker image; its `shortcut:` comments say what to put back.
+**For now, releases are macOS and Linux only** (no Windows, while the apps are tested): lithium-release skips the Windows app and Windows on Arm server archive; its `shortcut:` comments say what to put back.
 
 Platforms: macOS 12+ (Apple silicon and Intel), Windows 10+ (x64), Linux x64 (`.deb`, AppImage).
 Server archives for those and for Linux arm64, Linux 32-bit Arm (armv7) and Windows on Arm; the
