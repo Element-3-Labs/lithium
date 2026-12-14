@@ -7,11 +7,18 @@ sections:
   - heading: Original quality first
     body: When a screen can play a file, Lithium sends it untouched. When it can't, Lithium converts only what's needed, live, and never lowers the resolution, drops HDR or turns lossless audio lossy unless the screen requires it.
     points:
+      - Play takes the best copy you have; its ▾ holds the other ways to play
       - Direct play, direct stream or full conversion, decided for each file and screen
       - Pick a lower quality on a slow connection, from 20 Mbps down to 2 Mbps
       - Hardware acceleration where the computer has it
     shot: player
     alt: The video player with its controls
+  - heading: Find the scene
+    body: Move along the timeline, with the mouse, a finger or the remote, and a picture of that moment shows above it. The server makes each picture as you ask for it, from the nearest keyframe, in a fraction of a second. Nothing is prepared ahead and nothing is stored.
+    points:
+      - Works on every video, the moment it's added
+      - No preview files filling your disk, no overnight jobs
+      - A watch trailer button on movies and shows, played in Lithium's own player
   - heading: Cast to any screen
     body: One Cast button reaches every screen in the house. Another Lithium app on the TV, an Apple TV over AirPlay, a Chromecast, or a smart TV or console over DLNA. Music goes to your speakers too, Sonos included, with its queue. Control it from where you are.
     points:
@@ -36,6 +43,7 @@ sections:
       - Embedded and external subtitle tracks
       - Search and download subtitles for any file you can play
       - Fetch subtitles automatically in the languages you pick
+      - Synced to the voices, with a timing anyone can adjust from the player
   - heading: Pick up where you left off
     body: Lithium remembers where each person stopped, on every device. Start a movie on the TV and finish it on your laptop.
     points:

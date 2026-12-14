@@ -54,3 +54,4 @@ sections:
     body: Show, hide and reorder sidebar items. Lithium also remembers your last page, scroll position, song and queue, so you pick up where you left off.
     points:
       - Backspace goes back a page, outside text fields
+      - Every keyboard shortcut on one sheet, from the profile menu

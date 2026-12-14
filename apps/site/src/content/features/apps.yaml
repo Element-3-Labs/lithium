@@ -16,7 +16,7 @@ sections:
     points:
       - Swipe the music bar to skip, tap it for the full player
       - Your servers' status, requests and downloads; their settings stay on the computer
-      - Phone apps for iOS and Android will wrap this same app
+      - Apps for iPhone, iPad and Android, with a light tap felt on every control
   - heading: Your computer is the server
     body: The desktop app for macOS, Windows and Linux can run a Lithium server for you. Install it, choose a folder, and your TV finds it on its own. Prefer a NAS or a home server? Run the server there and connect to it.
     points:

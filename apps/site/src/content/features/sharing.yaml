@@ -14,13 +14,19 @@ sections:
     shot: household
     alt: The "Who's watching?" screen with household profiles
   - heading: Invite friends in two minutes
-    body: Send an invite link. Your friend creates an account on your server, at an address they can reach, and sees only the libraries you picked. Friends who run their own Lithium server will be able to link it to yours; that's coming.
+    body: Send an invite link. Your friend creates an account on your server, at an address they can reach, and sees only the libraries you picked.
     points:
       - Choose exactly which libraries each friend sees
       - Remove access at any time
     diagram: FriendsReach
-    alt: Your server sharing Movies and Shows with Alex, who watches in the Lithium app; friends' own servers and your apps from anywhere are coming soon
+    alt: Your server sharing Movies and Shows with Alex, who watches in the Lithium app
+  - heading: Link your server with a friend's
+    body: When a friend runs Lithium too, link your two servers. Their films and shows appear in your own libraries, for the people you choose, and play from their server. Nobody needs an invite or a second server in their app.
+    points:
+      - A link code, made in Server → Settings → Linked servers, that works once
+      - You choose the libraries their server sees, how many streams at once and their quality
+      - Each linked server shows what it plays now, never who watches
   - heading: Away from home
-    body: Away from home, the apps connect to your server by an address that works from where you are. Soon, remote access will let them reach it from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router.
+    body: Away from home, the apps reach your server from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router.
     points:
       - Automatic discovery of servers on your home network
