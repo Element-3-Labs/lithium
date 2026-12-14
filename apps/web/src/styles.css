@@ -222,6 +222,7 @@ html:has([role='region'][aria-label^='Now playing']) { scroll-padding-bottom: 10
   }
   :root:not(.tv) :is([data-slot='dropdown-menu-content'], [data-slot='dropdown-menu-sub-content'], [data-slot='context-menu-content']) {
     width: 100%;
+    max-width: none !important;
     max-height: 85dvh !important;
     overflow-y: auto !important;
     border-width: 1px 0 0 !important;
