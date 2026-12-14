@@ -4,8 +4,8 @@ import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clapperboard, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
+import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -15,7 +15,8 @@ import SeasonList from '@/components/title/SeasonList'
 import TileBadge from '@/components/TileBadge'
 import TitleHeader, { Facts, TitleHeaderSkeleton } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
-import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '@/components/ItemMenu'
+import { ItemMenuButton, type MenuAction, PlayMenuButton, playlistActions, queueActions } from '@/components/ItemMenu'
+import { playMenu } from '@/lib/playMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
@@ -33,7 +34,7 @@ import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player
 import PosterTile from '@/components/PosterTile'
 import { UpcomingOf } from '@/components/NextAiring'
 import ScoreChips from '@/components/ScoreChips'
-import SourcePicker from '@/components/SourcePicker'
+import PlayWithDialog, { type PlayChoices } from '@/components/PlayWithDialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -56,13 +57,17 @@ import TrailerPlayer from '@/components/TrailerPlayer'
 import { usePhone } from '@/lib/phone'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
-import { childRef, latest, type MergedChild, mergeChildren, parseRef, playChoice, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
+import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
 import { keyboardOrTv } from '@/lib/focusFirstMedia'
 import { cn } from '@/lib/utils'
 import { noteWatchState } from '@/lib/watchState'
 
 type Item = Schemas['Item']
 type ItemDetail = Schemas['ItemDetail']
+/** A file this title can play from: on one of the person's servers, or a linked one (`file.server`). */
+type PageCopy = Source & { file: ItemDetail['files'][number]; linked: boolean; reachable: boolean; width?: number | null; height?: number | null; hdr: boolean; label: string }
+/** What the player starts with when chosen before playing (see MediaPlayer `initial`). */
+type Initial = Partial<PlayChoices> & { fromServer?: boolean }
 
 // One page instance per title, so moving between titles (show → season) transitions too.
 export const keyByFullPath = true
@@ -171,10 +176,10 @@ export default function Page() {
   const [children, setChildren] = useState<MergedChild[]>(saved?.children ?? [])
   /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
   const [childrenComing, setChildrenComing] = useState(0)
-  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null } | null>(null)
+  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null; initial?: Initial } | null>(null)
   const [keeping, setKeeping] = useState(false)
-  /** Several copies to choose from before playing. */
-  const [choosing, setChoosing] = useState<{ sources: Source[]; fromStart: boolean } | null>(null)
+  /** The copy whose tracks "Play with…" asks about. */
+  const [playWith, setPlayWith] = useState<PageCopy | null>(null)
   const [notFound, setNotFound] = useState(false)
   const [rating, setRating] = useState({ content_rating: '', min_age: '' })
   const [matchOpen, setMatchOpen] = useState(false)
@@ -216,6 +221,36 @@ export default function Page() {
   offlineReady.use()
   /** A copy in a streaming library. */
   const isStream = (s: Source) => allLibraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
+  /** Every file this title plays from: each of the person's own (not streaming) copies, a linked server's files among them. */
+  const [copies, setCopies] = useState<PageCopy[]>([])
+  useEffect(() => {
+    if (!item || !playable) return setCopies([])
+    let live = true
+    const own = sources.filter((s) => !isStream(s))
+    void Promise.all(
+      own.map((s) => (s.server === server && s.item.id === item.id ? Promise.resolve(item) : unwrap(api(s.server).GET('/api/v1/items/{id}', { params: { path: { id: s.item.id } } })).catch(() => null))),
+    ).then((details) => {
+      if (!live) return
+      setCopies(
+        details.flatMap((detail, i) =>
+          (detail?.files ?? []).map((file) => ({
+            ...own[i]!,
+            file,
+            linked: !!file.server,
+            reachable: file.reachable,
+            width: file.width,
+            height: file.height,
+            hdr: file.hdr,
+            label: `${file.server ?? (signedIn.find((x) => x.key === own[i]!.server)?.name || 'this server')} · ${versionLabel({ width: file.width, height: file.height, hdr: file.hdr ? 'HDR' : null }, file.size) || 'unknown quality'}`,
+          })),
+        ),
+      )
+    })
+    return () => {
+      live = false
+    }
+  }, [item, sources, allLibraries])
+  const best = bestCopy(copies)
   const ratable = !!item && ['movie', 'show'].includes(item.kind)
   const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind)
   const facts = item ? titleFacts(item, children.length) : []
@@ -265,13 +300,8 @@ export default function Page() {
     : [
         ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
         // On phones these leave the button row for the menu (see the header's actions).
-        ...(phone && playable && resumable ? [{ label: 'Play from the beginning', icon: RotateCcw, onSelect: () => void play(sources, true), group: true }] : []),
-        ...(phone && !isMusic(item.kind)
-          ? [{ label: watchedLabel(watched, playable), icon: Check, onSelect: () => void setWatched(!watched), group: !(playable && resumable) }]
-          : []),
+        ...(phone && !isMusic(item.kind) ? [{ label: watchedLabel(watched, playable), icon: Check, onSelect: () => void setWatched(!watched), group: true }] : []),
         ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
-        ...(phone && item.trailer ? [{ label: 'Watch trailer', icon: Clapperboard, onSelect: () => setTrailer(true), group: true }] : []),
-        ...(phone && castable ? [{ label: 'Play on…', icon: Cast, onSelect: () => castPickerOpen.set('page'), group: true }] : []),
         ...(phone && keepable ? offline.actions : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
         ...playlistActions(item, server, { builtin: phone || !builtinKinds.includes(item.kind) || item.kind === 'track' }),
@@ -283,15 +313,6 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
-        // Its sources on linked servers: the best plays by default; these pick one.
-        ...(item.files.some((f) => f.server)
-          ? item.files.map((f, i) => ({
-              label: `Play from ${f.server ?? 'this server'} · ${versionLabel({ width: f.width, height: f.height, hdr: f.hdr ? 'HDR' : null }, f.size) || 'unknown quality'}${f.reachable ? '' : ' (not reachable now)'}`,
-              icon: Play,
-              onSelect: () => void playSource({ server, item }, false, f.id),
-              group: i === 0,
-            }))
-          : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
       ]
@@ -302,15 +323,41 @@ export default function Page() {
     return (
       // The title opens on Play (keys and remotes).
       <span data-arrival className="contents">
-        {own.length > 0 && (
-          <Button size="lg" onClick={() => resumeOrPlay(own)}>
-            <Play className="fill-current" /> {label}
-          </Button>
-        )}
+        {own.length > 0 && <PlayMenuButton label={label} onPlay={() => resumeOrPlay(own)} actions={playActions} />}
         <StreamButton copies={streams} primary={!own.length} onPick={(copy) => resumeOrPlay([copy])} />
       </span>
     )
   }
+
+  /** A show's or season's episodes in order: a season's own, else those of `season` (the first regular one by default). */
+  async function episodesOf(season?: MergedChild): Promise<MergedChild[]> {
+    if (item?.kind === 'season') return children
+    const regular = children.filter((c) => (c.index ?? 0) > 0)
+    const chosen = season ?? regular[0] ?? children[0]
+    return chosen ? childrenOf(chosen.sources) : []
+  }
+  const failed = (e: Error) => void toast.error(`Couldn’t play it: ${e.message}`)
+  const show = item?.kind === 'show' || item?.kind === 'season'
+  const kept = playable ? sources.find((s) => keptOffline(s.server, s.item.id)) : undefined
+  /** The Play button's ▾: the other ways to play this title. */
+  const playActions: MenuAction[] = !item
+    ? []
+    : playMenu({
+        fromStart: playable ? (resumable ? () => play(sources, true) : null) : nextUp && latest(nextUp.sources) ? () => play(nextUp.sources, true) : null,
+        firstEpisode: show && children.length ? () => void episodesOf().then((eps) => { const first = eps.find((e) => (e.index ?? 0) > 0) ?? eps[0]; if (first) play(first.sources, true) }, failed) : null,
+        randomEpisode: show && children.length
+          ? () => {
+              const regular = children.filter((c) => (c.index ?? 0) > 0)
+              const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]
+              void episodesOf(item.kind === 'show' ? pick(regular.length ? regular : children) : undefined).then((eps) => { const episode = pick(eps); if (episode) play(episode.sources, true) }, failed)
+            }
+          : null,
+        copies: copies.map((c) => ({ label: c.label, best: c === best, reachable: c.reachable, linked: c.linked, play: () => void playSource(c, false, c.file.id) })),
+        playWith: playable && best ? () => setPlayWith(best) : null,
+        fromServer: kept ? () => void playSource(kept, false, undefined, { fromServer: true }) : null,
+        playOn: castable ? () => castPickerOpen.set('page') : null,
+        trailer: item.trailer ? () => setTrailer(true) : null,
+      })
 
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
   function primaryPlay() {
@@ -347,6 +394,7 @@ export default function Page() {
     } else if (playable) {
       paletteItems.push(cmd('play', resumable ? `Resume ${t} from ${formatDuration(resumable.item.position)}` : `Play ${t}`, Play, () => resumeOrPlay(sources)))
       if (resumable) paletteItems.push(cmd('start', `Play ${t} from the beginning`, RotateCcw, () => play(sources, true)))
+      if (best) paletteItems.push(cmd('play-with', `Play ${t} with…`, SlidersHorizontal, () => setPlayWith(best)))
     } else if (nextUp) {
       paletteItems.push(cmd('next-up', nextUpLabel, Play, () => resumeOrPlay(nextUp.sources)))
     }
@@ -401,13 +449,12 @@ export default function Page() {
   }
 
   /** Plays one copy: file `fileId`, else its first (the best one the server can reach), from its resume position unless `fromStart`. */
-  async function playSource({ server: from, item: target }: Source, fromStart = false, fileId?: number) {
-    setChoosing(null)
+  async function playSource({ server: from, item: target }: Source, fromStart = false, fileId?: number, initial?: Initial) {
     const detail = await unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
     const file = detail.files.find((f) => f.id === fileId) ?? detail.files[0]
     // A streaming library's title has no file: it streams (see MediaPlayer `streams`).
     if (!file && !detail.stream) return void toast.error('This item has no file to play.')
-    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from })
+    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from, initial })
     if (detail.kind !== 'episode') return
     const series = await seriesOf(from, detail).catch(() => null)
     setPlaying((current) => (current?.item.id === detail.id && current.server === from ? { ...current, series } : current))
@@ -420,11 +467,13 @@ export default function Page() {
     else play(child.sources)
   }
 
-  /** The person's own copy plays at once; several of their own ask which; a stream plays only without one. */
+  /** Plays at once: the best of the person's own copies (see `bestCopy`), a stream only without one. */
   function play(all: Source[], fromStart = false) {
-    const choice = playChoice(all, isStream)
-    if (choice.choose) setChoosing({ sources: choice.choose, fromStart })
-    else if (choice.play) void playSource(choice.play, fromStart)
+    const own = all.filter((s) => !isStream(s))
+    const pick = bestCopy(copies.filter((c) => own.some((s) => s.server === c.server && s.item.id === c.item.id)))
+    if (pick) return void playSource(pick, fromStart, pick.file.id)
+    const first = own[0] ?? all[0]
+    if (first) void playSource(first, fromStart)
   }
 
   /** Resumes the copy last played, else plays (asking which copy when there are several). */
@@ -595,21 +644,11 @@ export default function Page() {
               </>
             )}
             {castable && (
-              <CastButton buttonless={phone} pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
-            )}
-            {!phone && playable && resumable && (
-              <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>
-                <RotateCcw /> From the start
-              </Button>
+              <CastButton buttonless pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
             {!phone && !isMusic(item.kind) && (
               <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
                 <Check /> {watchedLabel(watched, playable)}
-              </Button>
-            )}
-            {!phone && item.trailer && (
-              <Button size="lg" variant="secondary" onClick={() => setTrailer(true)}>
-                <Clapperboard /> Watch trailer
               </Button>
             )}
             {!phone && builtinKinds.includes(item.kind) && item.kind !== 'track' && (
@@ -850,7 +889,16 @@ export default function Page() {
         </DialogContent>
       </Dialog>
 
-      <SourcePicker sources={choosing?.sources ?? null} onPick={(source) => void playSource(source, choosing?.fromStart)} onClose={() => setChoosing(null)} />
+      <PlayWithDialog
+        file={playWith && { server: playWith.server, id: playWith.file.id }}
+        title={item.title}
+        onClose={() => setPlayWith(null)}
+        onPlay={(choices) => {
+          const copy = playWith!
+          setPlayWith(null)
+          void playSource(copy, false, copy.file.id, choices)
+        }}
+      />
 
       {playing && (
         <MediaPlayer
@@ -859,6 +907,7 @@ export default function Page() {
           item={playing.item}
           fileId={playing.fileId}
           streams={playing.streams}
+          initial={playing.initial}
           server={playing.server}
           {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
           onClose={() => {

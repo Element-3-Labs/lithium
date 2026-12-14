@@ -106,6 +106,17 @@ export function playChoice<T extends Item>(copies: Source<T>[], isStream: (s: So
   return { choose: [...own, ...copies.filter(isStream)] }
 }
 
+/** A file to play and what decides the best one: on the person's own server or a linked one, reachable, its picture. */
+export type Copy = { linked: boolean; reachable: boolean; width?: number | null; height?: number | null; hdr: boolean }
+
+/** The copy Play picks: reachable ones only, the person's own before a linked server's, then the most pixels, then HDR. */
+export function bestCopy<T extends Copy>(copies: T[]): T | undefined {
+  const pixels = (c: Copy) => (c.width ?? 0) * (c.height ?? 0)
+  return copies
+    .filter((c) => c.reachable)
+    .sort((a, b) => Number(a.linked) - Number(b.linked) || pixels(b) - pixels(a) || Number(b.hdr) - Number(a.hdr))[0]
+}
+
 /** The source last played and not finished: where "Resume" picks up. */
 export function latest<T extends Item>(sources: Source<T>[]): Source<T> | undefined {
   return sources

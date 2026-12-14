@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { childRef, latest, mergeChildren, playChoice, mergeTitles, parseRef, providerRef, titleRef } from '../src/titles'
+import { bestCopy, childRef, latest, mergeChildren, playChoice, mergeTitles, parseRef, providerRef, titleRef } from '../src/titles'
 
 type Item = Schemas['Item']
 const item = (over: Partial<Item>): Item => ({ id: 1, kind: 'movie', title: 'T', external_ids: {}, position: 0, watched: false, last_played_at: null, index_number: null, ...over }) as Item
@@ -72,5 +72,20 @@ describe('playChoice', () => {
   it('plays the stream when it is the only copy', () => {
     expect(playChoice([stream], isStream)).toEqual({ play: stream })
     expect(playChoice([], isStream)).toEqual({})
+  })
+})
+
+describe('bestCopy', () => {
+  const copy = (name: string, c: Partial<{ linked: boolean; reachable: boolean; width: number; height: number; hdr: boolean }>) => ({ name, linked: false, reachable: true, hdr: false, width: 1920, height: 1080, ...c })
+  it('own copy first, even when a linked one is better', () => {
+    expect(bestCopy([copy('den', { linked: true, width: 3840, height: 2160 }), copy('own', {})])?.name).toBe('own')
+  })
+  it('then the most pixels, then HDR', () => {
+    expect(bestCopy([copy('hd', {}), copy('uhd', { width: 3840, height: 2160 })])?.name).toBe('uhd')
+    expect(bestCopy([copy('sdr', {}), copy('hdr', { hdr: true })])?.name).toBe('hdr')
+  })
+  it('never an unreachable copy', () => {
+    expect(bestCopy([copy('own', { reachable: false }), copy('den', { linked: true })])?.name).toBe('den')
+    expect(bestCopy([copy('own', { reachable: false })])).toBeUndefined()
   })
 })

@@ -6,6 +6,12 @@ import { execFileSync } from 'node:child_process'
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
 
+/** Watch trailer is in the Play button's ▾ menu. */
+async function watchTrailer(page) {
+  await page.getByRole('button', { name: 'More ways to play' }).click()
+  await page.getByRole('menuitem', { name: 'Watch trailer' }).click()
+}
+
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const sql = (statement) => execFileSync('sqlite3', ['-cmd', '.timeout 5000', process.env.DB, statement]).toString().trim()
 const step = (text) => console.log(`• ${text}`)
@@ -36,7 +42,7 @@ try {
   step('Watch trailer plays the file')
   await page.goto(`${base}/title/s-${key}-${dusk}`)
   await shown(page)
-  await page.getByRole('button', { name: 'Watch trailer' }).click()
+  await watchTrailer(page)
   const dialog = page.getByRole('dialog', { name: `${duskTitle}: trailer` })
   await dialog.waitFor()
   await page.waitForFunction(() => {
@@ -52,17 +58,20 @@ try {
   if ((await detail(night)).trailer?.youtube !== 'm4tr1x') throw new Error("Night Sky's trailer isn't TMDB's")
   await page.goto(`${base}/title/s-${key}-${night}`)
   await shown(page)
-  await page.getByRole('button', { name: 'Watch trailer' }).click()
+  await watchTrailer(page)
   const youtube = page.getByRole('dialog', { name: 'Night Sky: trailer' })
   await youtube.waitFor()
   await youtube.getByRole('link', { name: /YouTube/ }).waitFor()
   if (await youtube.locator('video').count()) throw new Error('the YouTube trailer opened a file player')
 
-  step('a title without a trailer has no button')
+  step('a title without a trailer has no Watch trailer')
   sql(`UPDATE items SET trailer_key = NULL WHERE id = ${night}`)
   await page.reload()
   await shown(page)
-  if (await page.getByRole('button', { name: 'Watch trailer' }).count()) throw new Error('Watch trailer shows without a trailer')
+  await page.getByRole('button', { name: 'More ways to play' }).click()
+  await page.getByRole('menuitem').first().waitFor()
+  if (await page.getByRole('menuitem', { name: 'Watch trailer' }).count()) throw new Error('Watch trailer shows without a trailer')
+  await page.keyboard.press('Escape')
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   console.log('trailer: ok')

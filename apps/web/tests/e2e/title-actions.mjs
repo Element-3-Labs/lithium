@@ -196,7 +196,7 @@ async function run(name) {
   await rating.waitFor({ state: 'detached' })
   await page.locator('main header').getByText('E2E-15', { exact: true }).waitFor({ state: 'detached' })
 
-  step('a movie in progress: Resume plays from there, From the start is offered')
+  step('a movie in progress: Resume plays from there, From the start is in Play’s menu')
   await call(page, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
   await page.reload()
   await button('Resume from 0:05').click()
@@ -208,7 +208,9 @@ async function run(name) {
   }, null, { timeout: 30_000 })
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
-  await button('From the start').waitFor()
+  await button('More ways to play').click()
+  await page.getByRole('menuitem', { name: 'From the start' }).waitFor()
+  await page.keyboard.press('Escape')
 
   step('a started movie’s tile menu: Mark unwatched forgets where it was')
   await page.goto(`${base}/`)
@@ -311,7 +313,8 @@ async function run(name) {
   if (cover.x + cover.width > h1.x || h1.y + h1.height / 2 < cover.y || h1.y + h1.height / 2 > cover.y + cover.height)
     throw new Error(`the cover (${JSON.stringify(cover)}) isn’t beside the title (${JSON.stringify(h1)})`)
   const resume = phone.getByRole('button', { name: /^Resume from / })
-  const play = await resume.boundingBox()
+  // Resume and its ▾ together make the row.
+  const play = await resume.locator('xpath=..').boundingBox()
   if (play.y < cover.y + cover.height || play.y + play.height > 844) throw new Error('Resume isn’t in the button row under the title')
   // Each on its own line, across the content's width (the page's side margins aside).
   const moreBox = await phone.getByRole('button', { name: 'More actions' }).boundingBox()
@@ -324,7 +327,7 @@ async function run(name) {
   if (await phone.getByRole('switch', { name: 'Monitored' }).count()) throw new Error('Monitored shows on a phone')
   const can = (await call(phone, 'GET', `/items/${movie.id}`)).can_download
   const phoneLabels = await menuLabels(phone)
-  expectIn(phoneLabels, ['Play from the beginning', 'Mark watched', 'Play on…', 'Add to Favorites', 'Save for later', 'Add to playlist…', ...(can ? ['Download', 'Keep offline'] : [])], 'phone')
+  expectIn(phoneLabels, ['Mark watched', 'Add to Favorites', 'Save for later', 'Add to playlist…', ...(can ? ['Download', 'Keep offline'] : [])], 'phone')
   await phone.screenshot({ path: `${out}/title-actions-${name}-phone-menu.png` })
   await phone.keyboard.press('Escape')
 
@@ -343,8 +346,9 @@ async function run(name) {
   await phone.getByRole('menu').waitFor({ state: 'detached' })
   await phone.screenshot({ path: `${out}/title-actions-${name}-phone.png` })
 
-  step('the phone menu’s Play on… opens the picker (or says there’s no other screen)')
-  await phone.getByRole('button', { name: 'More actions' }).click()
+  // Marked unwatched above, the movie starts over: no From the start (that's checked on a computer).
+  step('Play’s menu has Play on…, which opens the picker (or says there’s no other screen)')
+  await phone.getByRole('button', { name: 'More ways to play' }).click()
   await phone.getByRole('menuitem', { name: 'Play on…' }).click()
   await phone.getByRole('dialog', { name: 'Play on…' }).or(phone.getByText('No other screen to play on right now.')).first().waitFor()
   await phone.keyboard.press('Escape')

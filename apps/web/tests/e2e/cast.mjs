@@ -44,12 +44,16 @@ try {
   // Browsers only autoplay with sound in a tab the person used: someone left the TV tab open after touching it.
   await tv.mouse.click(700, 10)
 
-  step('Alex was at 0:20; "Play on…" on the title page lists the TV')
+  step('Alex was at 0:20; "Play on…" in the title’s Play menu lists the TV')
   await phone.evaluate((id) => fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 20, duration: 60 }) }), item)
   await phone.goto(`${base}/items/${item}`)
-  const playOn = phone.getByRole('button', { name: 'Play on…' })
+  // The keyboard alone: Play's ▾, then Play on…, opens the picker; OK on the screen plays there.
+  const more = phone.getByRole('button', { name: 'More ways to play' })
+  await more.waitFor()
+  await more.focus()
+  await phone.keyboard.press('Enter')
+  const playOn = phone.getByRole('menuitem', { name: 'Play on…' })
   await playOn.waitFor()
-  // The keyboard alone: OK opens the picker, OK on the screen plays there.
   await playOn.focus()
   await phone.keyboard.press('Enter')
   const picker = phone.getByRole('dialog', { name: 'Play on…' })

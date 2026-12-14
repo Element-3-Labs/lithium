@@ -1,11 +1,23 @@
+import { unwrap } from '@lithium/core'
 import { ChevronDown, Radio } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { version } from '@/components/SourcePicker'
 import { useLibraries } from '@/lib/libraries'
-import { useAllServers } from '@/lib/servers'
+import { api, useAllServers } from '@/lib/servers'
+import { versionLabel } from '@/lib/sources'
+import { streamLine } from '@/lib/stream'
 import type { Source } from '@/lib/titles'
+
+/** The version of one copy: resolution, HDR and size of its first file; a stream's release. */
+async function version({ server, item }: Source): Promise<string> {
+  const detail = await unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id: item.id } } }))
+  const file = detail.files[0]
+  // A streaming library's copy: its release (quality, seeders) or its check.
+  if (!file) return detail.stream ? streamLine(detail.stream) : 'No file'
+  const info = await unwrap(api(server).GET('/api/v1/files/{id}/info', { params: { path: { id: file.id } } })).catch(() => null)
+  return versionLabel(info?.video[0], file.size)
+}
 
 const STATE_LINE: Record<string, string> = { pending: 'Checking sources…', unavailable: 'No release right now' }
 

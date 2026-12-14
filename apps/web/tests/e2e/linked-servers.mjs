@@ -89,7 +89,7 @@ try {
   if (!continuing.some((t) => /Dusk/.test(t.title))) throw new Error('no progress for Dusk on the home server')
 
   step('the title says where it plays from')
-  await sam.getByRole('button', { name: 'More actions' }).click()
+  await sam.getByRole('button', { name: 'More ways to play' }).click()
   await sam.getByRole('menuitem', { name: /^Play from Den/ }).waitFor()
   await sam.keyboard.press('Escape')
 

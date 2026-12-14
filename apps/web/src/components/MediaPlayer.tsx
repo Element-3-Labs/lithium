@@ -61,6 +61,8 @@ type Props = {
   fileId?: number
   /** A streaming library's title: played by its item (`/items/{id}/playback`), not a file. */
   streams?: boolean
+  /** Chosen before playing ("Play with…"): the audio track, the subtitles (`null`: off), the quality; or the server's file rather than this device's copy. */
+  initial?: { audio?: number | null; subtitle?: number | null; subtitleImage?: boolean; quality?: number | null; fromServer?: boolean }
   /** `audio`: the file is music, played in the music bar. */
   download?: { id: number; title: string; file?: number; audio?: boolean }
   onClose?: () => void
@@ -215,9 +217,9 @@ export default function MediaPlayer(props: Props) {
   const [ended, setEnded] = useState(false)
   /** The next episode was started by the countdown or the end, so only once. */
   const autoNext = useRef(false)
-  const [audioStream, setAudioStream, audioRef] = useLive<number | null>(null)
-  const [subtitle, setSubtitle, subtitleRef] = useLive<number | null>(null)
-  const [quality, setQuality, qualityRef] = useLive<number | null>(null)
+  const [audioStream, setAudioStream, audioRef] = useLive<number | null>(props.initial?.audio ?? null)
+  const [subtitle, setSubtitle, subtitleRef] = useLive<number | null>(props.initial?.subtitle ?? null)
+  const [quality, setQuality, qualityRef] = useLive<number | null>(props.initial?.quality ?? null)
   /** How the media plays, for issue reports. */
   const engine = useRef<PlayerInfo['engine']>('video')
   const [finding, setFinding, findingRef] = useLive(false)
@@ -352,7 +354,7 @@ export default function MediaPlayer(props: Props) {
   /** When the last open asked for its stream: the log says how long it took to sound (a slow start's report). */
   const openedAt = useRef(0)
   /** This device's copy didn't play here: the server's file instead, from where it stopped. */
-  const skipLocal = useRef(false)
+  const skipLocal = useRef(!!props.initial?.fromServer)
   /** The server was lost mid-play (a tunnel) while its copy finished downloading: the copy plays on. */
   const lostServer = useRef(false)
   /** Playback waiting for data from the server: checked after a few seconds (see `onWaiting`). */
@@ -392,7 +394,8 @@ export default function MediaPlayer(props: Props) {
     let current: PlaybackSession
     try {
       capabilities.current ??= playsNatively(audioOnly) ? await nativePlayer!.capabilities() : browserCapabilities()
-      const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
+      // Image subtitles are drawn in by the server: asked for at once when chosen before playing.
+      const image = previous ? previous.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image : latestProps.current.initial?.subtitleImage
       const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current, gain_db: leveling.server || null }
       const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
       // The song prepared ahead: its session, its element already buffering.
@@ -426,8 +429,9 @@ export default function MediaPlayer(props: Props) {
       // First open: follow the user's subtitle preference (forced subtitles by default).
       // The caster's choice when casting from a player; else the user's subtitle preference (forced by default).
       const language = current.audio_tracks.find((t) => t.index === current.audio_stream)?.language
-      const chosen = latestProps.current.cast?.subtitle_stream
-      setSubtitle(chosen ?? initialSubtitle(current.subtitle_tracks, language, entry(server)?.user ?? { subtitle_mode: 'forced' }))
+      const initial = latestProps.current.initial
+      const chosen = latestProps.current.cast?.subtitle_stream ?? (initial && 'subtitle' in initial ? initial.subtitle : undefined)
+      setSubtitle(chosen !== undefined ? chosen : initialSubtitle(current.subtitle_tracks, language, entry(server)?.user ?? { subtitle_mode: 'forced' }))
     }
     setPosition(at)
     recordPlayer('session', { method: current.method, reasons: current.reasons, start: at, ms: Math.round(performance.now() - openedAt.current) })

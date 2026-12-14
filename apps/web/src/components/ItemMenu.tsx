@@ -1,12 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
 import { useLocation } from 'react-router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
@@ -82,6 +83,34 @@ export function ItemMenuButton({ actions, label, text, className, size = 'icon',
         <Items actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * A title's Play: one press plays; its ▾ (and a long press, a right-click or the Menu key on Play
+ * itself) opens the other ways to play.
+ */
+export function PlayMenuButton({ label, onPlay, actions }: { label: string; onPlay: () => void; actions: MenuAction[] }) {
+  return (
+    <span className="inline-flex">
+      <ItemContextMenu actions={actions}>
+        <Button size="lg" onClick={onPlay} className={cn('grow', actions.length && 'rounded-r-none')}>
+          <Play className="fill-current" /> {label}
+        </Button>
+      </ItemContextMenu>
+      {actions.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="lg" aria-label="More ways to play" className="rounded-l-none border-l border-primary-foreground/25 px-3">
+              <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72">
+            <Items actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </span>
   )
 }
 
