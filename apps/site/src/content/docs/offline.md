@@ -17,7 +17,7 @@ For a movie, show or season, Lithium first asks:
 - **Subtitles**: **None**, **Forced only** (just lines in another language than the audio, like signs), or **Choose languages**.
 - **Quality**: **Same as the server** keeps the picture as it is. **Save space** keeps it at 720p, about 2 GB an hour.
 
-The download starts right away, one title at a time. The button shows how far it is, then **Offline** with a check mark when it's done.
+The download starts right away, one title at a time. On iPhone and iPad it carries on with the app in the background, and picks up where it stopped after an interruption. The button shows how far it is, then **Offline** with a check mark when it's done.
 
 You need permission to download: the server owner turns downloads on for the server and for each person (**Can download media**), and each library can allow or block them. Titles from a [streaming library](/docs/streaming-libraries/) can't be kept offline.
 
@@ -49,6 +49,7 @@ On a title's page, the **Offline** button's menu has **Remove from this device**
 ## What works without a network
 
 - Everything kept plays, with the subtitles you chose, and the **Offline** page works.
+- The app opens even with no network, or with your server out of reach, and goes straight to what you kept.
 - Where you stop is remembered and sent to the server when the network is back, so **Continue watching** is right on your other screens.
 - A kept title plays from the device even when you're online. If the network drops while a title streams from the server, Lithium switches to the kept copy when it has one.
 
@@ -63,7 +64,10 @@ Copies the server made for devices are deleted from the server after a week unus
 ## Common questions
 
 **Can I keep titles offline in a web browser?**
-Yes, in a recent Chrome, Edge, Firefox or Safari. If the browser can't keep files, the **Offline** page says so.
+Yes, in a recent Chrome, Edge, Firefox or Safari. If the browser can't keep files, **Keep offline** isn't offered and the **Offline** page says so.
+
+**Which apps can keep titles?**
+The desktop apps, iPhone and iPad, Android phones, tablets and TVs, and the Samsung, LG and Xbox apps where the TV's browser can keep files. The Apple TV app can't.
 
 **Why does it say "Not enough space on this device"?**
 The title is bigger than the free space. Remove something on the **Offline** page, or choose **Save space**.

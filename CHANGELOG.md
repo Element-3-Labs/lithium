@@ -2,6 +2,38 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.7.0 — 2026-12-14
+
+### Playback you can count on
+- **Tunnels, dead zones and a server that drops out:** the video or song keeps playing from what's loaded, the player shows **Reconnecting…**, and it picks up where it was as soon as the server answers again, as many times as needed. A message shows only after 5 minutes without the server.
+- **About 10 minutes loaded ahead** for video (less on TVs and phones, to fit their memory), and the current and next songs are held whole, so a tunnel doesn't stop the music or the queue.
+- **A slow connection:** when you haven't picked a quality, the player lowers it on its own until playback is smooth, and raises it again when the connection allows. A new **1 Mb/s** quality for the slowest links.
+- A long pause no longer ends the stream: press Play and it carries on.
+- Where you stopped is saved even when the server was out of reach, and sent as soon as it answers.
+- **Apple TV:** the same automatic reconnecting, a 10-minute buffer, and progress kept while the server is out of reach.
+
+### Keep offline, everywhere
+- **Android** phones, tablets and TVs: kept movies, shows and music play from the device, with the network off.
+- **iPhone and iPad:** downloads carry on with the app in the background, and pick up where they stopped.
+- Opening the app with no network (or the server out of reach) goes straight to your kept titles, which play at once. Before, it could stay blank or ask you to sign in.
+- A browser that can't keep files no longer offers Keep offline.
+
+### New
+- **Find the scene:** moving along the timeline shows a picture of that moment, made by the server as you ask for it. Nothing is prepared ahead, nothing is stored.
+- **Play plays the best copy**; its ▾ (or holding Play) holds the other ways to play. On every app, Apple TV included.
+- **Haptics** on every control in the phone and tablet apps, with a switch in Appearance.
+- **Keyboard shortcuts** on one sheet, in the profile menu. On Apple TV, the Remote buttons are in the profile menu.
+- The server's overview lists its **linked servers** and their state.
+- **Declare an issue** names the app and server versions, can attach a diagnostic report kept privately for the team, and works from the Apple TV.
+- A splash with the animated logo at launch, and new app icons from the current logo.
+- Holding Down closes the full-screen player.
+
+### Fixed
+- Menu items stay on one line.
+- A song whose stream the server stopped plays on.
+- A movie waiting for a TMDB key says so, instead of "Fetching posters and info".
+- Resizing the window no longer reloads the page.
+
 ## 0.6.5 — 2026-12-14
 
 ### New

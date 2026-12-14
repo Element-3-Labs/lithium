@@ -52,9 +52,17 @@ sections:
       - Cast to another screen in your home
     shot: home
     alt: Home with the Continue watching row
+  - heading: Keeps playing through tunnels
+    body: The player loads about ten minutes ahead and holds the next song whole. When the connection drops, it plays what it has, shows Reconnecting…, and carries on where it was once your server answers again. On a slow link it lowers the quality on its own, then raises it back.
+    points:
+      - Rides out tunnels, dead zones and a server that restarts
+      - Where you stopped is saved, even while the server is out of reach
+      - Tested on every release under slow, flaky and missing connections
   - heading: Take it with you
-    body: Download a movie or a season to your computer and watch it offline, on a plane or wherever the connection is poor.
-    points: []
+    body: Keep a movie, a season, an album or a playlist on your computer, phone, tablet or TV, and watch it offline, on a plane or wherever the connection is poor.
+    points:
+      - Opens straight to what you kept when there's no network
+      - On iPhone and iPad, downloads carry on in the background
   - heading: Play without keeping
     body: A streaming library plays titles straight from the sources you set up, fetching only the file you watch. Nothing stays on your disk unless you choose Keep, which downloads it in full into a folder library.
     points:

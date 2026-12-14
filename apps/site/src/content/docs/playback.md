@@ -33,9 +33,15 @@ The server only converts what it must. It doesn't lower the resolution, drop HDR
 
 ## Choosing quality
 
-In the player, press **Settings**. Under **Quality**, choose **Original**, **20 Mb/s**, **8 Mb/s**, **4 Mb/s** or **2 Mb/s**.
+In the player, press **Settings**. Under **Quality**, choose **Original**, **20 Mb/s**, **8 Mb/s**, **4 Mb/s**, **2 Mb/s** or **1 Mb/s**.
 
-**Original** is the default and the best choice at home. Pick a lower one on a slow connection, like a phone network away from home. A lower quality always means converting. The video restarts from where you were.
+**Original** is the default and the best choice at home. When the connection can't keep up with it, the player lowers the quality on its own, one step at a time, until playback is smooth, and raises it again once the connection allows. A quality you pick yourself stays as you picked it. A lower quality always means converting. The video carries on from where you were.
+
+## When the connection drops
+
+The player loads about ten minutes of video ahead (less on TVs and phones, to fit their memory), and holds the current and next song whole. If the connection drops, in a tunnel or when the server restarts, it keeps playing what it has and shows **Reconnecting…**. As soon as the server answers again, it carries on where it was, as many times as needed. It shows a message only after five minutes without the server, or plays the copy you [kept offline](/docs/offline/) if there is one.
+
+Where you stopped is saved even while the server is out of reach, and sent as soon as it answers.
 
 ## Audio and subtitles
 
