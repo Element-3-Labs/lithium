@@ -131,7 +131,7 @@ const player = shot('player')
   <section class="relative isolate -mt-24 overflow-x-clip pt-24 pb-20">
     <div class="wrap pt-16 text-center">
       <!-- The animated logo, transparent: HEVC with alpha for Safari (listed first: other browsers can't play QuickTime), VP9 for the rest. Still under reduced motion (the script below). -->
-      <video data-hero-logo muted loop playsinline preload="auto" aria-hidden="true" width="384" height="384" class="mx-auto -mt-6 mb-2 size-40 sm:size-48">
+      <video data-hero-logo muted playsinline preload="auto" aria-hidden="true" width="384" height="384" class="mx-auto -mt-6 mb-2 size-40 sm:size-48">
         <source src="/logo-animated.mov" type='video/quicktime; codecs="hvc1"' />
         <source src="/logo-animated.webm" type="video/webm" />
       </video>
@@ -182,8 +182,12 @@ const player = shot('player')
     </div>
   </section>
   <script>
-    // The animated logo loops, unless motion is reduced (then its first frame stays).
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void document.querySelector<HTMLVideoElement>('[data-hero-logo]')?.play().catch(() => {})
+    // The animated logo plays twice, then rests on its last frame; under reduced motion its first frame stays.
+    const logo = document.querySelector<HTMLVideoElement>('[data-hero-logo]')
+    if (logo && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      logo.addEventListener('ended', () => void logo.play().catch(() => {}), { once: true })
+      void logo.play().catch(() => {})
+    }
     // The player preview starts low and rises faster than the page as you scroll, lifting off the Home screen.
     // The hero's bottom padding leaves it room below without being cut. Off for reduced motion.
     // The player and its guide frame move together.
