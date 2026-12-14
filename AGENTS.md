@@ -36,6 +36,7 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - **Builds**: don't run two heavy builds or full test runs at once; they compete for the CPU with the servers. Check `pgrep -fl "rustc|cargo-nextest"` first.
 - **Build cache**: when `target/` passes about 40 GB (`du -sh target`), and no build is running, trim it with `cargo sweep --maxsize 15GB` (oldest artifacts first). `pnpm clean:rust` only drops what is older than 7 days.
 - **Scratch data**: copies of data folders, test media and screenshots go in the session's scratchpad; delete the big ones (data copies, offline caches) once their task is done.
+- **Dev environment migration** (`scripts/dev-env.sh`, `scripts/Brewfile`, CONTRIBUTING.md): keep it complete, so a new Mac gets a working setup in one step. When a change adds a tool, SDK, app or global CLI the project needs, add it to `setup_tools` or the Brewfile. When it adds a file outside git that the dev setup needs (an env file, a key, a token, a data folder, a setting), add it to the lists at the top of the script. Remove what stops being needed. Never print or commit what the archive holds.
 - **At the end of a task**: stop what you started, and say what still runs and why.
 
 ## Code principles (ponytail)

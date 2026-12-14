@@ -1,0 +1,9 @@
+# Command-line tools Lithium's dev environment needs. Installed by `scripts/dev-env.sh setup`,
+# which also installs the apps (Xcode, Android Studio, Chrome, OrbStack). Keep it current (AGENTS.md).
+brew "ffmpeg-full"  # transcoding; tests point LITHIUM_FFMPEG at it
+brew "node"         # engines: node >= 22
+brew "pnpm"
+brew "gh"
+brew "jq"           # scripts/issue-report.sh, CI
+brew "cocoapods"    # Apple TV (Expo)
+brew "shellcheck"
