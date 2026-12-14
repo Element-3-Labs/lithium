@@ -1,7 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import {
   absolute,
+  ApiError,
   APPLE,
+  GIVE_UP_MS,
+  retryable,
+  retryDelay,
   BACK_STEP,
   bufferedRanges,
   type Cue,
@@ -41,6 +45,7 @@ import { videoNow } from '@/lib/remote'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { ServerScope, useServers, useSession } from '@/lib/session'
+import { flushProgress, queueProgress } from '@/lib/pendingProgress'
 import { storage } from '@/lib/storage'
 import { addedSubtitle } from '@/lib/subtitles'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
@@ -138,6 +143,13 @@ function Play() {
   const autoNext = useRef(false)
   const [cues, setCues] = useState<Cue[]>([])
   const lastReport = useRef(0)
+  /** Since when the server can't be reached (0: it can); the retries so far; the next one (web MediaPlayer `recover`). */
+  const trouble = useRef(0)
+  const attempts = useRef(0)
+  const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [reconnecting, setReconnecting] = useState(false)
+  /** Playback has started since the last open (a wait before that is its own loading). */
+  const played = useRef(false)
   const seekRef = useRef<((seconds: number) => void) | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pendingTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -163,6 +175,7 @@ function Play() {
             : api.POST('/api/v1/files/{id}/playback', { params: { path: { id: Number(params.file) } }, body }),
         )
         setSession(next)
+        played.current = false
         // Read at once by a subtitle just added (`subtitleAdded`), before the next render.
         sessionRef.current = next
         setAudio(next.audio_stream ?? null)
@@ -174,6 +187,16 @@ function Play() {
         }
         return next
       } catch (e) {
+        // Out of reach, timed out, or the server busy: tried again, with growing waits, for a while.
+        trouble.current ||= Date.now()
+        if (retryable(e instanceof ApiError ? e.status : 0) && Date.now() - trouble.current < GIVE_UP_MS) {
+          setReconnecting(true)
+          clearTimeout(retryTimer.current)
+          retryTimer.current = setTimeout(() => void startRef.current(at, audioStream), retryDelay(attempts.current++))
+          return null
+        }
+        trouble.current = 0
+        setReconnecting(false)
         setError((e as Error).message)
         setLoading(false)
         return null
@@ -181,6 +204,63 @@ function Play() {
     },
     [api, params.file, grant],
   )
+  const startRef = useRef(start)
+  startRef.current = start
+
+  /** Data flows again: the trouble is over. */
+  const settled = () => {
+    if (!trouble.current) return
+    clearTimeout(retryTimer.current)
+    trouble.current = 0
+    attempts.current = 0
+    setReconnecting(false)
+  }
+
+  /**
+   * The player failed or waited too long: the server is checked; out of reach, it waits (growing
+   * waits) and checks again; reachable, a new session from where it was. An error only after
+   * `GIVE_UP_MS` without the server.
+   */
+  async function recover(message: string) {
+    if (!server) return
+    clearTimeout(retryTimer.current)
+    trouble.current ||= Date.now()
+    if (Date.now() - trouble.current > GIVE_UP_MS) {
+      trouble.current = 0
+      setReconnecting(false)
+      setError(message)
+      setLoading(false)
+      return
+    }
+    setReconnecting(true)
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), 5000)
+    const reached = await fetch(absolute(server, '/api/v1/health'), { signal: abort.signal }).then((r) => r.ok, () => false)
+    clearTimeout(timer)
+    if (!reached) {
+      retryTimer.current = setTimeout(() => void recoverRef.current(message), retryDelay(attempts.current++))
+      return
+    }
+    void start(positionRef.current, audioRef.current)
+  }
+  const recoverRef = useRef(recover)
+  recoverRef.current = recover
+  const audioRef = useRef(audio)
+  audioRef.current = audio
+
+  // Waiting for data long after playing started (AVPlayer waits on its own a while): the server is checked.
+  useEffect(() => {
+    if (!loading || !played.current || paused) return
+    const wait = setTimeout(() => void recoverRef.current('Lost the connection to the server.'), 15_000)
+    return () => clearTimeout(wait)
+  }, [loading, paused, session])
+
+  // Paused, the session would end after a while unused: a light request keeps it while the player is open.
+  useEffect(() => {
+    if (!paused || !session || !server) return
+    const keep = setInterval(() => void fetch(absolute(server, session.url), { method: 'HEAD' }).catch(() => {}), 20_000)
+    return () => clearInterval(keep)
+  }, [paused, session, server])
 
   // One thing plays at a time: the music pauses while a video plays (web lib/onePlaying.ts).
   useEffect(() => pauseMusic(true), [])
@@ -245,7 +325,23 @@ function Play() {
         const body = { grant, position: positionRef.current, duration: length ?? 0, paused, stopped, volume, audio_stream: audio, subtitle_stream: subtitle, audio_tracks, subtitle_tracks }
         void api.PUT('/api/v1/cast/state', { body }).catch(() => {})
       } else if (session.duration) {
-        const save = api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: itemId } }, body: { position: positionRef.current, duration: session.duration } }).catch(() => {})
+        const body = { position: positionRef.current, duration: session.duration }
+        const save = api
+          .PUT('/api/v1/items/{id}/progress', { params: { path: { id: itemId } }, body })
+          .then(
+            // Reached: what was kept while it couldn't be is sent now.
+            ({ response }) => {
+              if (!server) return
+              // The server failing (restarting): kept, as when it can't be reached.
+              if (response.status >= 500) return void queueProgress(server, itemId, body.position, body.duration)
+              void flushProgress(server, (p) => api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: p.itemId } }, body: { position: p.position, duration: p.duration, played_at: p.playedAt, played_seconds: p.seconds } }).then(({ response }) => response.status >= 500 && Promise.reject(new Error(String(response.status)))))
+            },
+            // Not reached: kept on the device until it is.
+            () => {
+              if (server) void queueProgress(server, itemId, body.position, body.duration)
+            },
+          )
+          .catch(() => {})
         if (stopped) saving.current = save
       }
     },
@@ -268,6 +364,7 @@ function Play() {
     () => () => {
       clearTimeout(hideTimer.current)
       clearTimeout(pendingTimer.current)
+      clearTimeout(retryTimer.current)
       clearInterval(held.current)
     },
     [],
@@ -456,10 +553,8 @@ function Play() {
   })
   useEffect(() => () => videoNow.set(null), [])
 
-  const onError = useCallback((message: string) => {
-    setError(message)
-    setLoading(false)
-  }, [])
+  // A failed stream (the network dropped): the recovery path, not an error at once.
+  const onError = useCallback((message: string) => void recoverRef.current(message), [])
   const title = context?.title ?? detail?.title ?? params.title ?? ''
   const buffered = bufferedRanges([{ start: 0, end: loaded }], offset, duration)
 
@@ -475,6 +570,7 @@ function Play() {
           volume={grant ? volume : undefined}
           seekRef={seekRef}
           onTime={(t, playable) => {
+            if (!paused) settled()
             setPosition(offset + t)
             setLoaded(playable)
             report()
@@ -483,6 +579,7 @@ function Play() {
             // Playing again after a start or a wait shows the controls, as the web's `playing` event
             // (not after a skip with them hidden).
             if (!waiting && loadingRef.current && Date.now() > quietUntil.current) reveal()
+            if (!waiting) played.current = true
             loadingRef.current = waiting
             setLoading(waiting)
           }}
@@ -501,6 +598,7 @@ function Play() {
       {loading && !error && (
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
           <ActivityIndicator color={colors.foreground} size="large" accessibilityLabel="Loading" />
+          {reconnecting && <Text style={[type.body, { color: colors.foreground, marginTop: space[4] }]}>Reconnecting…</Text>}
         </View>
       )}
 

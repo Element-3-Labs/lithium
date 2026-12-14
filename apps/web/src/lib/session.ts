@@ -40,9 +40,12 @@ export const session = {
   },
 }
 
-/** Who is signed in on one server (`null`: signed out or refused). Throws when it can't be reached. */
+/**
+ * Who is signed in on one server (`null`: signed out or refused). Throws when it can't be reached, or
+ * doesn't answer in 8 s (a tunnel: the app starts anyway, its kept titles playable).
+ */
 async function whoAmI(key: string): Promise<User | null> {
-  const { data, response } = await api(key).GET('/api/v1/me')
+  const { data, response } = await api(key).GET('/api/v1/me', { signal: AbortSignal.timeout(8000) })
   return response.ok ? (data ?? null) : null
 }
 

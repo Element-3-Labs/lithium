@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { levelGain, unwrap } from '@lithium/core'
 import { readyLeaf } from '@/lib/offline/catalog'
+import { online, reachable } from '@/lib/reachability'
 import { unreachable } from '@/lib/offline/progress'
 import { crossfade, crossfadeFor } from '@/lib/crossfade'
 import { equalizers } from '@/lib/equalizer'
@@ -520,8 +521,13 @@ const detailKey = (entry: Entry) => `${entry.server} ${entry.item.id}`
 const loadedDetail = (entry: Entry) => (entry.item.kind === 'track' ? loaded.get(detailKey(entry)) : undefined)
 /** An item's details from its server; without one (offline), from the copy this device keeps. */
 function fetchDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
-  return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } })).catch((e: unknown) => {
-    const kept = unreachable(e) ? snapshotDetail(entry.server, entry.item.id) : null
+  // Kept on this device: the server gets a few seconds (in a tunnel its answer may never come).
+  const copy = snapshotDetail(entry.server, entry.item.id)
+  // Known out of reach (or no network): the copy's details at once, no wait at a song change.
+  if (copy && (!online.get() || reachable.get()[entry.server] === false)) return Promise.resolve(copy)
+  const signal = AbortSignal.timeout(copy ? 5000 : 30_000)
+  return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } }, signal })).catch((e: unknown) => {
+    const kept = unreachable(e) ? copy : null
     if (kept) return kept
     throw e
   })

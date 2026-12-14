@@ -20,6 +20,8 @@ export function Player({ url, hls, seekTo, paused, volume, seekRef, onTime, onLo
       paused={paused}
       volume={volume}
       progressUpdateInterval={250}
+      // About 10 minutes loaded ahead, so a dropped connection plays on from it (the web's hls.js too).
+      preferredForwardBufferDuration={600}
       onLoadStart={() => onLoading(true)}
       onLoad={() => seekTo > 0 && ref.current?.seek(seekTo)}
       onReadyForDisplay={() => onLoading(false)}

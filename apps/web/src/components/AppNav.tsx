@@ -337,7 +337,7 @@ export function useCanSwitchProfile() {
     if (user?.kind !== 'local') return
     void api()
       .GET('/api/v1/me/profiles')
-      .then(({ data }) => setCanSwitch((data?.length ?? 0) > 1))
+      .then(({ data }) => setCanSwitch((data?.length ?? 0) > 1), () => {})
   }, [user?.kind, user?.id])
   return canSwitch
 }

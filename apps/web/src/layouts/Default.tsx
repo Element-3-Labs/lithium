@@ -9,8 +9,9 @@ import { installTileTaps } from '@/lib/haptics'
 import { installMediaKeysAlways } from '@/lib/mediaSession'
 import { installVoiceKey } from '@/lib/voice'
 import { Menu } from 'lucide-react'
-import { offlineSupported } from '@/lib/offline/actions'
+import { onComeback, reachable } from '@/lib/reachability'
 import { syncOffline } from '@/lib/offline/sync'
+import { flushProgress } from '@/lib/offline/progress'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -45,7 +46,7 @@ import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
 import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
 import { loadEqualizer } from '@/lib/equalizer'
-import { servers } from '@/lib/servers'
+import { api, servers } from '@/lib/servers'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { useHideOnScroll } from '@/hooks/useHideOnScroll'
@@ -98,16 +99,26 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   const stacked = phone && !/^\/server\//.test(location.pathname)
   // TV mode keeps Back's own steps up (each Back a new page, starting on its first media).
   useHistoryTrail(!stacked && !isTv(), location.pathname)
-  // Titles kept offline follow their servers: at start, every 15 minutes, and when the network is back.
+  // Progress made without the server is sent, and titles kept offline follow their servers: at start,
+  // every 15 minutes, and when the network or a server is back (a tunnel ends with no "online" event).
   useEffect(() => {
-    if (!offlineSupported()) return
     const sync = () => void syncOffline()
     sync()
     const every = setInterval(sync, 15 * 60_000)
-    addEventListener('online', sync)
+    // Back: the progress goes at once, not behind the rest of the sync.
+    const off = onComeback(() => {
+      void flushProgress()
+      sync()
+    })
+    // A server out of reach is asked again every 10 s: its return is noticed even with no events
+    // socket to say so (one that never dropped, or waits long to reconnect).
+    const probe = setInterval(() => {
+      for (const [key, up] of Object.entries(reachable.get())) if (!up) void api(key).GET('/api/v1/health', { signal: AbortSignal.timeout(5000) }).catch(() => {})
+    }, 10_000)
     return () => {
       clearInterval(every)
-      removeEventListener('online', sync)
+      clearInterval(probe)
+      off()
     }
   }, [])
   useFollowLibraries()

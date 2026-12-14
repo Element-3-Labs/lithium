@@ -96,6 +96,28 @@ export function useComeback(keys: string[]): number {
   return count
 }
 
+/**
+ * Calls `back(key)` each time server `key` answers again after it didn't (a tunnel's end, the
+ * server restarted), and with no key when the device's network comes back. Returns the unsubscribe.
+ */
+export function onComeback(back: (key?: string) => void): () => void {
+  let seen = reachable.get()
+  let up = online.get()
+  const offReach = reachable.subscribe(() => {
+    const now = reachable.get()
+    for (const [key, ok] of Object.entries(now)) if (ok && seen[key] === false) back(key)
+    seen = now
+  })
+  const offOnline = online.subscribe(() => {
+    if (online.get() && !up) back()
+    up = online.get()
+  })
+  return () => {
+    offReach()
+    offOnline()
+  }
+}
+
 /** Server `key`'s message for when it doesn't answer, if its owner wrote one. */
 export function useUnavailableMessage(key: string | null | undefined): string | null {
   const all = messages.use()

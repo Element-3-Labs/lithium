@@ -321,7 +321,7 @@ function Palette({
     if (user?.kind !== 'local') return
     void api()
       .GET('/api/v1/me/profiles')
-      .then(({ data }) => setProfiles((data ?? []).filter((p) => p.id !== user.id)))
+      .then(({ data }) => setProfiles((data ?? []).filter((p) => p.id !== user.id)), () => {})
   }, [user?.kind, user?.id])
 
   const q = query.trim()
