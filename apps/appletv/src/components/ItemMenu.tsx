@@ -18,7 +18,7 @@ import { Button } from './ui'
 type Item = Schemas['Item']
 
 /** One action of an item's menu; `group` starts a new section (web components/ItemMenu.tsx). */
-export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean }
+export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean; disabled?: boolean }
 
 /** Where a menu opens: under its button (from its left edge), or over a tile. */
 type Anchor = { x: number; y: number; width: number; height: number }
@@ -74,7 +74,8 @@ export function ItemMenuHost() {
             <MenuItem
               icon={action.icon}
               label={action.label}
-              first={i === 0}
+              first={i === menu.actions.findIndex((a) => !a.disabled)}
+              disabled={action.disabled}
               onPress={() => {
                 chosen.current = action.onSelect
                 open.set(null)
@@ -88,9 +89,9 @@ export function ItemMenuHost() {
 }
 
 /** A menu row (web ui/dropdown-menu): no ring, a light fill when focused. */
-export function MenuItem({ icon: Icon, label, count, first, color, onPress }: { icon?: LucideIcon; label: string; count?: number; first?: boolean; color?: string; onPress: () => void }) {
+export function MenuItem({ icon: Icon, label, count, first, color, disabled, onPress }: { icon?: LucideIcon; label: string; count?: number; first?: boolean; color?: string; disabled?: boolean; onPress: () => void }) {
   return (
-    <Focusable ring={false} hasTVPreferredFocus={first} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} radius={radius.sm}>
+    <Focusable ring={false} hasTVPreferredFocus={first} disabled={disabled} accessibilityRole="button" accessibilityLabel={label} accessibilityState={disabled ? { disabled } : undefined} onPress={disabled ? undefined : onPress} radius={radius.sm} style={disabled ? { opacity: 0.5 } : undefined}>
       {({ focused }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[2], paddingVertical: space[1.5], borderRadius: radius.sm, backgroundColor: focused ? colors.foreground15 : undefined }}>
           {Icon && <Icon size={px(16)} color={color ?? colors.muted} />}

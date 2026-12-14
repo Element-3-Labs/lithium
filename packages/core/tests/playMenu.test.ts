@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { playMenu } from '@/lib/playMenu'
+import { playMenu } from '../src/playMenu'
 
 const go = () => {}
 const labels = (m: Parameters<typeof playMenu>[0]) => playMenu(m).map((a) => a.label)

@@ -54,7 +54,7 @@ const SIZE_KEY = 'subtitleSize'
 
 type Panel = 'settings' | 'info' | 'episodes' | 'find'
 
-const optionalNumber = (value: string | undefined) => (value ? Number(value) : null)
+const optionalNumber = (value: string | undefined) => (value && value !== 'off' ? Number(value) : null)
 
 /**
  * Plays a file with the web's player controls (web components/MediaPlayer.tsx in TV mode), or (with
@@ -72,7 +72,7 @@ export default function Screen() {
 }
 
 function Play() {
-  const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string }>()
+  const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string; quality?: string; subimage?: string }>()
   const { grant } = params
   const fileId = grant ? undefined : Number(params.file)
   const itemId = Number(params.item)
@@ -89,10 +89,10 @@ function Play() {
   useArtwork(detail?.colors ? artOf(detail) : startedOn)
   const [context, setContext] = useState<PlayerContext | null>(null)
   const [audio, setAudio] = useState<number | null>(null)
-  const [subtitle, setSubtitle] = useState<number | null>(null)
+  const [subtitle, setSubtitle] = useState<number | null>(optionalNumber(params.subtitle))
   const subtitleRef = useRef(subtitle)
   subtitleRef.current = subtitle
-  const [quality, setQuality] = useState<number | null>(null)
+  const [quality, setQuality] = useState<number | null>(optionalNumber(params.quality))
   const qualityRef = useRef(quality)
   qualityRef.current = quality
   const [size, setSize] = useState<SubtitleSize>('medium')
@@ -154,7 +154,8 @@ function Play() {
       loadingRef.current = true
       const previous = sessionRef.current
       try {
-        const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
+        // Image subtitles are drawn in by the server: asked for at once when chosen before playing ("Play with…").
+        const image = previous ? previous.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image : params.subimage === '1'
         const body = { capabilities: APPLE, start: at, audio_stream: audioStream, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
         const next = await unwrap(
           grant
@@ -167,9 +168,9 @@ function Play() {
         setAudio(next.audio_stream ?? null)
         setPosition(at)
         if (!previous) {
-          // First open: the caster's choice, else the person's subtitle preference (forced by default).
+          // First open: the caster's or "Play with…"'s choice ('off' for none), else the person's subtitle preference (forced by default).
           const language = next.audio_tracks.find((t) => t.index === next.audio_stream)?.language
-          setSubtitle(grant ? optionalNumber(params.subtitle) : initialSubtitle(next.subtitle_tracks, language, userRef.current ?? { subtitle_mode: 'forced' }))
+          setSubtitle(grant || params.subtitle ? optionalNumber(params.subtitle) : initialSubtitle(next.subtitle_tracks, language, userRef.current ?? { subtitle_mode: 'forced' }))
         }
         return next
       } catch (e) {
