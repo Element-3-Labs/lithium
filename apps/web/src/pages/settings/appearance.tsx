@@ -2,11 +2,12 @@ import { PanelLeft, Sparkles, Star } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout from '@/components/SettingsLayout'
-import { ArtworkColorsSwitch, FloatingSwitch, NavSoundSwitch, ScoreIconsSwitch } from '@/components/settings/DeviceControls'
+import { ArtworkColorsSwitch, FloatingSwitch, HapticsSwitch, NavSoundSwitch, ScoreIconsSwitch } from '@/components/settings/DeviceControls'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { artworkColors } from '@/lib/artworkColors'
 import { floatingUi } from '@/lib/floatingUi'
+import { hapticFeedback, hasHaptics } from '@/lib/haptics'
 import { useTitle } from '@/lib/head'
 import { navSound } from '@/lib/navSound'
 import { openSidebarSettings } from '@/lib/sidebar'
@@ -34,10 +35,11 @@ export default function Page() {
   const floating = floatingUi.use()
   const colors = artworkColors.use()
   const sound = navSound.use()
+  const haptics = hapticFeedback.use() && hasHaptics()
   const icons = scoreIcons.use()
   const source = ratingSource.use()
   const sourceLabel = RATING_SOURCES.find((s) => s.value === source)?.label ?? 'Best score'
-  const on = [floating && 'Floating', !tv && colors && 'artwork colors', sound && 'sound'].filter(Boolean).join(' · ')
+  const on = [floating && 'Floating', !tv && colors && 'artwork colors', sound && 'sound', haptics && 'haptics'].filter(Boolean).join(' · ')
   return (
     <SettingsLayout title="Appearance" description="How Lithium looks and sounds as you move around, and what your sidebar shows." cards>
       <CardGrid>
@@ -53,6 +55,11 @@ export default function Page() {
           <Row id="nav-sound-heading" title="Navigation sound" hint="A soft tick as you move with the arrow keys or a remote.">
             <NavSoundSwitch />
           </Row>
+          {hasHaptics() && (
+            <Row id="haptics-heading" title="Haptic feedback" hint="A light tap in your hand when you press a button, a tile or a link.">
+              <HapticsSwitch />
+            </Row>
+          )}
         </SettingsSection>
         <SettingsSection icon={Star} title="Ratings" scope="everywhere" status={`${icons ? 'Icons' : 'Names'} · sorted by ${sourceLabel}`}>
           <Row id="score-icons-heading" title="Rating icons" hint="Show IMDb, Rotten Tomatoes, Metacritic and TMDB as small icons instead of their names.">

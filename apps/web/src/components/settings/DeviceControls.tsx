@@ -4,6 +4,7 @@ import { Switch } from '@/components/ui/switch'
 import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { crossfade, setCrossfade } from '@/lib/crossfade'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
+import { hapticFeedback, setHapticFeedback } from '@/lib/haptics'
 import { mediaKeys, mediaKeysAlways, setMediaKeys, setMediaKeysAlways } from '@/lib/mediaSession'
 import { navSound, setNavSound } from '@/lib/navSound'
 import { notifications, requestNotificationPermission, setNotifications } from '@/lib/notifications'
@@ -164,6 +165,12 @@ export function OfflineSettings() {
 export function NavSoundSwitch() {
   const on = navSound.use()
   return <Switch checked={on} onCheckedChange={setNavSound} aria-labelledby="nav-sound-heading" />
+}
+
+/** This device's haptic feedback switch (phone and tablet apps; kept on the device, not the account). */
+export function HapticsSwitch() {
+  const on = hapticFeedback.use()
+  return <Switch checked={on} onCheckedChange={setHapticFeedback} aria-labelledby="haptics-heading" />
 }
 
 /** This device's Floating UI switch (kept on the device, not the account). */
