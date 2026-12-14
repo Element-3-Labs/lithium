@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screen before Android 12: the animated logo's first frame at the 250 dp the web splash plays it at (scripts/splash.sh). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/splash_background" />
+    <item android:width="250dp" android:height="250dp" android:gravity="center" android:drawable="@drawable/splash_logo" />
+</layer-list>

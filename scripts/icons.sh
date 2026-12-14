@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generates every app icon, banner and splash from the logo (assets/lithium-logo.png).
+# Generates every app icon and banner from the logo (assets/lithium-logo.png); the splash screens: scripts/splash.sh.
 # Needs ImageMagick 7 (`magick`). Rerun after changing the logo, then rebuild the apps.
 set -eu
 cd "$(dirname "$0")/.."
@@ -54,7 +54,7 @@ app 1024 "$TMP/desktop.png"
 pnpm --filter desktop exec tauri icon "$TMP/desktop.png" -o "$TMP/desktop-icons" >/dev/null
 for f in 32x32.png 128x128.png 128x128@2x.png icon.icns icon.ico icon.png; do cp "$TMP/desktop-icons/$f" apps/desktop/src-tauri/icons/; done
 
-# 4. Android (TV and phones): launcher icons, adaptive foreground, splash screens, TV banner.
+# 4. Android (TV and phones): launcher icons, adaptive foreground, TV banner (splash: scripts/splash.sh).
 RES=apps/android/android/app/src/main/res
 for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   d=${pair%%:*}; s=${pair##*:}
@@ -65,10 +65,6 @@ for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
   magick -size "${f}x${f}" xc:none \( "$MARK" -resize "${m}x${m}" \) -gravity center -composite "$RES/mipmap-$d/ic_launcher_foreground.png"
 done
 printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">%s</color>\n</resources>\n' "$BG" > "$RES/values/ic_launcher_background.xml"
-for f in "$RES"/drawable*/splash.png; do
-  w=$(magick identify -format %w "$f"); h=$(magick identify -format %h "$f")
-  tile "$w" "$h" 0.28 "$f"
-done
 mkdir -p "$RES/drawable-xhdpi"
 rm -f "$RES/drawable/banner.xml"
 banner 640 360 "$RES/drawable-xhdpi/banner.png"
@@ -78,14 +74,13 @@ app 512 apps/tizen/icon.png
 app 80 apps/webos/icon-80.png
 app 130 apps/webos/icon-130.png
 
-# 6. Xbox (UWP): tiles and splash are transparent; the manifest's BackgroundColor shows behind them.
+# 6. Xbox (UWP): tiles are transparent; the manifest's BackgroundColor shows behind them (splash: scripts/splash.sh).
 X=apps/xbox/Lithium/Assets
 mark 44 "$X/Square44x44Logo.png"
 mark 50 "$X/StoreLogo.png"
 magick -size 150x150 xc:none \( "$MARK" -resize 100x100 \) -gravity center -composite "$X/Square150x150Logo.png"
 magick -size 310x310 xc:none \( "$MARK" -resize 200x200 \) -gravity center -composite "$X/Square310x310Logo.png"
 magick -size 310x150 xc:none \( "$MARK" -resize 100x100 \) -gravity center -composite "$X/Wide310x150Logo.png"
-magick -size 620x300 xc:none \( "$MARK" -resize 200x200 \) -gravity center -composite "$X/SplashScreen.png"
 
 # 7. Apple TV: opaque app icons (the mark) and top shelf images (mark and name).
 A=apps/appletv/assets/images

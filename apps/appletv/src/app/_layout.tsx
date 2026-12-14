@@ -56,27 +56,34 @@ export default function Layout() {
 
 /**
  * The animated logo over the app at launch (web index.html's #splash), taking over from the native
- * splash's still of its first frame: gone once the saved servers are read, never later than 2 s.
+ * splash's still of its first frame: after 1 s it plays, and goes at its end (or once the saved servers
+ * are read, if later), 8 s at most. Under reduced motion it stays still and goes once they are read.
  */
 function Splash() {
   const { ready } = useServers()
   const still = useReducedMotion()
+  const [playing, setPlaying] = useState(false)
+  const [played, setPlayed] = useState(false)
   const [timeUp, setTimeUp] = useState(false)
   const [shown, setShown] = useState(true)
   const opacity = useRef(new Animated.Value(1)).current
   useEffect(() => {
-    const t = setTimeout(() => setTimeUp(true), 2000)
-    return () => clearTimeout(t)
+    const start = setTimeout(() => setPlaying(true), 1000)
+    const cap = setTimeout(() => setTimeUp(true), 8000)
+    return () => {
+      clearTimeout(start)
+      clearTimeout(cap)
+    }
   }, [])
-  const done = ready || timeUp
+  const done = timeUp || (ready && (played || still))
   useEffect(() => {
-    if (done) Animated.timing(opacity, { toValue: 0, duration: still ? 0 : 300, useNativeDriver: true }).start(() => setShown(false))
+    if (done) Animated.timing(opacity, { toValue: 0, duration: still ? 0 : 150, useNativeDriver: true }).start(() => setShown(false))
   }, [done, opacity, still])
   if (!shown) return null
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', opacity }]}>
-      {/* CSS px on the web: the same 250 points as the native splash, not scaled for TV. */}
-      <Video source={require('../../assets/splash.mp4')} muted paused={still} resizeMode="contain" style={{ width: 250, height: 250 }} />
+      {/* No blend modes here: this copy of the video has the ground blended into its background. CSS px on the web: 250 points, not scaled for TV. */}
+      <Video source={require('../../assets/splash.mp4')} muted paused={still || !playing} onEnd={() => setPlayed(true)} onError={() => setPlayed(true)} resizeMode="contain" style={{ width: 250, height: 250 }} />
     </Animated.View>
   )
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+'s system splash icon: a 288 dp canvas whose middle 192 dp circle shows; the first frame at 230 dp keeps the logo inside it. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="230dp" android:height="230dp" android:gravity="center" android:drawable="@drawable/splash_logo" />
+</layer-list>
