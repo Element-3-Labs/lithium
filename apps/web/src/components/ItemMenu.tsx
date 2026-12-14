@@ -22,14 +22,14 @@ import { noteWatchState } from '@/lib/watchState'
 type Item = Schemas['Item']
 
 /** One action of an item's menu; `group` starts a new section. */
-export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean }
+export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean; /** Says something (a state) rather than doing it. */ disabled?: boolean }
 
 /** The actions, as the right-click menu or the "⋯" menu draws them. */
 function Items({ actions, Item, Separator }: { actions: MenuAction[]; Item: typeof ContextMenuItem | typeof DropdownMenuItem; Separator: typeof ContextMenuSeparator }) {
-  return actions.map(({ label, icon: Icon, onSelect, group }, i) => (
+  return actions.map(({ label, icon: Icon, onSelect, group, disabled }, i) => (
     <Fragment key={label}>
       {group && i > 0 && <Separator />}
-      <Item onSelect={onSelect}>
+      <Item onSelect={onSelect} disabled={disabled}>
         {Icon && <Icon />}
         {label}
       </Item>
@@ -68,13 +68,13 @@ export function ItemContextMenu({ actions, children }: { actions: MenuAction[]; 
 }
 
 /** The same actions behind a visible "⋯" button. */
-export function ItemMenuButton({ actions, label, className, size = 'icon', tabIndex }: { actions: MenuAction[]; label: string; className?: string; size?: 'icon' | 'lg'; tabIndex?: number }) {
+export function ItemMenuButton({ actions, label, text, className, size = 'icon', tabIndex }: { actions: MenuAction[]; label: string; /** Shown beside the "⋯" (it then names the button). */ text?: string; className?: string; size?: 'icon' | 'lg'; tabIndex?: number }) {
   if (!actions.length) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant={size === 'lg' ? 'secondary' : 'ghost'} size={size === 'lg' ? 'lg' : 'icon'} aria-label={label} className={className} tabIndex={tabIndex}>
-          <Ellipsis />
+          <Ellipsis /> {text}
         </Button>
       </DropdownMenuTrigger>
       {/* In a header the menu opens under the button, from its left edge; in a row, from its right. */}

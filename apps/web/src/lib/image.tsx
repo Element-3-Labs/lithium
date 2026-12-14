@@ -42,6 +42,8 @@ export function sizedSrc<T extends string | null | undefined>(src: T, css: numbe
 const cache = new Map<string, Promise<string>>()
 /** The same, once fetched: an image shown again has its URL at once, not a render later. */
 const ready = new Map<string, string>()
+/** How many pictures show each one now: never let go of while shown (WebKit draws it again from the URL when it drops what it decoded). */
+const users = new Map<string, number>()
 const LIMIT = 400
 
 /**
@@ -76,12 +78,25 @@ function fetchImage(server: string, path: string): Promise<string> {
   request.catch(() => cache.delete(id))
   cache.set(id, request)
   if (cache.size > LIMIT) {
-    const [oldest, blob] = cache.entries().next().value as [string, Promise<string>]
-    cache.delete(oldest)
-    ready.delete(oldest)
-    void blob.then(URL.revokeObjectURL, () => {})
+    const oldest = [...cache.keys()].find((key) => !users.get(key))
+    const blob = oldest && cache.get(oldest)
+    if (oldest && blob) {
+      cache.delete(oldest)
+      ready.delete(oldest)
+      void blob.then(URL.revokeObjectURL, () => {})
+    }
   }
   return request
+}
+
+/** Marks the picture `id` shown until the returned function is called. */
+function use(id: string): () => void {
+  users.set(id, (users.get(id) ?? 0) + 1)
+  return () => {
+    const left = (users.get(id) ?? 1) - 1
+    if (left) users.set(id, left)
+    else users.delete(id)
+  }
 }
 
 /** The path of `src` on server `key`, when loading it needs that server's token (another origin). */
@@ -106,7 +121,11 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
     const path = tokenPath(src, server)
     if (!path) return setResolved(src)
     const id = `${entry(server)!.key} ${path}`
-    if (ready.has(id)) return setResolved(ready.get(id))
+    const done = use(id)
+    if (ready.has(id)) {
+      setResolved(ready.get(id))
+      return done
+    }
     let live = true
     fetchImage(entry(server)!.key, path).then(
       (blob) => live && setResolved(blob),
@@ -114,6 +133,7 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
     )
     return () => {
       live = false
+      done()
     }
   }, [src, server])
   return resolved

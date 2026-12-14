@@ -347,6 +347,8 @@ export default function MediaPlayer(props: Props) {
   const convertInstead = useRef(false)
   /** The file failed once and was opened again (a new session) before converting. */
   const reopened = useRef(false)
+  /** A converted session the server had stopped was opened again (once: see `reopenIfStopped`). */
+  const revived = useRef(false)
   /** When the last open asked for its stream: the log says how long it took to sound (a slow start's report). */
   const openedAt = useRef(0)
   /** This device's copy didn't play here: the server's file instead, from where it stopped. */
@@ -468,6 +470,10 @@ export default function MediaPlayer(props: Props) {
         recordPlayer('hls-error', { type: data.type, details: data.details, fatal: data.fatal, response: data.response?.code })
         if (!data.fatal) return
         if (data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR && playOnFromDevice()) return
+        if (data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR && data.response?.code === 404) {
+          void reopenIfStopped().then((reopened) => reopened || setError('Playback stopped: the stream couldn’t be read.'))
+          return
+        }
         setError('Playback stopped: the stream couldn’t be read.')
       })
       player.loadSource(url)
@@ -547,7 +553,25 @@ export default function MediaPlayer(props: Props) {
       if (!element || element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return
       const reached = navigator.onLine && (await fetch(absolute('/api/v1/health', server), { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false))
       if (!reached) playOnFromDevice()
+      else void reopenIfStopped()
     }, 3000)
+  }
+
+  /**
+   * The server stops a session unused for a minute (a song left paused, or restored and not loaded
+   * yet): one that stalls after that waits forever for what follows. Gone, once per player, a new
+   * session from where it is (paused or not). Whether it reopened.
+   */
+  async function reopenIfStopped(): Promise<boolean> {
+    const current = sessionRef.current
+    if (!current || current.session_id === LOCAL_SESSION || current.method === 'direct' || revived.current) return false
+    const gone = await fetch(absolute(current.url, server), { method: 'HEAD', signal: AbortSignal.timeout(3000) }).then((r) => r.status === 404, () => false)
+    if (!gone || sessionRef.current !== current) return false
+    revived.current = true
+    // As the person left it (the element itself may never have started: it had no data).
+    const paused = pausedRef.current
+    void open(positionRef.current).then((next) => next && paused && media.current?.pause())
+    return true
   }
 
   /** The media element failed (bad stream, unsupported data): say so instead of sitting still. */
@@ -570,6 +594,11 @@ export default function MediaPlayer(props: Props) {
     if (method === 'direct' && session_id !== LOCAL_SESSION && !reopened.current) {
       reopened.current = true
       void open(positionRef.current)
+      return
+    }
+    // A converted stream whose session ended (see `reopenIfStopped`).
+    if (method !== 'direct' && session_id !== LOCAL_SESSION && !revived.current) {
+      void reopenIfStopped().then((reopened) => reopened || (setLoading(false), setError('The converted stream couldn’t be read by this browser.')))
       return
     }
     if (method === 'direct' && session_id !== LOCAL_SESSION && !convertInstead.current && capabilities.current) {
@@ -683,6 +712,9 @@ export default function MediaPlayer(props: Props) {
         setLoading(false)
         latestProps.current.onPausedChange?.(false)
       }
+      // Its time moves with data ahead: no spinner (a song continued in the element of the one
+      // before, prepared or crossfaded, gets no `playing` to clear the one its start showed).
+      else if (!element.paused && element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) setLoading(false)
     }
     updateBuffered()
     void report()

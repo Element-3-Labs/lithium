@@ -1,5 +1,5 @@
 // Instant music: the queue's next song is ready before it's needed, and the one just left stays ready
-// (Next and Previous sound at once, with no new start), a crossfade overlaps two songs then lets the first go, and an album stays gapless.
+// (Next and Previous sound at once, with no new start, and no spinner while they play), a crossfade overlaps two songs then lets the first go, and an album stays gapless.
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/instant-music.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 2+ songs of 10 s or more.
 import { chromium } from 'playwright-core'
@@ -22,6 +22,11 @@ await shown(page)
 const starts = []
 page.on('request', (r) => /\/files\/\d+\/playback/.test(r.url()) && starts.push(r.url()))
 const playing = () => page.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused && a.currentTime > 0.02).length)
+// Playing on: no spinner on Play (a song continued in an element already playing gets no `playing` event).
+const noSpinner = async (when) => {
+  await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 1.5), null, { timeout: 20000 })
+  if (await page.getByRole('region', { name: /Now playing/ }).locator('.animate-spin').count()) throw new Error(`the music bar shows a spinner while the song plays, ${when}`)
+}
 const playAlbum = async () => {
   await page.getByRole('link', { name: library, exact: true }).click()
   await page.waitForURL(/\/libraries\//)
@@ -42,6 +47,7 @@ await page.waitForFunction(() => { const a = document.querySelector('audio'); re
 const took = Date.now() - at
 if (took > 500) throw new Error(`Next took ${took} ms`)
 if (starts.length !== before) throw new Error(`Next started the song again: ${starts.slice(before)}`)
+await noSpinner('after Next')
 
 step('Previous, right after: the song just left plays again at once, from its start')
 const beforePrevious = starts.length
@@ -51,6 +57,7 @@ await page.waitForFunction(() => { const a = document.querySelector('audio'); re
 const backTook = Date.now() - back
 if (backTook > 500) throw new Error(`Previous took ${backTook} ms`)
 if (starts.length !== beforePrevious) throw new Error(`Previous started the song again: ${starts.slice(beforePrevious)}`)
+await noSpinner('after Previous')
 
 step('a 3 s crossfade: both songs play together, then the first goes')
 await page.evaluate(() => localStorage.setItem('lithium-crossfade', JSON.stringify({ seconds: 3, albums: false })))
@@ -64,6 +71,7 @@ for (const end = Date.now() + 20000; Date.now() < end && most < 2; ) {
 if (most < 2) throw new Error('the songs never overlapped')
 await page.waitForTimeout(3500)
 if ((await page.evaluate(() => document.querySelectorAll('audio').length)) !== 1) throw new Error('the faded song stayed')
+await noSpinner('after a crossfade')
 
 step('within an album, with albums gapless: no overlap')
 await page.evaluate(() => localStorage.setItem('lithium-crossfade', JSON.stringify({ seconds: 3, albums: true })))

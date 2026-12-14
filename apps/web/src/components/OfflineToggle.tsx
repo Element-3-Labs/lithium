@@ -1,6 +1,7 @@
 import { formatEta } from '@lithium/core'
 import { ArrowDownToLine, CircleCheck, Languages, LoaderCircle, TriangleAlert, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
+import type { MenuAction } from '@/components/ItemMenu'
 import OfflineChoicesDialog from '@/components/OfflineChoicesDialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -21,12 +22,28 @@ const QUALITIES: { value: Quality; label: string; help: string }[] = [
  * it says how far it is, and its menu removes it. A movie, show or season first asks its languages,
  * subtitles and quality; a playlist of videos asks its quality once (Settings changes it).
  */
-export default function OfflineToggle({ server, kind, id, title, video }: { server: string; kind: Root['kind']; id: number; title: string; video: boolean }) {
+export default function OfflineToggle(props: OfflineProps) {
+  const { button, dialogs } = useOfflineToggle(props)
+  return (
+    <>
+      {button}
+      {dialogs}
+    </>
+  )
+}
+
+type OfflineProps = { server: string; kind: Root['kind']; id: number; title: string; video: boolean }
+
+/**
+ * "Keep offline" as a button (with its menu once kept) and as items of a "⋯" menu (phones), with
+ * the dialogs either opens: render `dialogs` with whichever is shown.
+ */
+export function useOfflineToggle({ server, kind, id, title, video }: OfflineProps): { button: ReactNode; actions: MenuAction[]; dialogs: ReactNode } {
   const { roots, leaves } = catalog.use()
   const prefs = offlinePrefs.use()
   const [asking, setAsking] = useState(false)
   const [choosing, setChoosing] = useState(false)
-  if (!offlineSupported()) return null
+  if (!offlineSupported()) return { button: null, actions: [], dialogs: null }
   const key = rootKey(server, kind, id)
   const root = roots.find((r) => r.key === key)
   const keep = (quality: Quality) => void keepOffline(server, kind, id, title, quality)
@@ -52,12 +69,17 @@ export default function OfflineToggle({ server, kind, id, title, video }: { serv
     />
   )
 
-  if (!root)
-    return (
-      <>
-        <Button size="lg" variant="secondary" onClick={() => (video && kind === 'item' ? setChoosing(true) : video && !prefs.quality ? setAsking(true) : keep(prefs.quality ?? 'original'))}>
+  if (!root) {
+    const start = () => (video && kind === 'item' ? setChoosing(true) : video && !prefs.quality ? setAsking(true) : keep(prefs.quality ?? 'original'))
+    return {
+      button: (
+        <Button size="lg" variant="secondary" onClick={start}>
           <ArrowDownToLine /> Keep offline
         </Button>
+      ),
+      actions: [{ label: 'Keep offline', icon: ArrowDownToLine, onSelect: start, group: true }],
+      dialogs: (
+      <>
         {choicesDialog}
         <Dialog open={asking} onOpenChange={setAsking}>
           <DialogContent className="sm:max-w-md">
@@ -87,7 +109,9 @@ export default function OfflineToggle({ server, kind, id, title, video }: { serv
           </DialogContent>
         </Dialog>
       </>
-    )
+      ),
+    }
+  }
 
   const { ready, total, failed, bytes, size } = rootProgress(key)
   const done = total > 0 && ready === total
@@ -99,8 +123,16 @@ export default function OfflineToggle({ server, kind, id, title, video }: { serv
   const prepareEta = track(`offline-button:${key}:copies`, Math.round(preparing.reduce((sum, l) => sum + 1 - (l.progress ?? 0), 0) * 1000))?.eta
   const eta = preparing.length && !bytes ? prepareEta : downloadEta
   const left = eta != null ? ` · ${formatEta(eta)}` : ''
-  return (
-    <>
+  const state = done ? 'Offline' : total && !(preparing.length && !bytes) ? `Offline · ${ready}/${total}${left}` : `Preparing…${left}`
+  const actions: MenuAction[] = [
+    { label: problem ? `${state}: ${problem}` : state, icon: done ? CircleCheck : problem ? TriangleAlert : LoaderCircle, onSelect: () => {}, group: true, disabled: true },
+    ...(choicesDialog ? [{ label: 'Change offline languages…', icon: Languages, onSelect: () => setChoosing(true) }] : []),
+    { label: 'Remove from this device', icon: Trash2, onSelect: () => void removeOffline(key) },
+  ]
+  return {
+    actions,
+    dialogs: choicesDialog,
+    button: (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button size="lg" variant="secondary" aria-label={`Offline: ${done ? 'on this device' : `${ready} of ${total} ready${left}`}`}>
@@ -111,7 +143,7 @@ export default function OfflineToggle({ server, kind, id, title, video }: { serv
           ) : (
             <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" aria-hidden />
           )}
-          {done ? 'Offline' : total && !(preparing.length && !bytes) ? `Offline · ${ready}/${total}${left}` : `Preparing…${left}`}
+          {state}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
@@ -126,7 +158,6 @@ export default function OfflineToggle({ server, kind, id, title, video }: { serv
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    {choicesDialog}
-    </>
-  )
+    ),
+  }
 }

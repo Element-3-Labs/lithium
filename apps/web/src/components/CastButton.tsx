@@ -76,7 +76,7 @@ const DEVICE: Record<Device, { name: string; label: string; icon: ComponentType<
  * says (read when picked), and this device becomes the remote. Devices need the file (`fileId`).
  * Music from the queue (`queue`) goes to speakers and DLNA TVs, which play the whole queue.
  */
-export default function CastButton({ server, item, fileId, options, queue, onCast, compact, pickerKey }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; queue?: CastQueue; onCast?: () => void; compact?: boolean; pickerKey?: 'page' | 'player' }) {
+export default function CastButton({ server, item, fileId, options, queue, onCast, compact, pickerKey, buttonless }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; queue?: CastQueue; onCast?: () => void; compact?: boolean; pickerKey?: 'page' | 'player'; /** Only the picker, opened through `castPickerOpen` (a menu's "Play on…"). */ buttonless?: boolean }) {
   const [screens, setScreens] = useState<Receiver[]>([])
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState<string | null>(null)
@@ -150,7 +150,7 @@ export default function CastButton({ server, item, fileId, options, queue, onCas
 
   return (
     <>
-      {compact ? (
+      {buttonless ? null : compact ? (
         <Button variant="ghost" size="icon-lg" aria-label="Play on another screen" onClick={opener}>
           <Cast className="size-5" />
         </Button>

@@ -1,9 +1,12 @@
+import { type PluginListenerHandle, registerPlugin } from '@capacitor/core'
+import { shell } from '@/lib/connection'
 import { isDesktop } from '@/lib/desktop'
 
 /**
  * Where this device keeps offline files. One interface over the platform's storage: the browser's
  * private file system (OPFS) in browsers and the TV apps; files on disk, served by a small local
- * server, in the Tauri app (desktops and phones).
+ * server, in the desktop app; files in the app's folder, played from Capacitor's file URLs, in
+ * the iPhone and iPad app.
  */
 export interface OfflineStore {
   /** Downloads `url` into `name`, resuming what's there; reports the bytes held so far. */
@@ -169,6 +172,58 @@ export class NativeStore implements OfflineStore {
   }
 }
 
+/** The iPhone app's files (apps/ios SceneDelegate.swift `OfflinePlugin`). */
+type OfflinePlugin = {
+  put(options: { name: string; url: string; size: number }): Promise<void>
+  cancel(options: { name: string }): Promise<void>
+  bytes(options: { name: string }): Promise<{ bytes: number }>
+  remove(options: { name: string }): Promise<void>
+  usage(): Promise<{ used: number; free: number | null }>
+  link(options: { name: string; ext: string }): Promise<{ url: string }>
+  addListener(event: 'progress', listener: (event: { name: string; bytes: number }) => void): Promise<PluginListenerHandle>
+}
+
+/** A file's extension by its type: the web view types the files it serves by their extension. */
+const EXTENSIONS: Record<string, string> = { 'video/mp4': 'mp4', 'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'text/vtt': 'vtt' }
+
+/**
+ * The iPhone and iPad app's store: plain files in the app's folder, downloaded by the app and played
+ * from Capacitor's file URLs (WebKit's own storage didn't keep big files there reliably).
+ */
+export class CapacitorStore implements OfflineStore {
+  private plugin = registerPlugin<OfflinePlugin>('Offline')
+
+  async put(name: string, url: string, size: number, onBytes: (bytes: number) => void, signal?: AbortSignal) {
+    const listener = await this.plugin.addListener('progress', (event) => event.name === name && onBytes(event.bytes))
+    const stop = () => void this.plugin.cancel({ name })
+    signal?.addEventListener('abort', stop)
+    try {
+      signal?.throwIfAborted()
+      await this.plugin.put({ name, url, size })
+    } finally {
+      signal?.removeEventListener('abort', stop)
+      void listener.remove()
+    }
+  }
+
+  async url(name: string, size: number, type: string) {
+    if ((await this.bytes(name)) !== size) return null
+    return (await this.plugin.link({ name, ext: EXTENSIONS[type] ?? 'mp4' }).catch(() => null))?.url ?? null
+  }
+
+  bytes(name: string) {
+    return this.plugin.bytes({ name }).then((r) => r.bytes, () => 0)
+  }
+
+  remove(name: string) {
+    return this.plugin.remove({ name })
+  }
+
+  usage() {
+    return this.plugin.usage()
+  }
+}
+
 /** Copies kept in the web view's storage before the app had its own: cleared once, the next sync fetches them again into the app's. */
 async function dropOpfsCopies() {
   const DONE = 'lithium-offline-opfs-cleared'
@@ -188,6 +243,9 @@ export function offlineStore(): OfflineStore | null {
   if (current) return current
   if (isDesktop) {
     current = new NativeStore()
+    void dropOpfsCopies()
+  } else if (shell()?.platform === 'ios') {
+    current = new CapacitorStore()
     void dropOpfsCopies()
   } else if (typeof navigator !== 'undefined' && 'storage' in navigator && 'getDirectory' in navigator.storage) current = new OpfsStore()
   return current
