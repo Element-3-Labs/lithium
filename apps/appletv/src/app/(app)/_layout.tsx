@@ -9,6 +9,7 @@ import { MediaInfo } from '@/components/MediaInfo'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
 import { VoiceHost } from '@/components/VoiceHost'
+import { RemoteButtonsDialog } from '@/components/RemoteButtonsDialog'
 import { ShareDialog, SponsorDialog } from '@/components/SponsorDialog'
 import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
@@ -84,6 +85,7 @@ export default function Shell() {
       <MediaInfo />
       <FeedbackDialog />
       <SponsorDialog />
+      <RemoteButtonsDialog />
       <ShareDialog />
     </Animated.View>
   )

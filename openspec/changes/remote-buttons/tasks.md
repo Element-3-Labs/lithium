@@ -1,0 +1,2 @@
+- [x] 1.1 `RemoteButtonsDialog` and its profile menu row
+- [ ] 1.2 Checked on an Apple TV or the simulator (XCUITest can't attach on this Mac)
