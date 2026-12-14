@@ -1,6 +1,6 @@
 // The title page's Play: one press plays; its ▾ (or holding Enter on Play) opens the other ways to play:
-// From the start, Play with… (subtitles and quality chosen before it starts), a show's first episode, and
-// with a remote, ▾ is its own stop beside Play.
+// From the start, Play with… (subtitles and quality chosen before it starts), a show's first episode. Keys
+// and remotes stop on Play alone (the ▾ is for a pointer) and hold it for the menu.
 // Usage: BASE_URL=http://localhost:18802 MOVIE=1 OUT_DIR=… node tests/e2e/play-menu.mjs
 // The server has "Breaking Bad" season 1 and the movie MOVIE with an English text subtitle (a cue at 1–5 s);
 // its owner is `alex` ("a long password").
@@ -44,25 +44,32 @@ try {
     await player.waitFor({ state: 'detached' })
   }
 
-  step('the ▾ beside Play opens its menu from the keyboard; From the start, Play with…, Play on…, no copies to choose')
+  step('holding Enter on Play opens its menu: From the start, Play with…, Play on…, no copies to choose')
   await page.evaluate((id) => fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 5, duration: 10 }) }), movie)
   await page.goto(`${base}/items/${movie}`)
   await shown(page)
-  await more.focus()
-  await page.keyboard.press('Enter')
+  await playButton.focus()
+  await page.keyboard.down('Enter')
+  await page.getByRole('menuitem', { name: 'Play with…' }).waitFor({ timeout: 3000 })
+  await page.keyboard.up('Enter')
+  if (await player.count()) fail('holding Enter also played')
   for (const label of ['From the start', 'Play with…', 'Play on…']) await page.getByRole('menuitem', { name: label }).waitFor()
   if (await page.getByRole('menuitem', { name: /^Play from / }).count()) fail('a single copy is offered as a choice')
   for (const gone of ['From the start', 'Play on…', 'Watch trailer']) if (await main.getByRole('button', { name: gone, exact: true }).count()) fail(`"${gone}" is still a button in the row`)
   await page.screenshot({ path: `${out}/play-menu.png` })
   await page.keyboard.press('Escape')
 
-  step('holding Enter on Play opens the same menu')
+  step('the ▾ is for a pointer: Tab passes it; the focus ring goes round both halves')
   await playButton.focus()
-  await page.keyboard.down('Enter')
-  await page.getByRole('menuitem', { name: 'Play with…' }).waitFor({ timeout: 3000 })
-  await page.keyboard.up('Enter')
-  if (await player.count()) fail('holding Enter also played')
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  if ((await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'More ways to play') fail('Tab stops on the ▾')
+  await page.keyboard.press('Shift+Tab')
+  const ring = await page.evaluate(() => {
+    const group = document.activeElement?.closest('.focus-group')
+    return group && [getComputedStyle(group).outlineStyle, getComputedStyle(document.activeElement).outlineStyle]
+  })
+  if (ring?.join() !== 'solid,none') fail(`the ring is not round the whole button: ${ring}`)
+  await page.screenshot({ path: `${out}/play-focus.png` })
 
   step('From the start plays from 0, not from where it was')
   await more.click()
@@ -105,16 +112,18 @@ try {
   await player.getByRole('link', { name: 'S01E01 · Pilot', exact: true }).waitFor()
   await close()
 
-  step('TV mode: → from Play reaches the ▾, OK opens the menu')
+  step('TV mode: → from Play skips the ▾; holding OK on Play opens the menu')
   await page.goto(`${base}/items/${movie}?tv=1`)
   await shown(page)
   await playButton.focus()
   // Arrived with the remote: already using keys (a first arrow on a fresh page only lands on it).
   await page.evaluate(() => document.documentElement.setAttribute('data-keys', ''))
   await page.keyboard.press('ArrowRight')
-  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'More ways to play', null, { timeout: 3000 }).catch(async () => fail(`→ from Play does not reach the ▾: focus on ${await page.evaluate(() => { const a = document.activeElement; return `${a?.tagName} "${a?.getAttribute('aria-label') ?? a?.textContent?.trim().slice(0, 40)}"` })}`))
-  await page.keyboard.press('Enter')
-  await page.getByRole('menuitem', { name: 'Play with…' }).waitFor()
+  if ((await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'More ways to play') fail('→ from Play stops on the ▾')
+  await playButton.focus()
+  await page.keyboard.down('Enter')
+  await page.getByRole('menuitem', { name: 'Play with…' }).waitFor({ timeout: 3000 })
+  await page.keyboard.up('Enter')
   await page.screenshot({ path: `${out}/play-menu-tv.png` })
   await page.keyboard.press('Escape')
 

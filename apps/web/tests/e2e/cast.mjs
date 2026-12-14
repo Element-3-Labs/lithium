@@ -47,11 +47,13 @@ try {
   step('Alex was at 0:20; "Play on…" in the title’s Play menu lists the TV')
   await phone.evaluate((id) => fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 20, duration: 60 }) }), item)
   await phone.goto(`${base}/items/${item}`)
-  // The keyboard alone: Play's ▾, then Play on…, opens the picker; OK on the screen plays there.
-  const more = phone.getByRole('button', { name: 'More ways to play' })
-  await more.waitFor()
-  await more.focus()
-  await phone.keyboard.press('Enter')
+  // The keyboard alone: holding OK on Play opens its menu, Play on… the picker; OK on the screen plays there.
+  const play = phone.locator('main').getByRole('button', { name: /^Resume\b/ })
+  await play.waitFor()
+  await play.focus()
+  await phone.keyboard.down('Enter')
+  await phone.getByRole('menuitem', { name: 'Play on…' }).waitFor({ timeout: 3000 })
+  await phone.keyboard.up('Enter')
   const playOn = phone.getByRole('menuitem', { name: 'Play on…' })
   await playOn.waitFor()
   await playOn.focus()

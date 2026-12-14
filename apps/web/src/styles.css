@@ -111,6 +111,9 @@
   }
   /* One focus style everywhere, readable from the couch. */
   :focus-visible, :root[data-keys] :focus { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+  /* A split button: the ring goes round both halves. */
+  .focus-group:has(:focus-visible), :root[data-keys] .focus-group:has(:focus) { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+  .focus-group :focus-visible, :root[data-keys] .focus-group :focus { outline: none; }
   /* Radios drawn in CSS: WebKit (the desktop and TV apps) keeps a native radio's focus ring square. */
   input[type='radio'] {
     appearance: none; flex: none; margin: 0; width: 1rem; height: 1rem; border-radius: 9999px; cursor: pointer;

@@ -79,7 +79,7 @@ export function ItemMenuButton({ actions, label, text, className, size = 'icon',
         </Button>
       </DropdownMenuTrigger>
       {/* In a header the menu opens under the button, from its left edge; in a row, from its right. */}
-      <DropdownMenuContent align={size === 'lg' ? 'start' : 'end'} className="w-60">
+      <DropdownMenuContent align={size === 'lg' ? 'start' : 'end'} className="min-w-60">
         <Items actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -92,7 +92,7 @@ export function ItemMenuButton({ actions, label, text, className, size = 'icon',
  */
 export function PlayMenuButton({ label, onPlay, actions }: { label: string; onPlay: () => void; actions: MenuAction[] }) {
   return (
-    <span className="inline-flex">
+    <span className="focus-group inline-flex">
       <ItemContextMenu actions={actions}>
         <Button size="lg" onClick={onPlay} className={cn('grow', actions.length && 'rounded-r-none')}>
           <Play className="fill-current" /> {label}
@@ -101,11 +101,12 @@ export function PlayMenuButton({ label, onPlay, actions }: { label: string; onPl
       {actions.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="lg" aria-label="More ways to play" className="rounded-l-none border-l border-primary-foreground/25 px-3">
+            {/* Pointer only: keys and remotes stop on Play alone, and hold it for this menu. */}
+            <Button size="lg" tabIndex={-1} aria-label="More ways to play" className="rounded-l-none border-l border-primary-foreground/25 px-3">
               <ChevronDown />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuContent align="end" className="min-w-72">
             <Items actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
           </DropdownMenuContent>
         </DropdownMenu>
