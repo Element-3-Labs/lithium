@@ -68,6 +68,13 @@ const field = 'block text-sm font-medium'
       <input id="fb-email" name="email" type="email" maxlength="254" autocomplete="email" class="input" />
     </div>
 
+    <div class="hidden" data-kind="issue">
+      <p class="flex gap-3 rounded-xl bg-surface-raised p-4 text-sm leading-relaxed text-muted-foreground">
+        <Icon name="shield" class="mt-0.5 size-4 shrink-0 text-primary" />
+        <span><strong class="font-medium text-foreground">No private data is published online.</strong> Your email is stored securely, and only the Lithium team can read it.</span>
+      </p>
+    </div>
+
     <div class="space-y-1">
       <label class="flex items-center gap-3 text-sm font-medium">
         <input id="fb-github" name="github" type="checkbox" checked aria-describedby="fb-github-note" class="size-4 accent-primary" />

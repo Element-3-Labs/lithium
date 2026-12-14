@@ -58,6 +58,7 @@ console.log('• a feature request is sent, kept off GitHub with Space; closing 
 await page.locator('footer').getByRole('button', { name: 'Declare an issue' }).click()
 await page.getByRole('dialog', { name: 'Declare an issue' }).waitFor()
 assert.equal(await dialog.getByLabel('Title').isVisible(), false)
+assert.equal(await dialog.getByText('No private data is published online.').isVisible(), true)
 await page.keyboard.press('Escape')
 assert.equal(await dialog.isVisible(), false)
 console.log('• “Declare an issue” shows its own fields; Escape closes it')

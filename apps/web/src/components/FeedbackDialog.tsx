@@ -1,5 +1,5 @@
 import { type FeedbackIssue, TEXT_MAX, TITLE_MAX } from '@lithium/core'
-import { Check } from 'lucide-react'
+import { Check, ShieldCheck } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -150,6 +150,15 @@ export default function FeedbackDialog() {
                   </pre>
                 )}
               </div>
+            )}
+
+            {kind === 'issue' && (
+              <p className="flex gap-3 rounded-xl bg-surface-raised p-4 text-sm leading-relaxed text-muted-foreground">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <span>
+                  <strong className="font-medium text-foreground">No private data is published online.</strong> Your email and the diagnostics are stored securely, and only the Lithium team can read them.
+                </span>
+              </p>
             )}
 
             <div className="flex flex-col gap-2">

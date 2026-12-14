@@ -1,5 +1,5 @@
 import { sendFeedback, TEXT_MAX, TITLE_MAX } from '@lithium/core'
-import { Check } from 'lucide-react-native'
+import { Check, ShieldCheck } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
@@ -87,6 +87,14 @@ export function FeedbackDialog() {
                   <Text style={[type.label, { fontWeight: '400', color: colors.foreground }]}>{report ? JSON.stringify(report, null, 2) : '…'}</Text>
                 </View>
               )}
+            </View>
+          )}
+          {kind === 'issue' && (
+            <View style={{ flexDirection: 'row', gap: space[3], borderRadius: radius.xl, backgroundColor: theme.surfaceRaised, padding: space[4] }}>
+              <ShieldCheck size={px(16)} color={theme.accent} style={{ marginTop: px(2) }} />
+              <Text style={[type.bodySm, { flex: 1, color: colors.muted }]}>
+                <Text style={{ fontWeight: '500', color: colors.foreground }}>No private data is published online.</Text> Your email and the diagnostics are stored securely, and only the Lithium team can read them.
+              </Text>
             </View>
           )}
           <View style={{ gap: space[2] }}>

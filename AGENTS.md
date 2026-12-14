@@ -52,6 +52,11 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - **Names link to their page.** Wherever the app names a title, artist, album, track, show, season, episode, playlist or person, the name links to its page (their ids come with the data).
 - **Keys land on content.** A page opened with the keyboard or a remote focuses its first item: mark media tiles `data-media`, or the place to start (a list, a form, the Play button) `data-arrival` (`lib/focusFirstMedia.ts`).
 
+## Feedback issues
+Issues labelled `from app` come from the apps' "Declare an issue". When one says **Diagnostic report: kept privately for the team, ref `<ref>`**, read the full report (kept 90 days) with the team's secret, from the environment, never pasted anywhere:
+`curl -sf -H "Authorization: Bearer $LITHIUM_REPORTS_TOKEN" https://lithium.stream/api/reports/<ref>`.
+It holds private data (server addresses, titles, names): use it to find the cause, and never quote it in an issue, commit or PR.
+
 ## Design (impeccable)
 UI work follows [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Run `/impeccable audit` and `/impeccable polish` on UI changes.
 

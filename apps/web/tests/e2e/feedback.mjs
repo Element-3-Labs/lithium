@@ -99,6 +99,8 @@ try {
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   await page.waitForFunction(() => document.activeElement?.id === 'fb-what', null, { timeout: 2000 }).catch(() => fail('"What happened?" is not focused'))
   if (await dialog.getByLabel('Where?').count()) fail('the dialog still asks where it happened')
+  if (!(await dialog.getByText('No private data is published online.').isVisible())) fail('no notice that nothing private is published')
+  if (!(await dialog.getByText(/the diagnostics are stored securely/).isVisible())) fail('the notice does not say the diagnostics are stored securely')
   if ((await dialog.locator('#fb-email').inputValue()) !== 'alex@example.com') fail('the email is not the profile’s')
   if (await dialog.getByLabel(/Version/).count()) fail('the dialog still asks for the version')
   await page.screenshot({ path: `${out}/feedback-${engine}-issue.png` })
