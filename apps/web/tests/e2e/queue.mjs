@@ -205,6 +205,11 @@ async function run(name) {
   await panel.getByRole('button', { name: /^Repeat/ }).click() // all
   await panel.getByRole('button', { name: /^Repeat/ }).click() // one
   await page.keyboard.press('Escape')
+  // The song's end must be reachable first: a slow CI runner may still be converting or loading it.
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio')
+    return audio && Number.isFinite(audio.duration) && audio.seekable.length > 0 && audio.seekable.end(audio.seekable.length - 1) >= audio.duration - 0.5
+  }, null, { timeout: 30000 })
   await page.evaluate(() => {
     const audio = document.querySelector('audio')
     audio.currentTime = audio.duration - 0.3
@@ -212,7 +217,7 @@ async function run(name) {
   await page.waitForFunction(() => {
     const audio = document.querySelector('audio')
     return audio && audio.currentTime > 0.2 && audio.currentTime < 3
-  }, null, { timeout: 15000 })
+  }, null, { timeout: 30000 })
 
   step('a reload restores the queue in the same music bar, paused, with Play even before anything loads (as on iPhone)')
   // iPhone and iPad load nothing of a song until it plays: here its file never answers.
