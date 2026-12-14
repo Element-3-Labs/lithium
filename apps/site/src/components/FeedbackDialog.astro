@@ -2,6 +2,7 @@
 // "Request a feature" and "Declare an issue": one native <dialog>, opened by any [data-feedback] button.
 // Messages go to /api/feedback (saved, then emailed to the team). Turnstile loads only when it opens.
 import { PLATFORMS } from '../../functions/lib/feedback'
+import { repoUrl } from '../data/site'
 import Icon from './Icon.astro'
 
 // The "Lithium website" Turnstile widget (Cloudflare dashboard → Turnstile), for lithium.stream.
@@ -99,7 +100,7 @@ const field = 'block text-sm font-medium'
     <p class="mt-4 text-xl font-semibold">Thanks, it reached the team</p>
     <p class="mt-2 text-muted-foreground">If you left your email, we’ll get back to you.</p>
     <p id="fb-issue" class="mt-4 hidden">
-      <a target="_blank" rel="noopener" class="font-medium text-primary underline underline-offset-4"></a>
+      <a href={`${repoUrl}/issues`} target="_blank" rel="noopener" class="font-medium text-primary underline underline-offset-4"></a>
     </p>
     <button type="button" class="btn btn-secondary mt-6" data-close>Close</button>
   </div>
