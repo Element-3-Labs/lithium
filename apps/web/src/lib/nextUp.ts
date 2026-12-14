@@ -21,6 +21,81 @@ const KEPT_MS = 45_000
 const ALIVE_MS = 30_000
 let preparing: string | null = null
 
+/** Songs up to this size are held whole in memory, so a lost connection (a tunnel) doesn't stop them. */
+const WHOLE_MAX = 50 * 1024 * 1024
+/** The songs held whole, oldest first: only the last few (playing, next, previous) are kept. */
+const wholes: string[] = []
+const WHOLES_KEPT = 5
+
+/**
+ * Song `url` loaded whole into memory: its `blob:` URL, or null when too big, or when it couldn't be
+ * loaded (it then streams as before). `size`: its size in bytes when known.
+ */
+export async function wholeSong(url: string, size?: number | null): Promise<string | null> {
+  if (size != null && size > WHOLE_MAX) return null
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) })
+    if (!response.ok || Number(response.headers.get('content-length') ?? 0) > WHOLE_MAX) {
+      void response.body?.cancel()
+      return null
+    }
+    const blob = URL.createObjectURL(await response.blob())
+    wholes.push(blob)
+    while (wholes.length > WHOLES_KEPT) URL.revokeObjectURL(wholes.shift()!)
+    return blob
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A converted song (HLS: an init part, then fMP4 fragments) loaded whole into memory as one MP4 file:
+ * its parts put end to end are one. Its `blob:` URL, or null (too big, or not loaded: it streams).
+ */
+export async function wholeConverted(url: string): Promise<string | null> {
+  try {
+    // The server's own origin gives relative URLs: parts resolve against an absolute one.
+    const master = new URL(url, location.href).href
+    const text = async (url: string) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(60_000) })
+      if (!response.ok) throw new Error(`${response.status}`)
+      return response.text()
+    }
+    const lines = (playlist: string) => playlist.split('\n').map((l) => l.trim())
+    // A song's session URL is its media playlist; a master one lists it first.
+    const first = lines(await text(master))
+    const variant = first.some((l) => l.startsWith('#EXT-X-STREAM-INF')) ? first.find((l) => l && !l.startsWith('#')) : null
+    const media = variant ? new URL(variant, master).href : master
+    const playlist = variant ? lines(await text(media)) : first
+    // A playlist still growing (no end) isn't the whole song.
+    if (!playlist.includes('#EXT-X-ENDLIST')) return null
+    const init = playlist.map((l) => /^#EXT-X-MAP:URI="([^"]+)"/.exec(l)?.[1]).find(Boolean)
+    const parts = [...(init ? [init] : []), ...playlist.filter((l) => l && !l.startsWith('#'))].map((u) => new URL(u, media).href)
+    const blobs: Blob[] = []
+    let size = 0
+    for (const part of parts) {
+      const response = await fetch(part, { signal: AbortSignal.timeout(60_000) })
+      if (!response.ok) return null
+      const blob = await response.blob()
+      size += blob.size
+      if (size > WHOLE_MAX) return null
+      blobs.push(blob)
+    }
+    const blob = URL.createObjectURL(new Blob(blobs, { type: 'audio/mp4' }))
+    wholes.push(blob)
+    while (wholes.length > WHOLES_KEPT) URL.revokeObjectURL(wholes.shift()!)
+    return blob
+  } catch {
+    return null
+  }
+}
+
+/** Whether `src` is a song held whole in memory (it plays without the server). */
+export const heldWhole = (src: string | undefined) => !!src && wholes.includes(src)
+
+/** Stops a session on the server: a failed request (a dropped connection) is left to the server's idle limit. */
+const stopSession = (server: string, session: string) => void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session } } }).catch(() => {})
+
 /** Lets a ready song go: its element emptied, its session stopped. */
 function release(key: string) {
   const prepared = ready.get(key)
@@ -31,14 +106,15 @@ function release(key: string) {
   letPlay(prepared.element)
   giveAudio(prepared.element)
   if (prepared.session.session_id !== 'local')
-    void api(prepared.server).DELETE('/api/v1/playback/{session}', { params: { path: { session: prepared.session.session_id } } })
+    stopSession(prepared.server, prepared.session.session_id)
 }
 
 function keep(prepared: Prepared, forMs?: number) {
   release(prepared.key)
   // Paused and waiting: only the player that takes it may start it.
   hold(prepared.element)
-  const url = prepared.session.session_id === 'local' ? null : prepared.element.src
+  // Its session, kept alive (the element may hold the song whole, in memory).
+  const url = prepared.session.session_id === 'local' ? null : absolute(prepared.session.url, prepared.server)
   ready.set(prepared.key, {
     ...prepared,
     timer: forMs ? setTimeout(() => release(prepared.key), forMs) : undefined,
@@ -56,15 +132,28 @@ export async function prepareNext(key: string, server: string, itemId: number, f
     const session =
       (await localSession(server, itemId)) ??
       (fileId == null ? null : await unwrap(api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: fileId } }, body: { capabilities: browserCapabilities(), start: 0, gain_db: appleMobile && gain ? gain : null } })))
-    // A converted song is ready ahead too where the element plays HLS itself (iPhone and iPad).
-    if (!session || !(session.method === 'direct' || appleMobile) || preparing !== key) {
-      // Only files played as they are are buffered ahead (a conversion starts with its player).
-      if (session && session.session_id !== 'local') void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: session.session_id } } })
+    if (!session || preparing !== key) {
+      if (session && session.session_id !== 'local') stopSession(server, session.session_id)
+      return
+    }
+    const url = session.session_id === 'local' ? session.url : absolute(session.url, server)
+    // Loaded whole ahead, so it starts and plays even if the connection drops by then: the file as it
+    // is, or the converted one in one piece (iPhone and iPad play a conversion’s HLS themselves); a
+    // second try on a flaky link.
+    const whole = session.session_id === 'local' ? null : session.method === 'direct' ? ((await wholeSong(url)) ?? (await wholeSong(url))) : appleMobile ? null : ((await wholeConverted(url)) ?? (await wholeConverted(url)))
+    // A conversion not held whole starts with its player (hls.js), except where the element plays HLS.
+    if (session.method !== 'direct' && !whole && !appleMobile) {
+      if (session.session_id !== 'local') stopSession(server, session.session_id)
       return
     }
     const element = takeAudio()
-    element.src = session.session_id === 'local' ? session.url : absolute(session.url, server)
-    if (session.method !== 'direct') fromStart(element)
+    if (preparing !== key) {
+      giveAudio(element)
+      if (session.session_id !== 'local') stopSession(server, session.session_id)
+      return
+    }
+    element.src = whole ?? url
+    if (session.method !== 'direct' && !whole) fromStart(element)
     element.load()
     keep({ key, server, session, element })
   } catch {

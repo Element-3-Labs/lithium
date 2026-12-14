@@ -41,6 +41,9 @@ pub struct Session {
     pub song_length: std::sync::OnceLock<f64>,
 }
 
+/// How many times the idle timeout a session with no FFmpeg running is kept.
+pub const IDLE_DONE_FACTOR: u32 = 10;
+
 impl Session {
     pub fn touch(&self) {
         *self.last_access.lock().expect("session lock") = Instant::now();
@@ -300,13 +303,22 @@ impl Transcoder {
         session.map(|s| s.stop()).is_some()
     }
 
-    /// Stops sessions idle for longer than the idle timeout.
+    /// Stops sessions idle for longer than the idle timeout. One whose FFmpeg isn't running (a
+    /// finished conversion, a file played as it is) costs nothing but its files: it stays ten times
+    /// longer, so a player paused or out of reach a while (a tunnel) finds it again.
     pub fn reap(&self) {
         let expired: Vec<Arc<Session>> = {
             let mut sessions = self.sessions.lock().expect("sessions lock");
             let ids: Vec<String> = sessions
                 .values()
-                .filter(|s| s.last_access.lock().expect("session lock").elapsed() > self.idle)
+                .filter(|s| {
+                    let idle = if s.running() {
+                        self.idle
+                    } else {
+                        self.idle * IDLE_DONE_FACTOR
+                    };
+                    s.last_access.lock().expect("session lock").elapsed() > idle
+                })
                 .map(|s| s.id.clone())
                 .collect();
             ids.iter().filter_map(|id| sessions.remove(id)).collect()

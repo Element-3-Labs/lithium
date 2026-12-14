@@ -312,7 +312,16 @@ async fn session_urls_are_the_authorization_and_expire() {
         StatusCode::NOT_FOUND
     );
 
+    // The sample converts in well under a second: a finished conversion stays ten times the idle
+    // timeout (a player paused, or out of reach a while, finds it again), then goes.
     tokio::time::sleep(Duration::from_millis(1200)).await;
+    f.state.transcoder.reap();
+    assert_eq!(
+        f.get(&format!("/api/v1/playback/{id}/index.m3u8")).await.0,
+        StatusCode::OK,
+        "a finished conversion idle past the timeout is kept"
+    );
+    tokio::time::sleep(Duration::from_millis(9_000)).await;
     f.state.transcoder.reap();
     assert_eq!(
         f.get(&format!("/api/v1/playback/{id}/index.m3u8")).await.0,
@@ -362,6 +371,29 @@ async fn conversions_are_capped() {
             .as_str()
             .unwrap()
             .contains("already converting")
+    );
+}
+
+#[tokio::test]
+#[cfg(unix)]
+async fn a_running_conversion_left_unused_stops_at_the_idle_timeout() {
+    // FFmpeg still running (a long film): its session stops after the plain idle timeout, not ten times it.
+    let bin = tempfile::tempdir().unwrap();
+    let lingering = ffmpeg_running(bin.path(), r#"ffmpeg "$@"; exec sleep 60"#);
+    let Some(f) = fixture_with(&lingering, Some((4, Duration::from_millis(500)))).await else {
+        return;
+    };
+    let (status, session) = f
+        .play(json!({ "capabilities": chrome(), "max_bitrate": 100_000 }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let id = session["session_id"].as_str().unwrap();
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    f.state.transcoder.reap();
+    assert_eq!(
+        f.get(&format!("/api/v1/playback/{id}/index.m3u8")).await.0,
+        StatusCode::NOT_FOUND,
+        "a running conversion idle past the timeout is stopped"
     );
 }
 

@@ -247,40 +247,157 @@ class HapticPlugin: CAPPlugin, CAPBridgedPlugin {
  * answer range requests. The web view's own storage (OPFS) didn't keep them reliably on iPhone.
  * The web side is `CapacitorStore` (apps/web/src/lib/offline/store.ts).
  */
-@objc(OfflinePlugin)
-class OfflinePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDataDelegate {
-    let identifier = "OfflinePlugin"
-    let jsName = "Offline"
-    let pluginMethods: [CAPPluginMethod] = ["put", "cancel", "bytes", "remove", "usage", "link"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+/**
+ * Downloads of kept titles, on a background URLSession: they go on with the app in the background
+ * (or ended by the system, which then relaunches it to finish). One per app, made at launch, so a
+ * relaunch finds its tasks again; a task's `taskDescription` is the file's name.
+ */
+final class OfflineDownloads: NSObject, URLSessionDownloadDelegate {
+    static let shared = OfflineDownloads()
+    /** iOS's handler for a relaunch in the background, called once the session's events are in. */
+    var finishEvents: (() -> Void)?
+    weak var plugin: OfflinePlugin?
 
-    private struct Download {
-        let name: String
+    private struct Waiting {
         let call: CAPPluginCall
         let size: Int64
-        let task: URLSessionDataTask
-        let handle: FileHandle
-        var held: Int64
         var told = Date.distantPast
         var failure: String?
     }
-    /** Every download, by its task; read and changed on `queue` only. */
-    private var downloads: [Int: Download] = [:]
-    private let queue: OperationQueue = {
+    /** The page's calls waiting on a download, by file name; read and changed on `queue` only. */
+    private var waiting: [String: Waiting] = [:]
+    let queue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         return queue
     }()
-    private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: queue)
+    lazy var session: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: "computer.lithium.offline")
+        config.isDiscretionary = false
+        config.sessionSendsLaunchEvents = true
+        return URLSession(configuration: config, delegate: self, delegateQueue: queue)
+    }()
 
-    private var folder: URL {
-        var dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("offline", isDirectory: true)
+    static var folder: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("offline", isDirectory: true)
         if !FileManager.default.fileExists(atPath: dir.path) {
             try? FileManager.default.createDirectory(at: dir.appendingPathComponent("links"), withIntermediateDirectories: true)
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try? dir.setResourceValues(values)
+            var url = dir
+            try? url.setResourceValues(values)
         }
+        try? FileManager.default.createDirectory(at: dir.appendingPathComponent("resume"), withIntermediateDirectories: true)
         return dir
+    }
+    /** Where a stopped download's resume data waits for the next try. */
+    static func resume(_ name: String) -> URL { folder.appendingPathComponent("resume").appendingPathComponent(name) }
+
+    /** Downloads `url` into `name` (`size` bytes), joining a download already running for it. */
+    func start(_ name: String, url: URL, size: Int64, call: CAPPluginCall) {
+        session.getAllTasks { tasks in
+            self.queue.addOperation {
+                self.waiting[name]?.call.reject("replaced")
+                self.waiting[name] = Waiting(call: call, size: size)
+                if tasks.contains(where: { $0.taskDescription == name && $0.state == .running }) { return }
+                let task: URLSessionDownloadTask
+                if let data = try? Data(contentsOf: Self.resume(name)) {
+                    try? FileManager.default.removeItem(at: Self.resume(name))
+                    task = self.session.downloadTask(withResumeData: data)
+                } else {
+                    task = self.session.downloadTask(with: url)
+                }
+                task.taskDescription = name
+                task.resume()
+            }
+        }
+    }
+
+    /** Stops the download of `name`, keeping what it got for the next try unless `forget`. */
+    func stop(_ name: String, forget: Bool, then: @escaping () -> Void) {
+        session.getAllTasks { tasks in
+            let running = tasks.compactMap { $0 as? URLSessionDownloadTask }.filter { $0.taskDescription == name }
+            if running.isEmpty || forget {
+                running.forEach { $0.cancel() }
+                if forget { try? FileManager.default.removeItem(at: Self.resume(name)) }
+                return then()
+            }
+            let group = DispatchGroup()
+            for task in running {
+                group.enter()
+                task.cancel { data in
+                    if let data { try? data.write(to: Self.resume(name)) }
+                    group.leave()
+                }
+            }
+            group.notify(queue: .global(), execute: then)
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite _: Int64) {
+        guard let name = downloadTask.taskDescription, var wait = waiting[name] else { return }
+        // The page hears of it a few times a second, not for every chunk.
+        if Date().timeIntervalSince(wait.told) > 0.25 {
+            wait.told = Date()
+            waiting[name] = wait
+            plugin?.progress(name, totalBytesWritten)
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let name = downloadTask.taskDescription else { return }
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 || status == 206 else {
+            waiting[name]?.failure = "the server answered \(status)"
+            return
+        }
+        // iOS deletes `location` when this returns: the file is moved now.
+        let path = Self.folder.appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: path)
+        do {
+            try FileManager.default.moveItem(at: location, to: path)
+        } catch {
+            waiting[name]?.failure = "the file couldn't be written (is the device full?)"
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let name = task.taskDescription else { return }
+        if let data = (error as NSError?)?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
+            try? data.write(to: Self.resume(name))
+        }
+        guard let wait = waiting.removeValue(forKey: name) else { return }
+        let held = OfflinePlugin.size(Self.folder.appendingPathComponent(name))
+        plugin?.progress(name, held)
+        if let failure = wait.failure { return wait.call.reject(failure) }
+        if let error = error as? URLError, error.code == .cancelled { return wait.call.reject("cancelled") }
+        if let error { return wait.call.reject(error.localizedDescription) }
+        if held != wait.size { return wait.call.reject("the download stopped early") }
+        wait.call.resolve()
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async {
+            self.finishEvents?()
+            self.finishEvents = nil
+        }
+    }
+}
+
+@objc(OfflinePlugin)
+class OfflinePlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "OfflinePlugin"
+    let jsName = "Offline"
+    let pluginMethods: [CAPPluginMethod] = ["put", "cancel", "bytes", "remove", "usage", "link"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+
+    private var folder: URL { OfflineDownloads.folder }
+
+    override func load() {
+        OfflineDownloads.shared.plugin = self
+    }
+
+    func progress(_ name: String, _ bytes: Int64) {
+        notifyListeners("progress", data: ["name": name, "bytes": bytes])
     }
 
     /** The file `name` (the web's `fileName`: letters, digits, `.`, `_`, `-`), never outside the folder. */
@@ -292,88 +409,28 @@ class OfflinePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDataDelegate {
         return (name, folder.appendingPathComponent(name))
     }
 
-    private func size(_ url: URL) -> Int64 {
+    static func size(_ url: URL) -> Int64 {
         ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.int64Value ?? 0
     }
+    private func size(_ url: URL) -> Int64 { Self.size(url) }
 
-    /** Downloads `url` into `name`, resuming what's there; "progress" events say the bytes held. */
+    /** Downloads `url` into `name`; "progress" events say the bytes held. A file there whole is done. */
     @objc func put(_ call: CAPPluginCall) {
         guard let (name, path) = file(call) else { return }
         guard let url = URL(string: call.getString("url") ?? ""), let size = call.getDouble("size").map({ Int64($0) }) else { return call.reject("a URL and a size are needed") }
-        if !FileManager.default.fileExists(atPath: path.path) { FileManager.default.createFile(atPath: path.path, contents: nil) }
-        guard let handle = try? FileHandle(forWritingTo: path) else { return call.reject("the file couldn't be written") }
-        var held = self.size(path)
-        if held > size {
-            try? handle.truncate(atOffset: 0)
-            held = 0
-        }
+        let held = self.size(path)
         if held == size {
-            try? handle.close()
-            notifyListeners("progress", data: ["name": name, "bytes": held])
+            progress(name, held)
             return call.resolve()
         }
-        var request = URLRequest(url: url)
-        if held > 0 { request.setValue("bytes=\(held)-", forHTTPHeaderField: "Range") }
-        queue.addOperation {
-            let task = self.session.dataTask(with: request)
-            self.downloads[task.taskIdentifier] = Download(name: name, call: call, size: size, task: task, handle: handle, held: held)
-            task.resume()
-        }
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        guard var download = downloads[dataTask.taskIdentifier] else { return completionHandler(.cancel) }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard status == 200 || status == 206 else {
-            download.failure = "the server answered \(status)"
-            downloads[dataTask.taskIdentifier] = download
-            return completionHandler(.cancel)
-        }
-        // A server that ignores the range sends everything again.
-        if status == 200 && download.held > 0 {
-            try? download.handle.truncate(atOffset: 0)
-            download.held = 0
-        }
-        _ = try? download.handle.seek(toOffset: UInt64(download.held))
-        downloads[dataTask.taskIdentifier] = download
-        completionHandler(.allow)
-    }
-
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard var download = downloads[dataTask.taskIdentifier] else { return }
-        do {
-            try download.handle.write(contentsOf: data)
-        } catch {
-            download.failure = "the file couldn't be written (is the device full?)"
-            downloads[dataTask.taskIdentifier] = download
-            return dataTask.cancel()
-        }
-        download.held += Int64(data.count)
-        // The page hears of it a few times a second, not for every chunk.
-        if Date().timeIntervalSince(download.told) > 0.25 {
-            download.told = Date()
-            notifyListeners("progress", data: ["name": download.name, "bytes": download.held])
-        }
-        downloads[dataTask.taskIdentifier] = download
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let download = downloads.removeValue(forKey: task.taskIdentifier) else { return }
-        try? download.handle.close()
-        notifyListeners("progress", data: ["name": download.name, "bytes": download.held])
-        if let failure = download.failure { return download.call.reject(failure) }
-        if let error = error as? URLError, error.code == .cancelled { return download.call.reject("cancelled") }
-        if let error { return download.call.reject(error.localizedDescription) }
-        if download.held != download.size { return download.call.reject("the download stopped early") }
-        download.call.resolve()
+        // A part left by the earlier in-app downloads: the background download starts over.
+        if held > 0 { try? FileManager.default.removeItem(at: path) }
+        OfflineDownloads.shared.start(name, url: url, size: size, call: call)
     }
 
     @objc func cancel(_ call: CAPPluginCall) {
         guard let (name, _) = file(call) else { return }
-        queue.addOperation {
-            self.downloads.values.filter { $0.name == name }.forEach { $0.task.cancel() }
-            call.resolve()
-        }
+        OfflineDownloads.shared.stop(name, forget: false) { call.resolve() }
     }
 
     @objc func bytes(_ call: CAPPluginCall) {
@@ -383,8 +440,7 @@ class OfflinePlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDataDelegate {
 
     @objc func remove(_ call: CAPPluginCall) {
         guard let (name, path) = file(call) else { return }
-        queue.addOperation {
-            self.downloads.values.filter { $0.name == name }.forEach { $0.task.cancel() }
+        OfflineDownloads.shared.stop(name, forget: true) {
             try? FileManager.default.removeItem(at: path)
             let links = self.folder.appendingPathComponent("links")
             for link in (try? FileManager.default.contentsOfDirectory(atPath: links.path)) ?? [] where (link as NSString).deletingPathExtension == name {

@@ -72,7 +72,12 @@ let loading: Promise<void> | null = null
 export function loadCatalog(): Promise<void> {
   loading ??= Promise.all([db.all<Root>('root '), db.all<Leaf>('leaf ')]).then(
     ([roots, leaves]) => {
-      catalog.set({ loaded: true, roots, leaves })
+      // Kept meanwhile (pressed while the device's list loaded): added to it, not lost.
+      catalog.set((c) => ({
+        loaded: true,
+        roots: [...roots.filter((r) => !c.roots.some((m) => m.key === r.key)), ...c.roots],
+        leaves: [...leaves.filter((l) => !c.leaves.some((m) => m.key === l.key)), ...c.leaves],
+      }))
       refreshReady()
     },
     () => catalog.set((c) => ({ ...c, loaded: true })),

@@ -5,8 +5,7 @@ import { isDesktop } from '@/lib/desktop'
 /**
  * Where this device keeps offline files. One interface over the platform's storage: the browser's
  * private file system (OPFS) in browsers and the TV apps; files on disk, served by a small local
- * server, in the desktop app; files in the app's folder, played from Capacitor's file URLs, in
- * the iPhone and iPad app.
+ * server, in the desktop app; files in the app's folder in the iPhone, iPad and Android apps.
  */
 export interface OfflineStore {
   /** Downloads `url` into `name`, resuming what's there; reports the bytes held so far. */
@@ -172,7 +171,7 @@ export class NativeStore implements OfflineStore {
   }
 }
 
-/** The iPhone app's files (apps/ios SceneDelegate.swift `OfflinePlugin`). */
+/** The phone apps' files: apps/ios SceneDelegate.swift and apps/android OfflinePlugin.java (`OfflinePlugin`). */
 type OfflinePlugin = {
   put(options: { name: string; url: string; size: number }): Promise<void>
   cancel(options: { name: string }): Promise<void>
@@ -187,8 +186,9 @@ type OfflinePlugin = {
 const EXTENSIONS: Record<string, string> = { 'video/mp4': 'mp4', 'audio/mpeg': 'mp3', 'audio/flac': 'flac', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'text/vtt': 'vtt' }
 
 /**
- * The iPhone and iPad app's store: plain files in the app's folder, downloaded by the app and played
- * from Capacitor's file URLs (WebKit's own storage didn't keep big files there reliably).
+ * The iPhone, iPad and Android apps' store: plain files in the app's folder, downloaded by the app and
+ * played from Capacitor's file URLs on iOS (WebKit's own storage didn't keep big files there reliably),
+ * from a local server on Android (ExoPlayer plays them too).
  */
 export class CapacitorStore implements OfflineStore {
   private plugin = registerPlugin<OfflinePlugin>('Offline')
@@ -244,11 +244,20 @@ export function offlineStore(): OfflineStore | null {
   if (isDesktop) {
     current = new NativeStore()
     void dropOpfsCopies()
-  } else if (shell()?.platform === 'ios') {
+  } else if (shell()?.platform === 'ios' || shell()?.platform === 'android') {
+    // The app's own files: ExoPlayer can't read the web view's (a blob: URL means nothing to it).
     current = new CapacitorStore()
     void dropOpfsCopies()
-  } else if (typeof navigator !== 'undefined' && 'storage' in navigator && 'getDirectory' in navigator.storage) current = new OpfsStore()
+  } else if (opfsWritable()) current = new OpfsStore()
   return current
+}
+
+/**
+ * The browser's private files, written in place: Safari before 26 (and older TV browsers) have the
+ * folder but can't write a file in it, so there Keep offline isn't offered at all.
+ */
+export function opfsWritable(): boolean {
+  return typeof navigator !== 'undefined' && 'storage' in navigator && 'getDirectory' in navigator.storage && typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype
 }
 
 /** A leaf's file name on the device. */

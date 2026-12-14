@@ -55,9 +55,11 @@ async function manifestOf(root: Root): Promise<Manifest> {
     capabilities: browserCapabilities(),
   }
   const client = api(root.server)
+  // A server out of reach can leave it hanging (a tunnel): the sync, and what waits on it, goes on.
+  const signal = AbortSignal.timeout(60_000)
   return root.kind === 'playlist'
-    ? unwrap(client.POST('/api/v1/offline/playlists/{id}', { params: { path: { id: root.id } }, body }))
-    : unwrap(client.POST('/api/v1/offline/items/{id}', { params: { path: { id: root.id } }, body }))
+    ? unwrap(client.POST('/api/v1/offline/playlists/{id}', { params: { path: { id: root.id } }, body, signal }))
+    : unwrap(client.POST('/api/v1/offline/items/{id}', { params: { path: { id: root.id } }, body, signal }))
 }
 
 let running: Promise<void> | null = null
@@ -80,11 +82,13 @@ export function syncOffline(): Promise<void> {
 }
 
 async function runOnce() {
-  // Progress made offline first: the manifests' unwatched episodes depend on it.
-  await flushProgress()
+  // The catalog before anything that needs the server: a start without it (away from home, in a
+  // tunnel) plays kept titles from the device at once.
   const store = offlineStore()
+  if (store) await loadCatalog()
+  // Progress made offline next: the manifests' unwatched episodes depend on it.
+  await flushProgress()
   if (!store) return
-  await loadCatalog()
   for (const root of catalog.get().roots) {
     // Its server forgotten here, or its key renewed: asking would only be refused.
     if (!entry(root.server)) {

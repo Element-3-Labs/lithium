@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { readyLeaf } from './catalog'
+import { loadCatalog, readyLeaf } from './catalog'
 import { offlineStore } from './store'
 import { fileOf, subtitleOf } from './sync'
 
@@ -22,6 +22,8 @@ export const LOCAL_SESSION = 'local'
 
 /** A playback session for item `itemId` of `server` from its copy on this device, or null when it has none. */
 export async function localSession(server: string, itemId: number): Promise<Schemas['PlaybackSession'] | null> {
+  // The catalog may not be read yet (the app just started): asked before the server is.
+  if (offlineStore()) await loadCatalog()
   const leaf = readyLeaf(server, itemId)
   // Only a whole copy: one cut short (or gone) plays from the server, and the next sync fetches it again.
   const url = leaf ? await offlineStore()?.url(fileOf(leaf), leaf.item.size, typeOf(leaf.item)) : null

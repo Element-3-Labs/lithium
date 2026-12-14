@@ -60,8 +60,10 @@ export const servers = createStore<ServerEntry[]>(load())
 
 function save() {
   // The page's own server is found again at each load; it's stored only when it carries a token
-  // (linked from another device), which this browser has no cookie for.
-  write(STORE, JSON.stringify(servers.get().filter((s) => s.url !== '' || s.token).map((s) => ({ ...s, user: null }))))
+  // (linked from another device), which this browser has no cookie for. Who is signed in is kept too:
+  // an app started out of the server's reach (a tunnel) stays signed in, its kept titles at hand,
+  // until the server says otherwise.
+  write(STORE, JSON.stringify(servers.get().filter((s) => s.url !== '' || s.token)))
 }
 
 /** Old single-server storage (address + token) becomes the first entry; its key is filled in on load. */

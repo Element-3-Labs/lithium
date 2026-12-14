@@ -83,6 +83,14 @@ jobs:
           names=$(ls tests/e2e/*.mjs | xargs -n1 basename | sed 's/\.mjs$//' | grep -vxE 'run|fixture' | sort | awk -v s="$SHARD" '(NR - 1) % 4 == s')
           echo "$names" | tr '\n' ' '; echo
           node tests/e2e/run.mjs $names
+      - name: Playback benchmark results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playback-bench-${{ matrix.shard }}
+          path: e2e-home/runs/playback-*/bench.*
+          if-no-files-found: ignore
+          retention-days: 90
       - name: Logs and screenshots of the scripts
         if: failure()
         uses: actions/upload-artifact@v4

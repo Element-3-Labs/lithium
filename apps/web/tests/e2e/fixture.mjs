@@ -75,6 +75,28 @@ export function makeMedia(dir) {
   mkdirSync(join(dir, 'Empty'), { recursive: true })
 }
 
+/**
+ * The playback benchmark's media, made once (kept in E2E_HOME/bench-media-1): a 6-minute 1080p film at
+ * about 8 Mb/s (moving noise, so it doesn't compress away), and an album of four 45 s songs at 320 kb/s.
+ */
+export function benchMedia() {
+  const dir = join(home, 'bench-media-1')
+  if (existsSync(join(dir, 'done'))) return dir
+  rmSync(dir, { recursive: true, force: true })
+  const film = join(dir, 'Films/Long Run (2020)/Long Run (2020).mp4')
+  mkdirSync(dirname(film), { recursive: true })
+  ff('-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=24:d=360,noise=alls=12:allf=t', '-f', 'lavfi', '-i', 'sine=f=440:d=360',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '8M', '-maxrate', '9M', '-bufsize', '16M', '-g', '48', '-sc_threshold', '0', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-shortest', film)
+  const album = join(dir, 'Music/Bench Band/Long Play')
+  mkdirSync(album, { recursive: true })
+  for (const n of [1, 2, 3, 4])
+    ff('-f', 'lavfi', '-i', `sine=f=${200 + n * 60}:d=45`, '-metadata', `title=Track ${n}`, '-metadata', 'artist=Bench Band', '-metadata', 'album_artist=Bench Band',
+      '-metadata', 'album=Long Play', '-metadata', `track=${n}`, '-c:a', 'libmp3lame', '-b:a', '320k', join(album, `0${n} - Track ${n}.mp3`))
+  writeFileSync(join(dir, 'done'), '')
+  return dir
+}
+
 export async function freePort() {
   return new Promise((ok) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
@@ -142,11 +164,12 @@ export async function setupOwner(url) {
 
 /** Waits until no library has metadata, artwork, pictures or genres still to do. Without a TMDB
  * key the server leaves movies waiting for one, so a movie library's pending matches don't count. */
-export async function waitIdle(api, { timeout = 600_000, tmdb = true } = {}) {
+/** Until the libraries are done; `tmdb: false` skips movie details, `metadata: false` every online lookup (scans and files only). */
+export async function waitIdle(api, { timeout = 600_000, tmdb = true, metadata = true } = {}) {
   const until = Date.now() + timeout
   while (Date.now() < until) {
     const libraries = await api.get('/libraries')
-    const busy = libraries.some(({ kind, stats: s }) => s && (((tmdb || kind !== 'movies') && (s.metadata_pending || s.metadata_fetching)) || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
+    const busy = libraries.some(({ kind, stats: s }) => s && ((metadata && (tmdb || kind !== 'movies') && (s.metadata_pending || s.metadata_fetching)) || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
     if (!busy) return
     await new Promise((r) => setTimeout(r, 1000))
   }
