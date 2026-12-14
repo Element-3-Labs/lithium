@@ -45,6 +45,7 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - Mark deliberate shortcuts with a `shortcut:` comment that says what a full solution would need.
 
 ## Product principles
+- **One change, every app.** A change made to one app version (web, desktop, iPhone, Android and Android TV, Apple TV, Tizen, webOS, Xbox) is made to all the others too. When a platform's limits stop it or force it to differ, ask the person what to do there: don't skip it or decide alone.
 - **Content-neutral core.** Never add tracker/indexer definitions, debrid integrations or content catalogs to this repo. Those are addons (PRD §6).
 - **Simple by default.** Every setting needs a working default. Expert options go behind the "Advanced" toggle.
 - **TV-usable.** Every UI must work with a D-pad alone (visible focus, no hover-only actions).
