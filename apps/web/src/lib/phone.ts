@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { appleMobile } from './capabilities'
 import { isTv } from './tv'
 
@@ -20,5 +20,17 @@ const subscribe = (change: () => void) => {
   return () => list.removeEventListener('change', change)
 }
 
-/** `isPhone()`, following the window as it's resized. */
-export const usePhone = () => useSyncExternalStore(subscribe, isPhone, () => false)
+/**
+ * `isPhone()`, following the window as it's resized. Layouts swap their whole tree on it (losing the
+ * page's state), so only a width that stays across the line switches it, not a passing one (Chrome on
+ * Linux crosses it during a full-page screenshot).
+ */
+export const usePhone = () => {
+  const now = useSyncExternalStore(subscribe, isPhone, () => false)
+  const [settled, setSettled] = useState(now)
+  useEffect(() => {
+    const settle = setTimeout(() => setSettled(now), 250)
+    return () => clearTimeout(settle)
+  }, [now])
+  return settled
+}

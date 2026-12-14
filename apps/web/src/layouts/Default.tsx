@@ -94,14 +94,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useEffect(() => servers.get().forEach((s) => loadEqualizer(s.key)), [])
   useScrollMemory()
   useTrackpadBack()
-  // Stacked or not swaps the page's whole tree (losing its state): only a width that stays across
-  // the line switches it, not a passing one (Chrome on Linux crosses it during a full-page screenshot).
-  const [stackWidth, setStackWidth] = useState(phone)
-  useEffect(() => {
-    const settle = setTimeout(() => setStackWidth(phone), 250)
-    return () => clearTimeout(settle)
-  }, [phone])
-  const stacked = stackWidth && !/^\/server\//.test(location.pathname)
+  const stacked = phone && !/^\/server\//.test(location.pathname)
   // TV mode keeps Back's own steps up (each Back a new page, starting on its first media).
   useHistoryTrail(!stacked && !isTv(), location.pathname)
   // Titles kept offline follow their servers: at start, every 15 minutes, and when the network is back.
