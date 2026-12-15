@@ -90,6 +90,8 @@ impl SyncResult {
 pub fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
+        // An address that doesn't answer (another network, a VPN) fails fast, not after a minute.
+        .connect_timeout(Duration::from_secs(10))
         .user_agent(format!("Lithium/{}", crate::VERSION))
         .build()
         .expect("http client")

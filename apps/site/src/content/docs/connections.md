@@ -24,6 +24,7 @@ Then choose what comes over:
 - **People**: for each person of your Plex Home, choose their Lithium account, or **Don't sync** to leave them out.
 - **What comes over**: turn each part on or off: "Watched and where each person stopped", "Play history, with its dates", "Playlists and collections", and "Ratings".
 - **Playlists**: none are chosen at first. Tick the ones you want, or use **All**.
+- Copied playlists keep Plex's order. Each sync puts their songs and videos back in Plex's order, so a playlist reordered in Plex is reordered in Lithium too. Songs you add in Lithium stay, after Plex's.
 
 Lithium syncs every hour, and **Sync now** runs it at once. The card says when it last synced and what changed.
 
@@ -88,7 +89,7 @@ Turn on **Search for them now** to start looking for the new titles right away. 
 
 ## Replace Lithium's data with the service's
 
-Importing only ever adds, and Lithium's own newer state wins. To make the other app the truth again, open its card and choose **Override with …**. Only admins can.
+Importing only ever adds, and Lithium's own newer state wins. To make the other app the truth again, open its card and choose **Override from …**, for example **Override from Plex (Claudy)…** for a Plex server named Claudy. Only admins can.
 
 A window shows what will be erased for each linked person. Type the connection's name to confirm, then choose **Erase and import**. **Keep Lithium's** closes it without changing anything.
 

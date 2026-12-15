@@ -216,31 +216,56 @@ pub async fn servers(
         client_id,
     )
     .await?;
-    Ok(resources
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|r| {
-            r["provides"].as_str().is_some_and(|p| p.contains("server"))
-                && r["owned"].as_bool().unwrap_or(false)
-        })
-        .filter_map(|r| {
-            let connections = r["connections"].as_array().cloned().unwrap_or_default();
-            // A local address first: the servers share the network.
-            let uri = connections
-                .iter()
-                .find(|c| c["local"].as_bool().unwrap_or(false))
-                .or(connections.first())?["uri"]
-                .as_str()?
-                .to_owned();
-            Some((
-                r["clientIdentifier"].as_str()?.to_owned(),
-                r["name"].as_str().unwrap_or("Plex").to_owned(),
-                uri,
-            ))
-        })
-        .collect())
+    let mut servers = Vec::new();
+    for r in resources.as_array().cloned().unwrap_or_default() {
+        if !(r["provides"].as_str().is_some_and(|p| p.contains("server"))
+            && r["owned"].as_bool().unwrap_or(false))
+        {
+            continue;
+        }
+        let (Some(id), Some(uri)) = (
+            r["clientIdentifier"].as_str(),
+            reachable(&r["connections"], token, client_id).await,
+        ) else {
+            continue;
+        };
+        servers.push((
+            id.to_owned(),
+            r["name"].as_str().unwrap_or("Plex").to_owned(),
+            uri,
+        ));
+    }
+    Ok(servers)
+}
+
+/// The first of a server's addresses that answers: local ones first (the servers may share the
+/// network), Plex's relay last. When none answers (yet), the first local one.
+async fn reachable(connections: &Value, token: &str, client_id: &str) -> Option<String> {
+    let mut connections: Vec<&Value> = connections.as_array()?.iter().collect();
+    connections.sort_by_key(|c| {
+        (
+            !c["local"].as_bool().unwrap_or(false),
+            c["relay"].as_bool().unwrap_or(false),
+        )
+    });
+    let uris: Vec<&str> = connections
+        .iter()
+        .filter_map(|c| c["uri"].as_str())
+        .collect();
+    for uri in &uris {
+        let answers = client()
+            .get(format!("{uri}/identity"))
+            .header("X-Plex-Token", token)
+            .header("X-Plex-Client-Identifier", client_id)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success());
+        if answers {
+            return Some((*uri).to_owned());
+        }
+    }
+    uris.first().map(|u| (*u).to_owned())
 }
 
 // ---------- people ----------
@@ -878,7 +903,7 @@ async fn entries(
     Ok((items, missing, repeats))
 }
 
-/// The Lithium playlist made from a Plex one (made once), with the new items added.
+/// The Lithium playlist made from a Plex one (made once), with the new items added, in Plex's order.
 #[allow(clippy::too_many_arguments)]
 async fn copy_playlist(
     state: &AppState,
@@ -920,13 +945,19 @@ async fn copy_playlist(
             id
         }
     };
-    let added = crate::api::playlists::append(state, id, owner, items.into_iter())
+    let added = crate::api::playlists::append(state, id, owner, items.iter().copied())
         .await
         .map_err(|e| anyhow!("{e}"))?;
-    if added > 0 {
+    // Plex's order wins, also for entries copied before and for a playlist reordered in Plex.
+    let moved = crate::api::playlists::follow_order(state, id, &items)
+        .await
+        .map_err(|e| anyhow!("{e}"))?;
+    if added > 0 || moved {
         crate::sync::stamp_playlist(state, id)
             .await
             .map_err(|e| anyhow!("{e}"))?;
+    }
+    if added > 0 {
         result
             .counts
             .entry("playlist items".into())

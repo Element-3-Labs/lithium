@@ -4,7 +4,7 @@
 //! answers `404`, as if it didn't exist. Items are always filtered by what the caller may see
 //! (libraries and age), whoever added them.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use axum::Json;
 use axum::extract::State;
@@ -762,6 +762,40 @@ pub(crate) async fn append(
     }
     tx.commit().await?;
     Ok(added)
+}
+
+/// Puts the playlist's entries of `items` first, in that order, and its other entries after them
+/// in the order they had; whether anything moved.
+pub(crate) async fn follow_order(
+    state: &AppState,
+    id: i64,
+    items: &[i64],
+) -> Result<bool, ApiError> {
+    let mut tx = state.db.begin().await?;
+    let entries: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT id, item_id, position FROM playlist_items WHERE playlist_id = ? ORDER BY position, id",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let rank: HashMap<i64, usize> = items.iter().enumerate().map(|(n, i)| (*i, n)).collect();
+    let mut ordered = entries.clone();
+    // Stable: entries not in `items` keep their order, after the ones that are.
+    ordered.sort_by_key(|(_, item, _)| rank.get(item).copied().unwrap_or(usize::MAX));
+    let mut moved = false;
+    for (n, (entry, _, position)) in ordered.iter().enumerate() {
+        let to = n as i64 + 1;
+        if *position != to {
+            moved = true;
+            sqlx::query("UPDATE playlist_items SET position = ? WHERE id = ?")
+                .bind(to)
+                .bind(entry)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(moved)
 }
 
 /// Removes entries (edit).
