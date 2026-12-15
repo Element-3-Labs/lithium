@@ -283,7 +283,7 @@ fn string<'a>(args: &'a Map<String, Value>, key: &str) -> Result<&'a str, String
 }
 
 /// `?a=1&b=x` from the arguments present (strings, numbers, booleans).
-fn query(pairs: &[(&str, Option<&Value>)]) -> String {
+pub(crate) fn query(pairs: &[(&str, Option<&Value>)]) -> String {
     let parts: Vec<String> = pairs
         .iter()
         .filter_map(|(key, value)| {
@@ -457,6 +457,18 @@ async fn call(
         return Ok(operations(args.get("tag").and_then(Value::as_str)));
     }
     let (method, path, body) = request_for(name, args)?;
+    run(inner, token, method, &path, body).await
+}
+
+/// Calls the API at `path` (under `/api/v1`, with its query) as the holder of `token`: the
+/// response's JSON, or the problem it met.
+pub(crate) async fn run(
+    inner: &Router,
+    token: &str,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<String, String> {
     let mut request = Request::builder()
         .method(method)
         .uri(format!("{PREFIX}{path}"))

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
+use crate::ai;
 use crate::api::files::visible_file;
 use crate::auth::Admin;
 use crate::auth::CurrentUser;
@@ -236,6 +237,118 @@ pub async fn remove(
         let _ = tokio::fs::remove_file(&path).await;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TranslateSubtitle {
+    /// The language to translate into (ISO 639-2, e.g. `fre`; `fr` or `french` work too).
+    pub language: String,
+}
+
+/// Translates a playing track's subtitles with the person's assistant model, cue by cue, the
+/// timings kept. The translation is stored on the server like a downloaded subtitle; the
+/// session's tracks then list it once playback reloads them.
+#[utoipa::path(operation_id = "translate_subtitle", post, path = "/playback/{session}/subtitles/{name}/translate", tag = "playback",
+    params(("session" = String, Path, description = "Session id"), ("name" = String, Path, description = "The track (`<stream index>` or `x<n>`)")),
+    request_body = TranslateSubtitle,
+    responses(
+        (status = 201, body = SubtitleFile),
+        (status = 400, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+        (status = 502, description = "The model didn't translate it", body = crate::error::Problem),
+    ))]
+pub async fn translate(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath((session, name)): ApiPath<(String, String)>,
+    ApiJson(body): ApiJson<TranslateSubtitle>,
+) -> Result<(StatusCode, Json<SubtitleFile>), ApiError> {
+    use crate::subtitles::translate;
+    let session = state
+        .transcoder
+        .get(&session)
+        .filter(|s| s.user_id == current.user.id && s.file_id > 0)
+        .ok_or(ApiError::NotFound)?;
+    let language = subtitles::language(&body.language)
+        .ok_or_else(|| ApiError::BadRequest("unknown language".into()))?;
+    let (_, whole) = crate::api::stream::subtitle_track(&state, &session, &name).await?;
+    let cues = translate::parse(&whole);
+    if cues.is_empty() {
+        return Err(ApiError::BadRequest(
+            "This track has no text to translate.".into(),
+        ));
+    }
+    if cues.len() > 5000 {
+        return Err(ApiError::BadRequest(
+            "This track is too long to translate.".into(),
+        ));
+    }
+    let (model_id, model) = crate::api::assistant::model_for(&state, &current).await?;
+    let job = format!("translate-{}-{name}-{language}", session.file_id);
+    let total = cues.len() as i64;
+    state.jobs.start(
+        &job,
+        &format!("Translating subtitles ({language})"),
+        total,
+        &[],
+    );
+    let mut used = ai::Usage::default();
+    let done = translate::translate(
+        &state.metadata.http.client,
+        &model,
+        &cues,
+        language,
+        |n, usage| {
+            used.input += usage.input;
+            used.output += usage.output;
+            state.jobs.step(&job, None, total - n as i64);
+        },
+    )
+    .await;
+    ai::record(&state.db, model_id, used).await?;
+    let translated = match done {
+        Ok(cues) => {
+            state.jobs.finish(&job, "translated");
+            cues
+        }
+        Err(e) => {
+            state.jobs.finish(&job, "failed");
+            return Err(crate::api::assistant::model_failed(e));
+        }
+    };
+    let dir = state
+        .data_dir
+        .join("subtitles")
+        .join(session.file_id.to_string());
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let path = dir.join(format!("{}.{language}.vtt", uuid::Uuid::new_v4().simple()));
+    tokio::fs::write(&path, translate::write(&translated))
+        .await
+        .map_err(anyhow::Error::from)?;
+    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO subtitles (file_id, language, provider, release, path, added_at)
+         VALUES (?, ?, 'ai', 'Translated', ?, {}) RETURNING id",
+        crate::auth::NOW
+    )))
+    .bind(session.file_id)
+    .bind(language)
+    .bind(path.to_string_lossy())
+    .fetch_one(&state.db)
+    .await?;
+    let file = visible_file(&state, &current, session.file_id).await?;
+    let entry = subtitles::external(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        session.file_id,
+        &file.path,
+    )
+    .await?
+    .into_iter()
+    .find(|e| e.downloaded == Some(id))
+    .ok_or(ApiError::NotFound)?;
+    Ok((StatusCode::CREATED, Json(entry.into())))
 }
 
 async fn read_settings(state: &AppState) -> Result<SubtitleSettings, ApiError> {

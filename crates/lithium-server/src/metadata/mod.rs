@@ -284,6 +284,10 @@ fn short_path(path: &str) -> String {
 
 /// The AI model (its id) that helps matching; none when unset.
 pub const SETTING_MATCHING_AI_MODEL: &str = "matching_ai_model";
+/// The server model that answers people's assistant when they chose none.
+pub const SETTING_ASSISTANT_MODEL: &str = "assistant_default_model";
+/// "off" when admins turned the assistant off for everyone.
+pub const SETTING_ASSISTANT_ENABLED: &str = "assistant_enabled";
 
 pub async fn setting(db: &SqlitePool, key: &str) -> Result<Option<String>> {
     Ok(

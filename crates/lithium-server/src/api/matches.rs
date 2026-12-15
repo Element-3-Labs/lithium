@@ -163,11 +163,12 @@ pub async fn set_ai(
     ApiJson(body): ApiJson<MatchingAi>,
 ) -> Result<Json<MatchingAi>, ApiError> {
     if let Some(id) = body.model_id {
-        let exists: bool =
-            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ai_models WHERE id = ?)")
-                .bind(id)
-                .fetch_one(&state.db)
-                .await?;
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM ai_models WHERE id = ? AND owner_id IS NULL)",
+        )
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
         if !exists {
             return Err(ApiError::BadRequest("no such model".into()));
         }

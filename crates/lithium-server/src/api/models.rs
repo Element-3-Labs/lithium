@@ -1,5 +1,6 @@
-//! AI models, for admins: the services a server can ask (their key sealed, never sent back),
-//! a test, and which one helps matching.
+//! AI models: the server's, which admins set up (one may help matching, those marked for
+//! everyone answer people's assistant), and each person's own (`/me/models`, only ever used for
+//! them). Keys are sealed and never sent back.
 
 use axum::Json;
 use axum::extract::State;
@@ -9,10 +10,9 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::ai::{self, AiKind};
-use crate::auth::Admin;
-use crate::auth::NOW;
+use crate::auth::{Admin, CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
-use crate::metadata::{SETTING_MATCHING_AI_MODEL, set_setting, setting};
+use crate::metadata::{SETTING_ASSISTANT_MODEL, SETTING_MATCHING_AI_MODEL, set_setting, setting};
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 pub struct AiModel {
@@ -34,6 +34,11 @@ pub struct AiModel {
     /// Its calls since it was added.
     #[sqlx(skip)]
     pub all_time: Spend,
+    /// A server model people's assistant may use (a person's own: always false).
+    pub for_everyone: bool,
+    /// Whether it can call tools, which the assistant needs, as its last test found; none:
+    /// untested.
+    pub tools_ok: Option<bool>,
 }
 
 /// What a model's calls used, and cost when it has prices.
@@ -82,13 +87,55 @@ fn cost(spend: &Spend, input: Option<f64>, output: Option<f64>) -> Option<f64> {
 }
 
 const COLUMNS: &str =
-    "id, name, kind, endpoint, model, api_key IS NOT NULL AS key_set, price_input, price_output";
+    "id, name, kind, endpoint, model, api_key IS NOT NULL AS key_set, price_input, price_output,
+     for_everyone, tools_ok";
 
-async fn found(state: &AppState, id: i64) -> Result<AiModel, ApiError> {
+/// Whose models a request reaches: the server's (admins), or a person's own.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Owner {
+    Server,
+    /// A person's (`users.id`); `local_ok` when they're an admin, who may use the server's network.
+    Person {
+        id: i64,
+        local_ok: bool,
+    },
+}
+
+impl Owner {
+    fn of(current: &CurrentUser) -> Self {
+        Self::Person {
+            id: current.user.id,
+            local_ok: crate::library::is_admin(current),
+        }
+    }
+
+    /// The `owner_id` value (`IS ?` matches NULL too).
+    fn id(self) -> Option<i64> {
+        match self {
+            Self::Server => None,
+            Self::Person { id, .. } => Some(id),
+        }
+    }
+
+    /// A person (not an admin) may not point the server at its own network.
+    pub(crate) async fn check_endpoint(self, endpoint: &str) -> Result<(), ApiError> {
+        match self {
+            Self::Person {
+                local_ok: false, ..
+            } if crate::notify::channels::on_own_network(endpoint).await => Err(
+                ApiError::BadRequest(crate::notify::channels::OWN_NETWORK.into()),
+            ),
+            _ => Ok(()),
+        }
+    }
+}
+
+async fn found(state: &AppState, owner: Owner, id: i64) -> Result<AiModel, ApiError> {
     let model: AiModel = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM ai_models WHERE id = ?"
+        "SELECT {COLUMNS} FROM ai_models WHERE id = ? AND owner_id IS ?"
     )))
     .bind(id)
+    .bind(owner.id())
     .fetch_optional(&state.db)
     .await?
     .ok_or(ApiError::NotFound)?;
@@ -136,12 +183,17 @@ fn seal(state: &AppState, key: &str) -> Result<Option<String>, ApiError> {
 #[utoipa::path(get, path = "/models", operation_id = "list_ai_models", tag = "settings",
     responses((status = 200, body = Vec<AiModel>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(State(state): State<AppState>, _: Admin) -> Result<Json<Vec<AiModel>>, ApiError> {
+    listed(&state, Owner::Server).await
+}
+
+async fn listed(state: &AppState, owner: Owner) -> Result<Json<Vec<AiModel>>, ApiError> {
     let models = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM ai_models ORDER BY name, id"
+        "SELECT {COLUMNS} FROM ai_models WHERE owner_id IS ? ORDER BY name, id"
     )))
+    .bind(owner.id())
     .fetch_all(&state.db)
     .await?;
-    Ok(Json(with_spend(&state, models).await?))
+    Ok(Json(with_spend(state, models).await?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -157,6 +209,9 @@ pub struct AiModelInput {
     pub price_input: Option<f64>,
     /// US dollars per million output tokens; none: unknown.
     pub price_output: Option<f64>,
+    /// A server model people's assistant may use (ignored for a person's own).
+    #[serde(default)]
+    pub for_everyone: bool,
 }
 
 /// A price per million tokens: 0 to 10,000 dollars.
@@ -170,8 +225,9 @@ fn checked_price(price: Option<f64>) -> Result<Option<f64>, ApiError> {
 }
 
 /// The checked fields, and the sealed key when one was given.
-fn checked(
+async fn checked(
     state: &AppState,
+    owner: Owner,
     body: &AiModelInput,
 ) -> Result<(String, String, String, Option<String>), ApiError> {
     let name = required(&body.name, "a name")?;
@@ -189,6 +245,7 @@ fn checked(
             .ok_or_else(|| ApiError::BadRequest("this service needs its address".into()))?
             .to_owned(),
     };
+    owner.check_endpoint(&endpoint).await?;
     Ok((
         name,
         endpoint,
@@ -206,13 +263,22 @@ pub async fn create(
     _: Admin,
     ApiJson(body): ApiJson<AiModelInput>,
 ) -> Result<(StatusCode, Json<AiModel>), ApiError> {
-    let (name, endpoint, model, key) = checked(&state, &body)?;
+    created(&state, Owner::Server, body).await
+}
+
+async fn created(
+    state: &AppState,
+    owner: Owner,
+    body: AiModelInput,
+) -> Result<(StatusCode, Json<AiModel>), ApiError> {
+    let (name, endpoint, model, key) = checked(state, owner, &body).await?;
     if key.is_none() && body.kind.needs_key() {
         return Err(ApiError::BadRequest("this service needs an API key".into()));
     }
     let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO ai_models (name, kind, endpoint, model, api_key, price_input, price_output, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+        "INSERT INTO ai_models (name, kind, endpoint, model, api_key, price_input, price_output, owner_id,
+           for_everyone, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     )))
     .bind(name)
     .bind(body.kind)
@@ -221,9 +287,11 @@ pub async fn create(
     .bind(key)
     .bind(checked_price(body.price_input)?)
     .bind(checked_price(body.price_output)?)
+    .bind(owner.id())
+    .bind(matches!(owner, Owner::Server) && body.for_everyone)
     .fetch_one(&state.db)
     .await?;
-    Ok((StatusCode::CREATED, Json(found(&state, id).await?)))
+    Ok((StatusCode::CREATED, Json(found(state, owner, id).await?)))
 }
 
 /// Changes a model; without a new key, the saved one stays.
@@ -237,14 +305,26 @@ pub async fn update(
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<AiModelInput>,
 ) -> Result<Json<AiModel>, ApiError> {
-    let before = found(&state, id).await?;
-    let (name, endpoint, model, key) = checked(&state, &body)?;
+    updated(&state, Owner::Server, id, body).await
+}
+
+async fn updated(
+    state: &AppState,
+    owner: Owner,
+    id: i64,
+    body: AiModelInput,
+) -> Result<Json<AiModel>, ApiError> {
+    let before = found(state, owner, id).await?;
+    let (name, endpoint, model, key) = checked(state, owner, &body).await?;
     if key.is_none() && !before.key_set && body.kind.needs_key() {
         return Err(ApiError::BadRequest("this service needs an API key".into()));
     }
+    // Another service or model can't be trusted to call tools until it's tested again.
+    let same = before.kind == body.kind && before.endpoint == endpoint && before.model == model;
     sqlx::query(
         "UPDATE ai_models SET name = ?, kind = ?, endpoint = ?, model = ?, api_key = coalesce(?, api_key),
-           price_input = ?, price_output = ? WHERE id = ?",
+           price_input = ?, price_output = ?, for_everyone = ?,
+           tools_ok = CASE WHEN ? THEN tools_ok END WHERE id = ?",
     )
     .bind(name)
     .bind(body.kind)
@@ -253,10 +333,12 @@ pub async fn update(
     .bind(key)
     .bind(checked_price(body.price_input)?)
     .bind(checked_price(body.price_output)?)
+    .bind(matches!(owner, Owner::Server) && body.for_everyone)
+    .bind(same)
     .bind(id)
     .execute(&state.db)
     .await?;
-    Ok(Json(found(&state, id).await?))
+    Ok(Json(found(state, owner, id).await?))
 }
 
 /// Removes a model; when it helped matching, none does anymore.
@@ -268,25 +350,25 @@ pub async fn delete(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    // Its spend goes with it (an id can come back for a new model).
+    deleted(&state, Owner::Server, id).await
+}
+
+async fn deleted(state: &AppState, owner: Owner, id: i64) -> Result<StatusCode, ApiError> {
+    found(state, owner, id).await?;
+    // Its spend goes with it (an id can come back for a new model); people who chose it go back to
+    // the default (ON DELETE SET NULL).
     sqlx::query("DELETE FROM ai_usage WHERE model_id = ?")
         .bind(id)
         .execute(&state.db)
         .await?;
-    let gone = sqlx::query("DELETE FROM ai_models WHERE id = ?")
+    sqlx::query("DELETE FROM ai_models WHERE id = ?")
         .bind(id)
         .execute(&state.db)
-        .await?
-        .rows_affected();
-    if gone == 0 {
-        return Err(ApiError::NotFound);
-    }
-    if setting(&state.db, SETTING_MATCHING_AI_MODEL)
-        .await?
-        .as_deref()
-        == Some(&id.to_string())
-    {
-        set_setting(&state.db, SETTING_MATCHING_AI_MODEL, None).await?;
+        .await?;
+    for key in [SETTING_MATCHING_AI_MODEL, SETTING_ASSISTANT_MODEL] {
+        if setting(&state.db, key).await?.as_deref() == Some(&id.to_string()) {
+            set_setting(&state.db, key, None).await?;
+        }
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -294,6 +376,8 @@ pub async fn delete(
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AiModelTest {
     pub ok: bool,
+    /// Whether it called a tool when asked (the assistant needs it); none when it didn't answer.
+    pub tools_ok: Option<bool>,
     /// Why it didn't answer, in the service's words.
     pub message: Option<String>,
 }
@@ -307,25 +391,46 @@ pub async fn test(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<AiModelTest>, ApiError> {
+    tested(&state, Owner::Server, id).await
+}
+
+async fn tested(state: &AppState, owner: Owner, id: i64) -> Result<Json<AiModelTest>, ApiError> {
+    let before = found(state, owner, id).await?;
+    owner.check_endpoint(&before.endpoint).await?;
     let model = ai::load(&state.db, &state.shares.secrets, id)
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?
         .ok_or(ApiError::NotFound)?;
-    Ok(Json(
-        match ai::test(&state.metadata.http.client, &model).await {
-            Ok(usage) => {
-                ai::record(&state.db, id, usage).await?;
-                AiModelTest {
-                    ok: true,
-                    message: None,
-                }
-            }
-            Err(e) => AiModelTest {
+    let client = &state.metadata.http.client;
+    let usage = match ai::test(client, &model).await {
+        Ok(usage) => usage,
+        Err(e) => {
+            return Ok(Json(AiModelTest {
                 ok: false,
+                tools_ok: None,
                 message: Some(e.0),
-            },
-        },
-    ))
+            }));
+        }
+    };
+    ai::record(&state.db, id, usage).await?;
+    // Then whether it can call tools, for the assistant.
+    let tools_ok = match ai::calls_tools(client, &model).await {
+        Ok((ok, usage)) => {
+            ai::record(&state.db, id, usage).await?;
+            ok
+        }
+        Err(_) => false,
+    };
+    sqlx::query("UPDATE ai_models SET tools_ok = ? WHERE id = ?")
+        .bind(tools_ok)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(AiModelTest {
+        ok: true,
+        tools_ok: Some(tools_ok),
+        message: None,
+    }))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -354,6 +459,14 @@ pub async fn catalog(
     _: Admin,
     ApiJson(body): ApiJson<CatalogQuery>,
 ) -> Result<Json<ModelCatalog>, ApiError> {
+    cataloged(&state, Owner::Server, body).await
+}
+
+async fn cataloged(
+    state: &AppState,
+    owner: Owner,
+    body: CatalogQuery,
+) -> Result<Json<ModelCatalog>, ApiError> {
     let endpoint = match body
         .endpoint
         .as_deref()
@@ -367,6 +480,7 @@ pub async fn catalog(
             .ok_or_else(|| ApiError::BadRequest("this service needs its address".into()))?
             .to_owned(),
     };
+    owner.check_endpoint(&endpoint).await?;
     let typed = body
         .api_key
         .as_deref()
@@ -375,10 +489,15 @@ pub async fn catalog(
         .map(str::to_owned);
     let key = match (typed, body.model_id) {
         (Some(key), _) => Some(key),
-        (None, Some(id)) => ai::load(&state.db, &state.shares.secrets, id)
-            .await
-            .map_err(|e| ApiError::BadRequest(e.to_string()))?
-            .and_then(|m| m.key),
+        // Only one of the caller's own models' keys.
+        (None, Some(id)) => ai::load(
+            &state.db,
+            &state.shares.secrets,
+            found(state, owner, id).await?.id,
+        )
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .and_then(|m| m.key),
         (None, None) => None,
     };
     if key.is_none() && body.kind.needs_key() {
@@ -405,4 +524,78 @@ pub async fn catalog(
             },
         },
     ))
+}
+
+// ---- A person's own models ----
+
+/// Your own AI models, for your assistant only.
+#[utoipa::path(get, path = "/me/models", operation_id = "list_my_ai_models", tag = "me",
+    responses((status = 200, body = Vec<AiModel>)))]
+pub async fn list_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Vec<AiModel>>, ApiError> {
+    listed(&state, Owner::of(&current)).await
+}
+
+/// Adds one of your own models. A person (not an admin) can't point it at the server's network.
+#[utoipa::path(post, path = "/me/models", operation_id = "create_my_ai_model", tag = "me",
+    request_body = AiModelInput,
+    responses((status = 201, body = AiModel), (status = 400, body = crate::error::Problem)))]
+pub async fn create_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<AiModelInput>,
+) -> Result<(StatusCode, Json<AiModel>), ApiError> {
+    created(&state, Owner::of(&current), body).await
+}
+
+/// Changes one of your models; without a new key, the saved one stays.
+#[utoipa::path(put, path = "/me/models/{id}", operation_id = "update_my_ai_model", tag = "me",
+    params(("id" = i64, Path, description = "Model id")),
+    request_body = AiModelInput,
+    responses((status = 200, body = AiModel), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn update_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<AiModelInput>,
+) -> Result<Json<AiModel>, ApiError> {
+    updated(&state, Owner::of(&current), id, body).await
+}
+
+/// Removes one of your models.
+#[utoipa::path(delete, path = "/me/models/{id}", operation_id = "delete_my_ai_model", tag = "me",
+    params(("id" = i64, Path, description = "Model id")),
+    responses((status = 204), (status = 404, body = crate::error::Problem)))]
+pub async fn delete_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    deleted(&state, Owner::of(&current), id).await
+}
+
+/// Sends one of your models a tiny request, then checks it can call tools.
+#[utoipa::path(post, path = "/me/models/{id}/test", operation_id = "test_my_ai_model", tag = "me",
+    params(("id" = i64, Path, description = "Model id")),
+    responses((status = 200, body = AiModelTest), (status = 404, body = crate::error::Problem)))]
+pub async fn test_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<AiModelTest>, ApiError> {
+    tested(&state, Owner::of(&current), id).await
+}
+
+/// The models a service offers, to choose from. The key isn't saved.
+#[utoipa::path(post, path = "/me/models/catalog", operation_id = "list_offered_ai_models_for_me", tag = "me",
+    request_body = CatalogQuery,
+    responses((status = 200, body = ModelCatalog), (status = 400, body = crate::error::Problem)))]
+pub async fn catalog_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<CatalogQuery>,
+) -> Result<Json<ModelCatalog>, ApiError> {
+    cataloged(&state, Owner::of(&current), body).await
 }

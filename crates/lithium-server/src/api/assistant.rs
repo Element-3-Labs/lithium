@@ -1,0 +1,1174 @@
+//! The assistant: a person asks in their own words ("a horror movie for tonight") and a model
+//! answers with titles of their libraries, as tiles, and actions as buttons. The model reads
+//! through tools that call this API with the person's own token (so permissions, age limits and
+//! scopes apply unchanged) and never changes anything itself: the person presses the buttons.
+//!
+//! The model is the person's choice, else the server's default; a person's own model is only ever
+//! used for them. Recaps ("Previously on…") are written once per person, episode and language.
+
+use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+use axum::http::{HeaderMap, Method, StatusCode};
+use axum::{Extension, Json, Router, extract::State};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::ai::{self, ToolCall, ToolDef, Turn};
+use crate::api::items::{Item, visible_item};
+use crate::auth::{Admin, CurrentUser, NOW};
+use crate::error::{ApiError, ApiJson};
+use crate::library::is_admin;
+use crate::metadata::{SETTING_ASSISTANT_ENABLED, SETTING_ASSISTANT_MODEL, set_setting, setting};
+
+/// The API router, for the tools' calls (set on the outer router: see `api::router`).
+#[derive(Clone)]
+pub struct ApiRouter(pub Router);
+
+/// Tool rounds before the model must answer, and the time the whole answer may take.
+const MAX_STEPS: usize = 8;
+const MAX_TIME: Duration = Duration::from_secs(120);
+/// What a tool's answer may hold: the model reads it whole.
+const MAX_RESULT: usize = 16_000;
+/// The conversation sent back each time: its last turns.
+const MAX_MESSAGES: usize = 16;
+
+// ---- Which model answers ----
+
+/// A model the person may use for their assistant.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct AssistantModel {
+    pub id: i64,
+    pub name: String,
+    /// One of the person's own models.
+    pub mine: bool,
+    /// Whether it can call tools, as its last test found; none: untested.
+    pub tools_ok: Option<bool>,
+}
+
+/// The person's assistant: whether it's there, the models they may use and which one answers.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MyAssistant {
+    /// An admin can turn the assistant off for everyone.
+    pub enabled: bool,
+    /// On, with a model to answer: the button and the voice fallback are shown.
+    pub available: bool,
+    pub models: Vec<AssistantModel>,
+    /// The model the person chose; none: the server's default.
+    pub chosen: Option<i64>,
+    /// The server's default model, when it has one this person may use.
+    pub default_model: Option<i64>,
+    /// The model that answers now.
+    pub effective: Option<i64>,
+}
+
+async fn enabled(state: &AppState) -> Result<bool, ApiError> {
+    Ok(setting(&state.db, SETTING_ASSISTANT_ENABLED)
+        .await?
+        .as_deref()
+        != Some("off"))
+}
+
+async fn default_model(state: &AppState) -> Result<Option<i64>, ApiError> {
+    Ok(setting(&state.db, SETTING_ASSISTANT_MODEL)
+        .await?
+        .and_then(|v| v.parse().ok()))
+}
+
+/// The models `current` may use: their own, the server's marked for everyone and its default
+/// (an admin: every server model).
+async fn usable(state: &AppState, current: &CurrentUser) -> Result<Vec<AssistantModel>, ApiError> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, owner_id IS NOT NULL AS mine, tools_ok FROM ai_models
+         WHERE owner_id = ?1 OR (owner_id IS NULL AND (for_everyone OR ?2 OR id = ?3))
+         ORDER BY owner_id IS NULL, name, id",
+    )
+    .bind(current.user.id)
+    .bind(is_admin(current))
+    .bind(default_model(state).await?)
+    .fetch_all(&state.db)
+    .await?)
+}
+
+async fn mine(state: &AppState, current: &CurrentUser) -> Result<MyAssistant, ApiError> {
+    let models = usable(state, current).await?;
+    let chosen: Option<i64> = sqlx::query_scalar("SELECT assistant_model FROM users WHERE id = ?")
+        .bind(current.user.id)
+        .fetch_one(&state.db)
+        .await?;
+    let has = |id: &Option<i64>| id.is_some_and(|id| models.iter().any(|m| m.id == id));
+    let default_model = Some(default_model(state).await?).filter(has).flatten();
+    let effective = Some(chosen).filter(has).flatten().or(default_model);
+    let enabled = enabled(state).await?;
+    Ok(MyAssistant {
+        enabled,
+        available: enabled && effective.is_some(),
+        chosen,
+        default_model,
+        effective,
+        models,
+    })
+}
+
+/// Your assistant: whether it's on, the models you may use and which one answers you.
+#[utoipa::path(get, path = "/me/assistant", operation_id = "get_my_assistant", tag = "me",
+    responses((status = 200, body = MyAssistant)))]
+pub async fn get_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<MyAssistant>, ApiError> {
+    Ok(Json(mine(&state, &current).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MyAssistantUpdate {
+    /// The model that answers you; none: the server's default.
+    pub model: Option<i64>,
+}
+
+/// Chooses the model that answers your assistant.
+#[utoipa::path(patch, path = "/me/assistant", operation_id = "update_my_assistant", tag = "me",
+    request_body = MyAssistantUpdate,
+    responses((status = 200, body = MyAssistant), (status = 400, body = crate::error::Problem)))]
+pub async fn update_mine(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<MyAssistantUpdate>,
+) -> Result<Json<MyAssistant>, ApiError> {
+    if let Some(id) = body.model
+        && !usable(&state, &current).await?.iter().any(|m| m.id == id)
+    {
+        return Err(ApiError::BadRequest("you can't use this model".into()));
+    }
+    sqlx::query("UPDATE users SET assistant_model = ? WHERE id = ?")
+        .bind(body.model)
+        .bind(current.user.id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(mine(&state, &current).await?))
+}
+
+/// The assistant for everyone: on or off, and the model that answers people who chose none.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct AssistantSettings {
+    pub enabled: bool,
+    /// One of the server's models; none: only people who chose a model have the assistant.
+    pub default_model: Option<i64>,
+}
+
+/// The assistant's settings (admins).
+#[utoipa::path(get, path = "/assistant/settings", operation_id = "get_assistant_settings", tag = "settings",
+    responses((status = 200, body = AssistantSettings), (status = 403, body = crate::error::Problem)))]
+pub async fn get_settings(
+    State(state): State<AppState>,
+    _: Admin,
+) -> Result<Json<AssistantSettings>, ApiError> {
+    Ok(Json(AssistantSettings {
+        enabled: enabled(&state).await?,
+        default_model: default_model(&state).await?,
+    }))
+}
+
+/// Turns the assistant on or off for everyone, and sets its default model (admins).
+#[utoipa::path(put, path = "/assistant/settings", operation_id = "update_assistant_settings", tag = "settings",
+    request_body = AssistantSettings,
+    responses((status = 200, body = AssistantSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn update_settings(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<AssistantSettings>,
+) -> Result<Json<AssistantSettings>, ApiError> {
+    if let Some(id) = body.default_model {
+        let server: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM ai_models WHERE id = ? AND owner_id IS NULL)",
+        )
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+        if !server {
+            return Err(ApiError::BadRequest("no such server model".into()));
+        }
+    }
+    set_setting(
+        &state.db,
+        SETTING_ASSISTANT_ENABLED,
+        (!body.enabled).then_some("off"),
+    )
+    .await?;
+    let id = body.default_model.map(|id| id.to_string());
+    set_setting(&state.db, SETTING_ASSISTANT_MODEL, id.as_deref()).await?;
+    Ok(Json(body))
+}
+
+/// The model that answers `current`, its key opened; a plain error when there's none.
+pub(crate) async fn model_for(
+    state: &AppState,
+    current: &CurrentUser,
+) -> Result<(i64, ai::Model), ApiError> {
+    let mine = mine(state, current).await?;
+    if !mine.enabled {
+        return Err(ApiError::BadRequest(
+            "The assistant is turned off on this server.".into(),
+        ));
+    }
+    let id = mine.effective.ok_or_else(|| {
+        ApiError::BadRequest(
+            "No AI model answers your assistant: choose one in Settings → AI assistant.".into(),
+        )
+    })?;
+    let model = ai::load(&state.db, &state.shares.secrets, id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?
+        .ok_or(ApiError::NotFound)?;
+    // A person's own model never reaches the server's network (checked again: names move).
+    if mine.models.iter().any(|m| m.id == id && m.mine) && !is_admin(current) {
+        crate::api::models::Owner::Person {
+            id: current.user.id,
+            local_ok: false,
+        }
+        .check_endpoint(&model.endpoint)
+        .await?;
+    }
+    Ok((id, model))
+}
+
+pub(crate) fn model_failed(e: ai::AiError) -> ApiError {
+    ApiError::Rejected(
+        StatusCode::BAD_GATEWAY,
+        format!("The model didn't answer: {e}"),
+    )
+}
+
+// ---- Asking ----
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Speaker {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AssistantMessage {
+    pub role: Speaker,
+    pub text: String,
+}
+
+/// Where the person is, so "this", "who's that actor" and "we" make sense.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct AssistantContext {
+    /// The page shown (`/title/…`, `/libraries/…`).
+    pub page: Option<String>,
+    /// The title whose page is shown.
+    pub title_id: Option<i64>,
+    /// What plays, and where (seconds).
+    pub playing_id: Option<i64>,
+    pub position: Option<f64>,
+    /// Profiles of the person's account watching together (their uids).
+    #[serde(default)]
+    pub watching_with: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AssistantRequest {
+    /// The conversation so far, the newest last (a person's message).
+    pub messages: Vec<AssistantMessage>,
+    #[serde(default)]
+    pub context: AssistantContext,
+    /// The language to answer in (`en`, `fr-CH`…); default: the person's.
+    pub language: Option<String>,
+    /// Asked aloud: the answer gets a short line to say.
+    #[serde(default)]
+    pub spoken: bool,
+}
+
+/// What a button does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionKind {
+    /// Play the items now (in order).
+    Play,
+    Shuffle,
+    /// Add the items to the queue.
+    Queue,
+    /// A radio of music like the items.
+    Radio,
+    /// Save the items as a playlist named `name`.
+    SavePlaylist,
+    /// Ask for a title the server doesn't have (`media`, `provider_id`).
+    Request,
+    /// Add a title to a library's wanted list (`library_id`, `media`, `provider_id`; admins).
+    Follow,
+    /// Match the item (`item_ids[0]`) to `provider_id` (admins).
+    Rematch,
+    /// Open a page (`path`).
+    Open,
+}
+
+/// A button under an answer: nothing happens until the person presses it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AssistantAction {
+    pub kind: ActionKind,
+    pub label: String,
+    #[serde(default)]
+    pub item_ids: Vec<i64>,
+    pub name: Option<String>,
+    /// `movie`, `show` or `album`, for requests and the wanted list.
+    pub media: Option<String>,
+    pub provider_id: Option<String>,
+    pub library_id: Option<i64>,
+    pub path: Option<String>,
+}
+
+/// A row of titles in an answer.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AssistantSection {
+    pub title: String,
+    pub items: Vec<Item>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AssistantAnswer {
+    pub reply: String,
+    pub sections: Vec<AssistantSection>,
+    pub actions: Vec<AssistantAction>,
+    /// A short line to say aloud (asked aloud only).
+    pub said: Option<String>,
+}
+
+/// Asks the assistant: it reads the person's libraries through tools and answers with words,
+/// rows of titles and buttons.
+#[utoipa::path(post, path = "/assistant", operation_id = "ask_assistant", tag = "me",
+    request_body = AssistantRequest,
+    responses((status = 200, body = AssistantAnswer), (status = 400, body = crate::error::Problem),
+        (status = 502, description = "The model didn't answer", body = crate::error::Problem)))]
+pub async fn ask(
+    State(state): State<AppState>,
+    Extension(ApiRouter(inner)): Extension<ApiRouter>,
+    headers: HeaderMap,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<AssistantRequest>,
+) -> Result<Json<AssistantAnswer>, ApiError> {
+    let last = body
+        .messages
+        .last()
+        .filter(|m| m.role == Speaker::User && !m.text.trim().is_empty())
+        .ok_or_else(|| ApiError::BadRequest("ask something".into()))?;
+    if last.text.len() > 2000 || body.messages.iter().any(|m| m.text.len() > 8000) {
+        return Err(ApiError::BadRequest("that's too long to ask".into()));
+    }
+    let token = crate::auth::request_token(&headers)
+        .ok_or(ApiError::Unauthorized)?
+        .to_owned();
+    let (model_id, model) = model_for(&state, &current).await?;
+    let tools = Tools {
+        state: &state,
+        current: &current,
+        inner: &inner,
+        token: &token,
+    };
+    let system = system_prompt(&tools, &body).await?;
+    let mut turns: Vec<Turn> = body
+        .messages
+        .iter()
+        .rev()
+        .take(MAX_MESSAGES)
+        .rev()
+        .map(|m| match m.role {
+            Speaker::User => Turn::User(m.text.clone()),
+            Speaker::Assistant => Turn::Model {
+                text: Some(m.text.clone()),
+                calls: Vec::new(),
+            },
+        })
+        .collect();
+    let defs = tool_defs(is_admin(&current));
+    let answer_only: Vec<ToolDef> = defs
+        .iter()
+        .filter(|d| d.name == "answer")
+        .cloned()
+        .collect();
+    let client = &state.metadata.http.client;
+    let started = Instant::now();
+    for step in 0..=MAX_STEPS {
+        // Out of steps or time: it answers with what it found.
+        let last_step = step == MAX_STEPS || started.elapsed() > MAX_TIME;
+        let offered = if last_step { &answer_only } else { &defs };
+        let (reply, usage) = ai::chat(client, &model, &system, &turns, offered)
+            .await
+            .map_err(model_failed)?;
+        ai::record(&state.db, model_id, usage).await?;
+        if let Some(answer) = reply.calls.iter().find(|c| c.name == "answer") {
+            return Ok(Json(tools.answer(&answer.args, body.spoken).await?));
+        }
+        if reply.calls.is_empty() || last_step {
+            // Words only: an answer without tiles.
+            let text = reply
+                .text
+                .unwrap_or_else(|| "I couldn't find an answer.".into());
+            return Ok(Json(AssistantAnswer {
+                said: body.spoken.then(|| text.clone()),
+                reply: text,
+                sections: Vec::new(),
+                actions: Vec::new(),
+            }));
+        }
+        let mut results = Vec::new();
+        for call in &reply.calls {
+            let text = match tools.run(call).await {
+                Ok(text) => clip(text),
+                Err(problem) => format!("error: {problem}"),
+            };
+            results.push((call.id.clone(), text));
+        }
+        turns.push(Turn::Model {
+            text: reply.text,
+            calls: reply.calls,
+        });
+        turns.push(Turn::Results(results));
+    }
+    unreachable!("the last step always answers")
+}
+
+/// The instructions: who's asking, in which language, their libraries and where they are.
+async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<String, ApiError> {
+    let user = &tools.current.user;
+    let language = body
+        .language
+        .clone()
+        .or_else(|| user.spoken_language.clone())
+        .unwrap_or_else(|| "en".into());
+    let libraries = tools
+        .api(Method::GET, "/libraries", None)
+        .await
+        .unwrap_or_default();
+    let mut context = Vec::new();
+    if let Some(page) = &body.context.page {
+        context.push(format!("The page shown: {page}"));
+    }
+    for (what, id) in [
+        ("The title on screen", body.context.title_id),
+        ("What plays now", body.context.playing_id),
+    ] {
+        if let Some(id) = id
+            && let Ok(item) = visible_item(tools.state, tools.current, id).await
+        {
+            context.push(format!(
+                "{what}: {} (id {}, {:?}{})",
+                item.title,
+                item.id,
+                item.kind,
+                item.year.map(|y| format!(", {y}")).unwrap_or_default()
+            ));
+        }
+    }
+    if let Some(position) = body.context.position {
+        context.push(format!("Playing at {} seconds.", position.round()));
+    }
+    if !body.context.watching_with.is_empty() {
+        context.push(format!(
+            "Watching together, profiles (uids for `tastes`): {}",
+            body.context.watching_with.join(", ")
+        ));
+    }
+    let admin = if is_admin(tools.current) {
+        " This person is an admin: `server_problems` reads the server's errors, and `match_candidates` \
+         finds what a wrongly matched title should be (propose a `rematch`)."
+    } else {
+        ""
+    };
+    Ok(format!(
+        "You are the assistant of Lithium, a media server with libraries of movies, shows, music and radio. \
+         You help {name} find something to watch or listen to, answer questions about titles, make \
+         playlists and requests, and explain what happened in a show without spoiling what's next.{admin}\n\
+         Answer in the language `{language}`, briefly and warmly.\n\
+         Use the tools to find real titles of this person's libraries: never invent a title or an id. \
+         `find_titles` filters by kinds, genres, years, rating and unwatched across libraries; genre names \
+         must be exact: read them with `list_genres`. Prefer titles they haven't watched for suggestions. \
+         For a title the server doesn't have, use `find_to_request` and propose a `request` action.\n\
+         You never change anything yourself: you propose actions as buttons the person presses \
+         (play, shuffle, queue, radio, save_playlist, request, follow, rematch, open).\n\
+         Finish by calling `answer` exactly once: a short reply, sections of item ids to show as tiles \
+         (most relevant first, up to 12 each), and the actions.\n\
+         Their libraries: {libraries}\n{context}",
+        name = user.display_name,
+        context = context.join("\n"),
+    ))
+}
+
+fn clip(mut text: String) -> String {
+    if text.len() > MAX_RESULT {
+        let mut end = MAX_RESULT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+        text.push_str("… (cut: ask for less)");
+    }
+    text
+}
+
+/// Keeps only what helps a model choose: an item's id, kind, title, year, genres, overview
+/// (shortened) and whether it was watched; other objects as they are.
+fn compact(value: Value) -> Value {
+    const KEEP: &[&str] = &[
+        "id",
+        "kind",
+        "title",
+        "year",
+        "genres",
+        "overview",
+        "watched",
+        "library_id",
+        "index_number",
+        "child_count",
+        "air_date",
+    ];
+    match value {
+        Value::Array(list) => Value::Array(list.into_iter().map(compact).collect()),
+        Value::Object(object)
+            if object.contains_key("id")
+                && object.contains_key("kind")
+                && object.contains_key("title") =>
+        {
+            let mut kept = Map::new();
+            for (key, value) in object {
+                if KEEP.contains(&key.as_str()) {
+                    let value = match (key.as_str(), value) {
+                        ("overview", Value::String(text)) => {
+                            Value::String(text.chars().take(240).collect())
+                        }
+                        (_, value) => value,
+                    };
+                    kept.insert(key, value);
+                }
+            }
+            Value::Object(kept)
+        }
+        Value::Object(object) => {
+            Value::Object(object.into_iter().map(|(k, v)| (k, compact(v))).collect())
+        }
+        other => other,
+    }
+}
+
+// ---- Tools ----
+
+fn tool_defs(admin: bool) -> Vec<ToolDef> {
+    let tool = |name: &str, description: &str, properties: Value, required: &[&str]| ToolDef {
+        name: name.into(),
+        description: description.into(),
+        schema: json!({ "type": "object", "properties": properties, "required": required }),
+    };
+    let id = |what: &str| json!({ "type": "integer", "description": what });
+    let text = |what: &str| json!({ "type": "string", "description": what });
+    let ids = |what: &str| json!({ "type": "array", "items": { "type": "integer" }, "description": what });
+    let mut defs = vec![
+        tool(
+            "search",
+            "Find titles (movies, shows, artists, albums, videos) by words of their title.",
+            json!({ "query": text("Words of the title"), "limit": id("How many (default 20)") }),
+            &["query"],
+        ),
+        tool(
+            "get_title",
+            "One title with its details: overview, genres, cast and crew, seasons or tracks.",
+            json!({ "id": id("Item id") }),
+            &["id"],
+        ),
+        tool(
+            "list_genres",
+            "The genres of a library, with how many titles each has: use these exact names.",
+            json!({ "library_id": id("Library id") }),
+            &["library_id"],
+        ),
+        tool(
+            "browse_library",
+            "Titles of one library, optionally filtered by words, genre or unwatched.",
+            json!({ "library_id": id("Library id"), "query": text("Words of the title"),
+                "unwatched": { "type": "boolean" }, "genre": text("An exact genre name"),
+                "sort": text("title, added, year or rating"), "limit": id("How many (default 20)") }),
+            &["library_id"],
+        ),
+        tool(
+            "find_titles",
+            "Titles across libraries matching rules: kinds (movie, show, episode, music for songs, video), \
+             any of these genres, years, minimum rating, unwatched, recently added, length. Up to 12.",
+            json!({
+                "kinds": { "type": "array", "items": { "type": "string" } },
+                "genres": { "type": "array", "items": { "type": "string" } },
+                "libraries": ids("Only these libraries"),
+                "year_from": id("From this year"), "year_to": id("Up to this year"),
+                "min_rating": { "type": "number", "description": "0 to 10" },
+                "unwatched": { "type": "boolean" },
+                "added_within_days": id("Added in the last days"),
+                "max_length_minutes": id("At most this long"),
+                "sort": text("added, title, year, rating or random"),
+            }),
+            &["kinds"],
+        ),
+        tool(
+            "home",
+            "The person's home rows: next (continue watching), recent (recently added), top, rediscover.",
+            json!({ "sections": text("Comma-separated: next, recent, top, rediscover") }),
+            &[],
+        ),
+        tool(
+            "list_playlists",
+            "The person's playlists (Favorites and Later included).",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "radio_genres",
+            "Music genres a radio can play, for a `radio` action on songs.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "find_to_request",
+            "Find a movie, show or album the server may not have, its provider_id, and whether it's here or coming.",
+            json!({ "kind": text("movie, show or album"), "query": text("Its title") }),
+            &["kind", "query"],
+        ),
+        tool(
+            "tastes",
+            "What the given profiles of the person's household watch and listen to: their most played \
+             genres and recent titles. For picks everyone will like.",
+            json!({ "uids": { "type": "array", "items": { "type": "string" }, "description": "Profile uids (default: the person)" } }),
+            &[],
+        ),
+        tool(
+            "episodes_watched",
+            "A show's episodes the person watched, with their overviews, and the next one: what happened so far.",
+            json!({ "show_id": id("The show's id (or one of its episodes')") }),
+            &["show_id"],
+        ),
+    ];
+    if admin {
+        defs.push(tool(
+            "server_problems",
+            "The server's recent warnings and errors, its activity log and its jobs: why something failed.",
+            json!({}),
+            &[],
+        ));
+        defs.push(tool(
+            "match_candidates",
+            "What a title could be matched to at its provider (TMDB, TVmaze, MusicBrainz), best first.",
+            json!({ "id": id("Item id"), "query": text("Other words to search for") }),
+            &["id"],
+        ));
+    }
+    let actions = json!({
+        "type": "array",
+        "items": { "type": "object", "properties": {
+            "kind": { "type": "string", "enum": ["play", "shuffle", "queue", "radio", "save_playlist",
+                "request", "follow", "rematch", "open"] },
+            "label": text("The button's words"),
+            "item_ids": ids("The titles it acts on"),
+            "name": text("A playlist's name"),
+            "media": text("movie, show or album (request, follow)"),
+            "provider_id": text("From find_to_request or match_candidates"),
+            "library_id": id("The library (follow)"),
+            "path": text("A page (open): /title/<id>, /libraries/<id>, /search?q=…"),
+        }, "required": ["kind", "label"] },
+    });
+    defs.push(tool(
+        "answer",
+        "Your answer to the person: call it once, at the end.",
+        json!({
+            "reply": text("What you say: short"),
+            "said": text("A shorter line to say aloud"),
+            "sections": { "type": "array", "items": { "type": "object", "properties": {
+                "title": text("The row's title"), "item_ids": ids("Item ids, most relevant first"),
+            }, "required": ["title", "item_ids"] } },
+            "actions": actions,
+        }),
+        &["reply"],
+    ));
+    defs
+}
+
+/// What tools need: the person, their token for the API, the API itself.
+struct Tools<'a> {
+    state: &'a AppState,
+    current: &'a CurrentUser,
+    inner: &'a Router,
+    token: &'a str,
+}
+
+fn arg_i64(args: &Value, key: &str) -> Result<i64, String> {
+    args[key]
+        .as_i64()
+        .ok_or_else(|| format!("{key} must be an integer"))
+}
+
+fn arg_str<'v>(args: &'v Value, key: &str) -> Result<&'v str, String> {
+    args[key]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("{key} is required"))
+}
+
+impl Tools<'_> {
+    async fn api(&self, method: Method, path: &str, body: Option<Value>) -> Result<String, String> {
+        crate::mcp::run(self.inner, self.token, method, path, body).await
+    }
+
+    /// The API's JSON answer, compacted for the model.
+    async fn read(&self, path: String) -> Result<String, String> {
+        let text = self.api(Method::GET, &path, None).await?;
+        Ok(serde_json::from_str::<Value>(&text)
+            .map(|v| compact(v).to_string())
+            .unwrap_or(text))
+    }
+
+    async fn run(&self, call: &ToolCall) -> Result<String, String> {
+        let args = &call.args;
+        let pairs = |keys: &[(&str, &str)]| {
+            crate::mcp::query(
+                &keys
+                    .iter()
+                    .map(|(param, key)| (*param, args.get(*key)))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let admin = is_admin(self.current);
+        match call.name.as_str() {
+            "search" => {
+                arg_str(args, "query")?;
+                self.read(format!(
+                    "/search{}",
+                    pairs(&[("q", "query"), ("limit", "limit")])
+                ))
+                .await
+            }
+            "get_title" => self.read(format!("/items/{}", arg_i64(args, "id")?)).await,
+            "list_genres" => {
+                self.read(format!(
+                    "/libraries/{}/genres",
+                    arg_i64(args, "library_id")?
+                ))
+                .await
+            }
+            "browse_library" => {
+                let pairs = pairs(&[
+                    ("q", "query"),
+                    ("unwatched", "unwatched"),
+                    ("genre", "genre"),
+                    ("sort", "sort"),
+                    ("limit", "limit"),
+                ]);
+                self.read(format!(
+                    "/libraries/{}/items{pairs}",
+                    arg_i64(args, "library_id")?
+                ))
+                .await
+            }
+            "find_titles" => {
+                let mut rules = args.clone();
+                rules["limit"] = json!(12);
+                let text = self
+                    .api(Method::POST, "/playlists/smart/preview", Some(rules))
+                    .await?;
+                Ok(serde_json::from_str::<Value>(&text)
+                    .map(|v| compact(v).to_string())
+                    .unwrap_or(text))
+            }
+            "home" => {
+                self.read(format!("/home{}", pairs(&[("sections", "sections")])))
+                    .await
+            }
+            "list_playlists" => self.read("/playlists".into()).await,
+            "radio_genres" => self.read("/radio/genres".into()).await,
+            "find_to_request" => {
+                arg_str(args, "kind")?;
+                arg_str(args, "query")?;
+                self.read(format!(
+                    "/requests/search{}",
+                    pairs(&[("kind", "kind"), ("q", "query")])
+                ))
+                .await
+            }
+            "tastes" => self.tastes(args).await,
+            "episodes_watched" => self.episodes_watched(arg_i64(args, "show_id")?).await,
+            "server_problems" if admin => {
+                let logs = self.api(Method::GET, "/server/logs", None).await?;
+                let lines: Vec<Value> = serde_json::from_str::<Vec<Value>>(&logs)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|l| {
+                        matches!(
+                            l["level"].as_str(),
+                            Some("WARN" | "ERROR" | "warn" | "error")
+                        )
+                    })
+                    .rev()
+                    .take(60)
+                    .collect();
+                let activity = self
+                    .api(Method::GET, "/server/activity-log", None)
+                    .await
+                    .unwrap_or_default();
+                let jobs = self
+                    .api(Method::GET, "/activity", None)
+                    .await
+                    .unwrap_or_default();
+                Ok(json!({ "warnings_and_errors": lines, "activity_log": serde_json::from_str::<Value>(&activity).unwrap_or_default(),
+                    "jobs": serde_json::from_str::<Value>(&jobs).unwrap_or_default() })
+                .to_string())
+            }
+            "match_candidates" if admin => {
+                self.read(format!(
+                    "/items/{}/metadata/candidates{}",
+                    arg_i64(args, "id")?,
+                    pairs(&[("q", "query")])
+                ))
+                .await
+            }
+            other => Err(format!("unknown tool {other}")),
+        }
+    }
+
+    /// Most played genres (the last year) and recent titles of the household's profiles.
+    async fn tastes(&self, args: &Value) -> Result<String, String> {
+        let user = &self.current.user;
+        let holder = user.profile_of.unwrap_or(user.id);
+        let mut uids: Vec<String> = args["uids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|u| u.as_str().map(str::to_owned))
+            .take(10)
+            .collect();
+        if uids.is_empty() {
+            uids.push(user.uid.clone());
+        }
+        let mut people = Vec::new();
+        for uid in uids {
+            // Only the person's account and its profiles.
+            let found: Option<(i64, String)> = sqlx::query_as(
+                "SELECT id, display_name FROM users WHERE uid = ? AND (id = ?2 OR profile_of = ?2)",
+            )
+            .bind(&uid)
+            .bind(holder)
+            .fetch_optional(&self.state.db)
+            .await
+            .map_err(|e| e.to_string())?;
+            let Some((id, name)) = found else {
+                continue;
+            };
+            let genres: Vec<(String, i64)> = sqlx::query_as(
+                "SELECT g.value, count(*) AS n FROM plays p
+                   JOIN items i ON i.id = p.item_id
+                   LEFT JOIN items a ON a.id = i.parent_id
+                   LEFT JOIN items b ON b.id = a.parent_id,
+                   json_each(CASE WHEN i.genres != '[]' THEN i.genres WHEN a.genres != '[]' THEN a.genres
+                                  ELSE coalesce(b.genres, '[]') END) g
+                 WHERE p.user_id = ? AND p.started_at >= date('now', '-365 days')
+                 GROUP BY g.value ORDER BY n DESC LIMIT 12",
+            )
+            .bind(id)
+            .fetch_all(&self.state.db)
+            .await
+            .map_err(|e| e.to_string())?;
+            let recent: Vec<String> = sqlx::query_scalar(
+                "SELECT title FROM (
+                   SELECT CASE WHEN i.kind = 'episode' THEN b.title WHEN i.kind = 'track' THEN a.title
+                               ELSE i.title END AS title, max(p.started_at) AS at
+                   FROM plays p JOIN items i ON i.id = p.item_id
+                   LEFT JOIN items a ON a.id = i.parent_id LEFT JOIN items b ON b.id = a.parent_id
+                   WHERE p.user_id = ? GROUP BY 1)
+                 WHERE title IS NOT NULL ORDER BY at DESC LIMIT 12",
+            )
+            .bind(id)
+            .fetch_all(&self.state.db)
+            .await
+            .map_err(|e| e.to_string())?;
+            people.push(
+                json!({ "uid": uid, "name": name, "top_genres": genres, "recent_titles": recent }),
+            );
+        }
+        Ok(Value::Array(people).to_string())
+    }
+
+    /// A show's episodes the person watched (overviews), and the next one, without its overview.
+    async fn episodes_watched(&self, id: i64) -> Result<String, String> {
+        let (show, episodes) = watched_episodes(self.state, self.current, id)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(json!({ "show": show.title, "show_id": show.id, "episodes": episodes }).to_string())
+    }
+
+    /// The model's `answer`, checked: tiles of titles this person may see, actions they may use.
+    async fn answer(&self, args: &Value, spoken: bool) -> Result<AssistantAnswer, ApiError> {
+        let admin = is_admin(self.current);
+        let mut sections = Vec::new();
+        let mut seen = HashSet::new();
+        for section in args["sections"].as_array().into_iter().flatten().take(4) {
+            let mut items = Vec::new();
+            for id in section["item_ids"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_i64)
+                .take(24)
+            {
+                if seen.insert(id)
+                    && let Ok(item) = visible_item(self.state, self.current, id).await
+                {
+                    items.push(item);
+                }
+            }
+            if !items.is_empty() {
+                sections.push(AssistantSection {
+                    title: section["title"].as_str().unwrap_or_default().to_owned(),
+                    items,
+                });
+            }
+        }
+        let mut actions = Vec::new();
+        for action in args["actions"].as_array().into_iter().flatten().take(6) {
+            let Ok(mut action) = serde_json::from_value::<AssistantAction>(action.clone()) else {
+                continue;
+            };
+            if matches!(action.kind, ActionKind::Follow | ActionKind::Rematch) && !admin {
+                continue;
+            }
+            if let Some(path) = &action.path
+                && (!path.starts_with('/') || path.starts_with("//") || path.contains('\\'))
+            {
+                continue;
+            }
+            let mut kept = Vec::new();
+            for id in action.item_ids.iter().take(200) {
+                if visible_item(self.state, self.current, *id).await.is_ok() {
+                    kept.push(*id);
+                }
+            }
+            action.item_ids = kept;
+            let needs_items = matches!(
+                action.kind,
+                ActionKind::Play
+                    | ActionKind::Shuffle
+                    | ActionKind::Queue
+                    | ActionKind::Radio
+                    | ActionKind::SavePlaylist
+                    | ActionKind::Rematch
+            );
+            let complete = match action.kind {
+                ActionKind::Request => action.media.is_some() && action.provider_id.is_some(),
+                ActionKind::Follow => {
+                    action.media.is_some()
+                        && action.provider_id.is_some()
+                        && action.library_id.is_some()
+                }
+                ActionKind::Rematch => action.provider_id.is_some(),
+                ActionKind::Open => action.path.is_some(),
+                _ => true,
+            };
+            if complete && (!needs_items || !action.item_ids.is_empty()) {
+                action.label = action.label.chars().take(60).collect();
+                actions.push(action);
+            }
+        }
+        let reply = args["reply"].as_str().unwrap_or_default().to_owned();
+        let said = spoken.then(|| {
+            args["said"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(&reply)
+                .to_owned()
+        });
+        Ok(AssistantAnswer {
+            reply,
+            sections,
+            actions,
+            said,
+        })
+    }
+}
+
+#[derive(Debug, Serialize, sqlx::FromRow)]
+struct EpisodeSeen {
+    id: i64,
+    season: Option<i64>,
+    episode: Option<i64>,
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    overview: Option<String>,
+    watched: bool,
+}
+
+/// The show of item `id` (a show, season or episode) and, in order, its episodes the person
+/// watched up to their last one, then the next (without its overview: no spoilers).
+async fn watched_episodes(
+    state: &AppState,
+    current: &CurrentUser,
+    id: i64,
+) -> Result<(Item, Vec<EpisodeSeen>), ApiError> {
+    let mut show = visible_item(state, current, id).await?;
+    while let Some(parent) = show.parent_id {
+        show = visible_item(state, current, parent).await?;
+    }
+    let all: Vec<EpisodeSeen> = sqlx::query_as(
+        "SELECT e.id, s.index_number AS season, e.index_number AS episode, e.title, e.overview,
+                coalesce(st.watched, 0) OR coalesce(st.position, 0) > 0 AS watched
+         FROM items e JOIN items s ON s.id = e.parent_id
+         LEFT JOIN user_item_state st ON st.item_id = e.id AND st.user_id = ?
+         WHERE s.parent_id = ? AND e.kind = 'episode'
+         ORDER BY s.index_number, e.index_number",
+    )
+    .bind(current.user.id)
+    .bind(show.id)
+    .fetch_all(&state.db)
+    .await?;
+    let last = all.iter().rposition(|e| e.watched);
+    let mut episodes: Vec<EpisodeSeen> = match last {
+        Some(last) => all.into_iter().take(last + 2).collect(),
+        None => all.into_iter().take(1).collect(),
+    };
+    if let Some(next) = episodes.last_mut().filter(|e| !e.watched) {
+        next.overview = None;
+    }
+    // The last 30 watched are enough to tell the story so far.
+    let start = episodes.len().saturating_sub(31);
+    Ok((show, episodes.split_off(start)))
+}
+
+// ---- Previously on ----
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RecapRequest {
+    /// The show (or one of its episodes).
+    pub item_id: i64,
+    /// The language to write in; default: the person's.
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Recap {
+    /// The next episode to watch, the recap covering what comes before it.
+    pub next_id: Option<i64>,
+    pub recap: String,
+}
+
+/// "Previously on…": what happened in a show up to where the person is, without spoilers
+/// (written once per person, episode and language).
+#[utoipa::path(post, path = "/assistant/recap", operation_id = "assistant_recap", tag = "me",
+    request_body = RecapRequest,
+    responses((status = 200, body = Recap), (status = 400, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
+pub async fn recap(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<RecapRequest>,
+) -> Result<Json<Recap>, ApiError> {
+    let (show, episodes) = watched_episodes(&state, &current, body.item_id).await?;
+    if !episodes.iter().any(|e| e.watched) {
+        return Err(ApiError::BadRequest(
+            "Nothing watched yet: no recap needed.".into(),
+        ));
+    }
+    let next = episodes.iter().find(|e| !e.watched).map(|e| e.id);
+    let key = next.or(episodes.last().map(|e| e.id)).unwrap_or(show.id);
+    let language = body
+        .language
+        .or_else(|| current.user.spoken_language.clone())
+        .unwrap_or_else(|| "en".into());
+    let cached: Option<String> = sqlx::query_scalar(
+        "SELECT recap FROM assistant_recaps WHERE user_id = ? AND item_id = ? AND language = ?",
+    )
+    .bind(current.user.id)
+    .bind(key)
+    .bind(&language)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some(recap) = cached {
+        return Ok(Json(Recap {
+            next_id: next,
+            recap,
+        }));
+    }
+    let (model_id, model) = model_for(&state, &current).await?;
+    let schema = json!({
+        "type": "object",
+        "properties": { "recap": { "type": "string" } },
+        "required": ["recap"],
+        "additionalProperties": false,
+    });
+    let watched: Vec<&EpisodeSeen> = episodes.iter().filter(|e| e.watched).collect();
+    let system = format!(
+        "You write \"Previously on\" recaps of TV shows, in the language `{language}`: 4 to 8 short \
+         sentences on what happened in the episodes given, the most recent in most detail. Only what \
+         these episodes tell: nothing about what comes next."
+    );
+    let user = format!(
+        "{}: {}",
+        show.title,
+        serde_json::to_string(&watched).unwrap_or_default()
+    );
+    let (answer, usage) = ai::ask(&state.metadata.http.client, &model, &system, &user, &schema)
+        .await
+        .map_err(model_failed)?;
+    ai::record(&state.db, model_id, usage).await?;
+    let recap = answer["recap"]
+        .as_str()
+        .filter(|r| !r.trim().is_empty())
+        .ok_or_else(|| model_failed(ai::AiError("an empty recap".into())))?
+        .to_owned();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT OR REPLACE INTO assistant_recaps (user_id, item_id, language, recap, created_at)
+         VALUES (?, ?, ?, ?, {NOW})"
+    )))
+    .bind(current.user.id)
+    .bind(key)
+    .bind(&language)
+    .bind(&recap)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(Recap {
+        next_id: next,
+        recap,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_keeps_what_a_model_needs() {
+        let item = json!({ "id": 1, "kind": "movie", "title": "Heat", "year": 1995, "poster_url": "/p",
+            "colors": { "a": 1 }, "overview": "x".repeat(500), "genres": ["Crime"] });
+        let kept = compact(json!({ "items": [item], "count": 1 }));
+        assert_eq!(kept["count"], 1);
+        let heat = &kept["items"][0];
+        assert_eq!(heat["title"], "Heat");
+        assert!(heat.get("poster_url").is_none() && heat.get("colors").is_none());
+        assert_eq!(heat["overview"].as_str().unwrap().len(), 240);
+    }
+
+    #[test]
+    fn long_results_are_cut_on_a_character() {
+        let text = "é".repeat(MAX_RESULT);
+        let cut = clip(text);
+        assert!(cut.ends_with("(cut: ask for less)"));
+        assert!(cut.len() < MAX_RESULT + 40);
+    }
+
+    #[test]
+    fn admins_get_the_server_tools() {
+        let names = |admin| {
+            tool_defs(admin)
+                .into_iter()
+                .map(|d| d.name)
+                .collect::<Vec<_>>()
+        };
+        assert!(!names(false).contains(&"server_problems".to_owned()));
+        assert!(names(true).contains(&"match_candidates".to_owned()));
+        assert_eq!(names(false).last().map(String::as_str), Some("answer"));
+    }
+}

@@ -4,6 +4,7 @@ mod activity;
 mod activity_log;
 pub mod apps;
 mod artwork;
+pub(crate) mod assistant;
 pub(crate) mod avatars;
 mod backups;
 mod calendar;
@@ -367,6 +368,14 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(models::update, models::delete))
         .routes(routes!(models::test))
         .routes(routes!(models::catalog))
+        .routes(routes!(models::list_mine, models::create_mine))
+        .routes(routes!(models::update_mine, models::delete_mine))
+        .routes(routes!(models::test_mine))
+        .routes(routes!(models::catalog_mine))
+        .routes(routes!(assistant::get_mine, assistant::update_mine))
+        .routes(routes!(assistant::get_settings, assistant::update_settings))
+        .routes(routes!(assistant::ask))
+        .routes(routes!(assistant::recap))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
@@ -450,6 +459,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(quality_profiles::update, quality_profiles::delete))
         .routes(routes!(subtitles::list, subtitles::download))
         .routes(routes!(subtitles::search))
+        .routes(routes!(subtitles::translate))
         .routes(routes!(
             subtitle_timing::get,
             subtitle_timing::set,
@@ -593,6 +603,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /matches/ai",
     "GET /matches/ai/review",
     "GET /models",
+    "GET /assistant/settings",
     "GET /monitored-artists",
     "GET /network-shares",
     "GET /network-shares/{id}/folders",
@@ -716,6 +727,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /linked-servers/{id}/libraries/{library}",
     "PUT /matches/ai",
     "PUT /models/{id}",
+    "PUT /assistant/settings",
     "PUT /quality-profiles/{id}",
     "PUT /server-links/address",
     "PUT /server-links/{id}",
@@ -755,8 +767,9 @@ pub fn router(state: AppState) -> Router<AppState> {
         )
         .route("/api", any(not_found))
         .route("/api/{*rest}", any(not_found));
-    // MCP tools call this same API with the caller's token (see `mcp`).
+    // MCP tools and the assistant call this same API with the caller's token (see `mcp`).
     let inner = router.clone().with_state(state.clone());
+    let router = router.layer(axum::Extension(assistant::ApiRouter(inner.clone())));
     // The Subsonic API for music apps: each call signs in with its own parameters.
     let router = router.merge(crate::subsonic::routes());
     // The Jellyfin API for music apps: each call carries the token its sign-in gave.
