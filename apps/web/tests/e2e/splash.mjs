@@ -1,4 +1,4 @@
-// The splash: the animated logo (muted, 250 px, screened onto the ground), centered: its first frame, then after 1 s
+// The splash: the animated logo (muted, 250 px, on black), centered: its first frame, then after 1 s
 // it plays, and the splash goes at its end, or once the app is ready if later (8 s at most). Under reduced motion
 // it stays on the first frame and goes as soon as the app is ready. The desktop tray's window opens without it.
 // Usage: BASE_URL=http://localhost:18880 OUT_DIR=… node tests/e2e/splash.mjs
@@ -15,7 +15,7 @@ const splash = (page) => page.evaluate(() => {
   if (!el || el.classList.contains('gone')) return null
   const video = el.querySelector('video')
   const box = video.getBoundingClientRect()
-  return { width: box.width, centerX: box.x + box.width / 2, centerY: box.y + box.height / 2, muted: video.muted, playing: !video.paused && video.currentTime > 0, blend: getComputedStyle(video).mixBlendMode }
+  return { width: box.width, centerX: box.x + box.width / 2, centerY: box.y + box.height / 2, muted: video.muted, playing: !video.paused && video.currentTime > 0, ground: getComputedStyle(el).backgroundColor }
 })
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
@@ -31,7 +31,7 @@ try {
   const gone = (timeout) => page.waitForFunction(() => !document.getElementById('splash'), null, { timeout })
   const present = () => page.evaluate(() => !!document.getElementById('splash'))
 
-  step('opening the app shows the first frame for 1 s, muted, 250 px, centered, blended onto the ground')
+  step('opening the app shows the first frame for 1 s, muted, 250 px, centered, on black')
   let started = Date.now()
   await page.goto(base, { waitUntil: 'commit' })
   await page.waitForFunction(() => document.querySelector('#splash video')?.readyState >= 2)
@@ -46,7 +46,7 @@ try {
   if (!seen?.playing || !seen.muted) throw new Error(`the logo isn't playing, muted: ${JSON.stringify(seen)}`)
   if (seen.width !== 250) throw new Error(`the logo is ${seen.width}px wide, not 250`)
   if (Math.abs(seen.centerX - 640) > 2 || Math.abs(seen.centerY - 400) > 2) throw new Error(`the logo is off center: ${JSON.stringify(seen)}`)
-  if (seen.blend !== 'screen') throw new Error(`the video isn't screened onto the ground: ${seen.blend}`)
+  if (seen.ground !== 'rgb(0, 0, 0)') throw new Error(`the splash isn't on black: ${seen.ground}`)
   await page.screenshot({ path: `${out}/splash.png` })
 
   step('the app is ready first: the splash stays until the video has played to its end (1 + 4 s)')

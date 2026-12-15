@@ -81,8 +81,8 @@ function Splash() {
   }, [done, opacity, still])
   if (!shown) return null
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', opacity }]}>
-      {/* No blend modes here: this copy of the video has the ground blended into its background. CSS px on the web: 250 points, not scaled for TV. */}
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', opacity }]}>
+      {/* On black, as the video's own ground (web index.html's #splash). CSS px on the web: 250 points, not scaled for TV. */}
       <Video source={require('../../assets/splash.mp4')} muted paused={still || !playing} onEnd={() => setPlayed(true)} onError={() => setPlayed(true)} resizeMode="contain" style={{ width: 250, height: 250 }} />
     </Animated.View>
   )

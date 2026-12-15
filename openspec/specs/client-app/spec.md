@@ -44,7 +44,7 @@ Every screen SHALL be usable with a D-pad alone, with a visible focus indicator,
 - **THEN** they can go from home to playing an episode and back
 
 ### Requirement: Splash screen
-Every app SHALL open on the animated Lithium logo, muted, 250 px and centered on the charcoal ground: its first frame for 1 s, then the animation to its end, then a quick fade out; it SHALL stay until the app shows its first page if that comes later, and no longer than 8 s. Under reduced motion it SHALL stay on the first frame and go as soon as the app is ready. It SHALL never take the focus. Each native launch screen SHALL show the same first frame at the same size. The desktop's secondary windows (tray, voice) SHALL open without it.
+Every app SHALL open on the animated Lithium logo, muted, 250 px and centered on black (the animation's own ground, so nothing is blended): its first frame for 1 s, then the animation to its end, then a quick fade out; it SHALL stay until the app shows its first page if that comes later, and no longer than 8 s. Under reduced motion it SHALL stay on the first frame and go as soon as the app is ready. It SHALL never take the focus. Each native launch screen SHALL show the same first frame at the same size. The desktop's secondary windows (tray, voice) SHALL open without it.
 
 #### Scenario: Quick start
 - **WHEN** the app is ready before the animation ends

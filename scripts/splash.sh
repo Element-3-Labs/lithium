@@ -7,15 +7,14 @@ set -eu
 cd "$(dirname "$0")/.."
 
 SRC=assets/lithium-logo-animated.mp4
-BG='#141518'                             # the UI's charcoal (DESIGN.md)
+BG='#000000'                             # black, as the animation's own ground: nothing to blend
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 H264='-an -c:v libx264 -profile:v main -crf 22 -preset slow -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -movflags +faststart'
 IN='scale=500:500:flags=lanczos:in_color_matrix=bt709:in_range=tv,format=gbrp'
 OUT='scale=out_color_matrix=bt709:out_range=tv,format=yuv420p'
 
-# 1. Web UI: on pure black (its near-blacks crushed), which `mix-blend-mode: screen` drops onto the
-#    ground whatever the colour management; the first frame is its poster.
+# 1. Web UI: on pure black (its near-blacks crushed), on the splash's black; the first frame is its poster.
 # shellcheck disable=SC2086
 ffmpeg -v error -y -i "$SRC" -vf "$IN,colorlevels=rimin=0.02:gimin=0.02:bimin=0.02,$OUT" $H264 apps/web/public/splash.mp4
 ffmpeg -v error -y -i apps/web/public/splash.mp4 -frames:v 1 -q:v 3 apps/web/public/splash.jpg
@@ -28,18 +27,16 @@ ALPHA="scale=384:384:flags=lanczos:in_color_matrix=bt709:in_range=tv,format=gbrp
 ffmpeg -v error -y -i "$SRC" -vf "$ALPHA,format=yuva420p" -an -c:v libvpx-vp9 -pix_fmt yuva420p -crf 50 -b:v 0 -deadline good -cpu-used 1 -row-mt 1 -auto-alt-ref 0 apps/site/public/logo-animated.webm
 ffmpeg -v error -y -i "$SRC" -vf "$ALPHA,format=bgra" -an -c:v hevc_videotoolbox -alpha_quality 0.5 -q:v 28 -tag:v hvc1 -movflags +faststart apps/site/public/logo-animated.mov
 
-# 2. Apple TV: no blend modes in React Native, so the ground is screened into the video itself.
-# shellcheck disable=SC2086
-ffmpeg -v error -y -i "$SRC" -f lavfi -i "color=c=$BG:s=500x500:r=24" \
-  -filter_complex "[0]$IN[v];[1]format=gbrp[b];[v][b]blend=all_mode=screen:shortest=1,$OUT" $H264 apps/appletv/assets/splash.mp4
+# 2. Apple TV: the same video, on the same black.
+cp apps/web/public/splash.mp4 apps/appletv/assets/splash.mp4
 
 # The first frame on the ground, 1000 px (250 at 4x); every launch screen is cut from it.
 ffmpeg -v error -y -i "$SRC" -f lavfi -i "color=c=$BG:s=1000x1000" \
-  -filter_complex "[0]scale=1000:1000:flags=lanczos:in_color_matrix=bt709:in_range=tv,format=gbrp[v];[1]format=gbrp[b];[v][b]blend=all_mode=screen:shortest=1,format=rgb24" \
+  -filter_complex "[0]scale=1000:1000:flags=lanczos:in_color_matrix=bt709:in_range=tv,format=gbrp,colorlevels=rimin=0.02:gimin=0.02:bimin=0.02[v];[1]format=gbrp[b];[v][b]blend=all_mode=screen:shortest=1,format=rgb24" \
   -frames:v 1 "$TMP/first.png"
 FIRST=$TMP/first.png
 
-# on W H SIZE OUT: the first frame, SIZE px, centred on the charcoal.
+# on W H SIZE OUT: the first frame, SIZE px, centred on the black.
 on() { magick -size "$1x$2" "xc:$BG" \( "$FIRST" -resize "$3x$3" \) -gravity center -composite "$4"; }
 
 # 3. Apple TV launch screen (expo-splash-screen, imageWidth 250 in app.json).

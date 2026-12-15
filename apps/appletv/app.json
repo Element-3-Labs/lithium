@@ -4,7 +4,7 @@
     "slug": "lithium",
     "scheme": "lithium",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#141518",
+    "backgroundColor": "#000000",
     "plugins": [
       [
         "@react-native-tvos/config-tv",
