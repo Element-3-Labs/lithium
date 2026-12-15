@@ -997,6 +997,47 @@ async fn plex_copies_every_track_of_a_long_playlist_and_counts_the_ones_lithium_
     assert_eq!(&items[250..], ["One More Time", "Track 1", "Aerodynamic"]);
 }
 
+/// Signing in keeps the first of Plex's addresses that answers (a home one can be out of reach, behind
+/// a VPN), the home one when none does.
+#[tokio::test]
+async fn plex_sign_in_keeps_an_address_that_answers() {
+    use lithium_server::connections::plex::servers;
+    let listen = || async { tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap() };
+    let address = |l: &tokio::net::TcpListener| format!("http://{}", l.local_addr().unwrap());
+    let (alive, dead) = (listen().await, listen().await);
+    let (url, closed) = (address(&alive), address(&dead));
+    drop(dead);
+    let resources = {
+        let (url, closed) = (url.clone(), closed.clone());
+        move || {
+            let server = |id: &str, connections: Value| json!({ "provides": "server", "owned": true, "clientIdentifier": id, "name": id, "connections": connections });
+            let answer = json!([
+                server("away", json!([
+                    { "uri": format!("{url}/relay"), "local": false, "relay": true },
+                    { "uri": url, "local": false, "relay": false },
+                    { "uri": closed, "local": true, "relay": false },
+                ])),
+                server("off", json!([{ "uri": format!("{closed}/public"), "local": false }, { "uri": closed, "local": true }])),
+                { "provides": "player", "owned": true, "clientIdentifier": "tv" },
+            ]);
+            async move { axum::Json(answer) }
+        }
+    };
+    let app = Router::new()
+        .route("/api/v2/resources", get(resources))
+        .route("/identity", get(|| async { "" }))
+        .route("/relay/identity", get(|| async { "" }));
+    tokio::spawn(axum::serve(alive, app).into_future());
+    let found = servers(&url, "token", "client").await.unwrap();
+    assert_eq!(
+        found,
+        [
+            ("away".to_owned(), "away".to_owned(), url),
+            ("off".to_owned(), "off".to_owned(), closed)
+        ]
+    );
+}
+
 /// A music library made directly (no scan removes its items): Daft Punk's Discovery with One More
 /// Time (MusicBrainz id `mb-omt`), Aerodynamic and Digital Love. Returns the three tracks.
 async fn discovery(state: &AppState) -> [i64; 3] {

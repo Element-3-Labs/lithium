@@ -275,7 +275,7 @@ function People({ people, users, none, onMap }: { people: Schemas['ConnectionPer
 
 /** Plex once connected: map its people to Lithium's, and choose what comes over. */
 function PlexSettings({ connection, users, onChange }: { connection: Connection; users: Schemas['User'][]; onChange: () => void }) {
-  const { people, mapPerson } = usePeople(connection)
+  const { people, error: peopleError, mapPerson } = usePeople(connection)
   const client = api()
   const options = (connection.options ?? {}) as Record<string, unknown>
 
@@ -303,7 +303,8 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
               <span>{label}</span>
               <Switch checked={options[key] !== false} onCheckedChange={(on) => void setOption(key, on)} aria-label={label} />
             </label>
-            {key === 'playlists' && options.playlists !== false && (
+            {/* Once the people are known: they decide which playlists there are, and Plex can be slow to ask twice. */}
+            {key === 'playlists' && options.playlists !== false && (people.length > 0 || peopleError) && (
               <PlexPlaylists
                 // Read again when who's synced changes: each person's playlists are their own.
                 key={people.map((p) => p.user_id ?? '').join()}

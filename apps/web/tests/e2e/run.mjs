@@ -231,6 +231,7 @@ const SCRIPTS = {
   'music-apps': golden1,
   // Stand-in Jellyfin and Navidrome (never real ones), at the addresses the script enters.
   'music-imports': { servers: ['golden'], env: () => ({ JELLYFIN_URL: process.env.E2E_JELLYFIN_URL, NAVIDROME_URL: process.env.E2E_NAVIDROME_URL }) },
+  'plex-sync': golden1,
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'desktop-updates': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'discord-presence': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, LIBRARY: 'Music' }) },
