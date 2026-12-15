@@ -10,7 +10,7 @@ import { speak } from './speak'
 
 /**
  * Voice: hold ⌥ Space and speak, then release; or tap the mic button and speak (it acts once you stop). Player commands act at once; anything
- * else goes to the quick finder, which runs a clear match ("play Muse") or shows the choices.
+ * else goes to the quick finder, which runs a clear match ("play Muse"); without one, the assistant answers (when there is one), else the finder shows the choices.
  */
 
 /** Listening now, and what's heard so far (or last heard, for a moment after). */

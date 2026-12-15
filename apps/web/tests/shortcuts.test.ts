@@ -11,6 +11,7 @@ describe('shortcutsFor', () => {
     const mac = device({ mac: true, desktop: true, voice: true })
     expect(keysOf(mac, 'Find a title, a page or a setting')).toEqual(['⌘P'])
     expect(keysOf(mac, 'Actions on this page')).toEqual(['⇧⌘P'])
+    expect(keysOf(mac, 'Ask the assistant')).toEqual(['⌘I'])
     expect(keysOf(mac, 'Back in history')).toEqual(['⌘[', '⌥←'])
     expect(keysOf(mac, 'Voice command: speak while holding')).toEqual(['⌥Space'])
     expect(keysOf(mac, 'Go back to the page above')).toEqual(['Esc', 'Delete'])

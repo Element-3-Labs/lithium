@@ -28,7 +28,7 @@ export function usePersonalServer() {
 }
 
 /** Settings pages read from one server (some of their settings are then copied to the person's other servers). */
-const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/music-apps']
+const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/assistant', '/settings/music-apps']
 const perServerPage = (to: string) => PER_SERVER.includes(to)
 
 /** Personal settings frame with its section links, and a server picker on per-server pages. */

@@ -10,6 +10,7 @@ export function settingsSections(user: { kind: string; profile_of?: number | nul
     ...(remote ? [] : [{ to: '/settings/notifications', label: 'Notifications' }]),
     { to: '/settings/appearance', label: 'Appearance' },
     { to: '/settings/devices', label: 'Devices' },
+    { to: '/settings/assistant', label: 'AI assistant' },
     ...(remote ? [] : [{ to: '/settings/music-apps', label: 'Music apps' }]),
     ...(remote ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
     { to: '/settings/servers', label: 'Servers' },

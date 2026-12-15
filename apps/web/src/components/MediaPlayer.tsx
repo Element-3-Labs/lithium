@@ -2,7 +2,7 @@ import { volumeOnDevice } from '@/lib/phone'
 import { startsGesture, usePinch } from '@/hooks/useTrackpad'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt } from '@lithium/core'
+import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -51,6 +51,8 @@ import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConvert
 import { appleMobile } from '@/lib/capabilities'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
+import { session as userSession } from '@/lib/session'
+import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { useEvents } from '@/lib/events'
 import { localChanged } from '@/lib/userSync'
 import { STREAM_STEPS } from '@/lib/stream'
@@ -1072,6 +1074,29 @@ export default function MediaPlayer(props: Props) {
   }
 
   /** A subtitle was downloaded: restart where we are and show it. */
+  // Subtitles in the person's language, translated by their assistant when the file has none.
+  const [translating, setTranslating] = useState(false)
+  assistantInfo.use()
+  const wantedLanguage = userSession.user.get()?.subtitle_language || navigator.language.slice(0, 2)
+  const textTracks = session?.subtitle_tracks.filter((t) => !t.image && t.url) ?? []
+  const toTranslate = textTracks.find((t) => t.index === subtitle) ?? textTracks[0]
+  const canTranslate = !!session && !download && !!server && assistantReady() && !!toTranslate && !session.subtitle_tracks.some((t) => sameLanguage(t.language, wantedLanguage))
+  async function translateSubtitles() {
+    const name = toTranslate?.url && /\/subtitles\/([^/]+)\.vtt/.exec(toTranslate.url)?.[1]
+    if (!session || !name) return
+    setTranslating(true)
+    toast('Translating the subtitles. It takes a minute or two.')
+    try {
+      await unwrap(api(server).POST('/api/v1/playback/{session}/subtitles/{name}/translate', { params: { path: { session: session.session_id, name } }, body: { language: wantedLanguage } }))
+      await subtitleAdded(wantedLanguage)
+      toast.success('Translated subtitles added.')
+    } catch (e) {
+      toast.error(`Couldn’t translate them: ${(e as Error).message}`)
+    } finally {
+      setTranslating(false)
+    }
+  }
+
   async function subtitleAdded(language: string) {
     const current = await open(positionRef.current)
     const added = current?.subtitle_tracks.filter((t) => t.external && sameLanguage(t.language, language)).at(-1)
@@ -1649,6 +1674,7 @@ export default function MediaPlayer(props: Props) {
         onSize={changeSize}
         onCloseAutoFocus={restoreFocus}
         timing={textSubtitle && timing.available ? timing : undefined}
+        translate={canTranslate ? { language: languageName(wantedLanguage) ?? wantedLanguage, busy: translating, run: () => void translateSubtitles() } : undefined}
         onFind={
           canFind
             ? () => {
