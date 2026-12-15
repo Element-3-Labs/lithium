@@ -407,6 +407,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         simkl_api: "http://127.0.0.1:9".into(),
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: "http://127.0.0.1:9".into(),
+        sonic_model: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
     };

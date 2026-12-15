@@ -151,6 +151,7 @@ const SCRIPTS = {
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'optimized-versions': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  sonic: { servers: ['golden'], env: (c) => ({ ARTIST: String(c.fixture.artist) }) },
   // Sam and Rita watch every library.
   together: {
     servers: ['golden'],
@@ -443,6 +444,9 @@ async function fakeLrclib() {
   process.env.LITHIUM_LRCLIB_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeLrclib()
+// No server started here downloads the sonic model: the sonic script seeds its songs' sounds instead
+// (LITHIUM_SONIC_MODEL, a local model file, makes them really listen).
+process.env.LITHIUM_SONIC_MODEL_URL ??= 'http://127.0.0.1:9/sonic.onnx'
 /**
  * A fake station directory (Radio Browser's API) and a station streaming a tone, for every server
  * started here (LITHIUM_RADIO_BROWSER_URL) and the radio script (E2E_RADIO_URL): the directory knows

@@ -1886,6 +1886,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/sounds-like": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sounds_like"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/trailer": {
         parameters: {
             query?: never;
@@ -4847,6 +4863,23 @@ export interface paths {
         put?: never;
         /** Creates the owner account (first run only) and signs it in. */
         post: operations["setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sonic/path": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A path of songs from one to another, each sounding a little more like the last. */
+        post: operations["sonic_path"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8310,6 +8343,11 @@ export interface components {
              *     their genres within 5 years.
              */
             seeds?: number[];
+            /**
+             * @description Artists, albums or tracks whose sound it follows (sonic analysis): the songs that sound
+             *     most like them, drifting with what just played. Without analyzed songs, it plays as seeds.
+             */
+            sound?: number[];
             /** Format: int64 */
             year_from?: number | null;
             /** Format: int64 */
@@ -9303,7 +9341,7 @@ export interface components {
         };
         /**
          * @description What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to
-         *     start from (`seed`), a ready-made radio (`suggested`, its key) or rules not saved yet
+         *     start from (`seed`), one whose sound it follows (`sound`), a ready-made radio (`suggested`, its key) or rules not saved yet
          *     (`rules`, to preview them).
          */
         RadioSource: {
@@ -9312,6 +9350,11 @@ export interface components {
             rules?: null | components["schemas"]["MixRules"];
             /** Format: int64 */
             seed?: number | null;
+            /**
+             * Format: int64
+             * @description An artist, album or track whose sound the radio follows (sonic analysis).
+             */
+            sound?: number | null;
             suggested?: string | null;
         };
         Recap: {
@@ -9890,6 +9933,26 @@ export interface components {
             /** @description `starttls` (default), `tls` or `none`. */
             security: string;
             user?: string | null;
+        };
+        SonicPath: {
+            /**
+             * Format: int64
+             * @description The song it starts from, and the one it ends on.
+             */
+            from: number;
+            /** @description Songs in the path, both ends included (3–50, default 12). */
+            steps?: number | null;
+            /** Format: int64 */
+            to: number;
+        };
+        /** @description What sounds like an item. */
+        SoundsLike: {
+            /** @description The item's songs are analyzed (else both lists are empty). */
+            analyzed: boolean;
+            /** @description The closest artists, not the item's own. */
+            artists: components["schemas"]["Item"][];
+            /** @description The closest songs, not the item's own. */
+            tracks: components["schemas"]["Playable"][];
         };
         /** @enum {string} */
         Source: "synced" | "hand" | "unmatched";
@@ -15532,6 +15595,47 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sounds_like: {
+        parameters: {
+            query?: {
+                /** @description Songs to give (1–50, default 20); artists: up to 12. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A track, album or artist */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundsLike"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -23673,6 +23777,53 @@ export interface operations {
                 };
             };
             /** @description Setup already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sonic_path: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SonicPath"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             409: {
                 headers: {
                     [name: string]: unknown;

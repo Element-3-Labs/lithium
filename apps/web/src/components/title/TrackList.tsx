@@ -6,7 +6,7 @@ import { PreviewTag } from '@/components/QueuePlayer'
 import { cn } from '@/lib/utils'
 
 /** One track as a list shows it; `playable: false` is a Discover track without a preview. */
-export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string; /** Shown over the format on hover: bitrate, sample rate, channels. */ details?: string; /** Kept on this device. */ offline?: boolean }
+export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string; /** Shown over the format on hover: bitrate, sample rate, channels. */ details?: string; /** Kept on this device. */ offline?: boolean; /** Under the title: whose it is, when the list mixes artists. */ line?: string }
 
 export { audioDetails, audioFormat } from '@lithium/core'
 
@@ -41,7 +41,10 @@ export default function TrackList({ rows, current, sounding, onActivate, actions
                   <span className={cn(isCurrent ? 'hidden' : 'group-hover:hidden group-focus-visible:hidden')}>{row.number}</span>
                   <Icon className={cn('size-4 fill-current text-primary', !isCurrent && 'hidden group-hover:block group-focus-visible:block')} aria-hidden />
                 </span>
-                <span className="min-w-0 flex-1 truncate font-medium">{row.title}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{row.title}</span>
+                  {row.line && <span className="block truncate text-sm text-muted-foreground">{row.line}</span>}
+                </span>
                 {row.preview && <PreviewTag />}
                 {disabled && <span className="flex-none text-sm text-muted-foreground">No preview</span>}
                 {row.offline && <TileBadge state="offline" inline />}

@@ -59,6 +59,10 @@ pub struct MixRules {
     /// their genres within 5 years.
     #[serde(default)]
     pub seeds: Vec<i64>,
+    /// Artists, albums or tracks whose sound it follows (sonic analysis): the songs that sound
+    /// most like them, drifting with what just played. Without analyzed songs, it plays as seeds.
+    #[serde(default)]
+    pub sound: Vec<i64>,
     /// 0 (familiar: what the listener plays most) to 100 (new to them).
     #[serde(default = "default_discovery")]
     pub discovery: i64,
@@ -79,6 +83,7 @@ impl Default for MixRules {
             min_own_rating: None,
             played: Played::Any,
             seeds: Vec::new(),
+            sound: Vec::new(),
             discovery: DEFAULT_DISCOVERY,
         }
     }
@@ -95,8 +100,11 @@ impl MixRules {
                 .iter()
                 .any(|g| g.trim().is_empty() || g.chars().count() > 100)
             || self.seeds.len() > 20
+            || self.sound.len() > 20
         {
-            return bad("up to 50 libraries, 20 genres of 1–100 characters and 20 seeds");
+            return bad(
+                "up to 50 libraries, 20 genres of 1–100 characters, 20 seeds and 20 sounds",
+            );
         }
         let year = |y: Option<i64>| y.is_none_or(|y| (0..=3000).contains(&y));
         if !year(self.year_from)
@@ -445,6 +453,18 @@ pub async fn next_tracks(
     rules: &MixRules,
     exclude: &[i64],
 ) -> Result<Vec<Playable>, ApiError> {
+    if !rules.sound.is_empty() {
+        if let Some(picked) = by_sound(state, current, rules, exclude).await? {
+            return Ok(picked);
+        }
+        // No song of theirs analyzed yet: a radio of the same seeds.
+        let seeds = MixRules {
+            seeds: rules.sound.clone(),
+            sound: Vec::new(),
+            ..rules.clone()
+        };
+        return Box::pin(next_tracks(state, current, &seeds, exclude)).await;
+    }
     let mut pool = pool(state, current, rules).await?;
     let user = current.user.id;
     // Step 1: candidates in a weighted random order, reading only ids.
@@ -484,6 +504,66 @@ pub async fn next_tracks(
         .iter()
         .filter_map(|id| rows.iter().find(|r| r.item.id == *id).cloned())
         .collect())
+}
+
+/// Songs a radio by sound looks among (the rules' tracks, in id order).
+const SOUND_POOL: i64 = 50_000;
+/// The closest songs a batch is drawn from, for variety: a quarter of the candidates, 5 to 30.
+const SOUND_CLOSEST: (usize, usize) = (5, 30);
+
+/// A batch of a radio by sound: among the tracks the rules allow, the few ([`SOUND_CLOSEST`]) that sound
+/// most like its `sound` items (with a third of the last 3 tracks played, so it drifts), in a random
+/// order, artists kept apart. None when none of them is analyzed, or nothing is left.
+async fn by_sound(
+    state: &AppState,
+    current: &CurrentUser,
+    rules: &MixRules,
+    exclude: &[i64],
+) -> Result<Option<Vec<Playable>>, ApiError> {
+    use rand::seq::SliceRandom;
+    let index = crate::sonic::index(state).await?;
+    let mut songs = Vec::new();
+    for id in &rules.sound {
+        songs.extend(crate::sonic::songs_of(state, *id).await?);
+    }
+    let Some(seed) = index.centroid(&songs) else {
+        return Ok(None);
+    };
+    let recent = index.centroid(&exclude[exclude.len().saturating_sub(SPACING)..]);
+    let target = recent
+        .and_then(|r| crate::sonic::Index::blend(&seed, &r, 0.33))
+        .unwrap_or(seed);
+    let mut pool = pool(state, current, rules).await?;
+    let excluded = pool.param(json_list(exclude));
+    let fresh = format!("i.id NOT IN (SELECT value FROM json_each({excluded}))");
+    let sql = pool.sql("i.id, ar.id", &fresh, "ORDER BY i.id", SOUND_POOL);
+    let candidates: Vec<(i64, Option<i64>)> = pool
+        .query(&sql, current.user.id)
+        .fetch_all(&state.db)
+        .await?;
+    let artist: std::collections::HashMap<i64, Option<i64>> = candidates.iter().copied().collect();
+    let ids: Vec<i64> = candidates.iter().map(|(id, _)| *id).collect();
+    let mut closest: Vec<(i64, Option<i64>)> = index
+        .rank(&target, &ids)
+        .into_iter()
+        .take((ids.len() / 4).clamp(SOUND_CLOSEST.0, SOUND_CLOSEST.1))
+        .map(|(id, _)| (id, artist[&id]))
+        .collect();
+    if closest.is_empty() {
+        return Ok(None);
+    }
+    closest.shuffle(&mut rand::rng());
+    let mut taken = Vec::new();
+    spaced(
+        &closest,
+        &recent_artists(state, exclude).await?,
+        &mut taken,
+        BATCH,
+    );
+    let ids: Vec<i64> = taken.iter().map(|(id, _)| *id).collect();
+    Ok(Some(
+        crate::api::items::playable_ids(state, current, &ids).await?,
+    ))
 }
 
 /// The artists of the last tracks of `played` (oldest first), for the spacing.

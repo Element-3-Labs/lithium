@@ -41,6 +41,8 @@ crc32fast = "1.5"
 flate2 = "1.1"
 socket2 = { version = "0.6", features = ["all"] }
 sha2 = "0.11.0"
+# Sonic analysis (src/sonic.rs): the audio model, run on the CPU in pure Rust.
+tract-onnx = "=0.23.11"
 smb2 = { version = "=0.43.2", default-features = false, features = ["tokio"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros", "json"] }
 thiserror = "2.0.21"

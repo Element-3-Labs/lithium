@@ -154,6 +154,7 @@ async fn fixture() -> Fixture {
         simkl_api: base.clone(),
         letterboxd: base,
         radio_browser: offline.clone(),
+        sonic_model: "http://127.0.0.1:9".into(),
         lastfm_api: offline.clone(),
         lastfm_auth: offline,
     };

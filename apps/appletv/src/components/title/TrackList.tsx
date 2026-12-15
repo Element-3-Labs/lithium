@@ -7,7 +7,7 @@ import { Focusable } from '../Focusable'
 import { PreviewTag } from '../music/MusicBar'
 
 /** One track as a list shows it; `playable: false` is a Discover track without a preview (out of the remote's way). */
-export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; quality?: string; preview?: boolean; playable?: boolean }
+export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; quality?: string; preview?: boolean; playable?: boolean; /** Under the title: whose it is, when the list mixes artists. */ line?: string }
 
 /**
  * An album's tracks (web components/title/TrackList.tsx): each row one control that plays the album
@@ -43,9 +43,12 @@ export function TrackList({ rows, current = null, sounding = false, onActivate, 
                 <View style={{ width: space[8], alignItems: 'center' }}>
                   {focused || isCurrent ? <Icon size={px(16)} color={theme.accent} fill={theme.accent} /> : <Text style={[type.body, { color: colors.muted }]}>{row.number}</Text>}
                 </View>
-                <Text numberOfLines={1} style={[type.body, { flex: 1, fontWeight: '500', color: colors.foreground }]}>
-                  {row.title}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={[type.body, { fontWeight: '500', color: colors.foreground }]}>
+                    {row.title}
+                  </Text>
+                  {row.line ? <Text numberOfLines={1} style={[type.bodySm, { color: colors.muted }]}>{row.line}</Text> : null}
+                </View>
                 {row.preview && <PreviewTag />}
                 {disabled && <Text style={[type.bodySm, { color: colors.muted }]}>No preview</Text>}
                 {row.quality ? <Text style={[type.bodySm, { color: colors.muted }]}>{row.quality}</Text> : null}

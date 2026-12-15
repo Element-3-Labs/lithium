@@ -164,6 +164,7 @@ async fn lyrics_downloaded_from_lrclib_and_kept_where_artwork_goes() {
         simkl_api: "http://127.0.0.1:9".into(),
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: offline,
+        sonic_model: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
     };

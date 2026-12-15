@@ -76,6 +76,7 @@ export const catalog: Group[] = [
     icon: 'music',
     features: [
       { title: 'Equalizer by genre', text: 'Ten bands, fourteen presets, your own curves, and a preset per music style.', href: '/music/' },
+      { title: 'Sonic analysis', text: 'Songs and artists that sound alike, radios by sound, and a path from one song to another, from an open model on your server.', href: '/music/' },
       { title: 'Crossfade, gapless albums', text: 'Songs blend from 0 to 12 seconds; albums stay gapless as the artist meant.', href: '/music/' },
       { title: 'One queue for everything', text: 'Play next, add to queue, repeat and shuffle, with songs and videos together.', href: '/music/' },
       { title: 'Synced lyrics', text: 'Lyrics from your files, or found on LRCLIB and kept; the line being sung lights up.', href: '/music/' },

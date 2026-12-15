@@ -6548,6 +6548,69 @@
         "x-admin": true
       }
     },
+    "/api/v1/items/{id}/sounds-like": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "operationId": "sounds_like",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "A track, album or artist",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Songs to give (1–50, default 20); artists: up to 12.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoundsLike"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/items/{id}/trailer": {
       "post": {
         "tags": [
@@ -18001,6 +18064,71 @@
         ]
       }
     },
+    "/api/v1/sonic/path": {
+      "post": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "A path of songs from one to another, each sounding a little more like the last.",
+        "operationId": "sonic_path",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SonicPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Playable"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/stations/{id}": {
       "delete": {
         "tags": [
@@ -28541,6 +28669,14 @@
             },
             "description": "Artists, albums or tracks it starts from: their artists, similar artists, and music of\ntheir genres within 5 years."
           },
+          "sound": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Artists, albums or tracks whose sound it follows (sonic analysis): the songs that sound\nmost like them, drifting with what just played. Without analyzed songs, it plays as seeds."
+          },
           "year_from": {
             "type": [
               "integer",
@@ -31380,7 +31516,7 @@
       },
       "RadioSource": {
         "type": "object",
-        "description": "What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to\nstart from (`seed`), a ready-made radio (`suggested`, its key) or rules not saved yet\n(`rules`, to preview them).",
+        "description": "What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to\nstart from (`seed`), one whose sound it follows (`sound`), a ready-made radio (`suggested`, its key) or rules not saved yet\n(`rules`, to preview them).",
         "properties": {
           "mix": {
             "type": [
@@ -31405,6 +31541,14 @@
               "null"
             ],
             "format": "int64"
+          },
+          "sound": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "An artist, album or track whose sound the radio follows (sonic analysis)."
           },
           "suggested": {
             "type": [
@@ -33180,6 +33324,62 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SonicPath": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The song it starts from, and the one it ends on."
+          },
+          "steps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Songs in the path, both ends included (3–50, default 12).",
+            "minimum": 0
+          },
+          "to": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SoundsLike": {
+        "type": "object",
+        "description": "What sounds like an item.",
+        "required": [
+          "analyzed",
+          "tracks",
+          "artists"
+        ],
+        "properties": {
+          "analyzed": {
+            "type": "boolean",
+            "description": "The item's songs are analyzed (else both lists are empty)."
+          },
+          "artists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "description": "The closest artists, not the item's own."
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playable"
+            },
+            "description": "The closest songs, not the item's own."
           }
         }
       },

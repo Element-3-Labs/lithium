@@ -35,6 +35,7 @@ pub mod radio;
 pub mod remote;
 pub mod scrobble;
 pub mod share;
+pub mod sonic;
 mod subsonic;
 pub mod subtitles;
 pub mod sync;
@@ -99,6 +100,8 @@ pub struct AppState {
     pub markers: Arc<tokio::sync::Notify>,
     pub optimized: Arc<optimized::Worker>,
     pub together: Arc<together::Together>,
+    /// Sonic analysis: its job, model and index.
+    pub sonic: Arc<sonic::Sonic>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
@@ -187,6 +190,7 @@ impl AppState {
             markers: Arc::default(),
             optimized: Arc::default(),
             together: Arc::default(),
+            sonic: Arc::default(),
             remote: Arc::default(),
             remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(
@@ -423,6 +427,7 @@ async fn serve(
     scrobble::spawn(state.clone());
     tracking::spawn(state.clone());
     optimized::spawn(state.clone());
+    sonic::spawn(state.clone());
     state.whatsapp.start();
     backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.

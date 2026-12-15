@@ -94,6 +94,7 @@ async fn radio_library_stations_from_the_directory_or_by_hand() {
         simkl_api: "http://127.0.0.1:9".into(),
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: base.clone(),
+        sonic_model: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
     };
@@ -419,6 +420,7 @@ fn urls(listenbrainz: &str) -> lithium_server::metadata::ProviderUrls {
         simkl_api: "http://127.0.0.1:9".into(),
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: offline,
+        sonic_model: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
     }
@@ -1107,4 +1109,150 @@ async fn radios_are_made_by_admins_with_a_mosaic() {
     assert_eq!(gone.status(), StatusCode::NO_CONTENT);
     let (status, _) = m.next(&m.robin, json!({ "mix": id }), &[]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// A unit-ish vector along `axes` (axis, weight).
+fn sound(axes: &[(usize, f32)]) -> Vec<f32> {
+    let mut v = vec![0f32; lithium_server::sonic::DIM];
+    for (axis, weight) in axes {
+        v[*axis] += weight;
+    }
+    v
+}
+
+#[tokio::test]
+async fn songs_artists_radios_and_paths_by_sound() {
+    let m = music("http://127.0.0.1:9").await;
+    let get = |uri: String| {
+        let (app, robin) = (m.app.clone(), m.robin.clone());
+        async move { json(call(&app, Method::GET, &uri, Some(&robin), None).await).await }
+    };
+    let a1 = m.tracks["a1"];
+    // Not listened to yet: nothing sounds like it, and the radio plays as a seed radio.
+    let before = get(format!("/api/v1/items/{a1}/sounds-like")).await;
+    assert_eq!(before["analyzed"], false);
+    let (status, seeded) = m.next(&m.robin, json!({ "sound": a1 }), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!seeded.is_empty());
+
+    // Daft Punk and Justice sound alike (and the hidden Secret like Daft Punk), Muse and Miles Davis apart.
+    let voices: [(&str, Vec<f32>); 14] = [
+        ("a1", sound(&[(0, 1.0), (10, 0.1)])),
+        ("a2", sound(&[(0, 1.0), (11, 0.1)])),
+        ("a3", sound(&[(0, 1.0), (12, 0.1)])),
+        ("a4", sound(&[(0, 1.0), (13, 0.1)])),
+        ("b1", sound(&[(0, 1.0), (1, 0.5)])),
+        ("b2", sound(&[(0, 1.0), (1, 0.6)])),
+        ("b3", sound(&[(0, 1.0), (1, 0.7)])),
+        ("c1", sound(&[(5, 1.0)])),
+        ("c2", sound(&[(5, 1.0), (6, 0.1)])),
+        ("c3", sound(&[(5, 1.0), (7, 0.1)])),
+        ("d1", sound(&[(9, 1.0)])),
+        ("d2", sound(&[(9, 1.0), (0, 0.5)])),
+        ("e1", sound(&[(0, 1.0)])),
+        ("e2", sound(&[(0, 1.0), (14, 0.05)])),
+    ];
+    for (title, v) in &voices {
+        lithium_server::sonic::store(&m.state, m.tracks[title], v)
+            .await
+            .unwrap();
+    }
+
+    step_sounds_like(&get, a1).await;
+
+    // A radio by sound plays what sounds like Daft Punk: Daft Punk and Justice, never the hidden songs.
+    for _ in 0..5 {
+        let (status, tracks) = m.next(&m.robin, json!({ "sound": a1 }), &[a1]).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!tracks.is_empty());
+        assert!(
+            artists(&tracks)
+                .iter()
+                .all(|a| ["Daft Punk", "Justice"].contains(a)),
+            "{tracks:?}"
+        );
+    }
+
+    // A path from Daft Punk to Miles Davis.
+    let path = |from: i64, to: i64, steps: i64| {
+        let (app, robin) = (m.app.clone(), m.robin.clone());
+        async move {
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/sonic/path",
+                Some(&robin),
+                Some(json!({ "from": from, "to": to, "steps": steps })),
+            )
+            .await
+        }
+    };
+    let response = path(a1, m.tracks["d1"], 4).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let songs: Vec<String> = json(response)
+        .await
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(songs.len(), 4);
+    assert_eq!((songs[0].as_str(), songs[3].as_str()), ("a1", "d1"));
+    assert!(songs.iter().all(|s| !s.starts_with('e')), "{songs:?}");
+    assert_eq!(path(a1, a1, 4).await.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        path(a1, m.tracks["d1"], 2).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+    // A song added since, not listened to yet.
+    let new: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, metadata_status, details_status, added_at)
+         SELECT library_id, parent_id, 'track', 'd3', 'd3', 'track:d3', 'local', 'none', added_at FROM items WHERE id = ? RETURNING id",
+    )
+    .bind(m.tracks["d2"])
+    .fetch_one(&m.state.db)
+    .await
+    .unwrap();
+    assert_eq!(path(a1, new, 4).await.status(), StatusCode::CONFLICT);
+    // The hidden songs can't be asked for.
+    assert_eq!(
+        path(a1, m.tracks["e1"], 4).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+async fn step_sounds_like<F, Fut>(get: &F, a1: i64)
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = Value>,
+{
+    let like = get(format!("/api/v1/items/{a1}/sounds-like?limit=4")).await;
+    assert_eq!(like["analyzed"], true);
+    let tracks: Vec<&str> = like["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    // Its own songs aside (a track's own is itself), the closest come first; the hidden ones never.
+    assert_eq!(tracks.len(), 4);
+    assert!(
+        !tracks.contains(&"a1") && tracks.iter().all(|t| !t.starts_with('e')),
+        "{tracks:?}"
+    );
+    assert!(
+        tracks.iter().take(3).all(|t| t.starts_with('a')),
+        "{tracks:?}"
+    );
+    let artists: Vec<&str> = like["artists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(artists.first(), Some(&"Justice"), "{artists:?}");
+    assert!(
+        !artists.contains(&"Daft Punk") && !artists.contains(&"Secret"),
+        "{artists:?}"
+    );
 }

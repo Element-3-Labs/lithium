@@ -92,6 +92,8 @@ pub struct ProviderUrls {
     pub simkl_api: String,
     pub letterboxd: String,
     pub radio_browser: String,
+    /// Where the sonic analysis model downloads from (`crate::sonic`).
+    pub sonic_model: String,
 }
 
 impl Default for ProviderUrls {
@@ -125,6 +127,8 @@ impl Default for ProviderUrls {
             // The station directory: Radio Browser, or any server with its API.
             radio_browser: std::env::var("LITHIUM_RADIO_BROWSER_URL")
                 .unwrap_or_else(|_| "https://de1.api.radio-browser.info".into()),
+            sonic_model: std::env::var("LITHIUM_SONIC_MODEL_URL")
+                .unwrap_or_else(|_| crate::sonic::MODEL_URL.into()),
         }
     }
 }

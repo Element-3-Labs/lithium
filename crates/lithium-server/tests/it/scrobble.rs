@@ -201,6 +201,7 @@ async fn fixture() -> Fixture {
         simkl_api: "http://127.0.0.1:9".into(),
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: offline,
+        sonic_model: "http://127.0.0.1:9".into(),
         lastfm_api: format!("{base}/lastfm"),
         lastfm_auth: "https://last.example/api/auth/".into(),
     };

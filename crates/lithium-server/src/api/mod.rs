@@ -55,6 +55,7 @@ pub(crate) mod session;
 mod settings;
 pub(crate) mod shares;
 pub(crate) mod sidebar;
+mod sonic;
 mod stats;
 pub(crate) mod stream;
 mod stream_items;
@@ -395,6 +396,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(optimized::list, optimized::optimize))
         .routes(routes!(optimized::set_library))
         .routes(routes!(optimized::delete))
+        .routes(routes!(sonic::sounds_like))
+        .routes(routes!(sonic::path))
         .routes(routes!(together::start))
         .routes(routes!(together::join))
         .routes(routes!(together::invitees))

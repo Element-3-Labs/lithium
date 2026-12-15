@@ -5,7 +5,7 @@ import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
+import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, SOUND_KINDS, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
@@ -17,6 +17,8 @@ import TileBadge from '@/components/TileBadge'
 import EditMetadataDialog from '@/components/title/EditMetadataDialog'
 import TitleHeader, { Facts, TitleHeaderSkeleton } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
+import SoundsLike from '@/components/title/SoundsLike'
+import { soundActions } from '@/lib/sonic'
 import { ItemMenuButton, type MenuAction, PlayMenuButton, playlistActions, queueActions } from '@/components/ItemMenu'
 import { playMenu } from '@/lib/playMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
@@ -309,6 +311,7 @@ export default function Page() {
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
+    ...soundActions(entry.server, entry.item),
     ...playlistActions(entry.item, entry.server),
     ...(canDownload(entry.server) && entry.item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
     { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(entry.server, entry.item.id), group: true },
@@ -325,6 +328,7 @@ export default function Page() {
     ? []
     : [
         ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
+        ...(SOUND_KINDS.includes(item.kind) && item.id > 0 ? soundActions(server, item) : []),
         // On phones these leave the button row for the menu (see the header's actions).
         ...(phone && !isMusic(item.kind) ? [{ label: watchedLabel(watched, playable), icon: Check, onSelect: () => void setWatched(!watched), group: true }] : []),
         ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
@@ -829,6 +833,8 @@ export default function Page() {
           )}
         </section>
       )}
+
+      {(item.kind === 'artist' || item.kind === 'album') && item.id > 0 && <SoundsLike server={server} id={item.id} />}
 
       <CastRow credits={item.credits} server={server} />
 

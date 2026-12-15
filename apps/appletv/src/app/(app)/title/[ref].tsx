@@ -32,6 +32,7 @@ import {
   versionLabel,
   watchedAnywhere,
   watchedLabel,
+  SOUND_KINDS,
 } from '@lithium/core'
 import { type Href, router, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router'
 import { Check, ChevronDown, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, Shuffle, UsersRound } from 'lucide-react-native'
@@ -58,6 +59,8 @@ import { COVER, Facts, TitleHeader } from '@/components/TitleHeader'
 import { PartOf } from '@/components/Collections'
 import { SeasonList, THUMB } from '@/components/title/SeasonList'
 import { TrackList } from '@/components/title/TrackList'
+import { SoundsLike } from '@/components/title/SoundsLike'
+import { soundActions } from '@/lib/sonic'
 import { Button, ErrorText } from '@/components/ui'
 import { artOf, Themed, ThemedView, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
@@ -383,6 +386,7 @@ export default function Title() {
   })
   const headerActions: MenuAction[] = [
     ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
+    ...(SOUND_KINDS.includes(item.kind) && item.id > 0 ? soundActions(api, server, item) : []),
     ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`) }] : []),
     ...goToLibrary(server, item),
     ...playlistActions(api, server, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
@@ -394,6 +398,7 @@ export default function Title() {
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext(copies(albumQueue.slice(index, index + 1))) },
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(copies(albumQueue.slice(index, index + 1))) },
     ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`), group: true }] : []),
+    ...soundActions(apiFor(on), on, track),
     ...playlistActions(apiFor(on), on, track),
     mediaInfoAction(on, track.id),
   ]
@@ -537,6 +542,8 @@ export default function Title() {
               )}
             </View>
           )}
+
+          {(item.kind === 'artist' || item.kind === 'album') && item.id > 0 && <SoundsLike server={server} id={item.id} />}
 
           <CastRow credits={item.credits} serverKey={server} />
 

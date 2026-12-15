@@ -524,12 +524,14 @@ pub async fn delete(
 }
 
 /// What a radio plays from: exactly one of a saved radio (`mix`), an artist, album or track to
-/// start from (`seed`), a ready-made radio (`suggested`, its key) or rules not saved yet
+/// start from (`seed`), one whose sound it follows (`sound`), a ready-made radio (`suggested`, its key) or rules not saved yet
 /// (`rules`, to preview them).
 #[derive(Debug, Clone, Default, Deserialize, Serialize, ToSchema)]
 pub struct RadioSource {
     pub mix: Option<i64>,
     pub seed: Option<i64>,
+    /// An artist, album or track whose sound the radio follows (sonic analysis).
+    pub sound: Option<i64>,
     pub suggested: Option<String>,
     pub rules: Option<MixRules>,
 }
@@ -551,12 +553,13 @@ async fn source_rules(
     let given = [
         source.mix.is_some(),
         source.seed.is_some(),
+        source.sound.is_some(),
         source.suggested.is_some(),
         source.rules.is_some(),
     ];
     if given.iter().filter(|g| **g).count() != 1 {
         return Err(ApiError::BadRequest(
-            "a radio's source is one of mix, seed, suggested or rules".into(),
+            "a radio's source is one of mix, seed, sound, suggested or rules".into(),
         ));
     }
     if let Some(id) = source.mix {
@@ -566,7 +569,7 @@ async fn source_rules(
             .map(|rules| rules.0)
             .ok_or(ApiError::NotFound);
     }
-    if let Some(id) = source.seed {
+    if let Some(id) = source.seed.or(source.sound) {
         let item = visible_item(state, current, id).await?;
         if !matches!(
             item.kind,
@@ -576,9 +579,16 @@ async fn source_rules(
                 "a radio starts from an artist, an album or a track".into(),
             ));
         }
-        return Ok(MixRules {
-            seeds: vec![id],
-            ..MixRules::default()
+        return Ok(if source.sound.is_some() {
+            MixRules {
+                sound: vec![id],
+                ..MixRules::default()
+            }
+        } else {
+            MixRules {
+                seeds: vec![id],
+                ..MixRules::default()
+            }
         });
     }
     if let Some(key) = &source.suggested {

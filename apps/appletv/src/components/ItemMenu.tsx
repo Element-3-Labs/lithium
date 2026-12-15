@@ -1,5 +1,5 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
-import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
+import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, SOUND_KINDS, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
 import { Check, Clock, Disc3, Ellipsis, Heart, LibraryBig, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
 import { Fragment, useRef, useState } from 'react'
@@ -10,6 +10,7 @@ import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
 import { libraryName, shownLibrary } from '@/lib/libraries'
 import { addToQueue, failed, notice, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
 import { createStore } from '@/lib/store'
+import { soundActions } from '@/lib/sonic'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 import { mediaInfoAction } from './MediaInfo'
@@ -167,7 +168,7 @@ export const goToLibrary = (server: string, item: Pick<Item, 'library_id'>): Men
     : [{ label: `Go to ${libraryName(server, item.library_id) ?? 'library'}`, icon: LibraryBig, onSelect: () => router.push(`/libraries/${server}/${item.library_id}` as Href) }]
 
 /** What a radio can start from (web ItemMenu RADIO_SEEDS). */
-const RADIO_SEEDS = ['artist', 'album', 'track']
+const RADIO_SEEDS = SOUND_KINDS
 
 /**
  * What can be done with a library item from a tile (web `itemActions`): queue music and videos, start a radio; play,
@@ -214,6 +215,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
     return [
       ...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(api, key, { seed: item.id }, item.title) }] : []),
+      ...(RADIO_SEEDS.includes(item.kind) ? soundActions(api, key, item) : []),
       ...(item.kind === 'video' ? watchedActions(true) : []),
       ...go,
       ...playlistActions(api, key, item),

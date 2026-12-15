@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { SOUND_KINDS, unwrap } from '@lithium/core'
 import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
@@ -19,6 +19,7 @@ import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBui
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
 import { noteWatchState } from '@/lib/watchState'
+import { soundActions } from '@/lib/sonic'
 
 type Item = Schemas['Item']
 
@@ -164,7 +165,7 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
 }
 
 /** What a radio can start from. */
-const RADIO_SEEDS = ['artist', 'album', 'track']
+const RADIO_SEEDS = SOUND_KINDS
 
 const OFFLINE_KINDS = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
 
@@ -219,6 +220,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
     return [
       ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(RADIO_SEEDS.includes(item.kind) ? [{ label: 'Start radio', icon: Radio, onSelect: () => startRadio(server, { seed: item.id }, item.title) }] : []),
+      ...(RADIO_SEEDS.includes(item.kind) ? soundActions(server, item) : []),
       ...(item.kind === 'video' ? watchedActions(true) : []),
       ...[...(up?.onSelect ? [{ ...up, onSelect: up.onSelect }] : []), ...(item.kind === 'track' ? grandparent('Go to artist', MicVocal) : []), ...toLibrary].map((a, i) => ({ ...a, group: i === 0 })),
       ...playlistActions(item, server),

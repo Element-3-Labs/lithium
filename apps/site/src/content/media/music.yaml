@@ -49,6 +49,12 @@ sections:
       - Made for you, radios from what each person plays
       - Artists like the one you started from, from ListenBrainz
       - The same artist never twice in a row
+  - heading: Radios by sound
+    body: Lithium listens to each of your songs once, on the server, and learns how it sounds. An artist's or album's page then shows the songs and artists that sound like it, Radio by sound plays songs that sound alike, and a path takes you from the song playing to another one, step by step.
+    points:
+      - An open audio model (EfficientAT, MIT licence, about 20 MB), run on the server's processor, paused while you play
+      - Sounds like this on every artist and album page, with the artists that sound alike
+      - Path here from the song playing, in any song's menu
   - heading: On your speakers
     body: Send your queue to a Sonos group or another speaker on your network. It plays as the file is when the speaker can, and skips, jumps and pauses from Lithium.
     points:
