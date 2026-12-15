@@ -38,10 +38,10 @@ pub(super) async fn playing(c: &Ctx<'_>, body: &Value, report: Report) -> Result
     match (report, position, duration) {
         (Report::Start, _, _) => crate::scrobble::now_playing(c.state, c.user.user.id, song.id),
         (Report::Progress, Some(at), Some(length)) if at < length * WATCHED_RATIO => {
-            record_progress(c.state, &c.user.user, song.id, at, length).await?;
+            record_progress(c.state, c.user, song.id, at, length).await?;
         }
         (Report::Stopped, Some(at), Some(length)) => {
-            record_progress(c.state, &c.user.user, song.id, at.min(length), length).await?;
+            record_progress(c.state, c.user, song.id, at.min(length), length).await?;
         }
         _ => {}
     }
@@ -52,7 +52,7 @@ pub(super) async fn playing(c: &Ctx<'_>, body: &Value, report: Report) -> Result
 pub(super) async fn played(c: &Ctx<'_>, id: &str) -> Result<Value, ApiError> {
     let song = music_api::one_song(c.state, c.user, id_of(id, Kind::Item)?).await?;
     let length = song.duration.filter(|d| *d > 0.0).unwrap_or(1.0);
-    record_progress(c.state, &c.user.user, song.id, length, length).await?;
+    record_progress(c.state, c.user, song.id, length, length).await?;
     Ok(c.item(id).await?["UserData"].take())
 }
 

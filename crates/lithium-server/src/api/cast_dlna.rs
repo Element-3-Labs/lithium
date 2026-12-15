@@ -650,14 +650,9 @@ async fn save(state: &AppState, cast: &DlnaCast, now: &CastState) {
 
 async fn save_at(state: &AppState, cast: &DlnaCast, position: f64, duration: f64) {
     let (_, entry) = cast.current();
-    if let Err(e) = crate::api::playback::record_progress(
-        state,
-        &cast.caster.user,
-        entry.item,
-        position,
-        duration,
-    )
-    .await
+    if let Err(e) =
+        crate::api::playback::record_progress(state, &cast.caster, entry.item, position, duration)
+            .await
     {
         warn!(error = %e, "cast progress not saved");
     }

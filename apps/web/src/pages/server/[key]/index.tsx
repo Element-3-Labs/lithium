@@ -249,9 +249,16 @@ function ActivityTab({ activity }: { activity: Activity | null }) {
         </Panel>
         <Panel title="Top viewers" note="Last 30 days">
           {activity?.top_users.length ? (
-            <BarList rows={activity.top_users.map((u) => ({ label: u.name, count: u.seconds }))} format={formatLong} />
+            <BarList rows={activity.top_users.map((u) => ({ label: u.name, count: u.seconds, href: serverPath(key, `/people/${u.id}`) }))} format={formatLong} />
           ) : (
             <p className="text-sm text-muted-foreground">Nobody has watched anything yet.</p>
+          )}
+        </Panel>
+        <Panel title="Top devices" note="Last 30 days">
+          {activity?.top_devices.length ? (
+            <BarList rows={activity.top_devices.map((d) => ({ label: d.name, count: d.seconds }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">No device has played anything yet.</p>
           )}
         </Panel>
       </div>

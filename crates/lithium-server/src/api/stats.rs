@@ -13,7 +13,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::AppState;
 use crate::api::items::poster_url as poster;
 use crate::auth::Admin;
-use crate::error::{ApiError, ApiQuery};
+use crate::error::{ApiError, ApiPath, ApiQuery};
 use crate::playback::decide::Method;
 
 /// A label and how many have it.
@@ -466,6 +466,14 @@ pub struct TopUser {
     pub seconds: f64,
 }
 
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct TopDevice {
+    /// The device's name, as it signed in.
+    pub name: String,
+    pub plays: i64,
+    pub seconds: f64,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Activity {
     pub now_playing: Vec<NowPlaying>,
@@ -476,6 +484,8 @@ pub struct Activity {
     /// Albums; tracks count under their album.
     pub top_albums: Vec<TopTitle>,
     pub top_users: Vec<TopUser>,
+    /// The devices played on (plays since devices were recorded).
+    pub top_devices: Vec<TopDevice>,
 }
 
 /// What people watch (administrators).
@@ -632,13 +642,91 @@ pub async fn activity(
     .fetch_all(db)
     .await?;
 
+    let top_devices: Vec<TopDevice> = sqlx::query_as(
+        "SELECT device AS name, count(*) AS plays, CAST(sum(seconds) AS REAL) AS seconds
+         FROM plays WHERE started_at >= date('now', ?1) AND device IS NOT NULL
+         GROUP BY device ORDER BY seconds DESC, plays DESC LIMIT 10",
+    )
+    .bind(&since)
+    .fetch_all(db)
+    .await?;
+
     Ok(Json(Activity {
         now_playing,
         days,
         top_titles,
         top_albums,
         top_users,
+        top_devices,
     }))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct HistoryQuery {
+    /// Only the plays started before this time (the last `started_at` of the previous page).
+    pub before: Option<String>,
+}
+
+/// One play in a person's history.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct HistoryEntry {
+    pub item_id: i64,
+    pub kind: String,
+    pub title: String,
+    /// An episode's show, or a song's album, with its id (for its link).
+    pub parent: Option<String>,
+    pub parent_id: Option<i64>,
+    /// RFC 3339, UTC.
+    pub started_at: String,
+    /// Seconds watched, and the title's length.
+    pub seconds: f64,
+    pub duration: f64,
+    /// The device's name, when known.
+    pub device: Option<String>,
+    /// `direct`, `remux` or `transcode`, when known.
+    pub method: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PersonHistory {
+    pub id: i64,
+    pub name: String,
+    /// Newest first, 100 at a time.
+    pub plays: Vec<HistoryEntry>,
+}
+
+/// What one person played, newest first, 100 plays at a time (admins).
+#[utoipa::path(get, path = "/stats/people/{id}", operation_id = "person_history", tag = "server",
+    params(("id" = i64, Path, description = "User id"), HistoryQuery),
+    responses((status = 200, body = PersonHistory), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn history(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<HistoryQuery>,
+) -> Result<Json<PersonHistory>, ApiError> {
+    let name: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let plays = sqlx::query_as(
+        "SELECT p.item_id, i.kind, i.title,
+                CASE i.kind WHEN 'episode' THEN show.title WHEN 'track' THEN parent.title END AS parent,
+                CASE i.kind WHEN 'episode' THEN show.id WHEN 'track' THEN parent.id END AS parent_id,
+                p.started_at, p.seconds, p.duration, p.device, p.method
+         FROM plays p JOIN items i ON i.id = p.item_id
+         LEFT JOIN items parent ON parent.id = i.parent_id
+         LEFT JOIN items show ON show.id = parent.parent_id AND show.kind = 'show'
+         WHERE p.user_id = ?1 AND (?2 IS NULL OR p.started_at < ?2)
+         ORDER BY p.started_at DESC, p.id DESC LIMIT 100",
+    )
+    .bind(id)
+    .bind(query.before)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(PersonHistory { id, name, plays }))
 }
 
 #[cfg(test)]

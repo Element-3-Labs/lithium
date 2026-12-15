@@ -99,8 +99,7 @@ pub(crate) async fn scrobble(state: &AppState, user: &CurrentUser, params: &Para
                 .await?;
             }
             None => {
-                crate::api::playback::record_progress(state, &user.user, *id, length, length)
-                    .await?;
+                crate::api::playback::record_progress(state, user, *id, length, length).await?;
             }
         }
     }

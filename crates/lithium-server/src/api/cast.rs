@@ -499,7 +499,7 @@ pub async fn report_state(
         let caster = caster(&state, grant.caster_session).await?;
         crate::api::playback::record_progress(
             &state,
-            &caster.user,
+            &caster,
             grant.item,
             body.position.min(body.duration),
             body.duration,

@@ -323,6 +323,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(home::home))
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))
+        .routes(routes!(stats::history))
         .routes(routes!(system::system))
         .routes(routes!(server_about::about))
         .routes(routes!(items::list))
@@ -608,6 +609,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /settings/subtitles",
     "GET /stats",
     "GET /stats/activity",
+    "GET /stats/people/{id}",
     "GET /stats/server",
     "GET /stats/system",
     "GET /system/transcoding",

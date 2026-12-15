@@ -21,6 +21,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { Link } from '@/lib/nav'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { useSession } from '@/lib/session'
 
 type User = Schemas['User']
@@ -36,6 +38,7 @@ function inviteSummary(invite: Invite) {
 
 export default function Page() {
   useTitle('Users · Lithium')
+  const key = useServerKey()
   const [searchParams] = useSearchParams()
   const { user: me } = useSession()
   const [users, setUsers] = useState<User[]>([])
@@ -124,6 +127,11 @@ export default function Page() {
                     </p>
                   </div>
                   <div className="flex gap-2">
+                    <Button variant="ghost" asChild>
+                      <Link to={serverPath(key, `/people/${user.id}`)} aria-label={`${user.display_name}’s history`}>
+                        History
+                      </Link>
+                    </Button>
                     <Button variant="secondary" onClick={() => setEditing(user)}>
                       Edit
                     </Button>

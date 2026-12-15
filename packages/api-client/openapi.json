@@ -16601,6 +16601,70 @@
         "x-admin": true
       }
     },
+    "/api/v1/stats/people/{id}": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "What one person played, newest first, 100 plays at a time (admins).",
+        "operationId": "person_history",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "User id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only the plays started before this time (the last `started_at` of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonHistory"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
     "/api/v1/stats/server": {
       "get": {
         "tags": [
@@ -18018,7 +18082,8 @@
           "days",
           "top_titles",
           "top_albums",
-          "top_users"
+          "top_users",
+          "top_devices"
         ],
         "properties": {
           "days": {
@@ -18040,6 +18105,13 @@
               "$ref": "#/components/schemas/TopTitle"
             },
             "description": "Albums; tracks count under their album."
+          },
+          "top_devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopDevice"
+            },
+            "description": "The devices played on (plays since devices were recorded)."
           },
           "top_titles": {
             "type": "array",
@@ -22750,6 +22822,71 @@
           "degraded"
         ]
       },
+      "HistoryEntry": {
+        "type": "object",
+        "description": "One play in a person's history.",
+        "required": [
+          "item_id",
+          "kind",
+          "title",
+          "started_at",
+          "seconds",
+          "duration"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's name, when known."
+          },
+          "duration": {
+            "type": "number",
+            "format": "double"
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`direct`, `remux` or `transcode`, when known."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An episode's show, or a song's album, with its id (for its link)."
+          },
+          "parent_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "seconds": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds watched, and the title's length."
+          },
+          "started_at": {
+            "type": "string",
+            "description": "RFC 3339, UTC."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Home": {
         "type": "object",
         "required": [
@@ -26714,6 +26851,30 @@
             "items": {
               "$ref": "#/components/schemas/PersonRole"
             }
+          }
+        }
+      },
+      "PersonHistory": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "plays"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            },
+            "description": "Newest first, 100 at a time."
           }
         }
       },
@@ -30933,6 +31094,28 @@
           "available": {
             "type": "boolean",
             "description": "The server has a TMDB key: Discover can read movies through it."
+          }
+        }
+      },
+      "TopDevice": {
+        "type": "object",
+        "required": [
+          "name",
+          "plays",
+          "seconds"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The device's name, as it signed in."
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "seconds": {
+            "type": "number",
+            "format": "double"
           }
         }
       },

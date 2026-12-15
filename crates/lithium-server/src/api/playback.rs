@@ -65,7 +65,7 @@ pub async fn progress(
         Some(at) => {
             record_offline(&state, &current.user, id, &body, at).await?;
         }
-        None => record_progress(&state, &current.user, id, body.position, body.duration).await?,
+        None => record_progress(&state, &current, id, body.position, body.duration).await?,
     }
     Ok(Json(visible_item(&state, &current, id).await?))
 }
@@ -74,7 +74,7 @@ pub async fn progress(
 /// `PUT /items/{id}/progress` and casting. The caller checked the item.
 pub(crate) async fn record_progress(
     state: &AppState,
-    user: &crate::auth::User,
+    current: &CurrentUser,
     id: i64,
     position: f64,
     duration: f64,
@@ -85,6 +85,7 @@ pub(crate) async fn record_progress(
             "position must be ≥ 0 and duration > 0 (seconds)".into(),
         ));
     }
+    let user = &current.user;
     let finished = position >= duration * WATCHED_RATIO;
     let sql = if finished {
         format!(
@@ -107,7 +108,7 @@ pub(crate) async fn record_progress(
         .bind(duration)
         .execute(&state.db)
         .await?;
-    let play = record_play(state, user.id, id, position, duration).await?;
+    let play = record_play(state, current, id, position, duration).await?;
     crate::sync::stamp_state(state, user.id, id).await?;
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
@@ -206,11 +207,33 @@ pub fn advance(last_position: f64, position: f64, elapsed: f64) -> f64 {
 /// (telling their listening histories it's playing); the play's id.
 async fn record_play(
     state: &AppState,
-    user_id: i64,
+    current: &CurrentUser,
     item_id: i64,
     position: f64,
     duration: f64,
 ) -> Result<i64, ApiError> {
+    let user_id = current.user.id;
+    // How it plays now: a conversion running for this person and title, else the file as is.
+    let mut method = "direct";
+    for session in state
+        .transcoder
+        .active()
+        .into_iter()
+        .filter(|s| s.user_id == user_id)
+    {
+        let file_item: Option<i64> =
+            sqlx::query_scalar("SELECT item_id FROM media_files WHERE id = ?")
+                .bind(session.file_id)
+                .fetch_optional(&state.db)
+                .await?;
+        if file_item == Some(item_id) {
+            method = match session.method {
+                crate::playback::decide::Method::Direct => "direct",
+                crate::playback::decide::Method::Remux => "remux",
+                crate::playback::decide::Method::Transcode => "transcode",
+            };
+        }
+    }
     let open: Option<(i64, f64, f64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, last_position, (julianday('now') - julianday(updated_at)) * 86400 FROM plays
          WHERE user_id = ? AND item_id = ? AND julianday(updated_at) > julianday('now', '{PLAY_GAP}')
@@ -224,25 +247,30 @@ async fn record_play(
         Some((id, last, elapsed)) => {
             sqlx::query(sqlx::AssertSqlSafe(format!(
                 "UPDATE plays SET seconds = seconds + ?, last_position = ?, duration = ?,
-                 updated_at = {NOW} WHERE id = ?"
+                 updated_at = {NOW},
+                 method = CASE WHEN ?5 = 'transcode' OR coalesce(method, 'direct') = 'direct' THEN ?5 ELSE method END
+                 WHERE id = ?4"
             )))
             .bind(advance(last, position, elapsed))
             .bind(position)
             .bind(duration)
             .bind(id)
+            .bind(method)
             .execute(&state.db)
             .await?;
             Ok(id)
         }
         None => {
             let id = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
-                 VALUES (?, ?, {NOW}, {NOW}, ?, ?)"
+                "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration, device, method)
+                 VALUES (?, ?, {NOW}, {NOW}, ?, ?, (SELECT name FROM sessions WHERE id = ?), ?)"
             )))
             .bind(user_id)
             .bind(item_id)
             .bind(position)
             .bind(duration)
+            .bind(current.session_id)
+            .bind(method)
             .execute(&state.db)
             .await?
             .last_insert_rowid();

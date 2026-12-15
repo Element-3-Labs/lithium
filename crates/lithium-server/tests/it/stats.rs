@@ -141,6 +141,12 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     assert_eq!(days[6]["plays"], 1);
     assert_eq!(activity["top_titles"][0]["id"], movie);
     assert_eq!(activity["top_users"][0]["plays"], 1);
+    // The play knows its device and that the file played as is.
+    let device = activity["top_devices"][0]["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(activity["top_devices"][0]["plays"], 1);
 
     // A track counts under its album, with its artist, and not among the watched titles.
     let mut parent: Option<i64> = None;
@@ -190,6 +196,27 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     );
     assert_eq!(activity["top_albums"][0]["artist"], "Muse");
     assert_eq!(activity["top_titles"].as_array().unwrap().len(), 1);
+
+    // The person's history: newest first, the song with its album, the film with its device.
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&owner), None).await).await;
+    let history = format!("/api/v1/stats/people/{}", me["id"]);
+    let history = json(call(&app, Method::GET, &history, Some(&owner), None).await).await;
+    let plays = history["plays"].as_array().unwrap();
+    assert_eq!(plays.len(), 2, "{history}");
+    let film = plays.iter().find(|p| p["item_id"] == movie).unwrap();
+    assert_eq!(film["device"], device.as_str());
+    assert_eq!(film["method"], "direct");
+    let song = plays.iter().find(|p| p["kind"] == "track").unwrap();
+    assert_eq!(song["parent"], "Absolution");
+    let missing = call(
+        &app,
+        Method::GET,
+        "/api/v1/stats/people/9999",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 
     sqlx::query("UPDATE plays SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 hours')")
         .execute(&state.db)

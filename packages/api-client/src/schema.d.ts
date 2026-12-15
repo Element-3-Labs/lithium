@@ -4511,6 +4511,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What one person played, newest first, 100 plays at a time (admins). */
+        get: operations["person_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stats/server": {
         parameters: {
             query?: never;
@@ -4866,6 +4883,8 @@ export interface components {
             now_playing: components["schemas"]["NowPlaying"][];
             /** @description Albums; tracks count under their album. */
             top_albums: components["schemas"]["TopTitle"][];
+            /** @description The devices played on (plays since devices were recorded). */
+            top_devices: components["schemas"]["TopDevice"][];
             /** @description Movies and shows; episodes count under their show. */
             top_titles: components["schemas"]["TopTitle"][];
             top_users: components["schemas"]["TopUser"][];
@@ -6448,6 +6467,30 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok" | "degraded";
+        /** @description One play in a person's history. */
+        HistoryEntry: {
+            /** @description The device's name, when known. */
+            device?: string | null;
+            /** Format: double */
+            duration: number;
+            /** Format: int64 */
+            item_id: number;
+            kind: string;
+            /** @description `direct`, `remux` or `transcode`, when known. */
+            method?: string | null;
+            /** @description An episode's show, or a song's album, with its id (for its link). */
+            parent?: string | null;
+            /** Format: int64 */
+            parent_id?: number | null;
+            /**
+             * Format: double
+             * @description Seconds watched, and the title's length.
+             */
+            seconds: number;
+            /** @description RFC 3339, UTC. */
+            started_at: string;
+            title: string;
+        };
         Home: {
             /** @description The caller's requests that became available (until dismissed). */
             available: components["schemas"]["AvailableTitle"][];
@@ -7902,6 +7945,13 @@ export interface components {
             item: components["schemas"]["Item"];
             roles: components["schemas"]["PersonRole"][];
         };
+        PersonHistory: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** @description Newest first, 100 at a time. */
+            plays: components["schemas"]["HistoryEntry"][];
+        };
         PersonMapping: {
             /** @description Their id in the other app; Navidrome: their username there. */
             external_id: string;
@@ -9339,6 +9389,14 @@ export interface components {
         TmdbStatus: {
             /** @description The server has a TMDB key: Discover can read movies through it. */
             available: boolean;
+        };
+        TopDevice: {
+            /** @description The device's name, as it signed in. */
+            name: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: double */
+            seconds: number;
         };
         TopTitle: {
             /** @description An album's artist. */
@@ -21550,6 +21608,47 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    person_history: {
+        parameters: {
+            query?: {
+                /** @description Only the plays started before this time (the last `started_at` of the previous page). */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description User id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonHistory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
