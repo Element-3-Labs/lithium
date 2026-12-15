@@ -28,7 +28,7 @@ const WINDOW: usize = RATE * 10;
 /// The model, as stored in the data folder and in the `track_sounds.model` column.
 const MODEL: &str = "efficientat-mn10-v1";
 pub const MODEL_URL: &str = "https://github.com/Element-3-Labs/lithium/releases/download/sonic-model-v1/efficientat-mn10-v1.onnx";
-const MODEL_SHA256: &str = "0000000000000000000000000000000000000000000000000000000000000000";
+const MODEL_SHA256: &str = "c5b78605fd450c0ace3c9956f64ab7112db877a716831e098e1215ded9bb6a96";
 /// A model file elsewhere (tests, offline installs): `LITHIUM_SONIC_MODEL`.
 const MODEL_ENV: &str = "LITHIUM_SONIC_MODEL";
 
@@ -572,6 +572,32 @@ pub async fn store(state: &AppState, item_id: i64, vector: &[f32]) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The model gives in tract what it gave in PyTorch, for the probe the export saved beside it
+    /// (`probe_in.npy`, `probe_out.npy`). Runs only with `LITHIUM_SONIC_MODEL` set.
+    #[test]
+    fn the_model_runs_as_exported() {
+        let Ok(path) = std::env::var(MODEL_ENV) else {
+            return;
+        };
+        let path = PathBuf::from(path);
+        // A .npy (version 1) of little-endian f32: its header's length, then the header, then the values.
+        let npy = |name: &str| -> Vec<f32> {
+            let bytes = std::fs::read(path.with_file_name(name)).unwrap();
+            let start = 10 + u16::from_le_bytes([bytes[8], bytes[9]]) as usize;
+            bytes[start..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect()
+        };
+        let model = load(&path).unwrap();
+        let got = normalized(embed(&model, npy("probe_in.npy")).unwrap()).unwrap();
+        let want = normalized(npy("probe_out.npy")).unwrap();
+        let cosine: f32 = got.iter().zip(&want).map(|(a, b)| a * b).sum();
+        assert!(cosine > 0.999, "cosine {cosine}");
+    }
 
     fn axis(i: usize, j: usize, mix: f32) -> Vec<u8> {
         let mut v = vec![0f32; DIM];
