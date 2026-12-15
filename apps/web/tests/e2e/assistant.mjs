@@ -109,7 +109,7 @@ try {
   await field.press('Enter')
   await page.locator('[data-assistant-button] [data-ring]').waitFor()
   await page.screenshot({ path: `${out}/assistant-thinking.png` })
-  await panel.getByText('Here is one for tonight.').waitFor({ timeout: 20_000 })
+  await panel.getByText('Here is one for tonight.').last().waitFor({ timeout: 20_000 })
   await panel.getByRole('heading', { name: 'For tonight' }).waitFor()
   await panel.locator(`a[href*="-${movie}"]`).first().waitFor()
   await page.locator('[data-assistant-button] [data-ring]').waitFor({ state: 'detached' })
