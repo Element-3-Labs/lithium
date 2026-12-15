@@ -68,6 +68,11 @@ sections:
       - Stars become Favorites in Lithium, and plays count in your history
       - A lighter format on mobile data, when the app asks for one
       - At home, or away through your own address for the server
+  - heading: On the road
+    body: Plug in your phone and Lithium is on the car's screen, with CarPlay or Android Auto. Pick what you recently played, a playlist, an artist's album or a radio, and the car's controls and Now Playing take over.
+    points:
+      - Recently played, Playlists, Artists and Radios, one tap away
+      - The same queue as the app, so the music carries on when you get out
   - heading: Your listening history, kept
     body: Link ListenBrainz or Last.fm and every song you play to the end goes there, from Lithium, your speakers and your music apps. Bring your past plays in once, and your Last.fm loves become Favorites.
     points:

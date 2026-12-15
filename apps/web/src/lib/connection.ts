@@ -1,5 +1,11 @@
 /** Set by a platform app (Android, Tizen, webOS, Xbox) before the page loads. `form` says a phone from a tablet. */
-export type Shell = { platform: 'android' | 'ios' | 'tizen' | 'webos' | 'xbox' | 'desktop'; tv: boolean; form?: 'phone' | 'tablet' | 'tv' }
+export type Shell = {
+  platform: 'android' | 'ios' | 'tizen' | 'webos' | 'xbox' | 'desktop'
+  tv: boolean
+  form?: 'phone' | 'tablet' | 'tv'
+  /** The car screen's connection, when the shell brings its own (see `lib/car.ts`). */
+  car?: import('./car').CarPort
+}
 
 declare global {
   interface Window {

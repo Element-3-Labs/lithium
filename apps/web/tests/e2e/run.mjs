@@ -232,6 +232,7 @@ const SCRIPTS = {
   'palette-catalog': golden1,
   palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
   'phone-apps': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
+  car: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   haptics: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], BASE_URL: c.urls[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'phone-settings': golden1,
   profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },

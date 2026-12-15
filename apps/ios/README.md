@@ -26,6 +26,24 @@ pnpm --filter ios open     # Xcode
 4. Pick the device next to the scheme and press **Run**. The first time, trust the developer on the device: **Settings → General → VPN & Device Management**.
 5. In the app, connect to your server by its address on your network, e.g. `http://192.168.1.20:8730`, and allow local network access when asked.
 
+## CarPlay
+
+Lithium is a CarPlay audio app: Recently played, Playlists, Artists (then their albums) and Radios, then Now Playing. The lists come from the web app (`apps/web/src/lib/car.ts`) through `CarPlugin`; `CarPlaySceneDelegate` shows them (both in `SceneDelegate.swift`). Now Playing and the car's buttons come from WebKit's media session, like the lock screen.
+
+- **The entitlement.** CarPlay needs `com.apple.developer.carplay-audio`, which Apple grants per team. Until then `App/CarPlay.entitlements` is used for simulator builds only (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`), so device builds still sign. Once granted, set `CODE_SIGN_ENTITLEMENTS = App/CarPlay.entitlements` for every SDK and regenerate the provisioning profile.
+- **Try it in the simulator.** Build signed to run locally, then Simulator → I/O → External Displays → CarPlay.
+- **The app must have started once.** The lists come from the app's page, so CarPlay asks to open Lithium on the iPhone first after the phone restarts.
+
+### Requesting the entitlement
+
+At <https://developer.apple.com/contact/carplay/>, signed in with the team's Apple account:
+
+- **App type:** Audio
+- **App name:** Lithium
+- **Bundle ID:** `computer.lithium.app`
+- **Description:**
+  > Lithium is a self-hosted media server and player. People run the server at home, on their own computer or NAS, with their own music library, and the Lithium app plays it. In CarPlay, Lithium shows the person's own music: recently played albums, their playlists, their artists and albums, and their radios (endless music built from their library, and internet radio stations they added). Picking one plays it, with the standard Now Playing screen and controls. Lithium plays only audio in CarPlay and never shows video or text to read while driving.
+
 ## Tested
 
 On 2026-12-10: `cap add ios` and `cap sync ios` succeed, and the e2e script `apps/web/tests/e2e/phone-apps.mjs` passes (the web UI with a fake iOS shell in Chrome's phone emulation: tab bar, no TV mode, signing in, "iPhone" in Settings → Devices).

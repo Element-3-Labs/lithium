@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import Capacitor
+import CarPlay
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -32,6 +33,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(PageSlidePlugin())
         bridge?.registerPluginInstance(HapticPlugin())
         bridge?.registerPluginInstance(OfflinePlugin())
+        bridge?.registerPluginInstance(CarPlugin())
         #if targetEnvironment(simulator)
         testSignIn()
         #endif
@@ -482,3 +484,114 @@ class OfflinePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+
+/**
+ * CarPlay's lists and picks, passed to the web app (`lib/car.ts`), which answers from the active
+ * server and plays through its queue; Now Playing and the car's controls come from WebKit's media
+ * session. `CarPlaySceneDelegate` is the car's side.
+ */
+@objc(CarPlugin)
+class CarPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "CarPlugin"
+    let jsName = "Car"
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "answer", returnType: CAPPluginReturnPromise)]
+    /** The loaded plugin: nil until the app's page runs. */
+    static weak var shared: CarPlugin?
+    /** Lists asked for, by request; on the main thread only. */
+    private var pending: [String: ([[String: Any]], String?) -> Void] = [:]
+
+    override func load() {
+        CarPlugin.shared = self
+        // Lists shown before the page ran said to open the app: read them again.
+        DispatchQueue.main.async { CarPlaySceneDelegate.current?.reload() }
+    }
+
+    /** Asks the page for `parent`'s children (on the main thread); `answer` gets them, or an error. */
+    func ask(_ parent: String, _ answer: @escaping ([[String: Any]], String?) -> Void) {
+        let request = UUID().uuidString
+        pending[request] = answer
+        notifyListeners("children", data: ["request": request, "parent": parent])
+    }
+
+    /** The page's answer: `request`, `items`, and an `error` to show instead. */
+    @objc func answer(_ call: CAPPluginCall) {
+        let request = call.getString("request") ?? ""
+        let items = call.options["items"] as? [[String: Any]] ?? []
+        let error = call.getString("error")
+        DispatchQueue.main.async {
+            self.pending.removeValue(forKey: request)?(items, error)
+            call.resolve()
+        }
+    }
+
+    /** The driver picked `id`. */
+    func play(_ id: String) {
+        notifyListeners("play", data: ["id": id])
+    }
+}
+
+/** CarPlay: Lithium's music as lists (Recently played, Playlists, Artists, Radios), then Now Playing. */
+class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
+    static weak var current: CarPlaySceneDelegate?
+    private var interface: CPInterfaceController?
+
+    func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
+        interface = interfaceController
+        CarPlaySceneDelegate.current = self
+        reload()
+    }
+
+    func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        interface = nil
+    }
+
+    /** Shows the top lists again (the page has just started). */
+    func reload() {
+        interface?.setRootTemplate(list("root", title: "Lithium"), animated: false, completion: nil)
+    }
+
+    private func list(_ parent: String, title: String) -> CPListTemplate {
+        let template = CPListTemplate(title: title, sections: [])
+        template.emptyViewSubtitleVariants = ["Loading…"]
+        guard let plugin = CarPlugin.shared else {
+            // shortcut: the lists come from the app's page, so the app must have been opened since the phone started; a full fix runs the page without a window.
+            template.emptyViewTitleVariants = ["Open Lithium on your iPhone"]
+            template.emptyViewSubtitleVariants = ["Your music shows here once the app has started."]
+            return template
+        }
+        plugin.ask(parent) { [weak self, weak template] items, error in
+            guard let self, let template else { return }
+            template.emptyViewTitleVariants = [error ?? "Nothing here yet"]
+            template.emptyViewSubtitleVariants = []
+            let shown = items.prefix(CPListTemplate.maximumItemCount).map(self.item)
+            template.updateSections(error == nil ? [CPListSection(items: Array(shown))] : [])
+        }
+        return template
+    }
+
+    private func item(_ node: [String: Any]) -> CPListItem {
+        let id = node["id"] as? String ?? ""
+        let title = node["title"] as? String ?? ""
+        let browsable = node["browsable"] as? Bool ?? false
+        let item = CPListItem(text: title, detailText: node["subtitle"] as? String)
+        if browsable { item.accessoryType = .disclosureIndicator }
+        // shortcut: artwork loads without the web view's sign-in, so a server that asks for one shows none; a full fix passes the token.
+        if let artwork = node["artwork"] as? String, let url = URL(string: artwork) {
+            URLSession.shared.dataTask(with: url) { data, _, _ in
+                guard let data, let image = UIImage(data: data) else { return }
+                DispatchQueue.main.async { item.setImage(image) }
+            }.resume()
+        }
+        item.handler = { [weak self] _, done in
+            guard let self else { return done() }
+            if browsable {
+                self.interface?.pushTemplate(self.list(id, title: title), animated: true, completion: nil)
+            } else {
+                CarPlugin.shared?.play(id)
+                self.interface?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+            }
+            done()
+        }
+        return item
+    }
+}
