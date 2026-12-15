@@ -1,18 +1,12 @@
 # Todo
 
 - e2e tests
-- more classic display for music
 - wanted - Add a movie + tv show + artist
 - shared queueI wan
 - media keys not working anytime
-- connect servers and share libraries
-- dev: migrate computers (.env, etc...)
-- api documentation enhancement
 - jam "session"
 - web player subtitles does not display
 - tile size
-- AI assistant?
-- scrub thumbnails back?
 
 # Later
 
@@ -27,6 +21,17 @@
 
 # Done
 
+- AI assistant?
+- connect servers and share libraries
+- more classic display for music
+- dev: migrate computers (.env, etc...)
+- scrub thumbnails back?
+- optimize lighthouse
+- more visual feedbacks on mobile
+- add gestures feedbacks (move items, slide music player down, etc...)
+- splashscreen?
+- Webapp iphone: previous next button instead of +30 -30
+- api documentation enhancement
 - other videos: thumbnail?
 - notifications with posters, etc...
 - radio (same style "playlist")
