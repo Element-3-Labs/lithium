@@ -25,11 +25,12 @@ export function NumberField({ label, value, onChange, min, max }: { label: strin
 
 /**
  * What fills a smart playlist, with a live answer: how many titles match on `server` and the first
- * ones. Every field is optional but the kinds.
+ * ones. Every field is optional but the kinds. `within` (a smart collection's library) fixes the
+ * library and the kinds: their pickers go.
  */
-export default function RuleEditor({ server, value, onChange }: { server: string; value: SmartRules; onChange: (rules: SmartRules) => void }) {
+export default function RuleEditor({ server, value, onChange, within }: { server: string; value: SmartRules; onChange: (rules: SmartRules) => void; within?: number }) {
   const { libraries } = useLibraries()
-  const own = libraries.filter((l) => l.server === server)
+  const own = libraries.filter((l) => l.server === server && (within == null || l.id === within))
   const [genres, setGenres] = useState<string[]>([])
   const [preview, setPreview] = useState<Schemas['SmartPreview'] | null>(null)
   const [error, setError] = useState('')
@@ -56,9 +57,11 @@ export default function RuleEditor({ server, value, onChange }: { server: string
 
   return (
     <div className="flex flex-col gap-5">
-      <KindPicker value={value.kinds.length === ALL_KINDS.length ? null : value.kinds} onChange={(kinds) => set({ kinds: kinds ?? ALL_KINDS })} />
+      {within == null && <KindPicker value={value.kinds.length === ALL_KINDS.length ? null : value.kinds} onChange={(kinds) => set({ kinds: kinds ?? ALL_KINDS })} />}
       <div className="flex flex-wrap gap-4">
-        <Choice aria-label="Library" value={String(value.libraries?.[0] ?? '')} onChange={(v) => set({ libraries: v ? [Number(v)] : [] })} options={[{ value: '', label: 'Every library' }, ...own.map((l) => ({ value: String(l.id), label: l.name }))]} />
+        {within == null && (
+          <Choice aria-label="Library" value={String(value.libraries?.[0] ?? '')} onChange={(v) => set({ libraries: v ? [Number(v)] : [] })} options={[{ value: '', label: 'Every library' }, ...own.map((l) => ({ value: String(l.id), label: l.name }))]} />
+        )}
         <Choice aria-label="Genre" value={value.genres?.[0] ?? ''} onChange={(v) => set({ genres: v ? [v] : [] })} options={[{ value: '', label: 'Any genre' }, ...genres.map((g) => ({ value: g, label: g }))]} />
         <Choice aria-label="Order" value={value.sort ?? 'added'} onChange={(sort) => set({ sort })} options={SORTS} />
       </div>

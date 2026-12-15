@@ -46,6 +46,7 @@ const CHANNEL: Name = Name::Sql("SELECT name FROM server_channels WHERE id = ?")
 const MODEL: Name = Name::Sql("SELECT name FROM ai_models WHERE id = ?");
 const DOWNLOAD: Name = Name::Sql("SELECT name FROM downloads WHERE id = ?");
 const WANTED: Name = Name::Sql("SELECT title FROM wanted WHERE id = ?");
+const COLLECTION: Name = Name::Sql("SELECT name FROM collections WHERE id = ?");
 const REQUEST: Name = Name::Sql("SELECT title FROM requests WHERE id = ?");
 
 const fn action(route: &'static str, kind: Kind, text: &'static str, name: Option<Name>) -> Action {
@@ -285,6 +286,36 @@ pub const ACTIONS: &[Action] = &[
         Libraries,
         "Deleted library",
         Some(LIBRARY),
+    ),
+    action(
+        "POST /libraries/{id}/collections",
+        Libraries,
+        "Made a collection in",
+        Some(LIBRARY),
+    ),
+    action(
+        "PATCH /collections/{id}",
+        Libraries,
+        "Changed collection",
+        Some(COLLECTION),
+    ),
+    action(
+        "DELETE /collections/{id}",
+        Libraries,
+        "Deleted collection",
+        Some(COLLECTION),
+    ),
+    action(
+        "PUT /collections/{id}/items/{item}",
+        Libraries,
+        "Added a title to collection",
+        Some(COLLECTION),
+    ),
+    action(
+        "DELETE /collections/{id}/items/{item}",
+        Libraries,
+        "Took a title out of collection",
+        Some(COLLECTION),
     ),
     action(
         "PUT /libraries/{id}/access",

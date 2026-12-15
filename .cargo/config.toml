@@ -2,3 +2,8 @@
 # without the Visual C++ Redistributable installed.
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# Debug builds: building the API's router (utoipa's OpenAPI paths) runs deep, and overflowed a
+# test thread's default 2 MB stack (jellyfin::a_finamp_session). The server's main thread has 8 MB.
+[env]
+RUST_MIN_STACK = "8388608"

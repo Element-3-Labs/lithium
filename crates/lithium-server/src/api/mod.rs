@@ -9,6 +9,7 @@ mod backups;
 mod calendar;
 pub mod cast;
 pub mod cast_dlna;
+pub(crate) mod collections;
 mod connections;
 mod diagnostics;
 mod downloads;
@@ -347,6 +348,14 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(diagnostics::diagnostics))
         .routes(routes!(logs::list))
         .routes(routes!(activity_log::list))
+        .routes(routes!(collections::list, collections::create))
+        .routes(routes!(
+            collections::get,
+            collections::update,
+            collections::delete
+        ))
+        .routes(routes!(collections::add, collections::remove))
+        .routes(routes!(collections::of_item))
         .routes(routes!(activity::cancel))
         .routes(routes!(activity::pause))
         .routes(routes!(activity::resume))
@@ -534,6 +543,8 @@ fn mark_scopes(doc: &mut utoipa::openapi::OpenApi) {
 /// handlers take [`crate::auth::Admin`], or check it before anything else. Kept equal to what the
 /// server refuses by `x_admin_marks_exactly_the_operations_refused_to_non_admins` (tests/it/api.rs).
 const ADMIN_ONLY: &[&str] = &[
+    "DELETE /collections/{id}",
+    "DELETE /collections/{id}/items/{item}",
     "DELETE /downloads/{id}",
     "DELETE /indexers/{id}",
     "DELETE /integrations/{id}",
@@ -619,6 +630,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /wanted",
     "GET /wanted/{id}",
     "GET /wanted/{id}/releases",
+    "PATCH /collections/{id}",
     "PATCH /indexers/{id}",
     "PATCH /integrations/{id}",
     "PATCH /libraries/{id}",
@@ -656,6 +668,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /items/{id}/metadata/confirm",
     "POST /items/{id}/metadata/refresh",
     "POST /libraries",
+    "POST /libraries/{id}/collections",
     "POST /libraries/{id}/metadata/refresh",
     "POST /libraries/{id}/mixes",
     "POST /libraries/{id}/organize",
@@ -691,6 +704,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /wanted",
     "POST /wanted/search",
     "POST /wanted/{id}/search",
+    "PUT /collections/{id}/items/{item}",
     "PUT /downloads/{id}/destination",
     "PUT /downloads/{id}/files",
     "PUT /downloads/{id}/position",

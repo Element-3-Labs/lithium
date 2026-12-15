@@ -67,6 +67,8 @@ pub struct Details {
     pub ratings: Vec<(String, String)>,
     /// The YouTube key of its trailer.
     pub trailer: Option<String>,
+    /// The box set it belongs to on TMDB: its id and name.
+    pub collection: Option<(String, String)>,
 }
 
 impl Details {
@@ -76,6 +78,7 @@ impl Details {
         self.runtime = self.runtime.or(other.runtime);
         self.tagline = self.tagline.take().or(other.tagline);
         self.trailer = self.trailer.take().or(other.trailer);
+        self.collection = self.collection.take().or(other.collection);
         if self.studios.is_empty() {
             self.studios = other.studios;
         }

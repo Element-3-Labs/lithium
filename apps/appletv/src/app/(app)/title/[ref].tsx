@@ -53,6 +53,7 @@ import { ServerDownState } from '@/components/ServerDown'
 import { Reveal, Skeleton } from '@/components/Skeleton'
 import { TileBadge } from '@/components/TileBadge'
 import { COVER, Facts, TitleHeader } from '@/components/TitleHeader'
+import { PartOf } from '@/components/Collections'
 import { SeasonList, THUMB } from '@/components/title/SeasonList'
 import { TrackList } from '@/components/title/TrackList'
 import { Button, ErrorText } from '@/components/ui'
@@ -469,6 +470,7 @@ export default function Title() {
             {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
             {item.tagline ? <Text style={[type.bodyLg, { fontStyle: 'italic', color: 'rgba(236,236,236,0.8)' }]}>{item.tagline}</Text> : null}
             {item.overview ? <Description text={item.overview} /> : null}
+            {item.parent_id == null && <PartOf item={item.id} />}
             <ErrorText>{error}</ErrorText>
           </TitleHeader>
 

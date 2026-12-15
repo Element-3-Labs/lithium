@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { FlatList, Platform, Text, TVFocusGuideView, View, type ViewToken } from 'react-native'
 import { TileWidth } from '@/components/Grid'
 import { JumpBar } from '@/components/JumpBar'
+import { LibraryCollections } from '@/components/Collections'
 import { BackButton, Main, PageTitle, useMainSize, useToTop } from '@/components/Page'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
@@ -278,6 +279,11 @@ function Library() {
         </View>
       </View>
       <ErrorText>{error}</ErrorText>
+      {(library?.kind === 'movies' || library?.kind === 'shows' || library?.kind === 'other') && !query && !filtered && (
+        <View style={{ marginTop: rowGap }}>
+          <LibraryCollections library={id} />
+        </View>
+      )}
       {radio && (
         <View style={{ marginTop: rowGap }}>
           <MadeForYou

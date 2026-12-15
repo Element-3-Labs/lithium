@@ -95,6 +95,9 @@ async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>, Query(
             "release_date": "2020-03-01", "genres": [], "poster_path": null, "backdrop_path": null, "imdb_id": null }),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
+    if details && (id == "603" || id == "604") {
+        body["belongs_to_collection"] = json!({ "id": 2344, "name": "The Matrix Collection" });
+    }
     if details && id == "603" {
         body["runtime"] = json!(136);
         body["tagline"] = json!("Welcome to the Real World.");
@@ -3122,4 +3125,112 @@ async fn each_person_reads_descriptions_in_their_language() {
     f.state.metadata.request();
     f.state.metadata.wait_idle().await;
     assert_eq!(f.requests("/tmdb/movie/603?language=fr-FR"), asked);
+}
+
+#[tokio::test]
+async fn films_of_a_box_set_make_a_collection_and_admins_make_their_own() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (library, _media) = f
+        .library(
+            "movies",
+            &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
+        )
+        .await;
+    f.state.metadata.wait_idle().await;
+
+    // The box set, its films by year.
+    let collections = f
+        .get(&format!("/api/v1/libraries/{library}/collections"))
+        .await;
+    assert_eq!(collections.as_array().unwrap().len(), 1, "{collections}");
+    let matrix = &collections[0];
+    assert_eq!(matrix["name"], "The Matrix Collection");
+    assert_eq!(matrix["kind"], "auto");
+    assert_eq!(matrix["item_count"], 2);
+    let detail = f
+        .get(&format!("/api/v1/collections/{}", matrix["id"]))
+        .await;
+    let titles: Vec<&str> = detail["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["The Matrix", "The Matrix Reloaded"]);
+    let first = detail["items"][0]["id"].as_i64().unwrap();
+    let of_item = f.get(&format!("/api/v1/items/{first}/collections")).await;
+    assert_eq!(of_item[0]["name"], "The Matrix Collection");
+
+    // A manual collection, filled by hand; a box set isn't.
+    let made = call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/libraries/{library}/collections"),
+        Some(&f.token),
+        Some(json!({ "name": "  Saturday nights ", "summary": "For the weekend" })),
+    )
+    .await;
+    assert_eq!(made.status(), StatusCode::CREATED);
+    let mine = json(made).await;
+    assert_eq!(mine["name"], "Saturday nights");
+    assert_eq!(mine["kind"], "manual");
+    let add = format!("/api/v1/collections/{}/items/{first}", mine["id"]);
+    assert_eq!(
+        call(&f.app, Method::PUT, &add, Some(&f.token), None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    let detail = f.get(&format!("/api/v1/collections/{}", mine["id"])).await;
+    assert_eq!(detail["item_count"], 1);
+    let into_box_set = format!("/api/v1/collections/{}/items/{first}", matrix["id"]);
+    assert_eq!(
+        call(&f.app, Method::PUT, &into_box_set, Some(&f.token), None)
+            .await
+            .status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(&f.app, Method::DELETE, &add, Some(&f.token), None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+
+    // A smart collection: films from 2000 on, within this library whatever the rules say.
+    let smart = call(&f.app, Method::POST, &format!("/api/v1/libraries/{library}/collections"), Some(&f.token),
+        Some(json!({ "name": "Newer", "rules": { "kinds": ["music"], "libraries": [999], "year_from": 2000 } }))).await;
+    assert_eq!(smart.status(), StatusCode::CREATED);
+    let smart = json(smart).await;
+    assert_eq!(smart["kind"], "smart");
+    assert_eq!(smart["rules"]["kinds"], json!(["movie"]));
+    let detail = f.get(&format!("/api/v1/collections/{}", smart["id"])).await;
+    assert_eq!(
+        detail["items"][0]["title"], "The Matrix Reloaded",
+        "{detail}"
+    );
+    assert_eq!(detail["item_count"], 1);
+
+    // Deleting a collection leaves its titles; a user can't change collections.
+    let gone = call(
+        &f.app,
+        Method::DELETE,
+        &format!("/api/v1/collections/{}", mine["id"]),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(gone.status(), StatusCode::NO_CONTENT);
+    assert_eq!(f.top(library).await.len(), 2);
+    let (_, user) = common::create_user(&f.app, &f.token, "mia", "user").await;
+    let refused = call(
+        &f.app,
+        Method::DELETE,
+        &format!("/api/v1/collections/{}", smart["id"]),
+        Some(&user),
+        None,
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 }

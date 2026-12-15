@@ -7,6 +7,7 @@ import { nextTileScale, tileScale } from '@/lib/tileScale'
 import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
+import LibraryCollections from '@/components/collections/LibraryCollections'
 import JumpBar from '@/components/JumpBar'
 import LibraryLanguages from '@/components/LibraryLanguages'
 import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
@@ -407,6 +408,7 @@ export default function Page() {
       </header>
 
       {radio && <MadeForYou server={server} library={id} admin={admin} onSaved={() => void load()} onFeature={feature} />}
+      {library && ['movies', 'shows', 'other'].includes(library.kind) && !query && !filtered && <LibraryCollections server={server} library={id} kind={library.kind} admin={admin} />}
       {/* Clips (16:9 frames) get tiles half again as wide as posters. */}
       <div
         ref={grid}

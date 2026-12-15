@@ -435,6 +435,7 @@ fn video_languages(language: &str) -> String {
 struct MovieDetails {
     #[serde(default)]
     videos: Videos,
+    belongs_to_collection: Option<BoxSet>,
     runtime: Option<i64>,
     tagline: Option<String>,
     vote_average: Option<f64>,
@@ -444,6 +445,12 @@ struct MovieDetails {
     #[serde(default)]
     credits: Credits,
     release_dates: Option<Results<CountryReleases>>,
+}
+
+#[derive(Deserialize)]
+struct BoxSet {
+    id: i64,
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -590,6 +597,9 @@ pub async fn movie_details(
         credits,
         ratings,
         trailer: trailer_of(movie.videos),
+        collection: movie
+            .belongs_to_collection
+            .map(|c| (c.id.to_string(), c.name)),
     }))
 }
 
@@ -649,6 +659,7 @@ pub async fn show_details(
             .map(|r| (r.iso_3166_1, r.rating))
             .collect(),
         trailer: trailer_of(show.videos),
+        collection: None,
     }))
 }
 

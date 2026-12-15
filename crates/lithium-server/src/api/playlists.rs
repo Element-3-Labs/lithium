@@ -23,7 +23,7 @@ use crate::library::item_visible;
 /// Roles, least to most: view (play), add, edit (remove, reorder), manage (rename, share), owner.
 const ROLES: [&str; 5] = ["view", "add", "edit", "manage", "owner"];
 /// Kinds of media a playlist may be limited to.
-const KINDS: [&str; 4] = ["music", "movie", "episode", "video"];
+const KINDS: [&str; 5] = ["music", "movie", "episode", "video", "show"];
 /// Most items one request may add (after albums, artists, shows and seasons are expanded).
 const MAX_ADD: usize = 1000;
 pub(crate) const MAX_NAME: usize = 100;
@@ -1059,10 +1059,10 @@ const SORTS: [&str; 5] = ["added", "title", "year", "rating", "random"];
 const MAX_SMART: i64 = 500;
 
 /// Validates rules and returns them as stored.
-fn check_rules(rules: &SmartRules) -> Result<String, ApiError> {
+pub(crate) fn check_rules(rules: &SmartRules) -> Result<String, ApiError> {
     let bad = |what: &str| Err(ApiError::BadRequest(format!("rules: {what}")));
     if rules.kinds.is_empty() || rules.kinds.iter().any(|k| !KINDS.contains(&k.as_str())) {
-        return bad("kinds lists one or more of music, movie, episode, video");
+        return bad("kinds lists one or more of music, movie, episode, video, show");
     }
     if rules.libraries.len() > 50
         || rules.genres.len() > 20
@@ -1116,6 +1116,7 @@ fn smart_sql(rules: &SmartRules, current: &CurrentUser) -> (String, Vec<Bound>) 
             "movie" => Some("'movie'"),
             "episode" => Some("'episode'"),
             "video" => Some("'video'"),
+            "show" => Some("'show'"),
             _ => None,
         })
         .collect();
@@ -1199,7 +1200,7 @@ fn smart_sql(rules: &SmartRules, current: &CurrentUser) -> (String, Vec<Bound>) 
 }
 
 /// A smart playlist's items as `T` (an [`Item`] with `extra` columns), as the caller may see them.
-async fn smart_rows<T>(
+pub(crate) async fn smart_rows<T>(
     state: &AppState,
     current: &CurrentUser,
     rules: &SmartRules,

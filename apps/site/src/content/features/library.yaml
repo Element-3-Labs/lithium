@@ -20,6 +20,13 @@ sections:
       - Only the end of the file path is sent; the model never writes your metadata
       - Claude, OpenAI, Gemini, Mistral or OpenRouter, or Ollama and LM Studio on your network
     diagram: AiMatch
+  - heading: Collections
+    body: Films of the same saga gather on their own. When TMDB says a film belongs to a box set, Lithium makes that collection in its library and adds each film as it's matched. Admins make their own too, by hand or from rules.
+    points:
+      - Box sets from TMDB, in order of release
+      - Your own lists, from "Add to collection…" on any title
+      - Smart collections that fill themselves from genre, years, rating and more
+      - A Collections row on the library, and "Part of" on each title
   - heading: Every doubt in one place
     body: The Matches page lists every unmatched or doubtful title. Fix them one by one from the keyboard, or let AI help with the unmatched ones in the background. Each AI guess shows how sure the model was and what it cost, so you decide what to keep.
     points:

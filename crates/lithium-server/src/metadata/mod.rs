@@ -851,6 +851,7 @@ impl Agent {
             .execute(&mut *tx)
             .await?;
         }
+        crate::api::collections::set_box_set(&mut tx, item_id, details.collection.as_ref()).await?;
         tx.commit().await?;
         self.queue_nfo(item_id).await
     }

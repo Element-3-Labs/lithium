@@ -5,7 +5,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -26,6 +26,8 @@ import KeepCopyDialog from '@/components/KeepCopyDialog'
 import MediaPlayer from '@/components/MediaPlayer'
 import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
 import { useLibraries } from '@/lib/libraries'
+import AddToCollectionDialog from '@/components/collections/AddToCollectionDialog'
+import PartOf from '@/components/collections/PartOf'
 import { canDownload, download } from '@/lib/mediaDownloads'
 import NotHere from '@/components/NotHere'
 import { ServerDownState } from '@/components/ServerDown'
@@ -185,6 +187,8 @@ export default function Page() {
   const [matchOpen, setMatchOpen] = useState(false)
   const [trailer, setTrailer] = useState(false)
   const [ratingOpen, setRatingOpen] = useState(false)
+  const [collecting, setCollecting] = useState(false)
+  const [collectionsVersion, setCollectionsVersion] = useState(0)
   /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
   const [nextUp, setNextUp] = useState<MergedChild | null>(saved?.nextUp ?? null)
   const [seasonOf, setSeasonOf] = useState<number | null>(saved?.seasonOf ?? null)
@@ -294,6 +298,9 @@ export default function Page() {
   const castable = !!item && playable && item.kind !== 'track' && item.files.length > 0
   const keepable = !!item && downloadable.includes(item.kind) && item.can_download
   const offline = useOfflineToggle({ server, kind: 'item', id: item?.id ?? 0, title: item?.title ?? '', video: !!item && !isMusic(item.kind) })
+  const itemLibrary = item ? allLibraries.find((l) => l.server === server && l.id === item.library_id) : undefined
+  // Collections hold a movie, show or video library's own titles.
+  const collectable = !!item && item.parent_id == null && ['movies', 'shows', 'other'].includes(itemLibrary?.kind ?? '')
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
     ? []
@@ -313,6 +320,7 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
+        ...(isAdmin && collectable ? [{ label: 'Add to collection…', icon: Layers, onSelect: () => setCollecting(true), group: true }] : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
       ]
@@ -675,6 +683,7 @@ export default function Page() {
         {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
         {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
         {item.overview && <Description text={item.overview} />}
+        {collectable && <PartOf server={server} item={item.id} version={collectionsVersion} />}
       </TitleHeader>
 
       {isAdmin && matchable && !item.match_checked && (item.match_notes.length > 0 || item.metadata_status === 'unmatched') && (
@@ -830,6 +839,9 @@ export default function Page() {
         />
       )}
       {isAdmin && item.stream && <KeepCopyDialog item={item} server={server} open={keeping} onOpenChange={setKeeping} />}
+      {isAdmin && collectable && itemLibrary && (
+        <AddToCollectionDialog server={server} item={item} libraryKind={itemLibrary.kind} open={collecting} onOpenChange={setCollecting} onChanged={() => setCollectionsVersion((v) => v + 1)} />
+      )}
 
       <Dialog open={ratingOpen} onOpenChange={setRatingOpen}>
         <DialogContent className="p-8 sm:max-w-md">
