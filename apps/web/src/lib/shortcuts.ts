@@ -59,6 +59,8 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: [['Back'], ['Backspace']], does: 'Go back to the page above' },
       { keys: [['↑']], hold: true, does: 'Open the song playing full screen' },
       { keys: [['↓']], hold: true, does: 'Jump to the music bar' },
+      { keys: [['→']], hold: true, does: 'Open the queue, while music plays' },
+      { keys: [['←']], hold: true, does: 'Go to the sidebar' },
     ],
   },
   {

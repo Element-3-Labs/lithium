@@ -381,6 +381,23 @@ try {
       }
     }
     step('holding Down from the page focuses the bar’s Play/Pause, held 1, 2 and 3 s')
+    // Holding Right opens the queue: a panel along the right edge, full height, wider than the video's Settings.
+    await remote('up')
+    await tv.holdRemote('right')
+    await see('Clear up next', { button: true })
+    // Its buttons sit in the screen's right part (centered, as before, they reached past the middle).
+    const clear = await tv.rect(await tv.find('Clear up next', { button: true }))
+    const screen = await tv.wd('GET', `/session/${tv.session()}/window/rect`)
+    if (clear.x + clear.width < screen.width * 0.85) throw new Error(`the queue isn't along the right edge: Clear up next at ${JSON.stringify(clear)} on ${screen.width}`)
+    await shot('queue-held-right')
+    await remote('menu')
+    await gone('Clear up next')
+    step('holding Right opens the queue along the right edge')
+    // Holding Left goes to the sidebar, at Search.
+    await tv.holdRemote('left')
+    const search = await tv.find('Search', { button: true })
+    if (!(await tv.isFocused(search))) throw new Error('holding Left did not focus the sidebar’s Search')
+    step('holding Left focuses the sidebar’s Search')
     // Menu also puts the full player away.
     await press(playing)
     await see('Now playing')

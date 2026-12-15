@@ -22,6 +22,8 @@ const ROWS: { group: string; items: Row[] }[] = [
       { keys: 'Back', does: 'Go back to the page above; on Home, back to its top' },
       { keys: 'Swipe or click the edges', does: 'Move to the next item in that direction' },
       { keys: 'Down', hold: true, does: 'Jump to the music bar; in the full-screen music player, close it' },
+      { keys: 'Right', hold: true, does: 'Open the queue, while music plays' },
+      { keys: 'Left', hold: true, does: 'Go to the sidebar' },
     ],
   },
   {

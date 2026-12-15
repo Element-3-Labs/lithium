@@ -188,7 +188,37 @@ async function run(name) {
   const order = await queued()
   // Play queues the whole album; Play next goes after the current song, Add to queue at the end.
   if (JSON.stringify(order) !== JSON.stringify([tracks[0], tracks[0], ...tracks.slice(1), tracks[1]])) throw new Error(`queue order: ${order}`)
+  // Once it has slid in (400 ms).
+  await page.waitForTimeout(500)
   await page.screenshot({ path: `${out}/queue-${name}-panel.png` })
+  // Along the right edge, full height, wider than the video player's Settings (24rem), as that panel.
+  const placed = await panel.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { right: innerWidth - r.right, top: r.top, bottom: innerHeight - r.bottom, width: r.width }
+  })
+  if (placed.right > 13 || placed.top > 13 || placed.bottom > 13 || placed.width < 500 || placed.width > 600) throw new Error(`the queue isn't a panel along the right edge: ${JSON.stringify(placed)}`)
+
+  step('holding Left goes to the sidebar’s first link; holding Right opens the queue')
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'detached' })
+  const trackButton = page.locator('main').getByRole('button', { name: new RegExp(`^(Play|Pause) ${tracks[1]}`) }).first()
+  // Playwright sends a second keydown of a key still down as a repeat, as a held key does.
+  const hold = async (key) => {
+    await page.keyboard.down(key)
+    await page.waitForTimeout(600)
+    await page.keyboard.down(key)
+    await page.keyboard.up(key)
+  }
+  await trackButton.focus()
+  await hold('ArrowLeft')
+  const entry = await page.evaluate(() => {
+    const el = document.activeElement
+    return !!el?.closest('[data-nav-entry]') && el === el.closest('[data-nav-entry]').querySelector('a, button')
+  })
+  if (!entry) throw new Error('holding Left did not reach the sidebar’s first link')
+  await trackButton.focus()
+  await hold('ArrowRight')
+  await panel.waitFor()
 
   step('Alt+↓ moves a row, Remove and Clear up next')
   const rows = panel.locator('[data-queue-key]')

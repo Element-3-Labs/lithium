@@ -3,7 +3,7 @@ import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@li
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
 import { Bug, CalendarDays, Gamepad2, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2 } from 'lucide-react-native'
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
-import { Modal, ScrollView, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { Modal, ScrollView, Text, TVFocusGuideView, useTVEventHandler, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
 import Animated, { useAnimatedStyle, useReducedMotion } from 'react-native-reanimated'
 import { useLiveTheme, useTheme } from '@/lib/artwork'
@@ -15,13 +15,15 @@ import { loadPlaylists, playlistHref, playlists as playlistStore } from '@/lib/p
 import { ServerScope, useServers, useSession } from '@/lib/session'
 import { loadSidebar, openSidebarSettings, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
 import { canRequest } from '@/lib/requests'
+import { type Hold, holdArrow } from '@/lib/control'
+import { nowPlaying, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/remote'
 import { listen, voice } from '@/lib/voice'
 import { colors, layout, px, radius, space, type } from '@/theme'
 import { Wordmark } from './ui'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
-import { MenuItem, openMenu } from './ItemMenu'
+import { addingToPlaylist, MenuItem, openMenu } from './ItemMenu'
 import { remoteButtonsOpen } from './RemoteButtonsDialog'
 import { PLAYLIST_ICONS, PlaylistCover } from './PlaylistCover'
 import { usePlaylistMenu } from './PlaylistMenu'
@@ -63,6 +65,17 @@ export function Sidebar() {
   const go = (to: string) => () => (active(to) ? top() : router.navigate(to as Href))
 
   const [entry, setEntry] = useState<View | null>(null)
+  // Holding Left, from anywhere in the app, comes here, at Search (where keys enter the sidebar; web
+  // spatialNav): not over the full player, the queue or a dialog.
+  const entryRef = useRef<View | null>(null)
+  entryRef.current = entry
+  const hold = useRef<Hold>(null)
+  useTVEventHandler((event) => {
+    if (event.eventType !== 'longLeft') return
+    const next = holdArrow(hold.current, event.eventKeyAction, () => (nowPlaying.get() || queuePanel.get() || addingToPlaylist.get() ? null : 'sidebar'))
+    hold.current = next.hold
+    if (next.act === 'sidebar') entryRef.current?.requestTVFocus()
+  })
   const listening = voice.use()?.phase === 'listening'
   const explore: { to: string; label: string; icon: LucideIcon; press?: () => void; on?: boolean }[] = [
     { to: '/search', label: 'Search', icon: Search },

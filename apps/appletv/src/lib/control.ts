@@ -155,21 +155,23 @@ export const onVideoPlayer = (pathname: string) => pathname.startsWith('/play/')
 /** Holding Play/Pause speaks a command: signed in, in the shell, and not in the video player (Play/Pause is its own). */
 export const listensOnHold = (signedIn: boolean, pathname: string) => signedIn && !BARE.includes(pathname) && !onVideoPlayer(pathname)
 
-/** A held Down under way: what its start did, and when (a hold whose end never came is forgotten after 5 s). */
-export type Hold = { act: 'close' | 'focus' | 'none'; at: number } | null
+/** What a held arrow does: Down closes the full player or focuses the bar's Play/Pause, Right opens the queue, Left focuses the sidebar. */
+export type HoldAct = 'close' | 'focus' | 'queue' | 'sidebar'
+/** A held arrow under way: what its start did, and when (a hold whose end never came is forgotten after 5 s). */
+export type Hold = { act: HoldAct | 'none'; at: number } | null
 
 /**
- * Holding Down (MusicPlayer): at its start it closes the full-screen player, or else focuses the music
- * bar's Play/Pause; at its end focus goes back there, should the remote's held arrow have moved it on.
- * One hold acts once: react-native-tvos and HoldDown.swift may both report it.
+ * A held arrow (MusicPlayer, Sidebar): at its start it does what `decide` says (null: nothing here); at its
+ * end, what it focused is focused again, should the held arrow have moved focus on. One hold acts once:
+ * react-native-tvos and HeldArrows.swift may both report it.
  */
-export function holdDown(hold: Hold, keyAction: number | undefined, where: { blocked: boolean; fullPlayer: boolean }, now = Date.now()): { hold: Hold; act?: 'close' | 'focus' } {
+export function holdArrow(hold: Hold, keyAction: number | undefined, decide: () => HoldAct | null, now = Date.now()): { hold: Hold; act?: HoldAct } {
   if (keyAction === 0) {
     if (hold && now - hold.at < 5000) return { hold }
-    const act = where.blocked ? 'none' : where.fullPlayer ? 'close' : 'focus'
-    return { hold: { act, at: now }, act: act === 'none' ? undefined : act }
+    const act = decide()
+    return { hold: { act: act ?? 'none', at: now }, act: act ?? undefined }
   }
-  if (keyAction === 1) return { hold: null, act: hold?.act === 'focus' ? 'focus' : undefined }
+  if (keyAction === 1) return { hold: null, act: hold?.act === 'focus' || hold?.act === 'sidebar' ? hold.act : undefined }
   // A recognizer cancelled (the other one carries on): nothing changes.
   return { hold }
 }

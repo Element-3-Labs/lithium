@@ -55,3 +55,4 @@ sections:
     points:
       - Backspace goes back a page, outside text fields
       - Every keyboard shortcut on one sheet, from the profile menu
+      - With the arrows or a remote, hold → to open the queue and ← to reach the sidebar

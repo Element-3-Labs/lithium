@@ -3,19 +3,21 @@ import { entryLine, entryPoster, formatDuration } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react-native'
 import { useRef, useState } from 'react'
 import { FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
+import { motion } from '@lithium/tokens'
+import Animated, { Easing, FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated'
 import { Focusable } from '@/components/Focusable'
 import { addingToPlaylist, type MenuAction, openMenu, openTitle } from '@/components/ItemMenu'
 import { IconButton } from '@/components/player/Controls'
 import { Button } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
+import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import { useMenuKey } from '@/lib/menuKey'
 import { clearUpcoming, jump, move, nowPlaying, playFrom, queue, queuePanel, remove } from '@/lib/queue'
 import { colors, px, radius, space, type } from '@/theme'
 import { Cover, PreviewTag, QueueButtons } from './MusicBar'
 
 /**
- * The queue in a sheet (web components/QueuePanel.tsx in TV mode): play any of it, Move up and Move
+ * The queue in a panel along the right edge (web components/QueuePanel.tsx on wide screens): play any of it, Move up and Move
  * down, remove, Save into a playlist, Clear up next. Holding select on a row opens its menu.
  * shortcut: no "Select" to remove several at once: each row has its Remove.
  */
@@ -23,6 +25,7 @@ export function QueueSheet() {
   const state = queue.use()
   const theme = useTheme()
   const { height } = useWindowDimensions()
+  const floating = floatingUi.use()
   const [said, setSaid] = useState('')
   const close = () => queuePanel.set(false)
   useMenuKey(() => (close(), true))
@@ -85,8 +88,10 @@ export function QueueSheet() {
 
   if (!state) return null
   return (
-    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.8)' }]}>
-      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel="Queue" style={{ width: px(896), height: Math.min(height - px(48), px(1024)), overflow: 'hidden', borderRadius: radius.xl, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat }}>
+    // Along the right edge, full height, as the video player's Settings (Panels `Sheet`) but wider (web QueuePanel: 36rem).
+    <Animated.View entering={FadeIn.duration(motion.sheetIn)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.8)' }]}>
+      <Animated.View entering={SlideInRight.duration(motion.sheetIn).easing(Easing.bezier(0.2, 0.8, 0.2, 1))} exiting={SlideOutRight.duration(150)} style={[{ width: px(560), height, overflow: 'hidden', borderLeftWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat }, floating && { ...floatingPanel, height: height - 2 * space[3], margin: space[3], borderColor: theme.border }]}>
+      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel="Queue" style={{ flex: 1 }}>
         <View style={{ gap: space[3], borderBottomWidth: 1, borderColor: theme.border, paddingHorizontal: space[5], paddingTop: space[5], paddingBottom: space[4] }}>
           <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), color: colors.foreground }]}>
             Queue
@@ -130,6 +135,7 @@ export function QueueSheet() {
           )}
         />
       </TVFocusGuideView>
+      </Animated.View>
     </Animated.View>
   )
 }

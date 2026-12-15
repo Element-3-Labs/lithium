@@ -77,6 +77,62 @@ describe('spatial navigation and the player bar', () => {
     expect(document.activeElement?.id).toBe('top')
   })
 
+  it('holding Right opens the queue from a song’s bar, once', () => {
+    installSpatialNav()
+    page(true)
+    document.getElementById('play')!.insertAdjacentHTML('afterend', '<button id="queue" data-queue-button data-box="900,1000">Queue</button>')
+    document.getElementById('top')!.insertAdjacentHTML('afterend', '<button id="next" data-box="200,0">Next</button>')
+    const opened = vi.fn()
+    document.getElementById('queue')!.addEventListener('click', opened)
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const press = (repeat: boolean) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', repeat, bubbles: true, cancelable: true }))
+    press(false)
+    expect(document.activeElement?.id).toBe('next')
+    now += 100
+    press(true) // a repeat before the hold: swallowed
+    expect(document.activeElement?.id).toBe('next')
+    now += HOLD_MS
+    press(true)
+    now += 100
+    press(true)
+    expect(opened).toHaveBeenCalledTimes(1)
+  })
+
+  it('holding Left goes to the sidebar’s entry (Search), not its logo', () => {
+    installSpatialNav()
+    page(true)
+    document.body.insertAdjacentHTML('afterbegin', '<aside data-nav-side><a href="/" id="logo" data-box="-300,0">Lithium</a><div data-nav-entry><a href="/search" id="search" data-box="-300,60">Search</a></div><a href="/" id="home" data-box="-300,120">Home</a></aside>')
+    document.getElementById('top')!.insertAdjacentHTML('afterend', '<button id="next" data-box="200,0">Next</button>')
+    document.getElementById('next')!.focus()
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const press = (repeat: boolean) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', repeat, bubbles: true, cancelable: true }))
+    press(false)
+    expect(document.activeElement?.id).toBe('top')
+    now += HOLD_MS
+    press(true)
+    expect(document.activeElement?.id).toBe('search')
+    now += 100
+    press(true) // still held: stays there
+    expect(document.activeElement?.id).toBe('search')
+  })
+
+  it('without a song’s bar, held Right keeps moving right', () => {
+    installSpatialNav()
+    page(true)
+    document.querySelector('[role="region"]')!.remove()
+    document.getElementById('top')!.insertAdjacentHTML('afterend', '<button id="b" data-box="200,0">B</button><button id="c" data-box="400,0">C</button>')
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const press = (repeat: boolean) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', repeat, bubbles: true, cancelable: true }))
+    press(false)
+    expect(document.activeElement?.id).toBe('b')
+    now += HOLD_MS
+    press(true)
+    expect(document.activeElement?.id).toBe('c')
+  })
+
   it('without a song’s bar, held Up keeps moving up', () => {
     installSpatialNav()
     page(true)

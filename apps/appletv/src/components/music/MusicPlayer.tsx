@@ -8,7 +8,7 @@ import Video, { type VideoRef } from 'react-native-video'
 import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
 import { Button } from '@/components/ui'
 import { casting, control } from '@/lib/cast'
-import { holdDown, type Hold, onVideoPlayer } from '@/lib/control'
+import { type Hold, type HoldAct, holdArrow, onVideoPlayer } from '@/lib/control'
 import { useEqualizer } from '@/lib/equalizer'
 import {
   closePlayer,
@@ -170,16 +170,24 @@ export function MusicPlayer() {
   const onVideoRef = useRef(onVideo)
   onVideoRef.current = onVideo
   // Holding Down goes to the bar's Play/Pause, from any page, and closes the full player (web
-  // NowPlaying `useHoldDownToClose`); not over the queue or a dialog (dialogs are modals: the focus
-  // can't leave them anyway).
-  const hold = useRef<Hold>(null)
+  // NowPlaying `useHoldDownToClose`); holding Right opens the queue (web spatialNav). Neither over the
+  // queue or a dialog (dialogs are modals: the focus can't leave them anyway), nor Right over the full player.
+  const holds = useRef<Record<string, Hold>>({})
+  const presentRef = useRef(present)
+  presentRef.current = present
   useTVEventHandler((event) => {
-    if (event.eventType !== 'longDown') return
-    const blocked = onVideoRef.current || queuePanel.get() || !!addingToPlaylist.get()
-    const next = holdDown(hold.current, event.eventKeyAction, { blocked, fullPlayer: nowPlaying.get() })
-    hold.current = next.hold
+    if (event.eventType !== 'longDown' && event.eventType !== 'longRight') return
+    const right = event.eventType === 'longRight'
+    const decide = (): HoldAct | null => {
+      if (!presentRef.current || onVideoRef.current || queuePanel.get() || addingToPlaylist.get()) return null
+      if (right) return nowPlaying.get() ? null : 'queue'
+      return nowPlaying.get() ? 'close' : 'focus'
+    }
+    const next = holdArrow(holds.current[event.eventType] ?? null, event.eventKeyAction, decide)
+    holds.current[event.eventType] = next.hold
     if (next.act === 'close') nowPlaying.set(false)
     else if (next.act === 'focus') barPlay.current?.requestTVFocus()
+    else if (next.act === 'queue') queuePanel.set(true)
   })
   // Music cast to a speaker comes first (web: Space plays or pauses what plays, here or cast).
   useTVEventHandler((event) => {

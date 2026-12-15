@@ -83,14 +83,14 @@ export function installSpatialNav(root: Document = document) {
   const html = root.documentElement
   /** Whether keyboard mode was already on before this key: else the person starts using keys now. */
   let wasKeys = false
-  /** Down or Up was held until it reached the player bar or opened the full player: its repeats go nowhere. */
+  /** An arrow was held until it acted (the bar, the full player, the queue, the sidebar): its repeats go nowhere. */
   let jumped = false
   root.addEventListener('pointerdown', () => html.removeAttribute('data-keys'), true)
   root.addEventListener(
     'keydown',
     (event) => {
       if (!event.repeat) jumped = false
-      else if (jumped && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      else if (jumped && KEYS[event.key]) {
         event.preventDefault()
         event.stopPropagation()
         return
@@ -141,18 +141,26 @@ export function installSpatialNav(root: Document = document) {
     if ((isTextEntry(active) && horizontal) || isRange(active)) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
     // Holding Down jumps to the player bar, holding Up opens the full player (a song's bar has its
-    // expand button); their key repeats don't scroll on meanwhile.
+    // expand button), holding Right opens the queue (the bar's Queue button), holding Left goes to the
+    // sidebar's first link; their key repeats don't move focus on meanwhile.
     const bar = root.querySelector(PLAYER_BAR)
     const expand = bar?.querySelector<HTMLElement>('[data-expand]')
-    const holding = direction === 'down' ? bar && !bar.contains(active) : direction === 'up' && expand
+    const queueButton = bar?.querySelector<HTMLElement>('[data-queue-button]')
+    // Where keys enter the sidebar (its Explore row, at Search), else its first link.
+    const sideFirst = [...root.querySelectorAll<HTMLElement>(`[data-nav-entry] :is(${FOCUSABLE})`), ...root.querySelectorAll<HTMLElement>(`[data-nav-side] :is(${FOCUSABLE})`)].find((el) => el.offsetParent !== null && !el.closest('[inert]'))
+    const holding = { down: bar && !bar.contains(active), up: expand, right: queueButton, left: sideFirst && sideFirst !== active }[direction]
     if (holding && !active?.closest('[role="dialog"]')) {
       if (!event.repeat) heldAt = performance.now()
       else {
         event.preventDefault()
         if (performance.now() - heldAt >= HOLD_MS && !jumped) {
           if (direction === 'down') jumped = focusBar(bar!)
-          else {
-            expand!.click()
+          else if (direction === 'left') {
+            sideFirst!.focus({ preventScroll: true })
+            tick()
+            jumped = true
+          } else {
+            ;(direction === 'up' ? expand : queueButton)!.click()
             jumped = true
           }
         }

@@ -145,8 +145,9 @@ export default function QueuePanel() {
       <DialogContent
         showCloseButton={false}
         ref={sheet}
-        // Centered over the page, 4rem clear of its top and bottom, wide enough for each song's full line; it rises from the bottom.
-        className="flex h-[calc(100dvh-8rem)] max-h-[64rem] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 [--sheet-from:translateY(100dvh)] data-[state=closed]:animate-[sheet-out_250ms_cubic-bezier(0.4,0,1,1)] data-[state=open]:animate-[sheet-in_400ms_cubic-bezier(0.32,0.72,0,1)] sm:max-w-3xl lg:max-w-4xl"
+        // A phone: centered, 4rem clear of its top and bottom, rising from the bottom. Wider screens: along the
+        // right edge, full height, as the video player's Settings but wider (36rem), sliding in from the right.
+        className="flex h-[calc(100dvh-8rem)] max-h-[64rem] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 [--sheet-from:translateY(100dvh)] data-[state=closed]:animate-[sheet-out_250ms_cubic-bezier(0.4,0,1,1)] data-[state=open]:animate-[sheet-in_400ms_cubic-bezier(0.32,0.72,0,1)] sm:top-0 sm:right-0 sm:left-auto sm:h-dvh sm:max-h-none sm:max-w-xl sm:translate-x-0 sm:translate-y-0 sm:rounded-none sm:border-y-0 sm:border-r-0 sm:[--sheet-from:translateX(100%)] floating:sm:top-3 floating:sm:right-3 floating:sm:h-[calc(100dvh-1.5rem)] floating:sm:rounded-xl floating:sm:border"
         onOpenAutoFocus={() => (opener.current = document.activeElement)}
         onCloseAutoFocus={(event) => {
           // Back where it was opened from; else (opened with Q, or that control was redrawn) the bar's Queue button.
