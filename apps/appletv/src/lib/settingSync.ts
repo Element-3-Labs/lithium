@@ -1,5 +1,6 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
 import { parseRatingSource, parseSections, unwrap } from '@lithium/core'
+import { assistantButton, setAssistantButton } from './assistantButton'
 import { crossfade, loadCrossfade, parseCrossfade, setCrossfade } from './crossfade'
 import { homeSections, loadHomeSections, setHomeSections, subscribeHomeSections } from './homeSections'
 import { loadRatings, ratingSource, scoreIcons, setRatingSource, setScoreIcons } from './ratings'
@@ -16,6 +17,7 @@ type Entry = Schemas['SyncEntry']
 type Local = { get: () => unknown; set: (value: unknown) => void; subscribe: (listener: () => void) => () => void }
 
 const LOCAL: Record<string, Local> = {
+  assistant_button: { get: assistantButton.get, set: (v) => typeof v === 'boolean' && setAssistantButton(v), subscribe: assistantButton.subscribe },
   home: { get: homeSections, set: (v) => setHomeSections(parseSections(JSON.stringify(v))), subscribe: subscribeHomeSections },
   crossfade: { get: crossfade.get, set: (v) => setCrossfade(parseCrossfade(v)), subscribe: crossfade.subscribe },
   ratings: {

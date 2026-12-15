@@ -46,6 +46,7 @@ const base = (ctx) => ({ BASE_URL: ctx.urls[0], LITHIUM_URL: ctx.urls[0], BROWSE
 const SCRIPTS = {
   'activity-log': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   agents: golden1,
+  assistant: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie), ALBUM: String(c.fixture.album) }) },
   'ai-matches': golden1,
   android: { skip: 'needs an Android device or emulator' },
   // The simulator build: `pnpm --filter appletv prebuild`, then the xcodebuild in lithium-tv-apps.yml; and `appium driver install xcuitest`.

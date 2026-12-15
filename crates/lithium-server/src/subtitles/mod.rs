@@ -8,6 +8,7 @@ use sqlx::SqlitePool;
 pub mod opensubtitles;
 pub mod sync;
 pub mod timing;
+pub mod translate;
 
 pub const EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "vtt", "sub"];
 

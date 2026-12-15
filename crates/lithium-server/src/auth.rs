@@ -183,6 +183,9 @@ const READ_POSTS: &[&str] = &[
     "/items/present",
     "/playlists/smart/preview",
     "/radio/next",
+    // The assistant reads through tools with the caller's own token, and only proposes actions.
+    "/assistant",
+    "/assistant/recap",
 ];
 
 /// Writes a `control` token may make, as `METHOD path` with `*` for one path segment.

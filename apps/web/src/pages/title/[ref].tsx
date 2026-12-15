@@ -1,10 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
+import RecapButton from '@/components/assistant/RecapButton'
 import { Description } from '@/components/Description'
 import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
+import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
@@ -666,6 +667,7 @@ export default function Page() {
             ) : nextUp ? (
               playButtons(nextUp.sources, nextUpLabel)
             ) : null}
+            {item.kind === 'show' && needsRecap(item.last_played_at) && <RecapButton server={server} item={item.id} title={item.title} />}
             {!phone && downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
             {/* Phones: only the play buttons and "More", each across the width; these are in its menu. */}
             {keepable && (
@@ -960,6 +962,7 @@ export default function Page() {
           initial={playing.initial}
           server={playing.server}
           {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
+          actions={playing.item.kind === 'episode' && playing.series ? <RecapButton size="default" server={playing.server} item={playing.item.id} title={playing.series.show} /> : undefined}
           onClose={() => {
             setPlaying(null)
             void load()

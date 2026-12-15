@@ -170,6 +170,27 @@ pub async fn test(client: &reqwest::Client, model: &Model) -> Result<Usage, AiEr
     .map(|(_, usage)| usage)
 }
 
+/// Whether the model calls a tool when asked to: the assistant can't work without it.
+pub async fn calls_tools(
+    client: &reqwest::Client,
+    model: &Model,
+) -> Result<(bool, Usage), AiError> {
+    let tool = ToolDef {
+        name: "ok".into(),
+        description: "Says the check passed.".into(),
+        schema: json!({ "type": "object", "properties": {}, "required": [] }),
+    };
+    let (reply, usage) = chat(
+        client,
+        model,
+        "You check that you can call tools.",
+        &[Turn::User("Call the ok tool.".into())],
+        &[tool],
+    )
+    .await?;
+    Ok((reply.calls.iter().any(|c| c.name == "ok"), usage))
+}
+
 async fn send(
     client: &reqwest::Client,
     model: &Model,
@@ -177,9 +198,7 @@ async fn send(
     user: &str,
     schema: Option<&Value>,
 ) -> Result<(Value, Usage), Failure> {
-    let endpoint = model.endpoint.trim_end_matches('/');
-    let key = model.key.as_deref().unwrap_or_default();
-    let request = match model.kind {
+    let body = match model.kind {
         AiKind::Anthropic => {
             let mut body = json!({
                 "model": model.model,
@@ -194,31 +213,12 @@ async fn send(
                     "format": { "type": "json_schema", "schema": schema },
                 });
             }
-            client
-                .post(format!("{endpoint}/v1/messages"))
-                .header("x-api-key", key)
-                .header("anthropic-version", ANTHROPIC_VERSION)
-                .json(&body)
+            body
         }
-        AiKind::Azure => client
-            .post(format!(
-                "{endpoint}/openai/deployments/{}/chat/completions",
-                model.model
-            ))
-            .query(&[("api-version", AZURE_API_VERSION)])
-            .header("api-key", key)
-            .json(&chat(model, system, user, schema)),
-        _ => {
-            let request = client
-                .post(format!("{endpoint}/chat/completions"))
-                .json(&chat(model, system, user, schema));
-            if key.is_empty() {
-                request
-            } else {
-                request.bearer_auth(key)
-            }
-        }
+        _ => chat_body(model, system, user, schema),
     };
+    let endpoint = model.endpoint.trim_end_matches('/');
+    let request = post(client, model, &body);
     let (status, body) = call(request, endpoint).await.map_err(Failure::Other)?;
     if !status.is_success() {
         if status == reqwest::StatusCode::BAD_REQUEST && schema.is_some() {
@@ -244,18 +244,53 @@ async fn send(
     };
     let text = text.ok_or_else(|| Failure::Other("the answer had no text".into()))?;
     let value = json_in(text).ok_or_else(|| Failure::Other("the answer wasn't JSON".into()))?;
-    // Anthropic says input and output tokens; OpenAI-style services, prompt and completion.
+    Ok((value, usage_of(&body)))
+}
+
+/// A request to the model's chat endpoint with `body` (Anthropic's or OpenAI's shape), its key set.
+fn post(client: &reqwest::Client, model: &Model, body: &Value) -> reqwest::RequestBuilder {
+    let endpoint = model.endpoint.trim_end_matches('/');
+    let key = model.key.as_deref().unwrap_or_default();
+    match model.kind {
+        AiKind::Anthropic => client
+            .post(format!("{endpoint}/v1/messages"))
+            .header("x-api-key", key)
+            .header("anthropic-version", ANTHROPIC_VERSION)
+            .json(body),
+        AiKind::Azure => client
+            .post(format!(
+                "{endpoint}/openai/deployments/{}/chat/completions",
+                model.model
+            ))
+            .query(&[("api-version", AZURE_API_VERSION)])
+            .header("api-key", key)
+            .json(body),
+        _ => {
+            let request = client
+                .post(format!("{endpoint}/chat/completions"))
+                .json(body);
+            if key.is_empty() {
+                request
+            } else {
+                request.bearer_auth(key)
+            }
+        }
+    }
+}
+
+/// The tokens an answer says it used: Anthropic says input and output, OpenAI-style services
+/// prompt and completion.
+fn usage_of(body: &Value) -> Usage {
     let tokens = |a: &str, b: &str| {
         body["usage"][a]
             .as_i64()
             .or_else(|| body["usage"][b].as_i64())
             .unwrap_or(0)
     };
-    let usage = Usage {
+    Usage {
         input: tokens("input_tokens", "prompt_tokens"),
         output: tokens("output_tokens", "completion_tokens"),
-    };
-    Ok((value, usage))
+    }
 }
 
 /// Sends `request` and reads its JSON body (null when it has none); a request that gets no
@@ -285,6 +320,213 @@ fn service_error(status: reqwest::StatusCode, body: &Value) -> String {
         .or_else(|| body["message"].as_str())
         .unwrap_or_else(|| status.canonical_reason().unwrap_or("error"));
     format!("{} — {message}", status.as_u16())
+}
+
+/// A tool a model may call: its name, what it does, and its arguments' JSON schema (an object).
+#[derive(Debug, Clone)]
+pub struct ToolDef {
+    pub name: String,
+    pub description: String,
+    pub schema: Value,
+}
+
+/// A call the model made: the service's id for it, the tool, and its arguments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub args: Value,
+}
+
+/// One turn of a conversation with tools.
+#[derive(Debug, Clone)]
+pub enum Turn {
+    User(String),
+    /// What the model said before (its words, and the tools it called).
+    Model {
+        text: Option<String>,
+        calls: Vec<ToolCall>,
+    },
+    /// What the tools answered: each call's id and the answer's text.
+    Results(Vec<(String, String)>),
+}
+
+/// A model's answer: its words, and the tools it wants called (none: it's done).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reply {
+    pub text: Option<String>,
+    pub calls: Vec<ToolCall>,
+}
+
+/// One step of a conversation where the model may call `tools`: Anthropic's tool use, or
+/// OpenAI's function calling (every other service).
+pub async fn chat(
+    client: &reqwest::Client,
+    model: &Model,
+    system: &str,
+    turns: &[Turn],
+    tools: &[ToolDef],
+) -> Result<(Reply, Usage), AiError> {
+    let scrub = |message: String| match model.key.as_deref().filter(|k| !k.is_empty()) {
+        Some(key) => AiError(message.replace(key, "…")),
+        None => AiError(message),
+    };
+    let body = match model.kind {
+        AiKind::Anthropic => anthropic_chat(model, system, turns, tools),
+        _ => openai_chat(model, system, turns, tools),
+    };
+    let endpoint = model.endpoint.trim_end_matches('/');
+    let (status, body) = call(post(client, model, &body), endpoint)
+        .await
+        .map_err(scrub)?;
+    if !status.is_success() {
+        return Err(scrub(service_error(status, &body)));
+    }
+    let reply = match model.kind {
+        AiKind::Anthropic => anthropic_reply(&body),
+        _ => openai_reply(&body),
+    }
+    .map_err(AiError)?;
+    Ok((reply, usage_of(&body)))
+}
+
+fn anthropic_chat(model: &Model, system: &str, turns: &[Turn], tools: &[ToolDef]) -> Value {
+    let messages: Vec<Value> = turns
+        .iter()
+        .map(|turn| match turn {
+            Turn::User(text) => json!({ "role": "user", "content": text }),
+            Turn::Model { text, calls } => {
+                let mut content: Vec<Value> = text
+                    .iter()
+                    .filter(|t| !t.is_empty())
+                    .map(|t| json!({ "type": "text", "text": t }))
+                    .collect();
+                content.extend(calls.iter().map(
+                    |c| json!({ "type": "tool_use", "id": c.id, "name": c.name, "input": c.args }),
+                ));
+                json!({ "role": "assistant", "content": content })
+            }
+            Turn::Results(results) => json!({
+                "role": "user",
+                "content": results.iter().map(|(id, text)| json!({
+                    "type": "tool_result", "tool_use_id": id, "content": text,
+                })).collect::<Vec<_>>(),
+            }),
+        })
+        .collect();
+    json!({
+        "model": model.model,
+        "max_tokens": 4096,
+        "system": system,
+        "messages": messages,
+        "tools": tools.iter().map(|t| json!({
+            "name": t.name, "description": t.description, "input_schema": t.schema,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn anthropic_reply(body: &Value) -> Result<Reply, String> {
+    match body["stop_reason"].as_str() {
+        Some("refusal") => return Err("the model declined".into()),
+        Some("max_tokens") => return Err("the answer was cut short".into()),
+        _ => {}
+    }
+    let blocks = body["content"]
+        .as_array()
+        .ok_or("the answer had no content")?;
+    let text: Vec<&str> = blocks
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect();
+    let calls = blocks
+        .iter()
+        .filter(|b| b["type"] == "tool_use")
+        .map(|b| ToolCall {
+            id: b["id"].as_str().unwrap_or_default().to_owned(),
+            name: b["name"].as_str().unwrap_or_default().to_owned(),
+            args: b["input"].clone(),
+        })
+        .collect();
+    Ok(Reply {
+        text: Some(text.join("\n")).filter(|t| !t.trim().is_empty()),
+        calls,
+    })
+}
+
+fn openai_chat(model: &Model, system: &str, turns: &[Turn], tools: &[ToolDef]) -> Value {
+    let mut messages = vec![json!({ "role": "system", "content": system })];
+    for turn in turns {
+        match turn {
+            Turn::User(text) => messages.push(json!({ "role": "user", "content": text })),
+            Turn::Model { text, calls } => {
+                let mut message = json!({ "role": "assistant", "content": text });
+                if !calls.is_empty() {
+                    message["tool_calls"] = calls
+                        .iter()
+                        .map(|c| {
+                            json!({
+                                "id": c.id, "type": "function",
+                                "function": { "name": c.name, "arguments": c.args.to_string() },
+                            })
+                        })
+                        .collect();
+                }
+                messages.push(message);
+            }
+            Turn::Results(results) => {
+                messages.extend(results.iter().map(
+                    |(id, text)| json!({ "role": "tool", "tool_call_id": id, "content": text }),
+                ))
+            }
+        }
+    }
+    json!({
+        "model": model.model,
+        "messages": messages,
+        "tools": tools.iter().map(|t| json!({
+            "type": "function",
+            "function": { "name": t.name, "description": t.description, "parameters": t.schema },
+        })).collect::<Vec<_>>(),
+    })
+}
+
+fn openai_reply(body: &Value) -> Result<Reply, String> {
+    let message = &body["choices"][0]["message"];
+    if message.is_null() {
+        return Err("the answer had no message".into());
+    }
+    if body["choices"][0]["finish_reason"] == "length" {
+        return Err("the answer was cut short".into());
+    }
+    let calls = message["tool_calls"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .map(|(i, c)| {
+            let function = &c["function"];
+            // Arguments come as a JSON string; some local servers send the object itself.
+            let args = match &function["arguments"] {
+                Value::String(text) => serde_json::from_str(text).unwrap_or(Value::Null),
+                other => other.clone(),
+            };
+            ToolCall {
+                id: c["id"]
+                    .as_str()
+                    .map_or_else(|| format!("call_{i}"), str::to_owned),
+                name: function["name"].as_str().unwrap_or_default().to_owned(),
+                args,
+            }
+        })
+        .collect();
+    Ok(Reply {
+        text: message["content"]
+            .as_str()
+            .map(str::to_owned)
+            .filter(|t| !t.trim().is_empty()),
+        calls,
+    })
 }
 
 /// A model a service offers: its id, and the name it shows.
@@ -361,7 +603,7 @@ pub async fn offered(client: &reqwest::Client, service: &Model) -> Result<Vec<Of
 }
 
 /// An OpenAI-style chat request, with structured output when `schema` is given.
-fn chat(model: &Model, system: &str, user: &str, schema: Option<&Value>) -> Value {
+fn chat_body(model: &Model, system: &str, user: &str, schema: Option<&Value>) -> Value {
     let mut body = json!({
         "model": model.model,
         "messages": [
@@ -403,6 +645,95 @@ mod tests {
         );
         assert_eq!(json_in("I don't know."), None);
         assert_eq!(json_in("{not json}"), None);
+    }
+
+    #[test]
+    fn reads_tool_calls_and_final_answers_in_both_formats() {
+        let anthropic = json!({
+            "stop_reason": "tool_use",
+            "content": [
+                { "type": "text", "text": "Looking." },
+                { "type": "tool_use", "id": "toolu_1", "name": "search", "input": { "query": "Heat" } },
+            ],
+        });
+        assert_eq!(
+            anthropic_reply(&anthropic).unwrap(),
+            Reply {
+                text: Some("Looking.".into()),
+                calls: vec![ToolCall {
+                    id: "toolu_1".into(),
+                    name: "search".into(),
+                    args: json!({ "query": "Heat" })
+                }],
+            }
+        );
+        let refused = json!({ "stop_reason": "refusal", "content": [] });
+        assert!(anthropic_reply(&refused).is_err());
+
+        let openai = json!({ "choices": [{ "finish_reason": "tool_calls", "message": {
+            "content": null,
+            "tool_calls": [
+                { "id": "c1", "type": "function", "function": { "name": "search", "arguments": "{\"query\":\"Heat\"}" } },
+                // Some local servers send the arguments as an object and no id.
+                { "type": "function", "function": { "name": "home", "arguments": { "sections": "recent" } } },
+            ],
+        } }] });
+        let reply = openai_reply(&openai).unwrap();
+        assert_eq!(reply.text, None);
+        assert_eq!(reply.calls[0].args, json!({ "query": "Heat" }));
+        assert_eq!(
+            (reply.calls[1].id.as_str(), &reply.calls[1].args),
+            ("call_1", &json!({ "sections": "recent" }))
+        );
+        let done = json!({ "choices": [{ "finish_reason": "stop", "message": { "content": "Try Heat." } }] });
+        assert_eq!(
+            openai_reply(&done).unwrap(),
+            Reply {
+                text: Some("Try Heat.".into()),
+                calls: vec![]
+            }
+        );
+    }
+
+    #[test]
+    fn sends_the_conversation_in_each_format() {
+        let model = |kind| Model {
+            kind,
+            endpoint: "http://x".into(),
+            model: "m".into(),
+            key: None,
+        };
+        let call = ToolCall {
+            id: "c1".into(),
+            name: "search".into(),
+            args: json!({ "query": "Heat" }),
+        };
+        let turns = [
+            Turn::User("Heat?".into()),
+            Turn::Model {
+                text: None,
+                calls: vec![call],
+            },
+            Turn::Results(vec![("c1".into(), "[]".into())]),
+        ];
+        let tools = [ToolDef {
+            name: "search".into(),
+            description: "Find".into(),
+            schema: json!({ "type": "object" }),
+        }];
+        let a = anthropic_chat(&model(AiKind::Anthropic), "sys", &turns, &tools);
+        assert_eq!(a["system"], "sys");
+        assert_eq!(a["messages"][1]["content"][0]["type"], "tool_use");
+        assert_eq!(a["messages"][2]["content"][0]["tool_use_id"], "c1");
+        assert_eq!(a["tools"][0]["input_schema"]["type"], "object");
+        let o = openai_chat(&model(AiKind::Ollama), "sys", &turns, &tools);
+        assert_eq!(o["messages"][0]["role"], "system");
+        assert_eq!(
+            o["messages"][2]["tool_calls"][0]["function"]["arguments"],
+            "{\"query\":\"Heat\"}"
+        );
+        assert_eq!(o["messages"][3]["role"], "tool");
+        assert_eq!(o["tools"][0]["function"]["name"], "search");
     }
 
     #[test]

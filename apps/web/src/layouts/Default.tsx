@@ -1,5 +1,8 @@
 import VoicePill from '@/components/VoicePill'
 import AgentControl from '@/components/AgentControl'
+import AssistantButton from '@/components/assistant/AssistantButton'
+import AssistantPanel from '@/components/assistant/AssistantPanel'
+import { installAssistantKey } from '@/lib/assistant'
 import { installDesktopVoice } from '@/lib/desktopVoice'
 import { installDesktopTray } from '@/lib/desktopTray'
 import { installDiscordPresence } from '@/lib/discordPresence'
@@ -123,6 +126,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   }, [])
   useFollowLibraries()
   useEffect(installVoiceKey, [])
+  useEffect(installAssistantKey, [])
   useEffect(() => void installDesktopVoice(), [])
   useEffect(() => void installAndroidVoice(), [])
   useEffect(installMediaKeysAlways, [])
@@ -228,6 +232,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <NearbyPrompt />
       <VoicePill />
       <AgentControl />
+      <AssistantButton />
+      <AssistantPanel />
       <JobsPill />
       <SystemNotifications />
     </div>

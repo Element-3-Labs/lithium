@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { ask as askAssistant, assistantInfo, assistantOpen, assistantReady } from '@/lib/assistant'
 import { bringForward, spoken, voiceDone } from '@/lib/voice'
 import { catalog, type Command, type Reply, unwrap } from '@lithium/core'
 import { ChevronLeft, ChevronRight, Disc3, Film, Inbox, Repeat, Search, User } from 'lucide-react'
@@ -143,6 +144,7 @@ function usePaletteBase() {
   const lists = playlists.use()
   const [advanced, setAdvanced] = useAdvanced()
   const music = queue.use()
+  assistantInfo.use()
   const context: PaletteContext = {
     servers: signedIn,
     libraries,
@@ -150,6 +152,7 @@ function usePaletteBase() {
     advanced,
     canSwitch: false,
     music: music ? { paused: music.paused } : null,
+    assistant: assistantReady(),
   }
 
   async function act(action: PaletteAction, item: PaletteItem) {
@@ -177,6 +180,9 @@ function usePaletteBase() {
         break
       case 'remote':
         openRemote()
+        break
+      case 'assistant':
+        assistantOpen.set(true)
         break
       case 'switch-server':
         if (item.server) setActive(item.server)
@@ -564,6 +570,13 @@ function Palette({
     if (!wanted || q !== wanted || foundFor !== searched) return
     voiced.current = null
     const clear = clearMatch(items, searched, verb?.verb ?? null)
+    // No clear match: the assistant takes the words, when there is one.
+    if (!clear && assistantReady()) {
+      setPaletteOpen(false)
+      if (!document.hasFocus()) bringForward()
+      void askAssistant(wanted, { spoken: true })
+      return voiceDone('Asking the assistant…')
+    }
     // Behind other apps (desktop): playing stays in the background; opening a page, or choosing, comes forward.
     if (!document.hasFocus() && (!clear || (!clear.run && clear.to))) bringForward()
     if (clear) choose(clear)

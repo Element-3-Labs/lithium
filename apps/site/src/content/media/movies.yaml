@@ -28,11 +28,11 @@ sections:
     shot: title
     alt: The page of the film Sintel, with its poster, summary and cast
   - heading: Wrong poster? Two clicks
-    body: When a file is matched to the wrong film, pick the right one from a list of candidates. Lithium flags matches it isn't sure about so you can check them in one place.
+    body: When a file is matched to the wrong film, pick the right one from a list of candidates, or ask the assistant for the right match. Lithium flags matches it isn't sure about so you can check them in one place.
     shot: fix-match
     alt: The Fix match dialog with candidate films
   - heading: Subtitles in your language
-    body: Use the subtitles in the file or next to it, search for more right from the player, or let Lithium fetch your languages on its own. They're synced to the voices, and anyone can nudge the timing from the player.
+    body: Use the subtitles in the file or next to it, search for more right from the player, or let Lithium fetch your languages on its own. None in your language? The assistant's model translates the ones there, timings kept. They're synced to the voices, and anyone can nudge the timing from the player.
     shot: subtitles
     alt: The subtitle menu in the player
   - heading: Watch while it downloads

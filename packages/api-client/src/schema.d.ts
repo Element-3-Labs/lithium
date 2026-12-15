@@ -123,6 +123,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks the assistant: it reads the person's libraries through tools and answers with words,
+         *     rows of titles and buttons.
+         */
+        post: operations["ask_assistant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/recap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Previously on…": what happened in a show up to where the person is, without spoilers
+         *     (written once per person, episode and language).
+         */
+        post: operations["assistant_recap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assistant/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The assistant's settings (admins). */
+        get: operations["get_assistant_settings"];
+        /** Turns the assistant on or off for everyone, and sets its default model (admins). */
+        put: operations["update_assistant_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -2395,6 +2453,24 @@ export interface paths {
         patch: operations["update_me"];
         trace?: never;
     };
+    "/api/v1/me/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your assistant: whether it's on, the models you may use and which one answers you. */
+        get: operations["get_my_assistant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Chooses the model that answers your assistant. */
+        patch: operations["update_my_assistant"];
+        trace?: never;
+    };
     "/api/v1/me/avatar": {
         parameters: {
             query?: never;
@@ -2548,6 +2624,76 @@ export interface paths {
         /** Saves the signed-in person's equalizer. */
         put: operations["put"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your own AI models, for your assistant only. */
+        get: operations["list_my_ai_models"];
+        put?: never;
+        /** Adds one of your own models. A person (not an admin) can't point it at the server's network. */
+        post: operations["create_my_ai_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/models/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The models a service offers, to choose from. The key isn't saved. */
+        post: operations["list_offered_ai_models_for_me"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes one of your models; without a new key, the saved one stays. */
+        put: operations["update_my_ai_model"];
+        post?: never;
+        /** Removes one of your models. */
+        delete: operations["delete_my_ai_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/models/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends one of your models a tiny request, then checks it can call tools. */
+        post: operations["test_my_ai_model"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3462,6 +3608,27 @@ export interface paths {
         post?: never;
         /** Removes the track's timing: it's served as the file has it. */
         delete: operations["reset_subtitle_timing"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/{session}/subtitles/{name}/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Translates a playing track's subtitles with the person's assistant model, cue by cue, the
+         *     timings kept. The translation is stored on the server like a downloaded subtitle; the
+         *     session's tracks then list it once playback reloads them.
+         */
+        post: operations["translate_subtitle"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5124,6 +5291,11 @@ export interface components {
             kind: string;
             text: string;
         };
+        /**
+         * @description What a button does.
+         * @enum {string}
+         */
+        ActionKind: "play" | "shuffle" | "queue" | "radio" | "save_playlist" | "request" | "follow" | "rematch" | "open";
         Activity: {
             /** @description Every day of the period, oldest first, including days without plays. */
             days: components["schemas"]["Day"][];
@@ -5249,6 +5421,8 @@ export interface components {
             /** @description Its calls since it was added. */
             all_time: components["schemas"]["Spend"];
             endpoint: string;
+            /** @description A server model people's assistant may use (a person's own: always false). */
+            for_everyone: boolean;
             /** Format: int64 */
             id: number;
             /** @description Whether an API key is saved (it's never sent back). */
@@ -5269,12 +5443,19 @@ export interface components {
             price_output?: number | null;
             /** @description Its calls this calendar month (UTC). */
             this_month: components["schemas"]["Spend"];
+            /**
+             * @description Whether it can call tools, which the assistant needs, as its last test found; none:
+             *     untested.
+             */
+            tools_ok?: boolean | null;
         };
         AiModelInput: {
             /** @description The API key; absent or empty keeps the saved one when changing a model. */
             api_key?: string | null;
             /** @description Default: the service's own address (required for Azure and other servers). */
             endpoint?: string | null;
+            /** @description A server model people's assistant may use (ignored for a person's own). */
+            for_everyone?: boolean;
             kind: components["schemas"]["AiKind"];
             model: string;
             name: string;
@@ -5293,6 +5474,8 @@ export interface components {
             /** @description Why it didn't answer, in the service's words. */
             message?: string | null;
             ok: boolean;
+            /** @description Whether it called a tool when asked (the assistant needs it); none when it didn't answer. */
+            tools_ok?: boolean | null;
         };
         /** @description What counts as new: everything but specials, unless chosen otherwise. */
         Announce: {
@@ -5444,6 +5627,82 @@ export interface components {
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
+        /** @description A button under an answer: nothing happens until the person presses it. */
+        AssistantAction: {
+            item_ids?: number[];
+            kind: components["schemas"]["ActionKind"];
+            label: string;
+            /** Format: int64 */
+            library_id?: number | null;
+            /** @description `movie`, `show` or `album`, for requests and the wanted list. */
+            media?: string | null;
+            name?: string | null;
+            path?: string | null;
+            provider_id?: string | null;
+        };
+        AssistantAnswer: {
+            actions: components["schemas"]["AssistantAction"][];
+            reply: string;
+            /** @description A short line to say aloud (asked aloud only). */
+            said?: string | null;
+            sections: components["schemas"]["AssistantSection"][];
+        };
+        /** @description Where the person is, so "this", "who's that actor" and "we" make sense. */
+        AssistantContext: {
+            /** @description The page shown (`/title/…`, `/libraries/…`). */
+            page?: string | null;
+            /**
+             * Format: int64
+             * @description What plays, and where (seconds).
+             */
+            playing_id?: number | null;
+            /** Format: double */
+            position?: number | null;
+            /**
+             * Format: int64
+             * @description The title whose page is shown.
+             */
+            title_id?: number | null;
+            /** @description Profiles of the person's account watching together (their uids). */
+            watching_with?: string[];
+        };
+        AssistantMessage: {
+            role: components["schemas"]["Speaker"];
+            text: string;
+        };
+        /** @description A model the person may use for their assistant. */
+        AssistantModel: {
+            /** Format: int64 */
+            id: number;
+            /** @description One of the person's own models. */
+            mine: boolean;
+            name: string;
+            /** @description Whether it can call tools, as its last test found; none: untested. */
+            tools_ok?: boolean | null;
+        };
+        AssistantRequest: {
+            context?: components["schemas"]["AssistantContext"];
+            /** @description The language to answer in (`en`, `fr-CH`…); default: the person's. */
+            language?: string | null;
+            /** @description The conversation so far, the newest last (a person's message). */
+            messages: components["schemas"]["AssistantMessage"][];
+            /** @description Asked aloud: the answer gets a short line to say. */
+            spoken?: boolean;
+        };
+        /** @description A row of titles in an answer. */
+        AssistantSection: {
+            items: components["schemas"]["Item"][];
+            title: string;
+        };
+        /** @description The assistant for everyone: on or off, and the model that answers people who chose none. */
+        AssistantSettings: {
+            /**
+             * Format: int64
+             * @description One of the server's models; none: only people who chose a model have the assistant.
+             */
+            default_model?: number | null;
+            enabled: boolean;
+        };
         /** @description Something that needs a look: `unmatched`, `no_poster` or `unreadable`. */
         Attention: {
             /** Format: int64 */
@@ -7899,6 +8158,36 @@ export interface components {
             monitor: string;
             name: string;
         };
+        /** @description The person's assistant: whether it's there, the models they may use and which one answers. */
+        MyAssistant: {
+            /** @description On, with a model to answer: the button and the voice fallback are shown. */
+            available: boolean;
+            /**
+             * Format: int64
+             * @description The model the person chose; none: the server's default.
+             */
+            chosen?: number | null;
+            /**
+             * Format: int64
+             * @description The server's default model, when it has one this person may use.
+             */
+            default_model?: number | null;
+            /**
+             * Format: int64
+             * @description The model that answers now.
+             */
+            effective?: number | null;
+            /** @description An admin can turn the assistant off for everyone. */
+            enabled: boolean;
+            models: components["schemas"]["AssistantModel"][];
+        };
+        MyAssistantUpdate: {
+            /**
+             * Format: int64
+             * @description The model that answers you; none: the server's default.
+             */
+            model?: number | null;
+        };
         MySettings: {
             on_home?: boolean | null;
             pinned?: boolean | null;
@@ -8848,6 +9137,23 @@ export interface components {
             seed?: number | null;
             suggested?: string | null;
         };
+        Recap: {
+            /**
+             * Format: int64
+             * @description The next episode to watch, the recap covering what comes before it.
+             */
+            next_id?: number | null;
+            recap: string;
+        };
+        RecapRequest: {
+            /**
+             * Format: int64
+             * @description The show (or one of its episodes).
+             */
+            item_id: number;
+            /** @description The language to write in; default: the person's. */
+            language?: string | null;
+        };
         /** @description A screen in the household that can be cast to. */
         Receiver: {
             /**
@@ -9410,6 +9716,8 @@ export interface components {
         };
         /** @enum {string} */
         Source: "synced" | "hand" | "unmatched";
+        /** @enum {string} */
+        Speaker: "user" | "assistant";
         /** @description What a model's calls used, and cost when it has prices. */
         Spend: {
             /** Format: int64 */
@@ -9949,6 +10257,10 @@ export interface components {
         TranscodingStatus: {
             encoders: components["schemas"]["Encoders"];
             sessions: components["schemas"]["SessionInfo"][];
+        };
+        TranslateSubtitle: {
+            /** @description The language to translate into (ISO 639-2, e.g. `fre`; `fr` or `french` work too). */
+            language: string;
         };
         /** @description A release coming out. */
         Upcoming: {
@@ -10641,6 +10953,159 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_assistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantAnswer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The model didn't answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    assistant_recap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Recap"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_assistant_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_assistant_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16541,6 +17006,56 @@ export interface operations {
             };
         };
     };
+    get_my_assistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAssistant"];
+                };
+            };
+        };
+    };
+    update_my_assistant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyAssistantUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyAssistant"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     set_my_avatar: {
         parameters: {
             query?: never;
@@ -16933,6 +17448,187 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_my_ai_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"][];
+                };
+            };
+        };
+    };
+    create_my_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_offered_ai_models_for_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_my_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_my_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelTest"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19420,6 +20116,59 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    translate_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+                /** @description The track (`<stream index>` or `x<n>`) */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslateSubtitle"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleFile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The model didn't translate it */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

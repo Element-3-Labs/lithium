@@ -81,6 +81,8 @@ export function SettingsPanel(props: {
   onSize: (size: SubtitleSize) => void
   /** Opens "Find subtitles", for a file of this server (not a title cast here). */
   onFind?: () => void
+  /** Translates the subtitles into the person's language (web SettingsPanel `translate`). */
+  translate?: { language: string; busy: boolean; run: () => void }
   /** Once the sheet is gone (a dialog opened under it couldn't take the focus). */
   onDismiss?: () => void
   /** The shown subtitle's timing; absent without one. */
@@ -119,6 +121,15 @@ export function SettingsPanel(props: {
               {({ focused }) => (
                 <View style={{ paddingLeft: space[3] + px(16) + space[3], paddingRight: space[3], paddingVertical: space[2.5], borderRadius: radius.md, backgroundColor: focused ? theme.surfaceRaised : undefined }}>
                   <Text style={[type.body, { color: theme.accent }]}>Find subtitles…</Text>
+                </View>
+              )}
+            </Focusable>
+          )}
+          {props.translate && (
+            <Focusable ring={false} accessibilityRole="button" accessibilityLabel={`Translate to ${props.translate.language}…`} disabled={props.translate.busy} onPress={props.translate.run}>
+              {({ focused }) => (
+                <View style={{ paddingLeft: space[3] + px(16) + space[3], paddingRight: space[3], paddingVertical: space[2.5], borderRadius: radius.md, backgroundColor: focused ? theme.surfaceRaised : undefined }}>
+                  <Text style={[type.body, { color: props.translate!.busy ? colors.muted : theme.accent }]}>{props.translate!.busy ? `Translating to ${props.translate!.language}…` : `Translate to ${props.translate!.language}…`}</Text>
                 </View>
               )}
             </Focusable>

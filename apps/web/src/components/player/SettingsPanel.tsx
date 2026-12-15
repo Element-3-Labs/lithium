@@ -26,6 +26,8 @@ type Props = {
   timing?: ReturnType<typeof useSubtitleTiming>
   /** Opens subtitle search; absent where search isn't offered. */
   onFind?: () => void
+  /** Translates the shown subtitles (or the first text ones) into the person's language; absent where none is missing or no assistant. */
+  translate?: { language: string; busy: boolean; run: () => void }
   /** Where focus goes back to on close (the panels open without a trigger). */
   onCloseAutoFocus: (event: Event) => void
 }
@@ -96,6 +98,11 @@ export default function SettingsPanel(props: Props) {
           {props.onFind && (
             <button type="button" className="-mt-4 rounded-md px-3 py-2.5 pl-10 text-left text-primary hover:bg-foreground/10" onClick={props.onFind}>
               Find subtitles…
+            </button>
+          )}
+          {props.translate && (
+            <button type="button" disabled={props.translate.busy} className="-mt-5 rounded-md px-3 py-2.5 pl-10 text-left text-primary hover:bg-foreground/10 disabled:text-muted-foreground" onClick={props.translate.run}>
+              {props.translate.busy ? `Translating to ${props.translate.language}…` : `Translate to ${props.translate.language}…`}
             </button>
           )}
 

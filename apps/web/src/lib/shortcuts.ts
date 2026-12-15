@@ -45,6 +45,7 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: [['Mod', 'P']], does: 'Find a title, a page or a setting', only: (d) => d.palette },
       { keys: [['Mod', 'Shift', 'P']], does: 'Actions on this page', only: (d) => d.palette },
       { keys: [['Alt', 'Space']], hold: true, does: 'Voice command: speak while holding', only: (d) => d.voice && !d.tv },
+      { keys: [['Mod', 'I']], does: 'Ask the assistant', only: (d) => d.palette },
       { keys: [['Space']], does: 'Play or pause what is playing' },
       { keys: [['N']], does: 'Open the song playing full screen' },
       { keys: [['Q']], does: 'Show the queue' },

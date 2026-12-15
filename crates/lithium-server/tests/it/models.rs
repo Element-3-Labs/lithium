@@ -20,6 +20,10 @@ async fn stub() -> String {
                 if headers.get("x-api-key").and_then(|k| k.to_str().ok()) != Some("sk-good") {
                     return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "type": "error", "error": { "type": "authentication_error", "message": "invalid x-api-key" } }))).into_response();
                 }
+                // The tool check: it calls the tool it's given.
+                if body.get("tools").is_some() {
+                    return axum::Json(json!({ "stop_reason": "tool_use", "content": [{ "type": "tool_use", "id": "t1", "name": "ok", "input": {} }], "usage": { "input_tokens": 10, "output_tokens": 5 } })).into_response();
+                }
                 assert_eq!(body["output_config"]["format"]["type"], "json_schema");
                 axum::Json(json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": "{\"ok\":true}" }], "usage": { "input_tokens": 1000, "output_tokens": 200 } })).into_response()
             }),
@@ -218,7 +222,10 @@ async fn testing_a_model_reports_what_the_service_says() {
         }
     };
     let good = tested(json!({ "name": "A", "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model": "claude-opus-5-5", "api_key": "sk-good" })).await;
-    assert_eq!(good, json!({ "ok": true, "message": null }));
+    assert_eq!(
+        good,
+        json!({ "ok": true, "tools_ok": true, "message": null })
+    );
     let wrong = tested(json!({ "name": "B", "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model": "claude-opus-5-5", "api_key": "sk-bad-key" })).await;
     assert_eq!(wrong["ok"], false);
     let message = wrong["message"].as_str().unwrap();
@@ -229,6 +236,8 @@ async fn testing_a_model_reports_what_the_service_says() {
     assert!(!message.contains("sk-bad-key"));
     let old = tested(json!({ "name": "C", "kind": "openai_compatible", "endpoint": format!("{base}/old"), "model": "m" })).await;
     assert_eq!(old["ok"], true, "{old}");
+    // It answers in words, never calling the tool: not for the assistant.
+    assert_eq!(old["tools_ok"], false, "{old}");
     let refusing = tested(json!({ "name": "D", "kind": "anthropic", "endpoint": format!("{base}/refusing"), "model": "claude-opus-5-5", "api_key": "k" })).await;
     assert_eq!(refusing["message"], "the model declined");
     let down = tested(json!({ "name": "E", "kind": "ollama", "endpoint": "http://127.0.0.1:9/v1", "model": "llama3.2" })).await;
@@ -337,14 +346,15 @@ async fn a_model_says_what_it_spent() {
             spend["input_tokens"].as_i64(),
             spend["output_tokens"].as_i64()
         ),
-        (Some(2), Some(2000), Some(400))
+        // Each test is two calls: the answer (1,000 in, 200 out), then the tool check (10, 5).
+        (Some(4), Some(2020), Some(410))
     );
-    // 2,000 in at $4 and 400 out at $20 per million: $0.016.
+    // 2,020 in at $4 and 410 out at $20 per million: $0.01628.
     assert!(
-        (spend["cost"].as_f64().unwrap() - 0.016).abs() < 1e-9,
+        (spend["cost"].as_f64().unwrap() - 0.01628).abs() < 1e-9,
         "{spend}"
     );
-    assert_eq!(listed[0]["all_time"]["calls"], 2);
+    assert_eq!(listed[0]["all_time"]["calls"], 4);
 
     // Without prices, tokens only; a price out of range is refused.
     let unpriced = json!({ "name": "Claude", "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model": "claude-opus-5-5" });
@@ -360,7 +370,7 @@ async fn a_model_says_what_it_spent() {
     )
     .await;
     assert_eq!(updated["this_month"]["cost"], Value::Null);
-    assert_eq!(updated["this_month"]["calls"], 2);
+    assert_eq!(updated["this_month"]["calls"], 4);
     let wrong = json!({ "name": "Claude", "kind": "anthropic", "model": "m", "price_input": -1.0, "price_output": 1.0 });
     assert_eq!(
         call(

@@ -55,7 +55,7 @@ sections:
       - Sonos groups listed once, named after their rooms
       - The cover, title and artist on the speaker's app
   - heading: Playlists that fill themselves
-    body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it.
+    body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it. Or just ask the assistant for "calm jazz for dinner" and save what it picks.
     shot: playlist
     alt: A smart playlist's rules with the number of matching songs
   - heading: Lossless stays lossless

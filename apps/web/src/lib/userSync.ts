@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { assistantButton, setAssistantButton } from './assistant'
 import { timeAgo, unwrap } from '@lithium/core'
 import { useEffect } from 'react'
 import { crossfade, parseCrossfade, setCrossfade } from './crossfade'
@@ -65,6 +66,7 @@ const LOCAL: Record<string, Local> = {
     },
     stores: [scoreIcons, ratingSource],
   },
+  assistant_button: { stored: ['lithium-assistant-button'], get: () => assistantButton.get(), set: (v) => typeof v === 'boolean' && setAssistantButton(v), stores: [assistantButton] },
   subtitle_size: {
     stored: [SUBTITLE_SIZE],
     get: () => read(SUBTITLE_SIZE),

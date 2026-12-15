@@ -65,8 +65,15 @@ const COLUMNS: [(&str, &str); 13] = [
     ("sidebar", "coalesce(sidebar, 'null')"),
     ("notifications", "coalesce(notifications, 'null')"),
 ];
-/// Settings only the apps read (Home layout, crossfade, subtitle size, ratings): kept as they are.
-const APP_SETTINGS: [&str; 4] = ["home", "crossfade", "subtitle_size", "ratings"];
+/// Settings only the apps read (Home layout, crossfade, subtitle size, ratings, the assistant's
+/// button): kept as they are.
+const APP_SETTINGS: [&str; 5] = [
+    "home",
+    "crossfade",
+    "subtitle_size",
+    "ratings",
+    "assistant_button",
+];
 /// Largest value of an app setting, as JSON.
 const MAX_APP_SETTING: usize = 8 * 1024;
 const MAX_KEY: usize = 300;

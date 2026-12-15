@@ -1,4 +1,5 @@
 import { router, Stack, usePathname } from 'expo-router'
+import { assistantOpen, loadAssistantButton } from '@/lib/assistant'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, BackHandler, StyleSheet, TVEventControl, useTVEventHandler } from 'react-native'
@@ -32,6 +33,7 @@ export default function Layout() {
   useEffect(() => {
     void loadNavSound()
     void loadFloatingUi()
+    void loadAssistantButton()
     void loadFrameRates()
     void loadArtworkColors()
     void loadLocalSettings()
@@ -126,7 +128,7 @@ function SearchKey() {
   const { token } = useSession()
   const pathname = usePathname()
   useTVEventHandler((event) => {
-    if (event.eventType === 'longPlayPause' && event.eventKeyAction !== 1 && listensOnHold(!!token, pathname)) listen.current?.()
+    if (event.eventType === 'longPlayPause' && event.eventKeyAction !== 1 && listensOnHold(!!token, pathname)) listen.current?.(assistantOpen.get())
   })
   return null
 }

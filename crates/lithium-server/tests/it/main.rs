@@ -1,5 +1,6 @@
 //! Integration tests, one module per area, built as a single binary so they link once.
 
+mod assistant;
 mod common;
 mod connections;
 mod diagnostics;

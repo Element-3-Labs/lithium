@@ -1,4 +1,5 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
+import { RecapButton } from '@/components/assistant/RecapButton'
 import {
   audioFormat,
   bestCopy,
@@ -16,6 +17,7 @@ import {
   isCurrent,
   type MergedChild,
   mergeChildren,
+  needsRecap,
   nextUpLabel,
   parseRef,
   pickEpisode,
@@ -435,6 +437,7 @@ export default function Title() {
                 ) : nextUp ? (
                   playButtons(nextUp.sources, nextUpLabel(nextUp, item.kind === 'season' ? item.index_number : seasonOf))
                 ) : null}
+                {item.kind === 'show' && needsRecap(item.last_played_at) && <RecapButton item={item.id} title={item.title} />}
                 {!isMusic(item.kind) && <Button large label={watchedLabel(watched, playable)} icon={icon(Check, colors.foreground)} onPress={() => void setWatched(!watched)} />}
                 {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
                   <>
