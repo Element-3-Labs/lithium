@@ -107,9 +107,11 @@ impl Default for ProviderUrls {
             musicbrainz_api: "https://musicbrainz.org/ws/2".into(),
             cover_art: "https://coverartarchive.org".into(),
             tvdb_api: "https://api4.thetvdb.com/v4".into(),
-            omdb_api: "https://www.omdbapi.com".into(),
-            opensubtitles_api: "https://api.opensubtitles.com/api/v1".into(),
-            // Overridable so test servers (the e2e runner) scrobble to a fake service.
+            // Overridable so test servers (the e2e runner) talk to stand-ins.
+            omdb_api: std::env::var("LITHIUM_OMDB_URL")
+                .unwrap_or_else(|_| "https://www.omdbapi.com".into()),
+            opensubtitles_api: std::env::var("LITHIUM_OPENSUBTITLES_URL")
+                .unwrap_or_else(|_| "https://api.opensubtitles.com/api/v1".into()),
             listenbrainz_api: std::env::var("LITHIUM_LISTENBRAINZ_URL")
                 .unwrap_or_else(|_| "https://api.listenbrainz.org".into()),
             lastfm_api: std::env::var("LITHIUM_LASTFM_URL")
