@@ -79,7 +79,9 @@ export function AssistantPanel() {
   useMenuKey(() => (open ? (assistantOpen.set(false), true) : false))
   // A title opened from an answer closes the panel.
   const path = usePathname()
-  useEffect(() => assistantOpen.set(false), [path])
+  useEffect(() => {
+    assistantOpen.set(false)
+  }, [path])
   if (!open) return null
   const model = info?.models.find((m) => m.id === info.effective)?.name
   const act = (answer: AssistantAnswer, action: AssistantAnswer['actions'][number]) =>

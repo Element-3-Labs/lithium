@@ -39,7 +39,7 @@ export default function AssistantButton() {
     >
       <Sparkles className="size-6 text-primary" aria-hidden />
       {busy && (
-        <svg aria-hidden viewBox="0 0 64 64" className="pointer-events-none absolute -inset-1.5 size-[calc(100%+0.75rem)] animate-spin [animation-duration:1.2s] motion-reduce:animate-pulse">
+        <svg data-ring aria-hidden viewBox="0 0 64 64" className="pointer-events-none absolute -inset-1.5 size-[calc(100%+0.75rem)] animate-spin [animation-duration:1.2s] motion-reduce:animate-pulse">
           <circle cx="32" cy="32" r="30" fill="none" strokeWidth="3" strokeLinecap="round" className="stroke-primary" strokeDasharray="60 130" />
         </svg>
       )}

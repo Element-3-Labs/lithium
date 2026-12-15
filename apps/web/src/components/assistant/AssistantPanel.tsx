@@ -40,12 +40,12 @@ export default function AssistantPanel() {
   const location = useLocation()
   const model = info?.models.find((m) => m.id === info.effective)?.name
 
-  // A page opened from an answer closes the panel.
-  const at = useRef(location.key)
+  // A page opened from an answer closes the panel (by its path: pages rewrite their own address in place).
+  const at = useRef(location.pathname)
   useEffect(() => {
-    if (at.current !== location.key) assistantOpen.set(false)
-    at.current = location.key
-  }, [location.key])
+    if (at.current !== location.pathname) assistantOpen.set(false)
+    at.current = location.pathname
+  }, [location.pathname])
 
   const clearTimers = () => timers.current.splice(0).forEach(clearTimeout)
   function stopListening(act: boolean) {
@@ -89,7 +89,9 @@ export default function AssistantPanel() {
       last?.querySelector<HTMLElement>('[data-media], a, button')?.focus()
     })
   }, [answered, open, typing])
-  useEffect(() => list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' }), [exchanges.length, answered])
+  useEffect(() => {
+    list.current?.scrollTo({ top: list.current.scrollHeight, behavior: 'smooth' })
+  }, [exchanges.length, answered])
 
   function submit(event: FormEvent) {
     event.preventDefault()
