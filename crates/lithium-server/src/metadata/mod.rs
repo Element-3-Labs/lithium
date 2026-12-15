@@ -375,7 +375,8 @@ pub enum RefreshScope {
 /// Items that have metadata at all.
 /// A refresh's sort title: kept while an admin locked it or the title (bound as `?2`).
 const SORT_TITLE: &str = "CASE WHEN instr(locked, '\"sort_title\"') > 0 OR instr(locked, '\"title\"') > 0 THEN sort_title ELSE coalesce(?2, sort_title) END";
-const REFRESHABLE: &str = "kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')";
+/// Titles a provider refreshes: not those taking their info from a linked server.
+const REFRESHABLE: &str = "kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album') AND metadata_status != 'linked'";
 
 /// Marks items for a refresh and returns how many were queued; the agent does the work.
 pub async fn queue_refresh(db: &SqlitePool, scope: RefreshScope, mode: RefreshMode) -> Result<u64> {

@@ -22082,6 +22082,12 @@
           "files"
         ],
         "properties": {
+          "air_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "episode": {
             "type": "integer",
             "format": "int64"
@@ -22092,9 +22098,34 @@
               "$ref": "#/components/schemas/CatalogFile"
             }
           },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its item, and its season's (absent from servers before them)."
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "season": {
             "type": "integer",
             "format": "int64"
+          },
+          "season_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "season_poster": {
+            "type": "boolean",
+            "description": "Whether its season has a poster there."
           },
           "title": {
             "type": "string"
@@ -22229,7 +22260,7 @@
       },
       "CatalogTitle": {
         "type": "object",
-        "description": "A movie, show or video a linked server shares: its ids and files (a show's: its episodes').",
+        "description": "A movie, show or video a linked server shares: its info and files (a show's: its episodes').\nFields marked default are absent from older servers.",
         "required": [
           "id",
           "kind",
@@ -22239,6 +22270,12 @@
           "episodes"
         ],
         "properties": {
+          "air_date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "backdrop": {
             "type": [
               "string",
@@ -22272,6 +22309,19 @@
               "$ref": "#/components/schemas/CatalogFile"
             }
           },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "has_backdrop": {
+            "type": "boolean"
+          },
+          "has_poster": {
+            "type": "boolean",
+            "description": "Whether it has a poster / backdrop there, served at its image endpoint."
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -22298,7 +22348,7 @@
               "string",
               "null"
             ],
-            "description": "Its poster and backdrop at their provider (absent from servers before them): the title here\nshows them before (or without) its own match."
+            "description": "Its poster and backdrop at their provider: the title here shows them before (or without)\nits own match, when it has files here too."
           },
           "provider_id": {
             "type": [
@@ -22306,8 +22356,47 @@
               "null"
             ]
           },
+          "runtime": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Minutes."
+          },
+          "scores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Score"
+            }
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "title": {
             "type": "string"
+          },
+          "trailer_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When its info last changed there: a title here only through the link copies it again."
           },
           "year": {
             "type": [

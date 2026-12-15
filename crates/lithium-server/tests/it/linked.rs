@@ -237,19 +237,25 @@ async fn a_linked_servers_titles_join_this_servers_libraries() {
         .send(Method::GET, &format!("/api/v1/items/{ronin}"), None)
         .await;
     assert_eq!(detail["files"][0]["server"], "Den", "{detail}");
-    // Its poster from Den's provider, before (or without) a match here.
+    // Here only through Den: its info and poster come from Den, with no match here. Its
+    // backdrop elsewhere doesn't count as one, and no provider URL is taken.
     assert!(detail["poster_url"].as_str().is_some(), "{detail}");
-    let (poster, backdrop): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT poster_remote, backdrop_remote FROM items WHERE id = ?")
-            .bind(ronin.as_i64().unwrap())
-            .fetch_one(&home.state.db)
-            .await
-            .unwrap();
-    assert_eq!(
-        poster.as_deref(),
-        Some("https://image.tmdb.org/t/p/original/ronin.jpg")
-    );
-    assert_eq!(backdrop, None);
+    assert_eq!(detail["metadata_status"], "linked", "{detail}");
+    let (poster, backdrop, link_poster, link_backdrop): (
+        Option<String>,
+        Option<String>,
+        bool,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT poster_remote, backdrop_remote, link_poster, link_backdrop FROM items WHERE id = ?",
+    )
+    .bind(ronin.as_i64().unwrap())
+    .fetch_one(&home.state.db)
+    .await
+    .unwrap();
+    assert_eq!((poster, backdrop), (None, None));
+    assert!(link_poster);
+    assert!(link_backdrop, "Den has a backdrop URL, served by Den");
 
     // A new library, then back: Ronin moves, the same title (its watch state with it).
     let placed = place(&home, &link, json!("new")).await;
@@ -569,4 +575,100 @@ async fn links_refuse_what_they_must() {
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, links) = den.send(Method::GET, "/api/v1/server-links", None).await;
     assert_eq!(links, json!([]));
+}
+
+#[tokio::test]
+async fn a_linked_title_takes_its_info_and_artwork_from_its_server() {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    let (den_movies, den_dir) = library(
+        &den,
+        "Films",
+        "movies",
+        &["Ronin (1998)/Ronin (1998).mp4"],
+        false,
+    )
+    .await;
+    let (movies, _m) = library(&home, "Movies", "movies", &[], false).await;
+    // Den matched Ronin; its poster is its owner's own file, which no provider has.
+    let poster = den_dir.path().join("Ronin (1998)/poster.png");
+    image::RgbImage::from_pixel(20, 30, image::Rgb([200, 40, 40]))
+        .save(&poster)
+        .unwrap();
+    sqlx::query(
+        "UPDATE items SET external_ids = json_object('tmdb', '8195'), provider_id = 'tmdb:8195',
+            metadata_status = 'matched', metadata_updated_at = '2026-01-01T00:00:00Z',
+            overview = 'A heist.', genres = '[\"Action\",\"Thriller\"]', runtime = 122,
+            studios = '[\"United Artists\"]', local_poster = ?
+         WHERE title = 'Ronin'",
+    )
+    .bind(poster.to_string_lossy())
+    .execute(&den.state.db)
+    .await
+    .unwrap();
+
+    let link = link(&den, &home, vec![den_movies], json!({})).await;
+    place(&home, &link, json!(movies)).await;
+    let ronin = find(&titles(&home, movies).await, "Ronin").unwrap()["id"].clone();
+    let item = |id: &Value| format!("/api/v1/items/{id}");
+    let (_, detail) = home.send(Method::GET, &item(&ronin), None).await;
+    // Home has no TMDB key: everything comes from Den, and nothing waits for a match.
+    assert_eq!(detail["metadata_status"], "linked", "{detail}");
+    assert_eq!(detail["overview"], "A heist.");
+    assert_eq!(detail["genres"], json!(["Action", "Thriller"]));
+    assert_eq!(detail["studios"], json!(["United Artists"]));
+    assert_eq!(detail["runtime"], 122);
+    assert_eq!(detail["external_ids"]["tmdb"], "8195");
+    assert_eq!(detail["backdrop_url"], Value::Null, "Den has no backdrop");
+
+    // Its poster, from Den over the link, then stored here.
+    let url = detail["poster_url"].as_str().expect("a poster").to_owned();
+    let response = common::call(&home.app, Method::GET, &url, Some(&home.token), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let shown = image::load_from_memory(&bytes).unwrap().to_rgb8();
+    let red = shown.get_pixel(10, 15);
+    assert!(red[0] > 150 && red[1] < 100, "Den's poster: {red:?}");
+    let stored: Option<String> = sqlx::query_scalar("SELECT poster FROM items WHERE id = ?")
+        .bind(ronin.as_i64().unwrap())
+        .fetch_one(&home.state.db)
+        .await
+        .unwrap();
+    assert!(stored.is_some(), "stored here");
+
+    // Renamed on Den, its summary locked here: the next copy brings the title, not the summary.
+    sqlx::query("UPDATE items SET locked = '[\"overview\"]', overview = 'Mine.' WHERE id = ?")
+        .bind(ronin.as_i64().unwrap())
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE items SET title = 'Ronin (Director''s Cut)', overview = 'A longer heist.',
+            metadata_updated_at = '2026-02-01T00:00:00Z' WHERE title = 'Ronin'",
+    )
+    .execute(&den.state.db)
+    .await
+    .unwrap();
+    sync(&home, &link).await;
+    let list = titles(&home, movies).await;
+    assert_eq!(list.len(), 1, "the same title, renamed: {list:?}");
+    assert_eq!(list[0]["id"], ronin);
+    assert_eq!(list[0]["title"], "Ronin (Director's Cut)");
+    let (_, detail) = home.send(Method::GET, &item(&ronin), None).await;
+    assert_eq!(detail["overview"], "Mine.");
+
+    // A refresh here leaves it alone.
+    let (status, _) = home
+        .send(
+            Method::POST,
+            &format!("/api/v1/items/{ronin}/metadata/refresh?mode=replace"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (_, detail) = home.send(Method::GET, &item(&ronin), None).await;
+    assert_eq!(detail["metadata_status"], "linked");
 }

@@ -17,6 +17,8 @@ pub enum Source<'a> {
     Download(Option<&'a str>),
     /// The copy already stored (server cache, or a file Lithium wrote next to the media).
     Existing,
+    /// Bytes fetched already (a linked server's image).
+    Bytes(Vec<u8>),
 }
 
 /// Remote images for libraries that don't store artwork, kept in memory up to a byte budget.
@@ -104,12 +106,14 @@ impl Agent {
         }
 
         // Episodes never keep provider artwork: their picture is a frame of their video.
-        let source = match item_kind {
-            ItemKind::Episode => Source::Download(None),
-            _ => source,
+        let source = match (item_kind, source) {
+            (ItemKind::Episode, Source::Download(_)) => Source::Download(None),
+            (_, source) => source,
         };
         let cache_file = stored.map(|f| images::item_dir(&self.images_dir, item_id).join(f));
+        let existing = matches!(source, Source::Existing);
         let bytes = match source {
+            Source::Bytes(bytes) => Some(bytes),
             Source::Download(Some(url)) => self.fetch(url).await?,
             Source::Download(None) => None,
             Source::Existing => {
@@ -124,7 +128,7 @@ impl Agent {
                 }
             }
         };
-        let reuse_as_is = matches!(source, Source::Existing) && stored_quality == settings.quality;
+        let reuse_as_is = existing && stored_quality == settings.quality;
         let bytes = match (bytes, settings.quality) {
             (Some(bytes), Some(quality))
                 if !reuse_as_is && settings.storage != ArtworkStorage::None =>
@@ -205,6 +209,32 @@ impl Agent {
             .execute(&self.db)
             .await?;
         Ok(stored)
+    }
+
+    /// Sets an item's colours from its stored poster at `path` (left as they are when unreadable).
+    pub async fn set_palette(&self, item_id: i64, path: PathBuf) {
+        let colors =
+            match tokio::task::spawn_blocking(move || super::palette::from_file(&path)).await {
+                Ok(Ok(palette)) => serde_json::to_string(&palette).ok(),
+                Ok(Err(e)) => {
+                    tracing::warn!(
+                        item_id,
+                        error = format!("{e:#}"),
+                        "cannot read artwork palette"
+                    );
+                    None
+                }
+                Err(_) => None,
+            };
+        if let Some(colors) = colors
+            && let Err(e) = sqlx::query("UPDATE items SET colors = ? WHERE id = ?")
+                .bind(colors)
+                .bind(item_id)
+                .execute(&self.db)
+                .await
+        {
+            tracing::warn!(item_id, error = %e, "cannot store artwork palette");
+        }
     }
 
     /// Records the cache file and the local file (owner's or ours) of an item's image.

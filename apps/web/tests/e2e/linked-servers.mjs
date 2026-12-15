@@ -80,6 +80,11 @@ try {
   await sam.getByText(/^\d+ items$/).waitFor()
   await sam.screenshot({ path: `${out}/linked-movies.png` })
   await sam.getByRole('link', { name: /Dusk/ }).filter({ visible: true }).first().click()
+
+  step('Dusk shows Den’s own poster, fetched from Den, with no match on this server')
+  const cover = sam.getByRole('main').getByRole('img', { name: 'Dusk' }).first()
+  await cover.waitFor()
+  await sam.waitForFunction((img) => img.complete && img.naturalWidth > 0, await cover.elementHandle(), { timeout: 30_000 })
   await sam.getByRole('main').getByRole('button', { name: /^Play\b/ }).first().click()
   await sam.locator('video').waitFor({ timeout: 30_000 })
   await sam.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 3, null, { timeout: 60_000 })

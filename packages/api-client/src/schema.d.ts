@@ -6064,11 +6064,22 @@ export interface components {
             unsupported?: string | null;
         };
         CatalogEpisode: {
+            air_date?: string | null;
             /** Format: int64 */
             episode: number;
             files: components["schemas"]["CatalogFile"][];
+            /**
+             * Format: int64
+             * @description Its item, and its season's (absent from servers before them).
+             */
+            id?: number | null;
+            overview?: string | null;
             /** Format: int64 */
             season: number;
+            /** Format: int64 */
+            season_id?: number | null;
+            /** @description Whether its season has a poster there. */
+            season_poster?: boolean;
             title: string;
         };
         CatalogFile: {
@@ -6109,8 +6120,12 @@ export interface components {
             links: string[];
             settings: components["schemas"]["Setting"][];
         };
-        /** @description A movie, show or video a linked server shares: its ids and files (a show's: its episodes'). */
+        /**
+         * @description A movie, show or video a linked server shares: its info and files (a show's: its episodes').
+         *     Fields marked default are absent from older servers.
+         */
         CatalogTitle: {
+            air_date?: string | null;
             backdrop?: string | null;
             content_rating?: string | null;
             episodes: components["schemas"]["CatalogEpisode"][];
@@ -6118,6 +6133,10 @@ export interface components {
                 [key: string]: string;
             };
             files: components["schemas"]["CatalogFile"][];
+            genres?: string[];
+            has_backdrop?: boolean;
+            /** @description Whether it has a poster / backdrop there, served at its image endpoint. */
+            has_poster?: boolean;
             /** Format: int64 */
             id: number;
             /** @description `movie`, `show` or `video`. */
@@ -6126,12 +6145,23 @@ export interface components {
             min_age?: number | null;
             overview?: string | null;
             /**
-             * @description Its poster and backdrop at their provider (absent from servers before them): the title here
-             *     shows them before (or without) its own match.
+             * @description Its poster and backdrop at their provider: the title here shows them before (or without)
+             *     its own match, when it has files here too.
              */
             poster?: string | null;
             provider_id?: string | null;
+            /**
+             * Format: int64
+             * @description Minutes.
+             */
+            runtime?: number | null;
+            scores?: components["schemas"]["Score"][];
+            studios?: string[];
+            tagline?: string | null;
             title: string;
+            trailer_key?: string | null;
+            /** @description When its info last changed there: a title here only through the link copies it again. */
+            updated?: string | null;
             /** Format: int64 */
             year?: number | null;
         };

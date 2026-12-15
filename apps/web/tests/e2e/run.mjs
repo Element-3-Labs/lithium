@@ -184,7 +184,7 @@ const SCRIPTS = {
   logs: golden1,
   languages: { servers: ['blank'] },
   'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },
-  // Alex's server (golden) and Den, a friend's (blank) with one film, Dusk, in its "Films". Sam sees Movies here.
+  // Alex's server (golden) and Den, a friend's (blank) with one film, Dusk, and its poster, in its "Films". Sam sees Movies here.
   'linked-servers': {
     servers: ['golden', 'owner'],
     env: (c) => ({ HOME_URL: c.urls[0], FRIEND_URL: c.urls[1] }),
@@ -192,6 +192,8 @@ const SCRIPTS = {
       const dir = join(c.out, 'den-films', 'Dusk (2001)')
       mkdirSync(dir, { recursive: true })
       linkSync(join(c.fixture.media, 'Movies/Heat (1995)/Heat (1995).mp4'), join(dir, 'Dusk (2001).mp4'))
+      // Den's own poster (no provider has it): Alex's server shows it, fetched from Den.
+      linkSync(join(c.fixture.media, 'Music/Daft Punk/Discovery/cover.jpg'), join(dir, 'poster.jpg'))
       const den = await session(c.urls[1])
       await den.put('/settings/server', { name: 'Den' })
       await den.post('/libraries', { name: 'Films', kind: 'movies', folders: [join(c.out, 'den-films')] })
@@ -240,6 +242,7 @@ const SCRIPTS = {
   'playback-audio': benchServer,
   'playback-offline': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
+  'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'subtitle-timing': golden1,
   playlists: golden1,

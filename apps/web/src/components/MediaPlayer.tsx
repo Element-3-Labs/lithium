@@ -1,4 +1,4 @@
-import { volumeOnDevice } from '@/lib/phone'
+import { holdLayout, volumeOnDevice } from '@/lib/phone'
 import { startsGesture, usePinch } from '@/hooks/useTrackpad'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
@@ -213,6 +213,9 @@ export default function MediaPlayer(props: Props) {
   // The playing title's colours, even after Up next or the episode list switches episodes. A
   // song's are QueuePlayer's, which stays mounted from one song to the next.
   useArtworkTheme(item?.kind === 'track' ? undefined : item?.colors)
+  // A video keeps the layout while it plays: a phone turned on its side would swap the page under it, closing it.
+  const song = item?.kind === 'track'
+  useEffect(() => (song ? undefined : holdLayout()), [song])
 
   const root = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLMediaElement | null>(null)

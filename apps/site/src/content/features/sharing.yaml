@@ -27,6 +27,7 @@ sections:
       - A link code, made in Server → Settings → Linked servers, that works once
       - You choose the libraries their server sees, how many streams at once and their quality
       - Each linked server shows what it plays now, never who watches
+      - Their titles arrive with their posters, summaries and genres, so your server needs no metadata key for them
   - heading: Away from home
     body: Away from home, the apps reach your server from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router.
     points:
