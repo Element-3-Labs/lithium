@@ -2,10 +2,10 @@
 name: Lithium
 description: A self-hosted media server whose web UI is a calm, dark, artwork-forward media app in the category standard.
 colors:
-  charcoal-ground: "#141518"
-  charcoal-surface: "#1f2023"
-  charcoal-raised: "#27282a"
-  hairline: "#2b2c2f"
+  charcoal-ground: "#101114"
+  charcoal-surface: "#1b1c1f"
+  charcoal-raised: "#232427"
+  hairline: "#27282b"
   text-strong: "#ececec"
   text-muted: "#a3a7b0"
   marquee-amber: "#e5a00d"

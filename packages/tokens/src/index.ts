@@ -7,7 +7,7 @@ export const rem = 16
 
 export const colors = {
   /** The page ground, `--art-bg`'s fallback. */
-  ground: '#141518',
+  ground: '#101114',
   accent: '#e5a00d',
   accentForeground: '#1a1300',
   foreground: '#ececec',

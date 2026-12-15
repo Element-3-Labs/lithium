@@ -5,9 +5,9 @@ const step = (ground: string, { ground: g, white }: { ground: number; white: num
 
 describe('mixOklab', () => {
   it('gives DESIGN.md’s surfaces over the default ground, as browsers draw them', () => {
-    expect(step(colors.ground, surfaceMix.surface)).toBe('#1f2023')
-    expect(step(colors.ground, surfaceMix.raised)).toBe('#27282a')
-    expect(step(colors.ground, surfaceMix.border)).toBe('#2b2c2f')
+    expect(step(colors.ground, surfaceMix.surface)).toBe('#1b1c1f')
+    expect(step(colors.ground, surfaceMix.raised)).toBe('#232427')
+    expect(step(colors.ground, surfaceMix.border)).toBe('#27282b')
   })
   it('leaves the missing weight as transparency, like CSS', () => {
     expect(mixOklab('#141518', 88, '#ffffff', 6)).toMatch(/^#[0-9a-f]{6}f0$/)
