@@ -70,6 +70,9 @@ try {
   const api = (method, path, body) => (method === 'GET' ? admin.get(path) : admin.post(path, body))
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
   const server = (path) => `${base}/server/${encodeURIComponent(key)}${path}`
+  // The movie's page: by its provider id once matched (as titleRef in @lithium/core), else on its server; Play opens it on its server.
+  const ids = (await api('GET', `/items/${movie}`)).external_ids ?? {}
+  const moviePage = ids.tmdb ? `/title/tmdb-${ids.tmdb}` : ids.imdb ? `/title/imdb-${ids.imdb}` : null
 
   step('the admin adds a model; the Assistant card makes it the default, and the model can use tools')
   const made = await api('POST', '/models', { name: 'Fake model', kind: 'openai_compatible', endpoint: modelUrl, model: 'fake-1', for_everyone: true })
@@ -112,7 +115,7 @@ try {
   await page.screenshot({ path: `${out}/assistant-thinking.png` })
   await panel.getByText('Here is one for tonight.').last().waitFor({ timeout: 20_000 })
   await panel.getByRole('heading', { name: 'For tonight' }).waitFor()
-  await panel.locator(`a[href*="-${movie}"]`).first().waitFor()
+  await panel.locator(moviePage ? `a[href$="${moviePage}"]` : `a[href$="-${movie}"]`).first().waitFor()
   await page.locator('[data-assistant-button] [data-ring]').waitFor({ state: 'detached' })
   await page.screenshot({ path: `${out}/assistant-answer.png` })
   if (!asked.some((t) => t.includes('search'))) throw new Error('the model was never offered the search tool')
