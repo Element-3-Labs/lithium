@@ -1,0 +1,85 @@
+// Wanted: Alex adds a movie and a show to his wanted list from TMDB and TVmaze, and follows an
+// artist from their page, whose new albums then join Wanted. Each shows on the Wanted page.
+// Usage: BASE_URL=http://localhost:18802 ARTIST=… OUT_DIR=… node tests/e2e/wanted-add.mjs
+// The server has a TMDB key, an `alex` owner, Movies, TV Shows and Music libraries, and the artist ARTIST
+// (Daft Punk) matched to MusicBrainz. TMDB and TVmaze are live. Chrome only.
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const artist = process.env.ARTIST
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+mkdirSync(out, { recursive: true })
+const step = (text) => console.log(`• ${text}`)
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+
+/** Adds `title` (searched as `query`) from the Wanted page's `tab`, then waits for its page. */
+async function add(tab, button, noun, query, title) {
+  await page.getByRole('navigation', { name: 'Kind' }).getByRole('link', { name: tab }).click()
+  await page.getByRole('main').getByRole('button', { name: button }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox').fill(query)
+  await dialog.getByRole('button', { name: 'Search' }).click()
+  await dialog.getByRole('button', { name: new RegExp(`^${title}\\b`) }).first().click({ timeout: 30_000 })
+  // No sources are set up: nothing to search now.
+  const now = dialog.getByRole('checkbox', { name: 'Start looking right away' })
+  if (await now.count()) await now.uncheck()
+  await dialog.getByRole('button', { name: `Add ${noun}`, exact: true }).click()
+  await page.getByRole('main').getByRole('heading', { name: new RegExp(`^${title}\\b`) }).first().waitFor()
+}
+
+try {
+  if (!artist) throw new Error('ARTIST is not set')
+  step('sign in')
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  await shown(page)
+  const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
+  const wanted = `${base}/server/${encodeURIComponent(key)}/wanted`
+
+  step('add a movie: The Matrix, from TMDB')
+  await page.goto(wanted)
+  await add('Movies', /Add a movie/, 'movie', 'The Matrix', 'The Matrix')
+  await page.screenshot({ path: `${out}/wanted-add-movie.png` })
+
+  step('add a show: The Wire, from TVmaze, with its episodes')
+  await page.goto(wanted)
+  await add('Shows', /Add a show/, 'show', 'The Wire', 'The Wire')
+  await page.getByRole('heading', { name: /^Season 1\b/ }).first().waitFor()
+
+  step('follow an artist from their page: Monitored')
+  await page.goto(`${base}/title/s-${key}-${artist}`)
+  const monitored = page.getByRole('switch', { name: 'Monitored' })
+  await monitored.waitFor()
+  await monitored.click()
+  await page.getByRole('switch', { name: 'Monitored', checked: true }).waitFor()
+
+  step('the Wanted page lists all three')
+  await page.goto(`${wanted}?kind=movie`)
+  await page.getByRole('main').getByText('The Matrix').first().waitFor()
+  await page.goto(`${wanted}?kind=show`)
+  await page.getByRole('main').getByText('The Wire').first().waitFor()
+  await page.goto(`${wanted}?kind=album`)
+  const followed = page.getByRole('region', { name: 'Monitored artists' })
+  await followed.getByText('Daft Punk').waitFor()
+  await page.screenshot({ path: `${out}/wanted-add-artists.png` })
+
+  step('unfollowed from the Wanted page, the artist page says so')
+  await followed.getByRole('button', { name: 'Stop monitoring Daft Punk' }).click()
+  await followed.waitFor({ state: 'detached' })
+  await page.goto(`${base}/title/s-${key}-${artist}`)
+  await page.getByRole('switch', { name: 'Monitored', checked: false }).waitFor()
+
+  if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
+  console.log('wanted-add: ok')
+} finally {
+  await browser.close()
+}

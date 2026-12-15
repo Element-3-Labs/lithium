@@ -38,7 +38,7 @@ sections:
     points:
       - Each source says whether its releases may be streamed without keeping them
       - Choose how often the wanted list is checked
-      - Found titles leave the wanted list on their own
+      - Titles leave the wanted list once they're in at the quality you want, and a show once it has ended
   - heading: Coming from Plex, Jellyfin or the *arrs
     body: Bring what you had in one go. From Plex, watch history, playlists and ratings. From Jellyfin and Navidrome, each person's music favorites, ratings, play counts and playlists. From Sonarr, Radarr and Lidarr, the titles you followed. Lithium suggests a library for each title from its genres and studio, or asks an AI model, and shows only what's missing first.
     points:

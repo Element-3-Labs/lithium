@@ -47,7 +47,7 @@ const stateLabel: Record<string, string> = {
 }
 
 /** "TV Shows · Firefly" for a download that has a destination. */
-const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name} · ${d.wanted_title}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
+const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name}${d.wanted_title ? ` · ${d.wanted_title}` : ''}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
 
 const inState =
   (...states: string[]) =>
@@ -62,7 +62,8 @@ const FILTERS: { id: string; label: string; test: (d: Schemas['Download']) => bo
   { id: 'paused', label: 'Paused', test: inState('paused') },
   { id: 'done', label: 'Done', test: inState('completed') },
   { id: 'failed', label: 'Failed', test: inState('failed') },
-  { id: 'unplaced', label: 'Not in a library', test: (d) => !d.wanted_id },
+  // Imported downloads whose title left the wanted list (nothing left to get) are placed.
+  { id: 'unplaced', label: 'Not in a library', test: (d) => !d.wanted_id && !d.imported_at },
 ]
 
 const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b: Schemas['Download']) => number }> = {
@@ -490,7 +491,7 @@ export default function Downloads() {
                       </span>
                       {d.stalled_minutes != null && <span className="text-warning">No peers for {formatRuntime(d.stalled_minutes)}</span>}
                       <DownloadStats d={d} />
-                      {!d.wanted_id ? (
+                      {!d.wanted_id && !d.imported_at ? (
                         // No library chosen: a choice to make, not a failure (an old import error is ignored).
                         <span>
                           Not in a library yet

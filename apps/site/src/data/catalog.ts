@@ -140,7 +140,7 @@ export const catalog: Group[] = [
       { title: 'Grab the best match', text: 'A wanted title lists its releases on arrival; Grab takes the best and says what happened.', href: '/features/automation/' },
       { title: 'Languages per source', text: 'Each person picks the languages they want, for each source and streaming library.', href: '/features/automation/' },
       { title: 'Streaming allowed, per source', text: 'Each source says whether its releases may be played without keeping them.', href: '/features/automation/' },
-      { title: 'Wanted, on your schedule', text: 'Choose how often the wanted list is checked; found titles leave it on their own.', href: '/features/automation/' },
+      { title: 'Wanted, on your schedule', text: 'Choose how often the wanted list is checked; titles leave it once they are in at the quality you want.', href: '/features/automation/' },
       { title: 'Monitored switch', text: 'Follow or stop following any movie, show, album or artist from its page; artists bring their new albums.', href: '/features/automation/' },
       { title: 'Bring your Plex and *arr data', text: 'A one-time import of Plex history, playlists and ratings and of Sonarr, Radarr and Lidarr titles, each with a suggested library.', href: '/features/automation/' },
       { title: 'Bring your Jellyfin and Navidrome music', text: 'Each person’s favorites, ratings, play counts and playlists, imported once; importing again adds only what’s new.', href: '/docs/connections/' },

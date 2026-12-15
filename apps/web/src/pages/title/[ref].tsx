@@ -699,8 +699,8 @@ export default function Page() {
           </p>
         )}
         <ScoreChips scores={item.scores} />
-        {/* Monitoring searches by a provider id: TMDB for movies; TVmaze for shows, else found from their TVDB or IMDb id (`monitoring::provider_id`). */}
-        {isAdmin && !phone && ((item.kind === 'movie' && item.external_ids.tmdb) || (item.kind === 'show' && (item.external_ids.tvmaze || item.external_ids.thetvdb || item.external_ids.imdb))) && sources[0] && !isStream(sources[0]) && (
+        {/* Monitoring searches by a provider id: TMDB for movies; TVmaze for shows, else found from their TVDB or IMDb id (`monitoring::provider_id`); MusicBrainz for an artist followed for new albums. */}
+        {isAdmin && !phone && ((((item.kind === 'movie' && item.external_ids.tmdb) || (item.kind === 'show' && (item.external_ids.tvmaze || item.external_ids.thetvdb || item.external_ids.imdb))) && sources[0] && !isStream(sources[0])) || (item.kind === 'artist' && item.external_ids.musicbrainz)) && (
           <MonitorSwitch server={server} id={item.id} kind={item.kind} />
         )}
         {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}

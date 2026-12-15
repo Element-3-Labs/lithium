@@ -66,7 +66,9 @@ pub async fn import(state: &AppState, download_id: i64) -> Result<()> {
         "download.imported",
         serde_json::json!({ "id": download_id, "error": error }),
     );
-    if let Some(id) = wanted_id {
+    if let Some(id) = wanted_id
+        && !super::monitor::finish_if_done(state, id).await?
+    {
         state
             .events
             .publish("wanted.changed", serde_json::json!({ "id": id }));
@@ -867,14 +869,15 @@ async fn transfer(
     let meta = files.stat(&dest_text).await?;
     let db = &state.db;
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO imported_files (path, library_id, download_id, wanted_id, season, episode, size, mtime, imported_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW})
+        "INSERT INTO imported_files (path, library_id, download_id, wanted_id, title_key, season, episode, size, mtime, imported_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})
          ON CONFLICT (path) DO UPDATE SET download_id = excluded.download_id, size = excluded.size, mtime = excluded.mtime"
     )))
     .bind(dest.to_string_lossy())
     .bind(wanted.library_id)
     .bind(download_id)
     .bind(wanted.id)
+    .bind(title_key(wanted))
     .bind(planned.episode.map(|e| e.0))
     .bind(planned.episode.map(|e| e.1))
     .bind(meta.size as i64)
@@ -925,6 +928,11 @@ fn link_or_copy(source: &Path, dest: &Path) -> std::io::Result<()> {
     copied
 }
 
+/// The title a file is imported for, kept after its wanted entry leaves the list.
+fn title_key(wanted: &Wanted) -> String {
+    format!("{}:{}:{}", wanted.kind, wanted.provider, wanted.provider_id)
+}
+
 /// After an upgrade: removes older files of the same movie or episode, but only those Lithium
 /// imported and that are unchanged since (size and modification time). Their subtitles go too.
 async fn remove_older(
@@ -938,9 +946,10 @@ async fn remove_older(
     let new_quality = quality::rank(quality::of(&release::parse(parse::stem(new_video))));
     let older: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT path, size, mtime FROM imported_files
-         WHERE wanted_id = ? AND season IS ? AND episode IS ? AND path != ?",
+         WHERE (wanted_id = ? OR title_key = ?) AND season IS ? AND episode IS ? AND path != ?",
     )
     .bind(wanted.id)
+    .bind(title_key(wanted))
     .bind(episode.map(|e| e.0))
     .bind(episode.map(|e| e.1))
     .bind(new_video.to_string_lossy())

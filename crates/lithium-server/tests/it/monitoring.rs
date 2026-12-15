@@ -886,11 +886,41 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
         before,
         "the seeding source is untouched"
     );
-    let entry = f.wanted(&movie["id"]).await;
-    assert_eq!(entry["status"], "available", "{entry}");
-    assert_eq!(entry["quality"], "bluray-1080p");
+    // At the cutoff (1080p): nothing left to get, it leaves the wanted list; its file stays.
+    let (status, _) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/wanted/{}", movie["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a finished movie leaves the list"
+    );
+    assert!(
+        folder
+            .join("The Matrix (1999) - Blu-ray 1080p.mkv")
+            .exists()
+    );
+    let download = f
+        .downloads()
+        .await
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .unwrap();
+    assert!(
+        download["imported_at"].is_string(),
+        "its download stays: {download}"
+    );
 
-    // Older versions replaced: the 1080p Lithium imported goes, the owner's own file stays.
+    // Wanted again, for a 4K copy. Older versions replaced: the 1080p Lithium imported goes, the
+    // owner's own file stays.
+    let (status, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "wanted again: {movie}");
     let uri = format!("/api/v1/libraries/{}", f.movies);
     let (status, library) = f
         .send(
@@ -1860,12 +1890,26 @@ async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
     assert!(folder.join("02 Big Girls Cry.flac").exists());
     assert!(folder.join("cover.jpg").exists());
     assert!(!folder.join("rip.log").exists());
-    let entry_after = f.wanted(&entry["id"]).await;
-    assert_eq!(entry_after["status"], "available", "{entry_after}");
-    assert_eq!(entry_after["quality"], "flac");
+    // In FLAC, at the cutoff: it leaves the wanted list.
+    let (status, _) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/wanted/{}", entry["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a finished album leaves the list"
+    );
 
     // Other ways of writing the track numbers give the same names (the first copy's tracks are
-    // removed so the new ones take their place).
+    // removed so the new ones take their place; the album wanted again to take them).
+    let (status, entry) = f
+        .add(json!({ "kind": "album", "provider_id": "rg-sia", "library_id": f.music, "search": false }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "wanted again: {entry}");
     std::fs::remove_file(folder.join("01 Chandelier.flac")).unwrap();
     std::fs::remove_file(folder.join("02 Big Girls Cry.flac")).unwrap();
     let again = f
@@ -2080,4 +2124,85 @@ async fn discover_reads_tmdb_with_the_servers_key() {
     )
     .await;
     assert_eq!(movie.status(), StatusCode::NOT_FOUND);
+}
+
+/// Nothing left to get: a movie below its cutoff stays; a show stays while it runs, or while a
+/// monitored episode is missing; ended and complete, it leaves, its files kept.
+#[tokio::test]
+async fn finished_entries_leave_the_list() {
+    let fixture = fixture(true).await;
+    let f = &fixture;
+    let finish = |entry: &Value| {
+        lithium_server::acquire::monitor::finish_if_done(&f.state, entry["id"].as_i64().unwrap())
+    };
+    let gone = |entry: &Value| {
+        let uri = format!("/api/v1/wanted/{}", entry["id"]);
+        async move { f.send(Method::GET, &uri, None).await.0 == StatusCode::NOT_FOUND }
+    };
+
+    f.library_movie("603", "The.Matrix.1999.720p.HDTV.x264.mkv")
+        .await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    assert_eq!(movie["status"], "upgradable", "{movie}");
+    assert!(!finish(&movie).await.unwrap(), "below the cutoff, it stays");
+    assert!(!gone(&movie).await);
+
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01.1080p.WEB",
+            Some(1),
+            &[
+                ("Breaking.Bad.S01E01.mkv", "one"),
+                ("Breaking.Bad.S01E02.mkv", "two"),
+                ("Breaking.Bad.S01E03.mkv", "three"),
+            ],
+        )
+        .await;
+    assert!(f.import(id).await["import_error"].is_null());
+    let ended: bool = sqlx::query_scalar("SELECT ended FROM wanted WHERE id = ?")
+        .bind(show["id"].as_i64())
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert!(!ended, "TVmaze gives it no end");
+    assert!(
+        !gone(&show).await,
+        "a running show stays for its next episodes"
+    );
+
+    // Ended, but S02E01 is monitored and missing: it stays until that one is in, or not wanted.
+    sqlx::query("UPDATE wanted SET ended = 1 WHERE id = ?")
+        .bind(show["id"].as_i64())
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    assert!(!finish(&show).await.unwrap());
+    sqlx::query("UPDATE wanted_episodes SET monitored = 0 WHERE wanted_id = ? AND season = 2")
+        .bind(show["id"].as_i64())
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    assert!(finish(&show).await.unwrap());
+    assert!(gone(&show).await, "ended and complete, it leaves");
+    let season = f.folder("shows").join("Breaking Bad").join("Season 01");
+    assert!(season.join("E01 Pilot.mkv").exists(), "its files stay");
+    let download = f
+        .downloads()
+        .await
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .unwrap();
+    assert_eq!(
+        download["wanted_id"],
+        Value::Null,
+        "its download stays, unlinked"
+    );
 }
