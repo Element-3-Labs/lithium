@@ -122,12 +122,13 @@ export default function MusicBar(props: MusicBarProps) {
               </MaybeLink>
             )}
             {props.links?.length ? (
-              <span className="block truncate text-sm text-muted-foreground">
+              // Truncating clips what overflows: the padding leaves the links' focus ring room, the margins undo it.
+              <span className="-m-1 block truncate p-1 text-sm text-muted-foreground">
                 {props.source && <span className="text-foreground/80">{props.source}</span>}
                 {props.links.map((part, index) => (
                   <Fragment key={part.to}>
                     {(index > 0 || props.source) && ' · '}
-                    <Link to={part.to} className="rounded-sm hover:text-foreground hover:underline">
+                    <Link to={part.to} className="rounded-sm outline-offset-0! hover:text-foreground hover:underline">
                       {part.name}
                     </Link>
                   </Fragment>

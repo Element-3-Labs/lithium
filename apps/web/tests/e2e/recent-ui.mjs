@@ -139,6 +139,17 @@ async function run(name) {
   await page.getByRole('dialog').waitFor()
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'detached' })
+  // A name under the title, focused from the keys: its whole ring shows, not clipped by the truncated line.
+  const named = bar.locator('a[href*="/title/"]').last()
+  await named.focus()
+  const clipped = await named.evaluate((a) => {
+    const ring = parseFloat(getComputedStyle(a).outlineWidth) + parseFloat(getComputedStyle(a).outlineOffset)
+    const r = a.getBoundingClientRect()
+    const line = a.parentElement.getBoundingClientRect()
+    return ring > 0 && (r.top - ring < line.top || r.bottom + ring > line.bottom || r.left - ring < line.left)
+  })
+  if (clipped) throw new Error('the focus ring of a name under the song’s title is cut off')
+  await page.screenshot({ path: `${out}/recent-ui-${name}-bar-focus.png` })
   await bar.getByRole('button', { name: 'Stop and close the player' }).click()
   await bar.waitFor({ state: 'detached' })
 
