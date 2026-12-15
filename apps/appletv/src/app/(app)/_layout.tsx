@@ -21,6 +21,7 @@ import { Loading } from '@/components/ui'
 import { useLiveTheme } from '@/lib/artwork'
 import { Scene } from '@/lib/scene'
 import { useServers, useSession } from '@/lib/session'
+import { useTopShelf } from '@/lib/useTopShelf'
 
 const layoutScene = ({ navigation, route, children }: { navigation: Parameters<typeof Scene>[0]['navigation']; route: { key: string }; children: React.ReactElement }) => (
   <Scene navigation={navigation} routeKey={route.key}>
@@ -41,6 +42,8 @@ export default function Shell() {
   const { inUse, apiFor } = useServers()
   // Read once here so menus can name a title's library ("Go to Movies").
   useAllLibraries()
+  // The newest movies and shows above Lithium's icon on the Home Screen.
+  useTopShelf()
   const signedIn = inUse.map((s) => s.key).join(' ')
   // Reduced motion: no fades or easing, as the web's `prefers-reduced-motion` rule (reanimated's timings follow it already).
   const still = useReducedMotion()

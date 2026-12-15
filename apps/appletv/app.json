@@ -47,7 +47,8 @@
           "backgroundColor": "#141518",
           "resizeMode": "contain"
         }
-      ]
+      ],
+      "./plugins/withTopShelf"
     ],
     "ios": {
       "bundleIdentifier": "computer.lithium.client",

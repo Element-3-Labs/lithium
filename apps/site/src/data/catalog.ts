@@ -180,6 +180,7 @@ export const catalog: Group[] = [
     features: [
       { title: 'TV apps, coming', text: 'Android TV, Google TV, Fire TV, Apple TV, Samsung, LG and Xbox are on their way.', href: '/features/apps/' },
       { title: 'TV mode', text: 'A ten-foot layout driven by the arrows of a remote, with focus always visible.', href: '/features/apps/' },
+      { title: 'Top Shelf on Apple TV', text: 'Your newest movies and shows above Lithium’s icon on the Apple TV’s Home Screen, to open or play in one click.', href: '/features/apps/' },
       { title: 'Desktop app', text: 'macOS, Windows and Linux; it can run your server too.', href: '/features/apps/' },
       { title: 'iPhone, iPad and Android', text: 'Phone and tablet apps around the same app, with a light tap felt on every control. Build them yourself for now.', href: '/features/apps/' },
       { title: 'Updates itself', text: 'The desktop apps install new versions on their own, with a progress bar while they do.', href: '/features/apps/' },
