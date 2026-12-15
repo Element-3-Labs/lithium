@@ -29,7 +29,7 @@ For a show, the choice is called **Episodes to get**: **All episodes**, **Only n
 
 ## When Lithium searches by itself
 
-- **Every 15 minutes**, it reads the newest releases from your indexers and checks them against everything you want. To change how often, turn on **Advanced** and open **Looking for releases** in the server's **Downloads** settings.
+- **Every 15 minutes**, it reads the newest releases from your indexers and checks them against everything you want. To change how often, open **Looking for releases** in the server's **Downloads** settings.
 - **When you add a title** (with **Start looking right away**) or turn on **Monitored**, it searches for that title once.
 - **Once a day**, it refreshes show episode lists, so new episodes are picked up, and checks monitored artists for new albums.
 

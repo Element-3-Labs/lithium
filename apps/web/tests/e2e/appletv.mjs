@@ -58,9 +58,6 @@ const episodes = await api(`/items/${season.id}/children`)
 const episodeBefore = await api(`/items/${episode.id}`)
 // Audio languages as the player names them (ISO 639-2, as files carry them).
 const LANGUAGES = { eng: 'English', fre: 'French', fra: 'French', ger: 'German', deu: 'German', spa: 'Spanish', ita: 'Italian', jpn: 'Japanese', por: 'Portuguese', dut: 'Dutch' }
-// The Details panel is for people with "Advanced" on (read by the app as it starts): on for the run, then as it was.
-const advancedBefore = me.advanced
-await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: true }) })
 // Who's watching? lists the family but whoever is in; the keypad is checked when one of them has a PIN.
 const others = await api('/me/profiles').then((family) => family.filter((p) => p.id !== me.id).sort((a, b) => Number(b.holder) - Number(a.holder)), () => [])
 const canSwitch = others.length > 0
@@ -72,7 +69,6 @@ console.log(`• on ${SERVER}: movie “${movie.title}”, show “${show.title}
 async function restore() {
   await api(`/playlists/${scratch.id}`, { method: 'DELETE' }).catch(() => {})
   if (radioLibrary) await api(`/libraries/${radioLibrary.id}`, { method: 'DELETE' }).catch(() => {})
-  await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: advancedBefore }) })
   const favorites = await api('/playlists/builtin/favorites')
   const kept = favorites.entries.filter((e) => e.item_id === movie.id && !favoriteBefore)
   if (kept.length) await api(`/playlists/${favorites.id}/items`, { method: 'DELETE', body: JSON.stringify({ entry_ids: kept.map((e) => e.entry_id) }) })

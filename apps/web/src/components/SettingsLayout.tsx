@@ -2,7 +2,6 @@ import { settingsSections } from '@lithium/core'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useLocation, useSearchParams } from 'react-router'
-import AdvancedToggle from '@/components/AdvancedToggle'
 import { hubRow } from '@/components/hub/HubLibraries'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Link, useNav } from '@/lib/nav'
@@ -70,7 +69,6 @@ export default function SettingsLayout({ title, description, cards, children }: 
       <header>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
-          <AdvancedToggle />
         </div>
         {/* Phones reach the sections from the Settings list (and back), not from tabs. */}
         {!phone && (

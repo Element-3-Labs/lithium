@@ -40,7 +40,7 @@ await page.goto(`${base}/settings/agents`)
 await page.getByLabel('What it’s for').fill('E2E agent')
 await page.getByRole('radio', { name: /Everyday use/ }).check()
 await page.getByText('The one Home Assistant needs.').waitFor()
-// A token that never stops is offered without Advanced settings.
+// A token that never stops is offered.
 await page.getByRole('combobox', { name: 'Stops working after' }).click()
 await page.getByRole('option', { name: 'Never', exact: true }).click()
 await page.getByRole('button', { name: 'Make a token' }).click()

@@ -7,13 +7,11 @@ import Choice from '@/components/Choice'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/connection'
-import { useAdvanced } from '@/lib/session'
 
 const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 
 /** Browses server folders; reports the chosen folder path. Any folder can be chosen without opening it. */
 export default function FolderPicker({ start, onChoose, shares }: { start?: string; onChoose?: (path: string, warning?: string) => void; shares?: boolean }) {
-  const [advanced] = useAdvanced()
   const [listing, setListing] = useState<Schemas['Listing'] | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -25,7 +23,7 @@ export default function FolderPicker({ start, onChoose, shares }: { start?: stri
 
   /** Where you are, without the full server path unless Advanced is on: "media / tv". */
   const path = listing?.path
-  const where = !path ? '…' : advanced ? path : path.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ') || path
+  const where = !path ? '…' : path
 
   async function open(path?: string, from = source): Promise<boolean> {
     setLoading(true)

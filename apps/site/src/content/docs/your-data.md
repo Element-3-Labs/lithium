@@ -9,7 +9,7 @@ When you use [several servers](/docs/friends-servers/), each one keeps a full co
 
 ## What is copied
 
-- **Your settings**: languages and subtitles, Advanced, your photo, notification switches, the equalizer, the sidebar, what Home shows, crossfade, subtitle size, and how ratings show.
+- **Your settings**: languages and subtitles, your photo, notification switches, the equalizer, the sidebar, what Home shows, crossfade, subtitle size, and how ratings show.
 - **What you watched**: where you stopped, what you finished, and how often you played it.
 - **Favorites and Later**.
 - **Your playlists**, the ones you fill yourself.

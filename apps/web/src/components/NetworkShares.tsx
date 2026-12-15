@@ -8,7 +8,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
-import { useAdvanced } from '@/lib/session'
 import { useServerKey } from '@/lib/serverPaths'
 import { shareStatusText, shareTestMessage } from '@/lib/shares'
 import { cn } from '@/lib/utils'
@@ -139,7 +138,6 @@ function ShareStatusLine({ status }: { status: Share['status'] }) {
 
 /** Adds a share, or changes one: its address and sign-in, checked before saving. */
 function ShareForm({ share, onDone, onCancel }: { share?: Share; onDone: () => void; onCancel: () => void }) {
-  const [advanced] = useAdvanced()
   const [fields, setFields] = useState<Fields>(share ? { ...empty, url: share.url, username: share.username, domain: share.domain, name: share.name } : empty)
   const [busy, setBusy] = useState<'test' | 'save' | null>(null)
   const [result, setResult] = useState<{ ok: boolean; text: string; shares: string[] } | null>(null)
@@ -215,18 +213,16 @@ function ShareForm({ share, onDone, onCancel }: { share?: Share; onDone: () => v
           <SecretField id={`${id}-password`} value={fields.password} onChange={(password) => set({ password })} saved={!!share?.password_set} what="share password" />
         </div>
       </div>
-      {advanced && (
-        <div className="flex flex-wrap gap-3">
-          <div className="flex min-w-48 flex-1 flex-col gap-2">
-            <Label htmlFor={`${id}-name`}>Name</Label>
-            <Input id={`${id}-name`} value={fields.name} onChange={(e) => set({ name: e.target.value })} placeholder="server/share" className="h-11" />
-          </div>
-          <div className="flex min-w-48 flex-1 flex-col gap-2">
-            <Label htmlFor={`${id}-domain`}>Domain</Label>
-            <Input id={`${id}-domain`} value={fields.domain} onChange={(e) => set({ domain: e.target.value })} placeholder="WORKGROUP" className="h-11" />
-          </div>
+      <div className="flex flex-wrap gap-3">
+        <div className="flex min-w-48 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-name`}>Name</Label>
+          <Input id={`${id}-name`} value={fields.name} onChange={(e) => set({ name: e.target.value })} placeholder="server/share" className="h-11" />
         </div>
-      )}
+        <div className="flex min-w-48 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-domain`}>Domain</Label>
+          <Input id={`${id}-domain`} value={fields.domain} onChange={(e) => set({ domain: e.target.value })} placeholder="WORKGROUP" className="h-11" />
+        </div>
+      </div>
       <div aria-live="polite">
         {result && (
           <div className="flex flex-col gap-2">

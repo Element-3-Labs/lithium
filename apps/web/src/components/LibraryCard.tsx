@@ -7,7 +7,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { ServerImg } from '@/lib/image'
 import type { Library } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
-import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 
@@ -28,7 +27,6 @@ export default function LibraryCard({
   onRefresh?: (mode: 'missing' | 'replace') => void
   onDelete?: () => void
 }) {
-  const [advanced] = useAdvanced()
   const Icon = libraryIcon(library)
   const square = library.kind === 'music' || library.kind === 'radio'
   const firstPoster = library.stats.samples.find((s) => s.poster_url)?.poster_url ?? null
@@ -86,7 +84,7 @@ export default function LibraryCard({
               {count}
               {library.kind === 'radio' ? '' : ` · ${library.source === 'indexers' ? 'Streaming' : formatBytes(library.stats.total_size)}`}
             </p>
-            {advanced && <p className="mt-1 truncate text-xs text-muted-foreground">{library.folders.join(' · ')}</p>}
+            {<p className="mt-1 truncate text-xs text-muted-foreground">{library.folders.join(' · ')}</p>}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

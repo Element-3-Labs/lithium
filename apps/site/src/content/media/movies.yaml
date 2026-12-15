@@ -10,7 +10,7 @@ sections:
     points:
       - Ready-made profiles, Any HD, 1080p and 4K, that work out of the box
       - Recognizes 2160p, Remux, Dolby Vision, HDR10 and Atmos
-      - Every decision explained when you turn on Advanced
+      - Every decision explained, in plain view
     diagram: QualityLadder
   - heading: 4K HDR, kept 4K HDR
     body: Lithium plays the file as it is whenever the screen can. When it can't, it changes as little as possible, and it never lowers resolution, drops HDR or turns lossless audio lossy unless the screen needs it.

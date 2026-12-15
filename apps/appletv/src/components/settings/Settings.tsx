@@ -33,7 +33,7 @@ export function perServer(Screen: () => ReactNode) {
 }
 
 /**
- * The web's SettingsLayout in TV mode: "Settings", the Advanced switch, the section links, with
+ * The web's SettingsLayout in TV mode: "Settings", the section links, with
  * several servers "Settings for" and a pill per server on per-server pages, then the page's title and
  * description over its cards (`cards`) or in one box. The section links open their page on top of this
  * one, so Back walks back through Settings; a server pill replaces this one.
@@ -53,7 +53,6 @@ export function SettingsLayout({ title, description, cards, children }: { title:
         <View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[4] }}>
             <PageTitle>Settings</PageTitle>
-            <AdvancedToggle />
           </View>
           <View accessibilityLabel="Settings sections" style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
             {sections.map((s) => {
@@ -79,22 +78,6 @@ export function SettingsLayout({ title, description, cards, children }: { title:
         </View>
       </View>
     </Page>
-  )
-}
-
-/** "Advanced settings": shows or hides expert options everywhere (kept with the account, PATCH /me). */
-function AdvancedToggle() {
-  const { api, user, setUser } = useSession()
-  const on = user?.advanced ?? false
-  const change = () => {
-    if (user) setUser({ ...user, advanced: !on })
-    void unwrap(api.PATCH('/api/v1/me', { body: { advanced: !on } })).then(setUser, (e: Error) => notice.set(e.message))
-  }
-  return (
-    <Focusable accessibilityRole="switch" accessibilityLabel="Advanced settings" accessibilityState={{ checked: on }} onPress={change} style={{ flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
-      <Text style={[type.bodySm, { color: colors.muted }]}>Advanced settings</Text>
-      <Switch on={on} />
-    </Focusable>
   )
 }
 

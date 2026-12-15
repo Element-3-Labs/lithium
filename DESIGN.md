@@ -215,7 +215,7 @@ The same tokens will drive the future TV and desktop apps (React Native). Colour
 - System UI font with tabular numerals everywhere.
 - One focus style, 3 px solid accent, readable from the couch; TV mode scales everything 150%.
 - 150–200 ms opacity and transform only; nothing animates on page load.
-- Paths, ids and expert settings live behind the Advanced toggle.
+- Paths, ids and expert settings show in plain view, below the everyday ones and in muted text; there is no Advanced toggle.
 
 ## Colors
 
@@ -274,7 +274,7 @@ The algorithm is platform-neutral: the native apps consume the same three values
 - **Body** (400, 1rem, 1.5): default text, poster titles (at 500), setup banner title (at 600).
 - **Nav** (400, 0.95rem; 500 when current): sidebar links.
 - **Body Small** (400, 0.875rem, 1.429): the workhorse for secondary lines, statuses, captions, buttons and form text.
-- **Label** (500 to 600, 0.75rem): overlay counts on posters, Advanced-only path lines, sign-out username.
+- **Label** (500 to 600, 0.75rem): overlay counts on posters, path lines, sign-out username.
 
 ### Named Rules
 **The No Eyebrow Rule.** Headings stand alone. There are no uppercase kickers, tracked labels or decorative overlines; small section headings (the sidebar's "Browse") are sentence case in `body-sm` muted.
@@ -332,10 +332,10 @@ The browsing unit, shared by Home, library and item pages.
 ### Library cards
 - **Corner Style:** 16 px; flat `charcoal-surface`.
 - **Poster strip:** a 176 px tall raised band of up to several sample posters (8 px rounded, 8 px apart, 12 px inset), fading out to the right; "Nothing found yet" with the kind icon when empty.
-- **Body:** 24 px padding with a 16 px stack: kind icon and name in `title-sm`, a muted "N movies · size" line, the Advanced-only folder line, a ghost options menu, then the status sentence. A card whose folders can't be reached drops to 80% opacity with a greyscale strip.
+- **Body:** 24 px padding with a 16 px stack: kind icon and name in `title-sm`, a muted "N movies · size" line, the folder line, a ghost options menu, then the status sentence. A card whose folders can't be reached drops to 80% opacity with a greyscale strip.
 
 ### Panels and rows
-Flat `charcoal-surface`, 16 px corners. Empty states, sign-in, setup and the Advanced details panel use 32 to 40 px padding; list rows (users) use 20 px by 24 px with a 44 px round initial avatar; season and album track rows use 80% surface, 8 px corners, 16 by 20 px padding and raise on hover.
+Flat `charcoal-surface`, 16 px corners. Empty states, sign-in, setup and the details panel use 32 to 40 px padding; list rows (users) use 20 px by 24 px with a 44 px round initial avatar; season and album track rows use 80% surface, 8 px corners, 16 by 20 px padding and raise on hover.
 
 ### Inputs / Fields
 - **Style:** transparent fill with a hairline stroke, 8 px corners, 12 px sides; muted placeholder. Forms set inputs to 44 px tall, slightly taller than the 40 px buttons beside them.
@@ -369,8 +369,8 @@ Full-screen black stage. A top bar (title, close) on a black-80% gradient and a 
 ### Motion
 150–200 ms on opacity and transform (plus colour on hover states), default easing. Uses: poster lift (200 ms), player chrome fade (200 ms), dialog fade and scale (200 ms), the body background easing to a new artwork ground (200 ms). Nothing animates on page load. The only continuous motion is the indeterminate scan bar (1.4 s slide) while a scan runs. Under `prefers-reduced-motion: reduce` every transition and animation is switched off.
 
-### Advanced
-A per-user preference stored on the server, toggled at the bottom of the sidebar. Off by default. When on, it reveals file paths, folder lists, file names, provider ids, manual matching and expert settings. Default screens never show a path, id or provider name.
+### Nothing hidden
+There is no Advanced toggle: file paths, folder lists, file names, provider ids, manual matching and expert settings always show. Expert settings sit below the everyday ones, worded plainly, each with a working default.
 
 ## Do's and Don'ts
 
@@ -382,12 +382,12 @@ A per-user preference stored on the server, toggled at the bottom of the sidebar
 - **Do** use 40 px controls and 48 px page-level primary actions; pad panels 24 to 40 px.
 - **Do** keep motion to 150–200 ms opacity and transform, nothing on load, and none under reduced motion.
 - **Do** use tabular numerals for counts, sizes, durations and times.
-- **Do** put paths, ids and expert settings behind Advanced.
+- **Do** show paths, ids and expert settings, after the everyday ones and in muted text.
 
 ### Don't:
 - **Don't** use green or red as an accent or decoration; they are reserved for success and danger.
 - **Don't** add saturated colour to chrome; the artwork is the colour.
-- **Don't** show a path, id, provider name or *arr term on a default screen.
+- **Don't** hide an option behind a switch or toggle; and don't use *arr terms.
 - **Don't** put shadows on panels, cards or controls; only artwork and floating layers cast them.
 - **Don't** add eyebrows, uppercase kickers or decorative overlines above headings.
 - **Don't** introduce a light theme or a web font; the system UI font is the brand voice.

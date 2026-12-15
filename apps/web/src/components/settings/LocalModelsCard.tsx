@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { api } from '@/lib/connection'
-import { useAdvanced } from '@/lib/session'
 
 type Local = Schemas['LocalModels']
 type Download = Schemas['ModelDownload']
@@ -19,13 +18,12 @@ const GB = 1024 ** 3
 
 /**
  * Server settings → AI models → Run on this server: models the server downloads and runs itself, chosen
- * from a list sized to its memory (any GGUF file from Hugging Face under Advanced). Once in, one tap
+ * from a list sized to its memory (or any GGUF file from Hugging Face). Once in, one tap
  * makes one the assistant's or the matching model. `models`: the server's AI models; `onAdded`: a
  * model joined them.
  */
 export default function LocalModelsCard({ models, onAdded }: { models: Schemas['AiModel'][]; onAdded: () => void }) {
   const [local, setLocal] = useState<Local | null>(null)
-  const [advanced] = useAdvanced()
   const [url, setUrl] = useState('')
   const [assistant, setAssistant] = useState<Schemas['AssistantSettings'] | null>(null)
   const [matching, setMatching] = useState<number | null>(null)
@@ -159,7 +157,7 @@ export default function LocalModelsCard({ models, onAdded }: { models: Schemas['
                       </Button>
                     ) : m.model_id != null ? (
                       uses(m.model_id, m.name)
-                    ) : tooBig && !advanced ? null : (
+                    ) : (
                       <Button variant={tooBig ? 'secondary' : 'default'} onClick={() => void download({ catalog: m.id }, d)} aria-label={`Download ${m.name}`}>
                         {d?.error ? 'Try again' : tooBig ? 'Download anyway' : 'Download'}
                       </Button>
@@ -190,30 +188,28 @@ export default function LocalModelsCard({ models, onAdded }: { models: Schemas['
             ))}
           </ul>
           <p className="text-sm text-muted-foreground">Once downloaded, a model is in Models above, where you test, rename or remove it.</p>
-          {advanced && (
-            <form
-              className="flex flex-col gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void download({ url })
-              }}
-            >
-              <Label htmlFor="local-model-url">Any GGUF file from Hugging Face</Label>
-              <div className="flex flex-wrap gap-2">
-                <Input
-                  id="local-model-url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://huggingface.co/…/model-Q4_K_M.gguf"
-                  required
-                  spellCheck={false}
-                  className="h-11 min-w-0 flex-1 font-mono text-sm"
-                />
-                <Button type="submit">Download</Button>
-              </div>
-              <p className="text-sm text-muted-foreground">Its page or download address. Single-file models only; it needs about its size again in memory.</p>
-            </form>
-          )}
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void download({ url })
+            }}
+          >
+            <Label htmlFor="local-model-url">Any GGUF file from Hugging Face</Label>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                id="local-model-url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://huggingface.co/…/model-Q4_K_M.gguf"
+                required
+                spellCheck={false}
+                className="h-11 min-w-0 flex-1 font-mono text-sm"
+              />
+              <Button type="submit">Download</Button>
+            </div>
+            <p className="text-sm text-muted-foreground">Its page or download address. Single-file models only; it needs about its size again in memory.</p>
+          </form>
         </>
       )}
     </SettingsSection>

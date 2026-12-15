@@ -6,7 +6,6 @@ const context = (role: 'owner' | 'user', requests = 'allowed'): PaletteContext =
   servers: [{ key: 'den', name: 'Den', url: '', token: null, user: user(role, requests) }],
   libraries: [{ server: 'den', id: 1, name: 'Movies', kind: 'movies' }],
   playlists: { den: [{ id: 4, name: 'Road trip' }] },
-  advanced: false,
   canSwitch: false,
   music: null,
 })

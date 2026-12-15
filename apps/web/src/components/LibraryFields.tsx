@@ -8,8 +8,6 @@ import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTit
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAdvanced } from '@/lib/session'
-import { isShareFolder } from '@/lib/shares'
 import { cn } from '@/lib/utils'
 
 type Kind = Schemas['LibraryKind']
@@ -23,15 +21,6 @@ const kinds = [
   { value: 'radio', label: 'Radio', icon: Radio },
 ] as const
 export const defaultNames: Record<Kind, string> = { movies: 'Movies', shows: 'TV Shows', music: 'Music', other: 'Home Videos', radio: 'Radio' }
-
-/** "TV · in media" instead of a full server path (the path stays in the tooltip and Advanced view). */
-function folderLabel(path: string) {
-  const parts = path.split(/[\\/]/).filter(Boolean)
-  const name = parts.at(-1) ?? path
-  // smb://nas/share/Music: "Music · on share (network share)"; the share itself: "share · on nas".
-  if (isShareFolder(path)) return parts.length > 3 ? `${name} · on ${parts[2]} (network share)` : `${name} · on ${parts[1]}`
-  return parts.length > 1 ? `${name} · in ${parts.at(-2)}` : name
-}
 
 /** Kind, name and folders of a library. Kind is fixed once the library exists. */
 export default function LibraryFields(props: {
@@ -53,7 +42,6 @@ export default function LibraryFields(props: {
   const streamable = kind === 'movies' || kind === 'shows'
   const streaming = source === 'indexers'
   const [picking, setPicking] = useState(folders.length === 0)
-  const [advanced] = useAdvanced()
   const [sharesOpen, setSharesOpen] = useState(false)
   // Bumped when the shares dialog closes: the picker lists the shares again.
   const [sharesSeen, setSharesSeen] = useState(0)
@@ -145,7 +133,7 @@ export default function LibraryFields(props: {
             {folders.map((folder) => (
               <li key={folder} className="flex items-center gap-3 rounded-md bg-background px-4 py-2.5 text-sm">
                 <span className="flex-1 truncate" title={folder}>
-                  {advanced ? folder : folderLabel(folder)}
+                  {folder}
                 </span>
                 <Button type="button" variant="ghost" size="icon-sm" aria-label={`Remove ${folder}`} onClick={() => props.onFoldersChange(folders.filter((f) => f !== folder))}>
                   <X />

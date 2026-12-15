@@ -5,7 +5,7 @@ import { withScheme } from './address'
 export type ChannelKind = 'telegram' | 'discord' | 'slack' | 'email' | 'ntfy' | 'webhook' | 'whatsapp' | 'device'
 
 /** `group`: picked among the linked WhatsApp number's groups. */
-export type ChannelField = { name: 'secret' | 'chat_id' | 'address' | 'topic' | 'server' | 'phone' | 'group'; label: string; placeholder?: string; secret?: boolean; optional?: boolean; advanced?: boolean }
+export type ChannelField = { name: 'secret' | 'chat_id' | 'address' | 'topic' | 'server' | 'phone' | 'group'; label: string; placeholder?: string; secret?: boolean; optional?: boolean }
 
 /** Each kind of channel: its fields and how to get them. */
 export const CHANNEL_KINDS: { kind: ChannelKind; label: string; how: string; fields: ChannelField[] }[] = [
@@ -48,8 +48,8 @@ export const CHANNEL_KINDS: { kind: ChannelKind; label: string; how: string; fie
     how: 'Pick a topic name hard to guess, and subscribe to it in the ntfy app.',
     fields: [
       { name: 'topic', label: 'Topic', placeholder: 'lithium-a7f3k2' },
-      { name: 'server', label: 'Server', placeholder: 'https://ntfy.sh', optional: true, advanced: true },
-      { name: 'secret', label: 'Access token', secret: true, optional: true, advanced: true },
+      { name: 'server', label: 'Server', placeholder: 'https://ntfy.sh', optional: true },
+      { name: 'secret', label: 'Access token', secret: true, optional: true },
     ],
   },
   {

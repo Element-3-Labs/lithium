@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { absolute, api } from '@/lib/connection'
-import { useAdvanced } from '@/lib/session'
 
 type Inspection = Schemas['BackupInspection']
 type Step = 'choose' | 'password' | 'summary' | 'restarting'
@@ -25,7 +24,6 @@ const bootMark = () =>
     .then((r) => (r.ok ? r.json() : null))
     .then((h: { boot?: string } | null) => h?.boot ?? null)
     .catch(() => null)
-const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ') || path
 
 /**
  * Restores a backup over this server: a backup at the destination (`name`), or one chosen here (an
@@ -33,7 +31,6 @@ const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).slice(-
  * `setup`: on a new server's setup screen (nobody signed in, so no folder browsing).
  */
 export default function RestoreDialog({ name, setup, onClose }: { name?: string; setup?: boolean; onClose: () => void }) {
-  const [advanced] = useAdvanced()
   const [step, setStep] = useState<Step>(name ? 'password' : 'choose')
   const [file, setFile] = useState<File | null>(null)
   const [path, setPath] = useState('')
@@ -156,14 +153,12 @@ export default function RestoreDialog({ name, setup, onClose }: { name?: string;
               <DialogDescription>Choose a Lithium backup file (.zip).</DialogDescription>
             </DialogHeader>
             <Input type="file" accept=".zip,application/zip" aria-label="Backup file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} data-arrival />
-            {(advanced || setup) && (
-              <div className="flex flex-col gap-2">
-                <label htmlFor="restore-path" className="text-sm font-medium">
-                  Or a file on the server
-                </label>
-                <Input id="restore-path" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/path/to/lithium-backup.zip or smb://…" disabled={!!file} autoComplete="off" />
-              </div>
-            )}
+            <div className="flex flex-col gap-2">
+              <label htmlFor="restore-path" className="text-sm font-medium">
+                Or a file on the server
+              </label>
+              <Input id="restore-path" value={path} onChange={(e) => setPath(e.target.value)} placeholder="/path/to/lithium-backup.zip or smb://…" disabled={!!file} autoComplete="off" />
+            </div>
             {error && <p className="text-sm text-danger">{error}</p>}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={onClose}>
@@ -230,7 +225,7 @@ export default function RestoreDialog({ name, setup, onClose }: { name?: string;
                 {missing.map((f) => (
                   <div key={f.path} className="flex flex-col gap-2">
                     <label htmlFor={`remap-${f.path}`} className="text-sm">
-                      {advanced || setup ? f.path : folderName(f.path)}
+                      {f.path}
                     </label>
                     <div className="flex flex-wrap gap-2">
                       <Input id={`remap-${f.path}`} value={remaps[f.path] ?? ''} onChange={(e) => setRemaps({ ...remaps, [f.path]: e.target.value })} placeholder="Its new place" className="min-w-0 flex-1" autoComplete="off" />

@@ -35,7 +35,7 @@ import { playlists } from '@/lib/playlists'
 import { playerToggle, queue } from '@/lib/queue'
 import { canRequest, type RequestKind } from '@/lib/requests'
 import { api, isAdminOf, type ServerEntry, servers, setActive, useServers } from '@/lib/servers'
-import { signOut, useAdvanced, useSession } from '@/lib/session'
+import { signOut, useSession } from '@/lib/session'
 import { mergeTitles, titleRef } from '@/lib/titles'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
@@ -143,14 +143,12 @@ function usePaletteBase() {
   const signedIn = useServers()
   const { libraries } = useLibraries()
   const lists = playlists.use()
-  const [advanced, setAdvanced] = useAdvanced()
   const music = queue.use()
   assistantInfo.use()
   const context: PaletteContext = {
     servers: signedIn,
     libraries,
     playlists: Object.fromEntries(Object.entries(lists).map(([server, found]) => [server, found.map((p) => ({ id: p.id, name: p.name }))])),
-    advanced,
     canSwitch: false,
     music: music ? { paused: music.paused } : null,
     assistant: assistantReady(),
@@ -160,10 +158,6 @@ function usePaletteBase() {
     switch (action) {
       case 'toggle-music':
         playerToggle.current?.()
-        break
-      case 'advanced-on':
-      case 'advanced-off':
-        setAdvanced(action === 'advanced-on')
         break
       case 'sign-out':
         await Promise.all(servers.get().map((s) => signOut(s.key)))
@@ -195,7 +189,7 @@ function usePaletteBase() {
     }
   }
 
-  return { navigate, signedIn, libraries, lists, advanced, music, context, act }
+  return { navigate, signedIn, libraries, lists, music, context, act }
 }
 
 /** Keeps `paletteRows` (what other apps and agents may run here) in step with the palette's fixed rows. */
@@ -292,7 +286,7 @@ function Palette({
   back: React.MutableRefObject<() => boolean>
   ask: (asking: { servers: ServerEntry[]; kind: RequestKind; candidate: Schemas['RequestCandidate'] }) => void
 }) {
-  const { navigate, signedIn, libraries, lists, advanced, music, context: base, act } = usePaletteBase()
+  const { navigate, signedIn, libraries, lists, music, context: base, act } = usePaletteBase()
   const { user } = useSession()
   const registered = paletteCommands.use()
   const [query, setQuery] = useState('')
@@ -532,7 +526,7 @@ function Palette({
       searchRow,
     ]
     // `context` and the catalog are rebuilt each render from the stores read above.
-  }, [mode, q, found, requests, top, registered, signedIn, libraries, lists, advanced, profiles, music, currentNow()?.paused])
+  }, [mode, q, found, requests, top, registered, signedIn, libraries, lists, profiles, music, currentNow()?.paused])
 
   // A new text, or entering or leaving a list, selects the first row; results arriving keep it.
   useEffect(() => setSelectedId(null), [q, levels.length])

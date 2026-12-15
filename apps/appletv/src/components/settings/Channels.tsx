@@ -65,10 +65,9 @@ function SecretField({ label, value, placeholder, saved, onChange }: { label: st
   )
 }
 
-/** A channel's name and the fields of its kind; expert ones behind Advanced (web ChannelDialog `Fields`). */
+/** A channel's name and the fields of its kind (web ChannelDialog `Fields`). */
 function Fields({ kind, form, setForm, saved }: { kind: ChannelKind; form: ChannelForm; setForm: (form: ChannelForm) => void; saved: boolean }) {
-  const { user } = useSession()
-  const fields = channelKind(kind)?.fields.filter((f) => user?.advanced || !f.advanced) ?? []
+  const fields = channelKind(kind)?.fields ?? []
   return (
     <>
       <Field label="Name (optional)" value={form.name ?? ''} maxLength={60} onChangeText={(name) => setForm({ ...form, name })} placeholder={channelKind(kind)?.label} autoCapitalize="words" />
@@ -92,7 +91,7 @@ function Fields({ kind, form, setForm, saved }: { kind: ChannelKind; form: Chann
 
 /** Whether every field the kind needs is filled (the web's `required`). */
 const complete = (kind: ChannelKind, form: ChannelForm, saved: boolean) =>
-  (channelKind(kind)?.fields ?? []).every((f) => f.optional || f.advanced || (f.secret ? saved || !!form.secret?.trim() : !!form[f.name]?.trim()))
+  (channelKind(kind)?.fields ?? []).every((f) => f.optional || (f.secret ? saved || !!form.secret?.trim() : !!form[f.name]?.trim()))
 
 /**
  * Picks a kind of channel, then asks for its fields (web ChannelDialog `AddChannel`); `onAdd` saves it

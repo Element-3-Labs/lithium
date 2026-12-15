@@ -51,13 +51,13 @@ sections:
       - Copy or download the lines to send with a bug report
       - Admins only, kept in memory, never written to disk
   - heading: Full control, from any app
-    body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default; expert options wait behind Advanced.
+    body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default, and every expert option is in plain view.
     points:
       - Users, admins and invites
       - Your own domain, or remote access with no router setup
       - Or a config file, environment variables and flags, for scripts
     diagram: ServerSettings
-    alt: The server settings list with Quality picked, showing 1080p preferred with an upgrade to 4K when found, and the Advanced switch off
+    alt: The server settings list with Quality picked, showing 1080p preferred with an upgrade to 4K when found
   - heading: Backups that run themselves
     body: Every night the server saves your accounts, libraries, settings, playlists and keys in one file, and keeps the last seven. Put them on another disk or a network share, lock them with a password, and restore in a few clicks.
     points:

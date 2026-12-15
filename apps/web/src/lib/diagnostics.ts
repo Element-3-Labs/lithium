@@ -109,7 +109,6 @@ export function buildReport(serverDiagnostics: Record<string, unknown> = {}): Re
       screen: { width: screen.width, height: screen.height, pixelRatio: devicePixelRatio },
       viewport: { width: innerWidth, height: innerHeight },
       tv: isTv(),
-      advanced: session.user.get()?.advanced ?? false,
       online: navigator.onLine,
       connection: connection ? { type: connection.effectiveType, downlink: connection.downlink, rtt: connection.rtt } : null,
       route: location.pathname + location.hash,

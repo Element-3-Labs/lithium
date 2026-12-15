@@ -83,7 +83,7 @@ type PageCopy = Source & { file: ItemDetail['files'][number]; linked: boolean; r
  * A title page (web pages/title/[ref].tsx in TV mode): its header (cover, title, facts, scores, the
  * actions in the web's order: Play or Resume, Play on…, From the start, Mark watched, Favorite, Later, ⋯),
  * then a show's seasons, a season's episodes, an album's tracks or an artist's albums, the cast, and
- * the Details (with "Advanced" on). A provider's title no library has shows what it is, to request it.
+ * the Details. A provider's title no library has shows what it is, to request it.
  * A title is every copy of it on the servers in use: details from the first, children merged; its
  * header's actions and pictures are the first copy's server's (`ServerScope`).
  * shortcut: several copies of one's own play the latest watched, else the first (the web asks which).
@@ -547,7 +547,7 @@ export default function Title() {
 
           <CastRow credits={item.credits} serverKey={server} />
 
-          {user?.advanced && item.files.length > 0 && <Details item={item} />}
+          {item.files.length > 0 && <Details item={item} />}
         </Reveal>
       </Page>
     </ServerScope>
@@ -573,7 +573,7 @@ function BuiltinToggle({ server, item, kind }: { server: string; item: number; k
   )
 }
 
-/** The Advanced details (web: "Details", for people with Advanced on): files, metadata, artwork, rating, provider ids. */
+/** The details (web: "Details"): files, metadata, artwork, rating, provider ids. */
 function Details({ item }: { item: ItemDetail }) {
   const theme = useTheme()
   const ratable = ['movie', 'show'].includes(item.kind)

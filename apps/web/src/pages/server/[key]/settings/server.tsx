@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap, withScheme } from '@lithium/core'
-import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Globe, Tag, Unplug } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Tag, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
-import { session, useAdvanced } from '@/lib/session'
+import { session } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 function statusOf(settings: Schemas['ServerSettings'] | null) {
@@ -38,7 +38,6 @@ async function copy(text: string) {
 
 export default function Page() {
   useTitle('Server · Lithium')
-  const [advanced] = useAdvanced()
   const [settings, setSettings] = useState<Schemas['ServerSettings'] | null>(null)
   const [name, setName] = useState('')
   const [publicName, setPublicName] = useState('')
@@ -143,70 +142,6 @@ export default function Page() {
       </form>
       </SettingsSection>
 
-      <SettingsSection
-        icon={Globe}
-        title="Your domain"
-        status={settings?.public_name ? `${settings.public_name}${settings.public_name_status === 'verified' ? '' : ' · not checked yet'}` : 'None'}
-        warning={!!settings?.public_name && settings.public_name_status !== 'verified'}
-      >
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save({ public_name: publicName }, publicName ? 'Public name saved.' : 'Public name removed.')
-        }}
-      >
-        <Label htmlFor="public-name">Public name</Label>
-        <p className="text-sm text-muted-foreground">A domain you own, so people can reach this server by name. Lithium proves it’s yours with one DNS record. No account anywhere.</p>
-        <div className="flex gap-3">
-          <Input
-            id="public-name"
-            value={publicName}
-            onChange={(e) => setPublicName(e.target.value)}
-            placeholder="den.example.com"
-            autoComplete="off"
-            spellCheck={false}
-            autoCapitalize="off"
-            className="h-11"
-          />
-          <Button type="submit" variant="secondary" className="h-11" disabled={busy || publicName.trim() === (settings?.public_name ?? '')}>
-            Save
-          </Button>
-        </div>
-      </form>
-
-      {settings?.public_name && status && (
-        <div className="mt-2 flex flex-col gap-5">
-          <p className="flex items-start gap-3" role="status">
-            <status.icon className={cn('mt-0.5 size-5 shrink-0', status.tone)} aria-hidden="true" />
-            <span>{status.text}</span>
-          </p>
-          {settings.public_name_status !== 'verified' && (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-lg bg-surface-raised p-5 text-sm">
-              <dt className="text-muted-foreground">Type</dt>
-              <dd className="col-span-2 font-mono">TXT</dd>
-              <dt className="text-muted-foreground">Name</dt>
-              <dd className="font-mono break-all">{settings.dns_record_name}</dd>
-              <Button variant="ghost" size="icon" aria-label={`Copy record name ${settings.dns_record_name}`} onClick={() => void copy(settings.dns_record_name ?? '')}>
-                <Copy />
-              </Button>
-              <dt className="text-muted-foreground">Value</dt>
-              <dd className="font-mono break-all">{settings.dns_record_value}</dd>
-              <Button variant="ghost" size="icon" aria-label="Copy record value" onClick={() => void copy(settings.dns_record_value)}>
-                <Copy />
-              </Button>
-            </dl>
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="secondary" disabled={busy} onClick={() => void verify()}>
-              Check again
-            </Button>
-            {settings.public_name_checked_at && <span className="text-sm text-muted-foreground">Checked {timeAgo(settings.public_name_checked_at)}</span>}
-          </div>
-        </div>
-      )}
-      </SettingsSection>
-
       {settings && (
         <SettingsSection icon={Download} title="Downloads" status={settings.downloads ? 'People can download media' : 'Off'}>
           <label className="flex cursor-pointer items-start gap-3">
@@ -227,7 +162,12 @@ export default function Page() {
       )}
 
       {remote && (
-        <SettingsSection icon={Earth} title="Remote access" status={remote.error ? 'Not working' : remote.enabled ? (remote.relay ? 'Reachable from anywhere' : 'Starting…') : 'Off'} warning={!!remote.error}>
+        <SettingsSection
+          icon={Earth}
+          title="Remote access"
+          status={remote.error ? 'Not working' : !remote.enabled ? 'Off' : !remote.relay ? 'Starting…' : settings?.public_name ? `Reachable from anywhere · ${settings.public_name}${settings.public_name_status === 'verified' ? '' : ' (not checked yet)'}` : 'Reachable from anywhere'}
+          warning={!!remote.error || (!!settings?.public_name && settings.public_name_status !== 'verified')}
+        >
           <label className="flex cursor-pointer items-start gap-3">
             <Switch
               checked={remote.enabled}
@@ -251,58 +191,118 @@ export default function Page() {
               <dd className={remote.relay || remote.addresses.length ? 'text-success' : 'text-muted-foreground'}>
                 {remote.relay ? 'Reachable' : remote.addresses.length ? 'Reachable on the local network; looking for a relay' : 'Starting…'}
               </dd>
-              {advanced && (
-                <>
-                  <dt className="text-muted-foreground">Relay</dt>
-                  <dd className="break-all">{remote.relay ?? '—'}</dd>
-                  <dt className="text-muted-foreground">Direct</dt>
-                  <dd className="break-all tabular-nums">{remote.addresses.join(', ') || '—'}</dd>
-                </>
-              )}
+              <>
+                <dt className="text-muted-foreground">Relay</dt>
+                <dd className="break-all">{remote.relay ?? '—'}</dd>
+                <dt className="text-muted-foreground">Direct</dt>
+                <dd className="break-all tabular-nums">{remote.addresses.join(', ') || '—'}</dd>
+              </>
             </dl>
           ) : null}
-          {advanced && (
-            <form
-              className="flex flex-col gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                void saveRemote({ relay }, relay ? 'Relay saved.' : 'Back to the public relays.')
-              }}
-            >
-              <Label htmlFor="remote-relay">
-                Your own relay <span className="font-normal text-muted-foreground">(optional)</span>
-              </Label>
-              <div className="flex gap-3">
-                <Input id="remote-relay" value={relay} onChange={(e) => setRelay(e.target.value)} onBlur={(e) => setRelay(withScheme(e.target.value))} placeholder="https://relay.example.com" spellCheck={false} className="h-11" />
-                <Button type="submit" variant="secondary" className="h-11">
-                  Save
-                </Button>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Leave empty to use the free public relays of{' '}
-                <a href="https://n0.computer/" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
-                  n0
-                </a>
-                , the makers of{' '}
-                <a href="https://www.iroh.computer/" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
-                  iroh
-                </a>
-                , which connects you to your server.{' '}
-                <a href="https://docs.iroh.computer/concepts/relays" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
-                  Running a relay of your own
-                </a>
-              </p>
-            </form>
-          )}
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void saveRemote({ relay }, relay ? 'Relay saved.' : 'Back to the public relays.')
+            }}
+          >
+            <Label htmlFor="remote-relay">
+              Your own relay <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <div className="flex gap-3">
+              <Input id="remote-relay" value={relay} onChange={(e) => setRelay(e.target.value)} onBlur={(e) => setRelay(withScheme(e.target.value))} placeholder="https://relay.example.com" spellCheck={false} className="h-11" />
+              <Button type="submit" variant="secondary" className="h-11">
+                Save
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Leave empty to use the free public relays of{' '}
+              <a href="https://n0.computer/" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
+                n0
+              </a>
+              , the makers of{' '}
+              <a href="https://www.iroh.computer/" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
+                iroh
+              </a>
+              , which connects you to your server.{' '}
+              <a href="https://docs.iroh.computer/concepts/relays" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
+                Running a relay of your own
+              </a>
+            </p>
+          </form>
           {remoteError && (
             <p className="text-sm text-danger" role="alert">
               {remoteError}
             </p>
           )}
+          {settings && (
+            <>
+            <form
+              className="flex flex-col gap-3 border-t border-border pt-5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void save({ public_name: publicName }, publicName ? 'Public name saved.' : 'Public name removed.')
+              }}
+            >
+              <Label htmlFor="public-name">
+                Public name <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                A domain you own, so people find this server by name instead of by its key. Lithium proves it’s yours with one DNS record. No account anywhere. The name only helps find the server: connections still go through iroh, directly or through the relay above, n0’s or your own.
+              </p>
+              <div className="flex gap-3">
+                <Input
+                  id="public-name"
+                  value={publicName}
+                  onChange={(e) => setPublicName(e.target.value)}
+                  placeholder="den.example.com"
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  className="h-11"
+                />
+                <Button type="submit" variant="secondary" className="h-11" disabled={busy || publicName.trim() === (settings?.public_name ?? '')}>
+                  Save
+                </Button>
+              </div>
+            </form>
+
+            {settings?.public_name && status && (
+              <div className="mt-2 flex flex-col gap-5">
+                <p className="flex items-start gap-3" role="status">
+                  <status.icon className={cn('mt-0.5 size-5 shrink-0', status.tone)} aria-hidden="true" />
+                  <span>{status.text}</span>
+                </p>
+                {settings.public_name_status !== 'verified' && (
+                  <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 rounded-lg bg-surface-raised p-5 text-sm">
+                    <dt className="text-muted-foreground">Type</dt>
+                    <dd className="col-span-2 font-mono">TXT</dd>
+                    <dt className="text-muted-foreground">Name</dt>
+                    <dd className="font-mono break-all">{settings.dns_record_name}</dd>
+                    <Button variant="ghost" size="icon" aria-label={`Copy record name ${settings.dns_record_name}`} onClick={() => void copy(settings.dns_record_name ?? '')}>
+                      <Copy />
+                    </Button>
+                    <dt className="text-muted-foreground">Value</dt>
+                    <dd className="font-mono break-all">{settings.dns_record_value}</dd>
+                    <Button variant="ghost" size="icon" aria-label="Copy record value" onClick={() => void copy(settings.dns_record_value)}>
+                      <Copy />
+                    </Button>
+                  </dl>
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button variant="secondary" disabled={busy} onClick={() => void verify()}>
+                    Check again
+                  </Button>
+                  {settings.public_name_checked_at && <span className="text-sm text-muted-foreground">Checked {timeAgo(settings.public_name_checked_at)}</span>}
+                </div>
+              </div>
+            )}
+            </>
+          )}
         </SettingsSection>
       )}
 
-      {advanced && settings && (
+      {settings && (
         <SettingsSection icon={Fingerprint} title="Server key" status={`${settings.public_key.slice(0, 12)}…`}>
           <p className="text-sm text-muted-foreground">
             Identifies this server to apps and other servers. It never changes; back up <code className="font-mono">identity.key</code> in the data folder to keep it.

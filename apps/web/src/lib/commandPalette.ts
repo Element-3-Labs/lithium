@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bot, Bug, CalendarDays, Clapperboard, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star, UsersRound } from 'lucide-react'
+import { ArrowLeftRight, Bot, Bug, CalendarDays, Clapperboard, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, Sparkles, Star, UsersRound } from 'lucide-react'
 import type { Schemas } from '@lithium/api-client'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
@@ -33,7 +33,7 @@ export function restorePaletteFocus() {
 
 /** A group's heading: Recent, Titles, Go to, Actions…, or what's open ("Muse", "Now playing · Heat"). */
 export type PaletteGroup = string
-export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all' | 'switch-server' | 'feedback-feature' | 'feedback-issue' | 'remote' | 'assistant' | 'together-join'
+export type PaletteAction = 'toggle-music' | 'sign-out' | 'scan-all' | 'switch-server' | 'feedback-feature' | 'feedback-issue' | 'remote' | 'assistant' | 'together-join'
 
 /** A row: a page to open (`to`), a named action, or code to run (commands of what's open). */
 export type PaletteItem = {
@@ -96,7 +96,6 @@ export type PaletteContext = {
   servers: ServerEntry[]
   libraries: { server: string; id: number; name: string; kind: Schemas['LibraryKind'] }[]
   playlists: Record<string, { id: number; name: string }[]>
-  advanced: boolean
   /** Profiles this device can switch to. */
   canSwitch: boolean
   /** Music queued, and whether it's paused. */
@@ -158,7 +157,6 @@ export function actions(c: PaletteContext): PaletteItem[] {
   const act = (action: PaletteAction, label: string, icon: LucideIcon): PaletteItem => ({ id: `do:${action}`, group: 'Actions', label, icon, action })
   return [
     ...(c.music ? [act('toggle-music', c.music.paused ? 'Play music' : 'Pause music', c.music.paused ? Play : Pause)] : []),
-    c.advanced ? act('advanced-off', 'Turn advanced settings off', SlidersHorizontal) : act('advanced-on', 'Turn advanced settings on', SlidersHorizontal),
     ...(c.servers.some(isAdminOf) ? [act('scan-all', 'Scan all libraries', RefreshCw)] : []),
     // Several servers: make another one the active one (its settings, its Home).
     ...(c.servers.length > 1 ? c.servers.map((s): PaletteItem => ({ id: `switch:${s.key}`, group: 'Actions', label: `Switch to ${s.name || 'this server'}`, icon: ArrowLeftRight, action: 'switch-server', server: s.key })) : []),

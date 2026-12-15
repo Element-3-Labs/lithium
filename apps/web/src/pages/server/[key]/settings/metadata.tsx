@@ -12,7 +12,6 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { omdbProgress } from '@/lib/omdbProgress'
-import { useAdvanced } from '@/lib/session'
 
 const blankExtra = { tvdb_api_key: '', tvdb_pin: '', omdb_api_key: '', lastfm_api_key: '', lastfm_api_secret: '', trakt_client_id: '', trakt_client_secret: '', simkl_client_id: '' }
 const linkClass = 'text-primary underline underline-offset-4'
@@ -24,7 +23,6 @@ export default function Page() {
   const [extra, setExtra] = useState(blankExtra)
   const [language, setLanguage] = useState('en-US')
   const [error, setError] = useState('')
-  const [advanced] = useAdvanced()
 
   useEffect(() => {
     void unwrap(api().GET('/api/v1/settings/metadata')).then((s) => {
@@ -265,27 +263,25 @@ export default function Page() {
           )}
         </form>
       </SettingsSection>
-      {advanced && (
-        <SettingsSection icon={Languages} title="Language for movie info" status={settings?.language ?? language}>
-        <form className="flex flex-col gap-3" onSubmit={submit(() => ({ language }))}>
-          <Label htmlFor="metadata-language">Language code</Label>
-          <div className="flex gap-3">
-            <Input
-              id="metadata-language"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              required
-              pattern="[a-z]{2}(-[A-Z]{2})?"
-              title="Like en or en-US"
-              className="h-11 w-40"
-            />
-            <Button type="submit" variant="secondary" className="h-11">
-              Save
-            </Button>
-          </div>
-        </form>
-        </SettingsSection>
-      )}
+      <SettingsSection icon={Languages} title="Language for movie info" status={settings?.language ?? language}>
+      <form className="flex flex-col gap-3" onSubmit={submit(() => ({ language }))}>
+        <Label htmlFor="metadata-language">Language code</Label>
+        <div className="flex gap-3">
+          <Input
+            id="metadata-language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            required
+            pattern="[a-z]{2}(-[A-Z]{2})?"
+            title="Like en or en-US"
+            className="h-11 w-40"
+          />
+          <Button type="submit" variant="secondary" className="h-11">
+            Save
+          </Button>
+        </div>
+      </form>
+      </SettingsSection>
       </CardGrid>
       {error && (
         <p className="mt-4 text-sm text-danger" role="alert">
