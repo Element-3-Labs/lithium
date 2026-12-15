@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { togetherMembers, unwrap } from '@lithium/core'
 import { LoaderCircle, LogOut, Send, UsersRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,6 +22,12 @@ import { leaveTogether, together } from '@/lib/together'
 export default function TogetherButton({ server, itemId }: { server: string; itemId: number }) {
   const current = together.use()
   const [invitees, setInvitees] = useState<Schemas['Invitee'][] | null>(null)
+  const shown = !!current && current.server === server && current.group.item_id === itemId
+  // Loaded once the group shows, not when the menu opens: a remote's Enter on Invite → first name
+  // would otherwise land while the submenu still says Loading…, and focus nothing.
+  useEffect(() => {
+    if (shown && !invitees) void unwrap(api(server).GET('/api/v1/together/invitees')).then(setInvitees, () => setInvitees([]))
+  }, [shown, invitees, server])
   if (!current || current.server !== server || current.group.item_id !== itemId) return null
   const { group, me } = current
   const waitingFor = group.members.filter((m) => m.buffering && m.key !== me).map((m) => m.name)
@@ -36,7 +42,7 @@ export default function TogetherButton({ server, itemId }: { server: string; ite
   }
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && !invitees && void unwrap(api(server).GET('/api/v1/together/invitees')).then(setInvitees, () => setInvitees([]))}>
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon-lg" aria-label={`Watching together with ${togetherMembers(group, me)}`} title="Watching together" className="w-auto gap-2 px-2 text-primary hover:text-primary">
           {waitingFor.length ? <LoaderCircle className="size-5 animate-spin" /> : <UsersRound className="size-5" />}
