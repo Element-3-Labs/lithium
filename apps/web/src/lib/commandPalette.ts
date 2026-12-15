@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bot, Bug, CalendarDays, Clapperboard, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { ArrowLeftRight, Bot, Bug, CalendarDays, Clapperboard, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star, UsersRound } from 'lucide-react'
 import type { Schemas } from '@lithium/api-client'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
@@ -33,7 +33,7 @@ export function restorePaletteFocus() {
 
 /** A group's heading: Recent, Titles, Go to, Actions…, or what's open ("Muse", "Now playing · Heat"). */
 export type PaletteGroup = string
-export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all' | 'switch-server' | 'feedback-feature' | 'feedback-issue' | 'remote' | 'assistant'
+export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all' | 'switch-server' | 'feedback-feature' | 'feedback-issue' | 'remote' | 'assistant' | 'together-join'
 
 /** A row: a page to open (`to`), a named action, or code to run (commands of what's open). */
 export type PaletteItem = {
@@ -164,6 +164,7 @@ export function actions(c: PaletteContext): PaletteItem[] {
     ...(c.servers.length > 1 ? c.servers.map((s): PaletteItem => ({ id: `switch:${s.key}`, group: 'Actions', label: `Switch to ${s.name || 'this server'}`, icon: ArrowLeftRight, action: 'switch-server', server: s.key })) : []),
     ...(c.assistant ? [act('assistant', 'Ask the assistant', Sparkles)] : []),
     act('remote', 'Control another app', MonitorSmartphone),
+    act('together-join', 'Join a group watching together', UsersRound),
     act('feedback-feature', 'Request a feature', Lightbulb),
     act('feedback-issue', 'Declare an issue', Bug),
     act('sign-out', 'Sign out', LogOut),
@@ -171,7 +172,7 @@ export function actions(c: PaletteContext): PaletteItem[] {
 }
 
 /** Actions that need someone at this screen: other apps and agents don't get them. */
-const LOCAL_ONLY: PaletteAction[] = ['sign-out', 'feedback-feature', 'feedback-issue', 'remote', 'assistant']
+const LOCAL_ONLY: PaletteAction[] = ['sign-out', 'feedback-feature', 'feedback-issue', 'remote', 'assistant', 'together-join']
 
 /** The palette's fixed rows other apps and agents may run here: its places, views and actions. */
 export function reportedRows(c: PaletteContext): PaletteItem[] {

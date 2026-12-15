@@ -3,6 +3,7 @@ import AgentControl from '@/components/AgentControl'
 import AssistantButton from '@/components/assistant/AssistantButton'
 import AssistantPanel from '@/components/assistant/AssistantPanel'
 import { installAssistantKey } from '@/lib/assistant'
+import TogetherHost from '@/components/TogetherHost'
 import { installDesktopVoice } from '@/lib/desktopVoice'
 import { installDesktopTray } from '@/lib/desktopTray'
 import { installDiscordPresence } from '@/lib/discordPresence'
@@ -234,6 +235,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <AgentControl />
       <AssistantButton />
       <AssistantPanel />
+      <TogetherHost />
       <JobsPill />
       <SystemNotifications />
     </div>

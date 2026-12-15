@@ -15,6 +15,7 @@ import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadFrameRates } from '@/lib/frameRates'
 import { loadArtworkColors } from '@/lib/artworkColors'
 import { FrameRates } from '@/components/FrameRates'
+import { TogetherHost } from '@/components/Together'
 import { toTop } from '@/components/Page'
 import { loadNavSound } from '@/lib/navSound'
 import { useAppControl } from '@/lib/remote'
@@ -50,6 +51,7 @@ export default function Layout() {
         <MenuKey />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
         <FrameRates />
+        <TogetherHost />
         <Splash />
       </ArtworkProvider>
     </SessionProvider>

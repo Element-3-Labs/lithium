@@ -57,6 +57,7 @@ export const catalog: Group[] = [
       { title: 'Quality on request', text: 'Cap the quality yourself on a slow connection, from 20 down to 2 Mb/s.', href: '/features/streaming/' },
       { title: 'Up next and episode list', text: 'The next episode counts down before the credits; every episode is a click away in the player.', href: '/shows/' },
       { title: 'Skip intro and credits', text: 'Lithium finds each episode’s intro and credits by listening to the season, or from chapter names, and offers to skip them.', href: '/features/streaming/' },
+      { title: 'Watch together', text: 'Friends in other homes watch the same film in sync, each on their own screen: join with a code, pause for everyone.', href: '/features/streaming/' },
       { title: 'Resume anywhere', text: 'Stop on the TV, continue on the laptop, for every person separately.' },
       { title: 'Subtitles', text: 'Embedded and external tracks, search by language, and automatic downloads in your languages.', href: '/movies/' },
       { title: 'Previously on…', text: 'Back to a show after a while? A recap of what happened up to your episode, never further.', href: '/shows/' },

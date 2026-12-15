@@ -54,6 +54,7 @@ import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { session as userSession } from '@/lib/session'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { useEvents } from '@/lib/events'
+import { useTogetherSync } from '@/lib/together'
 import { localChanged } from '@/lib/userSync'
 import { STREAM_STEPS } from '@/lib/stream'
 import { isTv, onTv } from '@/lib/tv'
@@ -289,6 +290,14 @@ export default function MediaPlayer(props: Props) {
 
   // Before the stream says, the file's known length (no 0:00 flash when a song starts).
   const duration = session?.duration ?? item?.length ?? 0
+  // Watch together: a group on this title drives play, pause and position (see `lib/together`).
+  const group = useTogetherSync(server, download ? undefined : item?.id, {
+    play: () => void media.current?.play().catch(() => {}),
+    pause: () => media.current?.pause(),
+    seek: (seconds) => seek(seconds, true),
+    paused: () => media.current?.paused ?? true,
+    position: () => positionRef.current,
+  })
   // The keyboard's media keys, headphones and the system's Now Playing drive this player.
   useMediaSession(
     session && !error
@@ -756,6 +765,7 @@ export default function MediaPlayer(props: Props) {
   /** Playback ran dry: if it stays dry a moment, the server is checked (see `recover`) or the quality lowered. */
   function onWaiting() {
     setLoading(true)
+    group.buffering(true)
     clearTimeout(stall.current)
     if (sessionRef.current?.session_id === LOCAL_SESSION || lostServer.current || heldWhole(media.current?.src)) return
     const element = media.current
@@ -862,6 +872,7 @@ export default function MediaPlayer(props: Props) {
     } else {
       void open(target)
     }
+    group.seeked(target)
     if (quiet) quietUntil.current = Date.now() + 5000
     else reveal()
   }
@@ -1001,6 +1012,7 @@ export default function MediaPlayer(props: Props) {
     clearTimeout(stall.current)
     setLoading(false)
     setPaused(false)
+    group.buffering(false)
     if (Date.now() > quietUntil.current) reveal()
   }
   /** Try again, after an error: as from scratch (the wait counts anew). */
@@ -1012,6 +1024,7 @@ export default function MediaPlayer(props: Props) {
   function toggle() {
     const element = media.current
     if (!element) return
+    group.playing(element.paused)
     if (element.paused) element.play().catch(() => {})
     else element.pause()
   }
@@ -1424,6 +1437,7 @@ export default function MediaPlayer(props: Props) {
   if (props.controlRef) {
     props.controlRef.current = (command) => {
       const element = media.current
+      if (command.action === 'play' || command.action === 'pause') group.playing(command.action === 'play')
       if (command.action === 'play') element?.play().catch(() => {})
       else if (command.action === 'pause') element?.pause()
       else if (command.action === 'seek') seek(command.value)

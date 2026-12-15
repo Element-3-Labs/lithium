@@ -18532,6 +18532,420 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/together": {
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "start_together",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartTogether"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TogetherJoined"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/together/invitees": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "People of this server who can be invited (everyone but the caller and link accounts).",
+        "operationId": "together_invitees",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invitee"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/together/join": {
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "join_together",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JoinTogether"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TogetherJoined"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/together/{code}": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "get_together",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The group's code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      },
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "change_together",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The group's code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TogetherChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TogetherJoined"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/together/{code}/invite": {
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "Asks someone of this server to join: their open apps get `together.invite`\n(`{code, item_id, title, from}`).",
+        "operationId": "invite_together",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The group's code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteTogether"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/together/{code}/leave": {
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "operationId": "leave_together",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The group's code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveTogether"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/together/{code}/wait": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "For linked servers relaying a group: it once its version passes `since`, or as it is after 20 s.",
+        "operationId": "wait_together",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "description": "The group's code",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "description": "The version the caller has.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/trailers/{file}": {
       "get": {
         "tags": [
@@ -25009,6 +25423,88 @@
           }
         }
       },
+      "GroupView": {
+        "type": "object",
+        "description": "A group as apps see it.",
+        "required": [
+          "code",
+          "item_id",
+          "title",
+          "host",
+          "members",
+          "playing",
+          "waiting",
+          "position",
+          "version"
+        ],
+        "properties": {
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member whose action made this state (none: joining, leaving)."
+          },
+          "code": {
+            "type": "string",
+            "description": "What others type to join."
+          },
+          "host": {
+            "type": "string",
+            "description": "The member who started it."
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The title it plays, on the server the group is on."
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemberView"
+            }
+          },
+          "playing": {
+            "type": "boolean",
+            "description": "Playing, or paused."
+          },
+          "position": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds into the title, now."
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grows with each change.",
+            "minimum": 0
+          },
+          "waiting": {
+            "type": "boolean",
+            "description": "Someone is buffering: everyone waits, paused, until they're ready."
+          }
+        }
+      },
+      "Guest": {
+        "type": "object",
+        "description": "A member of a linked server, as its server names them.",
+        "required": [
+          "key",
+          "name"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Its server's key for the member (letters and digits)."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -25893,6 +26389,35 @@
           }
         }
       },
+      "InviteTogether": {
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Invitee": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Item": {
         "type": "object",
         "required": [
@@ -26533,6 +27058,28 @@
           }
         }
       },
+      "JoinTogether": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "as": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Guest"
+              }
+            ]
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Joined": {
         "type": "object",
         "description": "What the home server gets back: the token of the person's account here.",
@@ -26644,6 +27191,22 @@
             "description": "Open this page to approve Lithium, then link Last.fm with `token`."
           }
         }
+      },
+      "LeaveTogether": {
+        "type": "object",
+        "properties": {
+          "as": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Guest"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "LetterboxdImport": {
         "type": "object",
@@ -27728,6 +28291,25 @@
           "user_id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "MemberView": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "buffering"
+        ],
+        "properties": {
+          "buffering": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -32647,6 +33229,36 @@
           }
         }
       },
+      "StartTogether": {
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "as": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Guest",
+                "description": "A linked server's member (link accounts only)."
+              }
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The title (a movie or an episode) everyone plays."
+          },
+          "position": {
+            "type": "number",
+            "format": "double",
+            "description": "Where it starts, in seconds."
+          }
+        },
+        "additionalProperties": false
+      },
       "Started": {
         "type": "object",
         "required": [
@@ -33874,6 +34486,60 @@
           "available": {
             "type": "boolean",
             "description": "The server has a TMDB key: Discover can read movies through it."
+          }
+        }
+      },
+      "TogetherChange": {
+        "type": "object",
+        "properties": {
+          "as": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Guest"
+              }
+            ]
+          },
+          "buffering": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The caller is buffering (everyone waits), or ready again."
+          },
+          "playing": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Playing (true) or paused, at `position` (seconds)."
+          },
+          "position": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TogetherJoined": {
+        "type": "object",
+        "description": "A group, and which member is the caller.",
+        "required": [
+          "group",
+          "me"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/GroupView"
+          },
+          "me": {
+            "type": "string",
+            "description": "The caller's member key (`by` in later changes)."
           }
         }
       },

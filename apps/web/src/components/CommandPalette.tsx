@@ -43,6 +43,7 @@ import { playingReport } from '@/lib/agentControl'
 import { CATALOG_ICONS, catalogCtx } from '@/lib/catalog'
 import { currentNow, nowPlaying } from '@/lib/mediaSession'
 import { openFeedback } from '@/lib/feedback'
+import { joinTogetherOpen } from '@/lib/together'
 import { openRemote } from '@/lib/remote'
 
 type Item = Schemas['Item']
@@ -183,6 +184,9 @@ function usePaletteBase() {
         break
       case 'assistant':
         assistantOpen.set(true)
+        break
+      case 'together-join':
+        joinTogetherOpen.set(true)
         break
       case 'switch-server':
         if (item.server) setActive(item.server)
