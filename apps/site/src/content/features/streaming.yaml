@@ -39,6 +39,14 @@ sections:
       - Only your own apps, nobody else's
     diagram: RemoteControl
     alt: The Remote panel listing the living-room TV playing Sintel, and the desktop app's player controlling it
+  - heading: Watch together
+    body: Watch a film with friends in other homes, each on their own screen, in sync. Start a group from the film's menu and share its code, or invite people from the player. When anyone pauses, everyone pauses, and when someone's connection hesitates, the others wait for them.
+    points:
+      - Play, pause and seek reach everyone in the group
+      - A player that drifts more than two seconds behind jumps back in step
+      - Invite people of your server from the player, or share a six-letter code
+      - Friends on a linked server join too, through their own server
+      - On the Apple TV, the TV apps, desktop and phones alike
   - heading: Subtitles in your language
     body: Lithium uses the subtitles inside the file or next to it, and can search for more in the language you choose, right from the player.
     points:

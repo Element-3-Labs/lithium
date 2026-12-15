@@ -64,6 +64,7 @@ pub(crate) mod subtitles;
 mod sync;
 mod system;
 mod tmdb;
+mod together;
 mod tokens;
 mod tracking;
 mod trailers;
@@ -394,6 +395,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(optimized::list, optimized::optimize))
         .routes(routes!(optimized::set_library))
         .routes(routes!(optimized::delete))
+        .routes(routes!(together::start))
+        .routes(routes!(together::join))
+        .routes(routes!(together::invitees))
+        .routes(routes!(together::change, together::get))
+        .routes(routes!(together::leave))
+        .routes(routes!(together::wait))
+        .routes(routes!(together::invite))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
             hooks::get_hook,

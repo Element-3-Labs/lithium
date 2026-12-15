@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, Heart, Share2, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, Keyboard, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Settings2, Unplug } from 'lucide-react'
+import { ArrowDownToLine, Bug, Heart, Share2, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, Info, Keyboard, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Settings2, Unplug, UsersRound } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -11,6 +11,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { type FeedbackKind, openFeedback } from '@/lib/feedback'
+import { joinTogetherOpen } from '@/lib/together'
 import { openShare } from '@/lib/shareLithium'
 import { keyboardOrRemote, openShortcuts } from '@/lib/shortcuts'
 import { canSponsor, openSponsor } from '@/lib/sponsor'
@@ -251,6 +252,16 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   Share Lithium
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem
+                onSelect={() => {
+                  onNavigate?.()
+                  toDialog.current = true
+                  joinTogetherOpen.set(true)
+                }}
+              >
+                <UsersRound />
+                Join a group watching together
+              </DropdownMenuItem>
               {keyboardOrRemote() && (
                 <DropdownMenuItem
                   onSelect={() => {

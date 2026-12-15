@@ -5033,6 +5033,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/together": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start_together"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/invitees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People of this server who can be invited (everyone but the caller and link accounts). */
+        get: operations["together_invitees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["join_together"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_together"];
+        put?: never;
+        post: operations["change_together"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/{code}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks someone of this server to join: their open apps get `together.invite`
+         *     (`{code, item_id, title, from}`).
+         */
+        post: operations["invite_together"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/{code}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["leave_together"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/together/{code}/wait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For linked servers relaying a group: it once its version passes `since`, or as it is after 20 s. */
+        get: operations["wait_together"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/trailers/{file}": {
         parameters: {
             query?: never;
@@ -7039,6 +7157,42 @@ export interface components {
             /** Format: int64 */
             tracks: number;
         };
+        /** @description A group as apps see it. */
+        GroupView: {
+            /** @description The member whose action made this state (none: joining, leaving). */
+            by?: string | null;
+            /** @description What others type to join. */
+            code: string;
+            /** @description The member who started it. */
+            host: string;
+            /**
+             * Format: int64
+             * @description The title it plays, on the server the group is on.
+             */
+            item_id: number;
+            members: components["schemas"]["MemberView"][];
+            /** @description Playing, or paused. */
+            playing: boolean;
+            /**
+             * Format: double
+             * @description Seconds into the title, now.
+             */
+            position: number;
+            title: string;
+            /**
+             * Format: int64
+             * @description Grows with each change.
+             */
+            version: number;
+            /** @description Someone is buffering: everyone waits, paused, until they're ready. */
+            waiting: boolean;
+        };
+        /** @description A member of a linked server, as its server names them. */
+        Guest: {
+            /** @description Its server's key for the member (letters and digits). */
+            key: string;
+            name: string;
+        };
         Health: {
             /** @description Changes each time the server process starts: a page waiting for a restart compares it. */
             boot: string;
@@ -7351,6 +7505,15 @@ export interface components {
             role: components["schemas"]["Role"];
             server_name: string;
         };
+        InviteTogether: {
+            /** Format: int64 */
+            user_id: number;
+        };
+        Invitee: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
         Item: {
             added_at: string;
             /** @description Release or air date (YYYY-MM-DD). */
@@ -7602,6 +7765,10 @@ export interface components {
             /** @description The person's global id on their home server. */
             uid: string;
         };
+        JoinTogether: {
+            as?: null | components["schemas"]["Guest"];
+            code: string;
+        };
         /** @description What the home server gets back: the token of the person's account here. */
         Joined: {
             public_name?: string | null;
@@ -7646,6 +7813,9 @@ export interface components {
             token: string;
             /** @description Open this page to approve Lithium, then link Last.fm with `token`. */
             url: string;
+        };
+        LeaveTogether: {
+            as?: null | components["schemas"]["Guest"];
         };
         LetterboxdImport: {
             /**
@@ -8049,6 +8219,11 @@ export interface components {
             role: string;
             /** Format: int64 */
             user_id: number;
+        };
+        MemberView: {
+            buffering: boolean;
+            key: string;
+            name: string;
         };
         /** @description What an admin changes; a field left out stays as it is. Each field given is locked. */
         MetadataEdit: {
@@ -9732,6 +9907,19 @@ export interface components {
             /** Format: int64 */
             output_tokens: number;
         };
+        StartTogether: {
+            as?: null | components["schemas"]["Guest"];
+            /**
+             * Format: int64
+             * @description The title (a movie or an episode) everyone plays.
+             */
+            item_id: number;
+            /**
+             * Format: double
+             * @description Where it starts, in seconds.
+             */
+            position?: number;
+        };
         Started: {
             /** @description The job on the Activity page. */
             job: string;
@@ -10164,6 +10352,21 @@ export interface components {
         TmdbStatus: {
             /** @description The server has a TMDB key: Discover can read movies through it. */
             available: boolean;
+        };
+        TogetherChange: {
+            as?: null | components["schemas"]["Guest"];
+            /** @description The caller is buffering (everyone waits), or ready again. */
+            buffering?: boolean | null;
+            /** @description Playing (true) or paused, at `position` (seconds). */
+            playing?: boolean | null;
+            /** Format: double */
+            position?: number | null;
+        };
+        /** @description A group, and which member is the caller. */
+        TogetherJoined: {
+            group: components["schemas"]["GroupView"];
+            /** @description The caller's member key (`by` in later changes). */
+            me: string;
         };
         TopDevice: {
             /** @description The device's name, as it signed in. */
@@ -23858,6 +24061,304 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TmdbStatus"];
+                };
+            };
+        };
+    };
+    start_together: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTogether"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TogetherJoined"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    together_invitees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitee"][];
+                };
+            };
+        };
+    };
+    join_together: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinTogether"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TogetherJoined"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_together: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The group's code */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupView"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    change_together: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The group's code */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TogetherChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TogetherJoined"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    invite_together: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The group's code */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteTogether"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    leave_together: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The group's code */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveTogether"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    wait_together: {
+        parameters: {
+            query: {
+                /** @description The version the caller has. */
+                since: number;
+            };
+            header?: never;
+            path: {
+                /** @description The group's code */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

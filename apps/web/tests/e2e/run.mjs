@@ -151,6 +151,16 @@ const SCRIPTS = {
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'optimized-versions': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  // Sam and Rita watch every library.
+  together: {
+    servers: ['golden'],
+    env: (c) => ({ ITEM: String(c.fixture.movie) }),
+    before: async (c) => {
+      const api = await session(c.urls[0])
+      const libraries = (await api.get('/libraries')).map((l) => l.id)
+      for (const user of (await api.get('/users')).filter((u) => ['sam', 'rita'].includes(u.username))) await api.put(`/users/${user.id}/libraries`, { library_ids: libraries })
+    },
+  },
   // Sam watches every library.
   'parental-controls': {
     servers: ['golden'],

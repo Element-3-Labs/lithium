@@ -42,6 +42,8 @@ type Props = {
   onInfo: () => void
   /** Play on another screen (shown when there is one). */
   cast?: ReactNode
+  /** Watching together: the group's button. */
+  together?: ReactNode
 }
 
 /** An icon button of the player (the web's ghost `icon-lg`, or the round Play). */
@@ -116,6 +118,7 @@ export function Controls(props: Props) {
         <IconButton label="Close player" icon={ArrowLeft} iconSize={px(24)} onPress={props.onClose} />
         <View style={{ flex: 1 }} />
         <OtherAppsButton onPress={() => router.dismissTo('/apps')} />
+        {props.together}
         {props.cast}
         <IconButton label="Stream info" icon={Info} onPress={props.onInfo} />
       </Animated.View>

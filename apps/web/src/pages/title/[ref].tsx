@@ -6,7 +6,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -52,6 +52,8 @@ import { useKeep, useSaved } from '@/lib/pageMemory'
 import { useParentPage } from '@/lib/parentPage'
 import { ServerImg } from '@/lib/image'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
+import TogetherButton from '@/components/TogetherButton'
+import { startTogether, together, togetherOpen } from '@/lib/together'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
 import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
@@ -183,7 +185,7 @@ export default function Page() {
   const [children, setChildren] = useState<MergedChild[]>(saved?.children ?? [])
   /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
   const [childrenComing, setChildrenComing] = useState(0)
-  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null; initial?: Initial } | null>(null)
+  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null; initial?: Initial; paused?: boolean } | null>(null)
   const [keeping, setKeeping] = useState(false)
   /** The copy whose tracks "Play with…" asks about. */
   const [playWith, setPlayWith] = useState<PageCopy | null>(null)
@@ -226,6 +228,16 @@ export default function Page() {
   }, [item?.id, server])
 
   const playable = !!item && isPlayable(item.kind)
+  // A group joined elsewhere (a code, an invite) opened this title: it plays where the group is.
+  const joinedHere = togetherOpen.use()
+  useEffect(() => {
+    if (!item || !joinedHere) return
+    const copy = sources.find((s) => s.server === joinedHere.server && s.item.id === joinedHere.itemId)
+    const group = together.get()?.group
+    if (!copy || !group) return
+    togetherOpen.set(null)
+    void playSource(copy, false, undefined, undefined, group).catch(failed)
+  }, [item?.id, joinedHere])
   const { libraries: allLibraries } = useLibraries()
   // Offline pills follow what this device keeps.
   offlineReady.use()
@@ -335,6 +347,7 @@ export default function Page() {
               { label: 'Optimize for TVs', icon: Gauge, onSelect: () => void optimize('tv') },
             ]
           : []),
+        ...(!item.stream && ['movie', 'episode', 'video'].includes(item.kind) && item.files.length > 0 ? [{ label: 'Watch together', icon: UsersRound, onSelect: () => void watchTogether(), group: true }] : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
       ]
@@ -470,13 +483,17 @@ export default function Page() {
     }
   }
 
-  /** Plays one copy: file `fileId`, else its first (the best one the server can reach), from its resume position unless `fromStart`. */
-  async function playSource({ server: from, item: target }: Source, fromStart = false, fileId?: number, initial?: Initial) {
+  /**
+   * Plays one copy: file `fileId`, else its first (the best one the server can reach), from its
+   * resume position unless `fromStart`; a watch-together group's title from where the group is.
+   */
+  async function playSource({ server: from, item: target }: Source, fromStart = false, fileId?: number, initial?: Initial, group?: { position: number; playing: boolean }) {
     const detail = await unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
     const file = detail.files.find((f) => f.id === fileId) ?? detail.files[0]
     // A streaming library's title has no file: it streams (see MediaPlayer `streams`).
     if (!file && !detail.stream) return void toast.error('This item has no file to play.')
-    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from, initial })
+    const position = group ? group.position : fromStart ? 0 : detail.position
+    setPlaying({ item: { ...detail, position }, fileId: file?.id, streams: !file, server: from, initial, paused: group && !group.playing })
     if (detail.kind !== 'episode') return
     const series = await seriesOf(from, detail).catch(() => null)
     setPlaying((current) => (current?.item.id === detail.id && current.server === from ? { ...current, series } : current))
@@ -525,6 +542,20 @@ export default function Page() {
       if (item?.kind === 'season' && parsed.season !== undefined) return childRef(base, parsed.season, child.index)
     }
     return ['season', 'episode', 'track'].includes(copy.kind) ? `s-${on}-${copy.id}` : titleRef(copy, on)
+  }
+
+  /** Starts a group on this title (from where the person left it) and plays it. */
+  async function watchTogether() {
+    if (!item) return
+    const own = sources.find((s) => s.server === server && s.item.id === item.id) ?? sources[0]
+    if (!own) return
+    try {
+      const { group } = await startTogether(own.server, own.item.id, item.position > 0 && !item.watched ? item.position : 0)
+      toast.success(`Watching together: code ${group.code}`, { description: 'Others join with this code, or invite them from the player.' })
+      await playSource(own, false, undefined, undefined, group)
+    } catch (e) {
+      failed(e as Error)
+    }
   }
 
   async function optimize(target: 'phone' | 'tv') {
@@ -960,9 +991,15 @@ export default function Page() {
           fileId={playing.fileId}
           streams={playing.streams}
           initial={playing.initial}
+          startPaused={playing.paused}
           server={playing.server}
           {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
-          actions={playing.item.kind === 'episode' && playing.series ? <RecapButton size="default" server={playing.server} item={playing.item.id} title={playing.series.show} /> : undefined}
+          actions={
+            <>
+              <TogetherButton server={playing.server} itemId={playing.item.id} />
+              {playing.item.kind === 'episode' && playing.series && <RecapButton size="default" server={playing.server} item={playing.item.id} title={playing.series.show} />}
+            </>
+          }
           onClose={() => {
             setPlaying(null)
             void load()

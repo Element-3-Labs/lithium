@@ -38,6 +38,7 @@ pub mod share;
 mod subsonic;
 pub mod subtitles;
 pub mod sync;
+pub mod together;
 pub mod tools;
 pub mod tracking;
 pub mod trailers;
@@ -97,6 +98,7 @@ pub struct AppState {
     /// Wakes the intro and credits detection.
     pub markers: Arc<tokio::sync::Notify>,
     pub optimized: Arc<optimized::Worker>,
+    pub together: Arc<together::Together>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
@@ -184,6 +186,7 @@ impl AppState {
             loudness: Arc::default(),
             markers: Arc::default(),
             optimized: Arc::default(),
+            together: Arc::default(),
             remote: Arc::default(),
             remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(

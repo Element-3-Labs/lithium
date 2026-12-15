@@ -34,7 +34,7 @@ import {
   watchedLabel,
 } from '@lithium/core'
 import { type Href, router, useFocusEffect, useLocalSearchParams, usePathname } from 'expo-router'
-import { Check, ChevronDown, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, Shuffle } from 'lucide-react-native'
+import { Check, ChevronDown, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, Shuffle, UsersRound } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
@@ -61,7 +61,8 @@ import { TrackList } from '@/components/title/TrackList'
 import { Button, ErrorText } from '@/components/ui'
 import { artOf, Themed, ThemedView, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
-import { addToQueue, copies, playableOf, playNext, playNow, queue as playQueue } from '@/lib/queue'
+import { addToQueue, copies, notice, playableOf, playNext, playNow, queue as playQueue } from '@/lib/queue'
+import { startTogether } from '@/lib/together'
 import { useParentPage } from '@/lib/parentPage'
 import { playMenu } from '@/lib/playMenu'
 import { saving } from '@/lib/saving'
@@ -385,6 +386,7 @@ export default function Title() {
     ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`) }] : []),
     ...goToLibrary(server, item),
     ...playlistActions(api, server, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
+    ...(['movie', 'episode', 'video'].includes(item.kind) && item.files.length > 0 && !isStream({ server, item }) ? [{ label: 'Watch together', icon: UsersRound, onSelect: () => void startTogether(server, apiFor(server), item.id, item.position > 0 && !item.watched ? item.position : 0).then((g) => notice.set({ text: `Watching together: code ${g.code}`, tone: 'success' }), (e: Error) => setError(e.message)), group: true }] : []),
     mediaInfoAction(server, item.id),
   ]
   const trackActions = ({ server: on, item: track }: Source, index: number): MenuAction[] => [

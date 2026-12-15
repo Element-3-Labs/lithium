@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@lithium/core'
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
-import { Bug, CalendarDays, Gamepad2, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2 } from 'lucide-react-native'
+import { Bug, CalendarDays, Gamepad2, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2, UsersRound } from 'lucide-react-native'
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, Text, TVFocusGuideView, useTVEventHandler, useWindowDimensions, View } from 'react-native'
 import { oklchToHex } from '@lithium/tokens'
@@ -18,6 +18,7 @@ import { canRequest } from '@/lib/requests'
 import { type Hold, holdArrow } from '@/lib/control'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/remote'
+import { togetherAsk } from '@/lib/together'
 import { listen, voice } from '@/lib/voice'
 import { colors, layout, px, radius, space, type } from '@/theme'
 import { Wordmark } from './ui'
@@ -229,7 +230,7 @@ function NavItem({ ref, icon: Icon, cover, label, suffix, current, accentIcon, d
 
 /** The person's menu, opening upward: their profile, settings and the app's own places. */
 function UserMenu({ user }: { user: Schemas['User'] }) {
-  const { api } = useSession()
+  const { api, key } = useSession()
   const theme = useTheme()
   const [open, setOpen] = useState(false)
   const still = useReducedMotion()
@@ -286,6 +287,7 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
           <MenuItem icon={Info} label={`About ${appVersion()}`} first onPress={choose('/about')} />
           <MenuItem icon={Lightbulb} label="Request a feature" onPress={after(() => feedbackOpen.set('feature'))} />
           <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
+          <MenuItem icon={UsersRound} label="Join a group watching together" onPress={after(() => togetherAsk.set({ server: key ?? '', code: '', title: '', from: '' }))} />
           <MenuItem icon={Gamepad2} label="Remote buttons" onPress={after(() => remoteButtonsOpen.set(true))} />
           <Separator />
           <MenuItem icon={Settings} label="Settings" onPress={choose('/settings')} />

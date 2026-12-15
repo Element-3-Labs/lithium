@@ -45,6 +45,8 @@ import { useMenuKey } from '@/lib/menuKey'
 import { notice as said, setPaused as pauseMusic } from '@/lib/queue'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { videoNow } from '@/lib/remote'
+import { useTogetherSync } from '@/lib/together'
+import { TogetherButton } from '@/components/Together'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { ServerScope, useServers, useSession } from '@/lib/session'
@@ -386,6 +388,7 @@ function Play() {
   function toggle() {
     pausedRef.current = !pausedRef.current
     setPaused(pausedRef.current)
+    group.playing(!pausedRef.current)
     reveal()
   }
   /**
@@ -400,11 +403,26 @@ function Play() {
     else void start(target, audio)
     setPosition(target)
     setEnded(false)
+    group.seeked(target)
     if (quiet) quietUntil.current = Date.now() + 5000
     else reveal()
   }
   const seekLatest = useRef(seek)
   seekLatest.current = seek
+  // Watch together: the group on this title drives play, pause and position (lib/together.ts).
+  const group = useTogetherSync(grant ? null : server, itemId, {
+    play: () => {
+      pausedRef.current = false
+      setPaused(false)
+    },
+    pause: () => {
+      pausedRef.current = true
+      setPaused(true)
+    },
+    seek: (seconds) => seekLatest.current(seconds, true),
+    paused: () => pausedRef.current,
+    position: () => positionRef.current,
+  })
   /**
    * ⟲ / ⟳ (the buttons, or a click or swipe with the controls hidden): the skip bubble adds it up, and
    * playback follows once they settle. Hidden controls stay hidden.
@@ -606,6 +624,7 @@ function Play() {
             if (!waiting) played.current = true
             loadingRef.current = waiting
             setLoading(waiting)
+            group.buffering(waiting)
           }}
           onEnd={() => {
             report(true, true)
@@ -688,6 +707,7 @@ function Play() {
           onEpisodes={context?.episodes ? () => openPanel('episodes') : undefined}
           onSettings={() => openPanel('settings')}
           onInfo={() => openPanel('info')}
+          together={group.active ? <TogetherButton /> : undefined}
           cast={!grant && detail ? <PlayOn compact item={detail} start={() => positionRef.current} tracks={() => ({ audio_stream: audio, subtitle_stream: subtitle })} onCast={close} /> : undefined}
         />
       ) : (
