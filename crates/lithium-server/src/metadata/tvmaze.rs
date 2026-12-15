@@ -32,6 +32,8 @@ struct Show {
     externals: Externals,
     /// TVmaze's popularity (0–100).
     weight: Option<i64>,
+    /// `Running`, `Ended`, `To Be Determined`, `In Development`.
+    status: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -69,6 +71,8 @@ struct Episode {
 #[derive(Debug, Clone)]
 pub struct ShowMatch {
     pub show: Matched,
+    /// TVmaze says no more episodes will come.
+    pub ended: bool,
     pub seasons: HashMap<i64, Matched>,
     pub episodes: HashMap<(i64, i64), Matched>,
 }
@@ -234,6 +238,7 @@ pub async fn show(http: &Http, id: &str) -> Result<Option<ShowMatch>> {
         .await?
         .unwrap_or_default();
 
+    let ended = show.status.as_deref() == Some("Ended");
     let show_match = summary(show);
 
     let seasons = seasons
@@ -279,6 +284,7 @@ pub async fn show(http: &Http, id: &str) -> Result<Option<ShowMatch>> {
 
     Ok(Some(ShowMatch {
         show: show_match,
+        ended,
         seasons,
         episodes,
     }))

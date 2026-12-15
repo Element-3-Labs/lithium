@@ -1033,8 +1033,11 @@ impl Engine {
     pub async fn list(&self) -> Result<Vec<Download>> {
         let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW},
-                (SELECT l.name FROM wanted w JOIN libraries l ON l.id = coalesce(downloads.library_id, w.library_id)
-                 WHERE w.id = downloads.wanted_id) AS library_name,
+                -- Its wanted entry's library; once that entry is done and gone, where its files went.
+                coalesce((SELECT l.name FROM wanted w JOIN libraries l ON l.id = coalesce(downloads.library_id, w.library_id)
+                          WHERE w.id = downloads.wanted_id),
+                         (SELECT l.name FROM imported_files f JOIN libraries l ON l.id = f.library_id
+                          WHERE f.download_id = downloads.id LIMIT 1)) AS library_name,
                 (SELECT w.title FROM wanted w WHERE w.id = downloads.wanted_id) AS wanted_title,
                 (SELECT w.poster_url FROM wanted w WHERE w.id = downloads.wanted_id) AS poster_url,
                 (SELECT seed_ratio FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_ratio,

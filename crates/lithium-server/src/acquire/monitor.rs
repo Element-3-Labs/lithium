@@ -694,6 +694,58 @@ async fn refresh_stale(state: &AppState) {
             );
         }
     }
+    // Entries finished meanwhile (a show just ended, a cutoff lowered) leave.
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM wanted")
+        .fetch_all(&state.db)
+        .await
+        .unwrap_or_default();
+    for id in ids {
+        if let Err(e) = finish_if_done(state, id).await {
+            warn!(
+                wanted = id,
+                error = format!("{e:#}"),
+                "wanted entry not checked"
+            );
+        }
+    }
+}
+
+/// Removes entry `id` from the wanted list once nothing is left to get: a movie or album in the
+/// library at or above its cutoff; a show that has ended with every monitored episode in. Its
+/// files and downloads stay, as when it's removed by hand. Returns whether it left.
+pub async fn finish_if_done(state: &AppState, id: i64) -> Result<bool> {
+    let Some(wanted) = find(&state.db, id).await? else {
+        return Ok(false);
+    };
+    let statuses = targets(&state.db, &wanted).await?;
+    let available = |t: &TargetStatus| t.status == Status::Available;
+    let done = if wanted.kind == "show" {
+        let ended: bool = sqlx::query_scalar("SELECT ended FROM wanted WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+        let mut monitored = statuses.iter().filter(|t| t.monitored).peekable();
+        // A show monitoring nothing never leaves on its own: its owner chose to keep it.
+        ended && monitored.peek().is_some() && monitored.all(available)
+    } else {
+        !statuses.is_empty() && statuses.iter().all(available)
+    };
+    if !done {
+        return Ok(false);
+    }
+    sqlx::query("DELETE FROM wanted WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    info!(
+        wanted = id,
+        title = wanted.title,
+        "wanted entry done: left the list"
+    );
+    state
+        .events
+        .publish("wanted.changed", serde_json::json!({ "id": id }));
+    Ok(true)
 }
 
 /// Fetches an album's release date again (MusicBrainz first release; it can be announced or moved).
@@ -766,13 +818,19 @@ pub async fn refresh_episodes(state: &AppState, wanted_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Adds episodes not known yet (monitored as `monitor_new` says) and updates the others' titles and dates.
+/// Adds episodes not known yet (monitored as `monitor_new` says), updates the others' titles and
+/// dates, and records whether the show has ended.
 pub async fn save_episodes(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     wanted_id: i64,
     show: &tvmaze::ShowMatch,
     monitor_new: bool,
 ) -> Result<()> {
+    sqlx::query("UPDATE wanted SET ended = ? WHERE id = ?")
+        .bind(show.ended)
+        .bind(wanted_id)
+        .execute(&mut **tx)
+        .await?;
     for ((season, episode), e) in &show.episodes {
         sqlx::query(
             "INSERT INTO wanted_episodes (wanted_id, season, episode, title, air_date, monitored)
