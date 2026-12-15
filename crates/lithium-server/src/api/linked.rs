@@ -4,8 +4,6 @@
 //! and what a linked server reads (`/federation/…`). Linking side: the servers this one shows
 //! (`/links`), their libraries' places here, and the relay of their streams.
 
-use std::collections::BTreeMap;
-
 use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
@@ -632,78 +630,60 @@ pub async fn catalog(
     if shared.is_none() {
         return Err(ApiError::NotFound);
     }
-    #[allow(clippy::type_complexity)]
-    let rows: Vec<(i64, String, String, Option<i64>, Option<String>, Option<String>, Option<String>, Option<String>, Option<i64>, Option<String>, Option<String>)> =
-        sqlx::query_as(
-            "SELECT id, kind, title, year, overview, provider_id, external_ids, content_rating, min_age, poster_remote, backdrop_remote
-             FROM items WHERE library_id = ? AND parent_id IS NULL AND kind IN ('movie', 'show', 'video') AND id > ?
-             ORDER BY id LIMIT ?",
-        )
-        .bind(query.library)
-        .bind(query.after)
-        .bind(linked::PAGE + 1)
-        .fetch_all(&state.db)
-        .await?;
+    let rows: Vec<CatalogTitle> = sqlx::query_as(
+        "SELECT id, kind, title, year, overview, provider_id, coalesce(external_ids, '{}') AS external_ids,
+                content_rating, min_age, poster_remote AS poster, backdrop_remote AS backdrop,
+                metadata_updated_at AS updated, coalesce(genres, '[]') AS genres, tagline, runtime,
+                coalesce(studios, '[]') AS studios, coalesce(scores, '[]') AS scores, air_date, trailer_key,
+                (coalesce(local_poster, poster, poster_remote) IS NOT NULL OR link_poster = 1) AS has_poster,
+                (coalesce(local_backdrop, backdrop, backdrop_remote) IS NOT NULL OR link_backdrop = 1) AS has_backdrop
+         FROM items WHERE library_id = ? AND parent_id IS NULL AND kind IN ('movie', 'show', 'video') AND id > ?
+         ORDER BY id LIMIT ?",
+    )
+    .bind(query.library)
+    .bind(query.after)
+    .bind(linked::PAGE + 1)
+    .fetch_all(&state.db)
+    .await?;
     let more = rows.len() as i64 > linked::PAGE;
     let mut titles = Vec::new();
-    for (
-        id,
-        kind,
-        title,
-        year,
-        overview,
-        provider_id,
-        external_ids,
-        content_rating,
-        min_age,
-        poster,
-        backdrop,
-    ) in rows.into_iter().take(linked::PAGE as usize)
-    {
-        let mut episodes = Vec::new();
-        if kind == "show" {
-            let rows: Vec<(i64, i64, i64, String)> = sqlx::query_as(
-                "SELECT e.id, s.index_number, e.index_number, e.title FROM items e JOIN items s ON s.id = e.parent_id
+    for mut title in rows.into_iter().take(linked::PAGE as usize) {
+        if title.kind == "show" {
+            #[allow(clippy::type_complexity)]
+            let rows: Vec<(i64, i64, i64, i64, String, Option<String>, Option<String>, bool)> = sqlx::query_as(
+                "SELECT e.id, s.id, s.index_number, e.index_number, e.title, e.overview, e.air_date,
+                        (coalesce(s.local_poster, s.poster, s.poster_remote) IS NOT NULL OR s.link_poster = 1)
+                 FROM items e JOIN items s ON s.id = e.parent_id
                  WHERE s.parent_id = ? AND e.kind = 'episode' AND s.index_number IS NOT NULL AND e.index_number IS NOT NULL
                  ORDER BY s.index_number, e.index_number",
             )
-            .bind(id)
+            .bind(title.id)
             .fetch_all(&state.db)
             .await?;
-            for (episode_id, season, episode, title) in rows {
+            for (episode_id, season_id, season, episode, name, overview, air_date, season_poster) in
+                rows
+            {
                 let files = catalog_files(&state, episode_id).await?;
                 if !files.is_empty() {
-                    episodes.push(CatalogEpisode {
+                    title.episodes.push(CatalogEpisode {
+                        id: Some(episode_id),
+                        season_id: Some(season_id),
                         season,
                         episode,
-                        title,
+                        title: name,
+                        overview,
+                        air_date,
+                        season_poster,
                         files,
                     });
                 }
             }
         }
-        let files = catalog_files(&state, id).await?;
-        if files.is_empty() && episodes.is_empty() {
+        title.files = catalog_files(&state, title.id).await?;
+        if title.files.is_empty() && title.episodes.is_empty() {
             continue;
         }
-        let external_ids: BTreeMap<String, String> = external_ids
-            .and_then(|ids| serde_json::from_str(&ids).ok())
-            .unwrap_or_default();
-        titles.push(CatalogTitle {
-            id,
-            kind,
-            title,
-            year,
-            overview,
-            provider_id,
-            external_ids,
-            content_rating,
-            min_age,
-            poster,
-            backdrop,
-            files,
-            episodes,
-        });
+        titles.push(title);
     }
     let next = more.then(|| titles.last().map(|t| t.id)).flatten();
     // A page whose titles all had nothing to play still moves on.

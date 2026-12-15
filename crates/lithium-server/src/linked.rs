@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
+use crate::api::edits::unless_locked;
 use crate::api::items::MediaFile;
 use crate::api::stream::PlaybackSession;
 use crate::auth::{CurrentUser, NOW};
@@ -70,14 +71,27 @@ pub struct CatalogFile {
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct CatalogEpisode {
+    /// Its item, and its season's (absent from servers before them).
+    #[serde(default)]
+    pub id: Option<i64>,
+    #[serde(default)]
+    pub season_id: Option<i64>,
     pub season: i64,
     pub episode: i64,
     pub title: String,
+    #[serde(default)]
+    pub overview: Option<String>,
+    #[serde(default)]
+    pub air_date: Option<String>,
+    /// Whether its season has a poster there.
+    #[serde(default)]
+    pub season_poster: bool,
     pub files: Vec<CatalogFile>,
 }
 
-/// A movie, show or video a linked server shares: its ids and files (a show's: its episodes').
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
+/// A movie, show or video a linked server shares: its info and files (a show's: its episodes').
+/// Fields marked default are absent from older servers.
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema, sqlx::FromRow)]
 pub struct CatalogTitle {
     pub id: i64,
     /// `movie`, `show` or `video`.
@@ -86,16 +100,45 @@ pub struct CatalogTitle {
     pub year: Option<i64>,
     pub overview: Option<String>,
     pub provider_id: Option<String>,
+    #[sqlx(json)]
     pub external_ids: BTreeMap<String, String>,
     pub content_rating: Option<String>,
     pub min_age: Option<i64>,
-    /// Its poster and backdrop at their provider (absent from servers before them): the title here
-    /// shows them before (or without) its own match.
+    /// Its poster and backdrop at their provider: the title here shows them before (or without)
+    /// its own match, when it has files here too.
     #[serde(default)]
     pub poster: Option<String>,
     #[serde(default)]
     pub backdrop: Option<String>,
+    /// When its info last changed there: a title here only through the link copies it again.
+    #[serde(default)]
+    pub updated: Option<String>,
+    #[serde(default)]
+    #[sqlx(json)]
+    pub genres: Vec<String>,
+    #[serde(default)]
+    pub tagline: Option<String>,
+    /// Minutes.
+    #[serde(default)]
+    pub runtime: Option<i64>,
+    #[serde(default)]
+    #[sqlx(json)]
+    pub studios: Vec<String>,
+    #[serde(default)]
+    #[sqlx(json)]
+    pub scores: Vec<crate::metadata::details::Score>,
+    #[serde(default)]
+    pub air_date: Option<String>,
+    #[serde(default)]
+    pub trailer_key: Option<String>,
+    /// Whether it has a poster / backdrop there, served at its image endpoint.
+    #[serde(default)]
+    pub has_poster: bool,
+    #[serde(default)]
+    pub has_backdrop: bool,
+    #[sqlx(skip)]
     pub files: Vec<CatalogFile>,
+    #[sqlx(skip)]
     pub episodes: Vec<CatalogEpisode>,
 }
 
@@ -224,6 +267,44 @@ pub async fn link(state: &AppState, id: i64) -> Result<Option<Link>, ApiError> {
         Ok(link)
     })
     .transpose()
+}
+
+/// Item `id`'s `kind` image (`poster` or `backdrop`) from the linked server it takes its info
+/// from, when that server has one; `None` too when it can't be reached (asked again next time).
+pub async fn artwork(state: &AppState, id: i64, kind: &str) -> Result<Option<Vec<u8>>, ApiError> {
+    let row: Option<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT link_id, link_remote_id FROM items
+         WHERE id = ? AND link_{kind} = 1 AND link_id IS NOT NULL AND link_remote_id IS NOT NULL"
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((link_id, remote)) = row else {
+        return Ok(None);
+    };
+    let Some(link) = link(state, link_id)
+        .await?
+        .filter(|l| l.status != "removed")
+    else {
+        return Ok(None);
+    };
+    let path = format!("/api/v1/items/{remote}/images/{kind}");
+    match send(
+        state,
+        &link.server_key,
+        Method::GET,
+        &path,
+        Some(&link.token),
+        None,
+    )
+    .await
+    {
+        Ok(bytes) => Ok(Some(bytes.to_vec())),
+        Err(e) => {
+            tracing::debug!(link = link.id, item = id, error = ?e, "linked artwork unavailable");
+            Ok(None)
+        }
+    }
 }
 
 /// Checks every link every minute, copying a catalog that changed (all of them every 6 hours).
@@ -556,21 +637,25 @@ async fn place(
             .await?
         }
     };
-    // The linked server's artwork, where this title has none of its own yet.
-    let (poster, backdrop) = (
-        provider_image(title.poster.as_deref()),
-        provider_image(title.backdrop.as_deref()),
-    );
-    if poster.is_some() || backdrop.is_some() {
-        sqlx::query(
-            "UPDATE items SET poster_remote = coalesce(poster_remote, ?), backdrop_remote = coalesce(backdrop_remote, ?)
-             WHERE id = ? AND (poster_remote IS NULL OR backdrop_remote IS NULL)",
-        )
-        .bind(poster)
-        .bind(backdrop)
-        .bind(id)
-        .execute(&state.db)
-        .await?;
+    let linked =
+        !has_own_files(state, id).await? && copy_info(state, link_id, id, item_kind, title).await?;
+    if !linked {
+        // The linked server's artwork, where this title has none of its own yet.
+        let (poster, backdrop) = (
+            provider_image(title.poster.as_deref()),
+            provider_image(title.backdrop.as_deref()),
+        );
+        if poster.is_some() || backdrop.is_some() {
+            sqlx::query(
+                "UPDATE items SET poster_remote = coalesce(poster_remote, ?), backdrop_remote = coalesce(backdrop_remote, ?)
+                 WHERE id = ? AND (poster_remote IS NULL OR backdrop_remote IS NULL)",
+            )
+            .bind(poster)
+            .bind(backdrop)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+        }
     }
     for file in &title.files {
         add_source(state, link_id, link_library, id, file, seen).await?;
@@ -586,11 +671,143 @@ async fn place(
         let (item, new_episode) =
             child(state, season, "episode", episode.episode, &episode.title).await?;
         made |= new_season || new_episode;
+        if linked {
+            copy_child(
+                state,
+                link_id,
+                season,
+                episode.season_id,
+                episode.season_poster,
+                None,
+            )
+            .await?;
+            copy_child(state, link_id, item, episode.id, true, Some(episode)).await?;
+        }
         for file in &episode.files {
             add_source(state, link_id, link_library, item, file, seen).await?;
         }
     }
     Ok(made)
+}
+
+/// Whether item `id` (or a season or episode of it) has files of this server's own.
+async fn has_own_files(state: &AppState, id: i64) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM media_files f WHERE f.item_id = ?1
+                        OR f.item_id IN (SELECT e.id FROM items s JOIN items e ON e.parent_id = s.id
+                                         WHERE s.parent_id = ?1))",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?)
+}
+
+/// Makes `id`, a title here only through link `link_id`, take its info from `title` when it
+/// changed there (fields an admin locked stay). Returns false when another link gives it its info.
+async fn copy_info(
+    state: &AppState,
+    link_id: i64,
+    id: i64,
+    kind: &str,
+    title: &CatalogTitle,
+) -> Result<bool, ApiError> {
+    let mine: Option<i64> = sqlx::query_scalar(
+        "UPDATE items SET link_id = ?1, link_remote_id = ?2, link_poster = ?3, link_backdrop = ?4,
+            metadata_status = CASE WHEN kind = 'video' THEN metadata_status ELSE 'linked' END
+         WHERE id = ?5 AND (link_id IS NULL OR link_id = ?1) RETURNING id",
+    )
+    .bind(link_id)
+    .bind(title.id)
+    .bind(title.has_poster)
+    .bind(title.has_backdrop)
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    if mine.is_none() {
+        return Ok(false);
+    }
+    let changed = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE items SET title = {}, sort_title = {}, match_key = ?3, year = {}, overview = {},
+            air_date = {}, tagline = {}, genres = {}, studios = {}, external_ids = ?10,
+            provider_id = ?11, content_rating = ?12, min_age = ?13, runtime = ?14, scores = ?15,
+            trailer_key = ?16, link_updated = ?17, metadata_updated_at = {NOW},
+            poster = NULL, backdrop = NULL, colors = CASE WHEN local_poster IS NOT NULL THEN colors END
+         WHERE id = ?18 AND link_updated IS NOT ?17",
+        unless_locked("title", "?1"),
+        unless_locked("sort_title", "?2"),
+        unless_locked("year", "?4"),
+        unless_locked("overview", "?5"),
+        unless_locked("air_date", "?6"),
+        unless_locked("tagline", "?7"),
+        unless_locked("genres", "?8"),
+        unless_locked("studios", "?9"),
+    )))
+    .bind(&title.title)
+    .bind(parse::sort_title(&title.title))
+    .bind(match_key(link_id, kind, title))
+    .bind(title.year)
+    .bind(&title.overview)
+    .bind(&title.air_date)
+    .bind(&title.tagline)
+    .bind(to_json(&title.genres)?)
+    .bind(to_json(&title.studios)?)
+    .bind(to_json(&title.external_ids)?)
+    .bind(&title.provider_id)
+    .bind(&title.content_rating)
+    .bind(title.min_age)
+    .bind(title.runtime)
+    .bind(to_json(&title.scores)?)
+    .bind(&title.trailer_key)
+    .bind(&title.updated)
+    .bind(id)
+    .execute(&state.db)
+    .await?
+    .rows_affected()
+        > 0;
+    if changed {
+        // Its artwork may have changed too: fetched again from the linked server when next shown.
+        for kind in ["poster", "backdrop"] {
+            crate::metadata::images::clear(&state.metadata.images_dir, id, kind).await?;
+        }
+    }
+    Ok(true)
+}
+
+/// Makes a season or episode of a title here only through link `link_id` take the linked
+/// server's: its item (`remote`, absent from older servers), and an episode's info.
+async fn copy_child(
+    state: &AppState,
+    link_id: i64,
+    id: i64,
+    remote: Option<i64>,
+    has_poster: bool,
+    episode: Option<&CatalogEpisode>,
+) -> Result<(), ApiError> {
+    let Some(remote) = remote else {
+        return Ok(());
+    };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE items SET link_id = ?1, link_remote_id = ?2, link_poster = ?3, metadata_status = 'linked',
+            title = coalesce({}, title), overview = coalesce({}, overview), air_date = coalesce({}, air_date)
+         WHERE id = ?7",
+        unless_locked("title", "?4"),
+        unless_locked("overview", "?5"),
+        unless_locked("air_date", "?6"),
+    )))
+    .bind(link_id)
+    .bind(remote)
+    .bind(has_poster)
+    .bind(episode.map(|e| &e.title))
+    .bind(episode.and_then(|e| e.overview.as_ref()))
+    .bind(episode.and_then(|e| e.air_date.as_ref()))
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+fn to_json(value: &impl Serialize) -> Result<String, ApiError> {
+    Ok(serde_json::to_string(value).map_err(anyhow::Error::from)?)
 }
 
 /// The key a scan gives the same title, so a file added here later joins it.
@@ -645,6 +862,18 @@ async fn find_title(
         if found.is_some() {
             return Ok(found);
         }
+    }
+    // The one made for it before, even renamed since.
+    let made: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM items WHERE library_id = ? AND parent_id IS NULL AND link_id = ? AND link_remote_id = ?",
+    )
+    .bind(target)
+    .bind(link_id)
+    .bind(title.id)
+    .fetch_optional(&state.db)
+    .await?;
+    if made.is_some() {
+        return Ok(made);
     }
     Ok(sqlx::query_scalar(
         "SELECT id FROM items WHERE library_id = ? AND parent_id IS NULL AND kind = ? AND match_key = ?",
