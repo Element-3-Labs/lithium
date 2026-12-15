@@ -16,7 +16,11 @@ export default function AssistantButton() {
   assistantInfo.use()
   const busy = thinking.use()
   const open = assistantOpen.use()
-  const bar = !!queue.use() || !!casting.use() || !!controlling.use()
+  // Every store read on every render (a short-circuit would skip hooks and break React's hook order).
+  const music = queue.use()
+  const cast = casting.use()
+  const held = controlling.use()
+  const bar = !!music || !!cast || !!held
   const signedIn = servers.use()
   useEffect(() => void loadAssistant(), [signedIn])
   if (!shown || !assistantReady()) return null

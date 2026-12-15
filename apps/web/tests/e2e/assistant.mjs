@@ -28,7 +28,10 @@ const model = createServer((req, res) => {
     const searched = body.messages.some((m) => m.role === 'tool')
     asked.push(tools)
     const call = (name, args) => ({ role: 'assistant', content: null, tool_calls: [{ id: `call_${asked.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
-    const message = tools.includes('ok')
+    // No tools: the plain check ("answer with ok: true").
+    const message = !tools.length
+      ? { role: 'assistant', content: JSON.stringify({ ok: true }) }
+      : tools.includes('ok')
       ? call('ok', {})
       : !searched && tools.includes('search')
         ? call('search', { query: 'Night Sky' })
@@ -43,7 +46,7 @@ const model = createServer((req, res) => {
     // Slow enough to see the ring turn.
     setTimeout(() => {
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ choices: [{ message, finish_reason: 'tool_calls' }], usage: { prompt_tokens: 100, completion_tokens: 20 } }))
+      res.end(JSON.stringify({ choices: [{ message, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 20 } }))
     }, 1200)
   })
 })
@@ -88,9 +91,10 @@ try {
   await button.waitFor()
   const before = await button.boundingBox()
   if (before.x + before.width < 1440 - 64 || before.y + before.height < 900 - 64) throw new Error(`not bottom right: ${JSON.stringify(before)}`)
-  await page.goto(`${base}/title/s-${encodeURIComponent(key)}-${album}`)
+  const local = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key)
+  await page.goto(`${base}/title/s-${local}-${album}`)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
-  await page.locator('[data-queue-button]').first().waitFor()
+  await page.getByRole('region', { name: /^Now playing/ }).waitFor()
   await page.waitForTimeout(400) // the button's move
   const above = await button.boundingBox()
   if (above.y > before.y - 60) throw new Error(`not above the bar: ${before.y} → ${above.y}`)
