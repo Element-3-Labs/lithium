@@ -10,17 +10,29 @@ if (!AbortSignal.timeout) {
   }
 }
 
+// The remote's Back (461): a short press goes back in the UI (lithiumBack: a dialog closes first, then
+// the page before; on Home, its top). Held 0.8 s, it quits the app.
+var HOLD_MS = 800
+var backTimer = null
+var quit = false
 addEventListener('keydown', function (event) {
   if (event.keyCode !== 461) return
   event.preventDefault()
-  // Back goes up one level; at home it leaves the app.
-  var path = location.hash.replace(/^#/, '') || '/'
-  if (path === '/' || path === '/connect' || path === '/login') {
+  if (backTimer || quit) return
+  backTimer = setTimeout(function () {
+    backTimer = null
+    quit = true
     window.close()
-  } else {
-    // As Escape from the focused element, so open dialogs and menus close first.
-    ;(document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  }
+  }, HOLD_MS)
+})
+addEventListener('keyup', function (event) {
+  if (event.keyCode !== 461) return
+  event.preventDefault()
+  // Quit already (or it failed): the next press starts again.
+  if (!backTimer) return void (quit = false)
+  clearTimeout(backTimer)
+  backTimer = null
+  window.lithiumBack && window.lithiumBack()
 })
 // Play/pause keys act like the space bar in the player.
 addEventListener('keydown', function (event) {

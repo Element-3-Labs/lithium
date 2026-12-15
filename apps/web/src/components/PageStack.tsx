@@ -5,11 +5,10 @@ import { goesThrough, LOCK } from '@/hooks/useSwipe'
 import { shell } from '@/lib/connection'
 import { nativeSlides as nativeShell, onSwipe, slideNatively, type SwipePhase, swipeable } from '@/lib/nativeSlide'
 import { type Layer, sliding, stacking, type Step, stepTo } from '@/lib/pageStack'
-import { currentIdx, keptPages } from '@/lib/parentPage'
 import { isPhone } from '@/lib/phone'
 
 /** A kept page: its element (with its own route), the address it shows, and where it was left. */
-type Page = { id: number; idx: number | undefined; location: Location; element: ReactNode; y: number; title?: string; rect?: { top: number; left: number; width: number } }
+type Page = { id: number; location: Location; element: ReactNode; y: number; title?: string; rect?: { top: number; left: number; width: number } }
 
 /** A page's slide, as long and with the same curve as the iPhone app's native one (SceneDelegate.swift). */
 const slide = () => ({ duration: 350, easing: 'cubic-bezier(0.32,0.72,0,1)' })
@@ -63,7 +62,7 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
   const page = handle?.keyByFullPath ? location.pathname + location.search : location.pathname
 
   const [state, setState] = useState<{ stack: Layer<Page>[]; seen: string; step: Step; leaving: Page | null }>(() => ({
-    stack: [{ key: location.key, page, data: { id: ids++, idx: currentIdx(), location, element: outlet, y: 0 } }],
+    stack: [{ key: location.key, page, data: { id: ids++, location, element: outlet, y: 0 } }],
     seen: location.key,
     step: null,
     leaving: null,
@@ -93,11 +92,10 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
   if (state.seen !== location.key) {
     const top = state.stack.at(-1)!
     const box = els.current.get(top.data.id)?.getBoundingClientRect()
-    const up = (location.state as { up?: boolean } | null)?.up === true
     // Forward again to a page Back left: it slides in, as when it was opened.
     const forward = type === 'POP' && ahead.current.has(location.key)
     if (type === 'PUSH') ahead.current.clear()
-    const next = stepTo(state.stack, { key: location.key, page, data: { id: ids++, idx: currentIdx(), location, element: outlet, y: 0 } }, forward ? 'PUSH' : type, location.pathname, up, isPhone())
+    const next = stepTo(state.stack, { key: location.key, page, data: { id: ids++, location, element: outlet, y: 0 } }, forward ? 'PUSH' : type, location.pathname, isPhone())
     if (next.step === 'back') for (const l of state.stack.slice(state.stack.indexOf(next.under!) + 1)) ahead.current.add(l.key)
     if (next.step === 'push') {
       // The page left keeps where it was scrolled and where it sits.
@@ -111,16 +109,11 @@ export default function PageStack({ render }: { render: (page: ReactNode) => Rea
       next.stack[next.stack.length - 1] = { ...next.stack.at(-1)!, data: { ...next.stack.at(-1)!.data, id: top.data.id } }
     }
     // The page going away slides out from where it is now.
-    const leaving = next.step === 'back' || next.step === 'up' ? { ...top.data, rect: box && { top: box.top, left: box.left, width: box.width } } : null
+    const leaving = next.step === 'back' ? { ...top.data, rect: box && { top: box.top, left: box.left, width: box.width } } : null
     setState({ stack: next.stack, seen: location.key, step: next.step, leaving })
   }
 
   const { stack, step, leaving } = state
-  // What Back looks for: the pages kept under the shown one, and their history entries.
-  useLayoutEffect(() => {
-    keptPages.pages = stack.slice(0, -1).map((l) => ({ path: l.data.location.pathname, idx: l.data.idx }))
-  }, [stack])
-  useLayoutEffect(() => () => void (keptPages.pages = []), [])
   const topId = stack.at(-1)!.data.id
   const underId = stack.at(-2)?.data.id
 

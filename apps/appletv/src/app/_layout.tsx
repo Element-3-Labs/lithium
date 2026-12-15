@@ -21,7 +21,7 @@ import { loadNavSound } from '@/lib/navSound'
 import { useAppControl } from '@/lib/remote'
 import { SessionProvider, useServers, useSession } from '@/lib/session'
 import { later, loadLocalSettings, setSyncAccounts } from '@/lib/settingSync'
-import { goUp } from '@/lib/parentPage'
+import { goBack } from '@/lib/back'
 import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { colors } from '@/theme'
@@ -135,11 +135,9 @@ function SearchKey() {
   return null
 }
 
-const OUTSIDE = ['/sign-in', '/connect', '/profiles']
-
 /**
- * Menu goes up wherever the focus is (the sidebar too, outside the page). It never leaves the app:
- * pages go up to Home, and on Home back to its top. Only a held Menu leaves (tvOS's own).
+ * Menu goes back to the page visited before wherever the focus is (the sidebar too, outside the page).
+ * It never leaves the app: on Home it goes back to its top. Only a held Menu leaves (tvOS's own).
  */
 function MenuKey() {
   const { token } = useSession()
@@ -151,11 +149,7 @@ function MenuKey() {
     TVEventControl.enableTVMenuKey()
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       if (menuTaken()) return true
-      // Signing in to another server goes back where it was opened; a page goes up (lib/parentPage).
-      if (OUTSIDE.some((p) => pathname.startsWith(p))) {
-        if (router.canGoBack()) router.back()
-        else router.replace('/')
-      } else if (!goUp(pathname)) toTop.set((n) => n + 1)
+      if (!goBack(pathname)) toTop.set((n) => n + 1)
       return true
     })
     return () => listener.remove()

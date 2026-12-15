@@ -5,7 +5,7 @@ import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, SOUND_KINDS, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
+import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, SOUND_KINDS, titleFacts, unwrap, versionLabel, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
@@ -51,7 +51,6 @@ import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { useKeep, useSaved } from '@/lib/pageMemory'
-import { useParentPage } from '@/lib/parentPage'
 import { ServerImg } from '@/lib/image'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
 import TogetherButton from '@/components/TogetherButton'
@@ -210,13 +209,6 @@ export default function Page() {
   const resumable = latest(sources)
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
-  // Back goes up: an episode to its season, a season to its show, an album to its artist, else the library.
-  const { pathname } = useLocation()
-  useParentPage(
-    pathname,
-    item && server ? titleParent(ref, item, server) : null,
-    sources.map((s) => `/title/s-${encodeURIComponent(s.server)}-${s.item.id}`),
-  )
   useArtworkTheme(item?.colors)
   // An album or season focused here tints the page with its colours (its backdrop stays the page's).
   const { feature } = useFocusArtwork()

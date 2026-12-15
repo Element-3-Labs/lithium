@@ -42,16 +42,9 @@ describe('stepTo', () => {
     expect(under).toEqual(music[0])
   })
 
-  it('Back to a page above that isn\'t kept takes this page\'s place, sliding back', () => {
-    const two = stepTo(music, at('b', '/album'), 'PUSH', '/album').stack
-    const { stack, step } = stepTo(two, at('c', '/artist'), 'REPLACE', '/artist', true)
-    expect(pages(stack)).toEqual(['/music', '/artist'])
-    expect(step).toBe('up')
-  })
-
   it('beside a sidebar, a tab page slides in like any other', () => {
     const two = stepTo(music, at('b', '/artist'), 'PUSH', '/artist').stack
-    const { stack, step } = stepTo(two, at('d', '/search'), 'PUSH', '/search', false, false)
+    const { stack, step } = stepTo(two, at('d', '/search'), 'PUSH', '/search', false)
     expect(pages(stack)).toEqual(['/music', '/artist', '/search'])
     expect(step).toBe('push')
   })

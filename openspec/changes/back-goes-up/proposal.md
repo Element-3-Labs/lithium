@@ -1,4 +1,6 @@
 ## Why
+> Its "Back goes to the page above" requirements are superseded by `back-follows-history`: Back retraces the pages visited.
+
 Back went to whatever page came before, so its target depended on how the person got there, and on desktop and iPad the page it returned to was built again (layout shifts, lost place). People expect Back to climb the app: an album to its artist, its library, then Home. On the Apple TV, pressing Back a few times too many left the app.
 
 ## What Changes

@@ -9,7 +9,7 @@ import { createStore } from '@/lib/store'
 import { colors, layout, px, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 import { notesScroll } from '@/lib/scrolling'
-import { goUp, useParentOf } from '@/lib/parentPage'
+import { goBack } from '@/lib/back'
 
 /** Bumped when the sidebar's entry for the page in front is chosen again: the page goes back to its top (web AppNav). */
 export const toTop = createStore(0)
@@ -61,15 +61,15 @@ export function Page({ children, back = true, scroll = true, style }: { children
       )}</Main.Provider>
 }
 
-/** "← Back" to the page above (lib/parentPage) (web components/BackButton.tsx: a ghost small button, muted). */
+/** "← Back" to the page visited before (lib/back) (web components/BackButton.tsx: a ghost small button, muted). */
 export function BackButton() {
   const pathname = usePathname()
-  if (!useParentOf(pathname)) return null
+  if (pathname === '/') return null
   return (
     <Focusable
       accessibilityRole="button"
       accessibilityLabel="Back"
-      onPress={() => goUp(pathname)}
+      onPress={() => goBack(pathname)}
       style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space[1.5], height: px(36), paddingHorizontal: space[3], marginLeft: -space[3], marginBottom: space[4] }}
     >
       <ArrowLeft size={px(16)} color={colors.muted} />

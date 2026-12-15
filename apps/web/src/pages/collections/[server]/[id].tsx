@@ -8,11 +8,9 @@ import CollectionDialog from '@/components/collections/CollectionDialog'
 import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { collectionPath } from '@/lib/collections'
 import { useTitle } from '@/lib/head'
 import { useLibraries } from '@/lib/libraries'
 import { Link, useNav } from '@/lib/nav'
-import { useParentPage } from '@/lib/parentPage'
 import { api } from '@/lib/servers'
 import { useAdministered } from '@/lib/session'
 
@@ -42,8 +40,6 @@ export default function Page() {
   }, [server, id])
 
   const library = libraries.find((l) => l.server === server && l.id === collection?.library_id)
-  // Back goes to the collection's library.
-  useParentPage(collectionPath(server, id), collection && `/libraries/${encodeURIComponent(server)}/${collection.library_id}`)
 
   async function takeOut(item: Schemas['Item']) {
     try {

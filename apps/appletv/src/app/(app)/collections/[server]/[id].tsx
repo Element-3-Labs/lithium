@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
-import { useLocalSearchParams, usePathname } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Grid } from '@/components/Grid'
@@ -9,7 +9,6 @@ import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { ErrorText } from '@/components/ui'
 import { useFocusArtwork } from '@/lib/artwork'
-import { useParentPage } from '@/lib/parentPage'
 import { ServerScope, useSession } from '@/lib/session'
 import { colors, layout, px, radius, space, type } from '@/theme'
 
@@ -31,7 +30,6 @@ function CollectionPage() {
   const { feature } = useFocusArtwork()
   const [collection, setCollection] = useState<Schemas['CollectionDetail'] | null>(null)
   const [error, setError] = useState('')
-  useParentPage(usePathname(), collection && `/libraries/${key}/${collection.library_id}`)
   useEffect(() => {
     setCollection(null)
     unwrap(api.GET('/api/v1/collections/{id}', { params: { path: { id } } })).then(setCollection, (e: ApiError) =>
