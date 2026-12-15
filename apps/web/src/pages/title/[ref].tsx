@@ -261,7 +261,8 @@ export default function Page() {
   }, [item, sources, allLibraries])
   const best = bestCopy(copies)
   const ratable = !!item && ['movie', 'show'].includes(item.kind)
-  const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind)
+  // A title here only through a linked server takes its info from there: fixed on that server.
+  const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind) && item.metadata_status !== 'linked'
   const facts = item ? titleFacts(item, children.length) : []
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
   /** An album's tracks, each on the album's server when it has a copy there. */

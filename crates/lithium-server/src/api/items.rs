@@ -463,7 +463,7 @@ pub(crate) const NEWEST: &str =
 pub(crate) fn poster_url(i: &str) -> String {
     format!(
         "coalesce(
-            CASE WHEN coalesce({i}.local_poster, {i}.poster, {i}.poster_remote) IS NOT NULL
+            CASE WHEN coalesce({i}.local_poster, {i}.poster, {i}.poster_remote) IS NOT NULL OR {i}.link_poster = 1
                  THEN '/api/v1/items/' || {i}.id || '/images/poster?v=' || {i}.local_mtime || '-' || coalesce({i}.metadata_updated_at, '') END,
             CASE WHEN {i}.kind = 'artist' THEN (
                 SELECT '/api/v1/items/' || a.id || '/images/poster?v=' || a.local_mtime || '-' || coalesce(a.metadata_updated_at, '')
@@ -472,7 +472,7 @@ pub(crate) fn poster_url(i: &str) -> String {
                 ORDER BY coalesce(a.air_date, a.year || '') DESC, a.id DESC LIMIT 1) END,
             CASE WHEN {i}.kind IN ('season', 'track') THEN (
                 SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '')
-                FROM items g WHERE g.id = {i}.parent_id AND coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL) END,
+                FROM items g WHERE g.id = {i}.parent_id AND (coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL OR g.link_poster = 1)) END,
             CASE WHEN {i}.kind IN ('episode', 'video') THEN (
                 SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id
                 FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END,
@@ -562,7 +562,7 @@ fn item_columns() -> String {
         FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS show_title,
     CASE WHEN i.kind = 'episode' THEN (SELECT p.index_number FROM items p WHERE p.id = i.parent_id) END AS season_number,
     CASE WHEN i.kind = 'episode' THEN (SELECT {} FROM items p WHERE p.id = i.parent_id) END AS show_poster_url,
-    CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
+    CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL OR i.link_backdrop = 1
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
     CASE WHEN i.kind = 'episode' THEN coalesce(
         (SELECT p.colors FROM items p WHERE p.id = i.parent_id),
@@ -1369,6 +1369,25 @@ pub(crate) async fn image_file(
             images::variant(&state.metadata.images_dir, id, &file, width, ffmpeg).await?
     {
         return Ok(Some((read(&path).await?, content_type)));
+    }
+    // A title here only through a linked server: its image there, stored here per the library.
+    if let Some(bytes) = crate::linked::artwork(state, id, kind).await? {
+        let stored = state
+            .metadata
+            .store_artwork(
+                id,
+                kind,
+                crate::metadata::storage::Source::Bytes(bytes.clone()),
+            )
+            .await?;
+        if let Some(path) = stored
+            && kind == "poster"
+        {
+            state.metadata.set_palette(id, path).await;
+        }
+        // Whole this once; resized from the stored copy from then on.
+        let content_type = content_type_of(&bytes);
+        return Ok(Some((bytes, content_type)));
     }
     if matches!(item_kind, ItemKind::Episode | ItemKind::Video) && kind == "poster" {
         return file_frame(state, id, width, webp).await;
