@@ -21,11 +21,13 @@ pub mod library;
 pub mod linked;
 pub mod logbuffer;
 pub mod loudness;
+pub mod markers;
 pub mod mcp;
 pub mod media;
 pub mod metadata;
 mod music_api;
 pub mod notify;
+pub mod parental;
 pub mod playback;
 pub mod public_name;
 pub mod radio;
@@ -36,6 +38,7 @@ mod subsonic;
 pub mod subtitles;
 pub mod sync;
 pub mod tools;
+pub mod tracking;
 pub mod trailers;
 mod ui;
 pub mod zip;
@@ -90,6 +93,8 @@ pub struct AppState {
     pub analysis: Arc<analysis::Analysis>,
     /// Wakes the loudness job (volume leveling).
     pub loudness: Arc<tokio::sync::Notify>,
+    /// Wakes the intro and credits detection.
+    pub markers: Arc<tokio::sync::Notify>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
@@ -175,6 +180,7 @@ impl AppState {
             monitor: Arc::default(),
             analysis: Arc::default(),
             loudness: Arc::default(),
+            markers: Arc::default(),
             remote: Arc::default(),
             remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(
@@ -404,10 +410,12 @@ async fn serve(
     analysis::spawn(state.clone());
     linked::spawn(state.clone());
     loudness::spawn(state.clone());
+    markers::spawn(state.clone());
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());
     notify::sources::spawn(state.clone());
     scrobble::spawn(state.clone());
+    tracking::spawn(state.clone());
     state.whatsapp.start();
     backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.

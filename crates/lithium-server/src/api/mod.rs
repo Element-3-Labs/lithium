@@ -14,6 +14,7 @@ pub(crate) mod collections;
 mod connections;
 mod diagnostics;
 mod downloads;
+pub(crate) mod edits;
 pub(crate) mod equalizer;
 mod federation;
 pub(crate) mod files;
@@ -63,6 +64,7 @@ mod sync;
 mod system;
 mod tmdb;
 mod tokens;
+mod tracking;
 mod trailers;
 mod users;
 pub(crate) mod wanted;
@@ -252,6 +254,16 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             scrobblers::delete
         ))
         .routes(routes!(scrobblers::import))
+        .routes(routes!(tracking::get))
+        .routes(routes!(tracking::device))
+        .routes(routes!(tracking::link, tracking::update, tracking::delete))
+        .routes(routes!(tracking::sync))
+        .routes(routes!(tracking::export_letterboxd))
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(tracking::import_letterboxd))
+                .layer(DefaultBodyLimit::max(tracking::MAX_EXPORT)),
+        )
         .routes(routes!(apps::list))
         .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
@@ -377,6 +389,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(assistant::ask))
         .routes(routes!(assistant::recap))
         .routes(routes!(items::set_rating, items::reset_rating))
+        .routes(routes!(edits::edit))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
             hooks::get_hook,
@@ -644,6 +657,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PATCH /collections/{id}",
     "PATCH /indexers/{id}",
     "PATCH /integrations/{id}",
+    "PATCH /items/{id}/metadata",
     "PATCH /libraries/{id}",
     "PATCH /mixes/{id}",
     "PATCH /network-shares/{id}",

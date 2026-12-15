@@ -8,6 +8,7 @@ sections:
     body: Each person has their own watch history, Continue watching, playlists and recommendations. Your family's profiles belong to your account, so nobody else needs a password. Pick yourself from "Who's watching?" with an optional PIN.
     points:
       - Kids profiles that only show titles for their age
+      - Hide titles by tag and set viewing hours for each person
       - Choose which libraries each person sees
       - Profiles follow you to all your Lithium servers
       - Any account can have profiles, a friend's too

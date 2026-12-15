@@ -149,6 +149,37 @@ const SCRIPTS = {
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   history: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  // Sam watches every library.
+  'parental-controls': {
+    servers: ['golden'],
+    env: (c) => ({ ITEM: String(c.fixture.movie) }),
+    before: async (c) => {
+      const api = await session(c.urls[0])
+      const sam = (await api.get('/users')).find((u) => u.username === 'sam')
+      await api.put(`/users/${sam.id}/libraries`, { library_ids: (await api.get('/libraries')).map((l) => l.id) })
+    },
+  },
+  'skip-intro': {
+    servers: ['golden'],
+    // Two episodes sharing an intro (seed 7) and credits (seed 8) in pink noise; the rest differs.
+    before: async (c) => {
+      const season = join(c.out, 'Noise Show/Season 01')
+      mkdirSync(season, { recursive: true })
+      const episode = (name, parts) => {
+        const total = parts.reduce((sum, [, seconds]) => sum + seconds, 0)
+        const inputs = parts.flatMap(([seed, seconds]) => ['-f', 'lavfi', '-i', `anoisesrc=d=${seconds}:c=pink:seed=${seed}:a=0.5`])
+        const audio = parts.map((_, n) => `[${n}:a]`).join('')
+        execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-f', 'lavfi', '-i', `testsrc=d=${total}:s=320x240:r=24`, '-filter_complex', `${audio}concat=n=${parts.length}:v=0:a=1[a]`, '-map', `${parts.length}:v`, '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', join(season, name)])
+      }
+      episode('Noise Show - S01E01.mp4', [[11, 20], [7, 25], [12, 70], [8, 25]])
+      episode('Noise Show - S01E02.mp4', [[21, 10], [7, 25], [22, 85], [8, 25]])
+      const api = await session(c.urls[0])
+      c.show = (await api.post('/libraries', { name: 'Noise', kind: 'shows', folders: [c.out] })).id
+      await waitIdle(api, { tmdb: false })
+    },
+    env: (c) => ({ SHOW: String(c.show) }),
+  },
   jobs: golden1,
   logs: golden1,
   languages: { servers: ['blank'] },
@@ -235,6 +266,12 @@ const SCRIPTS = {
     },
   },
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
+  // Its server syncs with the stand-in Trakt (never the real one).
+  'watch-history': {
+    servers: ['golden'],
+    serverEnv: () => ({ LITHIUM_TRAKT_URL: process.env.E2E_TRAKT_URL, LITHIUM_TRAKT_ID: 'e2e-id', LITHIUM_TRAKT_SECRET: 'e2e-secret' }),
+    env: () => ({ TRAKT_URL: process.env.E2E_TRAKT_URL }),
+  },
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'setup-skip': { servers: ['blank'] },
@@ -479,6 +516,45 @@ async function fakeListening() {
   process.env.E2E_LISTENING_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeListening()
+/**
+ * Stand-in Trakt for the watch-history script (E2E_TRAKT_URL): a device code `E2E1` that
+ * `/approve` approves (user `alex-trakt`), Heat (1995) watched there, and what it's sent (`/received`).
+ */
+async function fakeTrakt() {
+  const received = []
+  let approved = false
+  const server = createHttpServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const answer = (status, data) => {
+      res.statusCode = status
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(data))
+    }
+    if (url.pathname === '/received') return answer(200, received)
+    if (url.pathname === '/approve') {
+      approved = true
+      res.setHeader('content-type', 'text/html')
+      return res.end('<h1>Lithium is approved</h1>')
+    }
+    if (url.pathname === '/oauth/device/code') return answer(200, { device_code: 'e2e-device', user_code: 'E2E1', verification_url: `http://127.0.0.1:${server.address().port}/approve`, interval: 1, expires_in: 600 })
+    if (url.pathname === '/oauth/device/token') return approved ? answer(200, { access_token: 'e2e-access', refresh_token: 'e2e-refresh', expires_in: 7776000, created_at: Math.floor(Date.now() / 1000) }) : answer(400, {})
+    if (req.headers.authorization !== 'Bearer e2e-access') return answer(401, {})
+    if (url.pathname === '/users/settings') return answer(200, { user: { username: 'alex-trakt' } })
+    if (url.pathname === '/sync/watched/movies') return answer(200, [{ last_watched_at: '2024-01-02T10:00:00.000Z', movie: { title: 'Heat', year: 1995, ids: {} } }])
+    if (url.pathname.startsWith('/sync/') && req.method === 'GET') return answer(200, [])
+    if (url.pathname.startsWith('/sync/')) {
+      received.push({ path: url.pathname, body: JSON.parse(body || '{}') })
+      return answer(201, {})
+    }
+    answer(404, {})
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.E2E_TRAKT_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeTrakt()
 /**
  * Stand-in Jellyfin (E2E_JELLYFIN_URL, API key `jf-e2e-key`, users alex and Kim) and Navidrome
  * (E2E_NAVIDROME_URL, `alex-nd` / `nd-secret`) for the music-imports script: alex's favorites,

@@ -11,6 +11,7 @@ const profile = (uid: string, holder = false, library_ids: number[] = []): Profi
   library_ids,
   requests: true,
   holder,
+  blocked_tags: [],
 })
 
 describe('merge', () => {

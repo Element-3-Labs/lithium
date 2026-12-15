@@ -20,4 +20,4 @@ People want to ask Lithium in their own words, "a horror movie for tonight", "ca
 
 ## Impact
 
-Server: migration 0094, `ai.rs` (tool calling), `api/models.rs` (owners, everyone), `api/assistant.rs`, `subtitles/translate.rs`, `api/subtitles.rs`, `mcp.rs`, `auth.rs`, `sync.rs`. Core: `assistant.ts`, settings sections. Web: assistant button and panel, voice fallback, palette, shortcuts, settings pages, models editor, player. Apple TV: the same. Website: catalog, agents, movies, shows and music pages.
+Server: migration 0098, `ai.rs` (tool calling), `api/models.rs` (owners, everyone), `api/assistant.rs`, `subtitles/translate.rs`, `api/subtitles.rs`, `mcp.rs`, `auth.rs`, `sync.rs`. Core: `assistant.ts`, settings sections. Web: assistant button and panel, voice fallback, palette, shortcuts, settings pages, models editor, player. Apple TV: the same. Website: catalog, agents, movies, shows and music pages.

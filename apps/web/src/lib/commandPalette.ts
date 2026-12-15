@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bot, Bug, CalendarDays, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { ArrowLeftRight, Bot, Bug, CalendarDays, Clapperboard, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
 import type { Schemas } from '@lithium/api-client'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
@@ -122,6 +122,7 @@ export function places(c: PaletteContext): PaletteItem[] {
     ),
     go('/settings', 'Settings', Settings),
     go('/settings/music-apps', 'Music apps', Headphones),
+    go('/settings/watch-history', 'Watch history', Clapperboard),
     go('/settings/agents', 'Agents & API', Bot),
     ...(c.canSwitch ? [go('/profiles', 'Switch profile', Repeat)] : []),
     ...libraryViews(c),

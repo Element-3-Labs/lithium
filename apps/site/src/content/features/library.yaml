@@ -10,6 +10,7 @@ sections:
       - Recognizes titles, years, seasons, episodes and albums from file names
       - Posters, backdrops, cast, ratings and track lists from TMDB, TVmaze and MusicBrainz
       - Fix a wrong match in two clicks, or set your own artwork
+      - Edit any title's info by hand, locked so refreshes keep it, with your own tags
     shot: library
     alt: A movie library shown as a grid of posters
   - heading: AI match, when you want it
@@ -27,6 +28,13 @@ sections:
       - Your own lists, from "Add to collection…" on any title
       - Smart collections that fill themselves from genre, years, rating and more
       - A Collections row on the library, and "Part of" on each title
+  - heading: Your watch history, everywhere
+    body: Link Trakt or Simkl in Settings → Watch history with a short code, and what you finish here is marked watched there, with your ratings and your Later list. What you watched, rated or listed there comes back for the titles in your libraries. Letterboxd works with its files and your diary.
+    points:
+      - Linked with a code shown on screen, even on a TV
+      - Watched titles, ratings and the watchlist both ways, every 15 minutes
+      - Your Letterboxd export imported, and an export Letterboxd imports
+      - New entries in your Letterboxd diary marked watched here
   - heading: Every doubt in one place
     body: The Matches page lists every unmatched or doubtful title. Fix them one by one from the keyboard, or let AI help with the unmatched ones in the background. Each AI guess shows how sure the model was and what it cost, so you decide what to keep.
     points:

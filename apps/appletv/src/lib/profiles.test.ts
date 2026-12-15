@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { libraryCount, merge, type Profile } from './profiles'
 
-const p = (uid: string, holder = false, library_ids: number[] = []): Profile => ({ id: 1, uid, display_name: uid, avatar_url: null, has_pin: false, max_age: null, library_ids, requests: true, holder })
+const p = (uid: string, holder = false, library_ids: number[] = []): Profile => ({ id: 1, uid, display_name: uid, avatar_url: null, has_pin: false, max_age: null, library_ids, requests: true, holder, blocked_tags: [] })
 
 describe('merge', () => {
   it('joins profiles by uid and the holder as one, the holder first', () => {

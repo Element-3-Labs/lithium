@@ -128,7 +128,8 @@ async fn read_tracks(
     for ((id, album, library, _), genres) in tracks.iter().zip(read) {
         // Pending only: a track another pass read meanwhile isn't written twice.
         sqlx::query(
-            "UPDATE items SET genres = ?, genre_pending = 0 WHERE id = ? AND genre_pending != 0",
+            "UPDATE items SET genres = CASE WHEN instr(locked, '\"genres\"') > 0 THEN genres ELSE ? END, genre_pending = 0
+             WHERE id = ? AND genre_pending != 0",
         )
         .bind(serde_json::to_string(&genres)?)
         .bind(id)
@@ -182,7 +183,7 @@ async fn look_up(state: &AppState) -> anyhow::Result<Vec<i64>> {
         };
         sqlx::query(
             "UPDATE items SET mb_genres_pending = 0,
-                genres = CASE WHEN genres = '[]' THEN ? ELSE genres END WHERE id = ?",
+                genres = CASE WHEN genres = '[]' AND instr(locked, '\"genres\"') = 0 THEN ? ELSE genres END WHERE id = ?",
         )
         .bind(serde_json::to_string(&genres)?)
         .bind(id)
@@ -320,7 +321,7 @@ async fn fill_from_children(state: &AppState, parent: i64, kind: &str) -> anyhow
     if top.is_empty() {
         return Ok(());
     }
-    sqlx::query("UPDATE items SET genres = ? WHERE id = ? AND genres = '[]'")
+    sqlx::query("UPDATE items SET genres = ? WHERE id = ? AND genres = '[]' AND instr(locked, '\"genres\"') = 0")
         .bind(serde_json::to_string(&top)?)
         .bind(parent)
         .execute(&state.db)

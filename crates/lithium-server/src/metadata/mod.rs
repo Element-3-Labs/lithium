@@ -28,6 +28,7 @@ use sqlx::SqlitePool;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 
+use crate::api::edits::unless_locked;
 use crate::auth::NOW;
 use crate::events::EventBus;
 use crate::library::{ItemKind, parse};
@@ -86,6 +87,10 @@ pub struct ProviderUrls {
     /// Last.fm's API, and the page where people approve Lithium (scrobbling).
     pub lastfm_api: String,
     pub lastfm_auth: String,
+    /// Watch histories people link (`crate::tracking`).
+    pub trakt_api: String,
+    pub simkl_api: String,
+    pub letterboxd: String,
     pub radio_browser: String,
 }
 
@@ -107,6 +112,13 @@ impl Default for ProviderUrls {
                 .unwrap_or_else(|_| "https://ws.audioscrobbler.com/2.0/".into()),
             lastfm_auth: std::env::var("LITHIUM_LASTFM_AUTH_URL")
                 .unwrap_or_else(|_| "https://www.last.fm/api/auth/".into()),
+            // Overridable so test servers (the e2e runner) sync with fake ones.
+            trakt_api: std::env::var("LITHIUM_TRAKT_URL")
+                .unwrap_or_else(|_| "https://api.trakt.tv".into()),
+            simkl_api: std::env::var("LITHIUM_SIMKL_URL")
+                .unwrap_or_else(|_| "https://api.simkl.com".into()),
+            letterboxd: std::env::var("LITHIUM_LETTERBOXD_URL")
+                .unwrap_or_else(|_| "https://letterboxd.com".into()),
             // Overridable so test servers (the e2e runner) talk to a fake LRCLIB.
             lrclib_api: std::env::var("LITHIUM_LRCLIB_URL")
                 .unwrap_or_else(|_| "https://lrclib.net/api".into()),
@@ -361,6 +373,8 @@ pub enum RefreshScope {
 }
 
 /// Items that have metadata at all.
+/// A refresh's sort title: kept while an admin locked it or the title (bound as `?2`).
+const SORT_TITLE: &str = "CASE WHEN instr(locked, '\"sort_title\"') > 0 OR instr(locked, '\"title\"') > 0 THEN sort_title ELSE coalesce(?2, sort_title) END";
 const REFRESHABLE: &str = "kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')";
 
 /// Marks items for a refresh and returns how many were queued; the agent does the work.
@@ -820,13 +834,15 @@ impl Agent {
                 scores.push(score);
             }
         }
-        sqlx::query(
-            "UPDATE items SET runtime = ?1, tagline = ?2, studios = ?3, scores = ?4, details_status = 'done', trailer_key = ?8,
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE items SET runtime = ?1, tagline = {}, studios = {}, scores = ?4, details_status = 'done', trailer_key = ?8,
                 content_rating = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN content_rating ELSE ?5 END,
                 min_age = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN min_age ELSE ?6 END,
                 rating_source = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN rating_source ELSE 'provider' END
              WHERE id = ?7",
-        )
+            unless_locked("tagline", "?2"),
+            unless_locked("studios", "?3"),
+        )))
         .bind(details.runtime)
         .bind(&details.tagline)
         .bind(json!(details.studios).to_string())
@@ -1146,13 +1162,18 @@ impl Agent {
             .map(|(k, v)| (k.to_owned(), json!(v)))
             .collect();
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE items SET title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
-                year = coalesce(?3, year), overview = coalesce(?4, overview), air_date = coalesce(?5, air_date),
-                genres = CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END,
+            "UPDATE items SET title = {}, sort_title = {SORT_TITLE},
+                year = {}, overview = {}, air_date = {},
+                genres = {},
                 external_ids = json_patch(?7, external_ids),
                 metadata_status = CASE WHEN metadata_status = 'matched' THEN 'matched' ELSE 'local' END,
                 details_status = 'pending', metadata_updated_at = {NOW}
-             WHERE id = ?8"
+             WHERE id = ?8",
+            unless_locked("title", "coalesce(?1, title)"),
+            unless_locked("year", "coalesce(?3, year)"),
+            unless_locked("overview", "coalesce(?4, overview)"),
+            unless_locked("air_date", "coalesce(?5, air_date)"),
+            unless_locked("genres", "CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END"),
         )))
         .bind(&nfo.title)
         .bind(nfo.title.as_deref().map(parse::sort_title))
@@ -1711,17 +1732,22 @@ impl Agent {
         let title = Some(matched.title.trim()).filter(|t| use_title && !t.is_empty());
         sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE items SET
-                title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
-                year = coalesce(?3, year), overview = ?4, air_date = ?5, external_ids = ?7,
+                title = {}, sort_title = {SORT_TITLE},
+                year = {}, overview = {}, air_date = {}, external_ids = ?7,
                 -- A match without genres keeps those the item has (an album's from its songs' tags);
                 -- music without them gets MusicBrainz's from a full lookup (`library::genres`).
-                genres = CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END,
-                mb_genres_pending = CASE WHEN kind IN ('artist', 'album') AND ?6 = '[]' THEN 1 ELSE 0 END,
+                genres = {},
+                mb_genres_pending = CASE WHEN kind IN ('artist', 'album') AND ?6 = '[]' AND instr(locked, '\"genres\"') = 0 THEN 1 ELSE 0 END,
                 poster_remote = ?8, backdrop_remote = ?9,
                 colors = CASE WHEN ?10 IS NOT NULL THEN ?10 WHEN local_poster IS NOT NULL THEN colors END,
                 provider_id = ?11, metadata_status = 'matched', metadata_updated_at = {NOW},
                 details_status = 'pending'
-             WHERE id = ?12"
+             WHERE id = ?12",
+            unless_locked("title", "coalesce(?1, title)"),
+            unless_locked("year", "coalesce(?3, year)"),
+            unless_locked("overview", "?4"),
+            unless_locked("air_date", "?5"),
+            unless_locked("genres", "CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END"),
         )))
         .bind(title)
         .bind(title.map(parse::sort_title))

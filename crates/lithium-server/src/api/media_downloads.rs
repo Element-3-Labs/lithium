@@ -20,7 +20,7 @@ use crate::AppState;
 use crate::api::items::visible_item;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiPath};
-use crate::library::{ItemKind, age_filter};
+use crate::library::ItemKind;
 
 /// How long a link may be opened after it was given.
 const LINK_LIFETIME: Duration = Duration::from_secs(10 * 60);
@@ -183,7 +183,7 @@ pub async fn link(
             "Downloads are off for this library.".into(),
         ));
     }
-    let age = age_filter("i", current.user.max_age);
+    let age = crate::parental::limits_filter("i", &current.user);
     let rows: Vec<Row> = if collection(item.kind) {
         sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH RECURSIVE tree(id) AS (

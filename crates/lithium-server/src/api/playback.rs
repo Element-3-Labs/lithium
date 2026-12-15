@@ -113,6 +113,7 @@ pub(crate) async fn record_progress(
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
         crate::scrobble::played(state, user.id, id, play, None).await?;
+        crate::tracking::watched(user.id);
     }
     Ok(())
 }
@@ -190,6 +191,7 @@ pub(crate) async fn record_offline(
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
         crate::scrobble::played(state, user.id, id, play, Some(&at)).await?;
+        crate::tracking::watched(user.id);
     }
     Ok(())
 }

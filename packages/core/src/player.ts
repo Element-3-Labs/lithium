@@ -82,7 +82,7 @@ export function subtitleLabel(track: Pick<Schemas['SubtitleTrack'], 'index' | 'l
 }
 
 /** Intro and credits times (seconds in the file), when the server knows them. */
-export type PlayerMarkers = { intro?: { start: number; end: number }; credits?: { start: number } }
+export type PlayerMarkers = { intro?: { start: number; end: number } | null; credits?: { start: number } | null }
 
 /**
  * The skip button for `position`: "Skip intro" inside the intro (to its end), "Skip credits" in the

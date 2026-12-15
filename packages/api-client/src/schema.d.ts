@@ -1701,6 +1701,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edits a title's metadata by hand (admins). Each field given is locked: refreshes keep it. */
+        patch: operations["edit_item_metadata"];
+        trace?: never;
+    };
     "/api/v1/items/{id}/metadata/candidates": {
         parameters: {
             query?: never;
@@ -2955,6 +2972,116 @@ export interface paths {
         post?: never;
         /** Revokes one of the signed-in person's API tokens. */
         delete: operations["revoke_api_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The watch histories the person linked, and which can be linked. */
+        get: operations["get_trackers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/letterboxd/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's watched films as a CSV file Letterboxd imports (letterboxd.com/import). */
+        get: operations["export_letterboxd"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/letterboxd/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Imports a Letterboxd export (the zip from letterboxd.com/settings/data, or one of its CSV
+         *     files): watched films, ratings, and the watchlist into Later, for films in the libraries.
+         */
+        post: operations["import_letterboxd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Links a service: Trakt or Simkl once the person approved the code (`409` while they
+         *     haven't), Letterboxd by member name. The first sync starts right away.
+         */
+        put: operations["link_tracker"];
+        post?: never;
+        /** Unlinks a service (what it brought here stays). */
+        delete: operations["delete_tracker"];
+        options?: never;
+        head?: never;
+        /** Turns syncing with a linked service on or off. */
+        patch: operations["update_tracker"];
+        trace?: never;
+    };
+    "/api/v1/me/tracking/{kind}/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts linking Trakt or Simkl: a code to type on the service's page, then link with it. */
+        post: operations["start_tracker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/{kind}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Syncs a linked service now; the link then shows what it did, or why it failed. */
+        post: operations["sync_tracker"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6256,6 +6383,10 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "actor" | "director" | "writer" | "creator";
+        Credits: {
+            /** Format: double */
+            start: number;
+        };
         /** @description An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB). */
         Curve: {
             bands: number[];
@@ -6320,6 +6451,24 @@ export interface components {
             id: number;
             last_used_at: string;
             name: string;
+        };
+        /** @description A device code the person approves on the service's site. */
+        DeviceCode: {
+            /** @description Link with this once approved. */
+            device_code: string;
+            /**
+             * Format: int64
+             * @description Seconds the code lasts.
+             */
+            expires_in: number;
+            /**
+             * Format: int64
+             * @description Seconds between tries to link.
+             */
+            interval: number;
+            url: string;
+            /** @description The code to type at `url`. */
+            user_code: string;
         };
         DeviceToken: {
             token: string;
@@ -7092,6 +7241,12 @@ export interface components {
             /** @description A local path or `smb://…`. */
             path?: string | null;
         };
+        Intro: {
+            /** Format: double */
+            end: number;
+            /** Format: double */
+            start: number;
+        };
         /** @description A pending invite. */
         Invite: {
             /** @description The secret code. Only returned once, when the invite is created. */
@@ -7186,6 +7341,8 @@ export interface components {
             length?: number | null;
             /** Format: int64 */
             library_id: number;
+            /** @description Fields an admin edited by hand; refreshes leave them alone. */
+            locked: string[];
             /** @description `pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`. */
             metadata_status: string;
             /**
@@ -7231,6 +7388,8 @@ export interface components {
              *     season's poster (else the show's). Null for everything else.
              */
             show_title?: string | null;
+            /** @description How it sorts: the title without a leading "The", "A" or "An", unless an admin set it. */
+            sort_title: string;
             /**
              * @description A streaming library's movie or show: `pending` while its first check runs, then
              *     `available` or `unavailable`. Null for everything else, and when the person has their own
@@ -7245,6 +7404,8 @@ export interface components {
             /** @description Studios (movies) or networks (shows). */
             studios: string[];
             tagline?: string | null;
+            /** @description Labels admins gave it. */
+            tags: string[];
             title: string;
             /**
              * Format: double
@@ -7407,6 +7568,23 @@ export interface components {
             token: string;
             /** @description Open this page to approve Lithium, then link Last.fm with `token`. */
             url: string;
+        };
+        LetterboxdImport: {
+            /**
+             * Format: int64
+             * @description Watched films, ratings and Later entries added.
+             */
+            added: number;
+            /**
+             * Format: int64
+             * @description Films that aren't in the libraries here.
+             */
+            missing: number;
+            /**
+             * Format: int64
+             * @description Rows read.
+             */
+            rows: number;
         };
         /**
          * @description How songs are brought to the same loudness ([`crate::loudness`]).
@@ -7715,6 +7893,11 @@ export interface components {
             plain?: string | null;
             synced?: components["schemas"]["Line"][] | null;
         };
+        /** @description An intro (from `start` to `end`) and where the credits start, in seconds of the file. */
+        Markers: {
+            credits?: null | components["schemas"]["Credits"];
+            intro?: null | components["schemas"]["Intro"];
+        };
         /** @description A provider entry an item could be matched to. */
         MatchCandidate: {
             /** @description It is the item's current match. */
@@ -7786,6 +7969,30 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description What an admin changes; a field left out stays as it is. Each field given is locked. */
+        MetadataEdit: {
+            /** @description Release or air date, `YYYY-MM-DD`; null clears it. */
+            air_date?: string | null;
+            genres?: string[] | null;
+            /** @description Empty clears it. */
+            overview?: string | null;
+            /** @description How it sorts; made from the title when the title changes and this is left out. */
+            sort_title?: string | null;
+            /** @description Studios (movies) or networks (shows). */
+            studios?: string[] | null;
+            /** @description Empty clears it. */
+            tagline?: string | null;
+            /** @description Labels; never locked (no provider sets them). */
+            tags?: string[] | null;
+            title?: string | null;
+            /** @description Fields to give back to the providers: unlocked, and the title is refreshed. */
+            unlock?: string[];
+            /**
+             * Format: int64
+             * @description Null clears it.
+             */
+            year?: number | null;
+        };
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
             language: string;
@@ -7805,8 +8012,12 @@ export interface components {
              * @description Movies and shows OMDb can score (they have an IMDb id).
              */
             omdb_total: number;
+            /** @description Whether a Simkl app (client id) is configured (people can then link Simkl). */
+            simkl_set: boolean;
             /** @description Whether a TMDB API key is configured. The key itself is never returned. */
             tmdb_api_key_set: boolean;
+            /** @description Whether a Trakt app (client id and secret) is configured (people can then link Trakt). */
+            trakt_set: boolean;
             /** @description Whether a TheTVDB API key is configured (optional: show cast and ratings). */
             tvdb_api_key_set: boolean;
             /** @description Whether a TheTVDB subscriber PIN is configured. */
@@ -8449,6 +8660,7 @@ export interface components {
             audio_tracks: components["schemas"]["AudioTrack"][];
             /** Format: double */
             duration?: number | null;
+            markers?: null | components["schemas"]["Markers"];
             method: components["schemas"]["Method"];
             /** @description Why this method was chosen, in plain words. */
             reasons: string[];
@@ -8642,7 +8854,11 @@ export interface components {
         };
         /** @description One of the family: the holder or a profile. */
         Profile: {
+            /** @description When set, only movies and shows with one of these tags are shown. */
+            allowed_tags?: string[] | null;
             avatar_url?: string | null;
+            /** @description Titles with any of these tags stay hidden. */
+            blocked_tags: string[];
             display_name: string;
             /** @description Whether opening it asks for a PIN. */
             has_pin: boolean;
@@ -8656,6 +8872,8 @@ export interface components {
             max_age?: number | null;
             /** @description Whether it may ask for titles. */
             requests: boolean;
+            /** @description Viewing hours (server time): outside them nothing plays. */
+            schedule?: components["schemas"]["Window"][] | null;
             /** @description The same on every server of the holder. */
             uid: string;
         };
@@ -8713,6 +8931,10 @@ export interface components {
             position: number;
         };
         PutProfile: {
+            /** @description Only movies and shows with one of these tags are shown; null or missing for no such limit. */
+            allowed_tags?: string[] | null;
+            /** @description Titles with any of these tags stay hidden. */
+            blocked_tags?: string[];
             display_name: string;
             /** @description The libraries it sees here: among the holder's. */
             library_ids: number[];
@@ -8725,6 +8947,8 @@ export interface components {
             pin?: string | null;
             /** @description Whether it may ask for titles (as the holder may); missing keeps it (new: yes). */
             requests?: boolean | null;
+            /** @description Viewing hours (server time); null or missing for any time. */
+            schedule?: components["schemas"]["Window"][] | null;
         };
         /**
          * @description The quality a device keeps videos in.
@@ -9852,6 +10076,40 @@ export interface components {
             /** @description The torrent's name, usually the release name. */
             name: string;
         };
+        Tracker: {
+            enabled: boolean;
+            /** @description `trakt`, `simkl` or `letterboxd`. */
+            kind: string;
+            last_error?: string | null;
+            /** @description The account name there. */
+            name: string;
+            /**
+             * Format: int64
+             * @description What the last sync added here, and sent there.
+             */
+            sync_added?: number | null;
+            /** Format: int64 */
+            sync_sent?: number | null;
+            /** @description When the last sync started (ISO 8601, UTC); none before the first. */
+            synced_at?: string | null;
+        };
+        TrackerLink: {
+            /**
+             * @description Trakt: the device code; Simkl: the user code (both from `…/device`, once approved);
+             *     Letterboxd: the member name.
+             */
+            code: string;
+        };
+        TrackerUpdate: {
+            enabled: boolean;
+        };
+        Trackers: {
+            linked: components["schemas"]["Tracker"][];
+            /** @description Whether Simkl can be linked (the server has a Simkl app). */
+            simkl_available: boolean;
+            /** @description Whether Trakt can be linked (the server has a Trakt app). */
+            trakt_available: boolean;
+        };
         /** @description A movie's or show's trailer. */
         Trailer: {
             /** @description A trailer file sits next to the media. */
@@ -10024,8 +10282,11 @@ export interface components {
             lastfm_api_key?: string | null;
             lastfm_api_secret?: string | null;
             omdb_api_key?: string | null;
+            simkl_client_id?: string | null;
             /** @description TMDB API key (v3 key or v4 read token). */
             tmdb_api_key?: string | null;
+            trakt_client_id?: string | null;
+            trakt_client_secret?: string | null;
             tvdb_api_key?: string | null;
             tvdb_pin?: string | null;
         };
@@ -10059,6 +10320,13 @@ export interface components {
             username?: string | null;
         };
         UpdateUser: components["schemas"]["ProfileFields"] & {
+            /** @description When set, only movies and shows tagged with one of these are shown; null removes it. */
+            allowed_tags?: string[] | null;
+            /**
+             * @description Titles tagged with any of these stay hidden (also an episode whose show has the tag).
+             *     Only for role `user`.
+             */
+            blocked_tags?: string[] | null;
             display_name?: string | null;
             /** @description Whether they may download media (when the server allows downloads). */
             downloads?: boolean | null;
@@ -10074,6 +10342,8 @@ export interface components {
             pin?: string | null;
             requests?: null | components["schemas"]["RequestPermission"];
             role?: null | components["schemas"]["Role"];
+            /** @description Viewing hours (server time): outside them nothing plays; null removes them. */
+            schedule?: components["schemas"]["Window"][] | null;
         };
         UpdateWanted: {
             /** @description Per-episode toggles, applied after `monitor`. */
@@ -10095,6 +10365,8 @@ export interface components {
         User: {
             /** @description UI preference: show paths, ids and expert settings. */
             advanced: boolean;
+            /** @description Only movies and shows tagged with one of these are shown to them; null shows everything. */
+            allowed_tags?: string[] | null;
             /** @description Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default. */
             audio_language?: string | null;
             /**
@@ -10102,6 +10374,8 @@ export interface components {
              *     it serves the email's Gravatar (404 when there is none). Null with neither.
              */
             avatar_url?: string | null;
+            /** @description Titles tagged with one of these are hidden from them. */
+            blocked_tags: string[];
             /** @description Whether they can download now: their permission, and the server allows downloads. */
             can_download: boolean;
             /** @description Language of descriptions and metadata (`fr-FR`). Null: the device's. */
@@ -10135,6 +10409,8 @@ export interface components {
             /** @description Whether this person may ask for titles. */
             requests: components["schemas"]["RequestPermission"];
             role: components["schemas"]["Role"];
+            /** @description When they may watch (the server's local time); null for any time. */
+            schedule?: components["schemas"]["Window"][] | null;
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
             /** @description Others see this person's avatar on what they watched (Home → Top watched). */
@@ -10290,6 +10566,15 @@ export interface components {
             /** @description The QR code's text, to draw and scan (it changes every few seconds). */
             qr?: string | null;
             state: components["schemas"]["LinkState"];
+        };
+        /**
+         * @description Hours someone may watch: on `days` (1 Monday to 7 Sunday), from `from` to `to` (`HH:MM`; `to`
+         *     may be `24:00`, and before `from` it runs past midnight into the next day).
+         */
+        Window: {
+            days: number[];
+            from: string;
+            to: string;
         };
     };
     responses: never;
@@ -14354,6 +14639,56 @@ export interface operations {
             };
         };
     };
+    edit_item_metadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     match_candidates: {
         parameters: {
             query?: {
@@ -17970,6 +18305,308 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_trackers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
+                };
+            };
+        };
+    };
+    export_letterboxd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV: Title, Year, tmdbID, imdbID, WatchedDate, Rating10 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+        };
+    };
+    import_letterboxd: {
+        parameters: {
+            query?: {
+                /** @description The file is a watchlist.csv (its columns are those of watched.csv). */
+                watchlist?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The zip, or a CSV file */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterboxdImport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    link_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt` or `simkl` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCode"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
                 };
             };
             404: {

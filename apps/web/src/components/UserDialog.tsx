@@ -1,7 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { limitsBody, limitsDraft, unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
 import AvatarPicker from '@/components/AvatarPicker'
+import ParentalLimits from '@/components/ParentalLimits'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -42,6 +43,7 @@ function initial(u: User | undefined) {
     requests: (u?.requests ?? 'allowed') as User['requests'],
     // New accounts are local: allowed by default.
     downloads: u?.downloads ?? true,
+    limits: limitsDraft(u),
   }
 }
 
@@ -109,6 +111,7 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
       const client = api()
       let id: number
       const kids = watches ? form.max_age : undefined
+      const limits = watches ? limitsBody(form.limits) : undefined
       if (user) {
         id = user.id
         await unwrap(
@@ -123,17 +126,18 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
               max_age: kids,
               requests: watches ? form.requests : undefined,
               downloads: isOwner ? undefined : form.downloads,
+              ...limits,
             },
           }),
         )
       } else {
         const body = { display_name: form.display_name, username: form.username, password: form.password, role: form.role }
         id = (await unwrap(client.POST('/api/v1/users', { body }))).id
-        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed') || !form.downloads) {
+        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed') || !form.downloads || limits) {
           await unwrap(
             client.PATCH('/api/v1/users/{id}', {
               params: { path: { id } },
-              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined, downloads: form.downloads ? undefined : false },
+              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined, downloads: form.downloads ? undefined : false, ...limits },
             }),
           )
         }
@@ -260,6 +264,12 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
               <p className="text-sm text-muted-foreground">
                 Kids only see movies and shows rated for their age, and appear on shared screens without a PIN. Unrated movies and shows stay hidden from them.
               </p>
+            </fieldset>
+          )}
+          {watches && (
+            <fieldset className="flex flex-col gap-4">
+              <legend className="mb-2 text-sm font-medium">Tags and viewing hours</legend>
+              <ParentalLimits value={form.limits} onChange={(limits) => set({ limits })} />
             </fieldset>
           )}
           {watches && (

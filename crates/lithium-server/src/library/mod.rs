@@ -175,9 +175,9 @@ const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rs
 async fn with_folders(
     state: &AppState,
     row: LibraryRow,
-    max_age: Option<i64>,
+    user: &crate::auth::User,
 ) -> Result<Library, ApiError> {
-    let age = age_filter("items", max_age);
+    let age = crate::parental::limits_filter("items", user);
     let shown_item = shown("items");
     let folders =
         sqlx::query_scalar("SELECT path FROM library_folders WHERE library_id = ? ORDER BY path")
@@ -210,7 +210,7 @@ async fn with_folders(
          ORDER BY poster_url IS NULL, i.metadata_updated_at DESC, i.sort_title LIMIT 8",
         crate::api::items::poster_url("i"),
         shown("i"),
-        age_filter("i", max_age),
+        crate::parental::limits_filter("i", user),
     )))
     .bind(row.id)
     .fetch_all(&state.db)
@@ -397,7 +397,7 @@ pub fn item_visible(item: &str, user: &CurrentUser) -> String {
         in_chosen_language(item, user),
         shown(item),
         library_access(&format!("{item}.library_id"), user),
-        age_filter(item, user.user.max_age)
+        crate::parental::limits_filter(item, &user.user)
     )
 }
 
@@ -415,7 +415,7 @@ pub async fn visible_library(
     .bind(id)
     .fetch_optional(&state.db)
     .await?;
-    with_folders(state, row.ok_or(ApiError::NotFound)?, user.user.max_age).await
+    with_folders(state, row.ok_or(ApiError::NotFound)?, &user.user).await
 }
 
 /// Every library `user` may see, by name.
@@ -433,7 +433,7 @@ pub async fn visible_libraries(
     .await?;
     let mut libraries = Vec::with_capacity(rows.len());
     for row in rows {
-        libraries.push(with_folders(state, row, user.user.max_age).await?);
+        libraries.push(with_folders(state, row, &user.user).await?);
     }
     Ok(libraries)
 }

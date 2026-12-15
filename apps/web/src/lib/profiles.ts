@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { type Limits, unwrap } from '@lithium/core'
 import { deviceName } from './connection'
 import { flushProgress } from './offline/progress'
 import { api, patchServer, inUse, servers, type ServerEntry } from './servers'
@@ -109,7 +109,7 @@ async function open(member: Member, pin?: string): Promise<void> {
   swapDeviceState(before, member.uid)
 }
 
-export type Draft = { display_name: string; max_age: number | null; requests: boolean; pin?: string }
+export type Draft = { display_name: string; max_age: number | null; requests: boolean; pin?: string } & Partial<Limits>
 
 /**
  * Saves profile `uid` on every server the holder is signed in to, with that server's libraries

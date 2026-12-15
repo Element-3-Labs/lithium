@@ -5707,6 +5707,81 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/items/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Edits a title's metadata by hand (admins). Each field given is locked: refreshes keep it.",
+        "operationId": "edit_item_metadata",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/items/{id}/metadata/candidates": {
       "get": {
         "tags": [
@@ -10895,6 +10970,419 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The watch histories the person linked, and which can be linked.",
+        "operationId": "get_trackers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/tracking/letterboxd/export": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The person's watched films as a CSV file Letterboxd imports (letterboxd.com/import).",
+        "operationId": "export_letterboxd",
+        "responses": {
+          "200": {
+            "description": "CSV: Title, Year, tmdbID, imdbID, WatchedDate, Rating10",
+            "content": {
+              "text/csv": {}
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/tracking/letterboxd/import": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Imports a Letterboxd export (the zip from letterboxd.com/settings/data, or one of its CSV\nfiles): watched films, ratings, and the watchlist into Later, for films in the libraries.",
+        "operationId": "import_letterboxd",
+        "parameters": [
+          {
+            "name": "watchlist",
+            "in": "query",
+            "description": "The file is a watchlist.csv (its columns are those of watched.csv).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The zip, or a CSV file",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking/{kind}": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Links a service: Trakt or Simkl once the person approved the code (`409` while they\nhaven't), Letterboxd by member name. The first sync starts right away.",
+        "operationId": "link_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Unlinks a service (what it brought here stays).",
+        "operationId": "delete_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Turns syncing with a linked service on or off.",
+        "operationId": "update_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking/{kind}/device": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Starts linking Trakt or Simkl: a code to type on the service's page, then link with it.",
+        "operationId": "start_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt` or `simkl`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCode"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking/{kind}/sync": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Syncs a linked service now; the link then shows what it did, or why it failed.",
+        "operationId": "sync_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
                 }
               }
             }
@@ -22647,6 +23135,18 @@
           "creator"
         ]
       },
+      "Credits": {
+        "type": "object",
+        "required": [
+          "start"
+        ],
+        "properties": {
+          "start": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Curve": {
         "type": "object",
         "description": "An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB).",
@@ -22840,6 +23340,40 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "DeviceCode": {
+        "type": "object",
+        "description": "A device code the person approves on the service's site.",
+        "required": [
+          "device_code",
+          "user_code",
+          "url",
+          "interval",
+          "expires_in"
+        ],
+        "properties": {
+          "device_code": {
+            "type": "string",
+            "description": "Link with this once approved."
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds the code lasts."
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds between tries to link."
+          },
+          "url": {
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string",
+            "description": "The code to type at `url`."
           }
         }
       },
@@ -24969,6 +25503,23 @@
           }
         }
       },
+      "Intro": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "number",
+            "format": "double"
+          },
+          "start": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Invite": {
         "type": "object",
         "description": "A pending invite.",
@@ -25074,7 +25625,10 @@
           "watched",
           "play_count",
           "studios",
-          "scores"
+          "scores",
+          "sort_title",
+          "locked",
+          "tags"
         ],
         "properties": {
           "added_at": {
@@ -25226,6 +25780,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "locked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields an admin edited by hand; refreshes leave them alone."
+          },
           "metadata_status": {
             "type": "string",
             "description": "`pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`."
@@ -25328,6 +25889,10 @@
             ],
             "description": "An episode's show, as rows show it: the show's title, the season's number, and the\nseason's poster (else the show's). Null for everything else."
           },
+          "sort_title": {
+            "type": "string",
+            "description": "How it sorts: the title without a leading \"The\", \"A\" or \"An\", unless an admin set it."
+          },
           "stream_state": {
             "type": [
               "string",
@@ -25354,6 +25919,13 @@
               "string",
               "null"
             ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels admins gave it."
           },
           "title": {
             "type": "string"
@@ -25785,6 +26357,31 @@
           "url": {
             "type": "string",
             "description": "Open this page to approve Lithium, then link Last.fm with `token`."
+          }
+        }
+      },
+      "LetterboxdImport": {
+        "type": "object",
+        "required": [
+          "rows",
+          "added",
+          "missing"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Watched films, ratings and Later entries added."
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Films that aren't in the libraries here."
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows read."
           }
         }
       },
@@ -26602,6 +27199,32 @@
           }
         }
       },
+      "Markers": {
+        "type": "object",
+        "description": "An intro (from `start` to `end`) and where the credits start, in seconds of the file.",
+        "properties": {
+          "credits": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Credits"
+              }
+            ]
+          },
+          "intro": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Intro"
+              }
+            ]
+          }
+        }
+      },
       "MatchCandidate": {
         "type": "object",
         "description": "A provider entry an item could be matched to.",
@@ -26806,6 +27429,91 @@
           }
         }
       },
+      "MetadataEdit": {
+        "type": "object",
+        "description": "What an admin changes; a field left out stays as it is. Each field given is locked.",
+        "properties": {
+          "air_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Release or air date, `YYYY-MM-DD`; null clears it."
+          },
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty clears it."
+          },
+          "sort_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it sorts; made from the title when the title changes and this is left out."
+          },
+          "studios": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Studios (movies) or networks (shows)."
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty clears it."
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels; never locked (no provider sets them)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unlock": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields to give back to the providers: unlocked, and the title is refreshed."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Null clears it."
+          }
+        },
+        "additionalProperties": false
+      },
       "MetadataSettings": {
         "type": "object",
         "required": [
@@ -26816,7 +27524,9 @@
           "omdb_api_key_set",
           "omdb_total",
           "omdb_scored",
-          "lastfm_api_key_set"
+          "lastfm_api_key_set",
+          "trakt_set",
+          "simkl_set"
         ],
         "properties": {
           "language": {
@@ -26848,9 +27558,17 @@
             "format": "int64",
             "description": "Movies and shows OMDb can score (they have an IMDb id)."
           },
+          "simkl_set": {
+            "type": "boolean",
+            "description": "Whether a Simkl app (client id) is configured (people can then link Simkl)."
+          },
           "tmdb_api_key_set": {
             "type": "boolean",
             "description": "Whether a TMDB API key is configured. The key itself is never returned."
+          },
+          "trakt_set": {
+            "type": "boolean",
+            "description": "Whether a Trakt app (client id and secret) is configured (people can then link Trakt)."
           },
           "tvdb_api_key_set": {
             "type": "boolean",
@@ -28629,6 +29347,17 @@
             ],
             "format": "double"
           },
+          "markers": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Markers",
+                "description": "Where the intro and the credits are, when the server found them."
+              }
+            ]
+          },
           "method": {
             "$ref": "#/components/schemas/Method"
           },
@@ -29207,14 +29936,32 @@
           "has_pin",
           "library_ids",
           "requests",
-          "holder"
+          "holder",
+          "blocked_tags"
         ],
         "properties": {
+          "allowed_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When set, only movies and shows with one of these tags are shown."
+          },
           "avatar_url": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "blocked_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles with any of these tags stay hidden."
           },
           "display_name": {
             "type": "string"
@@ -29249,6 +29996,16 @@
           "requests": {
             "type": "boolean",
             "description": "Whether it may ask for titles."
+          },
+          "schedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "description": "Viewing hours (server time): outside them nothing plays."
           },
           "uid": {
             "type": "string",
@@ -29406,6 +30163,23 @@
           "library_ids"
         ],
         "properties": {
+          "allowed_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only movies and shows with one of these tags are shown; null or missing for no such limit."
+          },
+          "blocked_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles with any of these tags stay hidden."
+          },
           "display_name": {
             "type": "string"
           },
@@ -29438,6 +30212,16 @@
               "null"
             ],
             "description": "Whether it may ask for titles (as the holder may); missing keeps it (new: yes)."
+          },
+          "schedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "description": "Viewing hours (server time); null or missing for any time."
           }
         }
       },
@@ -32786,6 +33570,102 @@
           }
         }
       },
+      "Tracker": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`trakt`, `simkl` or `letterboxd`."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The account name there."
+          },
+          "sync_added": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the last sync added here, and sent there."
+          },
+          "sync_sent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "synced_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the last sync started (ISO 8601, UTC); none before the first."
+          }
+        }
+      },
+      "TrackerLink": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Trakt: the device code; Simkl: the user code (both from `…/device`, once approved);\nLetterboxd: the member name."
+          }
+        }
+      },
+      "TrackerUpdate": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Trackers": {
+        "type": "object",
+        "required": [
+          "trakt_available",
+          "simkl_available",
+          "linked"
+        ],
+        "properties": {
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tracker"
+            }
+          },
+          "simkl_available": {
+            "type": "boolean",
+            "description": "Whether Simkl can be linked (the server has a Simkl app)."
+          },
+          "trakt_available": {
+            "type": "boolean",
+            "description": "Whether Trakt can be linked (the server has a Trakt app)."
+          }
+        }
+      },
       "Trailer": {
         "type": "object",
         "description": "A movie's or show's trailer.",
@@ -33321,12 +34201,30 @@
               "null"
             ]
           },
+          "simkl_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tmdb_api_key": {
             "type": [
               "string",
               "null"
             ],
             "description": "TMDB API key (v3 key or v4 read token)."
+          },
+          "trakt_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trakt_client_secret": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tvdb_api_key": {
             "type": [
@@ -33463,6 +34361,26 @@
           {
             "type": "object",
             "properties": {
+              "allowed_tags": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "When set, only movies and shows tagged with one of these are shown; null removes it."
+              },
+              "blocked_tags": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Titles tagged with any of these stay hidden (also an episode whose show has the tag).\nOnly for role `user`."
+              },
               "display_name": {
                 "type": [
                   "string",
@@ -33519,6 +34437,16 @@
                     "description": "`admin` or `user`. The owner's role cannot change; remote accounts are always `user`."
                   }
                 ]
+              },
+              "schedule": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/Window"
+                },
+                "description": "Viewing hours (server time): outside them nothing plays; null removes them."
               }
             }
           }
@@ -33579,6 +34507,7 @@
           "keep_finished_in_later",
           "subtitle_mode",
           "has_pin",
+          "blocked_tags",
           "requests",
           "downloads",
           "can_download"
@@ -33587,6 +34516,16 @@
           "advanced": {
             "type": "boolean",
             "description": "UI preference: show paths, ids and expert settings."
+          },
+          "allowed_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only movies and shows tagged with one of these are shown to them; null shows everything."
           },
           "audio_language": {
             "type": [
@@ -33601,6 +34540,13 @@
               "null"
             ],
             "description": "Profile photo URL; it changes whenever the photo does. Without a photo but with an email,\nit serves the email's Gravatar (404 when there is none). Null with neither."
+          },
+          "blocked_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles tagged with one of these are hidden from them."
           },
           "can_download": {
             "type": "boolean",
@@ -33675,6 +34621,16 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "schedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "description": "When they may watch (the server's local time); null for any time."
           },
           "setup_dismissed": {
             "type": "boolean",
@@ -34099,6 +35055,32 @@
             "$ref": "#/components/schemas/LinkState"
           }
         }
+      },
+      "Window": {
+        "type": "object",
+        "description": "Hours someone may watch: on `days` (1 Monday to 7 Sunday), from `from` to `to` (`HH:MM`; `to`\nmay be `24:00`, and before `from` it runs past midnight into the next day).",
+        "required": [
+          "days",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {

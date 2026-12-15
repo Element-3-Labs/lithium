@@ -477,9 +477,10 @@ function Play() {
   }
 
   const next = context?.next
-  const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration)))
-  // shortcut: the server gives no intro or credits markers yet, so this stays empty (as on the web).
-  const skip = error ? null : skipAt(position, undefined, upNextShows)
+  // The intro and credits the server found in the file (web MediaPlayer).
+  const markers = session?.markers ?? undefined
+  const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
+  const skip = error ? null : skipAt(position, markers, upNextShows)
   function playNext(episode = next) {
     if (autoNext.current || !episode) return
     autoNext.current = true

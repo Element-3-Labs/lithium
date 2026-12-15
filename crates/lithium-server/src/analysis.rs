@@ -81,6 +81,7 @@ pub fn spawn(state: AppState) {
                     {
                         listener.analysis.request();
                         listener.loudness.notify_one();
+                        listener.markers.notify_one();
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,

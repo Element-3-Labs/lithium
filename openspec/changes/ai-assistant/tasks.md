@@ -1,6 +1,6 @@
 ## 1. Server
 
-- [x] 1.1 Migration 0094: model owners, "for everyone", tools check, person's model, recaps cache
+- [x] 1.1 Migration 0098: model owners, "for everyone", tools check, person's model, recaps cache
 - [x] 1.2 `ai::chat` with tool calling (Anthropic, OpenAI formats), `calls_tools`; unit tests
 - [x] 1.3 Models: owners, `/me/models`, everyone's flag, tools check on test
 - [x] 1.4 `/assistant`, `/assistant/settings`, `/me/assistant`, `/assistant/recap`

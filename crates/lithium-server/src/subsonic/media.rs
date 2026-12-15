@@ -18,6 +18,7 @@ pub(crate) async fn stream(
     parts: Parts,
     download: bool,
 ) -> Result<Response, Fail> {
+    crate::parental::may_play_now(&user.user)?;
     let song = music_api::one_song(state, user, params.id("id")?).await?;
     let Some(path) = song.path.as_deref() else {
         return Err(Fail::not_found());

@@ -74,6 +74,9 @@ pub struct PlaybackSession {
     pub audio_stream: Option<i64>,
     pub audio_tracks: Vec<AudioTrack>,
     pub subtitle_tracks: Vec<SubtitleTrack>,
+    /// Where the intro and the credits are, when the server found them.
+    #[serde(default)]
+    pub markers: Option<crate::markers::Markers>,
 }
 
 /// Decides how to play a file on this client and starts a playback session.
@@ -153,6 +156,7 @@ pub(crate) async fn start_file(
             "gain_db is between -40 and 20 dB".into(),
         ));
     }
+    crate::parental::may_play_now(&current.user)?;
     if id < 0 {
         return crate::linked::start(state, current, -id, request).await;
     }
@@ -211,9 +215,9 @@ pub(crate) async fn start_file(
         )
         .await?
     };
-    Ok(session_response(
-        &session, decision, &info, start, &external,
-    ))
+    let mut response = session_response(&session, decision, &info, start, &external);
+    response.markers = crate::markers::of_file(&state.db, id).await?;
+    Ok(response)
 }
 
 /// Waits (up to `FIRST_SEGMENT_WAIT`) until a conversion has written its first segment, or failed:
@@ -267,6 +271,7 @@ pub(crate) fn session_response(
         url,
         start,
         duration: info.duration,
+        markers: None,
         reasons: decision.reasons,
         audio_stream: decision.audio.map(|(index, _)| index),
         audio_tracks: info

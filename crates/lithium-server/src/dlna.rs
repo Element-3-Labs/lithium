@@ -524,7 +524,7 @@ pub fn parse_ssdp(message: &str) -> Ssdp {
 }
 
 /// Every text element of `xml`, with its path of local names (`root/device/friendlyName`).
-fn leaves(xml: &str) -> Vec<(String, String)> {
+pub(crate) fn leaves(xml: &str) -> Vec<(String, String)> {
     let mut reader = Reader::from_str(xml);
     let mut path: Vec<String> = Vec::new();
     let mut text = String::new();

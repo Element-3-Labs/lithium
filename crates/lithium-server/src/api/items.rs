@@ -120,6 +120,17 @@ pub struct Item {
     pub country: Option<String>,
     #[sqlx(default)]
     pub directory_id: Option<String>,
+    /// How it sorts: the title without a leading "The", "A" or "An", unless an admin set it.
+    #[sqlx(default)]
+    pub sort_title: String,
+    /// Fields an admin edited by hand; refreshes leave them alone.
+    #[sqlx(default)]
+    #[schema(value_type = Vec<String>)]
+    pub locked: DbJson<Vec<String>>,
+    /// Labels admins gave it.
+    #[sqlx(default)]
+    #[schema(value_type = Vec<String>)]
+    pub tags: DbJson<Vec<String>>,
     /// A radio (kind `mix`): what it plays. Null for everything else.
     #[sqlx(default)]
     #[schema(value_type = Option<crate::radio::mix::MixRules>)]
@@ -399,7 +410,7 @@ fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
          AND (NOT ?5 OR {UNWATCHED}) AND (NOT ?6 OR {ROTTEN_TOMATOES} >= 60) AND {shown} AND {} AND {}",
-        library::age_filter("i", current.user.max_age),
+        crate::parental::limits_filter("i", &current.user),
         library::in_chosen_language("i", current)
     )
 }
@@ -541,10 +552,10 @@ const PERSON_LANGUAGE: &str = "(SELECT u.content_language FROM users u WHERE u.i
 fn item_columns() -> String {
     let (track_gain, album_gain) = (crate::loudness::track_gain(), crate::loudness::album_gain());
     format!(
-        "i.id, i.library_id, i.parent_id, i.kind, coalesce(nullif(tr.title, ''), i.title) AS title, i.year, i.index_number, i.added_at,
+        "i.id, i.library_id, i.parent_id, i.kind, {} AS title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
-    coalesce(nullif(tr.overview, ''), i.overview) AS overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
-    i.content_rating, i.min_age, i.rating_source, i.runtime, coalesce(nullif(tr.tagline, ''), i.tagline) AS tagline, i.studios, i.scores,
+    {} AS overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
+    i.content_rating, i.min_age, i.rating_source, i.runtime, {} AS tagline, i.studios, i.scores, i.sort_title, i.locked, i.tags,
     (SELECT a.state FROM availability a WHERE a.item_id = i.id AND NOT {OWN_COPY}) AS stream_state,
     {} AS poster_url,
     CASE WHEN i.kind = 'episode' THEN (SELECT coalesce((SELECT nullif(t.title, '') FROM item_translations t WHERE t.item_id = g.id AND t.language = {PERSON_LANGUAGE}), g.title)
@@ -576,10 +587,20 @@ fn item_columns() -> String {
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
+        translated("title"),
+        translated("overview"),
+        translated("tagline"),
         poster_url("i"),
         poster_url("p"),
         watched_sql("?1"),
         unwatched_under!(),
+    )
+}
+
+/// Column `field` of `i` in the person's language (`tr`), unless an admin edited it by hand.
+fn translated(field: &str) -> String {
+    format!(
+        "CASE WHEN instr(i.locked, '\"{field}\"') > 0 THEN i.{field} ELSE coalesce(nullif(tr.{field}, ''), i.{field}) END"
     )
 }
 
@@ -615,7 +636,7 @@ pub(crate) async fn visible_item(
     user: &CurrentUser,
     id: i64,
 ) -> Result<Item, ApiError> {
-    let age = library::age_filter("i", user.user.max_age);
+    let age = crate::parental::limits_filter("i", &user.user);
     // A hidden streaming title (no playable release) is for admins (from its library's filter);
     // while its first check runs, its page opens for anyone who can see the library.
     let shown = if library::is_admin(user) {
@@ -759,7 +780,7 @@ pub async fn genres(
          WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          GROUP BY g.value ORDER BY count(*) DESC, g.value",
         library::shown("i"),
-        library::age_filter("i", current.user.max_age)
+        crate::parental::limits_filter("i", &current.user)
     )))
     .bind(id)
     .fetch_all(&state.db)
@@ -893,7 +914,7 @@ pub async fn children(
     visible_item(&state, &current, id).await?;
     let children = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE i.parent_id = ?2 AND {} ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id",
-        library::age_filter("i", current.user.max_age)
+        crate::parental::limits_filter("i", &current.user)
     ))))
     .bind(current.user.id)
     .bind(id)
@@ -948,7 +969,7 @@ async fn playable(
              LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
              WHERE i.kind IN ('track', 'video') AND {scope} AND {}
              ORDER BY {order} LIMIT {PLAYABLE_LIMIT}",
-            library::age_filter("i", current.user.max_age)
+            crate::parental::limits_filter("i", &current.user)
         ),
     )))
     .bind(current.user.id)

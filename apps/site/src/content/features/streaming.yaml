@@ -50,6 +50,7 @@ sections:
     points:
       - Continue watching and Up next on Home
       - Next episode starts on its own
+      - Skip intro and Skip credits, found by listening to each season, with no markers needed in your files
       - Cast to another screen in your home
     shot: home
     alt: Home with the Continue watching row

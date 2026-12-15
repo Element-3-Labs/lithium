@@ -102,6 +102,7 @@ async fn play(
     parts: Parts,
     universal: bool,
 ) -> Result<Response, ApiError> {
+    crate::parental::may_play_now(&user.user)?;
     let song = song(state, user, id).await?;
     let path = song.path.clone().ok_or(ApiError::NotFound)?;
     let suffix = music_api::suffix(&path);
@@ -154,6 +155,7 @@ async fn file(
     parts: Parts,
     download: bool,
 ) -> Result<Response, ApiError> {
+    crate::parental::may_play_now(&user.user)?;
     let song = song(state, user, id).await?;
     if download && !convert::may_download(state, user, &song).await? {
         return Err(ApiError::Forbidden);
