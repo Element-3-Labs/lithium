@@ -42,10 +42,13 @@ export const session = {
 
 /**
  * Who is signed in on one server (`null`: signed out or refused). Throws when it can't be reached, or
- * doesn't answer in 8 s (a tunnel: the app starts anyway, its kept titles playable).
+ * doesn't answer in 8 s (a tunnel: the app starts anyway, its kept titles playable). The page's own
+ * server just answered (it served the page) and has no stored sign-in to fall back on: it gets all
+ * the time a slow link needs, instead of sending the person to sign in.
  */
 async function whoAmI(key: string): Promise<User | null> {
-  const { data, response } = await api(key).GET('/api/v1/me', { signal: AbortSignal.timeout(8000) })
+  const own = servers.get().find((s) => s.key === key)?.url === ''
+  const { data, response } = await api(key).GET('/api/v1/me', { signal: own ? undefined : AbortSignal.timeout(8000) })
   return response.ok ? (data ?? null) : null
 }
 
