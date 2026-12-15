@@ -9,7 +9,10 @@ use tracing_subscriber::util::SubscriberInitExt;
 /// The buffer layer as the process's subscriber, as `init_logging` installs it (once per process).
 fn install_buffer() {
     let _ = tracing_subscriber::registry()
-        .with(logbuffer::BufferLayer::new(logbuffer::global()))
+        .with(logbuffer::BufferLayer::new(&[
+            logbuffer::global(),
+            logbuffer::recent(),
+        ]))
         .try_init();
 }
 
@@ -72,4 +75,40 @@ async fn an_error_during_a_request_carries_its_request_id() {
             .any(|l| l.level == "ERROR" && l.request_id.as_deref() == Some(id.as_str())),
         "no error line with request id {id}: {lines:?}"
     );
+}
+
+#[tokio::test]
+async fn admins_read_recent_lines_and_only_the_new_ones() {
+    install_buffer();
+    let (state, _data) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (_, user) = create_user(&app, &owner, "mia", "user").await;
+
+    tracing::info!(library = "Films", "an info line for the logs page");
+    let response = call(&app, Method::GET, "/api/v1/server/logs", Some(&owner), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let lines = json(response).await;
+    let line = lines
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["message"] == "an info line for the logs page")
+        .expect("the info line");
+    assert_eq!(line["level"], "INFO");
+    assert_eq!(line["fields"], "library=\"Films\"");
+
+    let id = line["id"].as_u64().unwrap();
+    let path = format!("/api/v1/server/logs?after={id}");
+    let newer = json(call(&app, Method::GET, &path, Some(&owner), None).await).await;
+    assert!(
+        newer
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|l| l["id"].as_u64().unwrap() > id)
+    );
+
+    let refused = call(&app, Method::GET, "/api/v1/server/logs", Some(&user), None).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 }

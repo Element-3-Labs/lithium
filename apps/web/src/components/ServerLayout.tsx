@@ -55,6 +55,7 @@ const SETTING_GROUPS = [
       { path: '/settings/notifications', label: 'Notifications' },
       { path: '/settings/backups', label: 'Backups' },
       { path: '/settings/models', label: 'AI models' },
+      { path: '/logs', label: 'Logs' },
     ],
   },
 ]

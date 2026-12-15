@@ -24,6 +24,7 @@ pub(crate) mod items;
 mod libraries;
 mod linked;
 mod links;
+mod logs;
 pub mod manager;
 mod matches;
 pub(crate) mod me;
@@ -342,6 +343,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(matches::check))
         .routes(routes!(activity::list))
         .routes(routes!(diagnostics::diagnostics))
+        .routes(routes!(logs::list))
         .routes(routes!(activity::cancel))
         .routes(routes!(activity::pause))
         .routes(routes!(activity::resume))
@@ -591,6 +593,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server-links/codes",
     "GET /server/channels",
     "GET /server/email",
+    "GET /server/logs",
     "GET /server/warnings",
     "GET /server/whatsapp",
     "GET /server/whatsapp/groups",

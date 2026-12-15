@@ -36,6 +36,12 @@ sections:
     body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it.
     points:
       - Every scan, artwork and conversion job in one list
+  - heading: Logs in the app
+    body: No terminal needed to see what went wrong. Logs shows what the server wrote since it started, newest first and live, each request with its address.
+    points:
+      - Filter by level, by area or by words
+      - Copy or download the lines to send with a bug report
+      - Admins only, kept in memory, never written to disk
   - heading: Full control, from any app
     body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default; expert options wait behind Advanced.
     points:

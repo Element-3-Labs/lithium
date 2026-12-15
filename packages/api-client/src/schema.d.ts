@@ -4074,6 +4074,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's recent log lines, oldest first: the last 5,000 from INFO up, kept in memory since
+         *     it started (admins). Poll with `after` set to the last id seen to get only the new ones.
+         */
+        get: operations["server_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/restore/apply": {
         parameters: {
             query?: never;
@@ -7216,6 +7236,11 @@ export interface components {
         LogLine: {
             /** @description Other fields of the event, `name=value` separated by spaces. */
             fields: string;
+            /**
+             * Format: int64
+             * @description Counts up from 1 in its buffer: what a reader has already seen.
+             */
+            id: number;
             level: string;
             message: string;
             /** @description The `x-request-id` of the request it happened in, if any. */
@@ -20282,6 +20307,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeliveryTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    server_logs: {
+        parameters: {
+            query?: {
+                /** @description Only the lines after this line id (0 or none: every line kept). */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogLine"][];
                 };
             };
             403: {

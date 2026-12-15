@@ -246,8 +246,8 @@ pub async fn server_name(config: &Config, new: Option<&str>) -> Result<String> {
     Ok(name)
 }
 
-/// Installs the global log subscriber: stdout (pretty or JSON lines), and the in-memory buffer
-/// of recent warnings and errors that diagnostics read.
+/// Installs the global log subscriber: stdout (pretty or JSON lines), and the in-memory buffers
+/// of recent warnings and errors that diagnostics read, and of recent lines the Logs page reads.
 pub fn init_logging(config: &Config) -> Result<()> {
     let filter = EnvFilter::try_new(&config.log)
         .with_context(|| format!("invalid log filter {:?}", config.log))?;
@@ -258,7 +258,10 @@ pub fn init_logging(config: &Config) -> Result<()> {
     tracing_subscriber::registry()
         .with(filter)
         .with(stdout)
-        .with(logbuffer::BufferLayer::new(logbuffer::global()))
+        .with(logbuffer::BufferLayer::new(&[
+            logbuffer::global(),
+            logbuffer::recent(),
+        ]))
         .try_init()
         .map_err(|e| anyhow::anyhow!("cannot install logger: {e}"))
 }

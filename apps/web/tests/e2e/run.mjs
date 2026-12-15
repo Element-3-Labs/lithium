@@ -146,6 +146,7 @@ const SCRIPTS = {
   'indexer-catalog': golden1,
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   jobs: golden1,
+  logs: golden1,
   languages: { servers: ['blank'] },
   'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },
   // Alex's server (golden) and Den, a friend's (blank) with one film, Dusk, in its "Films". Sam sees Movies here.

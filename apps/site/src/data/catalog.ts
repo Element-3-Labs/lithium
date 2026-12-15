@@ -211,6 +211,7 @@ export const catalog: Group[] = [
       { title: 'Users and invites', text: 'Admins and users, and invites for friends, from the app.', href: '/features/server/' },
       { title: 'Config file, env, flags', text: 'Every setting also in a config file, environment variables or flags, for scripts.', href: '/docs/configuration/' },
       { title: 'Jobs', text: 'Every scan, artwork and conversion running in the background, with its progress; pause or cancel any.', href: '/features/server/' },
+      { title: 'Logs in the app', text: 'The server’s last 5,000 lines, live, filtered by level, area or words; copy or download them for a bug report.', href: '/features/server/' },
       { title: 'Setup in minutes', text: 'A first-run guide where every step after your account can wait, and a checklist on Home; every setting has a working default.' },
       { title: 'Advanced, when you want it', text: 'Paths, ids and expert options stay hidden until you turn on Advanced.' },
       { title: 'Colors from the artwork', text: 'Each title page takes its colors from the poster; turn it off if you prefer.' },

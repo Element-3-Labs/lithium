@@ -15012,6 +15012,55 @@
         "x-admin": true
       }
     },
+    "/api/v1/server/logs": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The server's recent log lines, oldest first: the last 5,000 from INFO up, kept in memory since\nit started (admins). Poll with `after` set to the last id seen to get only the new ones.",
+        "operationId": "server_logs",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Only the lines after this line id (0 or none: every line kept).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogLine"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
     "/api/v1/server/restore/apply": {
       "post": {
         "tags": [
@@ -24752,6 +24801,7 @@
       "LogLine": {
         "type": "object",
         "required": [
+          "id",
           "time",
           "level",
           "target",
@@ -24762,6 +24812,12 @@
           "fields": {
             "type": "string",
             "description": "Other fields of the event, `name=value` separated by spaces."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Counts up from 1 in its buffer: what a reader has already seen.",
+            "minimum": 0
           },
           "level": {
             "type": "string"
