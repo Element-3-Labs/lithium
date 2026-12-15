@@ -13,8 +13,16 @@ pub const PASSWORD: &str = "correct horse battery";
 /// Metadata providers point at a closed local port, so tests never reach the internet.
 pub async fn state() -> (AppState, TempDir) {
     let dir = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(dir.path(), offline_providers())
+        .await
+        .unwrap();
+    (state, dir)
+}
+
+/// Every provider at a closed local port.
+pub fn offline_providers() -> lithium_server::metadata::ProviderUrls {
     let offline = "http://127.0.0.1:9".to_owned();
-    let providers = lithium_server::metadata::ProviderUrls {
+    lithium_server::metadata::ProviderUrls {
         tmdb_api: offline.clone(),
         tmdb_images: offline.clone(),
         tvmaze_api: offline.clone(),
@@ -30,11 +38,10 @@ pub async fn state() -> (AppState, TempDir) {
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: "http://127.0.0.1:9".into(),
         sonic_model: "http://127.0.0.1:9".into(),
+        hugging_face: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
-    };
-    let state = AppState::open_with(dir.path(), providers).await.unwrap();
-    (state, dir)
+    }
 }
 
 /// Sends a request with an optional bearer token and JSON body.

@@ -124,10 +124,15 @@ pub async fn ask(
     libraries: &[Library],
     titles: &[(i64, Value)],
 ) -> Result<HashMap<i64, i64>, ApiError> {
-    let model = crate::ai::load(&state.db, &state.shares.secrets, model_id)
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?
-        .ok_or_else(|| ApiError::BadRequest("no such AI model".into()))?;
+    let model = crate::ai::load(
+        &state.db,
+        &state.shares.secrets,
+        &state.metadata.local_ai,
+        model_id,
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?
+    .ok_or_else(|| ApiError::BadRequest("no such AI model".into()))?;
     let offered: Vec<Value> = libraries
         .iter()
         .map(|l| {

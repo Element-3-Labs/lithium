@@ -23,6 +23,8 @@ pub enum AiKind {
     Lmstudio,
     Azure,
     OpenaiCompatible,
+    /// A model this server downloaded and runs itself (`local_ai`).
+    Local,
 }
 
 impl AiKind {
@@ -36,13 +38,16 @@ impl AiKind {
             Self::Openrouter => Some("https://openrouter.ai/api/v1"),
             Self::Ollama => Some("http://localhost:11434/v1"),
             Self::Lmstudio => Some("http://localhost:1234/v1"),
-            Self::Azure | Self::OpenaiCompatible => None,
+            Self::Azure | Self::OpenaiCompatible | Self::Local => None,
         }
     }
 
     /// Hosted services refuse requests without a key; local servers usually take none.
     pub fn needs_key(self) -> bool {
-        !matches!(self, Self::Ollama | Self::Lmstudio | Self::OpenaiCompatible)
+        !matches!(
+            self,
+            Self::Ollama | Self::Lmstudio | Self::OpenaiCompatible | Self::Local
+        )
     }
 }
 
@@ -56,10 +61,11 @@ pub struct Model {
 }
 
 /// Model `id` with its key opened; `None` when there's no such model. An error when its key can't
-/// be opened anymore (the secrets key was replaced).
+/// be opened anymore (the secrets key was replaced). A local model is loaded first (`local`).
 pub async fn load(
     db: &sqlx::SqlitePool,
     secrets: &crate::share::secrets::Secrets,
+    local: &crate::local_ai::Runner,
     id: i64,
 ) -> anyhow::Result<Option<Model>> {
     let row: Option<(AiKind, String, String, Option<String>)> =
@@ -70,6 +76,15 @@ pub async fn load(
     let Some((kind, endpoint, model, key)) = row else {
         return Ok(None);
     };
+    if kind == AiKind::Local {
+        let (endpoint, key) = local.endpoint(&model).await?;
+        return Ok(Some(Model {
+            kind,
+            endpoint,
+            model,
+            key: Some(key),
+        }));
+    }
     let key = key
         .map(|sealed| secrets.open(&sealed))
         .transpose()

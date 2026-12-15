@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
+import LocalModelsCard from '@/components/settings/LocalModelsCard'
 import ModelsEditor from '@/components/settings/ModelsEditor'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Label } from '@/components/ui/label'
@@ -19,18 +20,21 @@ export default function Page() {
   useTitle('AI models · Lithium')
   const [unsupported, setUnsupported] = useState(false)
   const [models, setModels] = useState<Schemas['AiModel'][]>([])
+  /** Bumped when a downloaded model joins the list, to load it again. */
+  const [added, setAdded] = useState(0)
   return (
     <ServerSettingsLayout
       title="AI models"
-      description="Models Lithium can ask to recognize titles its providers don’t find from the file name, and to answer the assistant. Only the end of those files’ paths goes to the model’s service; a model on your network keeps them at home. Choose the one that helps in Matches."
+      description="Models Lithium can ask to recognize titles its providers don’t find from the file name, and to answer the assistant. Only the end of those files’ paths goes to the model’s service; a model on your network, or on this server, keeps them at home. Choose the one that helps in Matches."
       cards
     >
       {unsupported ? (
         <p className="text-muted-foreground">This server doesn’t have AI models yet. Update Lithium on it to use them.</p>
       ) : (
         <CardGrid>
-          <ModelsEditor onChange={setModels} onUnsupported={() => setUnsupported(true)} />
-          <AssistantCard models={models} />
+          <ModelsEditor key={added} onChange={setModels} onUnsupported={() => setUnsupported(true)} />
+          <AssistantCard key={`assistant-${added}`} models={models} />
+          <LocalModelsCard models={models} onAdded={() => setAdded((n) => n + 1)} />
         </CardGrid>
       )}
     </ServerSettingsLayout>

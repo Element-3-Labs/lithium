@@ -19,6 +19,7 @@ mod jellyfin;
 pub mod jobs;
 pub mod library;
 pub mod linked;
+pub mod local_ai;
 pub mod logbuffer;
 pub mod loudness;
 pub mod markers;
@@ -168,6 +169,7 @@ impl AppState {
             .await
             .context("cannot listen on the loopback address for network shares")?;
         let jobs = Arc::new(jobs::Jobs::new(events.clone()));
+        let local_ai = Arc::new(local_ai::Runner::new(data_dir, &providers.hugging_face));
         let metadata = metadata::Agent::new(
             db.clone(),
             events.clone(),
@@ -175,6 +177,7 @@ impl AppState {
             providers,
             data_dir.join("images"),
             Arc::clone(&shares),
+            local_ai,
         )?;
         let whatsapp = notify::whatsapp::WhatsApp::new(data_dir, events.clone());
         Ok(Self {
@@ -538,6 +541,7 @@ async fn serve(
         tokio::task::spawn_blocking(move || advertisement.stop()).await?;
     }
     state.transcoder.shutdown();
+    state.metadata.local_ai.stop().await;
     state.remote.stop().await;
     state.torrents.restart().await;
     state.db.close().await;

@@ -2,15 +2,16 @@
 # Lithium's FFmpeg) on a small Debian. Built by lithium-release from a context holding the
 # unpacked archives as amd64/, arm64/ and armv7/ (see docker/README.md); several platforms at once
 # with buildx.
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 ARG TARGETARCH
 ARG TARGETVARIANT
 
-# The system's certificates (for HTTPS to metadata providers, indexers and the mail server) and
-# time zones (for schedules in the server's local time).
+# The system's certificates (for HTTPS to metadata providers, indexers and the mail server), time
+# zones (for schedules in the server's local time), and what llama.cpp's llama-server needs to run
+# local AI models (OpenSSL and OpenMP; it needs glibc 2.38, hence Debian 13).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates tzdata \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata libssl3t64 libgomp1 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 1000 lithium \
  && useradd --system --uid 1000 --gid 1000 --home-dir /data --no-create-home lithium \

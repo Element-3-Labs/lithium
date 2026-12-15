@@ -1,0 +1,9 @@
+# llama.cpp's llama-server builds Lithium runs local AI models with (build b12995, from
+# github.com/ggml-org/llama.cpp/releases): only these are downloaded. A new build: update BUILD in
+# src/local_ai.rs and these lines.
+9edcc9f9ef6affd0f7d39f7999e4bc96c4cfc88e15a21c981a448788d697ea29  llama-b12995-bin-macos-arm64.tar.gz
+ce87bebcaf0cf66c1eda676aed0daa0b7acb4117accbf8e38c0cb4b32f507b09  llama-b12995-bin-macos-x64.tar.gz
+f22aee5d26b152dc11a4d60645fcf0ea0d93b836658746b613d333bc27a15e91  llama-b12995-bin-ubuntu-vulkan-x64.tar.gz
+4ad0359a3657e35c2376d70f61b488c8805789597f30144ce6b7e02d40fba64b  llama-b12995-bin-ubuntu-vulkan-arm64.tar.gz
+98ae0d5574493576b7c74ce49c0aca0764f0808d7bd0071941310e5c67b2c515  llama-b12995-bin-win-vulkan-x64.zip
+28a359964005f9ed7dcfb727f4a04dcca630f1e0580132c891d44a3e075075d9  llama-b12995-bin-win-vulkan-arm64.zip
