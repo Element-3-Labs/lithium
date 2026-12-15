@@ -63,13 +63,16 @@ try {
   await page.getByRole('menuitem', { name: 'Radio by sound' }).click()
   const songs = await (await radio).json()
   if (!songs.length) throw new Error('the radio by sound found nothing')
-  await page.getByRole('region', { name: /^(Now playing|Loading): / }).waitFor()
+  const playing = page.getByRole('region', { name: /^(Now playing|Loading): / })
+  await playing.waitFor()
+  // The radio starts on any song that sounds alike: the path goes to another one.
+  const current = (await playing.getAttribute('aria-label')).replace(/^(Now playing|Loading): /, '')
 
   step('a path from the song playing to a Muse song')
   const album = sql(`SELECT al.id FROM items al JOIN items ar ON ar.id = al.parent_id WHERE al.kind = 'album' AND ar.title = 'Muse' LIMIT 1`)
   await page.goto(`${base}/title/s-${key}-${album}`)
   await shown(page)
-  const row = page.getByRole('main').getByRole('listitem').first()
+  const row = page.getByRole('main').getByRole('listitem').filter({ hasNotText: current }).first()
   await row.getByRole('button').first().click({ button: 'right' })
   const path = page.waitForResponse((r) => r.url().endsWith('/api/v1/sonic/path'))
   await page.getByRole('menuitem', { name: 'Path here from the song playing' }).click()

@@ -85,8 +85,9 @@ async fn a_seasons_shared_intro_and_credits_are_found_and_given_to_players() {
             .unwrap()
         }
     };
-    let near =
-        |value: &serde_json::Value, expected: f64| (value.as_f64().unwrap() - expected).abs() < 1.0;
+    let near = |value: &serde_json::Value, expected: f64| {
+        value.as_f64().is_some_and(|v| (v - expected).abs() < 1.0)
+    };
     for (n, intro, credits) in [(1, 20.0, 115.0), (2, 10.0, 120.0), (3, 0.0, 115.0)] {
         let file = file_of(n).await;
         let session = json(
