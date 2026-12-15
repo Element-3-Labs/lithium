@@ -1,6 +1,6 @@
 ## 1. Model
 - [x] 1.1 Export EfficientAT `mn10_as` with its mel front end to ONNX; check tract's output against PyTorch's
-- [ ] 1.2 Publish it as the `sonic-model-v1` release asset; set `MODEL_SHA256`
+- [x] 1.2 Publish it as the `sonic-model-v1` release asset; set `MODEL_SHA256`
 
 ## 2. Server
 - [x] 2.1 Migration `0103_sonic.sql`; `src/sonic.rs`: the job, the model download, the index
