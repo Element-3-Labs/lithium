@@ -59,7 +59,6 @@ import { isTv } from '@/lib/tv'
 import { usePhone } from '@/lib/phone'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
 import { useTrackpadBack } from '@/hooks/useTrackpadBack'
-import { useHistoryTrail } from '@/lib/parentPage'
 import { noteFocus, restoreFocus } from '@/lib/focusMemory'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
@@ -101,8 +100,6 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useScrollMemory()
   useTrackpadBack()
   const stacked = phone && !/^\/server\//.test(location.pathname)
-  // TV mode keeps Back's own steps up (each Back a new page, starting on its first media).
-  useHistoryTrail(!stacked && !isTv(), location.pathname)
   // Progress made without the server is sent, and titles kept offline follow their servers: at start,
   // every 15 minutes, and when the network or a server is back (a tunnel ends with no "online" event).
   useEffect(() => {

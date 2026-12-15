@@ -18,7 +18,7 @@ namespace Lithium
         {
             InitializeComponent();
             Loaded += OnLoaded;
-            // Controller B / the system Back: back one level in the web UI (it exits from home).
+            // The system Back: back in the web UI, unless it's the controller's B, which shell.js times (held, it quits).
             SystemNavigationManager.GetForCurrentView().BackRequested += OnBack;
         }
 
@@ -45,7 +45,7 @@ namespace Lithium
         private async void OnBack(object sender, BackRequestedEventArgs e)
         {
             e.Handled = true;
-            if (View.CoreWebView2 != null) await View.CoreWebView2.ExecuteScriptAsync("window.lithiumBack && window.lithiumBack()");
+            if (View.CoreWebView2 != null) await View.CoreWebView2.ExecuteScriptAsync("window.lithiumSystemBack && window.lithiumSystemBack()");
         }
 
         private static string Shell()

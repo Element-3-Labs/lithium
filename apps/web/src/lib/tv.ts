@@ -3,7 +3,7 @@ import { installSpatialNav } from './spatialNav'
 
 /**
  * TV support: `?tv=1` (remembered for the session) or a TV app shell turns on the 10-foot scale; arrows move focus everywhere.
- * `back` goes to the page above; `canGoBack`: there is one (not on Home).
+ * `back` goes to the page visited before (lib/back); `canGoBack`: there is one (not on Home).
  */
 export function installTv(back: () => void, canGoBack: () => boolean) {
   const params = new URLSearchParams(location.search)

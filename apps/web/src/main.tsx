@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router'
 import { router } from './router'
 import { externalLink, isDesktop } from './lib/desktop'
-import { installTv } from './lib/tv'
-import { goBack, parentOf } from './lib/parentPage'
+import { installTv, isTv } from './lib/tv'
+import { canGoBack, goBack } from './lib/back'
+import { arrivalTarget } from './lib/focusFirstMedia'
 import { installDiagnostics } from './lib/diagnosticsLog'
 import { installBleedDim } from './lib/bleedDim'
 import { installSmoothScroll } from './lib/smoothScroll'
@@ -14,9 +15,26 @@ import { installCar } from './lib/car'
 import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 
-/** Back, from a key or a mouse button: to the page above, wherever the person came from. */
-const back = () => goBack(router.state.location.pathname, (to, options) => void router.navigate(to, options))
-installTv(back, () => !!parentOf(router.state.location.pathname))
+/** Whether the last Back went anywhere (false on Home): what `lithiumBack` tells the native apps. */
+let went = true
+/** Back, from a key, a button or a gesture: to the page visited before (lib/back). On a TV's Home, to its top. */
+const back = () => {
+  went = goBack(router.state.location.pathname, (to, options) => void router.navigate(to, options))
+  if (went || !isTv()) return
+  scrollTo({ top: 0, behavior: 'smooth' })
+  const main = document.querySelector('main')
+  if (main) arrivalTarget(main)?.focus({ preventScroll: true })
+}
+installTv(back, () => canGoBack(router.state.location.pathname))
+/**
+ * A remote's short Back, from the native apps: as Escape on the focused element, so a dialog, a menu or
+ * the player closes first; else Back. False when nothing happened (on Home): a phone then leaves the app.
+ */
+;(window as { lithiumBack?: () => boolean }).lithiumBack = () => {
+  went = true
+  ;(document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  return went
+}
 // The Mac app draws under its own title bar (the window buttons float over the sidebar): see styles.css.
 // First, so errors while the app starts are recorded for issue reports.
 installDiagnostics()

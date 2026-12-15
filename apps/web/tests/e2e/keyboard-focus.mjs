@@ -257,7 +257,7 @@ async function run(name) {
   await expectRing('the later row’s tile after Back')
   await page.screenshot({ path: `${out}/keyboard-focus-${name}-back.png` })
 
-  step('TV mode: Home starts on its first media; Right, Enter, then Escape (Back) climbs to Home, one page above at a time, and Home starts on its first media')
+  step('TV mode: Home starts on its first media; Right, Enter, then Escape (Back) returns to Home on that same tile; Escape on Home goes back to its first media')
   const tv = await context.newPage()
   tv.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
   await tv.goto(`${base}/?tv=1`)
@@ -271,14 +271,15 @@ async function run(name) {
   await tv.waitForURL(/\/title\//)
   await shown(tv)
   await tv.waitForTimeout(800)
-  // The title's artist or library, then Home: each Escape one page up, never more than three.
-  for (let i = 0; new URL(tv.url()).pathname !== '/'; i++) {
-    if (i === 3) throw new Error(`Escape in TV mode didn't reach Home: ${tv.url()}`)
-    const was = tv.url()
-    await tv.keyboard.press('Escape')
-    await tv.waitForFunction((w) => location.href !== w, was)
-    await tv.waitForTimeout(500)
-  }
+  // Back is the page before: Home, on the tile that was opened.
+  await tv.keyboard.press('Escape')
+  await tv.waitForURL((u) => u.pathname === '/')
+  await tv.waitForFunction(() => document.activeElement?.closest('[data-media]'), null, { timeout: 10000 }).catch(() => {})
+  f = await focused(tv)
+  if (!f.media || f.tile !== 1) throw new Error(`Back to Home in TV mode focused ${show(f)}, not the tile opened`)
+  // On Home, Back goes back to its top: the first media.
+  await tv.keyboard.press('Escape')
+  if (new URL(tv.url()).pathname !== '/') throw new Error(`Escape on the TV's Home left it: ${tv.url()}`)
   await onFirstMedia(tv)
   await tv.screenshot({ path: `${out}/keyboard-focus-${name}-tv.png` })
 

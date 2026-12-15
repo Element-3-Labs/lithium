@@ -1,10 +1,11 @@
-// Back goes up, wherever the person came from: an album to its artist, its library, then Home; an
-// episode to its season, its show, its library, then Home; never out of Home. A library left for a title
-// comes back where it was scrolled and as it was (its titles and pictures at once, nothing loaded again), on a desktop window and an iPad-sized one (pages are kept alive on
-// phones only: phone-page-stack.mjs); a trackpad's two-finger swipe right goes back too, and left forward again. A link
-// straight to an album has Back too, and a track's menu goes to its artist. An episode's tile opens its season,
-// whose Play resumes it.
-// Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/back-goes-up.mjs
+// Back retraces the pages visited, like a browser's: an album opened from Home goes back to Home, not
+// to its artist; an artist reached from an album's menu goes back to the album; a page opened straight
+// (a link, a reload) goes back to Home; Back never leaves Home, in TV mode too, where the native apps'
+// `lithiumBack` says so (a phone then leaves the app). A library left for a title comes back where it was
+// scrolled and as it was (its titles and pictures at once, nothing loaded again), on a desktop window and an
+// iPad-sized one (pages are kept alive on phones only: phone-page-stack.mjs); a trackpad's two-finger swipe
+// right goes back too, and left forward again. An episode's tile opens its season, whose Play resumes it.
+// Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/back-history.mjs
 // The server is the golden fixture: an `alex` owner, Music (Daft Punk, Discovery) and TV Shows (Breaking Bad, season 1).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -65,22 +66,20 @@ async function run(name, viewport) {
     await page.keyboard.press('Escape')
   }
 
-  step('an album opened from a Home row: Back goes to its artist, the Music library, then Home, and stays there')
+  step('an album opened from a Home row: Back goes back to Home, and stays there')
   const album = () => page.locator(':is([data-page-top],main:not(:has([data-page-top]))) [data-media][href^="/title/mb-"]').filter({ hasText: 'Discovery' }).first()
   await album().waitFor()
   const href = await album().getAttribute('href')
   await open(album())
   await expectHeading('Discovery', 'the album')
   await escape()
-  await expectHeading('Daft Punk', 'Back from the album')
-  await escape()
-  await expectHeading('Music', 'Back from the artist')
-  await escape()
   await page.waitForURL(`${base}/`)
   await pageShown(page)
   await escape()
   await page.waitForTimeout(500)
   if (page.url() !== `${base}/`) throw new Error(`Back on Home left it: ${page.url()}`)
+  // The native apps' short Back: nothing to do on Home (a phone then leaves the app).
+  if ((await page.evaluate(() => window.lithiumBack())) !== false) throw new Error('lithiumBack on Home said it went somewhere')
 
   step('an episode in Continue watching opens its season, whose Play resumes that episode')
   const season = await page.evaluate(async () => {
@@ -186,35 +185,45 @@ async function run(name, viewport) {
   await page.waitForURL(library)
   await pageShown(page)
 
-  step('an episode: Back goes to its season, the show, the TV Shows library, then Home')
+  step('an episode: Back goes to its season, the show, the TV Shows library, then Video, the way it came')
   await open(top().locator('[data-media]').filter({ hasText: 'Breaking Bad' }).first())
   await open(top().locator('a[href*="/title/"]').filter({ hasText: /Season 1/ }).first())
   await expectHeading('Season 1', 'the season')
   await open(top().locator('a[href*="/title/"]').filter({ hasText: /Pilot|Episode 1|S01E01/ }).first())
-  await page.screenshot({ path: `${out}/back-goes-up-${name}-episode.png` })
+  await page.screenshot({ path: `${out}/back-history-${name}-episode.png` })
   await escape()
   await expectHeading('Season 1', 'Back from the episode')
   await escape()
   await expectHeading('Breaking Bad', 'Back from the season')
   await escape()
   await expectHeading('TV Shows', 'Back from the show')
-  await page.screenshot({ path: `${out}/back-goes-up-${name}-library.png` })
+  await page.screenshot({ path: `${out}/back-history-${name}-library.png` })
   await escape()
-  await page.waitForURL(`${base}/`)
+  await page.waitForURL(`${base}/video`)
   await pageShown(page)
 
-  step('a link straight to the album shows Back, which goes to the artist')
+  step('a link straight to the album shows Back, which goes to Home')
   await page.goto(`${base}${href}`)
   await expectHeading('Discovery', 'the album, opened straight')
   await top().getByRole('button', { name: 'Back' }).click()
-  await expectHeading('Daft Punk', 'Back from the album opened straight')
+  await page.waitForURL(`${base}/`)
+  await pageShown(page)
 
-  step('a track’s menu goes to its artist')
+  step('a track’s menu goes to its artist, and Back returns to the album')
   await page.goto(`${base}${href}`)
   await expectHeading('Discovery', 'the album again')
   await top().locator('[role="row"], li').filter({ hasText: 'One More Time' }).first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Go to artist' }).click()
   await expectHeading('Daft Punk', 'Go to artist')
+  await escape()
+  await expectHeading('Discovery', 'Back from the artist')
+
+  step('TV mode: Back on Home stays on Home')
+  await page.goto(`${base}/?tv=1`)
+  await pageShown(page)
+  await escape()
+  await page.waitForTimeout(500)
+  if (new URL(page.url()).pathname !== '/') throw new Error(`Back on the TV's Home left it: ${page.url()}`)
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   await browser.close()
@@ -225,12 +234,12 @@ async function walk(name, viewport) {
   try {
     await run(name, viewport)
   } catch (e) {
-    await shown?.screenshot({ path: `${out}/back-goes-up-${name}-failed.png` }).catch(() => {})
-    console.log(`  (the page then: ${out}/back-goes-up-${name}-failed.png)`)
+    await shown?.screenshot({ path: `${out}/back-history-${name}-failed.png` }).catch(() => {})
+    console.log(`  (the page then: ${out}/back-history-${name}-failed.png)`)
     throw e
   }
 }
 
 await walk('desktop', { width: 1440, height: 900 })
 await walk('ipad', { width: 1024, height: 1366 })
-console.log('back-goes-up: ok')
+console.log('back-history: ok')

@@ -24,7 +24,7 @@ export const catalog: Group[] = [
       { title: 'Library views', text: 'Sort and filter, jump by letter, decade or score, and grids that keep loading as you scroll.' },
       { title: 'Your own sidebar', text: 'Show, hide and reorder sidebar items; the layout follows your account.' },
       { title: 'Backspace goes back', text: 'Outside a text field, Backspace returns to the page before, like Back.', href: '/features/navigation/' },
-      { title: 'Back goes up', text: 'Back climbs from an episode to its season, show, library and Home, and holding Down closes the full-screen player.', href: '/features/navigation/' },
+      { title: 'Back retraces your steps', text: 'Back returns to the page you came from and never leaves Home on a TV; hold Back to quit. Holding Down closes the full-screen player.', href: '/features/navigation/' },
       { title: 'Keyboard shortcuts sheet', text: 'Every shortcut on one sheet, opened from the profile menu.', href: '/features/navigation/' },
       { title: 'Remembers where you were', text: 'Last page, scroll position, song position and queue come back when you return.' },
     ],

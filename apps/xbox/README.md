@@ -4,7 +4,7 @@ The Lithium app for Xbox: a small UWP app (Xbox device family) that shows the we
 
 - **Loads the bundled UI.** `build.ps1` puts the web UI's file build (`pnpm --filter web build:file`) in `Lithium/web`. The app serves it from the virtual host `https://lithium.app/` and navigates nowhere else.
 - **TV mode from the start.** `shell.js` runs before the page and sets `window.lithiumShell = { platform: 'xbox', tv: true }`. The web UI then asks for the server's address and signs in with a device token, like every app.
-- **Controller.** Pointer mode is off. The D-pad moves focus as arrow keys do, A activates, Menu acts as play/pause, and B (or the system Back) goes back one level. From home, B leaves the app.
+- **Controller.** Pointer mode is off. The D-pad moves focus as arrow keys do, A activates, Menu acts as play/pause, and B (or the system Back) goes back to the page visited before, never out of home. Holding B (0.8 s) quits the app.
 
 ## Build (Windows only)
 
