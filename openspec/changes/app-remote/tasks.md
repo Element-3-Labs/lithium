@@ -82,3 +82,8 @@
   - `apps/site/src/content/docs/casting.md` gets a "Control your other apps" section: the panel, the player while controlling, whose apps;
   - `mcp.md` notes that "Let agents control this app" now gates only agents, plus the new player controls.
   - Verify: `pnpm --filter site build` passes.
+
+## 5. The full-screen player while controlling
+
+- [x] 5.1 `RemoteBar` opens the same full-screen player (`NowPlaying`) for the controlled app's song, from the bar or with N; the accent line marks it, no sleep timer; it closes when control ends or a video plays there. `controlling` moves to `lib/controlling.ts` (no import cycle through the players).
+  - Verify: `apps/web/tests/e2e/remote.mjs` opens it, plays and pauses the other app from it, and N opens only it.

@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import AppPicker from '@/components/AppPicker'
 import Controls from '@/components/player/Controls'
-import MusicBar from '@/components/player/MusicBar'
+import MusicBar, { type MusicBarProps } from '@/components/player/MusicBar'
+import NowPlaying from '@/components/player/NowPlaying'
 import { QueueButtons } from '@/components/QueuePlayer'
 import type { AppCommand } from '@/lib/agentControl'
 import { ServerImg } from '@/lib/image'
+import { closeNowPlaying, openNowPlaying } from '@/lib/nowPlaying'
 import { entryLine, entryPoster } from '@/lib/queue'
 import { command, playingOf, positionNow, releaseControl, tell, useControlled, useRemoteQueue } from '@/lib/remote'
 
 /**
  * The player while this app controls another one: the same player as when it plays here (the
- * music bar, or the full-screen video controls), driving that app. Its "Your other apps" button
- * names the app.
+ * music bar and its full-screen player, or the full-screen video controls), driving that app. Its
+ * "Your other apps" button names the app, and a line along the top marks it as remote.
  */
 export default function RemoteBar() {
   const app = useControlled()
@@ -28,6 +30,13 @@ export default function RemoteBar() {
   }, [!!app])
   const playing = app && playingOf(app)
   useEffect(() => setLevel(null), [playing?.volume])
+  // Its full player goes when the control ends or a video plays there (this app's own would open in its place).
+  const song = !!app && !!playing && playing.kind !== 'video'
+  const hadSong = useRef(song)
+  useEffect(() => {
+    if (hadSong.current && !song) closeNowPlaying()
+    hadSong.current = song
+  }, [song])
   if (!app) return null
 
   const send = (body: AppCommand) => tell(command(app.id, body))
@@ -77,30 +86,35 @@ export default function RemoteBar() {
   // The song's links come from the queue (the report carries only words).
   const entry = remoteQueue?.items[remoteQueue.index]
   const albumTo = entry?.albumId != null ? `/title/s-${entry.server}-${entry.albumId}` : undefined
+  const bar: MusicBarProps = {
+    label: `Controlling ${app.device}`,
+    className: 'border-t-2 border-t-primary',
+    title: playing?.title ?? 'Nothing playing',
+    poster: entry ? entryPoster(entry) : playing?.poster,
+    server: entry?.server,
+    to: albumTo,
+    links: [
+      ...(entry?.artistId != null && entry.artist ? [{ name: entry.artist, to: `/title/s-${entry.server}-${entry.artistId}` }] : []),
+      ...(albumTo && entry?.album ? [{ name: entry.album, to: albumTo }] : []),
+    ],
+    subtitle: playing?.subtitle ?? (entry && entryLine(entry)) ?? `On ${app.device}`,
+    onPrevious: playing?.can?.previous ? () => send({ type: 'player', command: 'previous' }) : undefined,
+    onNext: next,
+    onClose: releaseControl,
+    closeLabel: `Stop controlling ${app.device}`,
+    actions: (
+      <>
+        <QueueButtons />
+        <AppPicker />
+      </>
+    ),
+    ...common,
+  }
   return (
-    <MusicBar
-      label={`Controlling ${app.device}`}
-      className="border-t-2 border-t-primary"
-      title={playing?.title ?? 'Nothing playing'}
-      poster={entry ? entryPoster(entry) : playing?.poster}
-      server={entry?.server}
-      to={albumTo}
-      links={[
-        ...(entry?.artistId != null && entry.artist ? [{ name: entry.artist, to: `/title/s-${entry.server}-${entry.artistId}` }] : []),
-        ...(albumTo && entry?.album ? [{ name: entry.album, to: albumTo }] : []),
-      ]}
-      subtitle={playing?.subtitle ?? (entry && entryLine(entry)) ?? `On ${app.device}`}
-      onPrevious={playing?.can?.previous ? () => send({ type: 'player', command: 'previous' }) : undefined}
-      onNext={next}
-      onClose={releaseControl}
-      closeLabel={`Stop controlling ${app.device}`}
-      actions={
-        <>
-          <QueueButtons />
-          <AppPicker />
-        </>
-      }
-      {...common}
-    />
+    <>
+      <MusicBar {...bar} onExpand={playing ? openNowPlaying : undefined} />
+      {/* shortcut: no song facts (format, equalizer): they describe how it plays there, which the report doesn't say. */}
+      <NowPlaying {...bar} itemId={entry?.item.id} remote={remoteQueue ?? { items: [], index: 0 }} />
+    </>
   )
 }

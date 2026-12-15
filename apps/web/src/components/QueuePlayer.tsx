@@ -112,8 +112,11 @@ export default function QueuePlayer() {
       const key = event.key.toLowerCase()
       if ((key !== 'q' && key !== 'n') || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable]')) return
       if (key === 'n') {
-        // Only for a song playing here.
-        if (current(queue.get())?.item.kind !== 'track' || controlling.get()) return
+        // Only for a song: playing here, or in the app this one controls.
+        const held = controlling.get()
+        const app = held && otherApps.get()?.find((a) => a.id === held.id)
+        const playing = app && playingOf(app)
+        if (held ? !playing || playing.kind === 'video' : current(queue.get())?.item.kind !== 'track') return
         event.preventDefault()
         return openNowPlaying()
       }

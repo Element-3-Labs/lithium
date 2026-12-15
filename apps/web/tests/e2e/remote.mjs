@@ -74,14 +74,31 @@ async function run(name) {
     await laptop.keyboard.press('Enter')
     await audio(desk, () => (document.querySelector('audio')?.currentTime ?? 0) >= 5)
 
+    step('the song\'s name opens the same full player, marked by the line along its top, and it drives the desk')
+    await bar.locator('[data-expand]').click()
+    // Found by its remote line: the song may change while it plays (the fixture's are short).
+    const full = laptop.locator('[role=dialog].border-t-primary')
+    await laptop.getByRole('dialog', { name: song }).waitFor()
+    await full.getByRole('button', { name: `Play ${song}` }).click()
+    await audio(desk, () => document.querySelector('audio')?.paused === false)
+    await full.getByRole('button', { name: 'Lyrics' }).waitFor()
+    await laptop.screenshot({ path: `${out}/remote-full.png` })
+    // Paused again, for the queue step.
+    await full.locator('[data-np=play]').click()
+    await audio(desk, () => document.querySelector('audio')?.paused === true)
+    await full.getByRole('button', { name: 'Close the player' }).click()
+    await full.waitFor({ state: 'detached' })
+
     step('the queue is the desk’s: playing another song there, then removing one')
     await bar.getByRole('button', { name: 'Queue (Q)' }).click()
     const queueDialog = laptop.getByRole('dialog', { name: /^Queue on / })
     const rows = queueDialog.getByRole('button', { name: /^(Playing|Play from here): / })
     await rows.nth(1).waitFor({ timeout: 10_000 })
     const count = await rows.count()
-    const other = (await rows.nth(1).getAttribute('aria-label')).replace(/^Play from here: /, '').replace(/, .*$/, '')
-    await rows.nth(1).click()
+    // A song after the playing one (songs already played may come first).
+    const later = queueDialog.getByRole('button', { name: /^Play from here: / }).last()
+    const other = (await later.getAttribute('aria-label')).replace(/^Play from here: /, '').replace(/, .*$/, '')
+    await later.click()
     await desk.getByRole('region', { name: `Now playing: ${other}` }).waitFor({ timeout: 15_000 })
     await laptop.screenshot({ path: `${out}/remote-queue.png` })
     await queueDialog.getByRole('button', { name: /^Remove / }).last().click()
@@ -104,6 +121,13 @@ async function run(name) {
     await bar.waitFor()
     await audio(laptop, () => document.querySelector('audio')?.paused === true)
     await laptop.screenshot({ path: `${out}/remote-picked.png` })
+
+    step('N opens only the desk\'s full player, not this app\'s own paused one')
+    await laptop.locator('body').press('n')
+    await laptop.getByRole('dialog').first().waitFor()
+    const open = await laptop.getByRole('dialog').evaluateAll((els) => els.map((el) => el.classList.contains('border-t-primary')))
+    if (open.length !== 1 || !open[0]) throw new Error(`expected the desk's full player alone, got ${JSON.stringify(open)}`)
+    await laptop.keyboard.press('Escape')
     step('ok')
   } finally {
     await browser.close()

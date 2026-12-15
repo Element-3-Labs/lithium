@@ -13,7 +13,8 @@ import { ServerImg } from '@/lib/image'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
-import { entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
+import { type Entry, entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
+import { controlling } from '@/lib/controlling'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
 import { cn } from '@/lib/utils'
 
@@ -28,8 +29,16 @@ let lastPanel: 'details' | 'lyrics' | null = null
  * or the chevron put it away. Drags follow the finger: down (from the top row, the cover or the title)
  * closes, sideways on the cover skips, up opens the queue.
  */
-export default function NowPlaying(props: MusicBarProps & { /** The song's facts (format, genres, equalizer). */ details?: ReactNode; /** The library song, for its lyrics. */ itemId?: number }) {
-  const open = nowPlaying.use()
+export default function NowPlaying(
+  props: MusicBarProps & {
+    /** The song's facts (format, genres, equalizer). */ details?: ReactNode
+    /** The library song, for its lyrics. */ itemId?: number
+    /** Another app's queue, while this one controls it: its covers, no sleep timer, and the bar's top line. */ remote?: { items: Entry[]; index: number }
+  },
+) {
+  // Only the player of what plays now: this app's, or the controlled app's (both are drawn).
+  const held = !!controlling.use()
+  const open = nowPlaying.use() && !!props.remote === held
   const [panel, setPanelHere] = useState(lastPanel)
   const setPanel = (next: typeof panel) => setPanelHere((lastPanel = next))
   const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
@@ -46,8 +55,12 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   const strip = useRef<HTMLDivElement>(null)
   const drag = useDrag(sheet, strip, props)
   // The covers either side in the queue, slid in by a sideways drag.
-  const q = queue.use()
+  const local = queue.use()
+  const q = props.remote ?? local
   const coverAt = (index: number | null) => (q && index != null && q.items[index] ? { server: q.items[index].server, poster: entryPoster(q.items[index]) } : {})
+  // The other app says only where it is in its queue: the covers either side are its neighbours.
+  const previousAt = props.remote ? props.remote.index - 1 : local && previousIndex(local)
+  const nextAt = props.remote ? props.remote.index + 1 : local && nextIndex(local)
   // A new song redraws the player: the control that had focus keeps it.
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
 
@@ -58,7 +71,8 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
           ref={sheet}
           {...drag}
           aria-describedby={undefined}
-          className={cn('fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
+          className={cn('fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]',
+            props.remote && 'border-t-2 border-t-primary', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const target = event.currentTarget as HTMLElement
@@ -95,9 +109,9 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
               ) : (
                 <div data-drag="cover" className="relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
                   <div ref={strip} className="group/strip absolute inset-0">
-                    {props.onPrevious && <Cover {...coverAt(q && previousIndex(q))} className="-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
+                    {props.onPrevious && <Cover {...coverAt(previousAt)} className="-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
                     <Cover server={server} poster={poster} />
-                    {props.onNext && <Cover {...coverAt(q && nextIndex(q))} className="translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
+                    {props.onNext && <Cover {...coverAt(nextAt)} className="translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
                   </div>
                 </div>
               )}
@@ -153,7 +167,8 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-1 md:justify-start">
                   {props.actions}
-                  <SleepMenu />
+                  {/* This app's timer: it would stop nothing on the other one. */}
+                  {!props.remote && <SleepMenu />}
                   {props.itemId != null && (
                     <Button variant="ghost" size="icon" aria-label="Lyrics" aria-expanded={panel === 'lyrics'} data-np="lyrics" className={cn(panel === 'lyrics' && 'text-primary')} onClick={() => toggle('lyrics')}>
                       <MicVocal className="size-5" />

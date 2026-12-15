@@ -8,6 +8,7 @@ import { livePosition } from './cast'
 import { currentNow } from './mediaSession'
 import { type Entry, toEntries } from './queue'
 import { activeKey, api, useServers } from './servers'
+import { controlling } from './controlling'
 import { createStore } from './store'
 import { useEvents } from './events'
 
@@ -70,8 +71,7 @@ export async function command(id: number, body: AppCommand): Promise<{ ok: boole
   return { ok: result.ok, message: result.message ?? '' }
 }
 
-/** The app this one controls: its player bar and queue show and drive that app's. */
-export const controlling = createStore<{ id: number; device: string } | null>(null)
+export { controlling } from './controlling'
 
 /** The controlled app, as last reported (null when none, or it's gone). */
 export function useControlled(): OpenApp | null {
