@@ -95,6 +95,7 @@ async fn radio_library_stations_from_the_directory_or_by_hand() {
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: base.clone(),
         sonic_model: "http://127.0.0.1:9".into(),
+        hugging_face: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
     };
@@ -421,6 +422,7 @@ fn urls(listenbrainz: &str) -> lithium_server::metadata::ProviderUrls {
         letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: offline,
         sonic_model: "http://127.0.0.1:9".into(),
+        hugging_face: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
     }

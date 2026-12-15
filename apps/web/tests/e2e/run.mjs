@@ -258,6 +258,12 @@ const SCRIPTS = {
   'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'wanted-add': { servers: ['golden'], env: (c) => ({ ARTIST: String(c.fixture.artist) }) },
+  // Its server downloads from, and runs models with, the stand-in Hugging Face and llama-server.
+  'local-models': {
+    servers: ['golden'],
+    serverEnv: () => ({ LITHIUM_HUGGING_FACE_URL: process.env.E2E_LOCAL_AI_URL, LITHIUM_LOCAL_AI_URL: process.env.E2E_LOCAL_AI_URL, LITHIUM_LOCAL_AI_KEY: 'e2e-local' }),
+    env: () => ({ LOCAL_AI_URL: process.env.E2E_LOCAL_AI_URL }),
+  },
   'subtitle-timing': golden1,
   playlists: golden1,
   // Two short videos, Clip 1 and Clip 2 (the fixture's Clips library has one).
@@ -575,6 +581,55 @@ async function fakeTrakt() {
   process.env.E2E_TRAKT_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeTrakt()
+/**
+ * Stand-in Hugging Face and llama-server (router mode) for the local-models script
+ * (E2E_LOCAL_AI_URL, key `e2e-local`): a small GGUF file to download, and a model that loads, passes
+ * the checks and answers the assistant.
+ */
+async function fakeLocalAi() {
+  let loaded = false
+  const server = createHttpServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const answer = (status, data) => {
+      res.statusCode = status
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(data))
+    }
+    if (url.pathname === '/org/tiny-GGUF/resolve/main/Tiny-Model-Q4.gguf') {
+      // Slow enough to see it come in.
+      res.setHeader('content-length', String(4 + 4 * 1024 * 1024))
+      res.write('GGUF')
+      for (let i = 0; i < 8; i++) {
+        await new Promise((ok) => setTimeout(ok, 150))
+        res.write(Buffer.alloc(512 * 1024))
+      }
+      return res.end()
+    }
+    if (req.headers.authorization !== 'Bearer e2e-local') return answer(401, {})
+    if (url.pathname === '/v1/models') return answer(200, { data: [{ id: 'Tiny-Model-Q4', status: { value: loaded ? 'loaded' : 'unloaded' } }] })
+    if (url.pathname === '/models/load') {
+      loaded = true
+      return answer(200, { success: true })
+    }
+    if (url.pathname === '/v1/chat/completions') {
+      const tools = (JSON.parse(body).tools ?? []).map((t) => t.function.name)
+      const call = (name, args) => ({ role: 'assistant', content: null, tool_calls: [{ id: 'call_1', type: 'function', function: { name, arguments: JSON.stringify(args) } }] })
+      const message = !tools.length
+        ? { role: 'assistant', content: JSON.stringify({ ok: true }) }
+        : tools.includes('ok')
+          ? call('ok', {})
+          : call('answer', { reply: 'Hello from the model on this server.', sections: [], actions: [] })
+      return answer(200, { choices: [{ message, finish_reason: message.tool_calls ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 50, completion_tokens: 10 } })
+    }
+    answer(404, {})
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.E2E_LOCAL_AI_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeLocalAi()
 /**
  * Stand-in Jellyfin (E2E_JELLYFIN_URL, API key `jf-e2e-key`, users alex and Kim) and Navidrome
  * (E2E_NAVIDROME_URL, `alex-nd` / `nd-secret`) for the music-imports script: alex's favorites,

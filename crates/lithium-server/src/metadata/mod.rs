@@ -94,6 +94,8 @@ pub struct ProviderUrls {
     pub radio_browser: String,
     /// Where the sonic analysis model downloads from (`crate::sonic`).
     pub sonic_model: String,
+    /// Where local AI models are downloaded from.
+    pub hugging_face: String,
 }
 
 impl Default for ProviderUrls {
@@ -129,6 +131,9 @@ impl Default for ProviderUrls {
                 .unwrap_or_else(|_| "https://de1.api.radio-browser.info".into()),
             sonic_model: std::env::var("LITHIUM_SONIC_MODEL_URL")
                 .unwrap_or_else(|_| crate::sonic::MODEL_URL.into()),
+            // Overridable so test servers (the e2e runner) download from a stand-in.
+            hugging_face: std::env::var("LITHIUM_HUGGING_FACE_URL")
+                .unwrap_or_else(|_| "https://huggingface.co".into()),
         }
     }
 }
@@ -456,6 +461,8 @@ pub struct Agent {
     artist_albums: tokio::sync::Mutex<HashMap<String, Vec<Matched>>>,
     /// Files next to the media (NFO, artwork), local or on a network share.
     pub shares: Arc<crate::share::Shares>,
+    /// AI models this server runs itself.
+    pub local_ai: Arc<crate::local_ai::Runner>,
 }
 
 impl Agent {
@@ -466,11 +473,13 @@ impl Agent {
         urls: ProviderUrls,
         images_dir: PathBuf,
         shares: Arc<crate::share::Shares>,
+        local_ai: Arc<crate::local_ai::Runner>,
     ) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             db,
             jobs,
             shares,
+            local_ai,
             events,
             http: Http::new(urls)?,
             images_dir,
@@ -1350,14 +1359,15 @@ impl Agent {
         if !first_time {
             return Ok(None);
         }
-        let model = match crate::ai::load(&self.db, &self.shares.secrets, model_id).await {
-            Ok(Some(model)) => model,
-            Ok(None) => return Ok(None),
-            Err(e) => {
-                warn!(item = item.id, "AI matching: {e}");
-                return Ok(None);
-            }
-        };
+        let model =
+            match crate::ai::load(&self.db, &self.shares.secrets, &self.local_ai, model_id).await {
+                Ok(Some(model)) => model,
+                Ok(None) => return Ok(None),
+                Err(e) => {
+                    warn!(item = item.id, "AI matching: {e}");
+                    return Ok(None);
+                }
+            };
         let (name, library): (String, String) = sqlx::query_as(
             "SELECT m.name, l.name FROM ai_models m, libraries l WHERE m.id = ? AND l.id = ?",
         )
