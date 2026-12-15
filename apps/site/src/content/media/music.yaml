@@ -16,6 +16,12 @@ sections:
     body: Drag each band while the music plays and hear the change right away. Your settings follow you to every screen.
     shot: equalizer
     alt: The equalizer settings with ten bands and a preset
+  - heading: Every song at the same volume
+    body: The server measures how loud each song is (ReplayGain) and evens them out, so a quiet folk album and a loud rock single play at the same level. Albums keep their own dynamics, from the quietest track to the loudest.
+    points:
+      - Measured once by the server, in the background
+      - Auto levels by album while an album plays in order, song by song otherwise
+      - On every app, the Apple TV included
   - heading: Smooth between songs, gapless in albums
     body: The next song is ready before the current one ends. Crossfade from 0 to 12 seconds, and keep albums gapless so live records and concept albums play as one.
     points:

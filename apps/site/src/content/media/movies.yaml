@@ -32,7 +32,7 @@ sections:
     shot: fix-match
     alt: The Fix match dialog with candidate films
   - heading: Subtitles in your language
-    body: Use the subtitles in the file or next to it, search for more right from the player, or let Lithium fetch your languages on its own.
+    body: Use the subtitles in the file or next to it, search for more right from the player, or let Lithium fetch your languages on its own. They're synced to the voices, and anyone can nudge the timing from the player.
     shot: subtitles
     alt: The subtitle menu in the player
   - heading: Watch while it downloads
