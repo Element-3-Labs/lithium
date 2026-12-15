@@ -10,6 +10,7 @@ sections:
     points:
       - Watched episodes and progress in the player's episode list
       - Continue watching on Home picks the right episode
+      - Back after a while? "Previously on…" recaps the story up to your episode, no further
     diagram: UpNext
   - heading: Every new episode, as it airs
     body: Choose what to follow for each show, every episode, only new ones, or none, and switch single episodes on or off. Lithium looks for each one as soon as it airs, in the quality you want.

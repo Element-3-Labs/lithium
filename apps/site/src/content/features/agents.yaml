@@ -1,9 +1,24 @@
 title: Agents and your own tools
-description: Connect Claude or another AI agent to Lithium over MCP, with a token that sets its limits, and script it through a documented API.
-lead: Ask an AI to put something on, build a playlist or check on a download, and it does it in Lithium, as you, within the limits you set. Everything the apps do is open to your own tools too.
+description: Ask Lithium in your own words and get answers as its own tiles, connect Claude or another AI agent over MCP, and script everything through a documented API.
+lead: Ask Lithium for something to watch, a playlist or a request, by voice or by typing, and it answers with your titles and buttons to act on them. Or connect your own AI agent, as you, within the limits you set. Everything the apps do is open to your own tools too.
 order: 10
 builtOn: [axum, hyper, utoipa, tokio, rustCrypto, sqlite, sqlx, rust]
 sections:
+  - heading: Ask Lithium
+    body: The assistant button sits in the corner of every Lithium app. Say what you want, or type it on a computer, and the answer comes as Lithium's own tiles, with buttons to play, queue, save a playlist or request a title. Nothing happens until you press one. Voice commands Lithium doesn't understand go to the assistant too, and ⌘I opens it from the keyboard.
+    points:
+      - '"A horror movie for tonight", "calm jazz for dinner", "something we can all watch"'
+      - '"What is this show about?" from its page, "more like this" while it plays'
+      - '"Previously on…" before you go back to a show, with no spoilers past your episode'
+      - Subtitles translated into your language when a film has none
+      - Admins ask why a download failed, or for a title's right match
+      - A ring turns around the button while it thinks; hide the button if you prefer
+  - heading: Your models, your choice
+    body: An admin connects the models Lithium may ask, from Claude and OpenAI to Gemini, Mistral, OpenRouter or a model on your own network with Ollama or LM Studio, and chooses the one everyone gets. Each person can pick another, or add their own with their own key, used only for them. Lithium shows what each model has cost.
+    points:
+      - Only your question and the titles it looks up go to the model's service
+      - A model on your network keeps everything at home
+      - The assistant runs with your permissions, never more
   - heading: Ask an agent
     body: Lithium speaks MCP, the protocol AI agents use to work with apps. Connect Claude or another agent with one command, and it can search your libraries, build playlists, ask for a movie and check your downloads. It can even drive the Lithium app on the TV you're watching.
     points:
