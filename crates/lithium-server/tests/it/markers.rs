@@ -37,8 +37,9 @@ fn episode(path: &std::path::Path, parts: &[(u32, u32)]) -> bool {
             "libx264",
             "-preset",
             "ultrafast",
+            // Lossless: an AAC encoder may store noise as "noise here", which shares nothing.
             "-c:a",
-            "aac",
+            "flac",
             "-shortest",
         ])
         .arg(path);

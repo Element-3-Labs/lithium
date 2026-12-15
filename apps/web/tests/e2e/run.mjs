@@ -178,11 +178,12 @@ const SCRIPTS = {
     before: async (c) => {
       const season = join(c.out, 'Noise Show/Season 01')
       mkdirSync(season, { recursive: true })
+      // Lossless audio: an AAC encoder may store pure noise as "noise here", which no two episodes share.
       const episode = (name, parts) => {
         const total = parts.reduce((sum, [, seconds]) => sum + seconds, 0)
         const inputs = parts.flatMap(([seed, seconds]) => ['-f', 'lavfi', '-i', `anoisesrc=d=${seconds}:c=pink:seed=${seed}:a=0.5`])
         const audio = parts.map((_, n) => `[${n}:a]`).join('')
-        execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-f', 'lavfi', '-i', `testsrc=d=${total}:s=320x240:r=24`, '-filter_complex', `${audio}concat=n=${parts.length}:v=0:a=1[a]`, '-map', `${parts.length}:v`, '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', join(season, name)])
+        execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-f', 'lavfi', '-i', `testsrc=d=${total}:s=320x240:r=24`, '-filter_complex', `${audio}concat=n=${parts.length}:v=0:a=1[a]`, '-map', `${parts.length}:v`, '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'flac', '-shortest', '-movflags', '+faststart', join(season, name)])
       }
       episode('Noise Show - S01E01.mp4', [[11, 20], [7, 25], [12, 70], [8, 25]])
       episode('Noise Show - S01E02.mp4', [[21, 10], [7, 25], [22, 85], [8, 25]])
