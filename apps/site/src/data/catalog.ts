@@ -85,6 +85,7 @@ export const catalog: Group[] = [
       { title: 'Listening history', text: 'Plays, now playing and loves go to ListenBrainz or Last.fm; your past plays come into Lithium once.', href: '/docs/listening-history/' },
       { title: 'Sonos and DLNA speakers', text: 'Send your queue to a Sonos group or another speaker, and skip or jump from Lithium.', href: '/docs/casting/#music-on-speakers' },
       { title: 'Discord status', text: 'The desktop app shows the song you’re playing as your “Listening to” on Discord. Off until you turn it on.', href: '/docs/music/#your-status-on-discord' },
+      { title: 'CarPlay and Android Auto', text: 'Your playlists, artists, albums and radios on the car’s screen, with its own controls.', href: '/music/' },
       { title: 'Media keys', text: 'Keyboard media keys, lock screen and Now Playing controls.', href: '/music/' },
       { title: 'Lossless stays lossless', text: 'FLAC plays untouched, and track rows show each format.', href: '/music/' },
       { title: 'Volume leveling', text: 'The server measures each song’s loudness (ReplayGain), so no song plays louder than the last. On every app.', href: '/features/library/' },

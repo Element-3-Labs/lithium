@@ -28,6 +28,10 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 Or press **Run** in Android Studio with the phone selected. The app asks for the server's address: use the Mac's or the NAS's address on your network (`http://192.168.1.20:8730`; from the emulator, `10.0.2.2` is the Mac).
 
+## Android Auto
+
+On a phone, Lithium is an Android Auto media app: Recently played, Playlists, Artists (then their albums) and Radios. `CarBrowserService` gives the car the lists, which the web app answers (`apps/web/src/lib/car.ts`) through `CarPlugin`; a pick plays through the shared media session (`MediaSessionPlugin`), whose controls the car shows. Only the car hosts (Android Auto, Android Automotive and the Desktop Head Unit) may browse. After the phone restarts, the car asks to open Lithium on the phone once. Try it with the Desktop Head Unit (SDK Manager → Android Auto Desktop Head Unit, then Android Auto's developer settings → Start head unit server).
+
 ## Tested
 
 On 2026-12-10, with the debug APK and a local server (the e2e fixture), driving the web view through its DevTools:

@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CastPlugin.class);
         registerPlugin(SpeechPlugin.class);
         registerPlugin(MediaSessionPlugin.class);
+        registerPlugin(CarPlugin.class);
         registerPlugin(OfflinePlugin.class);
         super.onCreate(savedInstanceState);
         tellShell();

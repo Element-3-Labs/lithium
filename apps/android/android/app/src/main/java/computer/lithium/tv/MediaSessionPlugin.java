@@ -52,7 +52,7 @@ public class MediaSessionPlugin extends Plugin {
     @Override
     public void load() {
         Context context = getContext();
-        session = new MediaSessionCompat(context, "Lithium");
+        session(context);
         session.setCallback(
             new MediaSessionCompat.Callback() {
                 @Override
@@ -81,6 +81,11 @@ public class MediaSessionPlugin extends Plugin {
                 }
 
                 @Override
+                public void onPlayFromMediaId(String mediaId, android.os.Bundle extras) {
+                    CarPlugin.play(mediaId);
+                }
+
+                @Override
                 public void onSeekTo(long position) {
                     JSObject data = new JSObject();
                     data.put("action", "seekto");
@@ -95,6 +100,16 @@ public class MediaSessionPlugin extends Plugin {
             channel.setShowBadge(false);
             context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
+    }
+
+    /** The one media session, made by the first to need it: this plugin, or Android Auto's `CarBrowserService`. */
+    static MediaSessionCompat session(Context context) {
+        if (session == null) {
+            session = new MediaSessionCompat(context.getApplicationContext(), "Lithium");
+            // Before anything plays, a car can still start something from its lists.
+            session.setPlaybackState(new PlaybackStateCompat.Builder().setActions(PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID).setState(PlaybackStateCompat.STATE_NONE, 0, 0f).build());
+        }
+        return session;
     }
 
     private void emit(String action) {
@@ -156,7 +171,7 @@ public class MediaSessionPlugin extends Plugin {
         if (artwork != null) metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork);
         session.setMetadata(metadata.build());
 
-        long available = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_STOP;
+        long available = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_STOP | PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID;
         if (actions.contains("nexttrack")) available |= PlaybackStateCompat.ACTION_SKIP_TO_NEXT;
         if (actions.contains("previoustrack")) available |= PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
         if (actions.contains("seekto") && duration > 0) available |= PlaybackStateCompat.ACTION_SEEK_TO;
