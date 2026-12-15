@@ -14,7 +14,7 @@ sections:
       - Admins ask why a download failed, or for a title's right match
       - A ring turns around the button while it thinks; hide the button if you prefer
   - heading: Your models, your choice
-    body: An admin connects the models Lithium may ask, from Claude and OpenAI to Gemini, Mistral, OpenRouter or a model on your own network with Ollama or LM Studio, and chooses the one everyone gets. Each person can pick another, or add their own with their own key, used only for them. Lithium shows what each model has cost.
+    body: An admin connects the models Lithium may ask, from Claude and OpenAI to Gemini, Mistral, OpenRouter or a model on your own network with Ollama or LM Studio, and chooses the one everyone gets. Each person can pick another, or add their own with their own key, used only for them. You decide who may use the server's models, and the others bring their own. Lithium shows what each model has cost.
     points:
       - Only your question and the titles it looks up go to the model's service
       - A model on your network keeps everything at home

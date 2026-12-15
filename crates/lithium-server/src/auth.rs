@@ -126,6 +126,9 @@ pub struct User {
     pub downloads: bool,
     /// Whether they can download now: their permission, and the server allows downloads.
     pub can_download: bool,
+    /// Whether they may use the server's AI models (by default: local accounts yes, friends no).
+    /// Without it, the assistant answers them only with a model of their own.
+    pub server_ai: bool,
     /// A profile: the account it belongs to (its holder). Null for an account of its own.
     pub profile_of: Option<i64>,
 }
@@ -146,6 +149,7 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     COALESCE(users.downloads, users.kind = 'local') AS downloads,
     (COALESCE(users.downloads, users.kind = 'local')
      AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true')) AS can_download,
+    COALESCE(users.server_ai, users.kind = 'local') AS server_ai,
     COALESCE((SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
      FROM user_avatars a WHERE a.user_id = users.id),
      CASE WHEN users.email IS NOT NULL THEN '/api/v1/users/' || users.id || '/avatar?v=gravatar' END) AS avatar_url,

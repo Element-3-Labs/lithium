@@ -28043,7 +28043,8 @@
         "required": [
           "enabled",
           "available",
-          "models"
+          "models",
+          "server_models"
         ],
         "properties": {
           "available": {
@@ -28083,6 +28084,10 @@
             "items": {
               "$ref": "#/components/schemas/AssistantModel"
             }
+          },
+          "server_models": {
+            "type": "boolean",
+            "description": "Whether the server's models are open to them; when not, only a model of their own answers."
           }
         }
       },
@@ -34891,6 +34896,13 @@
                   "$ref": "#/components/schemas/Window"
                 },
                 "description": "Viewing hours (server time): outside them nothing plays; null removes them."
+              },
+              "server_ai": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Whether they may use the server's AI models; without it, only a model of their own."
               }
             }
           }
@@ -34954,7 +34966,8 @@
           "blocked_tags",
           "requests",
           "downloads",
-          "can_download"
+          "can_download",
+          "server_ai"
         ],
         "properties": {
           "advanced": {
@@ -35075,6 +35088,10 @@
               "$ref": "#/components/schemas/Window"
             },
             "description": "When they may watch (the server's local time); null for any time."
+          },
+          "server_ai": {
+            "type": "boolean",
+            "description": "Whether they may use the server's AI models (by default: local accounts yes, friends no).\nWithout it, the assistant answers them only with a model of their own."
           },
           "setup_dismissed": {
             "type": "boolean",

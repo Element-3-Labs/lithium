@@ -43,6 +43,7 @@ function initial(u: User | undefined) {
     requests: (u?.requests ?? 'allowed') as User['requests'],
     // New accounts are local: allowed by default.
     downloads: u?.downloads ?? true,
+    server_ai: u?.server_ai ?? true,
     limits: limitsDraft(u),
   }
 }
@@ -126,6 +127,7 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
               max_age: kids,
               requests: watches ? form.requests : undefined,
               downloads: isOwner ? undefined : form.downloads,
+              server_ai: isOwner ? undefined : form.server_ai,
               ...limits,
             },
           }),
@@ -133,11 +135,11 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
       } else {
         const body = { display_name: form.display_name, username: form.username, password: form.password, role: form.role }
         id = (await unwrap(client.POST('/api/v1/users', { body }))).id
-        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed') || !form.downloads || limits) {
+        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed') || !form.downloads || !form.server_ai || limits) {
           await unwrap(
             client.PATCH('/api/v1/users/{id}', {
               params: { path: { id } },
-              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined, downloads: form.downloads ? undefined : false, ...limits },
+              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined, downloads: form.downloads ? undefined : false, server_ai: form.server_ai ? undefined : false, ...limits },
             }),
           )
         }
@@ -306,6 +308,19 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
                   : isRemote
                     ? 'They can save titles from this server to their devices. Friends can’t unless you allow it.'
                     : 'They can save movies, episodes and music to their devices.'}
+              </p>
+            </div>
+          )}
+          {!isOwner && form.role !== 'admin' && (
+            <div className="flex flex-col gap-2">
+              <label className="flex cursor-pointer items-start gap-3">
+                <Switch checked={form.server_ai} onCheckedChange={(server_ai) => set({ server_ai })} className="mt-0.5" aria-describedby="user-server-ai-note" />
+                <span className="text-sm font-medium">Can use this server’s AI models</span>
+              </label>
+              <p id="user-server-ai-note" className="text-sm text-muted-foreground">
+                {form.server_ai
+                  ? 'Their assistant can answer with the models you set up for everyone.'
+                  : 'Their assistant answers only with a model they add themselves, in Settings → AI assistant.'}
               </p>
             </div>
           )}

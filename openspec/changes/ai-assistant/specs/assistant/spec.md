@@ -12,11 +12,15 @@
 - **THEN** after 8 steps it is offered only the answer tool, and the person gets an answer
 
 ### Requirement: Models for the assistant
-Admins SHALL turn the assistant on or off and choose its default model, and mark models everyone may choose. Each person SHALL choose their model among those and their own, and MAY add their own models, used only for them. A model's test SHALL say whether it can call tools. A non-admin's model SHALL NOT point at the server's network.
+Admins SHALL turn the assistant on or off and choose its default model, and mark models everyone may choose. Each person SHALL choose their model among those and their own, and MAY add their own models, used only for them. A model's test SHALL say whether it can call tools. A non-admin's model SHALL NOT point at the server's network. Admins SHALL decide, per person, whether they may use the server's models (by default: local accounts yes, friends from other servers no); a person without them SHALL be answered only by a model of their own, and told to add one. Admins always may.
 
 #### Scenario: Someone else's model
 - **WHEN** a person chooses a model another person added
 - **THEN** the server refuses it
+
+#### Scenario: The server's models closed to a person
+- **WHEN** an admin turns off "Can use this server's AI models" for a person
+- **THEN** that person's assistant lists, chooses and uses none of the server's models, their settings ask them to add their own, and a model of their own still answers them
 
 #### Scenario: Turned off
 - **WHEN** an admin turns the assistant off

@@ -56,6 +56,8 @@ pub struct MyAssistant {
     /// On, with a model to answer: the button and the voice fallback are shown.
     pub available: bool,
     pub models: Vec<AssistantModel>,
+    /// Whether the server's models are open to them; when not, only a model of their own answers.
+    pub server_models: bool,
     /// The model the person chose; none: the server's default.
     pub chosen: Option<i64>,
     /// The server's default model, when it has one this person may use.
@@ -77,19 +79,25 @@ async fn default_model(state: &AppState) -> Result<Option<i64>, ApiError> {
         .and_then(|v| v.parse().ok()))
 }
 
-/// The models `current` may use: their own, the server's marked for everyone and its default
-/// (an admin: every server model).
+/// The models `current` may use: their own, and when they may use the server's models
+/// ([`server_models`]), those marked for everyone and the default (an admin: every server model).
 async fn usable(state: &AppState, current: &CurrentUser) -> Result<Vec<AssistantModel>, ApiError> {
     Ok(sqlx::query_as(
         "SELECT id, name, owner_id IS NOT NULL AS mine, tools_ok FROM ai_models
-         WHERE owner_id = ?1 OR (owner_id IS NULL AND (for_everyone OR ?2 OR id = ?3))
+         WHERE owner_id = ?1 OR (owner_id IS NULL AND ?4 AND (for_everyone OR ?2 OR id = ?3))
          ORDER BY owner_id IS NULL, name, id",
     )
     .bind(current.user.id)
     .bind(is_admin(current))
     .bind(default_model(state).await?)
+    .bind(server_models(current))
     .fetch_all(&state.db)
     .await?)
+}
+
+/// Whether `current` may use the server's models: an admin always, others when allowed.
+fn server_models(current: &CurrentUser) -> bool {
+    is_admin(current) || current.user.server_ai
 }
 
 async fn mine(state: &AppState, current: &CurrentUser) -> Result<MyAssistant, ApiError> {
@@ -100,7 +108,12 @@ async fn mine(state: &AppState, current: &CurrentUser) -> Result<MyAssistant, Ap
         .await?;
     let has = |id: &Option<i64>| id.is_some_and(|id| models.iter().any(|m| m.id == id));
     let default_model = Some(default_model(state).await?).filter(has).flatten();
-    let effective = Some(chosen).filter(has).flatten().or(default_model);
+    // Nothing chosen and no default (the server's models closed to them): their own model answers.
+    let effective = Some(chosen)
+        .filter(has)
+        .flatten()
+        .or(default_model)
+        .or_else(|| models.iter().find(|m| m.mine).map(|m| m.id));
     let enabled = enabled(state).await?;
     Ok(MyAssistant {
         enabled,
@@ -109,6 +122,7 @@ async fn mine(state: &AppState, current: &CurrentUser) -> Result<MyAssistant, Ap
         default_model,
         effective,
         models,
+        server_models: server_models(current),
     })
 }
 
@@ -214,9 +228,12 @@ pub(crate) async fn model_for(
         ));
     }
     let id = mine.effective.ok_or_else(|| {
-        ApiError::BadRequest(
-            "No AI model answers your assistant: choose one in Settings → AI assistant.".into(),
-        )
+        ApiError::BadRequest(if mine.server_models {
+            "No AI model answers your assistant: choose one in Settings → AI assistant.".into()
+        } else {
+            "The server's AI models aren't open to you: add your own in Settings → AI assistant."
+                .into()
+        })
     })?;
     let model = ai::load(&state.db, &state.shares.secrets, id)
         .await

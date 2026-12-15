@@ -25,3 +25,10 @@
 
 - [x] 4.1 Catalog entries; "Ask Lithium" and "Your models" on the agents page; movies, shows, music points
 - [x] 4.2 READMEs
+
+## Per-person access to the server's models
+- [x] Migration 0102: `users.server_ai` (null: local accounts yes, friends no); `/users/{id}` sets it; `/me/assistant` says `server_models`
+- [x] The server's models are left out of what a person may use without it (admins always may)
+- [x] Web: "Can use this server's AI models" in the user dialog; the person's AI assistant settings ask for their own model
+- [x] Apple TV: the same note in Settings → AI assistant
+- [x] e2e `apps/web/tests/e2e/assistant.mjs`: the admin closes the server's models to Sam, who is asked for their own, then opens them again

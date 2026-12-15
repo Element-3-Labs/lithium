@@ -44,21 +44,24 @@ export default function Page() {
       cards
     >
       <CardGrid>
-        <SettingsSection icon={Sparkles} title="Assistant" scope="everywhere" status={!mine ? 'Loading…' : !mine.enabled ? 'Off on this server' : answering ? `Answers with ${answering.name}` : 'No model yet'} defaultOpen>
+        <SettingsSection icon={Sparkles} title="Assistant" scope="everywhere" status={!mine ? 'Loading…' : !mine.enabled ? 'Off on this server' : answering ? `Answers with ${answering.name}` : mine.server_models ? 'No model yet' : 'Add a model of your own'} defaultOpen>
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="assistant-button">Show the assistant button</Label>
             <Switch id="assistant-button" checked={button} onCheckedChange={setAssistantButton} />
           </div>
           <p className="text-sm text-muted-foreground">Hidden, it still answers ⌘I (Ctrl+I), and voice commands it doesn’t understand.</p>
           {mine && !mine.enabled && <p className="text-sm text-muted-foreground">An admin turned the assistant off on this server.</p>}
-          {mine?.enabled && (
+          {mine?.enabled && !mine.server_models && (
+            <p className="text-sm text-muted-foreground">This server’s AI models aren’t open to you. Add one of your own below and your assistant answers with it.</p>
+          )}
+          {mine?.enabled && (mine.server_models || mine.models.length > 0) && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="assistant-model">Model</Label>
               <Choice
                 id="assistant-model"
                 value={mine.chosen == null ? '' : String(mine.chosen)}
                 options={[
-                  { value: '', label: fallback ? `The server’s choice (${fallback.name})` : 'The server’s choice (none yet)' },
+                  ...(mine.server_models ? [{ value: '', label: fallback ? `The server’s choice (${fallback.name})` : 'The server’s choice (none yet)' }] : []),
                   ...mine.models.map((m) => ({ value: String(m.id), label: `${m.name}${m.mine ? ' (yours)' : ''}${m.tools_ok === false ? ' – can’t use tools' : ''}` })),
                 ]}
                 onChange={(value) => void choose(value ? Number(value) : null)}

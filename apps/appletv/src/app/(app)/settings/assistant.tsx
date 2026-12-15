@@ -40,18 +40,19 @@ function Screen() {
   return (
     <SettingsLayout title="AI assistant" description="Ask in words: “a horror movie for tonight”, “a playlist of calm jazz”, “what is this show about?”. It answers with titles and buttons, and does nothing until you press one." cards>
       <CardGrid>
-        <SettingsCard icon={Sparkles} title="Assistant" scope="everywhere" status={!mine ? 'Loading…' : !mine.enabled ? 'Off on this server' : answering ? `Answers with ${answering.name}` : 'No model yet'} defaultOpen autoFocus>
+        <SettingsCard icon={Sparkles} title="Assistant" scope="everywhere" status={!mine ? 'Loading…' : !mine.enabled ? 'Off on this server' : answering ? `Answers with ${answering.name}` : mine.server_models ? 'No model yet' : 'Add a model of your own'} defaultOpen autoFocus>
           <View style={{ gap: space[6] }}>
             <SwitchRow title="Show the assistant button" hint="Hidden, voice commands it doesn’t understand still go to it." on={button} onChange={setAssistantButton} />
             {mine && !mine.enabled && <Muted>An admin turned the assistant off on this server.</Muted>}
-            {mine?.enabled && (
+            {mine?.enabled && !mine.server_models && <Muted>This server’s AI models aren’t open to you. Add one of your own (below) and your assistant answers with it.</Muted>}
+            {mine?.enabled && (mine.server_models || mine.models.length > 0) && (
               <Labelled label="Model">
                 <Select
                   label="Model"
                   minWidth={px(420)}
                   value={mine.chosen == null ? '' : String(mine.chosen)}
                   options={[
-                    { value: '', label: fallback ? `The server’s choice (${fallback.name})` : 'The server’s choice (none yet)' },
+                    ...(mine.server_models ? [{ value: '', label: fallback ? `The server’s choice (${fallback.name})` : 'The server’s choice (none yet)' }] : []),
                     ...mine.models.map((m) => ({ value: String(m.id), label: `${m.name}${m.mine ? ' (yours)' : ''}${m.tools_ok === false ? ' – can’t use tools' : ''}` })),
                   ]}
                   onChange={(value) => void choose(value)}
