@@ -10,6 +10,7 @@ sections:
       - Recognizes titles, years, seasons, episodes and albums from file names
       - Posters, backdrops, cast, ratings and track lists from TMDB, TVmaze and MusicBrainz
       - Fix a wrong match in two clicks, or set your own artwork
+      - Edit any title's info by hand, locked so refreshes keep it, with your own tags
     shot: library
     alt: A movie library shown as a grid of posters
   - heading: AI match, when you want it

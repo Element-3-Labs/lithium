@@ -13,6 +13,7 @@ pub(crate) mod collections;
 mod connections;
 mod diagnostics;
 mod downloads;
+pub(crate) mod edits;
 pub(crate) mod equalizer;
 mod federation;
 pub(crate) mod files;
@@ -368,6 +369,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(models::test))
         .routes(routes!(models::catalog))
         .routes(routes!(items::set_rating, items::reset_rating))
+        .routes(routes!(edits::edit))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
             hooks::get_hook,
@@ -633,6 +635,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PATCH /collections/{id}",
     "PATCH /indexers/{id}",
     "PATCH /integrations/{id}",
+    "PATCH /items/{id}/metadata",
     "PATCH /libraries/{id}",
     "PATCH /mixes/{id}",
     "PATCH /network-shares/{id}",

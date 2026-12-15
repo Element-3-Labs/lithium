@@ -5,7 +5,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import CastRow from '@/components/CastRow'
 import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
 import TileBadge from '@/components/TileBadge'
+import EditMetadataDialog from '@/components/title/EditMetadataDialog'
 import TitleHeader, { Facts, TitleHeaderSkeleton } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ItemMenuButton, type MenuAction, PlayMenuButton, playlistActions, queueActions } from '@/components/ItemMenu'
@@ -73,6 +74,9 @@ type Initial = Partial<PlayChoices> & { fromServer?: boolean }
 
 // One page instance per title, so moving between titles (show → season) transitions too.
 export const keyByFullPath = true
+
+/** How the Details name the fields an admin set by hand. */
+const LOCKED_NAMES: Record<string, string> = { title: 'title', sort_title: 'sort order', year: 'year', air_date: 'release date', overview: 'summary', tagline: 'tagline', genres: 'genres', studios: 'studios' }
 
 /** Kinds a provider id names first: a lookup that also finds other kinds keeps these. */
 const TOP_LEVEL = ['movie', 'show', 'artist', 'album', 'video']
@@ -187,6 +191,7 @@ export default function Page() {
   const [matchOpen, setMatchOpen] = useState(false)
   const [trailer, setTrailer] = useState(false)
   const [ratingOpen, setRatingOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [collecting, setCollecting] = useState(false)
   const [collectionsVersion, setCollectionsVersion] = useState(0)
   /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
@@ -320,6 +325,7 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
+        ...(isAdmin && !['station', 'mix'].includes(item.kind) ? [{ label: 'Edit info…', icon: Pencil, onSelect: () => setEditing(true), group: !matchable }] : []),
         ...(isAdmin && collectable ? [{ label: 'Add to collection…', icon: Layers, onSelect: () => setCollecting(true), group: true }] : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
@@ -816,6 +822,18 @@ export default function Page() {
                 </dd>
               </>
             )}
+            {item.tags.length > 0 && (
+              <>
+                <dt className="text-muted-foreground">Tags</dt>
+                <dd>{item.tags.join(', ')}</dd>
+              </>
+            )}
+            {item.locked.length > 0 && (
+              <>
+                <dt className="text-muted-foreground">Set by hand</dt>
+                <dd>{item.locked.map((f) => LOCKED_NAMES[f] ?? f).join(', ')}</dd>
+              </>
+            )}
             {Object.entries(item.external_ids).map(([provider, value]) => (
               <Fragment key={provider}>
                 <dt className="text-muted-foreground">{provider}</dt>
@@ -826,6 +844,9 @@ export default function Page() {
         </section>
       )}
 
+      {isAdmin && editing && (
+        <EditMetadataDialog server={server} item={item} open onOpenChange={setEditing} onSaved={(saved) => setItem((current) => (current ? { ...current, ...saved } : current))} />
+      )}
       {isAdmin && matchable && (
         <FixMatchDialog server={server} item={item} open={matchOpen} onOpenChange={setMatchOpen} onMatched={(detail) => setItem(detail)} />
       )}

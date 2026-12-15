@@ -5509,6 +5509,81 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/items/{id}/metadata": {
+      "patch": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Edits a title's metadata by hand (admins). Each field given is locked: refreshes keep it.",
+        "operationId": "edit_item_metadata",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetadataEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/items/{id}/metadata/candidates": {
       "get": {
         "tags": [
@@ -24202,7 +24277,10 @@
           "watched",
           "play_count",
           "studios",
-          "scores"
+          "scores",
+          "sort_title",
+          "locked",
+          "tags"
         ],
         "properties": {
           "added_at": {
@@ -24354,6 +24432,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "locked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields an admin edited by hand; refreshes leave them alone."
+          },
           "metadata_status": {
             "type": "string",
             "description": "`pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`."
@@ -24456,6 +24541,10 @@
             ],
             "description": "An episode's show, as rows show it: the show's title, the season's number, and the\nseason's poster (else the show's). Null for everything else."
           },
+          "sort_title": {
+            "type": "string",
+            "description": "How it sorts: the title without a leading \"The\", \"A\" or \"An\", unless an admin set it."
+          },
           "stream_state": {
             "type": [
               "string",
@@ -24482,6 +24571,13 @@
               "string",
               "null"
             ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels admins gave it."
           },
           "title": {
             "type": "string"
@@ -25933,6 +26029,91 @@
             "format": "int64"
           }
         }
+      },
+      "MetadataEdit": {
+        "type": "object",
+        "description": "What an admin changes; a field left out stays as it is. Each field given is locked.",
+        "properties": {
+          "air_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Release or air date, `YYYY-MM-DD`; null clears it."
+          },
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty clears it."
+          },
+          "sort_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it sorts; made from the title when the title changes and this is left out."
+          },
+          "studios": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Studios (movies) or networks (shows)."
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Empty clears it."
+          },
+          "tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels; never locked (no provider sets them)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unlock": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Fields to give back to the providers: unlocked, and the title is refreshed."
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Null clears it."
+          }
+        },
+        "additionalProperties": false
       },
       "MetadataSettings": {
         "type": "object",

@@ -120,6 +120,17 @@ pub struct Item {
     pub country: Option<String>,
     #[sqlx(default)]
     pub directory_id: Option<String>,
+    /// How it sorts: the title without a leading "The", "A" or "An", unless an admin set it.
+    #[sqlx(default)]
+    pub sort_title: String,
+    /// Fields an admin edited by hand; refreshes leave them alone.
+    #[sqlx(default)]
+    #[schema(value_type = Vec<String>)]
+    pub locked: DbJson<Vec<String>>,
+    /// Labels admins gave it.
+    #[sqlx(default)]
+    #[schema(value_type = Vec<String>)]
+    pub tags: DbJson<Vec<String>>,
     /// A radio (kind `mix`): what it plays. Null for everything else.
     #[sqlx(default)]
     #[schema(value_type = Option<crate::radio::mix::MixRules>)]
@@ -541,10 +552,10 @@ const PERSON_LANGUAGE: &str = "(SELECT u.content_language FROM users u WHERE u.i
 fn item_columns() -> String {
     let (track_gain, album_gain) = (crate::loudness::track_gain(), crate::loudness::album_gain());
     format!(
-        "i.id, i.library_id, i.parent_id, i.kind, coalesce(nullif(tr.title, ''), i.title) AS title, i.year, i.index_number, i.added_at,
+        "i.id, i.library_id, i.parent_id, i.kind, {} AS title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
-    coalesce(nullif(tr.overview, ''), i.overview) AS overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
-    i.content_rating, i.min_age, i.rating_source, i.runtime, coalesce(nullif(tr.tagline, ''), i.tagline) AS tagline, i.studios, i.scores,
+    {} AS overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
+    i.content_rating, i.min_age, i.rating_source, i.runtime, {} AS tagline, i.studios, i.scores, i.sort_title, i.locked, i.tags,
     (SELECT a.state FROM availability a WHERE a.item_id = i.id AND NOT {OWN_COPY}) AS stream_state,
     {} AS poster_url,
     CASE WHEN i.kind = 'episode' THEN (SELECT coalesce((SELECT nullif(t.title, '') FROM item_translations t WHERE t.item_id = g.id AND t.language = {PERSON_LANGUAGE}), g.title)
@@ -576,10 +587,20 @@ fn item_columns() -> String {
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
+        translated("title"),
+        translated("overview"),
+        translated("tagline"),
         poster_url("i"),
         poster_url("p"),
         watched_sql("?1"),
         unwatched_under!(),
+    )
+}
+
+/// Column `field` of `i` in the person's language (`tr`), unless an admin edited it by hand.
+fn translated(field: &str) -> String {
+    format!(
+        "CASE WHEN instr(i.locked, '\"{field}\"') > 0 THEN i.{field} ELSE coalesce(nullif(tr.{field}, ''), i.{field}) END"
     )
 }
 

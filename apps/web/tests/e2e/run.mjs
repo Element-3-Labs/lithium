@@ -148,6 +148,7 @@ const SCRIPTS = {
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   history: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   jobs: golden1,
   logs: golden1,
   languages: { servers: ['blank'] },

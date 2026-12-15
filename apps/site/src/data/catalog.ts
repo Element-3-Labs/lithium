@@ -113,6 +113,7 @@ export const catalog: Group[] = [
       { title: 'Matches page', text: 'Every unmatched or doubtful title in one place, fixed one by one from the keyboard.', href: '/features/library/' },
       { title: 'AI guesses you can review', text: 'Each AI guess shows the model’s confidence and what it cost; Claude, OpenAI, Gemini, Mistral, OpenRouter, or Ollama and LM Studio on your network.', href: '/features/library/' },
       { title: 'Collections', text: 'Box sets made from TMDB as films are matched, your own lists, and smart collections that fill themselves from rules.', href: '/features/library/' },
+      { title: 'Edit info by hand', text: 'Change any title’s name, summary, dates, genres, studios and tags; what you set is locked against refreshes.', href: '/features/library/' },
       { title: 'Fix match in two clicks', text: 'Pick the right film or show from a list of candidates.', href: '/movies/' },
       { title: 'Media info', text: 'In every menu: what the item is, its files, and each file’s video, audio and subtitle streams.', href: '/features/library/' },
       { title: 'Your own artwork and NFO', text: 'Lithium uses the artwork and NFO files you already have, without touching your folders.' },

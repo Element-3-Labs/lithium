@@ -1643,6 +1643,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edits a title's metadata by hand (admins). Each field given is locked: refreshes keep it. */
+        patch: operations["edit_item_metadata"];
+        trace?: never;
+    };
     "/api/v1/items/{id}/metadata/candidates": {
         parameters: {
             query?: never;
@@ -6927,6 +6944,8 @@ export interface components {
             length?: number | null;
             /** Format: int64 */
             library_id: number;
+            /** @description Fields an admin edited by hand; refreshes leave them alone. */
+            locked: string[];
             /** @description `pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`. */
             metadata_status: string;
             /**
@@ -6972,6 +6991,8 @@ export interface components {
              *     season's poster (else the show's). Null for everything else.
              */
             show_title?: string | null;
+            /** @description How it sorts: the title without a leading "The", "A" or "An", unless an admin set it. */
+            sort_title: string;
             /**
              * @description A streaming library's movie or show: `pending` while its first check runs, then
              *     `available` or `unavailable`. Null for everything else, and when the person has their own
@@ -6986,6 +7007,8 @@ export interface components {
             /** @description Studios (movies) or networks (shows). */
             studios: string[];
             tagline?: string | null;
+            /** @description Labels admins gave it. */
+            tags: string[];
             title: string;
             /**
              * Format: double
@@ -7526,6 +7549,30 @@ export interface components {
             role: string;
             /** Format: int64 */
             user_id: number;
+        };
+        /** @description What an admin changes; a field left out stays as it is. Each field given is locked. */
+        MetadataEdit: {
+            /** @description Release or air date, `YYYY-MM-DD`; null clears it. */
+            air_date?: string | null;
+            genres?: string[] | null;
+            /** @description Empty clears it. */
+            overview?: string | null;
+            /** @description How it sorts; made from the title when the title changes and this is left out. */
+            sort_title?: string | null;
+            /** @description Studios (movies) or networks (shows). */
+            studios?: string[] | null;
+            /** @description Empty clears it. */
+            tagline?: string | null;
+            /** @description Labels; never locked (no provider sets them). */
+            tags?: string[] | null;
+            title?: string | null;
+            /** @description Fields to give back to the providers: unlocked, and the title is refreshed. */
+            unlock?: string[];
+            /**
+             * Format: int64
+             * @description Null clears it.
+             */
+            year?: number | null;
         };
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
@@ -13880,6 +13927,56 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    edit_item_metadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetadataEdit"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

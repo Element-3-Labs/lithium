@@ -3234,3 +3234,97 @@ async fn films_of_a_box_set_make_a_collection_and_admins_make_their_own() {
     .await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn fields_edited_by_hand_stay_through_refreshes_until_unlocked() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (library, _media) = f.library("movies", &["The Matrix (1999).mkv"]).await;
+    f.state.metadata.wait_idle().await;
+    let id = f.top(library).await[0]["id"].as_i64().unwrap();
+    let path = format!("/api/v1/items/{id}/metadata");
+    let edit = |body: Value| call(&f.app, Method::PATCH, &path, Some(&f.token), Some(body));
+
+    let edited = edit(json!({
+        "title": "  The Matrix (Director’s notes) ", "overview": "My own words.", "year": 2000,
+        "genres": ["Cyberpunk", " cyberpunk", ""], "tags": ["Kids ok", "Rewatch"],
+    }))
+    .await;
+    assert_eq!(edited.status(), StatusCode::OK);
+    let edited = json(edited).await;
+    assert_eq!(edited["title"], "The Matrix (Director’s notes)");
+    assert_eq!(edited["genres"], json!(["Cyberpunk"]));
+    assert_eq!(edited["tags"], json!(["Kids ok", "Rewatch"]));
+    assert_eq!(
+        edited["locked"],
+        json!(["title", "year", "overview", "genres"])
+    );
+
+    // A full refresh keeps what was edited, and fills the rest.
+    let refreshed = call(
+        &f.app,
+        Method::POST,
+        &format!("{path}/refresh?mode=replace"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(refreshed.status(), StatusCode::ACCEPTED);
+    f.state.metadata.wait_idle().await;
+    let item = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(item["title"], "The Matrix (Director’s notes)");
+    assert_eq!(item["overview"], "My own words.");
+    assert_eq!(item["year"], 2000);
+    assert_eq!(item["tags"], json!(["Kids ok", "Rewatch"]));
+
+    // Someone reading French still gets the edited title, and TMDB's French summary is mine too.
+    let me = call(
+        &f.app,
+        Method::PATCH,
+        "/api/v1/me",
+        Some(&f.token),
+        Some(json!({ "content_language": "fr-FR" })),
+    )
+    .await;
+    assert_eq!(me.status(), StatusCode::OK);
+    f.state.metadata.wait_idle().await;
+    let item = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(item["title"], "The Matrix (Director’s notes)");
+    assert_eq!(item["overview"], "My own words.");
+
+    // Unlocked, the summary comes back from TMDB.
+    let unlocked = json(edit(json!({ "unlock": ["overview"] })).await).await;
+    assert_eq!(unlocked["locked"], json!(["title", "year", "genres"]));
+    f.state.metadata.wait_idle().await;
+    let item = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(item["overview"], "Neo se réveille.");
+    assert_eq!(item["title"], "The Matrix (Director’s notes)");
+
+    // Bad values, unknown fields; users can't edit.
+    for bad in [
+        json!({ "year": 12 }),
+        json!({ "air_date": "1999-02-31" }),
+        json!({ "title": " " }),
+        json!({ "unlock": ["poster"] }),
+    ] {
+        assert_eq!(
+            edit(bad.clone()).await.status(),
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        edit(json!({ "rating": 5 })).await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (_, user) = create_user(&f.app, &f.token, "mia", "user").await;
+    let refused = call(
+        &f.app,
+        Method::PATCH,
+        &path,
+        Some(&user),
+        Some(json!({ "title": "Mine" })),
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+}

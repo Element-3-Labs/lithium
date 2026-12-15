@@ -342,6 +342,12 @@ pub const ACTIONS: &[Action] = &[
         Some(LIBRARY),
     ),
     action(
+        "PATCH /items/{id}/metadata",
+        Libraries,
+        "Edited the info of",
+        Some(ITEM),
+    ),
+    action(
         "PUT /items/{id}/metadata/match",
         Libraries,
         "Changed the match of",
