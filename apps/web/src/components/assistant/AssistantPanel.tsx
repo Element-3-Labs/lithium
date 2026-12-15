@@ -138,7 +138,10 @@ export default function AssistantPanel() {
           </Button>
         </div>
 
-        <div ref={list} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5" aria-live="polite">
+        <p className="sr-only" aria-live="polite">
+          {busy ? 'Thinking…' : (exchanges.at(-1)?.answer?.reply ?? exchanges.at(-1)?.error ?? '')}
+        </p>
+        <div ref={list} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-5 py-5">
           {!exchanges.length && (
             <div className="flex flex-col gap-2 text-muted-foreground">
               <p>Try:</p>
@@ -155,7 +158,7 @@ export default function AssistantPanel() {
           )}
           {exchanges.map((exchange, i) => (
             <div key={i} data-exchange className="flex flex-col gap-3">
-              <p className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-primary/15 px-4 py-2 text-foreground">{exchange.question}</p>
+              <p className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-surface-raised px-4 py-2 text-foreground">{exchange.question}</p>
               {exchange.answer && <Answer answer={exchange.answer} onAct={(action) => void runAction(action, exchange.answer!.sections.flatMap((s) => s.items), conversationServer(), navigate).catch((e: Error) => toast.error(e.message))} />}
               {exchange.error && (
                 <div className="flex flex-col items-start gap-2">
@@ -169,7 +172,7 @@ export default function AssistantPanel() {
           ))}
           {busy && (
             <p className="flex items-center gap-2 text-muted-foreground">
-              <Sparkles className="size-4 animate-pulse text-primary" aria-hidden /> Thinking…
+              <Sparkles className="size-4 animate-pulse text-primary motion-reduce:animate-none" aria-hidden /> Thinking…
             </p>
           )}
           {heard !== null && <p className="self-end text-muted-foreground italic">{heard || 'Listening…'}</p>}

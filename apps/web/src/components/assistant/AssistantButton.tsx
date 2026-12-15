@@ -30,7 +30,7 @@ export default function AssistantButton() {
       data-assistant-button
       aria-label={busy ? 'Assistant: answering…' : 'Ask the assistant'}
       aria-expanded={open}
-      title="Ask the assistant (⌘I)"
+      title={`Ask the assistant (${/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘I' : 'Ctrl+I'})`}
       onClick={() => assistantOpen.set(!open)}
       className={cn(
         'fixed right-4 z-40 grid size-14 cursor-pointer place-items-center rounded-full bg-surface-raised text-foreground shadow-lg ring-1 ring-border transition-[bottom,transform] duration-300 outline-none hover:scale-105 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid sm:right-6',

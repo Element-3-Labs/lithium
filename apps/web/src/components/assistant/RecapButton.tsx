@@ -33,7 +33,7 @@ export default function RecapButton({ server, item, title, size = 'lg', classNam
           <DialogTitle>Previously on {title}</DialogTitle>
           <DialogDescription>Up to where you are, nothing after.</DialogDescription>
           {!recap ? (
-            <p className="animate-pulse text-muted-foreground" role="status">
+            <p className="animate-pulse text-muted-foreground motion-reduce:animate-none" role="status">
               Writing the recap…
             </p>
           ) : recap.error ? (
