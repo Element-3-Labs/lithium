@@ -10478,6 +10478,419 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/me/tracking": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The watch histories the person linked, and which can be linked.",
+        "operationId": "get_trackers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/tracking/letterboxd/export": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The person's watched films as a CSV file Letterboxd imports (letterboxd.com/import).",
+        "operationId": "export_letterboxd",
+        "responses": {
+          "200": {
+            "description": "CSV: Title, Year, tmdbID, imdbID, WatchedDate, Rating10",
+            "content": {
+              "text/csv": {}
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/tracking/letterboxd/import": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Imports a Letterboxd export (the zip from letterboxd.com/settings/data, or one of its CSV\nfiles): watched films, ratings, and the watchlist into Later, for films in the libraries.",
+        "operationId": "import_letterboxd",
+        "parameters": [
+          {
+            "name": "watchlist",
+            "in": "query",
+            "description": "The file is a watchlist.csv (its columns are those of watched.csv).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The zip, or a CSV file",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterboxdImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking/{kind}": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Links a service: Trakt or Simkl once the person approved the code (`409` while they\nhaven't), Letterboxd by member name. The first sync starts right away.",
+        "operationId": "link_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Unlinks a service (what it brought here stays).",
+        "operationId": "delete_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Turns syncing with a linked service on or off.",
+        "operationId": "update_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackerUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking/{kind}/device": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Starts linking Trakt or Simkl: a code to type on the service's page, then link with it.",
+        "operationId": "start_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt` or `simkl`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCode"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/tracking/{kind}/sync": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Syncs a linked service now; the link then shows what it did, or why it failed.",
+        "operationId": "sync_tracker",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`trakt`, `simkl` or `letterboxd`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trackers"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/metadata/refresh": {
       "post": {
         "tags": [
@@ -22058,6 +22471,40 @@
           }
         }
       },
+      "DeviceCode": {
+        "type": "object",
+        "description": "A device code the person approves on the service's site.",
+        "required": [
+          "device_code",
+          "user_code",
+          "url",
+          "interval",
+          "expires_in"
+        ],
+        "properties": {
+          "device_code": {
+            "type": "string",
+            "description": "Link with this once approved."
+          },
+          "expires_in": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds the code lasts."
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds between tries to link."
+          },
+          "url": {
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string",
+            "description": "The code to type at `url`."
+          }
+        }
+      },
       "DeviceToken": {
         "type": "object",
         "required": [
@@ -25041,6 +25488,31 @@
           }
         }
       },
+      "LetterboxdImport": {
+        "type": "object",
+        "required": [
+          "rows",
+          "added",
+          "missing"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Watched films, ratings and Later entries added."
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Films that aren't in the libraries here."
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows read."
+          }
+        }
+      },
       "Leveling": {
         "type": "string",
         "description": "How songs are brought to the same loudness ([`crate::loudness`]).",
@@ -26180,7 +26652,9 @@
           "omdb_api_key_set",
           "omdb_total",
           "omdb_scored",
-          "lastfm_api_key_set"
+          "lastfm_api_key_set",
+          "trakt_set",
+          "simkl_set"
         ],
         "properties": {
           "language": {
@@ -26212,9 +26686,17 @@
             "format": "int64",
             "description": "Movies and shows OMDb can score (they have an IMDb id)."
           },
+          "simkl_set": {
+            "type": "boolean",
+            "description": "Whether a Simkl app (client id) is configured (people can then link Simkl)."
+          },
           "tmdb_api_key_set": {
             "type": "boolean",
             "description": "Whether a TMDB API key is configured. The key itself is never returned."
+          },
+          "trakt_set": {
+            "type": "boolean",
+            "description": "Whether a Trakt app (client id and secret) is configured (people can then link Trakt)."
           },
           "tvdb_api_key_set": {
             "type": "boolean",
@@ -32108,6 +32590,102 @@
           }
         }
       },
+      "Tracker": {
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`trakt`, `simkl` or `letterboxd`."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The account name there."
+          },
+          "sync_added": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the last sync added here, and sent there."
+          },
+          "sync_sent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "synced_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the last sync started (ISO 8601, UTC); none before the first."
+          }
+        }
+      },
+      "TrackerLink": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Trakt: the device code; Simkl: the user code (both from `…/device`, once approved);\nLetterboxd: the member name."
+          }
+        }
+      },
+      "TrackerUpdate": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Trackers": {
+        "type": "object",
+        "required": [
+          "trakt_available",
+          "simkl_available",
+          "linked"
+        ],
+        "properties": {
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Tracker"
+            }
+          },
+          "simkl_available": {
+            "type": "boolean",
+            "description": "Whether Simkl can be linked (the server has a Simkl app)."
+          },
+          "trakt_available": {
+            "type": "boolean",
+            "description": "Whether Trakt can be linked (the server has a Trakt app)."
+          }
+        }
+      },
       "Trailer": {
         "type": "object",
         "description": "A movie's or show's trailer.",
@@ -32631,12 +33209,30 @@
               "null"
             ]
           },
+          "simkl_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "tmdb_api_key": {
             "type": [
               "string",
               "null"
             ],
             "description": "TMDB API key (v3 key or v4 read token)."
+          },
+          "trakt_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trakt_client_secret": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "tvdb_api_key": {
             "type": [

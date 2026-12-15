@@ -33,6 +33,10 @@ pub struct MetadataSettings {
     pub omdb_paused_until: Option<String>,
     /// Whether a Last.fm API key and secret are configured (people can then link Last.fm).
     pub lastfm_api_key_set: bool,
+    /// Whether a Trakt app (client id and secret) is configured (people can then link Trakt).
+    pub trakt_set: bool,
+    /// Whether a Simkl app (client id) is configured (people can then link Simkl).
+    pub simkl_set: bool,
 }
 
 /// Keys are write-only: send one to set it, an empty string to remove it.
@@ -46,6 +50,9 @@ pub struct UpdateMetadataSettings {
     pub omdb_api_key: Option<String>,
     pub lastfm_api_key: Option<String>,
     pub lastfm_api_secret: Option<String>,
+    pub trakt_client_id: Option<String>,
+    pub trakt_client_secret: Option<String>,
+    pub simkl_client_id: Option<String>,
 }
 
 async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
@@ -70,6 +77,12 @@ async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
             .omdb_paused_until()
             .map(|until| until.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
         lastfm_api_key_set: metadata::setting(&state.db, crate::scrobble::lastfm::SETTING_KEY)
+            .await?
+            .is_some(),
+        trakt_set: crate::tracking::keys(state, crate::tracking::Service::Trakt)
+            .await?
+            .is_some(),
+        simkl_set: crate::tracking::keys(state, crate::tracking::Service::Simkl)
             .await?
             .is_some(),
     })
@@ -125,6 +138,12 @@ pub async fn update_metadata(
             crate::scrobble::lastfm::SETTING_SECRET,
             &body.lastfm_api_secret,
         ),
+        (crate::tracking::trakt::SETTING_ID, &body.trakt_client_id),
+        (
+            crate::tracking::trakt::SETTING_SECRET,
+            &body.trakt_client_secret,
+        ),
+        (crate::tracking::simkl::SETTING_ID, &body.simkl_client_id),
     ];
     let mut added = false;
     for (setting, value) in keys {
@@ -138,7 +157,11 @@ pub async fn update_metadata(
         // shortcut: stored in plain text in the database (never returned by the API); see add-metadata design risks.
         metadata::set_setting(&state.db, setting, Some(value).filter(|v| !v.is_empty())).await?;
         // Last.fm's key is for scrobbling, not details.
-        added |= !value.is_empty() && !setting.starts_with("lastfm");
+        // Neither are Trakt's and Simkl's (watch histories).
+        added |= !value.is_empty()
+            && !["lastfm", "trakt", "simkl"]
+                .iter()
+                .any(|p| setting.starts_with(p));
     }
     if body
         .omdb_api_key

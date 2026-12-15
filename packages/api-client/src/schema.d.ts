@@ -2831,6 +2831,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The watch histories the person linked, and which can be linked. */
+        get: operations["get_trackers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/letterboxd/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's watched films as a CSV file Letterboxd imports (letterboxd.com/import). */
+        get: operations["export_letterboxd"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/letterboxd/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Imports a Letterboxd export (the zip from letterboxd.com/settings/data, or one of its CSV
+         *     files): watched films, ratings, and the watchlist into Later, for films in the libraries.
+         */
+        post: operations["import_letterboxd"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Links a service: Trakt or Simkl once the person approved the code (`409` while they
+         *     haven't), Letterboxd by member name. The first sync starts right away.
+         */
+        put: operations["link_tracker"];
+        post?: never;
+        /** Unlinks a service (what it brought here stays). */
+        delete: operations["delete_tracker"];
+        options?: never;
+        head?: never;
+        /** Turns syncing with a linked service on or off. */
+        patch: operations["update_tracker"];
+        trace?: never;
+    };
+    "/api/v1/me/tracking/{kind}/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts linking Trakt or Simkl: a code to type on the service's page, then link with it. */
+        post: operations["start_tracker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tracking/{kind}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Syncs a linked service now; the link then shows what it did, or why it failed. */
+        post: operations["sync_tracker"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/refresh": {
         parameters: {
             query?: never;
@@ -6083,6 +6193,24 @@ export interface components {
             last_used_at: string;
             name: string;
         };
+        /** @description A device code the person approves on the service's site. */
+        DeviceCode: {
+            /** @description Link with this once approved. */
+            device_code: string;
+            /**
+             * Format: int64
+             * @description Seconds the code lasts.
+             */
+            expires_in: number;
+            /**
+             * Format: int64
+             * @description Seconds between tries to link.
+             */
+            interval: number;
+            url: string;
+            /** @description The code to type at `url`. */
+            user_code: string;
+        };
         DeviceToken: {
             token: string;
         };
@@ -7182,6 +7310,23 @@ export interface components {
             /** @description Open this page to approve Lithium, then link Last.fm with `token`. */
             url: string;
         };
+        LetterboxdImport: {
+            /**
+             * Format: int64
+             * @description Watched films, ratings and Later entries added.
+             */
+            added: number;
+            /**
+             * Format: int64
+             * @description Films that aren't in the libraries here.
+             */
+            missing: number;
+            /**
+             * Format: int64
+             * @description Rows read.
+             */
+            rows: number;
+        };
         /**
          * @description How songs are brought to the same loudness ([`crate::loudness`]).
          * @enum {string}
@@ -7608,8 +7753,12 @@ export interface components {
              * @description Movies and shows OMDb can score (they have an IMDb id).
              */
             omdb_total: number;
+            /** @description Whether a Simkl app (client id) is configured (people can then link Simkl). */
+            simkl_set: boolean;
             /** @description Whether a TMDB API key is configured. The key itself is never returned. */
             tmdb_api_key_set: boolean;
+            /** @description Whether a Trakt app (client id and secret) is configured (people can then link Trakt). */
+            trakt_set: boolean;
             /** @description Whether a TheTVDB API key is configured (optional: show cast and ratings). */
             tvdb_api_key_set: boolean;
             /** @description Whether a TheTVDB subscriber PIN is configured. */
@@ -9619,6 +9768,40 @@ export interface components {
             /** @description The torrent's name, usually the release name. */
             name: string;
         };
+        Tracker: {
+            enabled: boolean;
+            /** @description `trakt`, `simkl` or `letterboxd`. */
+            kind: string;
+            last_error?: string | null;
+            /** @description The account name there. */
+            name: string;
+            /**
+             * Format: int64
+             * @description What the last sync added here, and sent there.
+             */
+            sync_added?: number | null;
+            /** Format: int64 */
+            sync_sent?: number | null;
+            /** @description When the last sync started (ISO 8601, UTC); none before the first. */
+            synced_at?: string | null;
+        };
+        TrackerLink: {
+            /**
+             * @description Trakt: the device code; Simkl: the user code (both from `…/device`, once approved);
+             *     Letterboxd: the member name.
+             */
+            code: string;
+        };
+        TrackerUpdate: {
+            enabled: boolean;
+        };
+        Trackers: {
+            linked: components["schemas"]["Tracker"][];
+            /** @description Whether Simkl can be linked (the server has a Simkl app). */
+            simkl_available: boolean;
+            /** @description Whether Trakt can be linked (the server has a Trakt app). */
+            trakt_available: boolean;
+        };
         /** @description A movie's or show's trailer. */
         Trailer: {
             /** @description A trailer file sits next to the media. */
@@ -9787,8 +9970,11 @@ export interface components {
             lastfm_api_key?: string | null;
             lastfm_api_secret?: string | null;
             omdb_api_key?: string | null;
+            simkl_client_id?: string | null;
             /** @description TMDB API key (v3 key or v4 read token). */
             tmdb_api_key?: string | null;
+            trakt_client_id?: string | null;
+            trakt_client_secret?: string | null;
             tvdb_api_key?: string | null;
             tvdb_pin?: string | null;
         };
@@ -17423,6 +17609,308 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_trackers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
+                };
+            };
+        };
+    };
+    export_letterboxd: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV: Title, Year, tmdbID, imdbID, WatchedDate, Rating10 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": unknown;
+                };
+            };
+        };
+    };
+    import_letterboxd: {
+        parameters: {
+            query?: {
+                /** @description The file is a watchlist.csv (its columns are those of watched.csv). */
+                watchlist?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The zip, or a CSV file */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterboxdImport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    link_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerLink"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackerUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt` or `simkl` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCode"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_tracker: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `trakt`, `simkl` or `letterboxd` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trackers"];
                 };
             };
             404: {

@@ -61,6 +61,7 @@ mod streaming_languages;
 mod subsonic;
 mod subtitles;
 mod sync;
+mod tracking;
 mod trailers;
 mod transcode;
 mod ui;

@@ -87,6 +87,10 @@ pub struct ProviderUrls {
     /// Last.fm's API, and the page where people approve Lithium (scrobbling).
     pub lastfm_api: String,
     pub lastfm_auth: String,
+    /// Watch histories people link (`crate::tracking`).
+    pub trakt_api: String,
+    pub simkl_api: String,
+    pub letterboxd: String,
     pub radio_browser: String,
 }
 
@@ -108,6 +112,13 @@ impl Default for ProviderUrls {
                 .unwrap_or_else(|_| "https://ws.audioscrobbler.com/2.0/".into()),
             lastfm_auth: std::env::var("LITHIUM_LASTFM_AUTH_URL")
                 .unwrap_or_else(|_| "https://www.last.fm/api/auth/".into()),
+            // Overridable so test servers (the e2e runner) sync with fake ones.
+            trakt_api: std::env::var("LITHIUM_TRAKT_URL")
+                .unwrap_or_else(|_| "https://api.trakt.tv".into()),
+            simkl_api: std::env::var("LITHIUM_SIMKL_URL")
+                .unwrap_or_else(|_| "https://api.simkl.com".into()),
+            letterboxd: std::env::var("LITHIUM_LETTERBOXD_URL")
+                .unwrap_or_else(|_| "https://letterboxd.com".into()),
             // Overridable so test servers (the e2e runner) talk to a fake LRCLIB.
             lrclib_api: std::env::var("LITHIUM_LRCLIB_URL")
                 .unwrap_or_else(|_| "https://lrclib.net/api".into()),

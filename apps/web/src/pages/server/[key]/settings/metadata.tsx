@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { AudioLines, Film, Languages, Star, Tv } from 'lucide-react'
+import { AudioLines, Clapperboard, Film, Languages, Star, Tv } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -14,7 +14,7 @@ import { useTitle } from '@/lib/head'
 import { omdbProgress } from '@/lib/omdbProgress'
 import { useAdvanced } from '@/lib/session'
 
-const blankExtra = { tvdb_api_key: '', tvdb_pin: '', omdb_api_key: '', lastfm_api_key: '', lastfm_api_secret: '' }
+const blankExtra = { tvdb_api_key: '', tvdb_pin: '', omdb_api_key: '', lastfm_api_key: '', lastfm_api_secret: '', trakt_client_id: '', trakt_client_secret: '', simkl_client_id: '' }
 const linkClass = 'text-primary underline underline-offset-4'
 
 export default function Page() {
@@ -210,6 +210,57 @@ export default function Page() {
           {settings?.lastfm_api_key_set && (
             <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ lastfm_api_key: '', lastfm_api_secret: '' })}>
               Remove key
+            </Button>
+          )}
+        </form>
+      </SettingsSection>
+      <SettingsSection
+        icon={Clapperboard}
+        title="Watch history (Trakt, Simkl)"
+        status={[settings?.trakt_set && 'Trakt', settings?.simkl_set && 'Simkl'].filter(Boolean).join(', ') || 'Optional'}
+        description="Lets people keep their Trakt or Simkl account in step with what they watch. Letterboxd needs nothing here. Keys stay on this server and are never shown again."
+      >
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={submit(() => ({ trakt_client_id: extra.trakt_client_id.trim() || undefined, trakt_client_secret: extra.trakt_client_secret.trim() || undefined }))}
+        >
+          <Label htmlFor="trakt-id">Trakt app: client ID and secret</Label>
+          <p className="text-sm text-muted-foreground">
+            <a href="https://trakt.tv/oauth/applications/new" target="_blank" rel="noopener" className={linkClass}>
+              Make a Trakt app
+            </a>{' '}
+            with the redirect URI urn:ietf:wg:oauth:2.0:oob, then paste its client ID and secret.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <SecretField id="trakt-id" value={extra.trakt_client_id} onChange={(trakt_client_id) => setExtra({ ...extra, trakt_client_id })} saved={!!settings?.trakt_set} what="Trakt client ID" placeholder="Client ID" className="min-w-48 flex-1" />
+            <SecretField value={extra.trakt_client_secret} onChange={(trakt_client_secret) => setExtra({ ...extra, trakt_client_secret })} saved={!!settings?.trakt_set} what="Trakt client secret" placeholder="Client secret" className="min-w-48 flex-1" />
+            <Button type="submit" variant="secondary" className="h-11" disabled={!extra.trakt_client_id.trim() || !extra.trakt_client_secret.trim()}>
+              Save
+            </Button>
+          </div>
+          {settings?.trakt_set && (
+            <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ trakt_client_id: '', trakt_client_secret: '' })}>
+              Remove Trakt app
+            </Button>
+          )}
+        </form>
+        <form className="flex flex-col gap-3" onSubmit={submit(() => ({ simkl_client_id: extra.simkl_client_id.trim() || undefined }))}>
+          <Label htmlFor="simkl-id">Simkl app: client ID</Label>
+          <p className="text-sm text-muted-foreground">
+            <a href="https://simkl.com/settings/developer/new/" target="_blank" rel="noopener" className={linkClass}>
+              Make a Simkl app
+            </a>
+            , then paste its client ID.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <SecretField id="simkl-id" value={extra.simkl_client_id} onChange={(simkl_client_id) => setExtra({ ...extra, simkl_client_id })} saved={!!settings?.simkl_set} what="Simkl client ID" placeholder="Client ID" className="min-w-48 flex-1" />
+            <Button type="submit" variant="secondary" className="h-11" disabled={!extra.simkl_client_id.trim()}>
+              Save
+            </Button>
+          </div>
+          {settings?.simkl_set && (
+            <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ simkl_client_id: '' })}>
+              Remove Simkl app
             </Button>
           )}
         </form>

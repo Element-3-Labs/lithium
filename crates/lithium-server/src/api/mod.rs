@@ -63,6 +63,7 @@ mod sync;
 mod system;
 mod tmdb;
 mod tokens;
+mod tracking;
 mod trailers;
 mod users;
 pub(crate) mod wanted;
@@ -252,6 +253,16 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             scrobblers::delete
         ))
         .routes(routes!(scrobblers::import))
+        .routes(routes!(tracking::get))
+        .routes(routes!(tracking::device))
+        .routes(routes!(tracking::link, tracking::update, tracking::delete))
+        .routes(routes!(tracking::sync))
+        .routes(routes!(tracking::export_letterboxd))
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(tracking::import_letterboxd))
+                .layer(DefaultBodyLimit::max(tracking::MAX_EXPORT)),
+        )
         .routes(routes!(apps::list))
         .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))

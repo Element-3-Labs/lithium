@@ -38,6 +38,7 @@ mod subsonic;
 pub mod subtitles;
 pub mod sync;
 pub mod tools;
+pub mod tracking;
 pub mod trailers;
 mod ui;
 pub mod zip;
@@ -414,6 +415,7 @@ async fn serve(
     library::genres::spawn(state.clone());
     notify::sources::spawn(state.clone());
     scrobble::spawn(state.clone());
+    tracking::spawn(state.clone());
     state.whatsapp.start();
     backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.

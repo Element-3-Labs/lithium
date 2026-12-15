@@ -265,6 +265,12 @@ const SCRIPTS = {
     },
   },
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
+  // Its server syncs with the stand-in Trakt (never the real one).
+  'watch-history': {
+    servers: ['golden'],
+    serverEnv: () => ({ LITHIUM_TRAKT_URL: process.env.E2E_TRAKT_URL, LITHIUM_TRAKT_ID: 'e2e-id', LITHIUM_TRAKT_SECRET: 'e2e-secret' }),
+    env: () => ({ TRAKT_URL: process.env.E2E_TRAKT_URL }),
+  },
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'setup-skip': { servers: ['blank'] },
@@ -509,6 +515,45 @@ async function fakeListening() {
   process.env.E2E_LISTENING_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeListening()
+/**
+ * Stand-in Trakt for the watch-history script (E2E_TRAKT_URL): a device code `E2E1` that
+ * `/approve` approves (user `alex-trakt`), Heat (1995) watched there, and what it's sent (`/received`).
+ */
+async function fakeTrakt() {
+  const received = []
+  let approved = false
+  const server = createHttpServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    let body = ''
+    for await (const chunk of req) body += chunk
+    const answer = (status, data) => {
+      res.statusCode = status
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify(data))
+    }
+    if (url.pathname === '/received') return answer(200, received)
+    if (url.pathname === '/approve') {
+      approved = true
+      res.setHeader('content-type', 'text/html')
+      return res.end('<h1>Lithium is approved</h1>')
+    }
+    if (url.pathname === '/oauth/device/code') return answer(200, { device_code: 'e2e-device', user_code: 'E2E1', verification_url: `http://127.0.0.1:${server.address().port}/approve`, interval: 1, expires_in: 600 })
+    if (url.pathname === '/oauth/device/token') return approved ? answer(200, { access_token: 'e2e-access', refresh_token: 'e2e-refresh', expires_in: 7776000, created_at: Math.floor(Date.now() / 1000) }) : answer(400, {})
+    if (req.headers.authorization !== 'Bearer e2e-access') return answer(401, {})
+    if (url.pathname === '/users/settings') return answer(200, { user: { username: 'alex-trakt' } })
+    if (url.pathname === '/sync/watched/movies') return answer(200, [{ last_watched_at: '2024-01-02T10:00:00.000Z', movie: { title: 'Heat', year: 1995, ids: {} } }])
+    if (url.pathname.startsWith('/sync/') && req.method === 'GET') return answer(200, [])
+    if (url.pathname.startsWith('/sync/')) {
+      received.push({ path: url.pathname, body: JSON.parse(body || '{}') })
+      return answer(201, {})
+    }
+    answer(404, {})
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.E2E_TRAKT_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeTrakt()
 /**
  * Stand-in Jellyfin (E2E_JELLYFIN_URL, API key `jf-e2e-key`, users alex and Kim) and Navidrome
  * (E2E_NAVIDROME_URL, `alex-nd` / `nd-secret`) for the music-imports script: alex's favorites,

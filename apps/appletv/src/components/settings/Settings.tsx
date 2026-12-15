@@ -13,7 +13,7 @@ import { ServerScope, useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 
 /** Settings pages read from one server (web SettingsLayout `PER_SERVER`): "Settings for" picks which. */
-const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/music-apps']
+const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/music-apps', '/settings/watch-history']
 
 /**
  * A per-server page (web `usePersonalServer` + `keyByFullPath`): `?server=<key>` (default the primary

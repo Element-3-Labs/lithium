@@ -403,6 +403,9 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         opensubtitles_api: "http://127.0.0.1:9".into(),
         listenbrainz_api: "http://127.0.0.1:9".into(),
         lrclib_api: "http://127.0.0.1:9".into(),
+        trakt_api: "http://127.0.0.1:9".into(),
+        simkl_api: "http://127.0.0.1:9".into(),
+        letterboxd: "http://127.0.0.1:9".into(),
         radio_browser: "http://127.0.0.1:9".into(),
         lastfm_api: "http://127.0.0.1:9".into(),
         lastfm_auth: "http://127.0.0.1:9".into(),
@@ -658,7 +661,7 @@ async fn movies_wait_for_a_tmdb_key() {
     let settings = f.set_tmdb_key("test-key").await;
     assert_eq!(
         settings,
-        json!({ "tmdb_api_key_set": true, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false,
+        json!({ "tmdb_api_key_set": true, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "trakt_set": false, "simkl_set": false,
             "lastfm_api_key_set": false, "omdb_api_key_set": false, "omdb_total": 0, "omdb_scored": 0, "omdb_paused_until": null })
     );
     f.state.metadata.wait_idle().await;
@@ -1055,7 +1058,7 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     let settings = f.get("/api/v1/settings/metadata").await;
     assert_eq!(
         settings,
-        json!({ "tmdb_api_key_set": false, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false,
+        json!({ "tmdb_api_key_set": false, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "trakt_set": false, "simkl_set": false,
             "lastfm_api_key_set": false, "omdb_api_key_set": false, "omdb_total": 0, "omdb_scored": 0, "omdb_paused_until": null })
     );
 
@@ -1072,7 +1075,7 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     assert!(!text.contains("secret-value"));
     assert_eq!(
         f.get("/api/v1/settings/metadata").await,
-        json!({ "tmdb_api_key_set": true, "language": "fr-FR", "tvdb_api_key_set": false, "tvdb_pin_set": false,
+        json!({ "tmdb_api_key_set": true, "language": "fr-FR", "tvdb_api_key_set": false, "tvdb_pin_set": false, "trakt_set": false, "simkl_set": false,
             "lastfm_api_key_set": false, "omdb_api_key_set": false, "omdb_total": 0, "omdb_scored": 0, "omdb_paused_until": null })
     );
 
