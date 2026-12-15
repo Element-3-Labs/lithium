@@ -36,7 +36,7 @@ How it works:
 
 - **The server's key is its address.** Each server has a key pair, kept in `identity.key`. Apps and other servers dial it by its public key, so the address doesn't change when your home IP does.
 - **Connections are direct when they can be.** The servers use [iroh](https://www.iroh.computer/) over QUIC. They find a direct path through routers (hole punching), with the router's help (port mapping) when it offers it.
-- **A relay when they can't.** When no direct path exists, traffic goes through a relay. It stays end-to-end encrypted: the relay can't read it. By default these are the public relays run by iroh's makers (n0). With **Advanced** settings on, the **Server** settings take the address of a relay of your own instead.
+- **A relay when they can't.** When no direct path exists, traffic goes through a relay. It stays end-to-end encrypted: the relay can't read it. By default these are the public relays run by iroh's makers, [n0](https://n0.computer/). With **Advanced** settings on, the **Server** settings take the address of a relay of your own instead: iroh's [relay guide](https://docs.iroh.computer/concepts/relays) explains what relays do and how to run one.
 - **The same API.** Over this connection the server answers the same HTTP API as on your network, with the same sign-in and permissions.
 
 ### A name instead of a key

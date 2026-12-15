@@ -6,7 +6,7 @@ order: 4
 builtOn: [iroh]
 ---
 
-Outside your home, your router normally blocks anyone from reaching your server. Lithium's **remote access** gets through without changing anything on the router: no port forwarding, no VPN, and no account with Lithium. It's built on [iroh](https://www.iroh.computer/), an open-source networking library.
+Outside your home, your router normally blocks anyone from reaching your server. Lithium's **remote access** gets through without changing anything on the router: no port forwarding, no VPN, and no account with Lithium. It's built on [iroh](https://www.iroh.computer/), an open-source networking library made by [n0](https://n0.computer/).
 
 ## Remote access
 
@@ -26,7 +26,7 @@ Under the switch, **Status** tells you where things stand:
 
 The apps don't use remote access yet; they will. For now, they connect to your server by its address, so away from home they need an address that works from where you are: a VPN to your home, or your own domain [behind a reverse proxy](/docs/networking/#behind-a-reverse-proxy). On a phone, see [Lithium on your phone](/docs/phone/).
 
-With **Advanced** settings on, you can use a relay of your own. The **Server** settings also offer a **Public name**: a domain you own, so people find your server by name instead of by key. Both are optional; see [Networking & remote access](/docs/networking/#remote-access).
+With **Advanced** settings on, you can use a relay of your own: iroh's [relay guide](https://docs.iroh.computer/concepts/relays) explains how to run one. The **Server** settings also offer a **Public name**: a domain you own, so people find your server by name instead of by key. Both are optional; see [Networking & remote access](/docs/networking/#remote-access).
 
 ## Your devices
 
@@ -50,7 +50,7 @@ Go through these in order:
 
 While remote access is on, your server talks to:
 
-- **the relays** and the address lookup service run by n0, the makers of the connection technology Lithium uses (or your own relay, if you set one). They help the two sides find each other, and pass encrypted traffic they can't read;
+- **the relays** and the address lookup service run by [n0](https://n0.computer/), the makers of [iroh](https://www.iroh.computer/) (or your own relay, if you set one). See [how iroh's relays work](https://docs.iroh.computer/concepts/relays). They help the two sides find each other, and pass encrypted traffic they can't read;
 - **your router**, asked to open the way for direct connections.
 
 There is no Lithium-run service in between, and no account anywhere. For everything else the server talks to, see [What leaves your network](/docs/networking/#what-leaves-your-network).

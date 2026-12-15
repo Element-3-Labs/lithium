@@ -278,7 +278,20 @@ export default function Page() {
                   Save
                 </Button>
               </div>
-              <p className="text-sm text-muted-foreground">Leave empty to use n0’s free public relays.</p>
+              <p className="text-sm text-muted-foreground">
+                Leave empty to use the free public relays of{' '}
+                <a href="https://n0.computer/" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
+                  n0
+                </a>
+                , the makers of{' '}
+                <a href="https://www.iroh.computer/" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
+                  iroh
+                </a>
+                , which connects you to your server.{' '}
+                <a href="https://docs.iroh.computer/concepts/relays" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
+                  Running a relay of your own
+                </a>
+              </p>
             </form>
           )}
           {remoteError && (

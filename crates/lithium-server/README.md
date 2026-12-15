@@ -274,9 +274,9 @@ The server checks it on save, on `POST /api/v1/settings/server/verify`, and ever
 ## Remote access
 
 The server is reachable from anywhere through [iroh](https://iroh.computer), peer to peer and end-to-end encrypted. It needs no port forwarding and no Lithium account.
-- **Node ID.** The iroh node ID is the server key (`identity.key`). Apps and friends' servers dial it by that key.
+- **Node ID.** The [iroh](https://www.iroh.computer/) node ID is the server key (`identity.key`). Apps and friends' servers dial it by that key.
   - Connections punch through NATs.
-  - When a direct path isn't possible, encrypted traffic goes through n0's free public relays, or your own relay.
+  - When a direct path isn't possible, encrypted traffic goes through [n0](https://n0.computer/)'s free public relays, or your own relay ([iroh relays](https://docs.iroh.computer/concepts/relays)).
   - iroh also asks the router for a port (UPnP-IGD, NAT-PMP, PCP) for direct connections.
 - **API over iroh.** The whole API is served over iroh (ALPN `lithium/1`, one HTTP/1.1 connection per QUIC stream) with the same tokens as on the LAN. Browsers can't dial iroh; use the apps, or put your own reverse proxy in front of the HTTP port.
 - **On by default.** Settings → Server turns it off. `GET /api/v1/remote` shows the status, and `PUT /api/v1/settings/remote` takes `enabled` and `relay`.

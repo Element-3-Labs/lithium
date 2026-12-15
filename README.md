@@ -29,7 +29,7 @@ Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and 
 - **Your music apps and history.** Prefer Symfonium, Finamp, Feishin, Amperfy or Music Assistant? Lithium speaks the Subsonic API and the music part of the Jellyfin API, so they play your music too. Plays go to ListenBrainz or Last.fm, and your past plays, or your favorites, plays and playlists from Jellyfin and Navidrome, come in once.
 - **Scores you can trust.** TMDB, IMDb, Rotten Tomatoes and Metacritic on every movie and show, filled in with a free OMDb key. Sort a library by the source you trust.
 - **Offline.** Keep a film or an album on your device and play it without the server.
-- **Remote access with no router setup.** Your apps reach your server from anywhere over peer-to-peer connections (iroh), with no Lithium account and no central service.
+- **Remote access with no router setup.** Your apps reach your server from anywhere over peer-to-peer connections ([iroh](https://www.iroh.computer/), by [n0](https://n0.computer/)), with no Lithium account and no central service.
 - **Link your server with a friend's.** Their films and shows appear in your libraries, for the people you choose, and play from their server, within the streams and quality they allow.
 - **Every screen is a remote.** Each app you have open shows what it plays, and any other can take the controls: pause the TV from your computer, or rearrange its queue.
 - **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, WhatsApp, email or a webhook, with posters. Each person chooses what, from which libraries and genres, and where, and the server can post to channels of its own, like a public Telegram channel of what's new.

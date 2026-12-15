@@ -29,6 +29,6 @@ sections:
       - Each linked server shows what it plays now, never who watches
       - Their titles arrive with their posters, summaries and genres, so your server needs no metadata key for them
   - heading: Away from home
-    body: Away from home, the apps reach your server from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router.
+    body: Away from home, the apps reach your server from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router. The connections are made by iroh (iroh.computer), the open-source networking library from n0.
     points:
       - Automatic discovery of servers on your home network
