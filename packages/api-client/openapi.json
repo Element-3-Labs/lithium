@@ -21850,6 +21850,18 @@
           "creator"
         ]
       },
+      "Credits": {
+        "type": "object",
+        "required": [
+          "start"
+        ],
+        "properties": {
+          "start": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Curve": {
         "type": "object",
         "description": "An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB).",
@@ -24172,6 +24184,23 @@
           }
         }
       },
+      "Intro": {
+        "type": "object",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "number",
+            "format": "double"
+          },
+          "start": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "Invite": {
         "type": "object",
         "description": "A pending invite.",
@@ -25823,6 +25852,32 @@
             "items": {
               "$ref": "#/components/schemas/Line"
             }
+          }
+        }
+      },
+      "Markers": {
+        "type": "object",
+        "description": "An intro (from `start` to `end`) and where the credits start, in seconds of the file.",
+        "properties": {
+          "credits": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Credits"
+              }
+            ]
+          },
+          "intro": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Intro"
+              }
+            ]
           }
         }
       },
@@ -27875,6 +27930,17 @@
               "null"
             ],
             "format": "double"
+          },
+          "markers": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Markers",
+                "description": "Where the intro and the credits are, when the server found them."
+              }
+            ]
           },
           "method": {
             "$ref": "#/components/schemas/Method"

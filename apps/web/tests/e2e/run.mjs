@@ -149,6 +149,26 @@ const SCRIPTS = {
   history: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  'skip-intro': {
+    servers: ['golden'],
+    // Two episodes sharing an intro (seed 7) and credits (seed 8) in pink noise; the rest differs.
+    before: async (c) => {
+      const season = join(c.out, 'Noise Show/Season 01')
+      mkdirSync(season, { recursive: true })
+      const episode = (name, parts) => {
+        const total = parts.reduce((sum, [, seconds]) => sum + seconds, 0)
+        const inputs = parts.flatMap(([seed, seconds]) => ['-f', 'lavfi', '-i', `anoisesrc=d=${seconds}:c=pink:seed=${seed}:a=0.5`])
+        const audio = parts.map((_, n) => `[${n}:a]`).join('')
+        execFileSync('ffmpeg', ['-v', 'error', '-y', ...inputs, '-f', 'lavfi', '-i', `testsrc=d=${total}:s=320x240:r=24`, '-filter_complex', `${audio}concat=n=${parts.length}:v=0:a=1[a]`, '-map', `${parts.length}:v`, '-map', '[a]', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', join(season, name)])
+      }
+      episode('Noise Show - S01E01.mp4', [[11, 20], [7, 25], [12, 70], [8, 25]])
+      episode('Noise Show - S01E02.mp4', [[21, 10], [7, 25], [22, 85], [8, 25]])
+      const api = await session(c.urls[0])
+      c.show = (await api.post('/libraries', { name: 'Noise', kind: 'shows', folders: [c.out] })).id
+      await waitIdle(api, { tmdb: false })
+    },
+    env: (c) => ({ SHOW: String(c.show) }),
+  },
   jobs: golden1,
   logs: golden1,
   languages: { servers: ['blank'] },

@@ -55,6 +55,7 @@ export const catalog: Group[] = [
       { title: 'Hardware acceleration', text: 'Uses NVENC, Quick Sync or VideoToolbox when the computer has them.', href: '/features/streaming/' },
       { title: 'Quality on request', text: 'Cap the quality yourself on a slow connection, from 20 down to 2 Mb/s.', href: '/features/streaming/' },
       { title: 'Up next and episode list', text: 'The next episode counts down before the credits; every episode is a click away in the player.', href: '/shows/' },
+      { title: 'Skip intro and credits', text: 'Lithium finds each episode’s intro and credits by listening to the season, or from chapter names, and offers to skip them.', href: '/features/streaming/' },
       { title: 'Resume anywhere', text: 'Stop on the TV, continue on the laptop, for every person separately.' },
       { title: 'Subtitles', text: 'Embedded and external tracks, search by language, and automatic downloads in your languages.', href: '/movies/' },
       { title: 'Subtitles in sync', text: 'Subtitles synced to the voices, with a timing anyone can adjust from the player.', href: '/features/streaming/' },

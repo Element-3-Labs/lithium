@@ -30,6 +30,7 @@ mod links;
 mod loudness;
 mod lyrics;
 mod manager;
+mod markers;
 mod media_downloads;
 mod metadata;
 mod models;

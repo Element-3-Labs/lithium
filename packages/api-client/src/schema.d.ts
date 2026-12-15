@@ -6014,6 +6014,10 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "actor" | "director" | "writer" | "creator";
+        Credits: {
+            /** Format: double */
+            start: number;
+        };
         /** @description An equalizer curve: the gain (dB) of each of [`EQUALIZER_BANDS`], and a preamp (dB). */
         Curve: {
             bands: number[];
@@ -6850,6 +6854,12 @@ export interface components {
             /** @description A local path or `smb://…`. */
             path?: string | null;
         };
+        Intro: {
+            /** Format: double */
+            end: number;
+            /** Format: double */
+            start: number;
+        };
         /** @description A pending invite. */
         Invite: {
             /** @description The secret code. Only returned once, when the invite is created. */
@@ -7478,6 +7488,11 @@ export interface components {
         Lyrics: {
             plain?: string | null;
             synced?: components["schemas"]["Line"][] | null;
+        };
+        /** @description An intro (from `start` to `end`) and where the credits start, in seconds of the file. */
+        Markers: {
+            credits?: null | components["schemas"]["Credits"];
+            intro?: null | components["schemas"]["Intro"];
         };
         /** @description A provider entry an item could be matched to. */
         MatchCandidate: {
@@ -8207,6 +8222,7 @@ export interface components {
             audio_tracks: components["schemas"]["AudioTrack"][];
             /** Format: double */
             duration?: number | null;
+            markers?: null | components["schemas"]["Markers"];
             method: components["schemas"]["Method"];
             /** @description Why this method was chosen, in plain words. */
             reasons: string[];

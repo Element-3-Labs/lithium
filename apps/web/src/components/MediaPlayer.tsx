@@ -204,7 +204,7 @@ const DUCKED = 0.12
 /** Trackpad pixels per 5 s of scrubbing. */
 const SCRUB_PX = 40
 export default function MediaPlayer(props: Props) {
-  const { item, fileId, download, meta, episodes, next, markers } = props
+  const { item, fileId, download, meta, episodes, next } = props
   const latestProps = useRef(props)
   latestProps.current = props
   const [server] = useState(() => props.server ?? activeKey())
@@ -351,6 +351,8 @@ export default function MediaPlayer(props: Props) {
 
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
   const timing = useSubtitleTiming(server ?? undefined, session?.session_id, audioOnly ? null : textSubtitle)
+  // The intro and credits the server found in the file (a caller may know them instead).
+  const markers = props.markers ?? session?.markers ?? undefined
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const skipTo = skipAt(position, markers, upNextVisible)
   const skip = skipTo && { label: skipTo.label, onSkip: () => (skipTo.to !== 'next' ? seek(skipTo.to) : next ? next.play() : close()) }
