@@ -92,6 +92,11 @@ export async function launch({ udid = process.env.APPLETV_UDID, app, out }) {
       return rects.sort((a, b) => a.width * a.height - b.width * b.height)[0] ?? null
     },
     remote: (name) => wd('POST', `/session/${sid}/execute/sync`, { script: 'mobile: pressButton', args: [{ name }] }),
+    /** Holds a remote button down for `seconds` (a real press, as a thumb on the clickpad's edge), then waits for the app to settle. */
+    async holdRemote(name, seconds = 1.5) {
+      await wd('POST', `/session/${sid}/execute/sync`, { script: 'mobile: pressButton', args: [{ name, durationSeconds: seconds }] })
+      return wait(600)
+    },
     /** Moves the remote's focus to the button or link labelled `text`, arrow by arrow, then selects it. */
     async press(text, opts) {
       await d.focus(text, opts)

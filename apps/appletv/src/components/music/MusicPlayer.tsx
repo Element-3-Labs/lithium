@@ -8,7 +8,7 @@ import Video, { type VideoRef } from 'react-native-video'
 import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
 import { Button } from '@/components/ui'
 import { casting, control } from '@/lib/cast'
-import { onVideoPlayer } from '@/lib/control'
+import { holdDown, type Hold, onVideoPlayer } from '@/lib/control'
 import { useEqualizer } from '@/lib/equalizer'
 import {
   closePlayer,
@@ -172,11 +172,14 @@ export function MusicPlayer() {
   // Holding Down goes to the bar's Play/Pause, from any page, and closes the full player (web
   // NowPlaying `useHoldDownToClose`); not over the queue or a dialog (dialogs are modals: the focus
   // can't leave them anyway).
+  const hold = useRef<Hold>(null)
   useTVEventHandler((event) => {
-    if (event.eventType !== 'longDown' || event.eventKeyAction !== 0) return
-    if (onVideoRef.current || queuePanel.get() || addingToPlaylist.get()) return
-    if (nowPlaying.get()) nowPlaying.set(false)
-    else barPlay.current?.requestTVFocus()
+    if (event.eventType !== 'longDown') return
+    const blocked = onVideoRef.current || queuePanel.get() || !!addingToPlaylist.get()
+    const next = holdDown(hold.current, event.eventKeyAction, { blocked, fullPlayer: nowPlaying.get() })
+    hold.current = next.hold
+    if (next.act === 'close') nowPlaying.set(false)
+    else if (next.act === 'focus') barPlay.current?.requestTVFocus()
   })
   // Music cast to a speaker comes first (web: Space plays or pauses what plays, here or cast).
   useTVEventHandler((event) => {

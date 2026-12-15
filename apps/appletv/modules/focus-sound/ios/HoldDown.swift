@@ -18,7 +18,9 @@ import UIKit
         hold.name = name
         hold.allowedPressTypes = [NSNumber(value: UIPress.PressType.downArrow.rawValue)]
         hold.allowedTouchTypes = []
-        hold.cancelsTouchesInView = false
+        // Once it's a hold, the press is taken from the focus engine: holding an arrow otherwise keeps
+        // moving focus, and could carry it off the Play/Pause the hold just focused.
+        hold.cancelsTouchesInView = true
         hold.delegate = shared
         window.addGestureRecognizer(hold)
       }

@@ -343,9 +343,10 @@ try {
     step('the music bar plays the album')
     await press(track.title)
     await see('Now playing')
-    // The focus on Play/Pause (its label: Pause, Play or Loading, then the song).
-    const focused = await tv.wd('POST', `/session/${tv.session()}/elements`, { using: '-ios predicate string', value: `focused == 1 AND label ENDSWITH ${JSON.stringify(track.title)} AND (label BEGINSWITH 'Pause' OR label BEGINSWITH 'Play' OR label BEGINSWITH 'Loading')` })
-    if (!focused.length) throw new Error('the full player does not open on Play')
+    // The focus on Play/Pause (its label: Pause, Play or Loading, then the song), in the full player or the bar.
+    const playFocused = async (title) =>
+      (await tv.wd('POST', `/session/${tv.session()}/elements`, { using: '-ios predicate string', value: `focused == 1 AND label ENDSWITH ${JSON.stringify(title)} AND (label BEGINSWITH 'Pause' OR label BEGINSWITH 'Play' OR label BEGINSWITH 'Loading')` })).length > 0
+    if (!(await playFocused(track.title))) throw new Error('the full player does not open on Play')
     await shot('now-playing')
     step('the full player opens with Play focused')
     if (tracks[1]) {
@@ -361,7 +362,28 @@ try {
         step('the lyrics panel')
       } else step('no lyrics for this song: the Lyrics button stays away, as on the web')
     }
-    // Menu puts the full player away; the music goes on in the bar.
+    // Holding Down puts the full player away; the music goes on in the bar.
+    const playing = tracks[1]?.title ?? track.title
+    await tv.holdRemote('down')
+    await gone('Now playing')
+    if (await playFocused(playing)) throw new Error('holding Down in the full player also focused the bar')
+    step('holding Down closes the full player')
+    // From the page, focus up among the tracks, held Down lands on the bar's Play/Pause and stays there
+    // (the held arrow's own moves don't carry it off), every time.
+    for (let i = 0; i < 3; i++) {
+      await remote('up')
+      await remote('up')
+      if (await playFocused(playing)) throw new Error('the focus did not leave the music bar')
+      await tv.holdRemote('down', 1 + i)
+      if (!(await playFocused(playing))) {
+        await shot('hold-down-failed')
+        throw new Error(`holding Down (${1 + i} s) did not leave the focus on the bar's Play/Pause`)
+      }
+    }
+    step('holding Down from the page focuses the bar’s Play/Pause, held 1, 2 and 3 s')
+    // Menu also puts the full player away.
+    await press(playing)
+    await see('Now playing')
     await remote('menu')
     await gone('Now playing')
     // The queue sheet: its songs, each with Move up, Move down and Remove.

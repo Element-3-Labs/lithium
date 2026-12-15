@@ -155,5 +155,24 @@ export const onVideoPlayer = (pathname: string) => pathname.startsWith('/play/')
 /** Holding Play/Pause speaks a command: signed in, in the shell, and not in the video player (Play/Pause is its own). */
 export const listensOnHold = (signedIn: boolean, pathname: string) => signedIn && !BARE.includes(pathname) && !onVideoPlayer(pathname)
 
+/** A held Down under way: what its start did, and when (a hold whose end never came is forgotten after 5 s). */
+export type Hold = { act: 'close' | 'focus' | 'none'; at: number } | null
+
+/**
+ * Holding Down (MusicPlayer): at its start it closes the full-screen player, or else focuses the music
+ * bar's Play/Pause; at its end focus goes back there, should the remote's held arrow have moved it on.
+ * One hold acts once: react-native-tvos and HoldDown.swift may both report it.
+ */
+export function holdDown(hold: Hold, keyAction: number | undefined, where: { blocked: boolean; fullPlayer: boolean }, now = Date.now()): { hold: Hold; act?: 'close' | 'focus' } {
+  if (keyAction === 0) {
+    if (hold && now - hold.at < 5000) return { hold }
+    const act = where.blocked ? 'none' : where.fullPlayer ? 'close' : 'focus'
+    return { hold: { act, at: now }, act: act === 'none' ? undefined : act }
+  }
+  if (keyAction === 1) return { hold: null, act: hold?.act === 'focus' ? 'focus' : undefined }
+  // A recognizer cancelled (the other one carries on): nothing changes.
+  return { hold }
+}
+
 /** What a remote shows of what plays (not the position): a report goes when it changes. */
 export const playingKey = (now: Now | null) => (now ? [now.kind, now.ref, now.title, now.paused, Math.round(now.duration), !!now.next, !!now.previous].join('|') : '')

@@ -1,6 +1,6 @@
 import type { Entry, Queue } from '@lithium/core'
 import { describe, expect, it, vi } from 'vitest'
-import { editQueue, idsOn, sortByRefs, type Now, listensOnHold, playerControl, playingKey, type QueueOps, reportDue } from './control'
+import { editQueue, holdDown, idsOn, sortByRefs, type Now, listensOnHold, playerControl, playingKey, type QueueOps, reportDue } from './control'
 
 const now = (over: Partial<Now> = {}): Now => ({ kind: 'video', ref: 's-key-7', title: 'Sintel', paused: false, position: 30, duration: 900, toggle: vi.fn(), seek: vi.fn(), ...over })
 const song = (id: number, server = 'key'): Entry => ({ key: `k${id}`, server, item: { id, title: `Song ${id}` } }) as unknown as Entry
@@ -130,5 +130,35 @@ describe('holding Play/Pause', () => {
     expect(listensOnHold(true, '/playlists')).toBe(true)
     expect(listensOnHold(true, '/playlists/s-key-3')).toBe(true)
     expect(listensOnHold(true, '/profiles')).toBe(false)
+  })
+})
+
+describe('holding Down', () => {
+  const page = { blocked: false, fullPlayer: false }
+  it('focuses the bar from a page, once per hold, and again at its end', () => {
+    const start = holdDown(null, 0, page, 1000)
+    expect(start.act).toBe('focus')
+    // The same hold reported again (both recognizers): nothing more.
+    const twice = holdDown(start.hold, 0, page, 1010)
+    expect(twice.act).toBeUndefined()
+    expect(holdDown(twice.hold, undefined, page, 1020).hold).toBe(twice.hold)
+    const end = holdDown(twice.hold, 1, page, 2000)
+    expect(end).toEqual({ hold: null, act: 'focus' })
+    expect(holdDown(end.hold, 1, page, 2010).act).toBeUndefined()
+  })
+  it('closes the full-screen player without focusing the bar', () => {
+    const start = holdDown(null, 0, { blocked: false, fullPlayer: true }, 1000)
+    expect(start.act).toBe('close')
+    expect(holdDown(start.hold, 0, page, 1010).act).toBeUndefined()
+    expect(holdDown(start.hold, 1, page, 2000).act).toBeUndefined()
+  })
+  it('does nothing in the video player, the queue or a dialog', () => {
+    const start = holdDown(null, 0, { blocked: true, fullPlayer: false }, 1000)
+    expect(start.act).toBeUndefined()
+    expect(holdDown(start.hold, 1, page, 2000).act).toBeUndefined()
+  })
+  it('forgets a hold whose end never came', () => {
+    const start = holdDown(null, 0, page, 1000)
+    expect(holdDown(start.hold, 0, page, 7000).act).toBe('focus')
   })
 })
