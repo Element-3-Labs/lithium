@@ -12068,6 +12068,202 @@
         ]
       }
     },
+    "/api/v1/optimized": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "list_optimized",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizedVersions"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "optimize_title",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OptimizeTitle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OptimizeQueued"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/optimized/libraries/{id}": {
+      "put": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "set_library_optimize",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryOptimize"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/optimized/{id}": {
+      "delete": {
+        "tags": [
+          "server"
+        ],
+        "operationId": "delete_optimized",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Version id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/organize/{run}": {
       "get": {
         "tags": [
@@ -25818,6 +26014,23 @@
           }
         }
       },
+      "LibraryOptimize": {
+        "type": "object",
+        "properties": {
+          "optimize": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Target",
+                "description": "Null stops keeping new files optimized (versions made stay)."
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "LibrarySample": {
         "type": "object",
         "required": [
@@ -27912,6 +28125,140 @@
               "null"
             ],
             "description": "Its PIN, when it has one."
+          }
+        }
+      },
+      "OptimizeQueued": {
+        "type": "object",
+        "required": [
+          "queued"
+        ],
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Versions newly asked for (those already there are left as they are; removed ones come back)."
+          }
+        }
+      },
+      "OptimizeTitle": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "target"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "A movie, show, season or episode: each of its video files gets a version."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OptimizedLibrary": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optimize": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Target",
+                "description": "Every movie and episode of it is kept optimized for this; none when null."
+              }
+            ]
+          }
+        }
+      },
+      "OptimizedVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "item_id",
+          "title",
+          "target",
+          "status"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The title it's a version of (a movie or an episode)."
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "How far it's made (0–1), while it's being made."
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bytes, once ready."
+          },
+          "status": {
+            "type": "string",
+            "description": "`waiting`, `making`, `ready`, `failed`, or `not_needed` (the file already plays everywhere)."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          },
+          "title": {
+            "type": "string",
+            "description": "e.g. `Heat`, or `The Wire · S1E2 · The Detail`."
+          }
+        }
+      },
+      "OptimizedVersions": {
+        "type": "object",
+        "required": [
+          "versions",
+          "libraries"
+        ],
+        "properties": {
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptimizedLibrary"
+            },
+            "description": "Movie and show libraries."
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptimizedVersion"
+            }
           }
         }
       },
@@ -32199,6 +32546,14 @@
             "format": "int64"
           }
         }
+      },
+      "Target": {
+        "type": "string",
+        "description": "What a version is made for.",
+        "enum": [
+          "phone",
+          "tv"
+        ]
       },
       "TargetStatus": {
         "type": "object",

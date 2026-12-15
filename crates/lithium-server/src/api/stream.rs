@@ -176,18 +176,41 @@ pub(crate) async fn start_file(
         .start
         .unwrap_or(0.0)
         .clamp(0.0, info.duration.unwrap_or(f64::MAX).max(0.0));
+    // An optimized version that plays without converting the video takes the file's place.
+    let optimized = crate::optimized::for_playback(state, id, &request, &decision).await?;
+    let (input, tool_input, plan) = match &optimized {
+        Some(o) => (
+            o.path.clone(),
+            o.path.to_string_lossy().into_owned(),
+            &o.decision,
+        ),
+        None => (file.path.clone(), state.shares.input(&path), &decision),
+    };
     let session = state
         .transcoder
         .start(
             (current.user.id, current.session_id),
             id,
-            &file.path,
-            &state.shares.input(&path),
-            &decision,
+            &input,
+            &tool_input,
+            plan,
             start,
         )
         .await
         .map_err(starting)?;
+    let decision = match optimized {
+        Some(o) => {
+            let _ = session.original.set(file.path.clone());
+            // The app knows the library file's tracks: its audio stream, not the copy's.
+            let mut decision = o.decision;
+            decision.audio = decision
+                .audio
+                .zip(o.audio)
+                .map(|((_, plan), index)| (index, plan));
+            decision
+        }
+        None => decision,
+    };
     if info.video.is_empty()
         && let Some(length) = info.duration.map(|d| d - start).filter(|l| *l > 0.0)
     {
@@ -641,7 +664,7 @@ pub(crate) async fn subtitle_track(
             &state.db,
             &crate::share::Blocking::new(&state.shares),
             session.file_id,
-            &session.input,
+            session.source(),
         )
         .await?;
         let file = external.into_iter().nth(n).ok_or(ApiError::NotFound)?;
@@ -652,7 +675,7 @@ pub(crate) async fn subtitle_track(
         ));
     }
     let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
-    let whole = embedded_track(state, session.file_id, &session.input, stream).await?;
+    let whole = embedded_track(state, session.file_id, session.source(), stream).await?;
     Ok((crate::subtitles::timing::embedded_key(stream), whole))
 }
 

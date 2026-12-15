@@ -149,6 +149,7 @@ const SCRIPTS = {
   history: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  'optimized-versions': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   // Sam watches every library.
   'parental-controls': {
     servers: ['golden'],

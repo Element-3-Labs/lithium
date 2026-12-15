@@ -52,6 +52,7 @@ export const catalog: Group[] = [
       { title: 'Original quality first', text: 'Direct play when the screen can, a careful conversion when it can’t. 4K, HDR and lossless kept.', href: '/features/streaming/' },
       { title: 'Play takes the best copy', text: 'With several copies of a title, Play picks the best one for this screen; ▾ holds the other ways to play.', href: '/features/streaming/' },
       { title: 'Find the scene', text: 'A picture of the moment above the timeline as you move along it, made on demand: nothing prepared, nothing stored.', href: '/features/streaming/' },
+      { title: 'Optimized versions', text: 'Copies for phones or TVs made ahead of time, for a title or a whole library, so playing away from home needs no live conversion.', href: '/features/streaming/' },
       { title: 'Hardware acceleration', text: 'Uses NVENC, Quick Sync or VideoToolbox when the computer has them.', href: '/features/streaming/' },
       { title: 'Quality on request', text: 'Cap the quality yourself on a slow connection, from 20 down to 2 Mb/s.', href: '/features/streaming/' },
       { title: 'Up next and episode list', text: 'The next episode counts down before the credits; every episode is a click away in the player.', href: '/shows/' },

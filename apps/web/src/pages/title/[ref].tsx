@@ -5,7 +5,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, titleParent, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -328,6 +328,12 @@ export default function Page() {
           : []),
         ...(isAdmin && !['station', 'mix'].includes(item.kind) ? [{ label: 'Edit info…', icon: Pencil, onSelect: () => setEditing(true), group: !matchable }] : []),
         ...(isAdmin && collectable ? [{ label: 'Add to collection…', icon: Layers, onSelect: () => setCollecting(true), group: true }] : []),
+        ...(isAdmin && !item.stream && item.id > 0 && ['movie', 'show', 'season', 'episode'].includes(item.kind)
+          ? [
+              { label: 'Optimize for phones', icon: Gauge, onSelect: () => void optimize('phone'), group: true },
+              { label: 'Optimize for TVs', icon: Gauge, onSelect: () => void optimize('tv') },
+            ]
+          : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
       ]
@@ -518,6 +524,16 @@ export default function Page() {
       if (item?.kind === 'season' && parsed.season !== undefined) return childRef(base, parsed.season, child.index)
     }
     return ['season', 'episode', 'track'].includes(copy.kind) ? `s-${on}-${copy.id}` : titleRef(copy, on)
+  }
+
+  async function optimize(target: 'phone' | 'tv') {
+    const label = target === 'phone' ? 'phones' : 'TVs'
+    try {
+      const { queued } = await unwrap(api(server).POST('/api/v1/optimized', { body: { item_id: id, target } }))
+      toast(queued ? `${queued === 1 ? 'A version' : `${queued} versions`} for ${label} will be made in the background.` : `Already optimized for ${label}.`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   async function refreshMetadata(mode: 'missing' | 'replace') {

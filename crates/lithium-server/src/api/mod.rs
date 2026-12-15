@@ -36,6 +36,7 @@ mod models;
 pub(crate) mod monitoring;
 mod notifications;
 mod offline;
+mod optimized;
 mod organize;
 mod people;
 pub(crate) mod playback;
@@ -381,6 +382,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(models::catalog))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(edits::edit))
+        .routes(routes!(optimized::list, optimized::optimize))
+        .routes(routes!(optimized::set_library))
+        .routes(routes!(optimized::delete))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
             hooks::get_hook,
@@ -569,6 +573,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /models/{id}",
     "DELETE /monitored-artists/{id}",
     "DELETE /network-shares/{id}",
+    "DELETE /optimized/{id}",
     "DELETE /quality-profiles/{id}",
     "DELETE /server-links/{id}",
     "DELETE /server/channels/{id}",
@@ -609,6 +614,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /monitored-artists",
     "GET /network-shares",
     "GET /network-shares/{id}/folders",
+    "GET /optimized",
     "GET /organize/{run}",
     "GET /quality-profiles",
     "GET /radio/search",
@@ -700,6 +706,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /network-shares",
     "POST /network-shares/test",
     "POST /network-shares/{id}/check",
+    "POST /optimized",
     "POST /organize/{run}/apply",
     "POST /organize/{run}/undo",
     "POST /quality-profiles",
@@ -730,6 +737,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /linked-servers/{id}/libraries/{library}",
     "PUT /matches/ai",
     "PUT /models/{id}",
+    "PUT /optimized/libraries/{id}",
     "PUT /quality-profiles/{id}",
     "PUT /server-links/address",
     "PUT /server-links/{id}",

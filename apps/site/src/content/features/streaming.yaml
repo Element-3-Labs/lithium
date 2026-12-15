@@ -11,6 +11,7 @@ sections:
       - Direct play, direct stream or full conversion, decided for each file and screen
       - Pick a lower quality on a slow connection, from 20 Mbps down to 2 Mbps
       - Hardware acceleration where the computer has it
+      - Optimized versions for phones or TVs, made ahead of time, so nothing converts while you watch
     shot: player
     alt: The video player with its controls
   - heading: Find the scene
