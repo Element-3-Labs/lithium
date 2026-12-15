@@ -27,6 +27,7 @@ const infoPlist = (config) =>
   <key>CFBundlePackageType</key><string>XPC!</string>
   <key>CFBundleShortVersionString</key><string>${config.version}</string>
   <key>CFBundleVersion</key><string>${config.ios?.buildNumber ?? '1'}</string>
+  <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
   <key>NSExtension</key>
   <dict>
