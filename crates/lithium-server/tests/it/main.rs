@@ -4,6 +4,7 @@ mod common;
 mod connections;
 mod diagnostics;
 
+mod activity_log;
 mod agents;
 mod api;
 mod apps;

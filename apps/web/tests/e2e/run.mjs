@@ -44,6 +44,7 @@ const hasAppium = () => {
 }
 const base = (ctx) => ({ BASE_URL: ctx.urls[0], LITHIUM_URL: ctx.urls[0], BROWSERS: browsers, BROWSER: one, OUT_DIR: ctx.out, DB: join(ctx.dirs[0], 'lithium.db') })
 const SCRIPTS = {
+  'activity-log': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   agents: golden1,
   'ai-matches': golden1,
   android: { skip: 'needs an Android device or emulator' },

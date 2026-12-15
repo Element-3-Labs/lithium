@@ -3884,6 +3884,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/activity-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 90 days of the server's activity, newest first, 100 lines at a time (admins). */
+        get: operations["activity_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/backups": {
         parameters: {
             query?: never;
@@ -4852,6 +4869,26 @@ export interface components {
             /** @description Movies and shows; episodes count under their show. */
             top_titles: components["schemas"]["TopTitle"][];
             top_users: components["schemas"]["TopUser"][];
+        };
+        ActivityEntry: {
+            /** @description RFC 3339, UTC. */
+            at: string;
+            /**
+             * Format: int64
+             * @description The title played (plays only), for its link.
+             */
+            item_id?: number | null;
+            kind: components["schemas"]["Kind"];
+            /** @description What it was done to, when named: a user, a library, a title, the device signed in on. */
+            target?: string | null;
+            /** @description What happened: "Changed the download settings", "Deleted user". */
+            text: string;
+            /**
+             * Format: int64
+             * @description `None` once the account is deleted, or for a sign-in with an unknown name.
+             */
+            user_id?: number | null;
+            username: string;
         };
         AddConnection: {
             /** @description A friend link: `lithium://join/<server key or public name>/<code>`. */
@@ -6958,6 +6995,11 @@ export interface components {
          * @enum {string}
          */
         KeepScope: "item" | "season";
+        /**
+         * @description What a line is about, to filter the log.
+         * @enum {string}
+         */
+        Kind: "sign_in" | "play" | "settings" | "people" | "libraries" | "downloads" | "requests";
         LastfmApproval: {
             token: string;
             /** @description Open this page to approve Lithium, then link Last.fm with `token`. */
@@ -19708,6 +19750,40 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    activity_log: {
+        parameters: {
+            query?: {
+                /** @description Only this kind of line. */
+                kind?: components["schemas"]["Kind"];
+                /** @description Only this person's lines. */
+                user_id?: number;
+                /** @description Only the lines before this time (the last `at` of the previous page). */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityEntry"][];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

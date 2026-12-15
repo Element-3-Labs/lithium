@@ -4,6 +4,7 @@ pub mod acquire;
 pub mod ai;
 pub mod analysis;
 pub mod api;
+pub mod audit;
 pub mod auth;
 pub mod backup;
 pub mod config;

@@ -36,6 +36,12 @@ sections:
     body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it.
     points:
       - Every scan, artwork and conversion job in one list
+  - heading: Who did what
+    body: The Activity log lists, day by day, who signed in and on which device, who failed to, what they played, and who changed a setting, a user, a library or a request.
+    points:
+      - Filter by kind or by person
+      - A deletion still names what it deleted
+      - Kept 90 days, for admins only
   - heading: Logs in the app
     body: No terminal needed to see what went wrong. Logs shows what the server wrote since it started, newest first and live, each request with its address.
     points:

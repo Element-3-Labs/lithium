@@ -70,6 +70,15 @@ pub async fn start_session(
             .await?;
     }
     let token = auth::create_session(&state.db, user.id, &name).await?;
+    crate::audit::record(
+        &state.db,
+        Some(user.id),
+        &user.username,
+        crate::audit::Kind::SignIn,
+        "Signed in on",
+        Some(&name),
+    )
+    .await;
     let cookie = auth::session_cookie(&token);
     Ok((
         [(header::SET_COOKIE, cookie)],
@@ -176,6 +185,16 @@ pub async fn login(
     let (id, hash) = row.unzip();
     if !auth::verify_password(body.password, hash).await {
         state.throttle.failed(&body.username);
+        // shortcut: failures with unknown names are kept too (the throttle caps each name, not their number); a flood fills the 90 days' table.
+        crate::audit::record(
+            &state.db,
+            id,
+            &body.username,
+            crate::audit::Kind::SignIn,
+            "Failed to sign in",
+            None,
+        )
+        .await;
         return Err(ApiError::Unauthorized);
     }
     state.throttle.succeeded(&body.username);

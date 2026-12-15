@@ -43,6 +43,7 @@ const SETTING_GROUPS = [
     pages: [
       { path: '/users', label: 'Users' },
       { path: '/requests', label: 'Requests' },
+      { path: '/activity-log', label: 'Activity log' },
     ],
   },
   {

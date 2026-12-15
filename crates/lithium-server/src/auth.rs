@@ -691,8 +691,33 @@ pub async fn require_auth(
             ));
         }
     }
+    // The Activity log: the calls it keeps, by whom, and what they acted on (named before the call).
+    let route = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .map(|m| {
+            m.as_str()
+                .strip_prefix(crate::api::PREFIX)
+                .unwrap_or(m.as_str())
+                .to_owned()
+        });
+    let action = route.and_then(|route| crate::audit::find(request.method().as_str(), &route));
+    let path = request.uri().path();
+    let path = path
+        .strip_prefix(crate::api::PREFIX)
+        .unwrap_or(path)
+        .to_owned();
+    let target = match action {
+        Some(action) => action.target(&state.db, &path).await,
+        None => None,
+    };
+    let who = (user.user.id, user.user.username.clone());
     request.extensions_mut().insert(user);
-    Ok(next.run(request).await)
+    let response = next.run(request).await;
+    if let Some(action) = action.filter(|_| response.status().is_success()) {
+        action.record(&state.db, who, target.as_deref()).await;
+    }
+    Ok(response)
 }
 
 // ---- Sign-in throttling ----

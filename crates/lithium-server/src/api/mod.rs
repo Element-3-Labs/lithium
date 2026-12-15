@@ -1,6 +1,7 @@
 //! The versioned HTTP API under `/api/v1`.
 
 mod activity;
+mod activity_log;
 pub mod apps;
 mod artwork;
 pub(crate) mod avatars;
@@ -344,6 +345,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(activity::list))
         .routes(routes!(diagnostics::diagnostics))
         .routes(routes!(logs::list))
+        .routes(routes!(activity_log::list))
         .routes(routes!(activity::cancel))
         .routes(routes!(activity::pause))
         .routes(routes!(activity::resume))
@@ -591,6 +593,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server-links",
     "GET /server-links/address",
     "GET /server-links/codes",
+    "GET /server/activity-log",
     "GET /server/channels",
     "GET /server/email",
     "GET /server/logs",

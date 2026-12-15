@@ -14229,6 +14229,72 @@
         "x-admin": true
       }
     },
+    "/api/v1/server/activity-log": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The last 90 days of the server's activity, newest first, 100 lines at a time (admins).",
+        "operationId": "activity_log",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only this kind of line.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Kind"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "description": "Only this person's lines.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only the lines before this time (the last `at` of the previous page).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivityEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
     "/api/v1/server/backups": {
       "get": {
         "tags": [
@@ -17987,6 +18053,54 @@
             "items": {
               "$ref": "#/components/schemas/TopUser"
             }
+          }
+        }
+      },
+      "ActivityEntry": {
+        "type": "object",
+        "required": [
+          "at",
+          "username",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "RFC 3339, UTC."
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The title played (plays only), for its link."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "target": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it was done to, when named: a user, a library, a title, the device signed in on."
+          },
+          "text": {
+            "type": "string",
+            "description": "What happened: \"Changed the download settings\", \"Deleted user\"."
+          },
+          "user_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "`None` once the account is deleted, or for a sign-in with an unknown name."
+          },
+          "username": {
+            "type": "string"
           }
         }
       },
@@ -24095,6 +24209,19 @@
         "enum": [
           "item",
           "season"
+        ]
+      },
+      "Kind": {
+        "type": "string",
+        "description": "What a line is about, to filter the log.",
+        "enum": [
+          "sign_in",
+          "play",
+          "settings",
+          "people",
+          "libraries",
+          "downloads",
+          "requests"
         ]
       },
       "LastfmApproval": {
