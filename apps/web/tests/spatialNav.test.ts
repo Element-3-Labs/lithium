@@ -99,10 +99,10 @@ describe('spatial navigation and the player bar', () => {
     expect(opened).toHaveBeenCalledTimes(1)
   })
 
-  it('holding Left goes to the sidebar’s entry (Search), not its logo', () => {
+  it('holding Left goes to the sidebar’s first item (Home), not its logo or Search', () => {
     installSpatialNav()
     page(true)
-    document.body.insertAdjacentHTML('afterbegin', '<aside data-nav-side><a href="/" id="logo" data-box="-300,0">Lithium</a><div data-nav-entry><a href="/search" id="search" data-box="-300,60">Search</a></div><a href="/" id="home" data-box="-300,120">Home</a></aside>')
+    document.body.insertAdjacentHTML('afterbegin', '<aside data-nav-side><a href="/" id="logo" data-box="-300,0">Lithium</a><div data-nav-entry><a href="/search" id="search" data-box="-300,60">Search</a></div><div data-nav-list><a href="/" id="home" data-box="-300,120">Home</a></div></aside>')
     document.getElementById('top')!.insertAdjacentHTML('afterend', '<button id="next" data-box="200,0">Next</button>')
     document.getElementById('next')!.focus()
     let now = 1_000
@@ -112,10 +112,10 @@ describe('spatial navigation and the player bar', () => {
     expect(document.activeElement?.id).toBe('top')
     now += HOLD_MS
     press(true)
-    expect(document.activeElement?.id).toBe('search')
+    expect(document.activeElement?.id).toBe('home')
     now += 100
     press(true) // still held: stays there
-    expect(document.activeElement?.id).toBe('search')
+    expect(document.activeElement?.id).toBe('home')
   })
 
   it('without a song’s bar, held Right keeps moving right', () => {

@@ -24,8 +24,8 @@ Removing the current entry SHALL play the one after it.
 ## ADDED Requirements
 
 ### Requirement: Holding Left reaches the sidebar
-Holding Left for half a second SHALL move focus to the sidebar's first link, Search, from anywhere outside a dialog, the full-screen player and the queue. A short Left SHALL still move focus, and the held key's repeats SHALL not move it on meanwhile.
+Holding Left for half a second SHALL move focus to the sidebar's first item (Home, or the item the person put first), from anywhere outside a dialog, the full-screen player and the queue. A short Left SHALL still move focus, and the held key's repeats SHALL not move it on meanwhile.
 
 #### Scenario: From a row of tiles
 - **WHEN** the person holds Left on a tile in the middle of a row
-- **THEN** focus lands on the sidebar's Search
+- **THEN** focus lands on the sidebar's Home

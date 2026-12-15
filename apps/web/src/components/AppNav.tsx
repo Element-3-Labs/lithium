@@ -191,7 +191,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       {/* Home, the libraries and the playlists, as the person arranged them; they scroll only when they can't fit. */}
-      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1">{shown.map((entry) => entry.render())}</div>
+      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1" data-nav-list>{shown.map((entry) => entry.render())}</div>
 
       {user && (
         <div className="pt-3">

@@ -142,12 +142,12 @@ export function installSpatialNav(root: Document = document) {
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
     // Holding Down jumps to the player bar, holding Up opens the full player (a song's bar has its
     // expand button), holding Right opens the queue (the bar's Queue button), holding Left goes to the
-    // sidebar's first link; their key repeats don't move focus on meanwhile.
+    // sidebar's first item (Home, or what the person put first); their key repeats don't move focus on meanwhile.
     const bar = root.querySelector(PLAYER_BAR)
     const expand = bar?.querySelector<HTMLElement>('[data-expand]')
     const queueButton = bar?.querySelector<HTMLElement>('[data-queue-button]')
-    // Where keys enter the sidebar (its Explore row, at Search), else its first link.
-    const sideFirst = [...root.querySelectorAll<HTMLElement>(`[data-nav-entry] :is(${FOCUSABLE})`), ...root.querySelectorAll<HTMLElement>(`[data-nav-side] :is(${FOCUSABLE})`)].find((el) => el.offsetParent !== null && !el.closest('[inert]'))
+    // The first of the person's arranged items (`data-nav-list`), else the sidebar's first link.
+    const sideFirst = [...root.querySelectorAll<HTMLElement>(`[data-nav-side] [data-nav-list] :is(${FOCUSABLE})`), ...root.querySelectorAll<HTMLElement>(`[data-nav-side] :is(${FOCUSABLE})`)].find((el) => el.offsetParent !== null && !el.closest('[inert]'))
     const holding = { down: bar && !bar.contains(active), up: expand, right: queueButton, left: sideFirst && sideFirst !== active }[direction]
     if (holding && !active?.closest('[role="dialog"]')) {
       if (!event.repeat) heldAt = performance.now()

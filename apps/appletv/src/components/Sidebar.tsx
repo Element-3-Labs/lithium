@@ -65,16 +65,15 @@ export function Sidebar() {
   const go = (to: string) => () => (active(to) ? top() : router.navigate(to as Href))
 
   const [entry, setEntry] = useState<View | null>(null)
-  // Holding Left, from anywhere in the app, comes here, at Search (where keys enter the sidebar; web
-  // spatialNav): not over the full player, the queue or a dialog.
-  const entryRef = useRef<View | null>(null)
-  entryRef.current = entry
+  // Holding Left, from anywhere in the app, comes here, at the first item (Home, or what the person put
+  // first; web spatialNav): not over the full player, the queue or a dialog.
+  const first = useRef<View | null>(null)
   const hold = useRef<Hold>(null)
   useTVEventHandler((event) => {
     if (event.eventType !== 'longLeft') return
     const next = holdArrow(hold.current, event.eventKeyAction, () => (nowPlaying.get() || queuePanel.get() || addingToPlaylist.get() ? null : 'sidebar'))
     hold.current = next.hold
-    if (next.act === 'sidebar') entryRef.current?.requestTVFocus()
+    if (next.act === 'sidebar') first.current?.requestTVFocus()
   })
   const listening = voice.use()?.phase === 'listening'
   const explore: { to: string; label: string; icon: LucideIcon; press?: () => void; on?: boolean }[] = [
@@ -87,20 +86,20 @@ export function Sidebar() {
   ]
   const togglePlaylists = () => saveSidebar(api, { ...prefs, playlists_open: !prefs.playlists_open })
   const pinned = inUse.flatMap((s) => (playlists[s.key] ?? []).filter((p) => p.pinned).map((p) => ({ ...p, server: s.key })))
-  const entries: { id: string; render: () => ReactNode }[] = [
-    { id: 'home', render: () => <NavItem key="home" icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
+  const entries: { id: string; render: (ref?: Ref<View>) => ReactNode }[] = [
+    { id: 'home', render: (ref) => <NavItem key="home" ref={ref} icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
     ...libraries.map((library) => {
       const to = `/libraries/${encodeURIComponent(library.server)}/${library.id}`
       const here = decodeURIComponent(pathname) === `/libraries/${library.server}/${library.id}`
       const id = libraryEntry(library.server, library.id)
-      return { id, render: () => <NavItem key={id} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? top : () => router.navigate(to as Href)} /> }
+      return { id, render: (ref?: Ref<View>) => <NavItem key={id} ref={ref} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? top : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
-      render: () => (
+      render: (ref) => (
         <View key="playlists" style={{ marginTop: space[4], gap: space[0.5] }} accessibilityLabel="Playlists">
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Focusable accessibilityRole="button" accessibilityState={{ expanded: prefs.playlists_open }} onPress={togglePlaylists} radius={radius.md} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingVertical: space[1.5] }}>
+            <Focusable ref={ref} accessibilityRole="button" accessibilityState={{ expanded: prefs.playlists_open }} onPress={togglePlaylists} radius={radius.md} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingVertical: space[1.5] }}>
               <Text style={[type.label, { color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.025 * px(12) }]}>Playlists</Text>
               <ChevronDown size={px(14)} color={colors.muted} style={{ transform: [{ rotate: prefs.playlists_open ? '0deg' : '-90deg' }] }} />
             </Focusable>
@@ -154,7 +153,7 @@ export function Sidebar() {
       {/* Many libraries and playlists scroll above the person's menu, which stays in place. The list reaches
           past the column and pads back (web `-mx-2 px-2`), so the focus ring isn't clipped by the scroll view. */}
       <ScrollView style={{ flex: 1, marginHorizontal: -space[2] }} contentContainerStyle={{ gap: space[0.5], paddingVertical: RING_ROOM, paddingHorizontal: space[2] }}>
-        {shown.map((entry) => entry.render())}
+        {shown.map((entry, i) => entry.render(i === 0 ? first : undefined))}
       </ScrollView>
 
       {user && <UserMenu user={user} />}

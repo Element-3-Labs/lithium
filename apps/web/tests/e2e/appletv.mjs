@@ -393,11 +393,11 @@ try {
     await remote('menu')
     await gone('Clear up next')
     step('holding Right opens the queue along the right edge')
-    // Holding Left goes to the sidebar, at Search.
+    // Holding Left goes to the sidebar, at its first item (Home).
     await tv.holdRemote('left')
-    const search = await tv.find('Search', { button: true })
-    if (!(await tv.isFocused(search))) throw new Error('holding Left did not focus the sidebar’s Search')
-    step('holding Left focuses the sidebar’s Search')
+    const home = await tv.find('Home', { button: true })
+    if (!(await tv.isFocused(home))) throw new Error('holding Left did not focus the sidebar’s Home')
+    step('holding Left focuses the sidebar’s Home')
     // Menu also puts the full player away.
     await press(playing)
     await see('Now playing')

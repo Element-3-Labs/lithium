@@ -198,7 +198,7 @@ async function run(name) {
   })
   if (placed.right > 13 || placed.top > 13 || placed.bottom > 13 || placed.width < 500 || placed.width > 600) throw new Error(`the queue isn't a panel along the right edge: ${JSON.stringify(placed)}`)
 
-  step('holding Left goes to the sidebar’s first link; holding Right opens the queue')
+  step('holding Left goes to the sidebar’s first item (Home); holding Right opens the queue')
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'detached' })
   const trackButton = page.locator('main').getByRole('button', { name: new RegExp(`^(Play|Pause) ${tracks[1]}`) }).first()
@@ -211,11 +211,11 @@ async function run(name) {
   }
   await trackButton.focus()
   await hold('ArrowLeft')
-  const entry = await page.evaluate(() => {
+  const home = await page.evaluate(() => {
     const el = document.activeElement
-    return !!el?.closest('[data-nav-entry]') && el === el.closest('[data-nav-entry]').querySelector('a, button')
+    return !!el?.closest('[data-nav-list]') && el.textContent?.trim() === 'Home'
   })
-  if (!entry) throw new Error('holding Left did not reach the sidebar’s first link')
+  if (!home) throw new Error('holding Left did not reach the sidebar’s Home')
   await trackButton.focus()
   await hold('ArrowRight')
   await panel.waitFor()
