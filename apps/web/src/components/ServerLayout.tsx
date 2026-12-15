@@ -27,6 +27,7 @@ const SETTING_GROUPS = [
       { path: '/settings/metadata', label: 'Posters and info' },
       { path: '/matches', label: 'Matches' },
       { path: '/ai-matches', label: 'AI matches' },
+      { path: '/settings/optimized', label: 'Optimized versions' },
     ],
   },
   {

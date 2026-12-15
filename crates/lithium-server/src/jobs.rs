@@ -285,14 +285,16 @@ impl Jobs {
         })
     }
 
+    /// Job `id` is paused from the Jobs page.
+    pub fn paused(&self, id: &str) -> bool {
+        let inner = self.inner.lock().expect("jobs lock");
+        inner.live.get(id).is_some_and(|l| l.paused && !l.cancel)
+    }
+
     /// Waits while job `id` is paused (the worker calls it before each item or batch).
     pub async fn hold(&self, id: &str) {
         loop {
-            let paused = {
-                let inner = self.inner.lock().expect("jobs lock");
-                inner.live.get(id).is_some_and(|l| l.paused && !l.cancel)
-            };
-            if !paused {
+            if !self.paused(id) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(500)).await;

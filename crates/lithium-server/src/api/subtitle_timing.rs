@@ -123,9 +123,14 @@ pub async fn sync(
     if !again && let Some(timing) = timing::get(&state.db, session.file_id, &track).await? {
         return Ok(Json(timing));
     }
-    let timing =
-        crate::subtitles::sync::sync_track(&state, session.file_id, &session.input, &track, &text)
-            .await
-            .map_err(ApiError::Internal)?;
+    let timing = crate::subtitles::sync::sync_track(
+        &state,
+        session.file_id,
+        session.source(),
+        &track,
+        &text,
+    )
+    .await
+    .map_err(ApiError::Internal)?;
     Ok(Json(timing))
 }

@@ -3407,6 +3407,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/optimized": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list_optimized"];
+        put?: never;
+        post: operations["optimize_title"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/optimized/libraries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["set_library_optimize"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/optimized/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_optimized"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organize/{run}": {
         parameters: {
             query?: never;
@@ -7692,6 +7740,9 @@ export interface components {
             /** @description Whether `chosen` is the person's own choice, not their languages by default. */
             own_choice: boolean;
         };
+        LibraryOptimize: {
+            optimize?: null | components["schemas"]["Target"];
+        };
         LibrarySample: {
             /** Format: int64 */
             id: number;
@@ -8464,6 +8515,57 @@ export interface components {
             device_name?: string | null;
             /** @description Its PIN, when it has one. */
             pin?: string | null;
+        };
+        OptimizeQueued: {
+            /**
+             * Format: int64
+             * @description Versions newly asked for (those already there are left as they are; removed ones come back).
+             */
+            queued: number;
+        };
+        OptimizeTitle: {
+            /**
+             * Format: int64
+             * @description A movie, show, season or episode: each of its video files gets a version.
+             */
+            item_id: number;
+            target: components["schemas"]["Target"];
+        };
+        OptimizedLibrary: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            optimize?: null | components["schemas"]["Target"];
+        };
+        OptimizedVersion: {
+            error?: string | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The title it's a version of (a movie or an episode).
+             */
+            item_id: number;
+            /**
+             * Format: double
+             * @description How far it's made (0–1), while it's being made.
+             */
+            progress?: number | null;
+            /**
+             * Format: int64
+             * @description Bytes, once ready.
+             */
+            size?: number | null;
+            /** @description `waiting`, `making`, `ready`, `failed`, or `not_needed` (the file already plays everywhere). */
+            status: string;
+            target: components["schemas"]["Target"];
+            /** @description e.g. `Heat`, or `The Wire · S1E2 · The Detail`. */
+            title: string;
+        };
+        OptimizedVersions: {
+            /** @description Movie and show libraries. */
+            libraries: components["schemas"]["OptimizedLibrary"][];
+            versions: components["schemas"]["OptimizedVersion"][];
         };
         OrganizeCounts: {
             done: number;
@@ -9954,6 +10056,11 @@ export interface components {
             /** Format: int64 */
             upload_per_second: number;
         };
+        /**
+         * @description What a version is made for.
+         * @enum {string}
+         */
+        Target: "phone" | "tv";
         /** @description One movie, or one episode of a show. */
         TargetStatus: {
             air_date?: string | null;
@@ -19484,6 +19591,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    list_optimized: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptimizedVersions"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    optimize_title: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OptimizeTitle"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OptimizeQueued"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_library_optimize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryOptimize"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_optimized: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Version id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

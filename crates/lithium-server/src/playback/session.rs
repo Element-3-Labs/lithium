@@ -39,12 +39,19 @@ pub struct Session {
     pub failure: Arc<Mutex<Option<String>>>,
     /// A converted song's length from its start (s): its playlist is given whole from the first segment.
     pub song_length: std::sync::OnceLock<f64>,
+    /// The library file, when `input` is its optimized version: subtitles are read from it.
+    pub original: std::sync::OnceLock<PathBuf>,
 }
 
 /// How many times the idle timeout a session with no FFmpeg running is kept.
 pub const IDLE_DONE_FACTOR: u32 = 10;
 
 impl Session {
+    /// The library file the session plays (its subtitles live there).
+    pub fn source(&self) -> &Path {
+        self.original.get().unwrap_or(&self.input)
+    }
+
     pub fn touch(&self) {
         *self.last_access.lock().expect("session lock") = Instant::now();
     }
@@ -233,6 +240,7 @@ impl Transcoder {
             last_access: Mutex::new(Instant::now()),
             failure: Arc::default(),
             song_length: std::sync::OnceLock::new(),
+            original: std::sync::OnceLock::new(),
         };
 
         if decision.method != Method::Direct {

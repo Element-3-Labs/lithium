@@ -38,6 +38,7 @@ mod models;
 mod monitoring;
 mod notifications;
 mod offline;
+mod optimized;
 mod organize;
 mod parental;
 mod playable;

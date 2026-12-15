@@ -27,6 +27,7 @@ pub mod media;
 pub mod metadata;
 mod music_api;
 pub mod notify;
+pub mod optimized;
 pub mod parental;
 pub mod playback;
 pub mod public_name;
@@ -95,6 +96,7 @@ pub struct AppState {
     pub loudness: Arc<tokio::sync::Notify>,
     /// Wakes the intro and credits detection.
     pub markers: Arc<tokio::sync::Notify>,
+    pub optimized: Arc<optimized::Worker>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
@@ -181,6 +183,7 @@ impl AppState {
             analysis: Arc::default(),
             loudness: Arc::default(),
             markers: Arc::default(),
+            optimized: Arc::default(),
             remote: Arc::default(),
             remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(
@@ -416,6 +419,7 @@ async fn serve(
     notify::sources::spawn(state.clone());
     scrobble::spawn(state.clone());
     tracking::spawn(state.clone());
+    optimized::spawn(state.clone());
     state.whatsapp.start();
     backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
