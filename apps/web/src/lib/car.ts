@@ -41,7 +41,7 @@ export async function carChildren(server: string, parent: string): Promise<CarNo
         .map((p) => ({ id: carId('playlist', p.id), title: p.name, subtitle: `${p.item_count} ${p.item_count === 1 ? 'title' : 'titles'}`, browsable: false, playable: true }))
     case 'artists': {
       const lists = await Promise.all((await libraries('music')).map((l) => itemsOf(l.id)))
-      return lists.flat().sort((a, b) => a.sort_title.localeCompare(b.sort_title)).slice(0, MOST).map((i) => carItem(i, art))
+      return lists.flat().sort((a, b) => (a.sort_title ?? a.title).localeCompare(b.sort_title ?? b.title)).slice(0, MOST).map((i) => carItem(i, art))
     }
     case 'radios': {
       const [suggested, lists] = await Promise.all([unwrap(client.GET('/api/v1/radio/suggested')).catch(() => []), Promise.all((await libraries('radio')).map((l) => itemsOf(l.id)))])

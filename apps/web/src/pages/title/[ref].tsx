@@ -868,13 +868,14 @@ export default function Page() {
                 </dd>
               </>
             )}
-            {item.tags.length > 0 && (
+            {/* A server before 0.8 sends no tags, locks or sort title. */}
+            {item.tags?.length > 0 && (
               <>
                 <dt className="text-muted-foreground">Tags</dt>
                 <dd>{item.tags.join(', ')}</dd>
               </>
             )}
-            {item.locked.length > 0 && (
+            {item.locked?.length > 0 && (
               <>
                 <dt className="text-muted-foreground">Set by hand</dt>
                 <dd>{item.locked.map((f) => LOCKED_NAMES[f] ?? f).join(', ')}</dd>

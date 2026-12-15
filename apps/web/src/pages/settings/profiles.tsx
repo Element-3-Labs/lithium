@@ -94,7 +94,7 @@ function Family() {
                   member.holder ? 'You: you sign in' : null,
                   member.has_pin ? 'PIN' : null,
                   member.max_age !== null ? `Up to ${member.max_age}` : null,
-                  member.blocked_tags.length || member.allowed_tags ? 'Tag limits' : null,
+                  member.blocked_tags?.length || member.allowed_tags ? 'Tag limits' : null,
                   member.schedule ? (member.schedule.length ? member.schedule.map(describeWindow).join(', ') : 'Never plays') : null,
                   member.holder ? null : librariesText(member),
                 ]

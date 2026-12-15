@@ -24,14 +24,14 @@ function fieldsOf(item: Item) {
   return {
     title: item.title,
     // Shown once set by hand; otherwise it follows the title.
-    sort_title: item.locked.includes('sort_title') ? item.sort_title : '',
+    sort_title: item.locked?.includes('sort_title') ? item.sort_title : '',
     year: item.year?.toString() ?? '',
     air_date: item.air_date ?? '',
     tagline: item.tagline ?? '',
     overview: item.overview ?? '',
     genres: joined(item.genres),
     studios: joined(item.studios),
-    tags: joined(item.tags),
+    tags: joined(item.tags ?? []),
   }
 }
 type Fields = ReturnType<typeof fieldsOf>
@@ -90,7 +90,7 @@ export default function EditMetadataDialog({ server, item, open, onOpenChange, o
 
   /** A field, its label, and its lock when an admin set it by hand. */
   const field = (name: keyof Fields, label: string, input: ReactNode, hint?: string) => {
-    const locked = item.locked.includes(name)
+    const locked = !!item.locked?.includes(name)
     return (
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-3">

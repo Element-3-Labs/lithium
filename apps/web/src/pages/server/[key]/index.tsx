@@ -255,7 +255,7 @@ function ActivityTab({ activity }: { activity: Activity | null }) {
           )}
         </Panel>
         <Panel title="Top devices" note="Last 30 days">
-          {activity?.top_devices.length ? (
+          {activity?.top_devices?.length ? (
             <BarList rows={activity.top_devices.map((d) => ({ label: d.name, count: d.seconds }))} format={formatLong} />
           ) : (
             <p className="text-sm text-muted-foreground">No device has played anything yet.</p>

@@ -79,7 +79,7 @@ function Family() {
               <Avatar name={member.display_name} seed={member.uid} url={member.avatar_url} size={px(44)} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{member.display_name}</Text>
-                <Muted>{[member.holder ? 'You: you sign in' : null, member.has_pin ? 'PIN' : null, member.max_age !== null ? `Up to ${member.max_age}` : null, member.blocked_tags.length || member.allowed_tags ? 'Tag limits' : null, member.schedule ? (member.schedule.length ? member.schedule.map(describeWindow).join(', ') : 'Never plays') : null, member.holder ? null : count === 1 ? '1 library' : `${count} libraries`].filter(Boolean).join(' · ')}</Muted>
+                <Muted>{[member.holder ? 'You: you sign in' : null, member.has_pin ? 'PIN' : null, member.max_age !== null ? `Up to ${member.max_age}` : null, member.blocked_tags?.length || member.allowed_tags ? 'Tag limits' : null, member.schedule ? (member.schedule.length ? member.schedule.map(describeWindow).join(', ') : 'Never plays') : null, member.holder ? null : count === 1 ? '1 library' : `${count} libraries`].filter(Boolean).join(' · ')}</Muted>
               </View>
               {member.holder ? (
                 <Button ghost small autoFocus={n === 0} label={member.has_pin ? 'Change your PIN' : 'Add a PIN'} onPress={() => router.push('/settings?pin')} />
