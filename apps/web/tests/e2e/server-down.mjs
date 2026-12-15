@@ -64,7 +64,8 @@ try {
   step('it answers again: Try again brings the library back')
   down = false
   await page.unroute('**/api/v1/**', cut)
-  await page.getByRole('button', { name: 'Try again' }).click()
+  // The app may come back on its own first, taking the button away: either way the library returns.
+  await page.getByRole('button', { name: 'Try again' }).click({ timeout: 5_000 }).catch(() => {})
   await page.getByRole('heading', { name: 'Movies' }).waitFor({ timeout: 15_000 })
   await page.locator('[data-media]').first().waitFor({ timeout: 15_000 })
   if (await page.getByRole('img', { name: /isn’t answering/ }).count()) throw new Error('tiles still marked once the server is back')

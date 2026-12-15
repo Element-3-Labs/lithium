@@ -186,7 +186,10 @@ async function run(name) {
   if (await coarse(page)) throw new Error('a mouse reads as a coarse pointer')
   const desk = await headerMenu(page)
   if (isSheet(desk.menu, DESKTOP.viewport) || desk.menu.width > 400) throw new Error(`the desktop menu is a sheet: ${JSON.stringify(desk.menu)}`)
-  if (Math.abs(desk.menu.y - (desk.button.y + desk.button.height)) > 30) throw new Error('the desktop menu isn’t under its button')
+  // Below its button, or above it when the window is too short for the whole menu below.
+  const below = Math.abs(desk.menu.y - (desk.button.y + desk.button.height)) <= 30
+  const above = Math.abs(desk.menu.y + desk.menu.height - desk.button.y) <= 30
+  if (!below && !above) throw new Error(`the desktop menu isn’t against its button: ${JSON.stringify(desk)}`)
   if (desk.row >= 44) throw new Error(`desktop menu rows are ${desk.row} px tall`)
   await page.keyboard.press('Escape')
 
