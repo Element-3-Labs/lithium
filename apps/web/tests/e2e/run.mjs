@@ -241,6 +241,7 @@ const SCRIPTS = {
   'playback-audio': benchServer,
   'playback-offline': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
+  'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'subtitle-timing': golden1,
   playlists: golden1,
