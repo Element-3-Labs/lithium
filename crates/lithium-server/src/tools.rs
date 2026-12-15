@@ -25,7 +25,7 @@ const DOWNLOADS: &str = "https://github.com/Element-3-Labs/lithium/releases/down
 const PINNED: &str = include_str!("../ffmpeg.sha256");
 
 /// The pinned SHA-256 of release file `file`, if Lithium has it.
-fn pinned<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
+pub(crate) fn pinned<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
     sums.lines()
         .filter(|line| !line.starts_with('#'))
         .find_map(|line| {
@@ -162,7 +162,7 @@ async fn download(base: &str, target: &str, sums: &str, dir: &Path) -> Result<Pa
     Ok(dir.to_path_buf())
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 

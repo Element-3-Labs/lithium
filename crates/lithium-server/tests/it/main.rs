@@ -28,6 +28,7 @@ mod libraries;
 mod library_sort;
 mod linked;
 mod links;
+mod local_models;
 mod loudness;
 mod lyrics;
 mod manager;

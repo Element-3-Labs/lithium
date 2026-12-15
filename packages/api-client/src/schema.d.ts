@@ -3173,6 +3173,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The models this server can download and run, with its memory and free space. */
+        get: operations["list_local_ai_models"];
+        put?: never;
+        /**
+         * Downloads a model to run on this server; it's added to the AI models once in. Progress is in
+         *     `GET /models/local`; its job (`local-model:<file>`) is cancelled like any other.
+         */
+        post: operations["download_local_ai_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/local/downloads/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forgets a download that failed. */
+        delete: operations["dismiss_local_ai_download"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/models/{id}": {
         parameters: {
             query?: never;
@@ -5555,7 +5593,7 @@ export interface components {
          *     needed.
          * @enum {string}
          */
-        AiKind: "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "ollama" | "lmstudio" | "azure" | "openai_compatible";
+        AiKind: "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "ollama" | "lmstudio" | "azure" | "openai_compatible" | "local";
         /**
          * @description AI matches no admin has checked yet, most confident first, and every one's confidence (to
          *     count what a threshold covers).
@@ -8134,11 +8172,61 @@ export interface components {
             /** @description The listed folder's own warning, as for a directory. */
             warning?: string | null;
         };
+        /** @description A model offered for download. */
+        LocalCatalogModel: {
+            file: string;
+            good_for: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description The machine's memory it needs, in GB.
+             */
+            memory_gb: number;
+            /**
+             * Format: int64
+             * @description Its AI model, once downloaded.
+             */
+            model_id?: number | null;
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+        };
+        LocalDownloadInput: {
+            /** @description A model of the list, by id. */
+            catalog?: string | null;
+            /** @description Or a GGUF file's address on Hugging Face. */
+            url?: string | null;
+        };
         /** @description Artwork and info found next to the media, by file name. */
         LocalFileNames: {
             backdrop?: string | null;
             nfo?: string | null;
             poster?: string | null;
+        };
+        /** @description What this server can run, what it has, and what it's downloading. */
+        LocalModels: {
+            catalog: components["schemas"]["LocalCatalogModel"][];
+            downloads: components["schemas"]["ModelDownload"][];
+            /**
+             * Format: int64
+             * @description Free space where models are kept, in bytes.
+             */
+            free_bytes?: number | null;
+            /**
+             * Format: int64
+             * @description The AI model in memory now.
+             */
+            loaded?: number | null;
+            /**
+             * Format: int64
+             * @description The machine's memory, in bytes.
+             */
+            memory_bytes: number;
+            /** @description Whether local models run on this server's platform. */
+            supported: boolean;
         };
         LogLine: {
             /** @description Other fields of the event, `name=value` separated by spaces. */
@@ -8357,6 +8445,22 @@ export interface components {
             /** @description Why the service didn't list them, in its words. */
             error?: string | null;
             models: components["schemas"]["Offered"][];
+        };
+        /** @description A download under way, or one that failed (until it's tried again). */
+        ModelDownload: {
+            /** Format: int64 */
+            done: number;
+            /** @description Why it stopped. */
+            error?: string | null;
+            file: string;
+            /** @description Its job, to cancel it (`/activity/{job}/cancel`). */
+            job: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Its size, when the server said.
+             */
+            total?: number | null;
         };
         /** @description An artist followed for new albums. */
         MonitoredArtist: {
@@ -19283,6 +19387,108 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_local_ai_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalModels"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_local_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalDownloadInput"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDownload"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    dismiss_local_ai_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The model's file */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {

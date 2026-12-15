@@ -45,6 +45,8 @@ Every title a model matched is listed in **Settings → AI matches**, the surest
 
 Open **Settings → AI models** and choose **Add a model**. Pick the **Service**: Anthropic Claude, OpenAI, Google Gemini, Mistral, OpenRouter, Azure OpenAI, or Ollama and LM Studio running on your own network. Paste the service's API key, choose the model, and save. **Test** checks that it answers.
 
+Or download one that the server runs itself, in **Run on this server**: the list shows each model's size and the memory it needs, and **Use for matching** makes it the one Matches asks. It costs nothing and nothing leaves the server, but it needs memory, and it's slower than a service without a strong graphics card. See [local AI models](/docs/configuration/#local-ai-models).
+
 What the model sees: the kind of title, the library's name, the file name and its last two folders, and what Lithium already read from the name. Nothing else from your library. A model on your own network keeps even that at home.
 
 What it costs: each model shows what it spent this month and in all. Prices are filled in for Claude's models. For other services, enter the price per million tokens from their price list, or leave it empty to count tokens only. Models on your network cost nothing.

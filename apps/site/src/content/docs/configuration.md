@@ -80,6 +80,15 @@ The server uses FFmpeg to read media files and to convert those an app can't pla
 
 When none of these runs, the server downloads Lithium's build of FFmpeg, from the project's releases. It accepts only the files whose SHA-256 it was built with. Without FFmpeg the server still starts, and says why media can't be read.
 
+## Local AI models
+
+AI models downloaded in **Settings → AI models → Run on this server** run with llama.cpp's `llama-server`. The server downloads it the first time, from llama.cpp's releases, and accepts only the files whose SHA-256 it was built with; it goes in `tools` in the data folder, and the models in `models`. It starts when a model is asked something, loads one model at a time, and frees its memory after 10 minutes without a question.
+
+It runs on macOS, Windows, and Linux with glibc 2.38 or later (Ubuntu 24.04, Debian 13, and the Docker image). On Linux and Windows it uses the graphics card through Vulkan when there is one, and the processor otherwise; in Docker, pass the card with `--device /dev/dri`.
+
+- `LITHIUM_LLAMA_SERVER` runs another `llama-server` program instead.
+- `LITHIUM_LOCAL_AI_URL` uses a `llama-server` already running in router mode (`--models-dir`) instead of starting one, with its key in `LITHIUM_LOCAL_AI_KEY`.
+
 ## Hardware acceleration
 
 With `auto`, the server tests the hardware video encoders FFmpeg offers on this machine: VideoToolbox on a Mac, NVIDIA's NVENC, and Intel's Quick Sync. It uses one that works, and falls back to the processor when none does.

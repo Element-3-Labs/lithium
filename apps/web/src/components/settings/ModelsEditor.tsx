@@ -6,6 +6,7 @@ import Choice from '@/components/Choice'
 import SecretField from '@/components/SecretField'
 import { BrainCircuit, Pencil } from 'lucide-react'
 import SettingsSection from '@/components/settings/SettingsSection'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -25,6 +26,8 @@ const KINDS: { kind: Kind; label: string; endpoint: string; model: string; place
   { kind: 'lmstudio', label: 'LM Studio (on your network)', endpoint: 'http://localhost:1234/v1', model: '', placeholder: 'The loaded model’s id', key: false },
   { kind: 'azure', label: 'Azure OpenAI', endpoint: '', model: '', placeholder: 'Your deployment’s name', key: true },
   { kind: 'openai_compatible', label: 'Other (OpenAI-compatible)', endpoint: '', model: '', placeholder: 'The model’s id', key: false },
+  // Downloaded in "Run on this server", never added here.
+  { kind: 'local', label: 'On this server', endpoint: '', model: '', placeholder: '', key: false },
 ]
 const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!
 
@@ -44,7 +47,7 @@ const KNOWN_PRICES: Record<string, [number, number]> = {
   'gpt-5.5': [5, 30],
 }
 /** A model on the person's own network costs nothing per token. */
-const LOCAL: Kind[] = ['ollama', 'lmstudio']
+const LOCAL: Kind[] = ['ollama', 'lmstudio', 'local']
 
 /** Prices as typed (empty: unknown). */
 type Draft = { id?: number; kind: Kind; name: string; endpoint: string; model: string; api_key: string; key_set: boolean; price_input: string; price_output: string; for_everyone: boolean }
@@ -108,8 +111,10 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
   const [catalog, setCatalog] = useState<{ models: Schemas['Offered'][]; error: string | null; loading: boolean } | null>(null)
   /** Typing the model's id by hand instead of choosing it. */
   const [custom, setCustom] = useState(false)
+  /** A model on this server about to be removed with its file (asked first: it's gigabytes to get back). */
+  const [removing, setRemoving] = useState<Model | null>(null)
 
-  const lookup = draft && { kind: draft.kind, endpoint: draft.endpoint, api_key: draft.api_key, model_id: draft.id ?? null }
+  const lookup = draft && draft.kind !== 'local' && { kind: draft.kind, endpoint: draft.endpoint, api_key: draft.api_key, model_id: draft.id ?? null }
   const lookupKey = JSON.stringify(lookup)
   useEffect(() => {
     if (!lookup) return setCatalog(null)
@@ -178,6 +183,8 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
   }
 
   const kind = draft ? kindOf(draft.kind) : null
+  /** A model this server runs: only its name and sharing change. */
+  const onServer = draft?.kind === 'local'
   return (
     <>
       <SettingsSection icon={BrainCircuit} title={title} description={mine ? 'Your own Claude or OpenAI key, or a model on your computer: only your assistant uses it. Its key stays on the server and is never shown again.' : undefined} status={!models ? 'Loading…' : models.length ? `${models.length} ${models.length === 1 ? 'model' : 'models'}` : 'None yet'} defaultOpen>
@@ -223,7 +230,7 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
                         })}>
                       Edit
                     </Button>
-                    <Button variant="ghost" onClick={() => void remove(m)}>
+                    <Button variant="ghost" onClick={() => (m.kind === 'local' ? setRemoving(m) : void remove(m))}>
                       Remove
                     </Button>
                   </div>
@@ -239,6 +246,21 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
         )}
       </SettingsSection>
 
+      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>Its file is deleted from this server, which frees its space. To use it again, download it again.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => removing && void remove(removing)}>
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
         {draft && kind && (
           <SettingsSection key={draft.id ?? 'new'} icon={Pencil} title={draft.id == null ? 'Add a model' : `Edit ${draft.name}`} status={kind.label} defaultOpen>
           <form
@@ -248,12 +270,13 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
               void save()
             }}
           >
+            {!onServer && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="model-kind">Service</Label>
               <Choice
                 id="model-kind"
                 value={draft.kind}
-                options={KINDS.map((k) => ({ value: k.kind, label: k.label }))}
+                options={KINDS.filter((k) => k.kind !== 'local').map((k) => ({ value: k.kind, label: k.label }))}
                 onChange={(value) => {
                   setCustom(false)
                   setDraft(draft.id == null ? fresh(value as Kind) : { ...draft, kind: value as Kind, endpoint: kindOf(value as Kind).endpoint })
@@ -261,13 +284,16 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
                 className="sm:w-full"
               />
             </div>
+            )}
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="model-name">Name</Label>
                 <Input id="model-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required className="h-11" />
               </div>
-              <ModelField draft={draft} placeholder={kind.placeholder} catalog={catalog} custom={custom} setCustom={setCustom} onChange={(model) => setDraft({ ...draft, model, ...(KNOWN_PRICES[model] ? pricesFor(draft.kind, model) : {}) })} />
+              {!onServer && <ModelField draft={draft} placeholder={kind.placeholder} catalog={catalog} custom={custom} setCustom={setCustom} onChange={(model) => setDraft({ ...draft, model, ...(KNOWN_PRICES[model] ? pricesFor(draft.kind, model) : {}) })} />}
             </div>
+            {!onServer && (
+            <>
             <fieldset className="flex flex-col gap-2">
               <legend className="mb-2 text-sm font-medium">Price per million tokens (US dollars)</legend>
               <div className="flex flex-wrap gap-5">
@@ -306,6 +332,8 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
                 required={kind.key && !draft.key_set}
               />
             </div>
+            </>
+            )}
             {!mine && (
               <label className="flex items-start gap-3 text-sm">
                 <input type="checkbox" checked={draft.for_everyone} onChange={(e) => setDraft({ ...draft, for_everyone: e.target.checked })} className="mt-0.5 size-4 accent-[var(--primary)]" />

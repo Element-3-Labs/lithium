@@ -11774,6 +11774,137 @@
         "x-admin": true
       }
     },
+    "/api/v1/models/local": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "The models this server can download and run, with its memory and free space.",
+        "operationId": "list_local_ai_models",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalModels"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Downloads a model to run on this server; it's added to the AI models once in. Progress is in\n`GET /models/local`; its job (`local-model:<file>`) is cancelled like any other.",
+        "operationId": "download_local_ai_model",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalDownloadInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDownload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/models/local/downloads/{file}": {
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Forgets a download that failed.",
+        "operationId": "dismiss_local_ai_download",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "description": "The model's file",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/models/{id}": {
       "put": {
         "tags": [
@@ -20668,7 +20799,8 @@
           "ollama",
           "lmstudio",
           "azure",
-          "openai_compatible"
+          "openai_compatible",
+          "local"
         ]
       },
       "AiMatches": {
@@ -28039,6 +28171,71 @@
           }
         }
       },
+      "LocalCatalogModel": {
+        "type": "object",
+        "description": "A model offered for download.",
+        "required": [
+          "id",
+          "name",
+          "file",
+          "size",
+          "memory_gb",
+          "good_for"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "good_for": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "memory_gb": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The machine's memory it needs, in GB.",
+            "minimum": 0
+          },
+          "model_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its AI model, once downloaded."
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes.",
+            "minimum": 0
+          }
+        }
+      },
+      "LocalDownloadInput": {
+        "type": "object",
+        "properties": {
+          "catalog": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A model of the list, by id."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Or a GGUF file's address on Hugging Face."
+          }
+        }
+      },
       "LocalFileNames": {
         "type": "object",
         "description": "Artwork and info found next to the media, by file name.",
@@ -28060,6 +28257,57 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "LocalModels": {
+        "type": "object",
+        "description": "What this server can run, what it has, and what it's downloading.",
+        "required": [
+          "supported",
+          "memory_bytes",
+          "catalog",
+          "downloads"
+        ],
+        "properties": {
+          "catalog": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalCatalogModel"
+            }
+          },
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelDownload"
+            }
+          },
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free space where models are kept, in bytes.",
+            "minimum": 0
+          },
+          "loaded": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The AI model in memory now."
+          },
+          "memory_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The machine's memory, in bytes.",
+            "minimum": 0
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "Whether local models run on this server's platform."
           }
         }
       },
@@ -28711,6 +28959,49 @@
             "items": {
               "$ref": "#/components/schemas/Offered"
             }
+          }
+        }
+      },
+      "ModelDownload": {
+        "type": "object",
+        "description": "A download under way, or one that failed (until it's tried again).",
+        "required": [
+          "file",
+          "job",
+          "name",
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it stopped."
+          },
+          "file": {
+            "type": "string"
+          },
+          "job": {
+            "type": "string",
+            "description": "Its job, to cancel it (`/activity/{job}/cancel`)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its size, when the server said.",
+            "minimum": 0
           }
         }
       },

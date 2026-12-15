@@ -12,6 +12,8 @@ use crate::AppState;
 use crate::ai::{self, AiKind};
 use crate::auth::{Admin, CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::jobs::Control;
+use crate::local_ai;
 use crate::metadata::{SETTING_ASSISTANT_MODEL, SETTING_MATCHING_AI_MODEL, set_setting, setting};
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -230,6 +232,11 @@ async fn checked(
     owner: Owner,
     body: &AiModelInput,
 ) -> Result<(String, String, String, Option<String>), ApiError> {
+    if body.kind == AiKind::Local {
+        return Err(ApiError::BadRequest(
+            "a model on this server is added by downloading it".into(),
+        ));
+    }
     let name = required(&body.name, "a name")?;
     let model = required(&body.model, "the model")?;
     let endpoint = match body
@@ -315,6 +322,21 @@ async fn updated(
     body: AiModelInput,
 ) -> Result<Json<AiModel>, ApiError> {
     let before = found(state, owner, id).await?;
+    if before.kind == AiKind::Local {
+        // Its service, file and address are the server's: only its name and sharing change.
+        sqlx::query(
+            "UPDATE ai_models SET name = ?, price_input = ?, price_output = ?, for_everyone = ?
+             WHERE id = ?",
+        )
+        .bind(required(&body.name, "a name")?)
+        .bind(checked_price(body.price_input)?)
+        .bind(checked_price(body.price_output)?)
+        .bind(body.for_everyone)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+        return Ok(Json(found(state, owner, id).await?));
+    }
     let (name, endpoint, model, key) = checked(state, owner, &body).await?;
     if key.is_none() && !before.key_set && body.kind.needs_key() {
         return Err(ApiError::BadRequest("this service needs an API key".into()));
@@ -355,6 +377,13 @@ pub async fn delete(
 
 async fn deleted(state: &AppState, owner: Owner, id: i64) -> Result<StatusCode, ApiError> {
     found(state, owner, id).await?;
+    let file: Option<String> = sqlx::query_scalar("SELECT local_file FROM ai_models WHERE id = ?")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+    if let Some(file) = file {
+        state.metadata.local_ai.remove(&file).await?;
+    }
     // Its spend goes with it (an id can come back for a new model); people who chose it go back to
     // the default (ON DELETE SET NULL).
     sqlx::query("DELETE FROM ai_usage WHERE model_id = ?")
@@ -397,10 +426,15 @@ pub async fn test(
 async fn tested(state: &AppState, owner: Owner, id: i64) -> Result<Json<AiModelTest>, ApiError> {
     let before = found(state, owner, id).await?;
     owner.check_endpoint(&before.endpoint).await?;
-    let model = ai::load(&state.db, &state.shares.secrets, id)
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?
-        .ok_or(ApiError::NotFound)?;
+    let model = ai::load(
+        &state.db,
+        &state.shares.secrets,
+        &state.metadata.local_ai,
+        id,
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(e.to_string()))?
+    .ok_or(ApiError::NotFound)?;
     let client = &state.metadata.http.client;
     let usage = match ai::test(client, &model).await {
         Ok(usage) => usage,
@@ -493,6 +527,7 @@ async fn cataloged(
         (None, Some(id)) => ai::load(
             &state.db,
             &state.shares.secrets,
+            &state.metadata.local_ai,
             found(state, owner, id).await?.id,
         )
         .await
@@ -598,4 +633,210 @@ pub async fn catalog_mine(
     ApiJson(body): ApiJson<CatalogQuery>,
 ) -> Result<Json<ModelCatalog>, ApiError> {
     cataloged(&state, Owner::of(&current), body).await
+}
+
+// ---- Models this server runs itself ----
+
+/// A model offered for download.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LocalCatalogModel {
+    pub id: String,
+    pub name: String,
+    pub file: String,
+    /// Bytes.
+    pub size: u64,
+    /// The machine's memory it needs, in GB.
+    pub memory_gb: u64,
+    pub good_for: String,
+    /// Its AI model, once downloaded.
+    pub model_id: Option<i64>,
+}
+
+/// What this server can run, what it has, and what it's downloading.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LocalModels {
+    /// Whether local models run on this server's platform.
+    pub supported: bool,
+    /// The machine's memory, in bytes.
+    pub memory_bytes: u64,
+    /// Free space where models are kept, in bytes.
+    pub free_bytes: Option<u64>,
+    pub catalog: Vec<LocalCatalogModel>,
+    pub downloads: Vec<local_ai::ModelDownload>,
+    /// The AI model in memory now.
+    pub loaded: Option<i64>,
+}
+
+/// The models this server can download and run, with its memory and free space.
+#[utoipa::path(get, path = "/models/local", operation_id = "list_local_ai_models", tag = "settings",
+    responses((status = 200, body = LocalModels), (status = 403, body = crate::error::Problem)))]
+pub async fn local(State(state): State<AppState>, _: Admin) -> Result<Json<LocalModels>, ApiError> {
+    let runner = &state.metadata.local_ai;
+    let have: Vec<(i64, String, String)> =
+        sqlx::query_as("SELECT id, local_file, model FROM ai_models WHERE kind = 'local'")
+            .fetch_all(&state.db)
+            .await?;
+    let dir = state.data_dir.clone();
+    let free_bytes = tokio::task::spawn_blocking(move || fs4::statvfs(dir))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .map(|s| s.available_space());
+    let memory_bytes = tokio::task::spawn_blocking(|| {
+        let mut system = sysinfo::System::new();
+        system.refresh_memory();
+        system.total_memory()
+    })
+    .await
+    .unwrap_or_default();
+    let loaded = runner.loaded().await;
+    Ok(Json(LocalModels {
+        supported: runner.supported(),
+        memory_bytes,
+        free_bytes,
+        catalog: local_ai::CATALOG
+            .iter()
+            .map(|m| LocalCatalogModel {
+                id: m.id.into(),
+                name: m.name.into(),
+                file: m.file.into(),
+                size: m.size,
+                memory_gb: m.memory_gb,
+                good_for: m.good_for.into(),
+                model_id: have
+                    .iter()
+                    .find(|(_, f, _)| f == m.file)
+                    .map(|(id, ..)| *id),
+            })
+            .collect(),
+        downloads: runner.downloads(),
+        loaded: have
+            .iter()
+            .find(|(.., model)| loaded.as_ref() == Some(model))
+            .map(|(id, ..)| *id),
+    }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LocalDownloadInput {
+    /// A model of the list, by id.
+    pub catalog: Option<String>,
+    /// Or a GGUF file's address on Hugging Face.
+    pub url: Option<String>,
+}
+
+/// Downloads a model to run on this server; it's added to the AI models once in. Progress is in
+/// `GET /models/local`; its job (`local-model:<file>`) is cancelled like any other.
+#[utoipa::path(post, path = "/models/local", operation_id = "download_local_ai_model", tag = "settings",
+    request_body = LocalDownloadInput,
+    responses((status = 202, body = local_ai::ModelDownload), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
+pub async fn download_local(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<LocalDownloadInput>,
+) -> Result<(StatusCode, Json<local_ai::ModelDownload>), ApiError> {
+    let runner = &state.metadata.local_ai;
+    if !runner.supported() {
+        return Err(ApiError::BadRequest(
+            "Lithium can't run AI models on this server's platform yet".into(),
+        ));
+    }
+    let wanted = runner
+        .wanted(body.catalog.as_deref(), body.url.as_deref())
+        .map_err(ApiError::BadRequest)?;
+    let taken: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ai_models WHERE local_file = ?)")
+            .bind(&wanted.file)
+            .fetch_one(&state.db)
+            .await?;
+    if taken || !runner.begin(&wanted) {
+        return Err(ApiError::Conflict(format!(
+            "{} is already downloaded or downloading",
+            wanted.file
+        )));
+    }
+    let started = runner
+        .downloads()
+        .into_iter()
+        .find(|d| d.file == wanted.file)
+        .expect("just begun");
+    tokio::spawn(async move {
+        let job = local_ai::job(&wanted.file);
+        state.jobs.start(
+            &job,
+            &format!("Downloading {}", wanted.name),
+            1,
+            &[Control::Cancel],
+        );
+        let fetched = state
+            .metadata
+            .local_ai
+            .fetch(&wanted, |done, total| {
+                let shown = match total {
+                    Some(total) => {
+                        format!("{:.1} of {:.1} GB", done as f64 / 1e9, total as f64 / 1e9)
+                    }
+                    None => format!("{:.1} GB", done as f64 / 1e9),
+                };
+                state.jobs.step(&job, Some(shown), 1);
+                !state.jobs.cancelled(&job)
+            })
+            .await;
+        let added = match fetched {
+            Ok(sha) => add_local(&state, &wanted, &sha).await,
+            Err(e) => Err(e),
+        };
+        let runner = &state.metadata.local_ai;
+        match added {
+            Ok(()) => {
+                state.jobs.finish(&job, "done");
+                runner.end(&wanted.file, None);
+            }
+            Err(_) if state.jobs.cancelled(&job) => {
+                state.jobs.finish(&job, "cancelled");
+                runner.end(&wanted.file, None);
+            }
+            Err(e) => {
+                tracing::warn!(file = wanted.file, "local AI model not downloaded: {e:#}");
+                state.jobs.finish(&job, "failed");
+                runner.end(&wanted.file, Some(format!("{e:#}")));
+            }
+        }
+        state
+            .events
+            .publish("ai_models.changed", serde_json::json!({}));
+    });
+    Ok((StatusCode::ACCEPTED, Json(started)))
+}
+
+/// The downloaded file, as one of the server's AI models.
+async fn add_local(state: &AppState, wanted: &local_ai::Wanted, sha: &str) -> anyhow::Result<()> {
+    // The name llama-server knows it by: its file without the extension.
+    let model = &wanted.file[..wanted.file.len() - ".gguf".len()];
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO ai_models (name, kind, endpoint, model, price_input, price_output, local_file,
+           local_sha256, created_at)
+         VALUES (?, 'local', '', ?, 0, 0, ?, ?, {NOW})"
+    )))
+    .bind(&wanted.name)
+    .bind(model)
+    .bind(&wanted.file)
+    .bind(sha)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Forgets a download that failed.
+#[utoipa::path(delete, path = "/models/local/downloads/{file}", operation_id = "dismiss_local_ai_download", tag = "settings",
+    params(("file" = String, Path, description = "The model's file")),
+    responses((status = 204), (status = 403, body = crate::error::Problem)))]
+pub async fn dismiss_local(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(file): ApiPath<String>,
+) -> Result<StatusCode, ApiError> {
+    state.metadata.local_ai.dismiss(&file);
+    Ok(StatusCode::NO_CONTENT)
 }

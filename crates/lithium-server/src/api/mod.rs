@@ -383,6 +383,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(models::update, models::delete))
         .routes(routes!(models::test))
         .routes(routes!(models::catalog))
+        .routes(routes!(models::local, models::download_local))
+        .routes(routes!(models::dismiss_local))
         .routes(routes!(models::list_mine, models::create_mine))
         .routes(routes!(models::update_mine, models::delete_mine))
         .routes(routes!(models::test_mine))
@@ -591,6 +593,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /libraries/{id}",
     "DELETE /linked-servers/{id}",
     "DELETE /mixes/{id}",
+    "DELETE /models/local/downloads/{file}",
     "DELETE /models/{id}",
     "DELETE /monitored-artists/{id}",
     "DELETE /network-shares/{id}",
@@ -632,6 +635,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /matches/ai",
     "GET /matches/ai/review",
     "GET /models",
+    "GET /models/local",
     "GET /assistant/settings",
     "GET /monitored-artists",
     "GET /network-shares",
@@ -723,6 +727,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /matches/check",
     "POST /metadata/refresh",
     "POST /models",
+    "POST /models/local",
     "POST /models/catalog",
     "POST /models/{id}/test",
     "POST /network-shares",

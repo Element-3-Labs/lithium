@@ -235,10 +235,15 @@ pub(crate) async fn model_for(
                 .into()
         })
     })?;
-    let model = ai::load(&state.db, &state.shares.secrets, id)
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?
-        .ok_or(ApiError::NotFound)?;
+    let model = ai::load(
+        &state.db,
+        &state.shares.secrets,
+        &state.metadata.local_ai,
+        id,
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(e.to_string()))?
+    .ok_or(ApiError::NotFound)?;
     // A person's own model never reaches the server's network (checked again: names move).
     if mine.models.iter().any(|m| m.id == id && m.mine) && !is_admin(current) {
         crate::api::models::Owner::Person {
