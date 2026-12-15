@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { describeWindow, limitsBody, limitsDraft, unwrap } from '@lithium/core'
 import { Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import ParentalLimits from '@/components/ParentalLimits'
 import SettingsLayout from '@/components/SettingsLayout'
 import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
@@ -76,8 +77,9 @@ function Family() {
     library_ids: [],
     requests: true,
     holder: false,
+    blocked_tags: [],
     // Every library the holder has, on every server, until the holder narrows it.
-    on: Object.fromEntries(signedIn.map((s) => [s.key, { id: 0, uid: '', display_name: '', avatar_url: null, has_pin: false, max_age: null, library_ids: (libraries[s.key] ?? []).map((l) => l.id), requests: true, holder: false }])),
+    on: Object.fromEntries(signedIn.map((s) => [s.key, { id: 0, uid: '', display_name: '', avatar_url: null, has_pin: false, max_age: null, library_ids: (libraries[s.key] ?? []).map((l) => l.id), requests: true, holder: false, blocked_tags: [] }])),
   })
   return (
     <div className="flex flex-col gap-6">
@@ -92,6 +94,8 @@ function Family() {
                   member.holder ? 'You: you sign in' : null,
                   member.has_pin ? 'PIN' : null,
                   member.max_age !== null ? `Up to ${member.max_age}` : null,
+                  member.blocked_tags.length || member.allowed_tags ? 'Tag limits' : null,
+                  member.schedule ? (member.schedule.length ? member.schedule.map(describeWindow).join(', ') : 'Never plays') : null,
                   member.holder ? null : librariesText(member),
                 ]
                   .filter(Boolean)
@@ -154,6 +158,7 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
   const [name, setName] = useState(member.display_name)
   const [maxAge, setMaxAge] = useState(member.max_age ?? null)
   const [requests, setRequests] = useState(member.requests)
+  const [limits, setLimits] = useState(() => limitsDraft(member))
   const [chosen, setChosen] = useState<Record<string, number[]>>(() => Object.fromEntries(Object.entries(member.on).map(([key, p]) => [key, p.library_ids])))
   const [pin, setPin] = useState<string | undefined>(undefined)
   const [password, setPassword, kept] = usePassword()
@@ -166,7 +171,7 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
     event.preventDefault()
     setBusy(true)
     try {
-      await saveProfile(member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...(pin !== undefined && { pin }) }, chosen)
+      await saveProfile(member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...limitsBody(limits), ...(pin !== undefined && { pin }) }, chosen)
       toast.success(isNew ? `${name.trim()} can now pick their profile.` : 'Saved.')
       onDone()
     } catch (e) {
@@ -226,6 +231,7 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
         />
         <span className="text-sm text-muted-foreground">Never above yours.</span>
       </div>
+      <ParentalLimits value={limits} onChange={setLimits} />
       <label className="flex cursor-pointer items-center gap-3">
         <input type="checkbox" checked={requests} onChange={(e) => setRequests(e.target.checked)} className="size-4 accent-primary" />
         <span className="text-sm font-medium">Can ask for titles, as you can</span>

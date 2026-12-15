@@ -40,13 +40,26 @@ pub struct UpdateUser {
     pub requests: Option<RequestPermission>,
     /// Whether they may download media (when the server allows downloads).
     pub downloads: Option<bool>,
+    /// Titles tagged with any of these stay hidden (also an episode whose show has the tag).
+    /// Only for role `user`.
+    pub blocked_tags: Option<Vec<String>>,
+    /// When set, only movies and shows tagged with one of these are shown; null removes it.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Vec<String>>)]
+    pub allowed_tags: Option<Option<Vec<String>>>,
+    /// Viewing hours (server time): outside them nothing plays; null removes them.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Vec<crate::parental::Window>>)]
+    pub schedule: Option<Option<Vec<crate::parental::Window>>>,
     #[serde(flatten)]
     pub profile: ProfileFields,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
-fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
-    Option::<i64>::deserialize(d).map(Some)
+fn present<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }
 
 async fn find(state: &AppState, id: i64) -> Result<User, ApiError> {
@@ -224,6 +237,36 @@ pub async fn update(
         None if role != Role::User => None,
         None => target.max_age,
     };
+    let limits = role == Role::User;
+    if !limits
+        && (body.blocked_tags.as_ref().is_some_and(|t| !t.is_empty())
+            || matches!(body.allowed_tags, Some(Some(_)))
+            || matches!(body.schedule, Some(Some(_))))
+    {
+        return Err(ApiError::BadRequest(
+            "only people who watch can have tag limits or viewing hours".into(),
+        ));
+    }
+    let blocked_tags = match &body.blocked_tags {
+        Some(tags) => crate::parental::clean_tags(tags)?,
+        None if limits => target.blocked_tags.clone(),
+        None => Vec::new(),
+    };
+    let allowed_tags = match &body.allowed_tags {
+        Some(Some(tags)) => Some(crate::parental::clean_tags(tags)?),
+        Some(None) => None,
+        None if limits => target.allowed_tags.clone(),
+        None => None,
+    };
+    let schedule = match body.schedule {
+        Some(Some(windows)) => {
+            crate::parental::check_schedule(&windows)?;
+            Some(windows)
+        }
+        Some(None) => None,
+        None if limits => target.schedule.clone(),
+        None => None,
+    };
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         crate::api::profiles::validate_pin(pin)?;
     }
@@ -240,7 +283,8 @@ pub async fn update(
     let user = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
                           password_hash = coalesce(?, password_hash), max_age = ?,
-                          requests = coalesce(?, requests), downloads = coalesce(?, downloads)
+                          requests = coalesce(?, requests), downloads = coalesce(?, downloads),
+                          blocked_tags = ?, allowed_tags = ?, schedule = ?
          WHERE id = ? RETURNING {USER_COLUMNS}"
     )))
     .bind(display_name)
@@ -249,6 +293,9 @@ pub async fn update(
     .bind(max_age)
     .bind(body.requests)
     .bind(body.downloads)
+    .bind(sqlx::types::Json(&blocked_tags))
+    .bind(allowed_tags.as_ref().map(sqlx::types::Json))
+    .bind(schedule.as_ref().map(sqlx::types::Json))
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;

@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { describeWindow, limitsBody, limitsDraft, unwrap } from '@lithium/core'
 import { router } from 'expo-router'
 import { Plus, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
+import ParentalLimits from '@/components/settings/ParentalLimits'
 import { Alert, Labelled, ListRow, Muted, SettingsLayout, SwitchRow, ToneButton } from '@/components/settings/Settings'
 import { Avatar } from '@/components/Sidebar'
 import { Button, Dialog, Field, Select, TextButton } from '@/components/ui'
@@ -65,7 +66,7 @@ function Family() {
       />
     )
   if (!members) return <Muted>Loading…</Muted>
-  const blankOn = (key: string): Profile => ({ id: 0, uid: '', display_name: '', avatar_url: null, has_pin: false, max_age: null, library_ids: (libraries[key] ?? []).map((l) => l.id), requests: true, holder: false })
+  const blankOn = (key: string): Profile => ({ id: 0, uid: '', display_name: '', avatar_url: null, has_pin: false, max_age: null, library_ids: (libraries[key] ?? []).map((l) => l.id), requests: true, holder: false, blocked_tags: [] })
   // Every library the holder has, on every server, until the holder narrows it.
   const blank = (): Member => ({ ...blankOn(''), uid: newUid(), library_ids: [], on: Object.fromEntries(servers.list.map((s) => [s.key, blankOn(s.key)])) })
   return (
@@ -78,7 +79,7 @@ function Family() {
               <Avatar name={member.display_name} seed={member.uid} url={member.avatar_url} size={px(44)} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{member.display_name}</Text>
-                <Muted>{[member.holder ? 'You: you sign in' : null, member.has_pin ? 'PIN' : null, member.max_age !== null ? `Up to ${member.max_age}` : null, member.holder ? null : count === 1 ? '1 library' : `${count} libraries`].filter(Boolean).join(' · ')}</Muted>
+                <Muted>{[member.holder ? 'You: you sign in' : null, member.has_pin ? 'PIN' : null, member.max_age !== null ? `Up to ${member.max_age}` : null, member.blocked_tags.length || member.allowed_tags ? 'Tag limits' : null, member.schedule ? (member.schedule.length ? member.schedule.map(describeWindow).join(', ') : 'Never plays') : null, member.holder ? null : count === 1 ? '1 library' : `${count} libraries`].filter(Boolean).join(' · ')}</Muted>
               </View>
               {member.holder ? (
                 <Button ghost small autoFocus={n === 0} label={member.has_pin ? 'Change your PIN' : 'Add a PIN'} onPress={() => router.push('/settings?pin')} />
@@ -104,6 +105,7 @@ function Editor({ member, libraries, servers, isNew, onDone }: { member: Member;
   const [name, setName] = useState(member.display_name)
   const [maxAge, setMaxAge] = useState(member.max_age ?? null)
   const [requests, setRequests] = useState(member.requests)
+  const [limits, setLimits] = useState(() => limitsDraft(member))
   const [chosen, setChosen] = useState<Record<string, number[]>>(() => Object.fromEntries(Object.entries(member.on).map(([key, p]) => [key, p.library_ids])))
   const [pin, setPin] = useState<string | undefined>(undefined)
   const [password, setPassword] = useState('')
@@ -118,7 +120,7 @@ function Editor({ member, libraries, servers, isNew, onDone }: { member: Member;
     setBusy(true)
     setError('')
     try {
-      await saveProfile(servers, member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...(pin !== undefined && { pin }) }, chosen)
+      await saveProfile(servers, member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...limitsBody(limits), ...(pin !== undefined && { pin }) }, chosen)
       notice.set(isNew ? `${name.trim()} can now pick their profile.` : 'Saved.')
       onDone()
     } catch (e) {
@@ -153,6 +155,7 @@ function Editor({ member, libraries, servers, isNew, onDone }: { member: Member;
       <Labelled label="Age limit" hint="Never above yours.">
         <Select label="Age limit" value={maxAge === null ? 'none' : String(maxAge)} onChange={(v) => setMaxAge(v === 'none' ? null : Number(v))} options={[{ value: 'none', label: 'No age limit' }, ...AGES.map((age) => ({ value: String(age), label: `Up to ${age}` }))]} minWidth={px(224)} />
       </Labelled>
+      <ParentalLimits value={limits} onChange={setLimits} />
       <View style={{ maxWidth: px(448) }}>
         <SwitchRow small title="Can ask for titles, as you can" on={requests} onChange={setRequests} />
       </View>

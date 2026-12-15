@@ -335,6 +335,7 @@ async fn manifest(
     rows: Vec<Playable>,
     request: &OfflineRequest,
 ) -> Result<OfflineManifest, ApiError> {
+    crate::parental::may_play_now(&current.user)?;
     let mut leaves = Vec::new();
     for row in rows.into_iter().filter(|r| r.item.can_download) {
         // The title page's choice: the first file by path.

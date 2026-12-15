@@ -27,6 +27,7 @@ pub mod media;
 pub mod metadata;
 mod music_api;
 pub mod notify;
+pub mod parental;
 pub mod playback;
 pub mod public_name;
 pub mod radio;

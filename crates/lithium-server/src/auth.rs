@@ -111,6 +111,15 @@ pub struct User {
     pub avatar_url: Option<String>,
     /// Kids profile: highest minimum age of movies and shows shown. Null for no limit.
     pub max_age: Option<i64>,
+    /// Titles tagged with one of these are hidden from them.
+    #[sqlx(default, json)]
+    pub blocked_tags: Vec<String>,
+    /// Only movies and shows tagged with one of these are shown to them; null shows everything.
+    #[sqlx(default, json(nullable))]
+    pub allowed_tags: Option<Vec<String>>,
+    /// When they may watch (the server's local time); null for any time.
+    #[sqlx(default, json(nullable))]
+    pub schedule: Option<Vec<crate::parental::Window>>,
     /// Whether this person may ask for titles.
     pub requests: RequestPermission,
     /// Whether this person may download media (by default: local accounts yes, friends no).
@@ -132,7 +141,8 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.subtitle_language AS subtitle_language,
     users.spoken_language AS spoken_language, users.content_language AS content_language,
     users.pin_hash IS NOT NULL AS has_pin,
-    users.max_age AS max_age, users.requests AS requests,
+    users.max_age AS max_age, users.blocked_tags AS blocked_tags, users.allowed_tags AS allowed_tags,
+    users.schedule AS schedule, users.requests AS requests,
     COALESCE(users.downloads, users.kind = 'local') AS downloads,
     (COALESCE(users.downloads, users.kind = 'local')
      AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true')) AS can_download,

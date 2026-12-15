@@ -149,6 +149,16 @@ const SCRIPTS = {
   history: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   collections: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'edit-metadata': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  // Sam watches every library.
+  'parental-controls': {
+    servers: ['golden'],
+    env: (c) => ({ ITEM: String(c.fixture.movie) }),
+    before: async (c) => {
+      const api = await session(c.urls[0])
+      const sam = (await api.get('/users')).find((u) => u.username === 'sam')
+      await api.put(`/users/${sam.id}/libraries`, { library_ids: (await api.get('/libraries')).map((l) => l.id) })
+    },
+  },
   'skip-intro': {
     servers: ['golden'],
     // Two episodes sharing an intro (seed 7) and credits (seed 8) in pink noise; the rest differs.

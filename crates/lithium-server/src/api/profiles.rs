@@ -17,6 +17,7 @@ use crate::AppState;
 use crate::api::session::{is_unique_violation, start_session};
 use crate::auth::{self, CurrentUser, NOW, RequestPermission, Role, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::parental::Limits;
 
 /// 4 to 8 digits.
 pub fn validate_pin(pin: &str) -> Result<(), ApiError> {
@@ -102,6 +103,8 @@ pub(crate) async fn store_pin(
 }
 
 /// Caps `holder`'s profiles to what the holder has: libraries, age limit, requests, downloads.
+// shortcut: a holder's own tag limits and viewing hours aren't passed down to their profiles;
+// admins set them per profile. Merge them here if holders with limits make profiles.
 pub(crate) async fn cap(conn: &mut SqliteConnection, holder: i64) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE users SET
@@ -135,6 +138,9 @@ pub(crate) struct Synced {
     pub max_age: Option<i64>,
     pub requests: bool,
     pub pin_hash: Option<String>,
+    #[serde(flatten)]
+    #[sqlx(skip)]
+    pub limits: Limits,
 }
 
 /// Stamps profile `id`'s entry for its holder.
@@ -142,7 +148,8 @@ async fn stamp(conn: &mut SqliteConnection, holder: i64, id: i64) -> Result<(), 
     let (uid, synced): (String, sqlx::types::Json<Synced>) = sqlx::query_as(
         "SELECT uid, json_object('name', display_name, 'max_age', max_age,
                     'requests', json(CASE WHEN requests = 'none' THEN 'false' ELSE 'true' END),
-                    'pin_hash', pin_hash)
+                    'pin_hash', pin_hash, 'blocked_tags', json(blocked_tags),
+                    'allowed_tags', json(allowed_tags), 'schedule', json(schedule))
          FROM users WHERE id = ?",
     )
     .bind(id)
@@ -155,6 +162,7 @@ async fn stamp(conn: &mut SqliteConnection, holder: i64, id: i64) -> Result<(), 
 
 /// Creates profile `uid` of `holder`, or updates it, and caps it. `pin_hash`: `None` keeps it.
 /// Errors with 409 when `uid` is someone else here.
+#[allow(clippy::too_many_arguments)]
 async fn upsert(
     conn: &mut SqliteConnection,
     holder: i64,
@@ -163,6 +171,7 @@ async fn upsert(
     max_age: Option<i64>,
     requests: Option<bool>,
     pin_hash: Option<Option<String>>,
+    limits: &Limits,
 ) -> Result<i64, ApiError> {
     let existing: Option<(i64, Option<i64>)> =
         sqlx::query_as("SELECT id, profile_of FROM users WHERE uid = ?")
@@ -198,7 +207,8 @@ async fn upsert(
     sqlx::query(
         "UPDATE users SET display_name = ?, max_age = ?,
             requests = CASE WHEN ?3 IS NULL THEN requests WHEN ?3 THEN 'allowed' ELSE 'none' END,
-            pin_hash = CASE WHEN ?4 THEN ?5 ELSE pin_hash END
+            pin_hash = CASE WHEN ?4 THEN ?5 ELSE pin_hash END,
+            blocked_tags = ?7, allowed_tags = ?8, schedule = ?9
          WHERE id = ?6",
     )
     .bind(name)
@@ -207,6 +217,9 @@ async fn upsert(
     .bind(pin_hash.is_some())
     .bind(pin_hash.flatten())
     .bind(id)
+    .bind(sqlx::types::Json(&limits.blocked_tags))
+    .bind(limits.allowed_tags.as_ref().map(sqlx::types::Json))
+    .bind(limits.schedule.as_ref().map(sqlx::types::Json))
     .execute(&mut *conn)
     .await?;
     cap(conn, holder).await?;
@@ -255,6 +268,7 @@ pub(crate) async fn apply_entry(
     let synced: Synced = serde_json::from_value(value.clone()).map_err(|_| bad("not a profile"))?;
     let name = auth::validate_display_name(&synced.name)?;
     let max_age = checked_age(synced.max_age)?;
+    let limits = synced.limits.checked()?;
     if synced
         .pin_hash
         .as_deref()
@@ -292,6 +306,7 @@ pub(crate) async fn apply_entry(
         max_age,
         Some(synced.requests),
         Some(synced.pin_hash),
+        &limits,
     )
     .await?;
     Ok(())
@@ -316,6 +331,12 @@ pub struct Profile {
     pub requests: bool,
     /// The account holder (the others are their profiles).
     pub holder: bool,
+    /// Titles with any of these tags stay hidden.
+    pub blocked_tags: Vec<String>,
+    /// When set, only movies and shows with one of these tags are shown.
+    pub allowed_tags: Option<Vec<String>>,
+    /// Viewing hours (server time): outside them nothing plays.
+    pub schedule: Option<Vec<crate::parental::Window>>,
 }
 
 async fn profile(state: &AppState, user: User) -> Result<Profile, ApiError> {
@@ -337,6 +358,9 @@ async fn profile(state: &AppState, user: User) -> Result<Profile, ApiError> {
         library_ids,
         requests: user.requests != RequestPermission::None,
         holder: user.profile_of.is_none(),
+        blocked_tags: user.blocked_tags,
+        allowed_tags: user.allowed_tags,
+        schedule: user.schedule,
     })
 }
 
@@ -380,6 +404,15 @@ pub struct PutProfile {
     pub requests: Option<bool>,
     /// 4 to 8 digits; empty removes it; missing keeps it.
     pub pin: Option<String>,
+    /// Titles with any of these tags stay hidden.
+    #[serde(default)]
+    pub blocked_tags: Vec<String>,
+    /// Only movies and shows with one of these tags are shown; null or missing for no such limit.
+    #[serde(default)]
+    pub allowed_tags: Option<Vec<String>>,
+    /// Viewing hours (server time); null or missing for any time.
+    #[serde(default)]
+    pub schedule: Option<Vec<crate::parental::Window>>,
 }
 
 /// Creates or updates one of the holder's profiles (the same uid on each of their servers).
@@ -410,6 +443,12 @@ pub async fn put(
     }
     let name = auth::validate_display_name(&body.display_name)?;
     let max_age = checked_age(body.max_age)?;
+    let limits = Limits {
+        blocked_tags: body.blocked_tags,
+        allowed_tags: body.allowed_tags,
+        schedule: body.schedule,
+    }
+    .checked()?;
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         validate_pin(pin)?;
     }
@@ -428,7 +467,10 @@ pub async fn put(
         .fetch_one(&mut *tx)
         .await?;
     let requests = body.requests.or(new.then_some(true));
-    let id = upsert(&mut tx, holder, &uid, &name, max_age, requests, pin_hash).await?;
+    let id = upsert(
+        &mut tx, holder, &uid, &name, max_age, requests, pin_hash, &limits,
+    )
+    .await?;
     sqlx::query("DELETE FROM library_access WHERE user_id = ?")
         .bind(id)
         .execute(&mut *tx)

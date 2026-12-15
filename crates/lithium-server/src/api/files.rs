@@ -37,7 +37,7 @@ pub(crate) async fn visible_file(
     let row: Option<(String, i64, Option<String>)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT f.path, f.library_id, f.probe FROM media_files f JOIN items i ON i.id = f.item_id
          WHERE f.id = ? AND {}",
-        library::age_filter("i", user.user.max_age)
+        crate::parental::limits_filter("i", &user.user)
     )))
     .bind(id)
     .fetch_optional(&state.db)
@@ -70,6 +70,7 @@ pub async fn stream(
     ApiPath(id): ApiPath<i64>,
     request: Request,
 ) -> Result<Response, ApiError> {
+    crate::parental::may_play_now(&current.user)?;
     let file = visible_file(&state, &current, id).await?;
     state
         .analysis

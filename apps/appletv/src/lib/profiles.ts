@@ -1,3 +1,4 @@
+import type { Limits } from '@lithium/core'
 import type { ApiClient, Schemas } from '@lithium/api-client'
 
 /**
@@ -37,7 +38,7 @@ export async function family({ list, apiFor }: Servers): Promise<Member[]> {
   return merge(Object.fromEntries(lists))
 }
 
-export type Draft = { display_name: string; max_age: number | null; requests: boolean; pin?: string }
+export type Draft = { display_name: string; max_age: number | null; requests: boolean; pin?: string } & Partial<Limits>
 
 /**
  * Saves profile `uid` on every server in use, with that server's libraries (`libraries[key]`, none

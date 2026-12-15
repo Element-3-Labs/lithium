@@ -410,7 +410,7 @@ fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
          AND (NOT ?5 OR {UNWATCHED}) AND (NOT ?6 OR {ROTTEN_TOMATOES} >= 60) AND {shown} AND {} AND {}",
-        library::age_filter("i", current.user.max_age),
+        crate::parental::limits_filter("i", &current.user),
         library::in_chosen_language("i", current)
     )
 }
@@ -636,7 +636,7 @@ pub(crate) async fn visible_item(
     user: &CurrentUser,
     id: i64,
 ) -> Result<Item, ApiError> {
-    let age = library::age_filter("i", user.user.max_age);
+    let age = crate::parental::limits_filter("i", &user.user);
     // A hidden streaming title (no playable release) is for admins (from its library's filter);
     // while its first check runs, its page opens for anyone who can see the library.
     let shown = if library::is_admin(user) {
@@ -780,7 +780,7 @@ pub async fn genres(
          WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          GROUP BY g.value ORDER BY count(*) DESC, g.value",
         library::shown("i"),
-        library::age_filter("i", current.user.max_age)
+        crate::parental::limits_filter("i", &current.user)
     )))
     .bind(id)
     .fetch_all(&state.db)
@@ -914,7 +914,7 @@ pub async fn children(
     visible_item(&state, &current, id).await?;
     let children = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE i.parent_id = ?2 AND {} ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id",
-        library::age_filter("i", current.user.max_age)
+        crate::parental::limits_filter("i", &current.user)
     ))))
     .bind(current.user.id)
     .bind(id)
@@ -969,7 +969,7 @@ async fn playable(
              LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
              WHERE i.kind IN ('track', 'video') AND {scope} AND {}
              ORDER BY {order} LIMIT {PLAYABLE_LIMIT}",
-            library::age_filter("i", current.user.max_age)
+            crate::parental::limits_filter("i", &current.user)
         ),
     )))
     .bind(current.user.id)

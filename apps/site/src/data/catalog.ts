@@ -167,6 +167,7 @@ export const catalog: Group[] = [
     features: [
       { title: 'Who’s watching?', text: 'A profile per person, with an optional PIN, their own history and recommendations.', href: '/features/sharing/' },
       { title: 'Kids profiles', text: 'An age limit hides what’s above it, in libraries and in Discover.', href: '/features/sharing/' },
+      { title: 'Tags and viewing hours', text: 'Hide titles by tag, or show only tagged ones, and set the hours each person may watch.', href: '/features/sharing/' },
       { title: 'Profiles of your account', text: 'Your family’s profiles belong to your account and follow it to every server you sign in to.', href: '/features/sharing/' },
       { title: 'Your data on every server', text: 'Settings, progress, Favorites, Later and playlists kept on every server you use.', href: '/docs/your-data/' },
       { title: 'Invite friends', text: 'A link gives a friend access to the libraries you choose.', href: '/features/sharing/' },

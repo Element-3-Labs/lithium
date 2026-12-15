@@ -156,6 +156,7 @@ pub(crate) async fn start_file(
             "gain_db is between -40 and 20 dB".into(),
         ));
     }
+    crate::parental::may_play_now(&current.user)?;
     if id < 0 {
         return crate::linked::start(state, current, -id, request).await;
     }

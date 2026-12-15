@@ -8416,7 +8416,11 @@ export interface components {
         };
         /** @description One of the family: the holder or a profile. */
         Profile: {
+            /** @description When set, only movies and shows with one of these tags are shown. */
+            allowed_tags?: string[] | null;
             avatar_url?: string | null;
+            /** @description Titles with any of these tags stay hidden. */
+            blocked_tags: string[];
             display_name: string;
             /** @description Whether opening it asks for a PIN. */
             has_pin: boolean;
@@ -8430,6 +8434,8 @@ export interface components {
             max_age?: number | null;
             /** @description Whether it may ask for titles. */
             requests: boolean;
+            /** @description Viewing hours (server time): outside them nothing plays. */
+            schedule?: components["schemas"]["Window"][] | null;
             /** @description The same on every server of the holder. */
             uid: string;
         };
@@ -8487,6 +8493,10 @@ export interface components {
             position: number;
         };
         PutProfile: {
+            /** @description Only movies and shows with one of these tags are shown; null or missing for no such limit. */
+            allowed_tags?: string[] | null;
+            /** @description Titles with any of these tags stay hidden. */
+            blocked_tags?: string[];
             display_name: string;
             /** @description The libraries it sees here: among the holder's. */
             library_ids: number[];
@@ -8499,6 +8509,8 @@ export interface components {
             pin?: string | null;
             /** @description Whether it may ask for titles (as the holder may); missing keeps it (new: yes). */
             requests?: boolean | null;
+            /** @description Viewing hours (server time); null or missing for any time. */
+            schedule?: components["schemas"]["Window"][] | null;
         };
         /**
          * @description The quality a device keeps videos in.
@@ -9810,6 +9822,13 @@ export interface components {
             username?: string | null;
         };
         UpdateUser: components["schemas"]["ProfileFields"] & {
+            /** @description When set, only movies and shows tagged with one of these are shown; null removes it. */
+            allowed_tags?: string[] | null;
+            /**
+             * @description Titles tagged with any of these stay hidden (also an episode whose show has the tag).
+             *     Only for role `user`.
+             */
+            blocked_tags?: string[] | null;
             display_name?: string | null;
             /** @description Whether they may download media (when the server allows downloads). */
             downloads?: boolean | null;
@@ -9825,6 +9844,8 @@ export interface components {
             pin?: string | null;
             requests?: null | components["schemas"]["RequestPermission"];
             role?: null | components["schemas"]["Role"];
+            /** @description Viewing hours (server time): outside them nothing plays; null removes them. */
+            schedule?: components["schemas"]["Window"][] | null;
         };
         UpdateWanted: {
             /** @description Per-episode toggles, applied after `monitor`. */
@@ -9846,6 +9867,8 @@ export interface components {
         User: {
             /** @description UI preference: show paths, ids and expert settings. */
             advanced: boolean;
+            /** @description Only movies and shows tagged with one of these are shown to them; null shows everything. */
+            allowed_tags?: string[] | null;
             /** @description Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default. */
             audio_language?: string | null;
             /**
@@ -9853,6 +9876,8 @@ export interface components {
              *     it serves the email's Gravatar (404 when there is none). Null with neither.
              */
             avatar_url?: string | null;
+            /** @description Titles tagged with one of these are hidden from them. */
+            blocked_tags: string[];
             /** @description Whether they can download now: their permission, and the server allows downloads. */
             can_download: boolean;
             /** @description Language of descriptions and metadata (`fr-FR`). Null: the device's. */
@@ -9886,6 +9911,8 @@ export interface components {
             /** @description Whether this person may ask for titles. */
             requests: components["schemas"]["RequestPermission"];
             role: components["schemas"]["Role"];
+            /** @description When they may watch (the server's local time); null for any time. */
+            schedule?: components["schemas"]["Window"][] | null;
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
             /** @description Others see this person's avatar on what they watched (Home → Top watched). */
@@ -10041,6 +10068,15 @@ export interface components {
             /** @description The QR code's text, to draw and scan (it changes every few seconds). */
             qr?: string | null;
             state: components["schemas"]["LinkState"];
+        };
+        /**
+         * @description Hours someone may watch: on `days` (1 Monday to 7 Sunday), from `from` to `to` (`HH:MM`; `to`
+         *     may be `24:00`, and before `from` it runs past midnight into the next day).
+         */
+        Window: {
+            days: number[];
+            from: string;
+            to: string;
         };
     };
     responses: never;

@@ -28520,14 +28520,32 @@
           "has_pin",
           "library_ids",
           "requests",
-          "holder"
+          "holder",
+          "blocked_tags"
         ],
         "properties": {
+          "allowed_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "When set, only movies and shows with one of these tags are shown."
+          },
           "avatar_url": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "blocked_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles with any of these tags stay hidden."
           },
           "display_name": {
             "type": "string"
@@ -28562,6 +28580,16 @@
           "requests": {
             "type": "boolean",
             "description": "Whether it may ask for titles."
+          },
+          "schedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "description": "Viewing hours (server time): outside them nothing plays."
           },
           "uid": {
             "type": "string",
@@ -28719,6 +28747,23 @@
           "library_ids"
         ],
         "properties": {
+          "allowed_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only movies and shows with one of these tags are shown; null or missing for no such limit."
+          },
+          "blocked_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles with any of these tags stay hidden."
+          },
           "display_name": {
             "type": "string"
           },
@@ -28751,6 +28796,16 @@
               "null"
             ],
             "description": "Whether it may ask for titles (as the holder may); missing keeps it (new: yes)."
+          },
+          "schedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "description": "Viewing hours (server time); null or missing for any time."
           }
         }
       },
@@ -32718,6 +32773,26 @@
           {
             "type": "object",
             "properties": {
+              "allowed_tags": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "When set, only movies and shows tagged with one of these are shown; null removes it."
+              },
+              "blocked_tags": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Titles tagged with any of these stay hidden (also an episode whose show has the tag).\nOnly for role `user`."
+              },
               "display_name": {
                 "type": [
                   "string",
@@ -32774,6 +32849,16 @@
                     "description": "`admin` or `user`. The owner's role cannot change; remote accounts are always `user`."
                   }
                 ]
+              },
+              "schedule": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/Window"
+                },
+                "description": "Viewing hours (server time): outside them nothing plays; null removes them."
               }
             }
           }
@@ -32834,6 +32919,7 @@
           "keep_finished_in_later",
           "subtitle_mode",
           "has_pin",
+          "blocked_tags",
           "requests",
           "downloads",
           "can_download"
@@ -32842,6 +32928,16 @@
           "advanced": {
             "type": "boolean",
             "description": "UI preference: show paths, ids and expert settings."
+          },
+          "allowed_tags": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only movies and shows tagged with one of these are shown to them; null shows everything."
           },
           "audio_language": {
             "type": [
@@ -32856,6 +32952,13 @@
               "null"
             ],
             "description": "Profile photo URL; it changes whenever the photo does. Without a photo but with an email,\nit serves the email's Gravatar (404 when there is none). Null with neither."
+          },
+          "blocked_tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Titles tagged with one of these are hidden from them."
           },
           "can_download": {
             "type": "boolean",
@@ -32930,6 +33033,16 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "schedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Window"
+            },
+            "description": "When they may watch (the server's local time); null for any time."
           },
           "setup_dismissed": {
             "type": "boolean",
@@ -33354,6 +33467,32 @@
             "$ref": "#/components/schemas/LinkState"
           }
         }
+      },
+      "Window": {
+        "type": "object",
+        "description": "Hours someone may watch: on `days` (1 Monday to 7 Sunday), from `from` to `to` (`HH:MM`; `to`\nmay be `24:00`, and before `from` it runs past midnight into the next day).",
+        "required": [
+          "days",
+          "from",
+          "to"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       }
     },
     "securitySchemes": {
