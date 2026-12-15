@@ -15,7 +15,6 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
-import { useAdvanced } from '@/lib/session'
 import { describeSchedule, FULL_WEEK } from '@/lib/speedSchedule'
 import { cn } from '@/lib/utils'
 
@@ -43,7 +42,6 @@ const help = 'text-sm text-muted-foreground'
 
 export default function Page() {
   useTitle('Download settings · Lithium')
-  const [advanced] = useAdvanced()
   const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, limit_schedule: false, speed_schedule: FULL_WEEK, watch_folder: '', min_free_gb: 5, remove_when_done: false, rss_minutes: 15, movie_template: '', episode_template: '', track_template: '' })
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(false)
@@ -249,62 +247,60 @@ export default function Page() {
 
         </Card>
 
-        {advanced && (
-          <>
-            <Card title="Looking for releases" summary={(RSS_EVERY.find((o) => o.value === String(form.rss_minutes))?.label ?? `Every ${form.rss_minutes} minutes`).replace(' (recommended)', '')}>
-            <div className={section}>
-              <Label htmlFor="downloads-rss" className={heading}>
-                Check the indexers for wanted items
-              </Label>
-              <Choice id="downloads-rss" value={String(form.rss_minutes)} onChange={(v) => set({ rss_minutes: Number(v) })} options={RSS_EVERY} className="w-72" />
-              <p className={help}>
-                Each check asks every indexer once for its newest releases, however many items you want, and grabs those that fit. More often finds new releases sooner, but some sites limit how often they may be asked.
-              </p>
-            </div>
-            </Card>
+        <>
+          <Card title="Looking for releases" summary={(RSS_EVERY.find((o) => o.value === String(form.rss_minutes))?.label ?? `Every ${form.rss_minutes} minutes`).replace(' (recommended)', '')}>
+          <div className={section}>
+            <Label htmlFor="downloads-rss" className={heading}>
+              Check the indexers for wanted items
+            </Label>
+            <Choice id="downloads-rss" value={String(form.rss_minutes)} onChange={(v) => set({ rss_minutes: Number(v) })} options={RSS_EVERY} className="w-72" />
+            <p className={help}>
+              Each check asks every indexer once for its newest releases, however many items you want, and grabs those that fit. More often finds new releases sooner, but some sites limit how often they may be asked.
+            </p>
+          </div>
+          </Card>
 
-            <Card title="File names" summary="Where imported files go">
-            <div className={section}>
-              <p className={help}>Where each imported file goes, in every library. A pattern is a path inside the library’s own folder, and the file keeps its extension.</p>
-              <TemplateField id="movie-template" value={form.movie_template} onChange={(v) => set({ movie_template: v })} label="Movies" kind="movie" />
-              <TemplateField id="episode-template" value={form.episode_template} onChange={(v) => set({ episode_template: v })} label="Episodes" kind="show" />
-              <TemplateField id="track-template" value={form.track_template} onChange={(v) => set({ track_template: v })} label="Tracks" kind="album" />
-            </div>
+          <Card title="File names" summary="Where imported files go">
+          <div className={section}>
+            <p className={help}>Where each imported file goes, in every library. A pattern is a path inside the library’s own folder, and the file keeps its extension.</p>
+            <TemplateField id="movie-template" value={form.movie_template} onChange={(v) => set({ movie_template: v })} label="Movies" kind="movie" />
+            <TemplateField id="episode-template" value={form.episode_template} onChange={(v) => set({ episode_template: v })} label="Episodes" kind="show" />
+            <TemplateField id="track-template" value={form.track_template} onChange={(v) => set({ track_template: v })} label="Tracks" kind="album" />
+          </div>
 
-            </Card>
+          </Card>
 
-            <Card title="Connection" summary={[`Port ${form.port}`, form.interface && `only through ${form.interface}`].filter(Boolean).join(' · ')}>
-            <div className={section}>
-              <div className="flex flex-wrap gap-6">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="downloads-port">Listening port</Label>
-                  <Input id="downloads-port" value={form.port} onChange={(e) => set({ port: Number(e.target.value) })} type="number" min="1024" max="65535" className="h-11 w-32" />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="downloads-interface">VPN network interface</Label>
-                  <Input id="downloads-interface" value={form.interface} onChange={(e) => set({ interface: e.target.value })} placeholder="utun4, wg0…" spellCheck={false} className="h-11 w-48" aria-describedby="downloads-interface-help" />
-                </div>
+          <Card title="Connection" summary={[`Port ${form.port}`, form.interface && `only through ${form.interface}`].filter(Boolean).join(' · ')}>
+          <div className={section}>
+            <div className="flex flex-wrap gap-6">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="downloads-port">Listening port</Label>
+                <Input id="downloads-port" value={form.port} onChange={(e) => set({ port: Number(e.target.value) })} type="number" min="1024" max="65535" className="h-11 w-32" />
               </div>
-              <p id="downloads-interface-help" className={help}>
-                With an interface, downloads go only through it, and stop if it disappears instead of using your regular connection.
-              </p>
-              {port && (
-                <p className={cn(help, port.state === 'open' && 'text-success')} role="status">
-                  {port.state === 'open'
-                    ? `Your router forwards port ${port.port}${port.external_ip ? ` (public address ${port.external_ip})` : ''}: other peers can reach this server.`
-                    : port.state === 'refused'
-                      ? `Your router refused to open port ${port.port}${port.detail ? ` (${port.detail})` : ''}. Downloads still work, more slowly; forward it by hand in your router, or turn on UPnP there.`
-                      : port.state === 'no_router'
-                        ? `No router answered to open port ${port.port}. Downloads still work, more slowly; forward it by hand if your router has no UPnP.`
-                        : port.state === 'checking'
-                          ? `Asking your router to open port ${port.port}…`
-                          : `Port ${port.port} isn't opened on the router.`}
-                </p>
-              )}
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="downloads-interface">VPN network interface</Label>
+                <Input id="downloads-interface" value={form.interface} onChange={(e) => set({ interface: e.target.value })} placeholder="utun4, wg0…" spellCheck={false} className="h-11 w-48" aria-describedby="downloads-interface-help" />
+              </div>
             </div>
-            </Card>
-          </>
-        )}
+            <p id="downloads-interface-help" className={help}>
+              With an interface, downloads go only through it, and stop if it disappears instead of using your regular connection.
+            </p>
+            {port && (
+              <p className={cn(help, port.state === 'open' && 'text-success')} role="status">
+                {port.state === 'open'
+                  ? `Your router forwards port ${port.port}${port.external_ip ? ` (public address ${port.external_ip})` : ''}: other peers can reach this server.`
+                  : port.state === 'refused'
+                    ? `Your router refused to open port ${port.port}${port.detail ? ` (${port.detail})` : ''}. Downloads still work, more slowly; forward it by hand in your router, or turn on UPnP there.`
+                    : port.state === 'no_router'
+                      ? `No router answered to open port ${port.port}. Downloads still work, more slowly; forward it by hand if your router has no UPnP.`
+                      : port.state === 'checking'
+                        ? `Asking your router to open port ${port.port}…`
+                        : `Port ${port.port} isn't opened on the router.`}
+              </p>
+            )}
+          </div>
+          </Card>
+        </>
 
         {error && (
           <p className="text-sm text-danger" role="alert">

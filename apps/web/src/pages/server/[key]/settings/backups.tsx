@@ -29,7 +29,7 @@ import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { saveLink } from '@/lib/mediaDownloads'
 import { useServerKey } from '@/lib/serverPaths'
-import { useAdvanced, useSession } from '@/lib/session'
+import { useSession } from '@/lib/session'
 
 type State = Schemas['BackupState']
 type Settings = Schemas['BackupSettings']
@@ -90,7 +90,6 @@ export default function Page() {
 
 function Backups() {
   const server = useServerKey()
-  const [advanced] = useAdvanced()
   const [state, setState] = useState<State | null>(null)
   const [draft, setDraft] = useState<Settings | null>(null)
   const [files, setFiles] = useState<Schemas['BackupFile'][] | null>(null)
@@ -315,12 +314,10 @@ function Backups() {
                 {field('s3-bucket', 'Bucket', dest.bucket, (bucket) => setDest({ ...dest, bucket }), 'my-backups')}
                 {field('s3-key', 'Access key', dest.key_id, (key_id) => setDest({ ...dest, key_id }), 'AKIA…')}
                 {secretField('Secret key')}
-                {advanced && (
-                  <>
-                    {field('s3-region', 'Region', dest.region ?? '', (region) => setDest({ ...dest, region }), 'us-east-1', true)}
-                    {field('s3-prefix', 'Folder in the bucket', dest.prefix ?? '', (prefix) => setDest({ ...dest, prefix }), 'lithium/', true)}
-                  </>
-                )}
+                <>
+                  {field('s3-region', 'Region', dest.region ?? '', (region) => setDest({ ...dest, region }), 'us-east-1', true)}
+                  {field('s3-prefix', 'Folder in the bucket', dest.prefix ?? '', (prefix) => setDest({ ...dest, prefix }), 'lithium/', true)}
+                </>
                 <p className={help}>Amazon S3, Backblaze B2, Cloudflare R2, MinIO, Wasabi or any S3-compatible storage.</p>
               </>
             ) : dest.kind === 'webdav' ? (
@@ -333,14 +330,12 @@ function Backups() {
             ) : (
               <>
                 {field('sftp-host', 'Server', dest.host, (host) => setDest({ ...dest, host, host_key: null }), 'nas.local')}
-                {advanced && (
-                  <div className="flex flex-col gap-2">
-                    <label htmlFor="sftp-port" className="text-sm font-medium">
-                      Port
-                    </label>
-                    <Input id="sftp-port" type="number" min={1} max={65535} value={dest.port ?? 22} onChange={(e) => setDest({ ...dest, port: Number(e.target.value), host_key: null })} className="w-28" />
-                  </div>
-                )}
+                <div className="flex flex-col gap-2">
+                  <label htmlFor="sftp-port" className="text-sm font-medium">
+                    Port
+                  </label>
+                  <Input id="sftp-port" type="number" min={1} max={65535} value={dest.port ?? 22} onChange={(e) => setDest({ ...dest, port: Number(e.target.value), host_key: null })} className="w-28" />
+                </div>
                 {field('sftp-user', 'User', dest.user, (user) => setDest({ ...dest, user }), '')}
                 {secretField('Password or private key')}
                 {field('sftp-path', 'Folder', dest.path, (path) => setDest({ ...dest, path }), '/backups/lithium')}
@@ -354,7 +349,7 @@ function Backups() {
               <Button type="button" variant="secondary" onClick={() => void test()} disabled={!!busy || !ready}>
                 {busy === 'test' ? 'Testing…' : 'Test'}
               </Button>
-              {advanced && dest.kind === 'folder' && dest.path !== state.default_folder && (
+              {dest.kind === 'folder' && dest.path !== state.default_folder && (
                 <Button type="button" variant="ghost" onClick={() => setDest({ kind: 'folder', path: state.default_folder })}>
                   Use the data folder
                 </Button>
@@ -420,7 +415,7 @@ function Backups() {
                         <span className="shrink-0 font-medium tabular-nums">{date ? dateFormat.format(date) : f.name}</span>
                         <span className="shrink-0 text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
                         {!f.ours && <span className="shrink-0 text-muted-foreground">from another server</span>}
-                        {advanced && <span className="truncate text-xs text-muted-foreground">{f.name}</span>}
+                        {<span className="truncate text-xs text-muted-foreground">{f.name}</span>}
                       </div>
                       <div className="flex shrink-0 gap-1">
                         <Button size="sm" variant="secondary" onClick={() => void download(f.name)} disabled={!!busy}>

@@ -12,7 +12,7 @@ One Lithium design language on every screen. The client app runs on Apple TV, An
 
 Lithium serves two owners equally:
 - **The non-technical owner** wants Plex-level ease: install, point at a folder or name something to watch, and it works. All default flows are designed for this person.
-- **The self-hoster** today runs Plex or Jellyfin plus Sonarr/Radarr/Lidarr, an indexer proxy and a torrent client. They want the same power in one place, with less plumbing. Every expert capability stays available behind the **Advanced** toggle.
+- **The self-hoster** today runs Plex or Jellyfin plus Sonarr/Radarr/Lidarr, an indexer proxy and a torrent client. They want the same power in one place, with less plumbing. Every expert capability stays in plain view, next to the everyday settings.
 
 Two other audiences use the client app but never administer anything:
 - **Household members** watch and listen on a TV or laptop. They want instant playback, resume, and their own watch history.
@@ -44,11 +44,11 @@ Lithium is the only product where library, acquisition, downloading and streamin
 ## Capabilities and Constraints
 
 - **Server:** Rust, single binary, SQLite. It serves the web UI and the API (`/api/v1`, OpenAPI, WebSocket events).
-- **Simple by default:** every setting has a working default. Expert options sit behind a per-user **Advanced** toggle.
+- **Simple by default:** every setting has a working default. Every option shows: there is no **Advanced** toggle to find.
 - **TV-usable:** every screen works with a D-pad alone, with focus always visible and no hover-only actions.
 - **Content-neutral core:** Lithium bundles no tracker, indexer or debrid definitions and no content catalogs.
 - **No central Lithium service** for accounts, discovery or relaying.
-- **Terminology:** *library* (Movies, TV Shows, Music, Other videos); *source* (a place media is read from or written to); *profile* (quality and language rules); *monitor* (track an item, optionally downloading it); *addon* (an external content source or extension); *Advanced* (the expert-settings toggle).
+- **Terminology:** *library* (Movies, TV Shows, Music, Other videos); *source* (a place media is read from or written to); *profile* (quality and language rules); *monitor* (track an item, optionally downloading it); *addon* (an external content source or extension).
 - **Undecided:** voice and tone guidelines; logo and visual identity; metadata provider mix beyond TMDB/MusicBrainz (see PRD FR-10).
 
 ## Brand Commitments
@@ -64,7 +64,7 @@ None yet: there are no users, screenshots, testimonials, benchmarks or press. Fu
 
 ## Product Principles
 
-1. **Simple first, power behind Advanced.** A default must work for the non-technical owner. Power is never removed, only tucked away.
+1. **Simple first, nothing hidden.** A default must work for the non-technical owner. Every option, path and id shows, plainly worded and with its default; power is never removed or tucked away.
 2. **One system, not glued tools.** No API keys between components, no duplicate settings, and one user model everywhere.
 3. **Works from the couch.** Every surface can be operated with a remote, at TV distance.
 4. **Your server, your network.** No account service and no phoning home. Remote access is peer to peer.

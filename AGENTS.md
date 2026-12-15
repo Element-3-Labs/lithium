@@ -49,7 +49,7 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 ## Product principles
 - **One change, every app.** A change made to one app version (web, desktop, iPhone, Android and Android TV, Apple TV, Tizen, webOS, Xbox) is made to all the others too. When a platform's limits stop it or force it to differ, ask the person what to do there: don't skip it or decide alone.
 - **Content-neutral core.** Never add tracker/indexer definitions, debrid integrations or content catalogs to this repo. Those are addons (PRD §6).
-- **Simple by default.** Every setting needs a working default. Expert options go behind the "Advanced" toggle.
+- **Simple by default, nothing hidden.** Every setting needs a working default. Every option shows: there is no "Advanced" toggle (removed on purpose; don't bring one back).
 - **TV-usable.** Every UI must work with a D-pad alone (visible focus, no hover-only actions).
 - **Names link to their page.** Wherever the app names a title, artist, album, track, show, season, episode, playlist or person, the name links to its page (their ids come with the data).
 - **Keys land on content.** A page opened with the keyboard or a remote focuses its first item: mark media tiles `data-media`, or the place to start (a list, a form, the Play button) `data-arrival` (`lib/focusFirstMedia.ts`).

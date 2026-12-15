@@ -10,14 +10,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { type Form, type Kind, KINDS, kindOf, serverKindOf } from '@/lib/channels'
 import { api } from '@/lib/connection'
-import { useAdvanced } from '@/lib/session'
 
 export const ICONS: Record<string, typeof Bell> = { device: Monitor, telegram: Send, discord: MessageSquare, slack: Hash, email: Mail, ntfy: Bell, webhook: Webhook, whatsapp: MessageCircle }
 
 /** A channel's name and the fields of its kind (a server channel's, with `server`); expert ones behind Advanced. */
 export function Fields({ kind, form, setForm, saved, server = false }: { kind: Kind; form: Form; setForm: (form: Form) => void; saved: boolean; server?: boolean }) {
-  const [advanced] = useAdvanced()
-  const fields = (server ? serverKindOf(kind) : kindOf(kind))?.fields.filter((f) => advanced || !f.advanced) ?? []
+  const fields = (server ? serverKindOf(kind) : kindOf(kind))?.fields ?? []
   return (
     <>
       <div className="flex flex-col gap-2">

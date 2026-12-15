@@ -64,8 +64,6 @@ async function run(name) {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
   await shown(page)
-  // Expert options (the metadata language) show with Advanced on.
-  await api('PATCH', '/me', { advanced: true })
 
   // ── Server ────────────────────────────────────────────────────────────────
   step('Server: renaming shows the new name, and a reload keeps it')
@@ -104,22 +102,23 @@ async function run(name) {
   section = await card('When it isn’t answering')
   await holds(section.getByLabel('Message when the server isn’t answering'), 'The server sleeps from 1 to 7 am.', 'the message wasn’t kept')
 
-  step('Server: a public name must be a domain')
-  section = await card('Your domain')
+  step('Server: a public name (in Remote access) must be a domain')
+  section = (await card('Remote access')).locator('form').filter({ has: page.getByLabel('Public name') })
   await section.getByLabel('Public name').fill('not a domain')
   await section.getByRole('button', { name: 'Save', exact: true }).click()
   await alert('Public name must be a domain name such as den.example.com.').waitFor()
   // `.invalid` never resolves (RFC 6761): the DNS check finds no record.
   await section.getByLabel('Public name').fill(`den-${name}.e2e.invalid`)
   await section.getByRole('button', { name: 'Save', exact: true }).click()
-  await section.getByRole('status').filter({ hasText: /Not verified yet|couldn’t reach DNS/ }).waitFor({ timeout: 30_000 })
-  await section.getByText('TXT', { exact: true }).waitFor()
+  const remote = await card('Remote access')
+  await remote.getByRole('status').filter({ hasText: /Not verified yet|couldn’t reach DNS/ }).waitFor({ timeout: 30_000 })
+  await remote.getByText('TXT', { exact: true }).waitFor()
   await load(() => page.reload(), '/settings/server')
-  section = await card('Your domain')
+  section = (await card('Remote access')).locator('form').filter({ has: page.getByLabel('Public name') })
   await holds(section.getByLabel('Public name'), `den-${name}.e2e.invalid`, 'the public name wasn’t kept')
   await section.getByLabel('Public name').fill('')
   await section.getByRole('button', { name: 'Save', exact: true }).click()
-  await section.locator('button[aria-expanded]').getByText('None', { exact: true }).waitFor()
+  await (await card('Remote access')).getByText('TXT', { exact: true }).waitFor({ state: 'detached' })
 
   step('Server: the downloads switch, both ways, kept after a reload')
   for (let flip = 0; flip < 2; flip++) {

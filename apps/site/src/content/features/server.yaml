@@ -57,7 +57,7 @@ sections:
       - Your own domain, or remote access with no router setup
       - Or a config file, environment variables and flags, for scripts
     diagram: ServerSettings
-    alt: The server settings list with Quality picked, showing 1080p preferred with an upgrade to 4K when found, and the Advanced switch off
+    alt: The server settings list with Quality picked, showing 1080p preferred with an upgrade to 4K when found
   - heading: Backups that run themselves
     body: Every night the server saves your accounts, libraries, settings, playlists and keys in one file, and keeps the last seven. Put them on another disk or a network share, lock them with a password, and restore in a few clicks.
     points:

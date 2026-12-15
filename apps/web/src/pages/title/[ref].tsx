@@ -63,7 +63,6 @@ import MonitorSwitch from '@/components/MonitorSwitch'
 import { absolute, api, isAdminOf, inUse, servers, useServers } from '@/lib/servers'
 import TrailerPlayer from '@/components/TrailerPlayer'
 import { usePhone } from '@/lib/phone'
-import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
 import { keyboardOrTv } from '@/lib/focusFirstMedia'
@@ -176,7 +175,6 @@ export default function Page() {
   builtins.use()
   const playingMusic = playQueue.use()
   const [params, setParams] = useSearchParams()
-  const [advanced] = useAdvanced()
   const signedIn = useServers()
   /** Episode thumbnails by reference, so opening a row moves its picture. */
   // Back to a title: as it was, then refreshed in place (a season's next episode may have changed).
@@ -838,7 +836,7 @@ export default function Page() {
 
       <CastRow credits={item.credits} server={server} />
 
-      {advanced && (item.files.length > 0 || (isAdmin && matchable)) && (
+      {(item.files.length > 0 || (isAdmin && matchable)) && (
         <section className="flex flex-col gap-6 rounded-xl bg-surface p-8" aria-labelledby="details">
           <h2 id="details" className="text-lg font-semibold">
             Details

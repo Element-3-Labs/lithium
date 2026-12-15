@@ -116,11 +116,9 @@ function Screen() {
 
         <SettingsCard icon={Eye} title="Privacy" status={share ? 'Others see what you watch on Home' : 'What you watch stays unnamed'}>
           <SwitchRow title="Show what I watch to others" hint="Your photo appears on titles in Top watched on Home. When off, what you watch still counts, without your name." on={share} onChange={(share_activity) => patch({ share_activity })} />
-          {user?.advanced && (
-            <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space[5] }}>
-              <SwitchRow title="Keep finished titles in Later" hint="When off, what you watch or listen to the end leaves your Later playlist." on={user.keep_finished_in_later} onChange={(keep_finished_in_later) => patch({ keep_finished_in_later })} />
-            </View>
-          )}
+          <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: space[5] }}>
+            <SwitchRow title="Keep finished titles in Later" hint="When off, what you watch or listen to the end leaves your Later playlist." on={user?.keep_finished_in_later ?? false} onChange={(keep_finished_in_later) => patch({ keep_finished_in_later })} />
+          </View>
         </SettingsCard>
 
         {/* A profile signs in through its account holder: no password or PIN of its own. */}

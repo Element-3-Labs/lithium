@@ -22,7 +22,6 @@ import { useTitle } from '@/lib/head'
 import { useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { initialValues, type SettingValues, settingsBody } from '@/lib/indexerSites'
-import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import Choice from '@/components/Choice'
 
@@ -40,7 +39,6 @@ export default function Page() {
   useTitle('Indexers · Lithium')
   const [indexers, setIndexers] = useState<Indexer[]>([])
   const [loaded, setLoaded] = useState(false)
-  const [advanced] = useAdvanced()
   const [adding, setAdding] = useState(false)
   /** The indexer being edited; null while adding. */
   const [editing, setEditing] = useState<Indexer | null>(null)
@@ -358,123 +356,119 @@ export default function Page() {
                   <p className="text-sm text-muted-foreground">Releases whose name gives no language. On a French tracker, choose French.</p>
                 </div>
               )}
-              {advanced && form.kind !== 'newznab' && (
+              {form.kind !== 'newznab' && (
                 <LanguageChecks
                   legend={<>Only keep releases in <span className="font-normal text-muted-foreground">(none checked keeps all; MULTi releases always count)</span></>}
                   value={form.languages}
                   onChange={(languages) => set({ languages })}
                 />
               )}
-              {advanced && (
-                <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
-                  <legend className="px-1 text-sm font-medium">{editing?.kind === 'cardigann' ? 'Sharing' : 'Private tracker'}</legend>
-                  {editing?.kind !== 'cardigann' && (
-                  <>
-                  <p className="text-sm text-muted-foreground">
-                    Only for feeds that need more than an API key. Sites with a sign-in page are best added as sites. Those with picture captchas go through Prowlarr or Jackett: add their feed here.
-                  </p>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="indexer-user">Username</Label>
-                      <Input id="indexer-user" value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} className="h-11" />
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <Label htmlFor="indexer-password">Password</Label>
-                      <div className="flex gap-2">
-                        <SecretField
-                          id="indexer-password"
-                          value={form.password}
-                          onChange={(password) => set({ password })}
-                          saved={!!editing?.password_set}
-                          what="indexer password"
-                          className="min-w-0 flex-1"
-                        />
-                        {editing?.password_set && (
-                          <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('password')}>
-                            Remove
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <p className="-mt-2 text-sm text-muted-foreground">Sent as HTTP sign-in (Basic auth), for example to a Jackett behind a password.</p>
+              <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
+                <legend className="px-1 text-sm font-medium">{editing?.kind === 'cardigann' ? 'Sharing' : 'Private tracker'}</legend>
+                {editing?.kind !== 'cardigann' && (
+                <>
+                <p className="text-sm text-muted-foreground">
+                  Only for feeds that need more than an API key. Sites with a sign-in page are best added as sites. Those with picture captchas go through Prowlarr or Jackett: add their feed here.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div className="flex flex-col gap-2">
-                    <Label htmlFor="indexer-cookie">Cookie</Label>
+                    <Label htmlFor="indexer-user">Username</Label>
+                    <Input id="indexer-user" value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} className="h-11" />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="indexer-password">Password</Label>
                     <div className="flex gap-2">
                       <SecretField
-                        id="indexer-cookie"
-                        value={form.cookie}
-                        onChange={(cookie) => set({ cookie })}
-                        saved={!!editing?.cookie_set}
-                        what="cookie"
-                        placeholder="uid=…; pass=…"
+                        id="indexer-password"
+                        value={form.password}
+                        onChange={(password) => set({ password })}
+                        saved={!!editing?.password_set}
+                        what="indexer password"
                         className="min-w-0 flex-1"
                       />
-                      {editing?.cookie_set && (
-                        <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('cookie')}>
+                      {editing?.password_set && (
+                        <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('password')}>
                           Remove
                         </Button>
                       )}
                     </div>
-                    <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
                   </div>
-                  </>
-                  )}
-                  <div className="flex flex-col gap-3">
-                    <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                      <label className="flex items-center gap-2">
-                        shared{' '}
-                        <Input
-                          value={form.seed_ratio}
-                          onChange={(e) => set({ seed_ratio: e.target.value })}
-                          type="number"
-                          min="0"
-                          max="100"
-                          step="0.1"
-                          placeholder="—"
-                          className="h-10 w-24"
-                          aria-label="Minimum share ratio"
-                        />{' '}
-                        times its size
-                      </label>
-                      <label className="flex items-center gap-2">
-                        and for{' '}
-                        <Input
-                          value={form.seed_hours}
-                          onChange={(e) => set({ seed_hours: e.target.value })}
-                          type="number"
-                          min="0"
-                          max="8760"
-                          placeholder="—"
-                          className="h-10 w-24"
-                          aria-label="Minimum seeding hours"
-                        />{' '}
-                        hours
-                      </label>
-                    </div>
-                    <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
-                  </div>
-                </fieldset>
-              )}
-              {advanced && (
-                <div className="flex flex-col gap-2 px-1">
-                  <label className="flex items-center gap-2 text-sm">
-                    Lithium searches it on its own at most{' '}
-                    <Input
-                      value={form.searches_per_hour}
-                      onChange={(e) => set({ searches_per_hour: e.target.value })}
-                      type="number"
-                      min="1"
-                      max="1000"
-                      className="h-10 w-24"
-                      aria-label="Searches per hour"
-                    />{' '}
-                    times an hour
-                  </label>
-                  <p className="text-sm text-muted-foreground">Checks for streaming libraries stay within this. Your own searches always go through.</p>
                 </div>
-              )}
+                <p className="-mt-2 text-sm text-muted-foreground">Sent as HTTP sign-in (Basic auth), for example to a Jackett behind a password.</p>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="indexer-cookie">Cookie</Label>
+                  <div className="flex gap-2">
+                    <SecretField
+                      id="indexer-cookie"
+                      value={form.cookie}
+                      onChange={(cookie) => set({ cookie })}
+                      saved={!!editing?.cookie_set}
+                      what="cookie"
+                      placeholder="uid=…; pass=…"
+                      className="min-w-0 flex-1"
+                    />
+                    {editing?.cookie_set && (
+                      <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('cookie')}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
+                </div>
+                </>
+                )}
+                <div className="flex flex-col gap-3">
+                  <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                    <label className="flex items-center gap-2">
+                      shared{' '}
+                      <Input
+                        value={form.seed_ratio}
+                        onChange={(e) => set({ seed_ratio: e.target.value })}
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.1"
+                        placeholder="—"
+                        className="h-10 w-24"
+                        aria-label="Minimum share ratio"
+                      />{' '}
+                      times its size
+                    </label>
+                    <label className="flex items-center gap-2">
+                      and for{' '}
+                      <Input
+                        value={form.seed_hours}
+                        onChange={(e) => set({ seed_hours: e.target.value })}
+                        type="number"
+                        min="0"
+                        max="8760"
+                        placeholder="—"
+                        className="h-10 w-24"
+                        aria-label="Minimum seeding hours"
+                      />{' '}
+                      hours
+                    </label>
+                  </div>
+                  <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
+                </div>
+              </fieldset>
+              <div className="flex flex-col gap-2 px-1">
+                <label className="flex items-center gap-2 text-sm">
+                  Lithium searches it on its own at most{' '}
+                  <Input
+                    value={form.searches_per_hour}
+                    onChange={(e) => set({ searches_per_hour: e.target.value })}
+                    type="number"
+                    min="1"
+                    max="1000"
+                    className="h-10 w-24"
+                    aria-label="Searches per hour"
+                  />{' '}
+                  times an hour
+                </label>
+                <p className="text-sm text-muted-foreground">Checks for streaming libraries stay within this. Your own searches always go through.</p>
+              </div>
               {error && (
                 <p className="text-sm text-danger" role="alert">
                   {error}
@@ -515,31 +509,29 @@ export default function Page() {
 
       </SettingsSection>
 
-      {advanced && (
-        <SettingsSection icon={ShieldCheck} title="Challenge solver" status={solverUrl || 'Off'}>
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void saveSolver()
-          }}
-        >
-          <Label htmlFor="solver-url">Solver address</Label>
-          <div className="flex gap-3">
-            <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} onBlur={(e) => setSolverUrl(withScheme(e.target.value))} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
-            <Button type="submit" variant="secondary" className="h-11">
-              Save
-            </Button>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            A FlareSolverr-compatible service you run. When a site shows a “checking your browser” page, Lithium asks it to get through, then reuses the result for 30 minutes. It sees the addresses Lithium visits, API keys
-            included. Leave empty to turn it off.
-          </p>
-        </form>
-        </SettingsSection>
-      )}
+      <SettingsSection icon={ShieldCheck} title="Challenge solver" status={solverUrl || 'Off'}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void saveSolver()
+        }}
+      >
+        <Label htmlFor="solver-url">Solver address</Label>
+        <div className="flex gap-3">
+          <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} onBlur={(e) => setSolverUrl(withScheme(e.target.value))} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
+          <Button type="submit" variant="secondary" className="h-11">
+            Save
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          A FlareSolverr-compatible service you run. When a site shows a “checking your browser” page, Lithium asks it to get through, then reuses the result for 30 minutes. It sees the addresses Lithium visits, API keys
+          included. Leave empty to turn it off.
+        </p>
+      </form>
+      </SettingsSection>
 
-      {advanced && settings && (
+      {settings && (
         <SettingsSection icon={BookOpen} title="Site definitions" status="Where site definitions come from">
           <DefinitionsSource settings={settings} onSaved={setSettings} />
         </SettingsSection>

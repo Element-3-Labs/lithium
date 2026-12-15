@@ -18,7 +18,6 @@ import { type Form, channelChange, kindOf, label, newChannel, phoneNumber, SERVE
 import { api } from '@/lib/connection'
 import { cn } from '@/lib/utils'
 import { useTitle } from '@/lib/head'
-import { useAdvanced } from '@/lib/session'
 import { useEvents } from '@/lib/events'
 import { encode } from 'uqr'
 
@@ -32,7 +31,6 @@ const PORTS: Record<string, number> = { starttls: 587, tls: 465, none: 25 }
 
 export default function Page() {
   useTitle('Notifications · Lithium')
-  const [advanced] = useAdvanced()
   const [smtp, setSmtp] = useState<Schemas['Smtp']>(BLANK)
   const [passwordSet, setPasswordSet] = useState(false)
   const [password, setPassword] = useState('')
@@ -123,20 +121,18 @@ export default function Page() {
           </label>
           <SecretField id="smtp-password" value={password} onChange={setPassword} saved={passwordSet} what="Mail server password" className="max-w-md" />
         </div>
-        {advanced && (
-          <div className="flex flex-wrap gap-4">
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">Security</span>
-              <Choice value={smtp.security} onChange={(security) => setSmtp({ ...smtp, security, port: PORTS[security] ?? smtp.port })} options={SECURITY} aria-label="Security" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <label htmlFor="smtp-port" className="text-sm font-medium">
-                Port
-              </label>
-              <Input id="smtp-port" type="number" min={1} max={65535} value={smtp.port} onChange={(e) => setSmtp({ ...smtp, port: Number(e.target.value) })} className="w-28" />
-            </div>
+        <div className="flex flex-wrap gap-4">
+          <div className="flex flex-col gap-2">
+            <span className="text-sm font-medium">Security</span>
+            <Choice value={smtp.security} onChange={(security) => setSmtp({ ...smtp, security, port: PORTS[security] ?? smtp.port })} options={SECURITY} aria-label="Security" />
           </div>
-        )}
+          <div className="flex flex-col gap-2">
+            <label htmlFor="smtp-port" className="text-sm font-medium">
+              Port
+            </label>
+            <Input id="smtp-port" type="number" min={1} max={65535} value={smtp.port} onChange={(e) => setSmtp({ ...smtp, port: Number(e.target.value) })} className="w-28" />
+          </div>
+        </div>
         <Button type="submit" className="self-start" disabled={busy}>
           Save
         </Button>

@@ -26,7 +26,7 @@ Under the switch, **Status** tells you where things stand:
 
 The apps don't use remote access yet; they will. For now, they connect to your server by its address, so away from home they need an address that works from where you are: a VPN to your home, or your own domain [behind a reverse proxy](/docs/networking/#behind-a-reverse-proxy). On a phone, see [Lithium on your phone](/docs/phone/).
 
-With **Advanced** settings on, you can use a relay of your own: iroh's [relay guide](https://docs.iroh.computer/concepts/relays) explains how to run one. The **Server** settings also offer a **Public name**: a domain you own, so people find your server by name instead of by key. Both are optional; see [Networking & remote access](/docs/networking/#remote-access).
+In the same **Remote access** card, you can use a relay of your own: iroh's [relay guide](https://docs.iroh.computer/concepts/relays) explains how to run one. It also takes a **Public name**: a domain you own, so people find your server by name instead of by key. Both are optional; see [Networking & remote access](/docs/networking/#remote-access).
 
 ## Your devices
 

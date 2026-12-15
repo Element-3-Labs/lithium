@@ -58,7 +58,7 @@ sections:
       - Share links open each network's own page; none of their scripts load in Lithium
       - Not offered on TVs, where a phone does it better
   - heading: Everything in one place
-    body: Settings, libraries, users, downloads and requests live in the same app you watch in. Simple by default, with every expert option one Advanced switch away.
+    body: Settings, libraries, users, downloads and requests live in the same app you watch in. Every option in plain view, each with a working default.
     points: []
     shot: settings
     alt: The server settings in the Lithium app

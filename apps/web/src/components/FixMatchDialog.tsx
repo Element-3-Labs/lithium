@@ -8,7 +8,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/servers'
-import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { sizedSrc } from '@/lib/image'
 
@@ -45,7 +44,6 @@ export default function FixMatchDialog({
   onOpenChange: (open: boolean) => void
   onMatched: (detail: Schemas['ItemDetail']) => void
 }) {
-  const [advanced] = useAdvanced()
   const [query, setQuery] = useState(item.title)
   const [year, setYear] = useState(item.year ? String(item.year) : '')
   /** The results, with the title they were searched for: the next title doesn't show the last one's for a moment. */
@@ -284,23 +282,21 @@ export default function FixMatchDialog({
           </div>
         )}
 
-        {advanced && (
-          <form
-            className="flex items-end gap-3 border-t border-border pt-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (manualId.trim()) void choose({ provider_id: manualId })
-            }}
-          >
-            <div className="flex flex-1 flex-col gap-2">
-              <Label htmlFor="match-id">Or enter the {PROVIDER[item.kind]} id</Label>
-              <Input id="match-id" value={manualId} onChange={(event) => setManualId(event.target.value)} className="h-11" />
-            </div>
-            <Button type="submit" variant="secondary" size="lg" disabled={!manualId.trim()}>
-              Match
-            </Button>
-          </form>
-        )}
+        <form
+          className="flex items-end gap-3 border-t border-border pt-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (manualId.trim()) void choose({ provider_id: manualId })
+          }}
+        >
+          <div className="flex flex-1 flex-col gap-2">
+            <Label htmlFor="match-id">Or enter the {PROVIDER[item.kind]} id</Label>
+            <Input id="match-id" value={manualId} onChange={(event) => setManualId(event.target.value)} className="h-11" />
+          </div>
+          <Button type="submit" variant="secondary" size="lg" disabled={!manualId.trim()}>
+            Match
+          </Button>
+        </form>
       </DialogContent>
     </Dialog>
   )

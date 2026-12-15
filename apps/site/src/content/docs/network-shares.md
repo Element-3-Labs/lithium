@@ -19,7 +19,7 @@ In your server's **Settings**, open **Network shares** and choose **Add a networ
 3. Choose **Test connection**. It says "Connected" with what it found, or why it can't connect.
 4. Choose **Add share**.
 
-With **Advanced** on, you can also give the share a **Name** and a **Domain**, if your network uses one.
+You can also give the share a **Name** and a **Domain**, if your network uses one.
 
 The password is stored encrypted on the server and never shown again.
 

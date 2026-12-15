@@ -11,7 +11,6 @@ import { KIND_ICONS, LIBRARY_ICONS } from '@/lib/libraryIcons'
 import { cn } from '@/lib/utils'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
-import { useAdvanced } from '@/lib/session'
 import Choice from '@/components/Choice'
 import LanguageChecks from '@/components/LanguageChecks'
 
@@ -59,7 +58,6 @@ export default function LibraryDialog({
 }) {
   const serverKey = useServerKey()
   const [form, setForm] = useState(() => initial(library))
-  const [advanced] = useAdvanced()
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
   const [serverTemplate, setServerTemplate] = useState('')
   const [qualityProfiles, setQualityProfiles] = useState<Schemas['QualityProfile'][]>([])
@@ -160,7 +158,7 @@ export default function LibraryDialog({
                 replace_upgrades: form.replaceUpgrades,
                 allow_downloads: form.allowDownloads,
                 icon: form.icon,
-                ...(advanced ? { check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null } : {}),
+                check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null,
                 // Libraries use the server's naming: saving clears naming a library had of its own.
                 ...(downloads ? (kind === 'movies' ? { movie_template: null } : { episode_template: null }) : {}),
               },
@@ -351,7 +349,7 @@ export default function LibraryDialog({
               </label>
             </fieldset>
           )}
-          {library && advanced && !noFolders && (
+          {library && !noFolders && (
             <div className="mt-6 flex flex-col gap-2">
               <Label htmlFor="library-check-every">Also check for changes</Label>
               <Choice

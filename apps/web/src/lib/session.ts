@@ -111,7 +111,7 @@ export async function signOut(key = activeKey()) {
 }
 
 /** Saves UI preferences on the active server; updates locally first so toggles feel instant. */
-export async function updatePreferences(preferences: { advanced?: boolean; setup_dismissed?: boolean }) {
+export async function updatePreferences(preferences: { setup_dismissed?: boolean }) {
   const user = session.user.get()
   if (user) session.user.set({ ...user, ...preferences })
   session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: preferences })))
@@ -128,12 +128,6 @@ export function useSession() {
     serverName: session.serverName.use(),
     isAdmin: isAdmin(user),
   }
-}
-
-/** The user's "Advanced" preference (stored on the active server): reveals paths, ids and expert settings. */
-export function useAdvanced(): [boolean, (advanced: boolean) => void] {
-  const user = session.user.use()
-  return [user?.advanced ?? false, (advanced) => void updatePreferences({ advanced })]
 }
 
 /** Servers where the person is owner or admin: what the Server menu lists. */

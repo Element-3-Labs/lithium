@@ -2,7 +2,6 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { unwrap } from '@lithium/core'
 import { MonitorSmartphone } from 'lucide-react'
 import { useLocation, useSearchParams } from 'react-router'
-import AdvancedToggle from '@/components/AdvancedToggle'
 import { Link } from '@/lib/nav'
 import { usePhone } from '@/lib/phone'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
@@ -157,7 +156,6 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
       <header>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-semibold tracking-tight">{name || 'Server'}</h1>
-          {pathname.startsWith(serverPath(key, '/settings/')) && <AdvancedToggle />}
         </div>
         <nav className="mt-6 flex flex-wrap gap-2" aria-label="Server sections">
           {MAIN.map((section) => (

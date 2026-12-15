@@ -48,7 +48,7 @@ Under **Where they go**, press **Add a channel** and pick one. Each channel gets
 | **Slack** | A **Webhook URL**: create a Slack app with Incoming Webhooks turned on, add a webhook to a channel, and copy its URL. |
 | **WhatsApp** | **Your number**, in international format (`+41 79 123 45 67`). Messages come from the number an admin linked to the server, so it can be chosen only once one is. |
 | **Email** | **Your address**. Mail goes through the server's email, which an admin sets up first. |
-| **ntfy** | A **Topic**: pick a name that's hard to guess, and subscribe to it in the ntfy app. With **Advanced** on, you can use your own ntfy server and an access token. |
+| **ntfy** | A **Topic**: pick a name that's hard to guess, and subscribe to it in the ntfy app. You can also use your own ntfy server and an access token. |
 | **Webhook** | A **URL**. Lithium posts JSON to it: `{key, title, body, link}`. Home Assistant, n8n and others take it. |
 
 To choose otherwise for one channel, press **Settings** on the channel and set any notification to **On** or **Off**; **As above** follows the switches in **What you get**. For example: everything on this device, but only **Request available** on Telegram. Under **New titles**, the channel can also choose its own libraries, genres and what counts as new, part by part, or keep **As above**.

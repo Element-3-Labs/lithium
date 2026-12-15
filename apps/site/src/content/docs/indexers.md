@@ -21,7 +21,7 @@ In the list, a switch turns an indexer off without removing it.
 
 ## The definitions source
 
-Before you can add a site, Lithium needs to know where your definitions are. The first time you press **Add a site**, it asks for **Site definitions**: a link to a folder of definitions (a GitHub folder works), or a folder on the server. Lithium shows how many sites it found, and checks the folder for changes every day, or now with **Refresh now**. With **Advanced** on, the same setting stays at the bottom of the Indexers page.
+Before you can add a site, Lithium needs to know where your definitions are. The first time you press **Add a site**, it asks for **Site definitions**: a link to a folder of definitions (a GitHub folder works), or a folder on the server. Lithium shows how many sites it found, and checks the folder for changes every day, or now with **Refresh now**. The same setting stays at the bottom of the Indexers page.
 
 ## Adding a site
 
@@ -30,7 +30,7 @@ Press **Add a site**, then type a name or a language in **Find a site**. Each si
 - **Public**: anyone can search it. Usually nothing else to fill in.
 - **Semi-private** and **Private**: they need an account. Lithium asks for what the definition needs, such as a username and password, or a cookie copied from your browser. Lithium signs in for you.
 
-With **Advanced** on, an indexer's settings also let you set how long to keep sharing what you download from it, for private sources that ask members to share back. Both the ratio and the hours must be met before sharing stops. See [Downloads and seeding](/docs/downloads/).
+An indexer's settings also let you set how long to keep sharing what you download from it, for private sources that ask members to share back. Both the ratio and the hours must be met before sharing stops. See [Downloads and seeding](/docs/downloads/).
 
 ## "Can't be added"
 
@@ -47,14 +47,14 @@ Lithium judges every definition again each time it starts, so a site can become 
 
 Adding a feed or a site tests it right away: a site signs in, if it has a sign-in, then must answer an empty search. You see "*Name* works." or the problem. **Test**, next to each indexer, checks again later.
 
-When a site fails, limits its traffic or shows a "checking your browser" page, Lithium rests it for a while and says when its own searches resume. Your searches still go through. With **Advanced** on, you can also set a **Challenge solver** for browser-check pages, and how many times an hour Lithium may search each indexer on its own.
+When a site fails, limits its traffic or shows a "checking your browser" page, Lithium rests it for a while and says when its own searches resume. Your searches still go through. You can also set a **Challenge solver** for browser-check pages, and how many times an hour Lithium may search each indexer on its own.
 
 ## Languages
 
 Release names usually say their language: FRENCH, VFF, MULTi, GERMAN. A name that says none counts as the original, taken as English. VOSTFR and other subtitled releases count as the original audio, with subtitles.
 
 - **Language of untagged releases**: what a release with no language counts as on this indexer. On a French tracker, choose French.
-- **Only keep releases in** (with **Advanced** on): only releases in these languages are kept from this indexer. MULTi releases always are. Lithium doesn't search it for a library that wants none of them.
+- **Only keep releases in**: only releases in these languages are kept from this indexer. MULTi releases always are. Lithium doesn't search it for a library that wants none of them.
 
 ## Streaming
 

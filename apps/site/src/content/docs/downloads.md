@@ -42,7 +42,7 @@ A download with a library shows "Goes to" with the library and folder, and **Cha
 
 When a download finishes, Lithium adds it to the library on its own and the row says "Added to". The files are linked or copied, so the original stays in place and seeding goes on. Lithium never overwrites a file already there.
 
-Downloads are always renamed with Lithium's naming patterns, the same for every library. With **Advanced** on, you can change them in **Download settings → File names**.
+Downloads are always renamed with Lithium's naming patterns, the same for every library. You can change them in **Download settings → File names**.
 
 If an import fails, the row says "Not added to" with the reason, and offers **Try again** or **Choose a library…**.
 
