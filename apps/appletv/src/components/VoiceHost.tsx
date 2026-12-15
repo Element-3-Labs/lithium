@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { useSession } from '@/lib/session'
+import { usePathname } from 'expo-router'
+import { ask } from '@/lib/assistant'
 import { listen, speakCommand, voice, type VoiceState } from '@/lib/voice'
 import { dictated } from '@/lib/voiceCommand'
 import { colors, px, radius, space, type } from '@/theme'
@@ -23,17 +25,24 @@ export function VoiceHost() {
   const [value, setValue] = useState('')
   const state = voice.use()
 
+  const path = usePathname()
+  /** The words are a question for the assistant (its panel's Speak), not a command. */
+  const question = useRef(false)
   const go = () => {
     clearTimeout(timer.current)
     const said = words.current.trim()
     words.current = ''
     setValue('')
     input.current?.blur()
-    if (said) void speakCommand(api, key, said)
+    if (said && question.current) {
+      voice.set(null)
+      void ask(api, key, said, path)
+    } else if (said) void speakCommand(api, key, said, path)
     else voice.set(null)
   }
   useEffect(() => {
-    listen.current = () => {
+    listen.current = (toAssistant = false) => {
+      question.current = toAssistant
       words.current = ''
       setValue('')
       voice.set({ phase: 'listening', heard: '' })

@@ -9,6 +9,7 @@ import { MediaInfo } from '@/components/MediaInfo'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
 import { VoiceHost } from '@/components/VoiceHost'
+import { AssistantButton, AssistantPanel } from '@/components/assistant/Assistant'
 import { RemoteButtonsDialog } from '@/components/RemoteButtonsDialog'
 import { ShareDialog, SponsorDialog } from '@/components/SponsorDialog'
 import { loadBuiltins } from '@/lib/builtins'
@@ -82,6 +83,8 @@ export default function Shell() {
       </View>
       <MusicPlayer />
       <NoticeHost />
+      <AssistantButton />
+      <AssistantPanel />
       <VoiceHost />
       <ItemMenuHost />
       <AddToPlaylist />

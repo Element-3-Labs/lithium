@@ -2,6 +2,7 @@ import type { ApiClient, Schemas } from '@lithium/api-client'
 import { type HereAction, interpret, type PlayerCommand, type Reply, reply, titleRef, toEntries, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
 import { openTitle } from '@/components/ItemMenu'
+import { ask, assistantReady } from './assistant'
 import { addToQueue, playableOf, playerToggle, playNext, playNow, playRadio, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
 import { createStore } from './store'
 import { clearMatch, nothingHere, parseVerb, VERB_LABEL, type Verb } from './voiceCommand'
@@ -17,8 +18,8 @@ import { clearMatch, nothingHere, parseVerb, VERB_LABEL, type Verb } from './voi
 /** Where a command is: being worked out, or done with what it did (web `VoiceState`). */
 export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: string; result?: string }
 export const voice = createStore<VoiceState | null>(null)
-/** Starts listening: opens the keyboard (set by VoiceHost). */
-export const listen: { current: (() => void) | null } = { current: null }
+/** Starts listening: opens the keyboard (set by VoiceHost); `toAssistant`: the words are a question for the assistant. */
+export const listen: { current: ((toAssistant?: boolean) => void) | null } = { current: null }
 
 /** A result shows 2.5 s, then the pill goes (web `voice.ts`). */
 const SHOWN_MS = 2500
@@ -83,8 +84,8 @@ async function runVerb(api: ApiClient, key: string, verb: Verb, item: Schemas['I
   else playNow(entries)
 }
 
-/** Looks for the words, as the quick finder: a clear match runs or opens; else Search shows the choices. */
-async function find(api: ApiClient, key: string, words: string): Promise<string> {
+/** Looks for the words, as the quick finder: a clear match runs or opens; else the assistant answers (when there is one), or Search shows the choices. */
+async function find(api: ApiClient, key: string, words: string, path?: string): Promise<string> {
   const said = parseVerb(words)
   const verb = said?.verb ?? null
   const searched = said?.rest ?? words
@@ -100,6 +101,11 @@ async function find(api: ApiClient, key: string, words: string): Promise<string>
     openTitle(titleRef(item, key))
     return text({ key: 'title', subject: item.title })
   }
+  // No clear match: the assistant takes the words, when there is one (not for an agent's command).
+  if (path !== undefined && assistantReady(key)) {
+    void ask(api, key, words, path)
+    return 'Asking the assistant…'
+  }
   // A person named exactly, else the choices.
   const person = !verb || verb === 'open' ? found.people.find((p) => p.name.toLowerCase() === searched.toLowerCase()) : undefined
   if (person) {
@@ -111,19 +117,19 @@ async function find(api: ApiClient, key: string, words: string): Promise<string>
 }
 
 /** Acts on words said or typed: what came of it, in words (shown by the voice screen, answered to agents). */
-export async function actOnWords(api: ApiClient, key: string, said: string): Promise<string> {
+export async function actOnWords(api: ApiClient, key: string, said: string, path?: string): Promise<string> {
   const what = interpret(said)
   if (what.kind === 'player') return PLAYER[what.command]()
   if (what.kind === 'here') return here(what.action)
-  return find(api, key, what.text)
+  return find(api, key, what.text, path)
 }
 
 /** A command from the voice screen, shown as it goes. */
-export async function speakCommand(api: ApiClient, key: string, heard: string) {
+export async function speakCommand(api: ApiClient, key: string, heard: string, path?: string) {
   const words = heard.trim()
   if (!words) return
   voice.set({ phase: 'working', heard: words })
-  const result = await actOnWords(api, key, words).catch((e: Error) => `${text({ key: 'failed' })}: ${e.message}`)
+  const result = await actOnWords(api, key, words, path).catch((e: Error) => `${text({ key: 'failed' })}: ${e.message}`)
   voice.set({ phase: 'done', heard: words, result })
   clearTimeout(clearing)
   clearing = setTimeout(() => voice.get()?.phase === 'done' && voice.set(null), SHOWN_MS)

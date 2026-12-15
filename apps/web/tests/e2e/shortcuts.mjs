@@ -57,6 +57,8 @@ try {
   if (find.join() !== (mac ? '⌘P' : 'Ctrl P')) fail(`Find: ${find}`)
   for (const group of ['Everywhere', 'Moving around', 'Titles and tiles', 'Video player']) await dialog.getByRole('region', { name: group }).waitFor()
   if ((await keysOf(dialog, 'Back 10 seconds')).join() !== '←,J') fail('the player’s ← / J row is missing')
+  const assistant = await keysOf(dialog, 'Ask the assistant')
+  if (assistant.join() !== (mac ? '⌘I' : 'Ctrl I')) fail(`Ask the assistant: ${assistant}`)
   if (!(await dialog.getByText('Jump to the music bar').isVisible())) fail('holding Down is missing')
   if (await dialog.getByText('Back in history').count()) fail('history keys listed in a browser')
   if ((await page.evaluate(() => document.activeElement?.hasAttribute('data-arrival'))) !== true) fail('focus did not land on the list')

@@ -19,6 +19,7 @@ const ROWS: { group: string; items: Row[] }[] = [
     items: [
       { keys: 'Play/Pause', does: 'Play or pause what is playing' },
       { keys: 'Play/Pause', hold: true, does: 'Voice command: speak while holding' },
+      { keys: 'Assistant button', does: 'Ask the assistant: press Speak, then hold the Siri button' },
       { keys: 'Back', does: 'Go back to the page above; on Home, back to its top' },
       { keys: 'Swipe or click the edges', does: 'Move to the next item in that direction' },
       { keys: 'Down', hold: true, does: 'Jump to the music bar; in the full-screen music player, close it' },

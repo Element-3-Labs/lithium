@@ -24,6 +24,8 @@ import {
   skipAt,
   skipTally,
   unwrap,
+  sameLanguage,
+  languageName,
   upNextAt,
   syncNotice,
 } from '@lithium/core'
@@ -40,7 +42,8 @@ import { PlayOn } from '@/components/PlayOn'
 import { Button } from '@/components/ui'
 import { castControl } from '@/lib/cast'
 import { useMenuKey } from '@/lib/menuKey'
-import { setPaused as pauseMusic } from '@/lib/queue'
+import { notice as said, setPaused as pauseMusic } from '@/lib/queue'
+import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { videoNow } from '@/lib/remote'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
@@ -437,6 +440,26 @@ function Play() {
     qualityRef.current = value
     void start(positionRef.current, audio)
   }
+  // Subtitles in the person's language, translated by their assistant when the file has none (web MediaPlayer).
+  const [translating, setTranslating] = useState(false)
+  assistantInfo.use()
+  const wantedLanguage = user?.subtitle_language || 'en'
+  const textTracks = session?.subtitle_tracks.filter((t) => !t.image && t.url) ?? []
+  const toTranslate = textTracks.find((t) => t.index === subtitle) ?? textTracks[0]
+  const canTranslate = !!session && !grant && assistantReady(key) && !!toTranslate && !session.subtitle_tracks.some((t) => sameLanguage(t.language, wantedLanguage))
+  async function translateSubtitles() {
+    const name = toTranslate?.url && /\/subtitles\/([^/]+)\.vtt/.exec(toTranslate.url)?.[1]
+    if (!session || !name) return
+    setTranslating(true)
+    try {
+      await unwrap(api.POST('/api/v1/playback/{session}/subtitles/{name}/translate', { params: { path: { session: session.session_id, name } }, body: { language: wantedLanguage } }))
+      await subtitleAdded(wantedLanguage)
+    } catch (e) {
+      said.set({ text: `Couldn’t translate them: ${(e as Error).message}`, tone: 'error' })
+    } finally {
+      setTranslating(false)
+    }
+  }
   /** A subtitle was just downloaded: the tracks reload (a new session, where we are) and it's chosen. */
   async function subtitleAdded(language: string) {
     const current = await start(positionRef.current, audio)
@@ -690,6 +713,7 @@ function Play() {
         onFind={fileId != null ? () => ((findNext.current = true), openPanel(null)) : undefined}
         onDismiss={() => findNext.current && ((findNext.current = false), openPanel('find'))}
         timing={track && timing.available ? timing : undefined}
+        translate={canTranslate ? { language: languageName(wantedLanguage) ?? wantedLanguage, busy: translating, run: () => void translateSubtitles() } : undefined}
       />
       {fileId != null && <SubtitleSearch fileId={fileId} open={panel === 'find'} onClose={() => openPanel(null)} onAdded={(language) => void subtitleAdded(language)} />}
       <StreamInfo
