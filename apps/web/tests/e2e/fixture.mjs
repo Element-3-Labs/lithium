@@ -167,10 +167,16 @@ export async function setupOwner(url) {
 /** Until the libraries are done; `tmdb: false` skips movie details, `metadata: false` every online lookup (scans and files only). */
 export async function waitIdle(api, { timeout = 600_000, tmdb = true, metadata = true } = {}) {
   const until = Date.now() + timeout
+  let nudge = Date.now() + 30_000
   while (Date.now() < until) {
     const libraries = await api.get('/libraries')
     const busy = libraries.some(({ kind, stats: s }) => s && ((metadata && (tmdb || kind !== 'movies') && (s.metadata_pending || s.metadata_fetching)) || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
     if (!busy) return
+    // A provider that kept answering "busy" (MusicBrainz, often): the server tries again in an hour, this now.
+    if (metadata && Date.now() > nudge) {
+      nudge = Date.now() + 30_000
+      for (const { id, stats } of libraries) if (stats?.metadata_pending && !stats.metadata_fetching) await api.post(`/libraries/${id}/metadata/refresh?mode=missing`)
+    }
     await new Promise((r) => setTimeout(r, 1000))
   }
   throw new Error('libraries still busy')
