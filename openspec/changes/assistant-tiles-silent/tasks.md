@@ -1,6 +1,7 @@
 ## 1. Tiles
 - [x] 1.1 Server: titles named in a reply without tiles become tiles; the reply loses their list lines and markdown; the prompt asks for plain text
 - [x] 1.2 Test in `api/assistant.rs`
+- [x] 1.4 Items keep their scores for the model; the prompt asks for `sort: rating` for the best rated
 - [x] 1.3 `get_title` returns an artist's albums, an album's tracks, a show's seasons, a season's episodes, and credits; tested in `tests/it/assistant.rs`
 
 ## 2. Silence

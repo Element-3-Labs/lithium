@@ -506,6 +506,8 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
          must be exact: read them with `list_genres`. Prefer titles they haven't watched for suggestions. \
          `search` finds an artist or a show by name; `get_title` on it lists its albums or seasons: never \
          say someone has none without reading them. \
+         For the best rated, use `find_titles` with sort `rating` and read their `scores`: titles without \
+         scores have no rating yet, so say so rather than calling them the best. \
          For a title the server doesn't have, use `find_to_request` and propose a `request` action.\n\
          You never change anything yourself: you propose actions as buttons the person presses \
          (play, shuffle, queue, radio, save_playlist, request, follow, rematch, open).\n\
@@ -633,7 +635,7 @@ fn clip(mut text: String) -> String {
 }
 
 /// Keeps only what helps a model choose: an item's id, kind, title, year, genres, overview
-/// (shortened), whether it was watched, its credits and children (compacted too); other objects as they are.
+/// (shortened), whether it was watched, its scores, credits and children (compacted too); other objects as they are.
 fn compact(value: Value) -> Value {
     const KEEP: &[&str] = &[
         "id",
@@ -649,6 +651,7 @@ fn compact(value: Value) -> Value {
         "air_date",
         "children",
         "credits",
+        "scores",
     ];
     match value {
         Value::Array(list) => Value::Array(list.into_iter().map(compact).collect()),
@@ -1300,7 +1303,8 @@ mod tests {
     #[test]
     fn compact_keeps_what_a_model_needs() {
         let item = json!({ "id": 1, "kind": "movie", "title": "Heat", "year": 1995, "poster_url": "/p",
-            "colors": { "a": 1 }, "overview": "x".repeat(500), "genres": ["Crime"] });
+            "colors": { "a": 1 }, "overview": "x".repeat(500), "genres": ["Crime"],
+            "scores": [{ "source": "tmdb", "value": 8.3, "max": 10.0 }] });
         let kept = compact(json!({ "items": [item], "count": 1 }));
         let muse = compact(
             json!({ "id": 2, "kind": "artist", "title": "Muse", "poster_url": "/p",
@@ -1311,6 +1315,7 @@ mod tests {
         assert_eq!(kept["count"], 1);
         let heat = &kept["items"][0];
         assert_eq!(heat["title"], "Heat");
+        assert_eq!(heat["scores"][0]["value"], 8.3);
         assert!(heat.get("poster_url").is_none() && heat.get("colors").is_none());
         assert_eq!(heat["overview"].as_str().unwrap().len(), 240);
     }

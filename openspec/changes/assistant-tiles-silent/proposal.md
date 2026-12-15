@@ -6,7 +6,7 @@
 ## What Changes
 - **Titles from text.** When an answer has no tiles, the server takes the titles its tools found that the reply names, in the order named, and shows them as tiles. A title inside a longer one counts once, as the longer title.
 - **Clean reply.** List lines that name a title shown as a tile leave the reply, with the heading over them. Markdown emphasis and headings are stripped.
-- **What a title holds.** `get_title` returns what a title holds: an artist's albums, an album's tracks, a show's seasons, a season's episodes. Its credits and children reach the model, each child compacted like other items.
+- **What a title holds.** `get_title` returns what a title holds: an artist's albums, an album's tracks, a show's seasons, a season's episodes. Its credits and children reach the model, each child compacted like other items. Every item keeps its scores, so "the best rated" sorts by rating and a title without scores is said to have no rating, not called the best.
 - **Prompt.** The instructions tell the model to read an artist or show with `get_title` before saying it holds nothing, and that titles go in sections, and the reply is one or two sentences of plain text.
 - **Silent apps.** No app speaks anymore:
   - voice command replies and assistant answers show on screen only;
