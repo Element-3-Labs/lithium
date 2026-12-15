@@ -1,0 +1,4 @@
+- [x] 1 `splash.webp` and the fallback in `splash.js`
+- [x] 2 iPhone: the launch screen stays until `splashDrawn`
+- [x] 3 e2e: `apps/web/tests/e2e/splash.mjs`, a refused video
+- [x] 4 Checked in the iPhone simulator, with the video allowed and refused

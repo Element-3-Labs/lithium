@@ -16,7 +16,7 @@
     <style>
       #splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #000; transition: opacity 0.15s; }
       /* splash.mp4 is on pure black, as the splash. */
-      #splash video { width: 250px; height: 250px; }
+      #splash video, #splash img { width: 250px; height: 250px; }
       #splash.gone { opacity: 0; pointer-events: none; }
       @media (prefers-reduced-motion: reduce) { #splash { transition: none; } }
     </style>

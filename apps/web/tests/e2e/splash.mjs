@@ -79,6 +79,18 @@ try {
   console.log(`  gone after ${Date.now() - started} ms`)
   await page.unroute('**/splash.mp4')
 
+  step('the system refuses to play the video (iOS in Low Power Mode): the same animation plays as an image, to its end')
+  const saver = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 1280, height: 800 } })
+  await saver.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException('refused', 'NotAllowedError')) })
+  const refused = await saver.newPage()
+  started = Date.now()
+  await refused.goto(base, { waitUntil: 'commit' })
+  await refused.waitForFunction(() => document.querySelector('#splash img')?.getBoundingClientRect().width === 250)
+  await refused.waitForFunction(() => !document.getElementById('splash'), null, { timeout: 7000 })
+  console.log(`  gone after ${Date.now() - started} ms`)
+  if (Date.now() - started < 4900) throw new Error(`the splash went before the animation's end: ${Date.now() - started} ms`)
+  await saver.close()
+
   step('reduced motion: the logo stays still and goes as soon as the app is ready')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   started = Date.now()

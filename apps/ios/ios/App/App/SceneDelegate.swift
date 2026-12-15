@@ -28,7 +28,26 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 // The app's own native code lives in this file: the Xcode project lists its files by hand, and `cap sync` rewrites it.
 
 /** Capacitor's view controller, with the app's plugins (and, in the simulator, a test sign-in). */
-class MainViewController: CAPBridgeViewController {
+class MainViewController: CAPBridgeViewController, WKScriptMessageHandler {
+    /** The launch screen again, over the web view until the page has drawn the same logo (splash.js): no blank between them. */
+    private lazy var launchScreen = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view
+
+    override func viewDidLoad() {
+        webView?.configuration.userContentController.add(self, name: "splashDrawn")
+        if let launchScreen {
+            launchScreen.frame = view.bounds
+            launchScreen.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(launchScreen)
+        }
+        super.viewDidLoad()
+        // Should the page never say so.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.launchScreen?.removeFromSuperview() }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        launchScreen?.removeFromSuperview()
+    }
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(PageSlidePlugin())
         bridge?.registerPluginInstance(HapticPlugin())
