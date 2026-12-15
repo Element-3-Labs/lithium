@@ -51,7 +51,7 @@ sections:
       - Copy or download the lines to send with a bug report
       - Admins only, kept in memory, never written to disk
   - heading: Full control, from any app
-    body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default; expert options wait behind Advanced.
+    body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default, and every expert option is in plain view.
     points:
       - Users, admins and invites
       - Your own domain, or remote access with no router setup

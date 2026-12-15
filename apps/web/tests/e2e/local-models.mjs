@@ -1,5 +1,5 @@
 // Local AI models: Server settings → AI models → Run on this server lists models sized to the
-// server's memory; with Advanced settings, any GGUF file from Hugging Face downloads (its progress
+// server's memory; any GGUF file from Hugging Face downloads (its progress
 // shown), joins the AI models, becomes the assistant's in one tap, passes the test, answers the
 // assistant, and is removed with its file after a confirmation.
 // Usage: BASE_URL=http://localhost:18802 LOCAL_AI_URL=<the stand-in> BROWSERS=chrome OUT_DIR=… node tests/e2e/local-models.mjs
@@ -37,10 +37,8 @@ try {
   const card = page.getByRole('region', { name: 'Run on this server' })
   await card.getByText(/This server has \d+ GB of memory/).waitFor()
   await card.getByRole('listitem').filter({ hasText: 'Qwen 3.5 4B' }).getByText('needs 8 GB of memory').waitFor()
-  if (await card.getByLabel('Any GGUF file from Hugging Face').count()) throw new Error('the address field shows without Advanced settings')
 
-  step('with Advanced settings, a GGUF file from Hugging Face downloads, its progress shown')
-  await page.getByRole('switch', { name: 'Advanced settings' }).click()
+  step('a GGUF file from Hugging Face downloads, its progress shown')
   await card.getByLabel('Any GGUF file from Hugging Face').fill(`${hub}/org/tiny-GGUF/blob/main/Tiny-Model-Q4.gguf`)
   await card.getByRole('button', { name: 'Download', exact: true }).click()
   await card.getByRole('progressbar', { name: 'Downloading Tiny-Model-Q4' }).waitFor()

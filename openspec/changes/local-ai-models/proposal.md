@@ -10,7 +10,7 @@ run it, then choose it like any other: nothing to install, nothing leaves the se
   10 idle minutes, thinking off. Stopped with the server; one a crash left running is stopped at the
   next start.
 - **Models**: a list of five single-file GGUF models (pinned revision and SHA-256), with the memory
-  each needs; under Advanced, any GGUF file's Hugging Face address. A finished download becomes an
+  each needs; and any GGUF file's Hugging Face address. A finished download becomes an
   AI model of kind `local`, owned by the server, chosen like any other.
 - **API**: `GET /models/local`, `POST /models/local`, `DELETE /models/local/downloads/{file}` (admins).
   Deleting a local model deletes its file. `local` can't be created or retargeted through `/models`.
