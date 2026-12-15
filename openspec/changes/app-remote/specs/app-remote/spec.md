@@ -101,7 +101,7 @@ Every control SHALL work with a D-pad and a keyboard, with visible focus. The pa
 
 ### Requirement: Controlling an app from this app's player
 While this app controls another app, its player bar and queue SHALL be that app's:
-- the player SHALL be the same as when it plays here: the full music bar for music (artist and album links, shuffle, repeat, queue, mute, volume), the full-screen video controls for a video;
+- the player SHALL be the same as when it plays here: the full music bar for music (artist and album links, shuffle, repeat, queue, mute, volume) and its full-screen player (opened from the bar or with N: the cover, the timeline, every control, lyrics, the queue's covers either side), the full-screen video controls for a video. A line in the accent colour along the top of the bar and of the full-screen player SHALL mark them as another app's; the sleep timer, which acts on this app, SHALL not show there;
 - the player's "Your other apps" button SHALL name the controlled app and be marked apart; the profile menu SHALL say so too;
 - the queue SHALL list that app's queue, and playing a song from it, moving, removing, clearing what comes next, shuffle and repeat SHALL edit that app's queue (`queue` command, counted in the report's queue, refused when the queue changed meanwhile);
 - Play, Play next and Add to queue elsewhere in this app SHALL keep acting on this app's own queue.
@@ -115,6 +115,10 @@ Taking control SHALL pause what plays here; this app's own bar SHALL come back, 
 #### Scenario: Next from the laptop
 - **WHEN** Alex controls "Office Mac" from the laptop and presses Next in the laptop's bar
 - **THEN** the desktop app plays its next track, and the laptop's bar shows it
+
+#### Scenario: The full-screen player of the other app
+- **WHEN** Alex controls the living-room Apple TV from the iPhone while it plays a song, and taps the song in the bar
+- **THEN** the full-screen player opens with that song, marked by the line along its top, and Play, Pause, Next and seeking there drive the Apple TV
 
 #### Scenario: Removing a song of the other queue
 - **WHEN** Alex opens the queue while controlling "Office Mac" and removes track 5

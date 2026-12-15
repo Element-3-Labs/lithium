@@ -32,6 +32,7 @@ sections:
     body: Each Lithium app you have open, on the TV, the computer or in a browser, says what it's playing, and any other can take the controls. Open the Remote panel, pick the living-room TV, and your own player now drives it.
     points:
       - The Remote panel lists your other open apps and what each one plays
+      - The same player as for what plays here, full screen with lyrics included, marked by a line along its top
       - Play, pause, seek, skip and volume from this app's own player
       - Its queue too, to reorder, remove, shuffle and repeat
       - Only your own apps, nobody else's
