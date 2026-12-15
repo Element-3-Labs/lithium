@@ -115,7 +115,7 @@ export function AssistantPanel() {
                     {exchange.answer.sections.map((section, s) => (
                       <View key={s} style={{ gap: space[2] }}>
                         {section.title ? <Text style={[type.body, { fontWeight: '600', color: colors.foreground }]}>{section.title}</Text> : null}
-                        <ScrollView horizontal contentContainerStyle={{ gap: space[4], paddingVertical: space[2] }}>
+                        <ScrollView horizontal contentContainerStyle={{ gap: space[4], paddingVertical: space[4] }}>
                           {section.items.map((item, t) => (
                             <PosterTile key={item.id} item={item} server={key} width={px(150)} autoFocus={i === exchanges.length - 1 && s === 0 && t === 0} />
                           ))}

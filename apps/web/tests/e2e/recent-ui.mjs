@@ -162,8 +162,8 @@ async function run(name) {
   let drawn
   for (let i = 0; i < 120 && !drawn; i++) {
     await page.waitForTimeout(1000)
-    // This library only: the fixture's may still be reading slow outside services.
-    const busy = (await call(page, 'GET', '/libraries')).some(({ name, stats: s }) => name === 'Drawn' && s && (s.metadata_pending || s.metadata_fetching || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
+    // This library only: the fixture's may still be reading slow outside services. A failed lookup (MusicBrainz busy) is done.
+    const busy = (await call(page, 'GET', '/libraries')).some(({ name, stats: s }) => name === 'Drawn' && s && (s.metadata_fetching || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
     if (!busy) drawn = sql(`SELECT id || '|' || parent_id FROM items WHERE kind = 'album' AND title = 'Unheard Basement Tapes'`)
   }
   if (!drawn) throw new Error('the new album wasn’t scanned')
@@ -192,8 +192,8 @@ async function run(name) {
 
   step('settings cards on a desktop: the scope pill beside the title')
   const pill = async (p) => {
-    await p.goto(`${base}/settings/languages`)
-    const card = p.getByRole('button', { name: /^Spoken replies/ })
+    await p.goto(`${base}/settings/playback`)
+    const card = p.getByRole('button', { name: /^Media keys/ })
     await card.waitFor()
     const badge = card.getByText('This device', { exact: true }).filter({ visible: true })
     if ((await badge.count()) !== 1) throw new Error(`${await badge.count()} visible "This device" pills`)

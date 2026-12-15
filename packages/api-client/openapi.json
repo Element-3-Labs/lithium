@@ -21570,13 +21570,6 @@
           "reply": {
             "type": "string"
           },
-          "said": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "A short line to say aloud (asked aloud only)."
-          },
           "sections": {
             "type": "array",
             "items": {
@@ -21694,10 +21687,6 @@
               "$ref": "#/components/schemas/AssistantMessage"
             },
             "description": "The conversation so far, the newest last (a person's message)."
-          },
-          "spoken": {
-            "type": "boolean",
-            "description": "Asked aloud: the answer gets a short line to say."
           }
         }
       },

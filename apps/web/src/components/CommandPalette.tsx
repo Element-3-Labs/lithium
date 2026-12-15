@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { ask as askAssistant, assistantInfo, assistantOpen, assistantReady } from '@/lib/assistant'
 import { bringForward, spoken, voiceDone } from '@/lib/voice'
-import { catalog, type Command, type Reply, unwrap } from '@lithium/core'
+import { catalog, type Command, unwrap } from '@lithium/core'
 import { ChevronLeft, ChevronRight, Disc3, Film, Inbox, Repeat, Search, User } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -78,8 +78,6 @@ type Row = PaletteItem & {
   /** A recent title: its actions once the item is loaded. */
   lazy?: { server: string; id: number; ref: string }
   request?: { kind: RequestKind; candidate: Schemas['RequestCandidate'] }
-  /** What a voice command run on this row says back. */
-  said?: Reply
   /** A row of the command catalog (shared with Raycast). */
   command?: Command
   /** On the right: a percentage and speed, a gauge's value. */
@@ -509,7 +507,7 @@ function Palette({
       const commands = found.flatMap((row): Row[] => {
         if (!row.subject) return []
         const action = verbAction(verb.verb, menuOf(row.subject))
-        return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined, said: { key: verb.verb === 'play next' ? 'play-next' : verb.verb === 'start radio' ? 'radio' : verb.verb, subject: row.label } }] : []
+        return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined }] : []
       })
       return commands.slice(0, PER_GROUP)
     }
@@ -579,7 +577,7 @@ function Palette({
     if (!document.hasFocus() && (!clear || (!clear.run && clear.to))) bringForward()
     if (clear) choose(clear)
     // A page opened says its title; an action without its own reply, "done".
-    voiceDone(clear ? clear.label : 'Choose one', !clear ? { key: 'choose-one' } : (clear.said ?? (clear.to ? { key: 'title', subject: clear.label } : { key: 'done' })))
+    voiceDone(clear ? clear.label : 'Choose one')
   }, [items, foundFor])
 
   /** A title's actions (the app's own menu), as rows. */

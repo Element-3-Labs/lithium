@@ -221,7 +221,7 @@ function Answer({ answer, onAct }: { answer: AssistantAnswer; onAct: (action: As
       {answer.sections.map((section, i) => (
         <section key={i} aria-label={section.title} className="flex flex-col gap-2">
           {section.title && <h3 className="font-medium">{section.title}</h3>}
-          <div data-nav-row className="-mx-5 flex gap-4 overflow-x-auto px-5 pt-2 pb-3">
+          <div data-nav-row className="-mx-5 flex gap-4 overflow-x-auto px-5 py-4">
             {section.items.map((item) => (
               <div key={item.id} className="w-32 flex-none has-[[data-shape=square]]:w-40 has-[[data-shape=wide]]:w-56">
                 <PosterTile item={item} server={server} />

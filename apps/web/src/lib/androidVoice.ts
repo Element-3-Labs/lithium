@@ -11,11 +11,10 @@ type SpeechPlugin = {
   start(options: { language: string }): Promise<void>
   stop(): Promise<void>
   cancel(): Promise<void>
-  speak(options: { text: string; language: string }): Promise<void>
   addListener(event: 'heard', listener: (heard: Heard) => void): Promise<PluginListenerHandle>
 }
 
-/** The Android app's speech plugin: recognition and text-to-speech. */
+/** The Android app's speech plugin: recognition. */
 export const speech = shell()?.platform === 'android' ? registerPlugin<SpeechPlugin>('Speech') : null
 
 /** The Android app: the device's speech recognition (Android TV, Google TV), for dictation and voice commands. */

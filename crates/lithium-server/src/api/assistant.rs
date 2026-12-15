@@ -301,9 +301,6 @@ pub struct AssistantRequest {
     pub context: AssistantContext,
     /// The language to answer in (`en`, `fr-CH`…); default: the person's.
     pub language: Option<String>,
-    /// Asked aloud: the answer gets a short line to say.
-    #[serde(default)]
-    pub spoken: bool,
 }
 
 /// What a button does.
@@ -356,8 +353,6 @@ pub struct AssistantAnswer {
     pub reply: String,
     pub sections: Vec<AssistantSection>,
     pub actions: Vec<AssistantAction>,
-    /// A short line to say aloud (asked aloud only).
-    pub said: Option<String>,
 }
 
 /// Asks the assistant: it reads the person's libraries through tools and answers with words,
@@ -414,6 +409,8 @@ pub async fn ask(
         .collect();
     let client = &state.metadata.http.client;
     let started = Instant::now();
+    // Every title the tools showed the model: what a reply names becomes tiles.
+    let mut found = Vec::new();
     for step in 0..=MAX_STEPS {
         // Out of steps or time: it answers with what it found.
         let last_step = step == MAX_STEPS || started.elapsed() > MAX_TIME;
@@ -423,24 +420,22 @@ pub async fn ask(
             .map_err(model_failed)?;
         ai::record(&state.db, model_id, usage).await?;
         if let Some(answer) = reply.calls.iter().find(|c| c.name == "answer") {
-            return Ok(Json(tools.answer(&answer.args, body.spoken).await?));
+            return Ok(Json(tools.answer(&answer.args, &found).await?));
         }
         if reply.calls.is_empty() || last_step {
-            // Words only: an answer without tiles.
+            // Words only (small models often skip `answer`): the titles it names still show as tiles.
             let text = reply
                 .text
                 .unwrap_or_else(|| "I couldn't find an answer.".into());
-            return Ok(Json(AssistantAnswer {
-                said: body.spoken.then(|| text.clone()),
-                reply: text,
-                sections: Vec::new(),
-                actions: Vec::new(),
-            }));
+            return Ok(Json(tools.answer(&json!({ "reply": text }), &found).await?));
         }
         let mut results = Vec::new();
         for call in &reply.calls {
             let text = match tools.run(call).await {
-                Ok(text) => clip(text),
+                Ok(text) => {
+                    titles_in(&text, &mut found);
+                    clip(text)
+                }
                 Err(problem) => format!("error: {problem}"),
             };
             results.push((call.id.clone(), text));
@@ -509,15 +504,120 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
          Use the tools to find real titles of this person's libraries: never invent a title or an id. \
          `find_titles` filters by kinds, genres, years, rating and unwatched across libraries; genre names \
          must be exact: read them with `list_genres`. Prefer titles they haven't watched for suggestions. \
+         `search` finds an artist or a show by name; `get_title` on it lists its albums or seasons: never \
+         say someone has none without reading them. \
          For a title the server doesn't have, use `find_to_request` and propose a `request` action.\n\
          You never change anything yourself: you propose actions as buttons the person presses \
          (play, shuffle, queue, radio, save_playlist, request, follow, rematch, open).\n\
          Finish by calling `answer` exactly once: a short reply, sections of item ids to show as tiles \
-         (most relevant first, up to 12 each), and the actions.\n\
+         (most relevant first, up to 12 each), and the actions. Titles always go in sections, never in \
+         the reply: the reply is one or two sentences of plain text, without lists or markdown.\n\
          Their libraries: {libraries}\n{context}",
         name = user.display_name,
         context = context.join("\n"),
     ))
+}
+
+/// The titles (id, title) of every item in a tool's JSON result, once each.
+fn titles_in(text: &str, found: &mut Vec<(i64, String)>) {
+    fn walk(value: &Value, found: &mut Vec<(i64, String)>) {
+        match value {
+            Value::Array(list) => list.iter().for_each(|v| walk(v, found)),
+            Value::Object(object) => {
+                if let (Some(id), Some(title), true) = (
+                    object.get("id").and_then(Value::as_i64),
+                    object.get("title").and_then(Value::as_str),
+                    object.contains_key("kind"),
+                ) && !found.iter().any(|(seen, _)| *seen == id)
+                {
+                    found.push((id, title.to_owned()));
+                }
+                object.values().for_each(|v| walk(v, found));
+            }
+            _ => {}
+        }
+    }
+    if let Ok(value) = serde_json::from_str::<Value>(text) {
+        walk(&value, found);
+    }
+}
+
+/// Where `title` first stands as whole words in `text` (both lower case).
+fn whole(text: &str, title: &str) -> Option<usize> {
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text.match_indices(title).map(|(at, _)| at).find(|&at| {
+        !word(text[..at].chars().next_back()) && !word(text[at + title.len()..].chars().next())
+    })
+}
+
+/// The ids of the `found` titles a reply names, in the order it names them (where one title
+/// holds another, as "Alien" in "Aliens vs. Predator", the longer one).
+fn named_titles(reply: &str, found: &[(i64, String)]) -> Vec<i64> {
+    let text = reply.to_lowercase();
+    let mut hits: Vec<(usize, usize, i64)> = found
+        .iter()
+        .filter(|(_, title)| title.chars().count() >= 2)
+        .filter_map(|(id, title)| {
+            let title = title.to_lowercase();
+            whole(&text, &title).map(|at| (at, title.len(), *id))
+        })
+        .collect();
+    hits.sort_by_key(|&(at, len, _)| (at, std::cmp::Reverse(len)));
+    let mut end = 0;
+    let mut ids = Vec::new();
+    for (at, len, id) in hits {
+        if at >= end || ids.is_empty() {
+            ids.push(id);
+            end = at + len;
+        }
+    }
+    ids
+}
+
+/// A reply as the panel shows it: without markdown, and without the list lines naming titles
+/// that show as tiles (nor a heading left over them).
+fn plain_reply(reply: &str, shown: &[&str]) -> String {
+    let shown: Vec<String> = shown.iter().map(|t| t.to_lowercase()).collect();
+    let lines: Vec<String> = reply
+        .lines()
+        .map(|line| {
+            line.replace("**", "")
+                .replace("__", "")
+                .trim_start_matches('#')
+                .trim_end()
+                .to_owned()
+        })
+        .collect();
+    let listed = |line: &str| {
+        let item = line.trim_start();
+        let marker = item.starts_with(['-', '*', '•'])
+            || item
+                .split_once(['.', ')'])
+                .is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        let lower = item.to_lowercase();
+        marker && shown.iter().any(|t| whole(&lower, t).is_some())
+    };
+    let mut dropped = vec![false; lines.len()];
+    // From the end: a line ending in ":" goes when what follows it went.
+    for i in (0..lines.len()).rev() {
+        if listed(&lines[i]) {
+            dropped[i] = true;
+        } else if lines[i].trim_start().ends_with(':') {
+            let next = (i + 1..lines.len()).find(|&j| !lines[j].trim().is_empty());
+            dropped[i] = next.is_some_and(|j| dropped[j]);
+        }
+    }
+    let mut out: Vec<&str> = Vec::new();
+    for (line, gone) in lines.iter().zip(dropped) {
+        if gone || (line.trim().is_empty() && out.last().is_none_or(|l| l.trim().is_empty())) {
+            continue;
+        }
+        out.push(line);
+    }
+    while out.last().is_some_and(|l| l.trim().is_empty()) {
+        out.pop();
+    }
+    out.join("\n")
 }
 
 fn clip(mut text: String) -> String {
@@ -533,7 +633,7 @@ fn clip(mut text: String) -> String {
 }
 
 /// Keeps only what helps a model choose: an item's id, kind, title, year, genres, overview
-/// (shortened) and whether it was watched; other objects as they are.
+/// (shortened), whether it was watched, its credits and children (compacted too); other objects as they are.
 fn compact(value: Value) -> Value {
     const KEEP: &[&str] = &[
         "id",
@@ -547,6 +647,8 @@ fn compact(value: Value) -> Value {
         "index_number",
         "child_count",
         "air_date",
+        "children",
+        "credits",
     ];
     match value {
         Value::Array(list) => Value::Array(list.into_iter().map(compact).collect()),
@@ -562,7 +664,7 @@ fn compact(value: Value) -> Value {
                         ("overview", Value::String(text)) => {
                             Value::String(text.chars().take(240).collect())
                         }
-                        (_, value) => value,
+                        (_, value) => compact(value),
                     };
                     kept.insert(key, value);
                 }
@@ -596,7 +698,8 @@ fn tool_defs(admin: bool) -> Vec<ToolDef> {
         ),
         tool(
             "get_title",
-            "One title with its details: overview, genres, cast and crew, seasons or tracks.",
+            "One title with its details (overview, genres, cast and crew) and what it holds: an artist's \
+             albums, an album's tracks, a show's seasons, a season's episodes.",
             json!({ "id": id("Item id") }),
             &["id"],
         ),
@@ -702,7 +805,6 @@ fn tool_defs(admin: bool) -> Vec<ToolDef> {
         "Your answer to the person: call it once, at the end.",
         json!({
             "reply": text("What you say: short"),
-            "said": text("A shorter line to say aloud"),
             "sections": { "type": "array", "items": { "type": "object", "properties": {
                 "title": text("The row's title"), "item_ids": ids("Item ids, most relevant first"),
             }, "required": ["title", "item_ids"] } },
@@ -767,7 +869,25 @@ impl Tools<'_> {
                 ))
                 .await
             }
-            "get_title" => self.read(format!("/items/{}", arg_i64(args, "id")?)).await,
+            "get_title" => {
+                let id = arg_i64(args, "id")?;
+                let mut title = serde_json::from_str::<Value>(
+                    &self.api(Method::GET, &format!("/items/{id}"), None).await?,
+                )
+                .map_err(|e| e.to_string())?;
+                // What it holds: an artist's albums, an album's tracks, a show's seasons, a season's episodes.
+                if matches!(
+                    title["kind"].as_str(),
+                    Some("artist" | "album" | "show" | "season")
+                ) {
+                    let children = self
+                        .api(Method::GET, &format!("/items/{id}/children"), None)
+                        .await?;
+                    title["children"] =
+                        serde_json::from_str(&children).map_err(|e| e.to_string())?;
+                }
+                Ok(compact(title).to_string())
+            }
             "list_genres" => {
                 self.read(format!(
                     "/libraries/{}/genres",
@@ -925,7 +1045,11 @@ impl Tools<'_> {
     }
 
     /// The model's `answer`, checked: tiles of titles this person may see, actions they may use.
-    async fn answer(&self, args: &Value, spoken: bool) -> Result<AssistantAnswer, ApiError> {
+    async fn answer(
+        &self,
+        args: &Value,
+        found: &[(i64, String)],
+    ) -> Result<AssistantAnswer, ApiError> {
         let admin = is_admin(self.current);
         let mut sections = Vec::new();
         let mut seen = HashSet::new();
@@ -996,19 +1120,31 @@ impl Tools<'_> {
                 actions.push(action);
             }
         }
-        let reply = args["reply"].as_str().unwrap_or_default().to_owned();
-        let said = spoken.then(|| {
-            args["said"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&reply)
-                .to_owned()
-        });
+        let mut reply = args["reply"].as_str().unwrap_or_default().to_owned();
+        // Titles the reply lists without tiles: shown as tiles, in the order it names them.
+        if sections.is_empty() {
+            let mut items = Vec::new();
+            for id in named_titles(&reply, found) {
+                if let Ok(item) = visible_item(self.state, self.current, id).await {
+                    items.push(item);
+                }
+            }
+            if !items.is_empty() {
+                sections.push(AssistantSection {
+                    title: String::new(),
+                    items,
+                });
+            }
+        }
+        let shown: Vec<&str> = sections
+            .iter()
+            .flat_map(|s| s.items.iter().map(|i| i.title.as_str()))
+            .collect();
+        reply = plain_reply(&reply, &shown);
         Ok(AssistantAnswer {
             reply,
             sections,
             actions,
-            said,
         })
     }
 }
@@ -1166,11 +1302,45 @@ mod tests {
         let item = json!({ "id": 1, "kind": "movie", "title": "Heat", "year": 1995, "poster_url": "/p",
             "colors": { "a": 1 }, "overview": "x".repeat(500), "genres": ["Crime"] });
         let kept = compact(json!({ "items": [item], "count": 1 }));
+        let muse = compact(
+            json!({ "id": 2, "kind": "artist", "title": "Muse", "poster_url": "/p",
+            "children": [{ "id": 3, "kind": "album", "title": "Absolution", "poster_url": "/a" }] }),
+        );
+        assert_eq!(muse["children"][0]["title"], "Absolution");
+        assert!(muse["children"][0].get("poster_url").is_none());
         assert_eq!(kept["count"], 1);
         let heat = &kept["items"][0];
         assert_eq!(heat["title"], "Heat");
         assert!(heat.get("poster_url").is_none() && heat.get("colors").is_none());
         assert_eq!(heat["overview"].as_str().unwrap().len(), 240);
+    }
+
+    #[test]
+    fn a_reply_listing_titles_gets_them_as_tiles() {
+        let mut found = Vec::new();
+        titles_in(
+            &json!({ "items": [
+                { "id": 1, "kind": "movie", "title": "28 Days Later" },
+                { "id": 2, "kind": "movie", "title": "28 Years Later" },
+                { "id": 3, "kind": "movie", "title": "28 Years Later: The Bone Temple" },
+                { "id": 4, "kind": "movie", "title": "Alien" },
+                { "id": 5, "kind": "movie", "title": "Up" },
+            ] })
+            .to_string(),
+            &mut found,
+        );
+        let reply = "Great! Here are horror films you haven't seen:\n\n**Top picks:**\n\n\
+            1. **28 Years Later: The Bone Temple** (2026) - A new chapter\n\
+            2. **28 Days Later** (2002) - A virus escapes\n\n\
+            Would you like to play one? Something upbeat would be odd.";
+        // In the order named; the Bone Temple, not the shorter title inside it; not "up" in "upbeat".
+        assert_eq!(named_titles(reply, &found), [3, 1]);
+        assert_eq!(
+            plain_reply(reply, &["28 Days Later", "28 Years Later: The Bone Temple"]),
+            "Would you like to play one? Something upbeat would be odd."
+        );
+        // Words without tiles keep their text, without markdown.
+        assert_eq!(plain_reply("**Hi**\n- one", &[]), "Hi\n- one");
     }
 
     #[test]

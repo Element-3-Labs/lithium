@@ -1,4 +1,4 @@
-import { type HereAction, interpret, type PlayerCommand, type Reply, reply, saidAloud } from '@lithium/core'
+import { type HereAction, interpret, type PlayerCommand, type Reply, reply } from '@lithium/core'
 import { toast } from 'sonner'
 import { paletteCommands, setPaletteOpen } from './commandPalette'
 import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
@@ -6,7 +6,6 @@ import { shell } from './connection'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
 import { spokenLanguage } from './language'
-import { speak } from './speak'
 
 /**
  * Voice: hold ⌥ Space and speak, then release; or tap the mic button and speak (it acts once you stop). Player commands act at once; anything
@@ -19,14 +18,8 @@ export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: strin
 export const voice = createStore<VoiceState | null>(null)
 
 let clearing: ReturnType<typeof setTimeout> | undefined
-/**
- * The command is done: shows what happened ("Playing Daft Punk"), then the pill goes. Only a
- * command that couldn't act ("Nothing playing") says `spoken` aloud, in the spoken language.
- */
-export function voiceDone(result: string, spoken?: Reply) {
-  // An agent's command shows its result but never talks.
-  if (spoken && !quiet && saidAloud(spoken)) speak(reply(spokenLanguage(), spoken))
-  quiet = false
+/** The command is done: shows what happened ("Playing Daft Punk"), then the pill goes. Nothing is said aloud. */
+export function voiceDone(result: string) {
   clearTimeout(clearing)
   voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))
   clearing = setTimeout(() => voice.set(null), 2500)
@@ -207,9 +200,6 @@ const ELSEWHERE: Partial<Record<HereAction, () => Reply>> = {
   shuffle: () => ({ key: queue.get() ? (shuffleQueue(), 'queue-shuffled') : 'nothing-to-shuffle' }),
 }
 
-/** What a page's action says once done ("play" on an artist's page: "Playing"). */
-const HERE_REPLY: Record<HereAction, Reply['key']> = { play: 'play', shuffle: 'shuffle', start: 'from-start', queue: 'queue', 'play next': 'play-next', watched: 'watched', favorite: 'favorite', later: 'later', download: 'download' }
-
 /** How long a page's action may take before the pill says so and goes. */
 const ACTION_MS = 6000
 
@@ -220,7 +210,7 @@ function actHere(action: HereAction) {
     const run = found.run
     const late = new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), ACTION_MS))
     return void Promise.race([Promise.resolve().then(run), late]).then(
-      (outcome) => (outcome === 'late' ? voiceDone(`Still working on “${found.label}”`, { key: 'still-working' }) : voiceDone(found.label, { key: HERE_REPLY[action] })),
+      (outcome) => (outcome === 'late' ? voiceDone(`Still working on “${found.label}”`) : voiceDone(found.label)),
       (e: Error) => {
         answer({ key: 'failed' })
         toast.error(e.message)
@@ -229,14 +219,14 @@ function actHere(action: HereAction) {
   }
   const elsewhere = ELSEWHERE[action]
   if (elsewhere) return answer(elsewhere())
-  voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`, { key: 'nothing-here' })
+  voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`)
 }
 
 /** A volume change asked by voice, for the player to apply (with when, so the same change twice counts). */
 export const voiceVolume = createStore<{ by?: number; mute?: boolean; at: number } | null>(null)
 
-/** Shows a reply in English (the UI's language) and says it in the spoken one. */
-const answer = (spoken: Reply) => voiceDone(reply('en', spoken).text, spoken)
+/** Shows a reply, in English (the UI's language). */
+const answer = (said: Reply) => voiceDone(reply('en', said).text)
 
 const PLAYER: Record<PlayerCommand, () => Reply> = {
   pause: () => {
@@ -257,12 +247,8 @@ const PLAYER: Record<PlayerCommand, () => Reply> = {
   mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), { key: 'muted' }),
 }
 
-/** The next result is an agent's: shown, not said aloud. */
-let quiet = false
-
 /** An agent's command in words ("play Sintel"), run like a voice command: what came of it, in words. */
 export function actForAgent(said: string, waitMs = 8000): Promise<string> {
-  quiet = true
   const before = voice.get()
   return new Promise((resolve) => {
     const finish = (result: string) => {

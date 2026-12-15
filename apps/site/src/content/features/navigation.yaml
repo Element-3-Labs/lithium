@@ -27,9 +27,9 @@ sections:
     alt: A Mac launcher finding the album Discovery by Daft Punk to play or queue, with Lithium's Now Playing, Downloads and Requests commands
     soon: true
   - heading: Say it
-    body: Hold ⌥ Space and say what you want, or tap the mic and speak; it acts once you stop talking. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette. Lithium answers aloud, in your language.
+    body: Hold ⌥ Space and say what you want, or tap the mic and speak; it acts once you stop talking. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette. What it did shows on screen.
     points:
-      - Commands in English and French, with spoken replies
+      - Commands in English and French
       - In the browser where it supports speech recognition
       - On-device recognition in the Mac desktop app, from any app
     diagram: VoiceCommand

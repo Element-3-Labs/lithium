@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 /// A stand-in model speaking OpenAI's chat completions, scripted by what it's asked:
 /// - "horror": finds horror movies with `find_titles`, then answers with what came back plus
 ///   item 103 (a title the asker can't see) and a `follow` button (admins only);
+/// - "in words": finds them too, then answers in markdown text without calling `answer`;
+/// - "albums of Muse": reads the artist (201) with `get_title`, then shows the albums it holds;
 /// - "loop": searches forever, until only `answer` is offered;
 /// - a recap (structured output): checks it's never told the next episode, and recaps.
 async fn stub(calls: Arc<AtomicUsize>) -> String {
@@ -63,11 +65,26 @@ async fn stub(calls: Arc<AtomicUsize>) -> String {
                 if first.contains("loop") {
                     return tool_call("search", json!({ "query": "anything" }));
                 }
+                if first.contains("albums of") {
+                    if last["role"] == "user" {
+                        return tool_call("get_title", json!({ "id": 201 }));
+                    }
+                    let artist: Value = serde_json::from_str(last["content"].as_str().unwrap()).unwrap();
+                    let ids: Vec<i64> = artist["children"].as_array().unwrap().iter().filter_map(|a| a["id"].as_i64()).collect();
+                    return tool_call("answer", json!({ "reply": "Your Muse albums.", "sections": [{ "title": "Muse", "item_ids": ids }] }));
+                }
                 if last["role"] == "user" {
                     return tool_call("find_titles", json!({ "kinds": ["movie"], "genres": ["Horror"] }));
                 }
                 // The tool's answer: the preview's items.
                 let found: Value = serde_json::from_str(last["content"].as_str().unwrap()).unwrap();
+                if first.contains("in words") {
+                    let list: Vec<String> = found["items"].as_array().unwrap().iter().enumerate()
+                        .map(|(n, i)| format!("{}. **{}** ({}) - scary", n + 1, i["title"].as_str().unwrap(), i["year"]))
+                        .collect();
+                    let content = format!("Here you go:\n\n{}\n\nEnjoy!", list.join("\n"));
+                    return axum::Json(json!({ "choices": [{ "message": { "content": content } }] }));
+                }
                 let mut ids: Vec<i64> = found["items"]
                     .as_array()
                     .unwrap()
@@ -78,7 +95,7 @@ async fn stub(calls: Arc<AtomicUsize>) -> String {
                 tool_call(
                     "answer",
                     json!({
-                        "reply": "Two scary ones.", "said": "Here are two.",
+                        "reply": "Two scary ones.",
                         "sections": [{ "title": "Horror tonight", "item_ids": ids }],
                         "actions": [
                             { "kind": "play", "label": "Play", "item_ids": [ids[0]] },
@@ -120,6 +137,10 @@ async fn the_assistant_answers_with_what_the_asker_may_see() {
            (102, 1, 'movie', 'The Thing', 'thing', 'thing', 'x', '[\"Horror\"]'),
            (104, 1, 'movie', 'Heat', 'heat', 'heat', 'x', '[\"Crime\"]'),
            (103, 2, 'movie', 'Hidden', 'hidden', 'hidden', 'x', '[\"Horror\"]')",
+        "INSERT INTO items (id, library_id, kind, title, sort_title, match_key, added_at, parent_id) VALUES
+           (201, 1, 'artist', 'Muse', 'muse', 'muse', 'x', NULL),
+           (202, 1, 'album', 'Absolution', 'absolution', 'absolution', 'x', 201),
+           (203, 1, 'album', 'Origin of Symmetry', 'origin', 'origin', 'x', 201)",
     ] {
         sql(&state, statement).await;
     }
@@ -159,6 +180,7 @@ async fn the_assistant_answers_with_what_the_asker_may_see() {
         (json!(true), json!(model_id))
     );
 
+    // `spoken`, sent by older apps, is ignored.
     let ask =
         |text: &str| json!({ "messages": [{ "role": "user", "text": text }], "spoken": true });
     let answered = call(
@@ -172,7 +194,7 @@ async fn the_assistant_answers_with_what_the_asker_may_see() {
     assert_eq!(answered.status(), StatusCode::OK);
     let answer = json(answered).await;
     assert_eq!(answer["reply"], "Two scary ones.");
-    assert_eq!(answer["said"], "Here are two.");
+    assert!(answer.get("said").is_none(), "nothing is said aloud");
     // Sam's horror movies as tiles; the hidden one the model named is left out.
     let titles: Vec<&str> = answer["sections"][0]["items"]
         .as_array()
@@ -197,6 +219,48 @@ async fn the_assistant_answers_with_what_the_asker_may_see() {
         .await
         .unwrap();
     assert_eq!(usage, 2);
+
+    // An artist read with `get_title` comes with its albums.
+    let albums = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/assistant",
+            Some(&sam),
+            Some(ask("albums of Muse")),
+        )
+        .await,
+    )
+    .await;
+    let mut names: Vec<&str> = albums["sections"][0]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["Absolution", "Origin of Symmetry"], "{albums}");
+
+    // A model that lists its titles in words, without `answer`: they show as tiles, not as text.
+    let worded = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/assistant",
+            Some(&sam),
+            Some(ask("in words")),
+        )
+        .await,
+    )
+    .await;
+    let tiles: Vec<&str> = worded["sections"][0]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(tiles.len(), 2, "{worded}");
+    assert_eq!(worded["reply"], "Enjoy!");
 
     // A model that never stops searching gets 8 rounds, then only `answer`.
     calls.store(0, Ordering::SeqCst);

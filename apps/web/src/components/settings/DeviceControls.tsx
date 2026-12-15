@@ -11,7 +11,6 @@ import { notifications, requestNotificationPermission, setNotifications } from '
 import { offlinePrefs, setOfflinePrefs } from '@/lib/offline/actions'
 import { scoreIcons, setScoreIcons } from '@/lib/ratingPrefs'
 import { isApp, type Remember, remember, setRemember } from '@/lib/remember'
-import { answerAloud, setAnswerAloud } from '@/lib/speak'
 import { cn } from '@/lib/utils'
 
 // The switches and choices of this device's settings, shared by the settings pages.
@@ -205,16 +204,3 @@ export function MediaKeysSwitch() {
   return <Switch checked={on} onCheckedChange={setMediaKeys} aria-labelledby="media-keys-heading" />
 }
 
-/** This device's choice: voice commands answer aloud. */
-export function AnswerAloudSwitch() {
-  const on = answerAloud.use()
-  return (
-    <label className="flex cursor-pointer items-start justify-between gap-6">
-      <span>
-        <span className="block font-medium">Answer aloud on this device</span>
-        <span className="mt-1 block text-sm text-muted-foreground">Voice commands say when they can’t do what you asked, in the language you speak (English or French; other languages hear English). What they did shows on screen.</span>
-      </span>
-      <Switch checked={on} onCheckedChange={setAnswerAloud} aria-label="Answer aloud on this device" />
-    </label>
-  )
-}

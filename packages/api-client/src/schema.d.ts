@@ -5832,8 +5832,6 @@ export interface components {
         AssistantAnswer: {
             actions: components["schemas"]["AssistantAction"][];
             reply: string;
-            /** @description A short line to say aloud (asked aloud only). */
-            said?: string | null;
             sections: components["schemas"]["AssistantSection"][];
         };
         /** @description Where the person is, so "this", "who's that actor" and "we" make sense. */
@@ -5875,8 +5873,6 @@ export interface components {
             language?: string | null;
             /** @description The conversation so far, the newest last (a person's message). */
             messages: components["schemas"]["AssistantMessage"][];
-            /** @description Asked aloud: the answer gets a short line to say. */
-            spoken?: boolean;
         };
         /** @description A row of titles in an answer. */
         AssistantSection: {

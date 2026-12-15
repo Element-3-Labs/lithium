@@ -1,6 +1,6 @@
 // Languages on a blank server: the wizard asks the owner's spoken and content languages (saved on the profile,
-// the content one as the server's metadata language); a voice command is heard in the spoken language and
-// answered aloud in it when it can't act (what it did shows, unsaid); Settings → Languages changes it. Speech recognition and text-to-speech are faked.
+// the content one as the server's metadata language); a voice command is heard in the spoken language, and its
+// reply shows on screen, never said aloud; Settings → Languages changes it. Speech recognition and text-to-speech are faked.
 // Usage: LITHIUM_URL=http://localhost:18895 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/languages.mjs
 import { chromium, webkit } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
@@ -42,8 +42,8 @@ try {
     await page.getByLabel(label, { exact: true }).click()
     await page.getByRole('option', typeof option === 'string' ? { name: option, exact: true } : { name: option }).click()
   }
-  /** Says `words` (by default "next", with nothing playing: it can't act, so it answers aloud). */
-  async function command(expectText, expectLang, words = 'next') {
+  /** Says `words` (by default "next", with nothing playing: it can't act): the reply shows, nothing is said. */
+  async function command(expectText, words = 'next') {
     await page.locator('body').click({ position: { x: 600, y: 10 } })
     await page.evaluate((w) => ((window.__spoken = []), (window.__words = w)), words)
     await page.keyboard.down('Alt')
@@ -51,9 +51,9 @@ try {
     await page.waitForTimeout(300)
     await page.keyboard.up('Space')
     await page.keyboard.up('Alt')
-    await page.waitForFunction(() => window.__spoken.length > 0, null, { timeout: 5000 }).catch(() => fail('nothing was said'))
-    const said = await page.evaluate(() => window.__spoken.at(-1))
-    if (said.text !== expectText || said.lang !== expectLang) fail(`said ${JSON.stringify(said)}, expected “${expectText}” in ${expectLang}`)
+    await page.getByText(expectText, { exact: true }).first().waitFor({ timeout: 5000 }).catch(() => fail(`“${expectText}” didn’t show`))
+    await page.waitForTimeout(500)
+    if ((await page.evaluate(() => window.__spoken.length)) !== 0) fail(`it spoke: ${JSON.stringify(await page.evaluate(() => window.__spoken))}`)
   }
 
   step('the wizard asks both languages, preset to the device’s')
@@ -79,11 +79,11 @@ try {
   const metadata = await get('/api/v1/settings/metadata')
   if (metadata.language !== 'de-DE') fail(`metadata language: ${metadata.language}`)
 
-  step('a voice command is heard in French and answered aloud in French')
+  step('a voice command is heard in French, and its reply shows without a word said')
   await page.goto(base)
   await page.waitForURL(`${base}/`)
   await shown(page)
-  await command('Rien après celle-ci', 'fr-FR', 'suivant')
+  await command('Nothing after this one', 'suivant')
   if ((await page.evaluate(() => window.__heardIn.at(-1))) !== 'fr-FR') fail('not recognized in French')
 
   step('Settings → Languages: back to English')
@@ -93,7 +93,7 @@ try {
   await page.waitForFunction(async () => true)
   await page.getByText('Saved').first().waitFor({ timeout: 5000 }).catch(() => fail('the new language was not saved'))
   await page.screenshot({ path: `${out}/languages-settings-${name}.png` })
-  await command('Nothing after this one', 'en-US')
+  await command('Nothing after this one')
 
   step('a command that did what was asked shows it, without saying it aloud')
   await page.locator('body').click({ position: { x: 600, y: 10 } })
@@ -107,17 +107,6 @@ try {
   await page.waitForTimeout(500)
   if ((await page.evaluate(() => window.__spoken.length)) !== 0) fail('it said aloud what it did')
 
-  step('"Answer aloud on this device" off: silent')
-  await page.getByRole('button', { name: /^Spoken replies/ }).click()
-  await page.getByRole('switch', { name: 'Answer aloud on this device' }).click()
-  await page.evaluate(() => ((window.__spoken = []), (window.__words = 'next')))
-  await page.keyboard.down('Alt')
-  await page.keyboard.down('Space')
-  await page.waitForTimeout(300)
-  await page.keyboard.up('Space')
-  await page.keyboard.up('Alt')
-  await page.waitForTimeout(1500)
-  if ((await page.evaluate(() => window.__spoken.length)) !== 0) fail('it spoke with Answer aloud off')
   console.log(`✓ [${name}] languages`)
 } finally {
   await browser.close()

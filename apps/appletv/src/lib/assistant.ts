@@ -51,7 +51,7 @@ export async function ask(api: ApiClient, key: string, question: string, path: s
   thinking.set(true)
   const settle = (done: Partial<Exchange>) => conversation.set((c) => (c.key === key ? { ...c, exchanges: c.exchanges.map((e, i) => (i === at ? { ...e, ...done } : e)) } : c))
   try {
-    settle({ answer: await unwrap(api.POST('/api/v1/assistant', { body: { messages: messagesOf(before, text), context: context(key, path), spoken: false } })) })
+    settle({ answer: await unwrap(api.POST('/api/v1/assistant', { body: { messages: messagesOf(before, text), context: context(key, path) } })) })
   } catch (e) {
     settle({ error: (e as Error).message })
   } finally {

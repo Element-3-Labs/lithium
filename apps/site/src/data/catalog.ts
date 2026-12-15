@@ -19,7 +19,6 @@ export const catalog: Group[] = [
       { title: 'Voice commands', text: 'Hold ⌥ Space, or tap the mic, and say “play Sintel” or “next”. English and French.', href: '/features/navigation/' },
       { title: 'On-device voice on Mac', text: 'The desktop app recognizes speech on your Mac, from any app, with a small floating pill.', href: '/features/navigation/' },
       { title: 'Dictate instead of typing', text: 'Hold the mic in any text field and speak; made for TVs, where typing with a remote is a chore.', href: '/features/navigation/' },
-      { title: 'Spoken replies', text: 'Voice commands say what they did, in the language you speak (English or French).', href: '/features/navigation/' },
       { title: 'Your languages', text: 'Each profile picks the language it speaks and the language of descriptions; the device’s by default.', href: '/features/navigation/' },
       { title: 'Search everything', text: 'One search across every server and library: movies, shows, episodes, albums, songs and people.' },
       { title: 'Library views', text: 'Sort and filter, jump by letter, decade or score, and grids that keep loading as you scroll.' },

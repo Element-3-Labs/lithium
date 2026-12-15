@@ -12,7 +12,7 @@ import { clearMatch, nothingHere, parseVerb, VERB_LABEL, type Verb } from './voi
  * opens the system keyboard (components/VoiceHost.tsx), where holding Siri dictates, and the words act as the web's do. Player
  * commands act at once; anything else is looked for, as the web's quick finder does, and a clear
  * match runs ("play Muse"); otherwise Search opens with the words, to choose.
- * shortcut: replies show, never spoken: the app has no speech synthesis (expo-speech would bring it).
+ * Replies show, never spoken.
  */
 
 /** Where a command is: being worked out, or done with what it did (web `VoiceState`). */

@@ -20,8 +20,7 @@ const subtitleModes: { value: Schemas['SubtitleMode']; label: string }[] = [
 ]
 
 /**
- * web pages/settings/languages.tsx, of the server chosen in "Settings for". Spoken replies (this
- * device's voice answers) are left out: the TV has no speech synthesis.
+ * web pages/settings/languages.tsx, of the server chosen in "Settings for".
  */
 export default perServer(Screen)
 

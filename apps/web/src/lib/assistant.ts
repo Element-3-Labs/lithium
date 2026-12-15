@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { spokenLanguage } from './language'
 import { playableOf, playNow, addToQueue, queue, startRadio, shufflePlay } from './queue'
 import { activeKey, api } from './servers'
-import { speak } from './speak'
 import { createStore } from './store'
 
 /**
@@ -72,7 +71,7 @@ function context(): Schemas['AssistantContext'] {
 
 let asking: AbortController | null = null
 
-/** Asks the assistant; the answer joins the conversation. `spoken`: the reply is also said aloud. */
+/** Asks the assistant; the answer joins the conversation. `spoken`: asked by voice, so it answers in the spoken language. */
 export async function ask(question: string, { spoken = false } = {}) {
   const text = question.trim()
   const server = activeKey()
@@ -89,12 +88,11 @@ export async function ask(question: string, { spoken = false } = {}) {
   try {
     const answer = await unwrap(
       api(server).POST('/api/v1/assistant', {
-        body: { messages: messagesOf(before, text), context: context(), language: spoken ? spokenLanguage() : navigator.language, spoken },
+        body: { messages: messagesOf(before, text), context: context(), language: spoken ? spokenLanguage() : navigator.language },
         signal: controller.signal,
       }),
     )
     settle({ answer })
-    if (spoken && answer.said) speak({ text: answer.said, lang: spokenLanguage() })
   } catch (e) {
     if (controller.signal.aborted) return
     settle({ error: (e as Error).message })
