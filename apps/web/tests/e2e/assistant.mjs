@@ -1,4 +1,5 @@
-// The AI assistant: the admin connects a model and makes it everyone's; the floating button sits at the
+// The AI assistant: the admin connects a model and makes it everyone's (and can close the server's
+// models to one person, who is then asked for their own); the floating button sits at the
 // bottom right and rises above the music bar; ⌘I (Ctrl+I) opens the chat; a question turns the ring and
 // answers with tiles and buttons that act only when pressed (Save as playlist, Play); the person's
 // settings hide the button (⌘I still opens it). The shortcuts list's ⌘I is checked in shortcuts.mjs.
@@ -138,6 +139,40 @@ try {
   if (await page.locator('[data-assistant-button]').count()) throw new Error('the button still shows')
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+KeyI' : 'Control+KeyI')
   await page.getByRole('dialog', { name: 'Assistant' }).waitFor()
+
+  step('the admin closes the server’s models to Sam; Sam is asked for a model of their own')
+  await page.goto(server('/users'))
+  const sams = page.getByRole('listitem').filter({ has: page.getByText('Sam', { exact: true }) })
+  await sams.getByRole('button', { name: 'Edit' }).click()
+  let dialog = page.getByRole('dialog', { name: 'Edit Sam' })
+  const open = dialog.getByRole('switch', { name: 'Can use this server’s AI models' })
+  if ((await open.getAttribute('aria-checked')) !== 'true') throw new Error('the server’s models are closed to Sam by default')
+  await open.click()
+  await dialog.getByText('Their assistant answers only with a model they add themselves').waitFor()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  const sam = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  sam.on('pageerror', (e) => errors.push(e.message))
+  await sam.goto(`${base}/login`)
+  await sam.getByLabel('Username').fill('sam')
+  await sam.getByLabel('Password').fill('a long password')
+  await sam.getByRole('button', { name: 'Sign in' }).click()
+  await sam.waitForURL(`${base}/`)
+  await shown(sam)
+  await sam.waitForTimeout(500)
+  if (await sam.locator('[data-assistant-button]').count()) throw new Error('Sam has the button without a model')
+  await sam.goto(`${base}/settings/assistant`)
+  await sam.getByText('This server’s AI models aren’t open to you').waitFor()
+  await sam.getByText('Add a model of your own').first().waitFor()
+
+  step('opened again, the server’s default answers Sam')
+  await sams.getByRole('button', { name: 'Edit' }).click()
+  dialog = page.getByRole('dialog', { name: 'Edit Sam' })
+  await dialog.getByRole('switch', { name: 'Can use this server’s AI models' }).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await sam.reload()
+  await sam.getByText('Answers with Fake model').waitFor()
 
   if (errors.length) throw new Error(errors.join('\n'))
   console.log('✓ assistant')

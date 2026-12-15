@@ -40,6 +40,8 @@ pub struct UpdateUser {
     pub requests: Option<RequestPermission>,
     /// Whether they may download media (when the server allows downloads).
     pub downloads: Option<bool>,
+    /// Whether they may use the server's AI models; without it, only a model of their own.
+    pub server_ai: Option<bool>,
     /// Titles tagged with any of these stay hidden (also an episode whose show has the tag).
     /// Only for role `user`.
     pub blocked_tags: Option<Vec<String>>,
@@ -284,6 +286,7 @@ pub async fn update(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
                           password_hash = coalesce(?, password_hash), max_age = ?,
                           requests = coalesce(?, requests), downloads = coalesce(?, downloads),
+                          server_ai = coalesce(?, server_ai),
                           blocked_tags = ?, allowed_tags = ?, schedule = ?
          WHERE id = ? RETURNING {USER_COLUMNS}"
     )))
@@ -293,6 +296,7 @@ pub async fn update(
     .bind(max_age)
     .bind(body.requests)
     .bind(body.downloads)
+    .bind(body.server_ai)
     .bind(sqlx::types::Json(&blocked_tags))
     .bind(allowed_tags.as_ref().map(sqlx::types::Json))
     .bind(schedule.as_ref().map(sqlx::types::Json))

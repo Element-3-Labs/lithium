@@ -8355,6 +8355,8 @@ export interface components {
             /** @description An admin can turn the assistant off for everyone. */
             enabled: boolean;
             models: components["schemas"]["AssistantModel"][];
+            /** @description Whether the server's models are open to them; when not, only a model of their own answers. */
+            server_models: boolean;
         };
         MyAssistantUpdate: {
             /**
@@ -10684,6 +10686,8 @@ export interface components {
             role?: null | components["schemas"]["Role"];
             /** @description Viewing hours (server time): outside them nothing plays; null removes them. */
             schedule?: components["schemas"]["Window"][] | null;
+            /** @description Whether they may use the server's AI models; without it, only a model of their own. */
+            server_ai?: boolean | null;
         };
         UpdateWanted: {
             /** @description Per-episode toggles, applied after `monitor`. */
@@ -10751,6 +10755,11 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @description When they may watch (the server's local time); null for any time. */
             schedule?: components["schemas"]["Window"][] | null;
+            /**
+             * @description Whether they may use the server's AI models (by default: local accounts yes, friends no).
+             *     Without it, the assistant answers them only with a model of their own.
+             */
+            server_ai: boolean;
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
             /** @description Others see this person's avatar on what they watched (Home → Top watched). */

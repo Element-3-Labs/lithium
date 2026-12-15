@@ -456,3 +456,102 @@ async fn translated_subtitles_keep_every_cue_and_its_timing() {
     assert_eq!(calls.load(Ordering::SeqCst), 3);
     assert_eq!(progress.last(), Some(&70));
 }
+
+#[tokio::test]
+async fn an_admin_decides_who_may_use_the_servers_models() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    let model = json!({ "name": "House", "kind": "ollama", "model": "m", "for_everyone": true });
+    let created = call(
+        &app,
+        Method::POST,
+        "/api/v1/models",
+        Some(&owner),
+        Some(model),
+    )
+    .await;
+    let model_id = json(created).await["id"].as_i64().unwrap();
+    let settings = json!({ "enabled": true, "default_model": model_id });
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/assistant/settings",
+        Some(&owner),
+        Some(settings),
+    )
+    .await;
+    let mine = |token: String| {
+        let app = app.clone();
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::GET,
+                    "/api/v1/me/assistant",
+                    Some(&token),
+                    None,
+                )
+                .await,
+            )
+            .await
+        }
+    };
+
+    // A local account may use them by default.
+    let sams = mine(sam.clone()).await;
+    assert_eq!(
+        (sams["server_models"].clone(), sams["effective"].clone()),
+        (json!(true), json!(model_id))
+    );
+
+    // Turned off: no server model is listed, chosen or used; the assistant waits for one of their own.
+    let off = call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/users/{sam_id}"),
+        Some(&owner),
+        Some(json!({ "server_ai": false })),
+    )
+    .await;
+    assert_eq!(off.status(), StatusCode::OK);
+    assert_eq!(json(off).await["server_ai"], false);
+    let sams = mine(sam.clone()).await;
+    assert_eq!(sams["server_models"], false);
+    assert_eq!(sams["models"], json!([]));
+    assert_eq!(sams["available"], false);
+    let chosen = call(
+        &app,
+        Method::PATCH,
+        "/api/v1/me/assistant",
+        Some(&sam),
+        Some(json!({ "model": model_id })),
+    )
+    .await;
+    assert_eq!(chosen.status(), StatusCode::BAD_REQUEST);
+    let asked = call(
+        &app,
+        Method::POST,
+        "/api/v1/assistant",
+        Some(&sam),
+        Some(json!({ "messages": [{ "role": "user", "text": "hi" }], "context": { "page": "/" } })),
+    )
+    .await;
+    assert_eq!(asked.status(), StatusCode::BAD_REQUEST);
+
+    // Their own model still answers them.
+    let own = json!({ "name": "Mine", "kind": "openai_compatible", "endpoint": "https://203.0.113.5/v1", "model": "m" });
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/me/models",
+        Some(&sam),
+        Some(own),
+    )
+    .await;
+    assert_eq!(mine(sam).await["available"], true);
+
+    // Admins keep them whatever the setting says.
+    assert_eq!(mine(owner).await["effective"], model_id);
+}
