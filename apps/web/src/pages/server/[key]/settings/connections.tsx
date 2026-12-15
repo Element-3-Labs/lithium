@@ -53,6 +53,7 @@ const ARR: {
 ]
 
 const ICONS: Record<Kind, string> = { plex, sonarr, radarr, lidarr, jellyfin, navidrome }
+const APPS: Record<Kind, string> = { plex: 'Plex', sonarr: 'Sonarr', radarr: 'Radarr', lidarr: 'Lidarr', jellyfin: 'Jellyfin', navidrome: 'Navidrome' }
 
 /** The music servers imported once: each person's favorites, ratings, plays and playlists. */
 const MUSIC: Record<MusicKind, { name: string; port: number }> = {
@@ -167,7 +168,8 @@ function Actions({ connection, onChange, onImport, run = 'Sync now' }: { connect
           </Button>
         )}
         <Button variant="ghost" className="text-danger hover:bg-danger/10 hover:text-danger" disabled={connection.syncing} onClick={() => setOverriding(true)}>
-          Override with {connection.name}…
+          Override from {APPS[connection.kind]}
+          {connection.name !== APPS[connection.kind] && ` (${connection.name})`}…
         </Button>
         <Button variant="ghost" onClick={() => void remove()}>
           Remove

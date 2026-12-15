@@ -304,7 +304,7 @@ async function run(name) {
   step('Connections: Override asks first, and Keep Lithium’s changes nothing')
   let overrides = 0
   page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/override') && overrides++)
-  await section.getByRole('button', { name: 'Override with Sonarr…' }).click()
+  await section.getByRole('button', { name: 'Override from Sonarr…' }).click()
   const confirm = page.getByRole('alertdialog', { name: 'Replace Lithium’s data with Sonarr?' })
   await confirm.getByText('0 wanted shows will be replaced.').waitFor()
   if (!(await confirm.getByRole('button', { name: 'Erase and import' }).isDisabled())) fail('Erase and import is enabled before the name is typed')

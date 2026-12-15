@@ -65,7 +65,7 @@ async function run(name) {
   await page.getByText(/^Imported [^·]*: Nothing new · 1 not in Lithium$/).waitFor()
   if ((await playlists()).filter((p) => p === 'Road trip').length !== 1) throw new Error('the playlist was copied twice')
 
-  step('Override with Jellyfin: a favorite removed in Lithium comes back')
+  step('Override from Jellyfin: a favorite removed in Lithium comes back')
   const favoriteTitles = () =>
     page.evaluate(async () => {
       const favorites = (await (await fetch('/api/v1/playlists')).json()).find((p) => p.kind === 'favorites')
@@ -77,7 +77,7 @@ async function run(name) {
     await fetch(`/api/v1/playlists/${favorites.id}/items`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entry_ids: entries.map((e) => e.entry_id) }) })
   })
   if ((await favoriteTitles()).length) throw new Error('the favorite was not removed')
-  await page.getByRole('button', { name: 'Override with Jellyfin…' }).click()
+  await page.getByRole('button', { name: 'Override from Jellyfin…' }).click()
   const dialog = page.getByRole('alertdialog', { name: 'Replace Lithium’s data with Jellyfin?' })
   await dialog.getByRole('list', { name: 'What is erased' }).getByText(`${alex}: 2 play states, 1 rating, 1 playlist`).waitFor()
   await dialog.getByText('before-override').waitFor()
