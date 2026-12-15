@@ -213,7 +213,7 @@ export async function golden(uiDir, log) {
     const movie = (await search('Night Sky')).find((i) => i.kind === 'movie')
     const artist = (await search('Daft Punk')).find((i) => i.kind === 'artist')
     const album = artist && (await api.get(`/items/${artist.id}/children`)).find((i) => i.title === 'Discovery')
-    const ids = { movie: movie?.id, album: album?.id, tmdb: !!key }
+    const ids = { movie: movie?.id, album: album?.id, artist: artist?.id, tmdb: !!key }
     writeFileSync(meta, JSON.stringify({ ...ids, migration }))
     return { media, data, ...ids }
   } finally {

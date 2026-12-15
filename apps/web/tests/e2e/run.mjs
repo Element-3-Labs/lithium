@@ -245,6 +245,7 @@ const SCRIPTS = {
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
+  'wanted-add': { servers: ['golden'], env: (c) => ({ ARTIST: String(c.fixture.artist) }) },
   'subtitle-timing': golden1,
   playlists: golden1,
   // Two short videos, Clip 1 and Clip 2 (the fixture's Clips library has one).
