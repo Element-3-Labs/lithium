@@ -2,6 +2,52 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.8.0 — 2026-12-15
+
+### Ask Lithium
+- **The assistant** sits in the corner of every app, Apple TV included. Say or type what you want ("a horror movie for tonight", "Muse's albums", "the best rated films") and the answer comes as Lithium's own tiles, with buttons to play, queue, save a playlist or request a title. Nothing happens until you press.
+- **Previously on…** before you go back to a show, with no spoilers past your episode, and **translated subtitles** when a film has none in your language.
+- **Your own AI models:** admins connect Claude, OpenAI, Gemini, Mistral or a model on your network, choose per person who may use them, and each person can add their own. Or the server **downloads a model and runs it itself**, sized to its memory: nothing to install, nothing leaves home.
+- The apps never read answers aloud.
+
+### Watching
+- **Watch together:** friends play a film in sync, each on their own screen, joining with a code or an invite, friends on linked servers included.
+- **Skip intro and Skip credits everywhere:** the server finds each season's shared intro and credits by sound, or from chapter names.
+- **Optimized versions:** copies for phones or TVs made ahead of time, per title or for a whole library, played instead of converting live.
+- Controlling another app keeps the same full-screen player, marked by a line along its top.
+
+### Music
+- **Sonic analysis:** the server listens to each song, for songs and artists that sound alike, radios by sound and a path from the song playing to another.
+- **CarPlay and Android Auto:** recently played, playlists, artists and radios on the car's screen, through the app's queue.
+- **Follow an artist** from their page: new albums arrive on their own.
+
+### Library
+- **Collections:** box sets made as films are matched, your own lists and smart collections, a row on each library, a page each, and "Part of" on titles.
+- **Edit a title's info by hand:** title, sort, dates, summary, genres, studios and tags, each locked against refreshes until you unlock it.
+- **Trakt, Simkl and Letterboxd:** watched titles, ratings and the watchlist synced both ways; Letterboxd files in and out, and its diary read.
+- **Linked titles take their info and artwork from their server:** no local match needed, posters fetched over the link and kept, updates copied unless you locked them.
+- **The wanted list** lets go of titles once they are in at the quality you want, and of a show once it has ended.
+
+### People and the server
+- **Finer parental controls:** hide titles by tag, show only tagged ones, and viewing hours outside which nothing plays.
+- **Each person's history:** what they played, when, on which device and whether it was converted, with their top devices.
+- **Activity log:** sign-ins, failed sign-ins, plays and every change to settings, users and libraries, kept 90 days.
+- **Logs in the app:** the server's last 5,000 lines, live, filtered by level, area or words, copied or downloaded.
+- **Nothing hidden:** the Advanced switch is gone; every option, path and id shows.
+
+### Getting around
+- **Back retraces the pages you visited**, like a browser, else goes Home. A TV never leaves Home on Back, and holding Back quits on Android TV, Samsung, LG and Xbox.
+- **The queue opens along the right edge;** on a TV, holding Right opens it and holding Left lands on the sidebar's Home.
+- **Top Shelf on Apple TV:** the newest movies and shows above Lithium's icon.
+- A slightly darker ground in every app.
+
+### Fixed
+- A video keeps playing when a phone turns on its side.
+- A streaming library's title that can't be streamed says why, instead of retrying.
+- A phone's menu sheet spans the whole width again.
+- On Apple TV, holding Down lands on the music bar's Play/Pause every time.
+- Every app's splash sits on black, with no visible box on Apple TV.
+
 ## 0.7.0 — 2026-12-14
 
 ### Playback you can count on

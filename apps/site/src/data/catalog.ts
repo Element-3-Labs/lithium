@@ -77,7 +77,7 @@ export const catalog: Group[] = [
       { title: 'Equalizer by genre', text: 'Ten bands, fourteen presets, your own curves, and a preset per music style.', href: '/music/' },
       { title: 'Sonic analysis', text: 'Songs and artists that sound alike, radios by sound, and a path from one song to another, from an open model on your server.', href: '/music/' },
       { title: 'Crossfade, gapless albums', text: 'Songs blend from 0 to 12 seconds; albums stay gapless as the artist meant.', href: '/music/' },
-      { title: 'One queue for everything', text: 'Play next, add to queue, repeat and shuffle, with songs and videos together.', href: '/music/' },
+      { title: 'One queue for everything', text: 'Play next, add to queue, repeat and shuffle, with songs and videos together; the queue opens along the right edge.', href: '/music/' },
       { title: 'Synced lyrics', text: 'Lyrics from your files, or found on LRCLIB and kept; the line being sung lights up.', href: '/music/' },
       { title: 'Web radio', text: 'A Radio library of stations, found in a directory of 50,000 or added by their address.', href: '/docs/radio/' },
       { title: 'Music radios', text: 'Endless music from your library, picked by rules: genres, years, favorites, and a dial from familiar to new.', href: '/docs/radio/#radios' },
@@ -134,7 +134,7 @@ export const catalog: Group[] = [
     title: 'Automation',
     icon: 'automation',
     features: [
-      { title: 'Wanted list', text: 'Follow movies, shows and albums; Lithium looks for each one as it comes out.', href: '/features/automation/' },
+      { title: 'Wanted list', text: 'Follow movies, shows, albums and artists; Lithium looks for each one as it comes out.', href: '/features/automation/' },
       { title: 'Episode monitoring', text: 'All episodes, only new ones or none, with any episode switched on or off.', href: '/shows/' },
       { title: 'Quality profiles', text: 'A ladder of versions with a cutoff; upgrades until it’s reached.', href: '/movies/' },
       { title: 'Decisions explained', text: 'Every release is accepted or rejected with its reasons and a score.', href: '/movies/' },

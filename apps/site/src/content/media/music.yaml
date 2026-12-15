@@ -32,6 +32,7 @@ sections:
     body: Play an album, add a song next, shuffle the whole queue or repeat one track. The music bar keeps playing as you browse, and songs and videos share the same queue.
     points:
       - Play next and Add to queue anywhere
+      - The queue opens along the right edge; on a TV, hold Right
       - Repeat and shuffle for the whole queue
       - Media keys and your system's Now Playing
       - Space plays or pauses from any page
