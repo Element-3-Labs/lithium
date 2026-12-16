@@ -5,6 +5,8 @@ describe('car', () => {
   it('reads the ids it makes', () => {
     expect(carRef(carId('album', 12))).toEqual({ kind: 'album', key: '12' })
     expect(carRef('suggested:genre:Rock')).toEqual({ kind: 'suggested', key: 'genre:Rock' })
+    expect(carRef('equalizer:bass-boost')).toEqual({ kind: 'equalizer', key: 'bass-boost' })
+    expect(carRef('queue')).toBeNull()
     expect(carRef('recent')).toBeNull()
     expect(carRef('album:')).toBeNull()
     expect(carRef('show:3')).toBeNull()

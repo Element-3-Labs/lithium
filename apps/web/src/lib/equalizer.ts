@@ -1,30 +1,42 @@
-import { BANDS, type Curve, type Equalizer, isFlat, unwrap } from '@lithium/core'
+import { BANDS, type Curve, curveFor, type Equalizer, isFlat, OFF, unwrap } from '@lithium/core'
 import { api } from '@/lib/servers'
 import { createStore } from '@/lib/store'
 import { synced } from '@/lib/userSync'
 import { appleMobile } from '@/lib/capabilities'
 
 // The presets and how a song's curve is chosen are shared with the Apple TV app.
-export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, FLAT, genrePreset, MAX_GAIN, OFF, PRESETS, presetCurve, presetName, styleMatches } from '@lithium/core'
+export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, equalizerPicks, FLAT, genrePreset, MAX_GAIN, OFF, pickEqualizer, PRESETS, presetCurve, presetName, styleMatches } from '@lithium/core'
 // ---------- each server's equalizer (the person's account there) ----------
 
 /** By server key: what this person set there (off until loaded or set). */
 export const equalizers = createStore<Record<string, Equalizer>>({})
-const loading = new Set<string>()
+const loading = new Map<string, Promise<unknown>>()
 
-/** Loads `server`'s equalizer once (a failure leaves it off). */
-export function loadEqualizer(server: string) {
-  if (loading.has(server) || equalizers.get()[server]) return
-  loading.add(server)
-  fetchEqualizer(server)
+/** Loads `server`'s equalizer once (a failure leaves it off); settled once it's known or can't be. */
+export function loadEqualizer(server: string): Promise<unknown> {
+  if (!loading.has(server)) fetchEqualizer(server)
+  return loading.get(server)!
 }
 function fetchEqualizer(server: string) {
-  void unwrap(api(server).GET('/api/v1/me/equalizer'))
-    .then((eq) => equalizers.set((all) => ({ ...all, [server]: eq })))
-    .catch(() => loading.delete(server))
+  loading.set(
+    server,
+    unwrap(api(server).GET('/api/v1/me/equalizer'))
+      .then((eq) => equalizers.set((all) => ({ ...all, [server]: eq })))
+      .catch(() => loading.delete(server)),
+  )
 }
 // A sync round may have brought a newer one (set on another device or server).
-synced.subscribe(() => loading.forEach(fetchEqualizer))
+synced.subscribe(() => [...loading.keys()].forEach(fetchEqualizer))
+
+/**
+ * The curve the server converts a song of `server` through, on an iPhone or iPad only: there Web Audio
+ * stops when the screen locks. Null elsewhere, and when nothing changes the sound.
+ */
+export function serverCurve(server: string, song: { genres?: string[]; family_genres?: string[] }): Curve | null {
+  if (!appleMobile) return null
+  const { bands, preamp } = curveFor(equalizers.get()[server] ?? OFF, song.genres ?? [], song.family_genres ?? [])
+  return isFlat({ bands, preamp }) ? null : { bands, preamp }
+}
 
 const saving = new Map<string, ReturnType<typeof setTimeout>>()
 /** Sets `server`'s equalizer now (what plays follows) and saves it a moment later (sliders move a lot). */

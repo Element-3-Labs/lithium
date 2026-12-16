@@ -1,9 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
+const sent: unknown[] = []
 const DELETE = vi.fn().mockResolvedValue({})
 vi.mock('../src/lib/servers', () => ({
   absolute: (url: string) => `http://server${url}`,
-  api: () => ({ POST: async () => ({ data: { session_id: 'next', method: 'direct', url: '/playback/next/file' }, response: new Response(null) }), DELETE }),
+  api: () => ({ POST: async (_path: string, options: { body: { equalizer: unknown } }) => (sent.push(options.body.equalizer), { data: { session_id: 'next', method: 'direct', url: '/playback/next/file' }, response: new Response(null) }), DELETE }),
 }))
 vi.mock('../src/lib/offline/player', () => ({ localSession: async () => null }))
 vi.mock('../src/lib/capabilities', () => ({ appleMobile: false, browserCapabilities: () => ({}) }))
@@ -33,6 +34,16 @@ it('plays the ready next song on in the element that just ended, which its playe
   expect(DELETE).not.toHaveBeenCalled()
   claimNextUp('b')
   expect(peekNextUp('b')).toBeNull()
+})
+
+it('makes a ready song again when the equalizer changed, and not otherwise', async () => {
+  const curve = { bands: [6, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: -6 }
+  sent.length = 0
+  await prepareNext('e', 'server', 5, 50)
+  await prepareNext('e', 'server', 5, 50, 0, curve)
+  await prepareNext('e', 'server', 5, 50, 0, { ...curve })
+  expect(sent).toEqual([null, curve])
+  expect(peekNextUp('e')?.curve).toEqual(curve)
 })
 
 it('does nothing when the next song isn’t ready', async () => {

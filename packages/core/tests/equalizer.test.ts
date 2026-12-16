@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveFor, equalizerChoice, FLAT, genrePreset, isFlat, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/equalizer'
+import { curveFor, equalizerChoice, FLAT, genrePreset, isFlat, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer, equalizerPicks, pickEqualizer } from '../src/equalizer'
 
 const rock = PRESETS.find((p) => p.id === 'rock')!
 const bass = PRESETS.find((p) => p.id === 'bass-boost')!
@@ -103,5 +103,26 @@ describe('isFlat', () => {
     expect(isFlat(curveFor(OFF, ['Rock']))).toBe(true)
     expect(isFlat({ ...FLAT, preamp: -1 })).toBe(false)
     expect(isFlat(curveFor({ ...OFF, enabled: true, preset: 'rock' }, []))).toBe(false)
+  })
+})
+
+describe('a pick in the car', () => {
+  const own: Equalizer = { ...OFF, enabled: true, preset: 'pop', genre_presets: true, styles: [{ genre: 'Electronic', preset: 'bass-boost' }] }
+  const marked = (eq: Equalizer, genres: string[]) => equalizerPicks(eq, genres).filter((p) => p.current).map((p) => p.id)
+  it('marks the one row the song plays with', () => {
+    expect(marked({ ...own, enabled: false }, ['Electronic'])).toEqual(['off'])
+    expect(marked(own, ['Hard Rock'])).toEqual(['genres'])
+    expect(marked(own, ['Electronic'])).toEqual(['bass-boost'])
+    expect(marked(own, ['Other'])).toEqual(['pop'])
+    expect(marked({ ...own, preset: 'custom' }, ['Other'])).toEqual(['custom'])
+    expect(equalizerPicks(own, ['Electronic']).find((p) => p.current)?.subtitle).toBe('From your style “Electronic”')
+  })
+  it('is what the song then plays with', () => {
+    for (const genres of [['Hard Rock'], ['Electronic'], ['Other']]) for (const id of ['off', 'jazz', 'flat']) expect(marked(pickEqualizer(own, id, genres), genres)).toEqual([id])
+    expect(marked(pickEqualizer({ ...own, enabled: false, genre_presets: false }, 'genres', ['Hard Rock']), ['Hard Rock'])).toEqual(['genres'])
+  })
+  it('changes a style only for its own songs', () => {
+    expect(pickEqualizer(own, 'jazz', ['Electronic'])).toMatchObject({ preset: 'pop', genre_presets: true, styles: [{ genre: 'Electronic', preset: 'jazz' }] })
+    expect(pickEqualizer(own, 'jazz', ['Other'])).toMatchObject({ preset: 'jazz', genre_presets: false, styles: own.styles })
   })
 })

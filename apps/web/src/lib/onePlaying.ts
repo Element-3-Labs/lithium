@@ -1,3 +1,5 @@
+import { appleMobile } from '@/lib/capabilities'
+
 /**
  * One thing plays at a time: whenever a song or a video starts, every other one pauses. The only
  * overlap is a crossfade's: the song fading out (marked by the fader) keeps playing alongside the
@@ -33,14 +35,18 @@ const detached = new Set<HTMLMediaElement>()
  */
 const held = new Set<HTMLMediaElement>()
 
-/** Keeps `media` from playing until `release`d to a player. */
+/**
+ * Keeps `media` from playing until `release`d to a player. Muted meanwhile on iPhone and iPad: the
+ * lock screen and CarPlay take a song waiting with its sound for the one playing, and say it's paused.
+ */
 export function hold(media: HTMLMediaElement) {
   held.add(media)
+  if (appleMobile) media.muted = true
   track(media)
 }
 
 export function release(media: HTMLMediaElement) {
-  held.delete(media)
+  if (held.delete(media) && appleMobile) media.muted = false
 }
 /** Elements whose start doesn't count (the pool's silent unlocking plays). */
 let isIgnored: (media: HTMLMediaElement) => boolean = () => false

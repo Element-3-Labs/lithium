@@ -58,12 +58,16 @@ public class CarPlugin extends Plugin {
         call.resolve();
     }
 
-    /** The car's Shuffle button: on, off, or null for none (a radio, a single title). */
-    static volatile Boolean shuffled;
+    /**
+     * The car's player beside its transport (`CarPlayer` of `packages/core/src/car.ts`): `shuffled`,
+     * `repeat`, `favorite`, `artist` (each missing when it doesn't apply) and `queue`.
+     * shortcut: no equalizer button, Android Auto can't open a list from its player.
+     */
+    static volatile JSObject player = new JSObject();
 
     @PluginMethod
     public void player(PluginCall call) {
-        shuffled = call.getBoolean("shuffled");
+        player = call.getData();
         MediaSessionPlugin.refresh();
         call.resolve();
     }

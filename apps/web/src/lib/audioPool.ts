@@ -64,23 +64,30 @@ if (typeof window !== 'undefined') {
   for (const event of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(event, unlock, { capture: true, passive: true })
 }
 
+/**
+ * Stops and empties `element`, touching nothing that's already so: on iPhone and iPad a `pause()`,
+ * even of a stopped element, says on the lock screen and in CarPlay that the playing song is paused.
+ */
+function empty(element: HTMLMediaElement) {
+  if (!element.paused) element.pause()
+  if (!element.hasAttribute('src')) return
+  element.removeAttribute('src')
+  element.load()
+}
+
 /** An element to play a song in: an unlocked one when there is one, else a new one. */
 export function takeAudio(): HTMLAudioElement {
   const element = free.pop()
   if (!element) return make()
   // Its silent unlock may still be playing (iOS starts audio slowly): lent stopped, so no `play` or
   // `ended` of the silence reaches its song's player, which would start a song restored paused.
-  element.pause()
-  element.removeAttribute('src')
-  element.load()
+  empty(element)
   return element
 }
 
 /** Gives an element back once its song is done (emptied first). */
 export function giveAudio(element: HTMLMediaElement) {
-  element.pause()
-  element.removeAttribute('src')
-  element.load()
+  empty(element)
   element.volume = 1
   element.muted = false
   delete element.dataset.fading

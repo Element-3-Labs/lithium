@@ -4,7 +4,7 @@ import { readyLeaf } from '@/lib/offline/catalog'
 import { online, reachable } from '@/lib/reachability'
 import { unreachable } from '@/lib/offline/progress'
 import { crossfade, crossfadeFor } from '@/lib/crossfade'
-import { equalizers } from '@/lib/equalizer'
+import { equalizers, serverCurve } from '@/lib/equalizer'
 import { clearNextUp, continueIn, prepareNext } from '@/lib/nextUp'
 import { playsNatively } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
@@ -19,7 +19,7 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { afterEnd, clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { afterEnd, clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, REPEAT_NEXT, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
@@ -36,7 +36,6 @@ import { dockedBar } from '@/lib/floatingUi'
 import { command, controlling, otherApps, playingOf, tell, useControlled } from '@/lib/remote'
 import { appleMobile } from '@/lib/capabilities'
 
-const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole queue', one: 'Repeat: this one' }
 
 /**
@@ -170,17 +169,19 @@ export default function QueuePlayer() {
   // slowed the start of this one. A moment in: skipping through doesn't prepare each.
   const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined
   const sounding = soundingKey.use()
+  // On an iPhone or iPad the server converts the next song through the equalizer: again when it changes.
+  const nextSound = equalizers.use()[(appleMobile && nextEntry?.server) || '']
   useEffect(() => {
     if (!state) return clearNextUp()
     if (!entry || sounding !== entry.key || entry.item.kind !== 'track' || !nextEntry || nextEntry.preview || nextEntry.item.kind !== 'track' || playsNatively(true)) return
     const following = nextEntry
     const soon = setTimeout(() => {
       void loadDetail(following)
-        .then((d) => prepareNext(following.key, following.server, d.id, d.files[0]?.id, gainAt(state, state.items.indexOf(following), d)))
+        .then((d) => prepareNext(following.key, following.server, d.id, d.files[0]?.id, gainAt(state, state.items.indexOf(following), d), serverCurve(following.server, d)))
         .catch(() => {})
     }, 400)
     return () => clearTimeout(soon)
-  }, [entry?.key, nextEntry?.key, !!state, sounding])
+  }, [entry?.key, nextEntry?.key, !!state, sounding, nextSound])
 
   usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
 

@@ -34,3 +34,20 @@ it('on iPhone, unlocks nothing while a song plays (the lock screen would show it
   dispatchEvent(new Event('touchend'))
   expect(play).toHaveBeenCalled()
 })
+
+it('on iPhone, a song kept ready waits muted and untouched, so the lock screen shows the one playing', async () => {
+  vi.resetModules()
+  vi.doMock('../src/lib/capabilities', () => ({ appleMobile: true }))
+  const { hold, release } = await import('../src/lib/onePlaying')
+  const { giveAudio, takeAudio } = await import('../src/lib/audioPool')
+  const element = takeAudio()
+  hold(element)
+  expect(element.muted).toBe(true)
+  release(element)
+  expect(element.muted).toBe(false)
+  giveAudio(element)
+  // Stopped already: not even a `pause()`, which WebKit tells the lock screen.
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause')
+  expect(takeAudio()).toBe(element)
+  expect(pause).not.toHaveBeenCalled()
+})

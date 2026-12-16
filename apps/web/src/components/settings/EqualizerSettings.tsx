@@ -71,12 +71,12 @@ export default function EqualizerSettings() {
     <>
       <label className="flex cursor-pointer items-start justify-between gap-6">
         <span>
-          <span className="block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use, the Apple TV app included. Not when casting, nor in the Android app’s own player.</span>
+          <span className="block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use, the Apple TV app included. Not when casting, in the Android TV app, nor for songs kept offline on an iPhone or iPad.</span>
         </span>
         <Switch checked={eq.enabled} onCheckedChange={(enabled) => change({ ...eq, enabled })} aria-label="Equalizer" />
       </label>
 
-      <fieldset disabled={!eq.enabled} className="flex flex-col gap-4 disabled:opacity-50">
+      <fieldset disabled={!eq.enabled} className="flex min-w-0 flex-col gap-4 disabled:opacity-50">
         <legend className="sr-only">For all music</legend>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm font-medium">For all music</span>
@@ -149,7 +149,7 @@ export default function EqualizerSettings() {
         </div>
       </fieldset>
 
-      <fieldset disabled={!eq.enabled} className="flex flex-col gap-3 border-t pt-5 disabled:opacity-50">
+      <fieldset disabled={!eq.enabled} className="flex min-w-0 flex-col gap-3 border-t pt-5 disabled:opacity-50">
         <legend className="sr-only">By music style</legend>
         <div>
           <h3 className="font-semibold">By music style</h3>

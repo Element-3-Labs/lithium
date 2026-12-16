@@ -2,8 +2,8 @@ import type { Schemas } from '@lithium/api-client'
 
 /**
  * The music equalizer's presets, and which curve a song plays with (web lib/equalizer.ts, the Apple
- * TV app). The web applies it in Web Audio; the Apple TV app sends it with a song's playback request,
- * and the server applies it while converting (playback/command.rs), with the same filters.
+ * TV app). The web applies it in Web Audio; an iPhone, an iPad and the Apple TV app send it with a song's
+ * playback request, and the server applies it while converting (playback/command.rs), with the same filters.
  */
 
 export type Equalizer = Schemas['Equalizer']
@@ -112,4 +112,34 @@ export function equalizerChoice(eq: Equalizer, genres: string[], family: string[
 export function curveFor(eq: Equalizer, genres: string[], family: string[] = []): Curve {
   const choice = equalizerChoice(eq, genres, family)
   return choice.why === 'off' ? FLAT : presetCurve(eq, choice.id)
+}
+
+/** One row of a car's equalizer list: `off`, `genres` (each song by its genre), or a preset's id. */
+export type EqualizerPick = { id: string; title: string; subtitle?: string; current: boolean }
+
+/** What a car offers for a song of these genres: Off, Genre presets and every preset, the one it plays with marked. */
+export function equalizerPicks(eq: Equalizer, genres: string[], family: string[] = []): EqualizerPick[] {
+  const choice = equalizerChoice(eq, genres, family)
+  const presets = [...PRESETS, ...(eq.custom ?? []), ...(choice.id === 'custom' || eq.preset === 'custom' ? [{ id: 'custom', name: 'Custom' }] : [])]
+  return [
+    { id: 'off', title: 'Off', current: choice.why === 'off' },
+    { id: 'genres', title: 'Genre presets', subtitle: choice.why === 'genre' ? `${choice.name} for this song` : 'Each song by its genre', current: choice.why === 'genre' },
+    ...presets.map(({ id, name }) => {
+      const current = choice.id === id && (choice.why === 'all' || choice.why === 'style')
+      return { id, title: name, ...(current && choice.style ? { subtitle: `From your style “${choice.style}”` } : {}), current }
+    }),
+  ]
+}
+
+/**
+ * `eq` after picking `id` from {@link equalizerPicks}. A preset is heard at once on the playing song:
+ * when one of the person's styles decides its sound, that style takes the preset; else all music does
+ * (the genre presets, which would win over it, turn off).
+ */
+export function pickEqualizer(eq: Equalizer, id: string, genres: string[], family: string[] = []): Equalizer {
+  if (id === 'off') return { ...eq, enabled: false }
+  if (id === 'genres') return { ...eq, enabled: true, genre_presets: true }
+  const choice = equalizerChoice({ ...eq, enabled: true }, genres, family)
+  if (choice.why === 'style') return { ...eq, enabled: true, styles: (eq.styles ?? []).map((s) => (s.genre === choice.style ? { ...s, preset: id } : s)) }
+  return { ...eq, enabled: true, preset: id, genre_presets: false }
 }

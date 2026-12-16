@@ -1,7 +1,8 @@
 /**
  * CarPlay and Android Auto: what the car's screen lists. The phone apps' native side asks for a
  * node's children and plays a node; the web app answers from the active server (`lib/car.ts`).
- * Ids are `recent`, `playlists`, `artists`, `radios`, or `<kind>:<key>` for a title.
+ * Ids are `recent`, `playlists`, `artists`, `radios`, `<kind>:<key>` for a title, and for the player
+ * `queue`, `equalizer` (lists), `queue:<entry>`, `equalizer:<preset>`, `shuffle`, `repeat`, `favorite`.
  */
 
 export type CarNode = {
@@ -14,10 +15,25 @@ export type CarNode = {
   browsable: boolean
   /** Plays when picked. */
   playable: boolean
+  /** The one in use (the equalizer's preset). */
+  current?: boolean
+}
+
+/** The car's player beside its transport; `null`: the button doesn't apply to what plays. */
+export type CarPlayer = {
+  shuffled: boolean | null
+  repeat: 'off' | 'all' | 'one' | null
+  favorite: boolean | null
+  /** Whether it's on. */
+  equalizer: boolean | null
+  /** The playing artist's list (`artist:<id>`), and their name. */
+  artist: { id: string; title: string } | null
+  /** What comes next. */
+  queue: CarNode[]
 }
 
 /** What a `<kind>:<key>` id names. */
-export type CarKind = 'artist' | 'album' | 'playlist' | 'mix' | 'station' | 'suggested'
+export type CarKind = 'artist' | 'album' | 'playlist' | 'mix' | 'station' | 'suggested' | 'queue' | 'equalizer'
 
 export const CAR_ROOT: CarNode[] = [
   { id: 'recent', title: 'Recently played', browsable: true, playable: false },
@@ -26,7 +42,7 @@ export const CAR_ROOT: CarNode[] = [
   { id: 'radios', title: 'Radios', browsable: true, playable: false },
 ]
 
-const KINDS: CarKind[] = ['artist', 'album', 'playlist', 'mix', 'station', 'suggested']
+const KINDS: CarKind[] = ['artist', 'album', 'playlist', 'mix', 'station', 'suggested', 'queue', 'equalizer']
 
 export const carId = (kind: CarKind, key: string | number) => `${kind}:${key}`
 
