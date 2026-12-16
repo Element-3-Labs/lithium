@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
-import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
+import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, sweepMedia, waitIdle } from './fixture.mjs'
 
 const web = join(repo, 'apps/web')
 const browsers = process.env.BROWSERS ?? 'chrome'
@@ -496,6 +496,7 @@ async function runOne(name, ui, fixture) {
     return { name, result: 'failed', note: `setup: ${e.message}` }
   } finally {
     for (const stop of stops.reverse()) await stop()
+    sweepMedia(fixture.media)
     log.end()
   }
 }
