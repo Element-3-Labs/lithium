@@ -169,6 +169,7 @@ impl AppState {
             .await
             .context("cannot listen on the loopback address for network shares")?;
         let jobs = Arc::new(jobs::Jobs::new(events.clone()));
+        jobs.load_switches(&db).await?;
         let local_ai = Arc::new(local_ai::Runner::new(data_dir, &providers.hugging_face));
         let metadata = metadata::Agent::new(
             db.clone(),

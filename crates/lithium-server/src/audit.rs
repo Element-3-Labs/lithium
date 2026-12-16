@@ -75,6 +75,12 @@ pub const ACTIONS: &[Action] = &[
         None,
     ),
     action(
+        "PUT /settings/jobs",
+        Settings,
+        "Changed which background jobs run",
+        None,
+    ),
+    action(
         "PUT /settings/metadata",
         Settings,
         "Changed the posters and info settings",

@@ -2,15 +2,18 @@
 //! works on, how much is left and how long, the runs of the last day, and the controls a job
 //! takes (cancel, pause). Workers report here; the registry only keeps state in memory.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sqlx::SqlitePool;
+use tokio::sync::watch;
 use utoipa::ToSchema;
 
 use crate::events::EventBus;
+use crate::metadata::{set_setting, setting};
 
 /// How long finished runs are listed.
 const KEEP_FINISHED: Duration = Duration::from_secs(24 * 3600);
@@ -97,7 +100,27 @@ struct Inner {
     sent: Option<Instant>,
 }
 
+/// The jobs an admin may turn off for good: each does without what it would have made.
+pub const SWITCHES: [&str; 5] = [
+    crate::sonic::JOB,
+    crate::markers::JOB,
+    crate::loudness::JOB,
+    crate::analysis::JOB,
+    crate::optimized::JOB,
+];
+/// The ids turned off, as a JSON list.
+const SETTING_OFF: &str = "jobs_off";
+
+/// A job that can be turned off, and whether it's on.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct JobSwitch {
+    pub id: String,
+    pub enabled: bool,
+}
+
 pub struct Jobs {
+    /// The jobs turned off.
+    off: watch::Sender<BTreeSet<String>>,
     inner: Mutex<Inner>,
     events: EventBus,
 }
@@ -111,8 +134,58 @@ fn unix_now() -> i64 {
 impl Jobs {
     pub fn new(events: EventBus) -> Self {
         Self {
+            off: watch::Sender::default(),
             inner: Mutex::default(),
             events,
+        }
+    }
+
+    /// Takes the saved switches (at startup).
+    pub async fn load_switches(&self, db: &SqlitePool) -> anyhow::Result<()> {
+        if let Some(saved) = setting(db, SETTING_OFF).await? {
+            self.off
+                .send_replace(serde_json::from_str(&saved).unwrap_or_default());
+        }
+        Ok(())
+    }
+
+    /// Every job that can be turned off.
+    pub fn switches(&self) -> Vec<JobSwitch> {
+        let off = self.off.borrow();
+        SWITCHES
+            .iter()
+            .map(|id| JobSwitch {
+                id: (*id).to_owned(),
+                enabled: !off.contains(*id),
+            })
+            .collect()
+    }
+
+    /// Turns a job on or off, kept across restarts: off, it stops at once (see [`Self::while_on`]).
+    pub async fn switch(&self, db: &SqlitePool, to: &JobSwitch) -> anyhow::Result<()> {
+        self.off.send_modify(|off| {
+            if to.enabled {
+                off.remove(&to.id);
+            } else {
+                off.insert(to.id.clone());
+            }
+        });
+        let off = serde_json::to_string(&*self.off.borrow())?;
+        set_setting(db, SETTING_OFF, Some(&off)).await?;
+        Ok(())
+    }
+
+    /// Runs `pass` of job `id` once the job is on. `None`: it was turned off meanwhile, and `pass`
+    /// dropped where it was.
+    pub async fn while_on<T>(&self, id: &str, pass: impl Future<Output = T>) -> Option<T> {
+        let mut off = self.off.subscribe();
+        let _ = off.wait_for(|off| !off.contains(id)).await;
+        tokio::select! {
+            out = pass => Some(out),
+            _ = off.wait_for(|off| off.contains(id)) => {
+                self.finish(id, "cancelled");
+                None
+            }
         }
     }
 

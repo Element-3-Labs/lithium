@@ -52,6 +52,8 @@ Get it from the [releases page](https://github.com/Element-3-Labs/lithium/releas
   - the port (8730), hardware acceleration and how many conversions run at once.
 - **Logs:** the server log as it's written, filtered by level, with **Copy** and **Open the logs folder**.
 
+The **Jobs** tab shows what the server does in the background, and turns off for good what you don't need, like sonic analysis.
+
 Closing the window keeps the server running; **Open Server App** in the tray menu brings it back. **Quit Lithium Server** in the tray menu stops it: the server finishes what it's serving first. If the server stops unexpectedly, the app starts it again, up to three times in a row.
 
 Choosing another data folder moves nothing: to keep your library, stop the server, move the folder's contents, then choose the new folder.

@@ -18,18 +18,13 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { backupDate, whenText, whereText } from '@/lib/backups'
+import { call, failure, type Failure } from './api'
 import type { Snapshot } from './model'
 
 type State = Schemas['BackupState']
 type File = Schemas['BackupFile']
 type Inspection = Schemas['BackupInspection']
-type Failure = { status: number; message: string }
 
-/** A backup or restore request through the app (it adds the server's launch secret). */
-function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  return invoke<T>('backups_api', { method, path, body: body ?? null })
-}
-const failure = (e: unknown): Failure => (typeof e === 'object' && e && 'message' in e ? (e as Failure) : { status: 0, message: String(e) })
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const path = (name: string) => `/server/backups/${encodeURIComponent(name)}`
 

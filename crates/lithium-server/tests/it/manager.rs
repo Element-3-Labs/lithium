@@ -76,6 +76,32 @@ async fn only_the_app_with_its_secret_gets_in_and_can_stop_the_server() {
             .unwrap();
         assert_eq!(denied.status(), StatusCode::NOT_FOUND);
 
+        // The jobs: closed to anyone else, and the app can turn one off.
+        let (jobs, switches) = (
+            format!("{base}/manager/activity"),
+            format!("{base}/manager/jobs"),
+        );
+        let off = serde_json::json!({"id": "sonic", "enabled": false});
+        for url in [&jobs, &switches] {
+            let none = client.get(url).bearer_auth("not-it").send().await.unwrap();
+            assert_eq!(none.status(), StatusCode::NOT_FOUND, "{url}");
+        }
+        let none = client.put(&switches).json(&off).send().await.unwrap();
+        assert_eq!(none.status(), StatusCode::NOT_FOUND);
+        let pause = client.post(format!("{jobs}/matching/pause")).send().await;
+        assert_eq!(pause.unwrap().status(), StatusCode::NOT_FOUND);
+        let list = client.get(&jobs).bearer_auth(SECRET).send().await.unwrap();
+        assert_eq!(list.status(), StatusCode::OK);
+        let set = client.put(&switches).bearer_auth(SECRET).json(&off);
+        let set: serde_json::Value = set.send().await.unwrap().json().await.unwrap();
+        assert_eq!(set[0], off);
+        let wrong = serde_json::json!({"id": "matching", "enabled": false});
+        let wrong = client.put(&switches).bearer_auth(SECRET).json(&wrong);
+        assert_eq!(
+            wrong.send().await.unwrap().status(),
+            StatusCode::BAD_REQUEST
+        );
+
         let busy: serde_json::Value = client
             .get(&state)
             .bearer_auth(SECRET)

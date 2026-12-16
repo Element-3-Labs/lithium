@@ -32,7 +32,7 @@ const MODEL_SHA256: &str = "c5b78605fd450c0ace3c9956f64ab7112db877a716831e098e12
 /// A model file elsewhere (tests, offline installs): `LITHIUM_SONIC_MODEL`.
 const MODEL_ENV: &str = "LITHIUM_SONIC_MODEL";
 
-const JOB: &str = "sonic";
+pub(crate) const JOB: &str = "sonic";
 const NAME: &str = "Listening to songs";
 const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
 const DECODE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -60,7 +60,10 @@ impl Sonic {
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         loop {
-            if let Err(e) = pass(&state).await {
+            let Some(done) = state.jobs.while_on(JOB, pass(&state)).await else {
+                continue;
+            };
+            if let Err(e) = done {
                 warn!(error = format!("{e:#}"), "sonic analysis stopped");
                 *state
                     .sonic

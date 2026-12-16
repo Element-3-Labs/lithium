@@ -50,6 +50,7 @@ import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { jobOff } from '@/lib/jobs'
 import { useKeep, useSaved } from '@/lib/pageMemory'
 import { ServerImg } from '@/lib/image'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
@@ -558,7 +559,10 @@ export default function Page() {
     const label = target === 'phone' ? 'phones' : 'TVs'
     try {
       const { queued } = await unwrap(api(server).POST('/api/v1/optimized', { body: { item_id: id, target } }))
-      toast(queued ? `${queued === 1 ? 'A version' : `${queued} versions`} for ${label} will be made in the background.` : `Already optimized for ${label}.`)
+      const versions = `${queued === 1 ? 'A version' : `${queued} versions`} for ${label}`
+      if (!queued) toast(`Already optimized for ${label}.`)
+      else if (await jobOff(server, 'optimize')) toast(`${versions} will wait: making optimized versions is turned off on this server.`, { description: 'Turn it on in the server’s Jobs page.' })
+      else toast(`${versions} will be made in the background.`)
     } catch (e) {
       toast.error((e as Error).message)
     }

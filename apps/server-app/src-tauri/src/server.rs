@@ -105,7 +105,7 @@ impl Default for Server {
     }
 }
 
-/// A failed backup request: the HTTP status (0: no answer) and what to show.
+/// A failed request to the server: the HTTP status (0: no answer) and what to show.
 #[derive(Debug, Serialize)]
 pub struct ApiFailure {
     pub status: u16,
@@ -119,6 +119,21 @@ impl ApiFailure {
             message: message.into(),
         }
     }
+}
+
+/// What the window may ask of the server: backups, restore and the background jobs.
+fn reachable(path: &str) -> bool {
+    [
+        "/server/backups",
+        "/server/restore",
+        "/manager/activity",
+        "/manager/jobs",
+    ]
+    .iter()
+    .any(|root| {
+        path.strip_prefix(root)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }) && !path.contains("..")
 }
 
 /// The exit code the server uses to ask to be started again (a restore finishes at start).
@@ -316,21 +331,17 @@ impl Server {
             .ok()
     }
 
-    /// Sends a backup or restore request to the server with the launch secret: only paths under
-    /// `/server/backups` and `/server/restore/`, so the secret opens nothing else. Errors carry the
+    /// Sends a request of the window to the server with the launch secret: only for backups, restore
+    /// and the background jobs (`reachable`), so the secret opens nothing else. Errors carry the
     /// HTTP status (0 when the server didn't answer) and the server's message.
-    pub async fn backups_api(
+    pub async fn server_api(
         &self,
         method: &str,
         path: &str,
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, ApiFailure> {
-        let allowed = (path == "/server/backups"
-            || path.starts_with("/server/backups/")
-            || path.starts_with("/server/restore/"))
-            && !path.contains("..");
-        if !allowed {
-            return Err(ApiFailure::new(0, "Not a backup request."));
+        if !reachable(path) {
+            return Err(ApiFailure::new(0, "Not a request of this app."));
         }
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| ApiFailure::new(0, "Not a method."))?;
@@ -344,9 +355,10 @@ impl Server {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        let response = request.send().await.map_err(|_| {
-            ApiFailure::new(0, "The server isn't answering. Start it to manage backups.")
-        })?;
+        let response = request
+            .send()
+            .await
+            .map_err(|_| ApiFailure::new(0, "The server isn't answering. Start it first."))?;
         let status = response.status();
         let text = response.text().await.unwrap_or_default();
         if status.is_success() {
@@ -683,6 +695,27 @@ mod tests {
         assert!(asked_restart(Some(75)));
         assert!(!asked_restart(Some(1)));
         assert!(!asked_restart(None));
+    }
+
+    #[test]
+    fn the_window_reaches_only_backups_and_jobs() {
+        for path in [
+            "/server/backups",
+            "/server/restore/inspect",
+            "/manager/activity/sonic/pause",
+            "/manager/jobs",
+        ] {
+            assert!(reachable(path), "{path}");
+        }
+        for path in [
+            "/users",
+            "/manager/shutdown",
+            "/server/backupsx",
+            "/server/backups/../users",
+            "/manager/jobs/../shutdown",
+        ] {
+            assert!(!reachable(path), "{path}");
+        }
     }
 
     #[test]

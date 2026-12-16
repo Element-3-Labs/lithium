@@ -24,6 +24,7 @@ mod indexer_catalog;
 mod indexers;
 mod invites;
 mod jellyfin;
+mod jobs;
 mod libraries;
 mod library_sort;
 mod linked;

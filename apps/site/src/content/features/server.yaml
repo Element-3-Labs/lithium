@@ -35,7 +35,7 @@ sections:
       - A network share offline, or your own address missing from DNS
       - Subtitles wanted without an OpenSubtitles key
   - heading: Jobs you can stop
-    body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it.
+    body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it. Turn off for good what you don't need, like sonic analysis or finding intros. What was already made stays. The Lithium Server app has the same list in its Jobs tab.
     points:
       - Every scan, artwork and conversion job in one list
   - heading: Who did what

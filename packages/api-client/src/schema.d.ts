@@ -4780,6 +4780,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The jobs that can be turned off, and whether each is on (admins). */
+        get: operations["get_job_switches"];
+        /**
+         * Turns a job on or off for good (admins): off, it stops at once and keeps what it made; on, it
+         *     goes on from there.
+         */
+        put: operations["set_job_switch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/metadata": {
         parameters: {
             query?: never;
@@ -7822,6 +7843,11 @@ export interface components {
             jobs: components["schemas"]["Job"][];
             /** @description What plays now: media analysis waits while anything does. */
             playing: components["schemas"]["PlayingNow"][];
+        };
+        /** @description A job that can be turned off, and whether it's on. */
+        JobSwitch: {
+            enabled: boolean;
+            id: string;
         };
         /** @description What a home server sends to redeem an invite for one of its users. */
         JoinRequest: {
@@ -23575,6 +23601,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IndexerSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_job_switches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSwitch"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_job_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JobSwitch"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSwitch"][];
                 };
             };
             400: {

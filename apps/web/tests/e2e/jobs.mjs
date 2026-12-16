@@ -1,6 +1,7 @@
 // Server → Jobs: a metadata refresh shows as a running job with what's left, pauses, resumes,
 // and once cancelled is listed in the last 24 hours. While a film plays, Playing now names it and
 // the file-reading job says it waits for it; once playback ends, the section goes.
+// A job turned off in Background work stays off after a reload, and the page that needs it says so.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… DB=…/lithium.db node tests/e2e/jobs.mjs
 // The server has an `alex` / "a long password" owner account, a TV shows library (matched without a
 // key) and the film Night Sky; DB is its database (read and changed with the sqlite3 CLI).
@@ -86,6 +87,24 @@ async function run(name) {
   const ended = await api(`/playback/${session}`, { method: 'DELETE' })
   if (!ended.ok) throw new Error(`stop: ${ended.status}`)
   await playing.waitFor({ state: 'detached', timeout: 30_000 })
+
+  step('a job turned off stays off after a reload, and its page says so; on again, it works')
+  const switches = page.getByRole('region', { name: 'Background work' })
+  if ((await switches.getByRole('switch').count()) !== 5) throw new Error('five jobs can be turned off')
+  const optimized = switches.getByRole('switch', { name: 'Optimized versions' })
+  await optimized.focus()
+  await page.keyboard.press('Enter')
+  await switches.getByText(/Off: no new copies are made/).waitFor()
+  await page.reload()
+  await switches.getByRole('switch', { name: 'Optimized versions', checked: false }).waitFor()
+  await switches.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: `${out}/jobs-switches-${name}.png` })
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/settings/optimized`)
+  await page.getByText(/Making optimized versions is turned off/).waitFor()
+  await page.getByRole('link', { name: 'turned on in Jobs' }).click()
+  await optimized.click()
+  await switches.getByRole('switch', { name: 'Optimized versions', checked: true }).waitFor()
+  if (!(await (await api('/settings/jobs')).json()).every((j) => j.enabled)) throw new Error('a job is still off')
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] jobs test passed`)

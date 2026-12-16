@@ -17694,6 +17694,96 @@
         "x-admin": true
       }
     },
+    "/api/v1/settings/jobs": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "The jobs that can be turned off, and whether each is on (admins).",
+        "operationId": "get_job_switches",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobSwitch"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Turns a job on or off for good (admins): off, it stops at once and keeps what it made; on, it\ngoes on from there.",
+        "operationId": "set_job_switch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobSwitch"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/settings/metadata": {
       "get": {
         "tags": [
@@ -27278,6 +27368,22 @@
               "$ref": "#/components/schemas/PlayingNow"
             },
             "description": "What plays now: media analysis waits while anything does."
+          }
+        }
+      },
+      "JobSwitch": {
+        "type": "object",
+        "description": "A job that can be turned off, and whether it's on.",
+        "required": [
+          "id",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
           }
         }
       },
