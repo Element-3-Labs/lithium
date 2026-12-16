@@ -1,7 +1,7 @@
 // Title page actions on a movie and a show: Play and Resume, Mark watched / unwatched, Favorite and
 // Later, the ⋯ menu (Add to playlist…, Fill in missing info, Replace all info, Fix match…, Change
 // rating…), and the Monitored switch (admins, matched movies and shows only, never music, clips or
-// phones). On a phone: a small cover beside the title, Play and a “More” menu each across the width,
+// phones). On a phone: a small cover beside the title, Play and the ⋯ on one line across the width,
 // everything else (Keep offline and Play on… too) in that menu.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/title-actions.mjs
 // The server has the movie "Night Sky" (10 s or more, matched with TMDB), the show "Breaking Bad" (matched),
@@ -300,7 +300,7 @@ async function run(name) {
   if (ritaLabels.some((l) => ['Fix match…', 'Replace all info', 'Change rating…'].includes(l))) throw new Error(`a user who isn’t an admin has info tools: ${ritaLabels.join(', ')}`)
   await rita.close()
 
-  step('a phone: a small cover beside the title, Resume and More each across the width, the rest in More')
+  step('a phone: a small cover beside the title, Resume and the ⋯ on one line across the width, the rest in its menu')
   const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   await signIn(phone)
   await call(phone, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
@@ -316,10 +316,9 @@ async function run(name) {
   // Resume and its ▾ together make the row.
   const play = await resume.locator('xpath=..').boundingBox()
   if (play.y < cover.y + cover.height || play.y + play.height > 844) throw new Error('Resume isn’t in the button row under the title')
-  // Each on its own line, across the content's width (the page's side margins aside).
+  // One line across the content's width: Resume, then the ⋯ at its right.
   const moreBox = await phone.getByRole('button', { name: 'More actions' }).boundingBox()
-  if (play.width < 300 || Math.abs(moreBox.width - play.width) > 1 || moreBox.y < play.y + play.height) throw new Error(`Resume (${JSON.stringify(play)}) and More (${JSON.stringify(moreBox)}) aren’t each across the width`)
-  if (!(await phone.getByRole('button', { name: 'More actions' }).innerText()).includes('More')) throw new Error('the phone’s menu button doesn’t say More')
+  if (play.width < 270 || moreBox.width > 64 || Math.abs(moreBox.y - play.y) > 1 || moreBox.x < play.x + play.width) throw new Error(`Resume (${JSON.stringify(play)}) and the ⋯ (${JSON.stringify(moreBox)}) don’t share a line across the width`)
   for (const label of ['Mark watched', 'Add to Favorites', 'Save for later', 'From the start', 'Keep offline', 'Play on…']) {
     if (await phone.getByRole('button', { name: label, exact: true }).count()) throw new Error(`"${label}" stays a button on a phone`)
   }

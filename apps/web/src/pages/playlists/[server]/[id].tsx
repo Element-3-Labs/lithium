@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { offlineReady } from '@/lib/offline/catalog'
-import { keptOffline } from '@/lib/offline/actions'
+import { keptOffline, offlineSupported } from '@/lib/offline/actions'
 import { audioDetails, audioFormat, formatDuration, timeAgo, unwrap } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, House, Info, ListEnd, ListPlus, LogOut, Pause, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
@@ -25,6 +25,7 @@ import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { usePhone } from '@/lib/phone'
 import { ServerImg } from '@/lib/image'
 import { inStreamingLibrary, useLibraries } from '@/lib/libraries'
 import TileBadge from '@/components/TileBadge'
@@ -32,6 +33,7 @@ import { useNav } from '@/lib/nav'
 import { can, KIND_LABELS, loadPlaylists, ROLE_LABELS } from '@/lib/playlists'
 import { addToQueue, isCurrent, isMusic, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { api, entry, useServers } from '@/lib/servers'
+import ActionRow from '@/components/title/ActionRow'
 import OfflineToggle from '@/components/OfflineToggle'
 import { cn } from '@/lib/utils'
 
@@ -55,6 +57,7 @@ export default function Page() {
   const [dialog, setDialog] = useState<'share' | 'edit' | 'rules' | 'leave' | 'delete' | null>(null)
   // A playlist's menu elsewhere (the sidebar, the Playlists page) opens Share or Edit here.
   const [params, setParams] = useSearchParams()
+  const phone = usePhone()
   useEffect(() => {
     const asked = params.get('dialog')
     if (asked !== 'share' && asked !== 'edit') return
@@ -154,8 +157,8 @@ export default function Page() {
           <Skeleton className="h-10 w-3/5 md:h-12" />
           <Skeleton className="h-5 w-24" />
           <div className="flex gap-3 pt-1">
-            <Skeleton className="h-10 w-24" />
-            <Skeleton className="h-10 w-28" />
+            <Skeleton className="h-10 w-24 max-md:grow" />
+            <Skeleton className="h-10 w-28 max-md:grow" />
             <Skeleton className="size-10" />
           </div>
         </div>
@@ -248,18 +251,22 @@ export default function Page() {
             )}
           </p>
           {/* Keys and remotes start on Play. */}
-          <div data-arrival className="flex flex-wrap items-center gap-3 pt-1">
-            <Button size="lg" disabled={!playable.length} onClick={() => playNow(queueEntries())}>
-              <Play className="fill-current" /> Play
-            </Button>
-            <Button size="lg" variant="secondary" disabled={!playable.length} onClick={() => void shuffle()}>
-              <Shuffle /> Shuffle
-            </Button>
-            {entry(server)?.user?.can_download && playable.length > 0 && (
-              <OfflineToggle server={server} kind="playlist" id={playlist.id} title={playlist.name} video={playable.some((p) => p.kind !== 'track')} />
-            )}
-            <ItemMenuButton actions={headerActions} label="More actions" size="lg" />
-          </div>
+          <ActionRow
+            startHere
+            className="pt-1"
+            buttons={[
+              <Button key="play" size="lg" disabled={!playable.length} onClick={() => playNow(queueEntries())}>
+                <Play className="fill-current" /> Play
+              </Button>,
+              <Button key="shuffle" size="lg" variant="secondary" disabled={!playable.length} onClick={() => void shuffle()}>
+                <Shuffle /> Shuffle
+              </Button>,
+              offlineSupported() && entry(server)?.user?.can_download && playable.length > 0 && (
+                <OfflineToggle key="offline" server={server} kind="playlist" id={playlist.id} title={playlist.name} video={playable.some((p) => p.kind !== 'track')} />
+              ),
+            ]}
+            menu={<ItemMenuButton actions={headerActions} label="More actions" size="lg" />}
+          />
         </div>
       </header>
 
@@ -278,6 +285,13 @@ export default function Page() {
             const by = entry.added_by !== me?.id && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.entry_added_at)}` : null
             const length = entry.length ?? 0
             const quality = entry.kind === 'track' ? audioFormat(entry.audio_codec) : null
+            const marks = (
+              <>
+                {entry.watched && !isMusic(entry.kind) && <TileBadge state="watched" inline row />}
+                {keptOffline(server, entry.id) && <TileBadge state="offline" inline row />}
+                {inStreamingLibrary(libraries, server, entry) && <TileBadge state="stream" inline row />}
+              </>
+            )
             const isNow = isCurrent(nowPlaying, { server, item: entry })
             const playingNow = isNow && !nowPlaying?.paused
             const RowIcon = playingNow ? Pause : Play
@@ -322,7 +336,7 @@ export default function Page() {
                         shift(entry, index, event.key === 'ArrowUp' ? -1 : 1)
                       }}
                       className={cn(
-                        'group flex min-w-0 flex-1 items-center gap-4 rounded-lg py-2 pr-4 text-left outline-none',
+                        'group flex min-w-0 flex-1 items-center gap-4 rounded-lg py-2 pr-4 text-left outline-none max-md:gap-2.5 max-md:pr-1',
                         !editable && 'pl-4',
                       )}
                     >
@@ -338,17 +352,19 @@ export default function Page() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{entry.title}</span>
-                        {(line || by) && <span className="block truncate text-sm text-muted-foreground">{[line, by].filter(Boolean).join(' — ')}</span>}
+                        {/* On phones the marks and the length sit here: the first line is the title's. */}
+                        <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          {phone && marks}
+                          <span className="truncate">{[[phone && length >= 1 && formatDuration(length), line].filter(Boolean).join(' · '), by].filter(Boolean).join(' — ')}</span>
+                        </span>
                       </span>
-                      {entry.watched && !isMusic(entry.kind) && <TileBadge state="watched" inline />}
-                      {keptOffline(server, entry.id) && <TileBadge state="offline" inline />}
-                      {inStreamingLibrary(libraries, server, entry) && <TileBadge state="stream" inline />}
+                      {!phone && marks}
                       {quality && (
                         <span className="hidden flex-none text-sm text-muted-foreground tabular-nums sm:block" title={audioDetails(entry.bitrate, entry.sample_rate, entry.audio_channels) || undefined}>
                           {quality}
                         </span>
                       )}
-                      {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
+                      {!phone && length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
                     </button>
                   </ItemContextMenu>
                   {editable && (

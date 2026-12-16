@@ -321,6 +321,7 @@ Calm, solid and large enough for a remote. shadcn-vue base with sizes enlarged f
 - **Ghost:** no fill, raised fill on hover; icon buttons (menus, close, player controls) and soft destructive actions coloured `state-danger` text.
 - **Danger:** a `state-danger` fill with `on-danger` text, used only for the final confirmation in an alert dialog.
 - **Disabled:** 50% opacity, no pointer events.
+- **On phones:** a page shows 3 main buttons at most, filling the width of each line; the rest is in the "⋯", at the right of the last button's line (`ActionRow`). In lists, marks such as Offline are icons, so every row keeps room for its title.
 
 ### Poster tiles (signature)
 The browsing unit, shared by Home, library and item pages.
