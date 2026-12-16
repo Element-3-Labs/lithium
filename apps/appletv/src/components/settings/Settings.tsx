@@ -8,6 +8,7 @@ import { Page, PageTitle } from '@/components/Page'
 import { Switch } from '@/components/Switch'
 import { Pill } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
+import { closedGroups, toggleGroup } from '@/lib/closedGroups'
 import { notice } from '@/lib/queue'
 import { useSettled } from '@/lib/scene'
 import { ServerScope, useServers, useSession } from '@/lib/session'
@@ -50,6 +51,7 @@ export function SettingsLayout({ title, description, cards, children }: { title:
   const pathname = usePathname()
   const several = PER_SERVER.includes(pathname) && inUse.length > 1
   const groups = settingsGroups(user)
+  const closed = closedGroups.use()
   const [hereRow, setHereRow] = useState<View | null>(null)
   // Once the page shows: before, it can't take focus, which would fall to the sidebar.
   const settled = useSettled()
@@ -68,11 +70,31 @@ export function SettingsLayout({ title, description, cards, children }: { title:
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space[10] }}>
           {/* Focus enters the list on the page shown, from either side. */}
           <TVFocusGuideView destinations={hereRow ? [hereRow] : []} accessibilityLabel="Settings sections" style={{ width: px(184), gap: space[5] }}>
-            {groups.map((group) => (
+            {groups.map((group) => {
+              const isHere = (to: string) => pathname === to || (to === '/settings' && pathname === '/settings/account')
+              const shut = closed.includes(group.label)
+              // Closed with the page shown in it, the heading stands for the page's row.
+              const hereShut = shut && group.pages.some((page) => isHere(page.to))
+              return (
               <View key={group.label} style={{ gap: space[0.5] }}>
-                <Text style={[type.label, { paddingHorizontal: space[3], paddingBottom: space[1], color: colors.muted }]}>{group.label}</Text>
-                {group.pages.map((page) => {
-                  const here = pathname === page.to || (page.to === '/settings' && pathname === '/settings/account')
+                <Focusable
+                  ref={hereShut ? setHereRow : undefined}
+                  accessibilityRole="button"
+                  accessibilityLabel={group.label}
+                  accessibilityState={{ expanded: !shut }}
+                  radius={radius.lg}
+                  onPress={() => toggleGroup(group.label)}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[3], paddingVertical: space[1.5], backgroundColor: hereShut ? theme.surfaceRaised : undefined }}
+                >
+                  {({ focused }) => (
+                    <>
+                      <Text style={[type.label, { color: hereShut || focused ? colors.foreground : colors.muted }]}>{group.label}</Text>
+                      <ChevronDown size={px(14)} color={colors.muted} style={{ transform: [{ rotate: shut ? '-90deg' : '0deg' }] }} />
+                    </>
+                  )}
+                </Focusable>
+                {!shut && group.pages.map((page) => {
+                  const here = isHere(page.to)
                   return (
                     <Focusable
                       key={page.to}
@@ -93,7 +115,8 @@ export function SettingsLayout({ title, description, cards, children }: { title:
                   )
                 })}
               </View>
-            ))}
+              )
+            })}
           </TVFocusGuideView>
           <TVFocusGuideView autoFocus style={{ flex: 1, minWidth: 0 }}>
             {several && (
