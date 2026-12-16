@@ -12,6 +12,7 @@ import { useEventConnections, useServerEvents } from '@/lib/events'
 import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
 import { loadFloatingUi } from '@/lib/floatingUi'
+import { loadGroupChoices } from '@/lib/settingsGroups'
 import { loadFrameRates } from '@/lib/frameRates'
 import { loadArtworkColors } from '@/lib/artworkColors'
 import { FrameRates } from '@/components/FrameRates'
@@ -34,6 +35,7 @@ export default function Layout() {
   useEffect(() => {
     void loadNavSound()
     void loadFloatingUi()
+    void loadGroupChoices()
     void loadAssistantButton()
     void loadFrameRates()
     void loadArtworkColors()

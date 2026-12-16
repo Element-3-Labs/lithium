@@ -29,6 +29,7 @@ try {
   step('the server’s list has Logs under Server, which opens the page')
   await page.goto(`${base}/server/${encodeURIComponent(key)}`)
   await shown(page)
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('button', { name: 'Server' }).click()
   await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'Server' }).getByRole('link', { name: 'Logs' }).focus()
   await page.keyboard.press('Enter')
   await page.getByRole('heading', { name: 'Logs' }).waitFor()
@@ -93,7 +94,7 @@ try {
   if (!copied.includes('INFO  lithium_server: library watchers ready elapsed_ms=')) throw new Error(`copied: ${copied.slice(0, 300)}`)
 
   step('Download saves the same text as a file')
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download' }).click()])
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: true }).click()])
   if (!/^lithium-logs-.*\.txt$/.test(download.suggestedFilename())) throw new Error(`file name ${download.suggestedFilename()}`)
 
   step('signed out, the logs are refused; the owner’s token reads them')

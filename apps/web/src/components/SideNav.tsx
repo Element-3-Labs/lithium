@@ -1,26 +1,34 @@
 import { type ReactNode, useId, useLayoutEffect, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { useLocation, useNavigationType } from 'react-router'
 import { keyboardOrTv } from '@/lib/focusFirstMedia'
 import { Link } from '@/lib/nav'
+import { groupChoices, setGroup } from '@/lib/settingsGroups'
 import { RING, revealIn } from '@/lib/spatialNav'
 import { cn } from '@/lib/utils'
 
 export type SideNavGroup = { /** None: the rows stand on their own, on top. */ label?: string; pages: { to: string; label: string; here: boolean; /** A count waiting there. */ badge?: number }[] }
 
+const rowStyle = 'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground'
+const rowHere = 'bg-surface-raised font-medium text-foreground'
+
 /** A page opened from the list: focus stays on its row (Right enters the page), instead of going to the page's content. */
 export const fromSideNav = (state: unknown) => !!(state as { sideNav?: boolean } | null)?.sideNav
 
 /**
- * A section's pages as a list on the left, in groups, all open, with the page shown beside it.
+ * A section's pages as a list on the left, in groups that open and close, with the page shown beside it.
+ * Groups start closed; the one with the page shown is open, unless the person closed it.
+ * A closed group with the page shown in it stands for the page's row (`data-nav-here`).
  * Arrow keys: see `data-nav-pages` in `spatialNav`.
  */
 export default function SideNav({ label, groups, children }: { label: string; groups: SideNavGroup[]; children: ReactNode }) {
   const nav = useRef<HTMLElement>(null)
   const id = useId()
+  const choices = groupChoices.use()
   const location = useLocation()
   const navigation = useNavigationType()
   useLayoutEffect(() => {
-    const row = nav.current?.querySelector<HTMLElement>('[aria-current="page"]')
+    const row = nav.current?.querySelector<HTMLElement>('[data-nav-here]')
     if (!row) return
     revealIn(row, nav.current!, RING)
     if (fromSideNav(location.state) && navigation !== 'POP' && keyboardOrTv()) row.focus({ preventScroll: true })
@@ -35,40 +43,62 @@ export default function SideNav({ label, groups, children }: { label: string; gr
         ref={nav}
         data-nav-pages
         aria-label={label}
-        className="sticky top-20 -m-2 flex max-h-[calc(100dvh-15.5rem-var(--bar,0px))] flex-col gap-5 overflow-y-auto p-2 lg:top-12 lg:max-h-[calc(100dvh-11.5rem-var(--bar,0px))]"
+        className="sticky top-20 -m-2 flex max-h-[calc(100dvh-15.5rem-var(--bar,0px))] flex-col gap-0.5 overflow-y-auto p-2 lg:top-12 lg:max-h-[calc(100dvh-11.5rem-var(--bar,0px))]"
       >
-        {groups.map((group, i) => (
+        {groups.map((group, i) => {
+          const key = `${label}/${group.label}`
+          const holds = group.pages.some((page) => page.here)
+          const shut = !!group.label && !(choices[key] ?? holds)
+          const here = shut && holds
+          const waiting = shut ? group.pages.reduce((sum, page) => sum + (page.badge ?? 0), 0) : 0
+          return (
           <div key={group.label ?? ''} role={group.label ? 'group' : undefined} aria-labelledby={group.label ? `${id}${i}` : undefined} className="flex flex-col gap-0.5">
             {group.label && (
-              <p id={`${id}${i}`} className="px-3 pb-1 text-xs font-medium text-muted-foreground">
-                {group.label}
-              </p>
+              <button
+                type="button"
+                aria-expanded={!shut}
+                aria-current={here || undefined}
+                data-nav-here={here || undefined}
+                onClick={() => setGroup(key, shut)}
+                className={cn(rowStyle, here && rowHere)}
+              >
+                <span id={`${id}${i}`} className="flex-1">
+                  {group.label}
+                </span>
+                <Waiting count={waiting} />
+                <ChevronRight className={cn('size-4 flex-none transition-transform motion-reduce:transition-none', !shut && 'rotate-90')} aria-hidden />
+              </button>
             )}
-            {group.pages.map((page) => (
+            {!shut && group.pages.map((page) => (
               <Link
                 key={page.to}
                 to={page.to}
                 state={{ sideNav: true }}
                 aria-current={page.here ? 'page' : undefined}
-                className={cn(
-                  'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground',
-                  page.here && 'bg-surface-raised font-medium text-foreground',
-                )}
+                data-nav-here={page.here || undefined}
+                className={cn(rowStyle, group.label && 'ml-4', page.here && rowHere)}
               >
                 {page.label}
-                {!!page.badge && (
-                  <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
-                    {page.badge}
-                    <span className="sr-only"> waiting</span>
-                  </span>
-                )}
+                <Waiting count={page.badge} />
               </Link>
             ))}
           </div>
-        ))}
+          )
+        })}
       </nav>
       {/* Its grids follow this column's width, not the window's. */}
       <div className="@container min-w-0">{children}</div>
     </div>
+  )
+}
+
+/** What waits on a page, or in a closed group. */
+function Waiting({ count }: { count?: number }) {
+  if (!count) return null
+  return (
+    <span className="rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
+      {count}
+      <span className="sr-only"> waiting</span>
+    </span>
   )
 }

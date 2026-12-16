@@ -37,6 +37,7 @@ await shown(page)
 
 step('Settings → Music apps, from the settings sections')
 await page.goto(`${base}/settings`)
+await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Connections' }).click()
 await page.getByRole('link', { name: 'Music apps' }).first().click()
 await page.waitForURL(`${base}/settings/music-apps`)
 await shown(page)

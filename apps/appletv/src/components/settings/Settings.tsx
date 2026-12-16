@@ -10,6 +10,7 @@ import { Pill } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
 import { useSettled } from '@/lib/scene'
+import { groupChoices, setGroup } from '@/lib/settingsGroups'
 import { ServerScope, useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 
@@ -50,6 +51,7 @@ export function SettingsLayout({ title, description, cards, children }: { title:
   const pathname = usePathname()
   const several = PER_SERVER.includes(pathname) && inUse.length > 1
   const groups = settingsGroups(user)
+  const choices = groupChoices.use()
   const [hereRow, setHereRow] = useState<View | null>(null)
   // Once the page shows: before, it can't take focus, which would fall to the sidebar.
   const settled = useSettled()
@@ -67,12 +69,34 @@ export function SettingsLayout({ title, description, cards, children }: { title:
         <PageTitle>Settings</PageTitle>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space[10] }}>
           {/* Focus enters the list on the page shown, from either side. */}
-          <TVFocusGuideView destinations={hereRow ? [hereRow] : []} accessibilityLabel="Settings sections" style={{ width: px(184), gap: space[5] }}>
-            {groups.map((group) => (
+          <TVFocusGuideView destinations={hereRow ? [hereRow] : []} accessibilityLabel="Settings sections" style={{ width: px(184), gap: space[0.5] }}>
+            {groups.map((group) => {
+              const isHere = (to: string) => pathname === to || (to === '/settings' && pathname === '/settings/account')
+              // Closed at first, but for the group of the page shown (web SideNav).
+              const holds = group.pages.some((page) => isHere(page.to))
+              const shut = !(choices[group.label] ?? holds)
+              // Closed with the page shown in it, the heading stands for the page's row.
+              const hereShut = shut && holds
+              return (
               <View key={group.label} style={{ gap: space[0.5] }}>
-                <Text style={[type.label, { paddingHorizontal: space[3], paddingBottom: space[1], color: colors.muted }]}>{group.label}</Text>
-                {group.pages.map((page) => {
-                  const here = pathname === page.to || (page.to === '/settings' && pathname === '/settings/account')
+                <Focusable
+                  ref={hereShut ? setHereRow : undefined}
+                  accessibilityRole="button"
+                  accessibilityLabel={group.label}
+                  accessibilityState={{ expanded: !shut }}
+                  radius={radius.lg}
+                  onPress={() => setGroup(group.label, shut)}
+                  style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: hereShut ? theme.surfaceRaised : undefined }}
+                >
+                  {({ focused }) => (
+                    <>
+                      <Text style={[type.bodySm, { color: hereShut || focused ? colors.foreground : colors.muted, fontWeight: hereShut ? '500' : '400' }]}>{group.label}</Text>
+                      <ChevronDown size={px(16)} color={colors.muted} style={{ transform: [{ rotate: shut ? '-90deg' : '0deg' }] }} />
+                    </>
+                  )}
+                </Focusable>
+                {!shut && group.pages.map((page) => {
+                  const here = isHere(page.to)
                   return (
                     <Focusable
                       key={page.to}
@@ -86,14 +110,15 @@ export function SettingsLayout({ title, description, cards, children }: { title:
                         fromList = true
                         router.push(link(page.to) as Href)
                       }}
-                      style={{ paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: here ? theme.surfaceRaised : undefined }}
+                      style={{ marginLeft: space[4], paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: here ? theme.surfaceRaised : undefined }}
                     >
                       {({ focused }) => <Text style={[type.bodySm, { color: here || focused ? colors.foreground : colors.muted, fontWeight: here ? '500' : '400' }]}>{page.label}</Text>}
                     </Focusable>
                   )
                 })}
               </View>
-            ))}
+              )
+            })}
           </TVFocusGuideView>
           <TVFocusGuideView autoFocus style={{ flex: 1, minWidth: 0 }}>
             {several && (
