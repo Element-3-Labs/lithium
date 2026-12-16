@@ -9253,6 +9253,49 @@
         },
         "x-scope": "read"
       },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Deletes the signed-in account, its profiles and all they hold (history, playlists, requests), and\nsigns them out everywhere. Not the owner's: the server is theirs.",
+        "operationId": "delete_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Account deleted"
+          },
+          "400": {
+            "description": "The owner's account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong password, or not an account holder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
       "patch": {
         "tags": [
           "me"
@@ -21867,7 +21910,8 @@
         "required": [
           "id",
           "name",
-          "mine"
+          "mine",
+          "on_server"
         ],
         "properties": {
           "id": {
@@ -21880,6 +21924,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "on_server": {
+            "type": "boolean",
+            "description": "The server runs it itself: what it's asked goes to no outside service."
           },
           "tools_ok": {
             "type": [
@@ -24592,6 +24640,17 @@
           "score": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DeleteAccount": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string"
           }
         }
       },

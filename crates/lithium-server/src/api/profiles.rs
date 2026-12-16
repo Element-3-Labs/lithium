@@ -64,7 +64,7 @@ fn require_holder(current: &CurrentUser) -> Result<(), ApiError> {
 }
 
 /// Errors with 403 unless `password` is the holder's password.
-async fn confirm_password(
+pub(crate) async fn confirm_password(
     state: &AppState,
     current: &CurrentUser,
     password: String,

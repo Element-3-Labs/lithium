@@ -44,6 +44,8 @@ pub struct AssistantModel {
     pub name: String,
     /// One of the person's own models.
     pub mine: bool,
+    /// The server runs it itself: what it's asked goes to no outside service.
+    pub on_server: bool,
     /// Whether it can call tools, as its last test found; none: untested.
     pub tools_ok: Option<bool>,
 }
@@ -83,7 +85,7 @@ async fn default_model(state: &AppState) -> Result<Option<i64>, ApiError> {
 /// ([`server_models`]), those marked for everyone and the default (an admin: every server model).
 async fn usable(state: &AppState, current: &CurrentUser) -> Result<Vec<AssistantModel>, ApiError> {
     Ok(sqlx::query_as(
-        "SELECT id, name, owner_id IS NOT NULL AS mine, tools_ok FROM ai_models
+        "SELECT id, name, owner_id IS NOT NULL AS mine, kind = 'local' AS on_server, tools_ok FROM ai_models
          WHERE owner_id = ?1 OR (owner_id IS NULL AND ?4 AND (for_everyone OR ?2 OR id = ?3))
          ORDER BY owner_id IS NULL, name, id",
     )

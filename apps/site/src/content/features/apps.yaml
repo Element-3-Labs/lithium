@@ -53,7 +53,7 @@ sections:
       - Only sent when you press Send
       - About shows the app's version, commit and build, and each server's version
   - heading: Pass it on
-    body: Like Lithium? Share it with a friend from the profile menu, by link, your device's share sheet, or the network you use. Or sponsor it on GitHub, once or every month, with the amount you choose.
+    body: Like Lithium? Share it with a friend from the profile menu, by link, your device's share sheet, or the network you use. Or sponsor it on GitHub from the web or desktop app, once or every month, with the amount you choose.
     points:
       - Share links open each network's own page; none of their scripts load in Lithium
       - Not offered on TVs, where a phone does it better

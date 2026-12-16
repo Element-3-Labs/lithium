@@ -1,6 +1,7 @@
 import VoicePill from '@/components/VoicePill'
 import AgentControl from '@/components/AgentControl'
 import AssistantButton from '@/components/assistant/AssistantButton'
+import AiConsentDialog from '@/components/assistant/AiConsentDialog'
 import AssistantPanel from '@/components/assistant/AssistantPanel'
 import { installAssistantKey } from '@/lib/assistant'
 import TogetherHost from '@/components/TogetherHost'
@@ -30,7 +31,7 @@ import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
 import MediaInfoDialog from '@/components/MediaInfoDialog'
 import SidebarDialog from '@/components/settings/SidebarDialog'
-import { canSponsor } from '@/lib/sponsor'
+import { canShare, canSponsor } from '@/lib/sponsor'
 import SponsorDialog from '@/components/SponsorDialog'
 import ShareDialog from '@/components/ShareDialog'
 import ShortcutsDialog from '@/components/ShortcutsDialog'
@@ -224,7 +225,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <FeedbackDialog />
       <SidebarDialog />
       {canSponsor() && <SponsorDialog />}
-      {canSponsor() && <ShareDialog />}
+      {canShare() && <ShareDialog />}
       <ShortcutsDialog />
       <AddToPlaylistDialog />
       <MediaInfoDialog />
@@ -234,6 +235,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <AgentControl />
       <AssistantButton />
       <AssistantPanel />
+      <AiConsentDialog />
       <TogetherHost />
       <JobsPill />
       <SystemNotifications />

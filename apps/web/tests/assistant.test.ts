@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const mine = { effective: 1, models: [{ id: 1, name: 'A service', mine: false, on_server: true }] }
 const calls: { method: string; path: string; body?: unknown }[] = []
 const reply = (data: unknown) => Promise.resolve({ data, response: new Response('{}') })
 vi.mock('@/lib/servers', async () => {
@@ -9,7 +10,7 @@ vi.mock('@/lib/servers', async () => {
       method,
       (path: string, init?: { body?: unknown }) => {
         calls.push({ method, path, body: init?.body })
-        return reply(path === '/api/v1/playlists' ? { id: 9 } : path === '/api/v1/assistant' ? { reply: 'Here you go', sections: [], actions: [] } : {})
+        return reply(path === '/api/v1/playlists' ? { id: 9 } : path === '/api/v1/me/assistant' ? mine : path === '/api/v1/assistant' ? { reply: 'Here you go', sections: [], actions: [] } : {})
       },
     ]),
   )
@@ -19,6 +20,7 @@ vi.mock('@/lib/queue', () => ({ playableOf: vi.fn(async (_s: string, of: { item:
 
 const { runAction, ask, conversation, newConversation, assistantOpen } = await import('@/lib/assistant')
 const queue = await import('@/lib/queue')
+const { consentAsked, hasConsent, withdrawConsent } = await import('@/lib/aiConsent')
 
 const item = (id: number, kind: string) => ({ id, kind, title: `T${id}` }) as never
 const action = (a: object) => ({ label: '', item_ids: [], ...a }) as never
@@ -68,5 +70,30 @@ describe('asking', () => {
       { role: 'user', text: 'older ones' },
     ])
     expect(conversation.get().exchanges.map((e) => e.answer?.reply)).toEqual(['Here you go', 'Here you go'])
+  })
+
+  it('asks before an outside model is sent anything, once per model, until withdrawn', async () => {
+    const model = { id: 2, name: 'Cloud', mine: false, on_server: false } as never
+    mine.effective = 2
+    mine.models = [model]
+    newConversation()
+    calls.length = 0
+    const sent = () => calls.filter((c) => c.path === '/api/v1/assistant').length
+    const answer = async (yes: boolean) => {
+      const asking = ask('a comedy')
+      await vi.waitFor(() => expect(consentAsked.get()?.model).toBe('Cloud'))
+      expect(assistantOpen.get()).toBe(true)
+      consentAsked.get()!.answer(yes)
+      await asking
+    }
+    await answer(false)
+    expect(sent()).toBe(0)
+    expect(conversation.get().exchanges).toEqual([])
+    await answer(true)
+    await ask('another')
+    expect(sent()).toBe(2)
+    expect(consentAsked.get()).toBe(null)
+    withdrawConsent('a', model)
+    expect(hasConsent('a', model)).toBe(false)
   })
 })

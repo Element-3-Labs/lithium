@@ -144,6 +144,7 @@ export const coverage: Record<string, Coverage> = {
   'About this server': ['overview'],
   'Runs anywhere': { cannot: 'the packed server, not the browser: scripts/check-server-archive.sh starts each release archive (macOS, 64-bit Linux), sets it up and plays a film' },
   'Users and invites': ['users-roles'],
+  'Delete your account': ['delete-account'],
   'Config file, env, flags': ['configuration'],
   'Jobs': ['jobs', 'server-app-jobs'],
   'History of each person': ['history'],

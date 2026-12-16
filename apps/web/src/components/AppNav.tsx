@@ -14,7 +14,7 @@ import { type FeedbackKind, openFeedback } from '@/lib/feedback'
 import { joinTogetherOpen } from '@/lib/together'
 import { openShare } from '@/lib/shareLithium'
 import { keyboardOrRemote, openShortcuts } from '@/lib/shortcuts'
-import { canSponsor, openSponsor } from '@/lib/sponsor'
+import { canShare, canSponsor, openSponsor } from '@/lib/sponsor'
 import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
@@ -241,7 +241,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   Sponsor Lithium
                 </DropdownMenuItem>
               )}
-              {canSponsor() && (
+              {canShare() && (
                 <DropdownMenuItem
                   onSelect={() => {
                     onNavigate?.()

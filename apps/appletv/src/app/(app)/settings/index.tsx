@@ -6,7 +6,7 @@ import { Text, View } from 'react-native'
 import { QrLink } from '@/components/QrLink'
 import { Alert, CardGrid, Muted, perServer, SettingsCard, SettingsLayout, SwitchRow, ToneButton } from '@/components/settings/Settings'
 import { Avatar } from '@/components/Sidebar'
-import { Button, Field } from '@/components/ui'
+import { Button, Dialog, Field } from '@/components/ui'
 import { notice } from '@/lib/queue'
 import { useServers, useSession } from '@/lib/session'
 import { colors, px, space, type } from '@/theme'
@@ -17,7 +17,7 @@ const blankPin = { pin: '', password: '', open: false }
 export default perServer(Screen)
 
 function Screen() {
-  const { api, user, setUser, server } = useSession()
+  const { api, key, user, setUser, server } = useSession()
   const { inUse, signOutOf } = useServers()
   const isLocal = user?.kind !== 'remote'
   const [profile, setProfile] = useState({ display_name: '', email: '' })
@@ -63,6 +63,20 @@ function Screen() {
       await reload()
     } catch (e) {
       setErrors((x) => ({ ...x, pin: (e as ApiError).status === 403 ? 'Your password isn’t right.' : (e as Error).message }))
+    }
+  }
+
+  const [deletion, setDeletion] = useState({ open: false, password: '', error: '', busy: false })
+  async function deleteAccount() {
+    setDeletion((d) => ({ ...d, busy: true, error: '' }))
+    try {
+      await unwrap(api.DELETE('/api/v1/me', { body: { password: deletion.password } }))
+      setDeletion({ open: false, password: '', error: '', busy: false })
+      await signOutOf(key)
+      notice.set({ text: 'Your account is deleted.', tone: 'success' })
+      router.replace(inUse.some((s) => s.key !== key && s.user) ? '/' : '/sign-in')
+    } catch (e) {
+      setDeletion((d) => ({ ...d, busy: false, error: (e as ApiError).status === 403 ? 'Your password isn’t right.' : (e as Error).message }))
     }
   }
 
@@ -180,7 +194,29 @@ function Screen() {
             />
           </View>
         </SettingsCard>
+
+        {/* A profile is deleted by its account holder, in Profiles; a friend's account on their own server. */}
+        {user && isLocal && user.profile_of == null && (
+          <SettingsCard icon={Trash2} title="Delete account" status="Your account and everything in it">
+            {user.role === 'owner' ? (
+              <Muted>You own this server: your account is part of it. To delete both, uninstall Lithium Server on the computer it runs on and delete its data folder. Nothing about you is kept anywhere else.</Muted>
+            ) : (
+              <View style={{ gap: space[4] }}>
+                <Muted>Deletes your account on this server, with your profiles, history, playlists and requests. Your other servers and the media itself aren’t touched.</Muted>
+                <ToneButton tone="danger" label="Delete my account" icon={Trash2} onPress={() => setDeletion({ open: true, password: '', error: '', busy: false })} />
+              </View>
+            )}
+          </SettingsCard>
+        )}
       </CardGrid>
+      <Dialog open={deletion.open} onClose={() => setDeletion((d) => ({ ...d, open: false }))} title="Delete your account?" description="It’s deleted now, on every device, and can’t be brought back.">
+        <Field label="Your password" hasTVPreferredFocus value={deletion.password} onChangeText={(password) => setDeletion((d) => ({ ...d, password }))} secureTextEntry textContentType="password" />
+        <Alert>{deletion.error}</Alert>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+          <Button label="Keep my account" onPress={() => setDeletion((d) => ({ ...d, open: false }))} />
+          <ToneButton tone="danger" label="Delete my account" disabled={deletion.busy || !deletion.password} onPress={() => void deleteAccount()} />
+        </View>
+      </Dialog>
     </SettingsLayout>
   )
 }

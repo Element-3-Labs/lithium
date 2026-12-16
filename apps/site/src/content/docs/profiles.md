@@ -25,6 +25,8 @@ From **Users** you can:
 - **Edit** someone: their libraries, an age limit, [requests](/docs/requests/), downloads, and a PIN.
 - **Remove** someone: they're signed out everywhere and their watch history on that server is deleted, with their profiles. Your media isn't touched.
 
+Anyone but the owner can also delete their own account: **Settings → Account → Delete account**, with their password. Their profiles, history, playlists and requests on that server go with it.
+
 Each account's profiles show under it, as **Profile of** that person. They follow their account: you change the account, and its profiles never get more than it has.
 
 ## Profiles: your family on your account

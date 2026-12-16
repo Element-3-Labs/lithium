@@ -46,6 +46,10 @@ At <https://developer.apple.com/contact/carplay/>, signed in with the team's App
 - **Description:**
   > Lithium is a self-hosted media server and player. People run the server at home, on their own computer or NAS, with their own music library, and the Lithium app plays it. In CarPlay, Lithium shows the person's own music: recently played albums, their playlists, their artists and albums, and their radios (endless music built from their library, and internet radio stations they added). Picking one plays it, with the standard Now Playing screen and controls. Lithium plays only audio in CarPlay and never shows video or text to read while driving.
 
+## App Review
+
+[store/review-notes.md](store/review-notes.md): the notes and the demo server for the reviewer, and the privacy answers. `PrivacyInfo.xcprivacy` declares the same ones: change both together.
+
 ## Tested
 
 On 2026-12-10: `cap add ios` and `cap sync ios` succeed, and the e2e script `apps/web/tests/e2e/phone-apps.mjs` passes (the web UI with a fake iOS shell in Chrome's phone emulation: tab bar, no TV mode, signing in, "iPhone" in Settings → Devices).

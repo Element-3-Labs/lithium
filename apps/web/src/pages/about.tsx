@@ -9,7 +9,7 @@ import { feedbackPlatform, serverDiagnostics } from '@/lib/feedback'
 import { useServers } from '@/lib/servers'
 import { openShare } from '@/lib/shareLithium'
 import { isNewer, latestVersion } from '@/lib/latestRelease'
-import { canSponsor, openSponsor } from '@/lib/sponsor'
+import { canShare, canSponsor, openSponsor } from '@/lib/sponsor'
 import { cn } from '@/lib/utils'
 
 const repo = 'https://github.com/Element-3-Labs/lithium'
@@ -51,12 +51,14 @@ export default function Page() {
         <img src={logo} alt="" className="mb-4 size-16" />
         <h1 className="text-xl font-semibold">Lithium {__APP_VERSION__}</h1>
         <p className="mt-1 text-muted-foreground">Beta · your media, your server.</p>
-        {canSponsor() && (
+        {canShare() && (
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button onClick={(e) => openSponsor(e.currentTarget)}>
-              <Heart />
-              Sponsor Lithium
-            </Button>
+            {canSponsor() && (
+              <Button onClick={(e) => openSponsor(e.currentTarget)}>
+                <Heart />
+                Sponsor Lithium
+              </Button>
+            )}
             <Button variant="secondary" onClick={(e) => openShare(e.currentTarget)}>
               <Share2 />
               Share Lithium
@@ -81,6 +83,9 @@ export default function Page() {
           </a>
           <a href={`${repo}/blob/main/LICENSE`} target="_blank" rel="noopener" className={link}>
             License: Apache 2.0
+          </a>
+          <a href="https://lithium.stream/privacy/" target="_blank" rel="noopener" className={link}>
+            Privacy policy
           </a>
         </p>
       </div>

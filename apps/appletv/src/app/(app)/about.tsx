@@ -1,6 +1,6 @@
 import { unwrap } from '@lithium/core'
 import Constants from 'expo-constants'
-import { Heart, Share2 } from 'lucide-react-native'
+import { Share2 } from 'lucide-react-native'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Image, Platform, Text, View } from 'react-native'
 import { Page } from '@/components/Page'
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { appVersion } from '@/lib/feedback'
 import { useServers } from '@/lib/session'
-import { shareOpen, sponsorOpen } from '@/lib/sponsor'
+import { shareOpen } from '@/lib/shareLithium'
 import { colors, px, radius, space, type } from '@/theme'
 
 const repo = 'https://github.com/Element-3-Labs/lithium'
@@ -17,7 +17,7 @@ const repo = 'https://github.com/Element-3-Labs/lithium'
 /**
  * What this app is (web pages/about.tsx): its version and build, where it runs, and the version of each
  * signed-in server; the links are QR codes to open on a phone. No "Check for updates": the App Store
- * updates this app. Unlike the web in TV mode, Sponsor and Share stay here: it's their only place on Apple TV.
+ * updates this app. Unlike the web in TV mode, Share stays here: it's its only place on Apple TV. No Sponsor: the App Store allows no donation outside its own payments.
  */
 export default function About() {
   useArtwork(null)
@@ -60,16 +60,16 @@ export default function About() {
           </Text>
           <Text style={[type.body, { marginTop: space[1], color: colors.muted }]}>Beta · your media, your server.</Text>
           <View style={{ marginTop: space[5], flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-            <Button primary autoFocus label="Sponsor Lithium" icon={<Heart size={px(16)} color={theme.accentForeground} />} onPress={() => sponsorOpen.set(true)} />
-            <Button label="Share Lithium" icon={<Share2 size={px(16)} color={colors.foreground} />} onPress={() => shareOpen.set(true)} />
+            <Button primary autoFocus label="Share Lithium" icon={<Share2 size={px(16)} color={theme.accentForeground} />} onPress={() => shareOpen.set(true)} />
           </View>
           <Rows rows={app} />
           {/* Three columns across the box (608 wide inside), each address wrapping under its code. */}
-          <View style={{ marginTop: space[6], flexDirection: 'row', gap: space[6] }}>
+          <View style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', gap: space[6] }}>
             {[
               [`https://lithium.stream/changelog/#v${version}`, `What’s new in ${version}`],
               [repo, 'Source code'],
               [`${repo}/blob/main/LICENSE`, 'License: Apache 2.0'],
+              ['https://lithium.stream/privacy/', 'Privacy policy'],
             ].map(([url, label]) => (
               <View key={url} style={{ width: px(184) }}>
                 <QrLink url={url!} label={label!} size={px(112)} />

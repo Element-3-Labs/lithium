@@ -41,3 +41,13 @@ export const ACTION_LABELS: Record<AssistantAction['kind'], string> = {
 }
 
 export const actionLabel = (action: AssistantAction) => action.label.trim() || ACTION_LABELS[action.kind]
+
+/** The permission to send questions to a model's service: one per person and model (its name too: renamed, it may be another service). */
+export const aiConsentKey = (server: string, uid: string, model: { id: number; name: string }) => `${server}/${uid}/${model.id}/${model.name}`
+
+/** What is asked before anything goes to a model's service, and said again in Settings. */
+export const AI_CONSENT = {
+  title: (model: string) => `Send your questions to ${model}?`,
+  body: 'To answer, your server sends this AI model your questions, what you’re looking at or playing, the titles it looks up in your libraries, and, for recaps and picks for the household, what you and your profiles watched or played. If the model belongs to an outside service, that service receives them under its own privacy policy.',
+  withdraw: 'You can change your mind in Settings → AI assistant.',
+}

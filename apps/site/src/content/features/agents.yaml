@@ -17,6 +17,7 @@ sections:
     body: An admin connects the models Lithium may ask, from Claude and OpenAI to Gemini, Mistral, OpenRouter or a model on your own network with Ollama or LM Studio, or downloads one that the server runs itself, and chooses the one everyone gets. Each person can pick another, or add their own with their own key, used only for them. You decide who may use the server's models, and the others bring their own. Lithium shows what each model has cost.
     points:
       - Only your question and the titles it looks up go to the model's service
+      - The app asks before the first question is sent, and you can change your mind
       - A model on your network keeps everything at home
       - Models the server runs itself, from a list sized to its memory, one tap to download, nothing to install
       - The assistant runs with your permissions, never more

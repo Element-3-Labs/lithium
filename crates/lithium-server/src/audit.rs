@@ -272,6 +272,7 @@ pub const ACTIONS: &[Action] = &[
         None,
     ),
     action("PUT /me/password", People, "Changed their password", None),
+    action("DELETE /me", People, "Deleted their account", None),
     action("POST /me/tokens", People, "Created an API token", None),
     action(
         "DELETE /me/tokens/{id}",
@@ -464,7 +465,7 @@ pub async fn record(
 ) {
     let added = sqlx::query(
         "INSERT INTO activity_log (at, user_id, username, kind, text, target)
-         VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, ?, ?, ?)",
+         VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), (SELECT id FROM users WHERE id = ?), ?, ?, ?, ?)",
     )
     .bind(user_id)
     .bind(username.chars().take(100).collect::<String>())

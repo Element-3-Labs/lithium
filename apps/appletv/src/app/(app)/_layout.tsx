@@ -9,9 +9,10 @@ import { MediaInfo } from '@/components/MediaInfo'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
 import { VoiceHost } from '@/components/VoiceHost'
+import { AiConsentDialog } from '@/components/assistant/AiConsentDialog'
 import { AssistantButton, AssistantPanel } from '@/components/assistant/Assistant'
 import { RemoteButtonsDialog } from '@/components/RemoteButtonsDialog'
-import { ShareDialog, SponsorDialog } from '@/components/SponsorDialog'
+import { ShareDialog } from '@/components/ShareDialog'
 import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -85,12 +86,12 @@ export default function Shell() {
       <NoticeHost />
       <AssistantButton />
       <AssistantPanel />
+      <AiConsentDialog />
       <VoiceHost />
       <ItemMenuHost />
       <AddToPlaylist />
       <MediaInfo />
       <FeedbackDialog />
-      <SponsorDialog />
       <RemoteButtonsDialog />
       <ShareDialog />
     </Animated.View>
