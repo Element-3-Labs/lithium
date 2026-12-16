@@ -150,6 +150,7 @@ export const coverage: Record<string, Coverage> = {
   'Activity log': ['activity-log'],
   'Logs in the app': ['logs'],
   'Setup in minutes': ['first-launch', 'setup-skip'],
+  'Settings in one list': ['settings-nav'],
   'Nothing hidden': ['server-settings'],
   'Colors from the artwork': ['your-settings', 'recent-ui'],
   'No account, no tracking': ['no-tracking'],

@@ -2,6 +2,39 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.0 — 2026-12-16
+
+### Settings and the server
+- **Settings in one list on the left:** your settings and each server's are a single list in groups that open and close, walked with the arrow keys or a remote. Each device remembers what you left open.
+- **Turn background jobs off for good:** sonic analysis, intros and credits, measuring loudness, reading files and optimized versions each have a switch on the server's Jobs page. Off stays off after a restart, and what was already made is kept.
+- **A Jobs tab in the Lithium Server app:** what is running, with the same switches.
+
+### Linked servers
+- **Sharing goes both ways:** one code links two servers, and each admin picks the libraries the other sees, how many streams at once and their quality. Links you already have go both ways once both servers are updated; nothing new is shared until you pick it.
+- **One list of linked servers:** what each shares with you and where it shows, and what you share with it. Home tells you when a shared library doesn't show anywhere yet. Unlinking ends both ways.
+- **Posters arrive on their own:** linking a server copies its info and posters as a job you can follow, pause or cancel, with how many are left and how long it takes.
+- **No TMDB key needed** for movies that are on both servers: they take the linked server's info until you add a key.
+
+### Music
+- **The equalizer works on iPhone and iPad**, for songs streamed from your server.
+- **More on Android Auto's player:** Shuffle, Repeat, Favorites, Up Next, the playing artist's albums, and the equalizer on or off.
+- The lock screen no longer shows playing music as paused.
+
+### On phones
+- Playlists and titles have one row of buttons, three at most, with the rest under "⋯".
+- Song titles in playlists keep their room: the Offline, Stream and Watched marks are icons.
+
+### Fixed
+- The animated logo no longer flashes black at launch, and it also plays on an iPhone in Low Power Mode.
+- A quality upgrade never deletes your own file, two downloads added at once both run, and an episode checked alone is searched.
+- Files named after another video stay with it, and a poster or NFO you edit or remove in place is seen.
+- The assistant knows what is on screen, who is in the household and which downloads failed, and never names a title above a child's age limit.
+- A revoked access token stops receiving live events at once.
+- A server you turned off in an app is sent nothing.
+- A connection lost while opening the player no longer leaves it broken.
+- No crash when Google Cast can't load.
+- The sidebar's logo no longer takes the focus; a click still opens Home.
+
 ## 0.8.0 — 2026-12-15
 
 ### Ask Lithium

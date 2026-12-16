@@ -53,7 +53,7 @@ sections:
   - heading: Full control, from any app
     body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default, and every expert option is in plain view.
     points:
-      - One list of every page on the left, walked with the arrow keys
+      - One list of every page on the left, in groups that open and close, walked with the arrow keys or a remote
       - Users, admins and invites
       - Your own domain, or remote access with no router setup
       - Or a config file, environment variables and flags, for scripts
