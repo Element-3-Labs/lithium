@@ -59,6 +59,14 @@ for (const phone of PHONES) {
   if (await page.evaluate(() => document.documentElement.classList.contains('tv'))) throw new Error('TV mode after signing in')
   await page.screenshot({ path: `${out}/phone-apps-${phone.shell.platform}-home.png` })
 
+  step('no donation in a store app, on You or About; Share and the privacy policy are there')
+  for (const path of ['/you', '/about']) {
+    await page.goto(`${app}${path}`)
+    await page.getByRole('button', { name: 'Share Lithium' }).waitFor()
+    if (await page.getByText('Sponsor Lithium').count()) throw new Error(`${path} offers Sponsor Lithium`)
+  }
+  await page.getByRole('link', { name: 'Privacy policy' }).waitFor()
+
   step(`Settings → Devices names this one "${phone.name}"`)
   await page.goto(`${app}/settings/devices`)
   const name = page.getByLabel('This device’s name')

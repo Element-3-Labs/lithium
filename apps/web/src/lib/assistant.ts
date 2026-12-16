@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { type AssistantAction, type Exchange, messagesOf, parseRef, unwrap } from '@lithium/core'
 import { toast } from 'sonner'
+import { mayUseAi } from './aiConsent'
 import { spokenLanguage } from './language'
 import { currentNow } from './mediaSession'
 import { playableOf, playNow, addToQueue, startRadio, shufflePlay } from './queue'
@@ -79,6 +80,11 @@ export async function ask(question: string, { spoken = false } = {}) {
   const server = activeKey()
   if (!text || !server) return
   assistantOpen.set(true)
+  try {
+    if (!(await mayUseAi(server))) return
+  } catch (e) {
+    return void toast.error((e as Error).message)
+  }
   if (conversation.get().server !== server) newConversation()
   const before = conversation.get().exchanges
   const at = before.length

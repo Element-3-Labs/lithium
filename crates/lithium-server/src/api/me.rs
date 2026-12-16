@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::api::session::is_unique_violation;
-use crate::auth::{self, CurrentUser, SubtitleMode, USER_COLUMNS, User, UserKind};
+use crate::auth::{self, CurrentUser, Role, SubtitleMode, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -271,6 +271,43 @@ pub async fn change_password(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeleteAccount {
+    pub password: String,
+}
+
+/// Deletes the signed-in account, its profiles and all they hold (history, playlists, requests), and
+/// signs them out everywhere. Not the owner's: the server is theirs.
+#[utoipa::path(
+    operation_id = "delete_me",
+    delete,
+    path = "/me",
+    tag = "me",
+    request_body = DeleteAccount,
+    responses(
+        (status = 204, description = "Account deleted"),
+        (status = 400, description = "The owner's account", body = crate::error::Problem),
+        (status = 403, description = "Wrong password, or not an account holder", body = crate::error::Problem),
+    )
+)]
+pub async fn delete_me(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<DeleteAccount>,
+) -> Result<StatusCode, ApiError> {
+    crate::api::profiles::confirm_password(&state, &current, body.password).await?;
+    if current.user.role == Role::Owner {
+        return Err(ApiError::BadRequest(
+            "the owner account cannot be deleted".into(),
+        ));
+    }
+    sqlx::query("DELETE FROM users WHERE id = ?")
+        .bind(current.user.id)
+        .execute(&state.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

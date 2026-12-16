@@ -5,7 +5,7 @@ import { hubRow } from '@/components/hub/HubLibraries'
 import UserAvatar from '@/components/UserAvatar'
 import { openFeedback } from '@/lib/feedback'
 import { openShare } from '@/lib/shareLithium'
-import { canSponsor, openSponsor } from '@/lib/sponsor'
+import { canShare, canSponsor, openSponsor } from '@/lib/sponsor'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { catalog } from '@/lib/offline/catalog'
@@ -98,7 +98,7 @@ export default function Page() {
             </button>
           </li>
         )}
-        {canSponsor() && (
+        {canShare() && (
           <li>
             <button ref={share} type="button" className={cn(hubRow, 'w-full text-left')} onClick={() => openShare(share.current)}>
               <RowIcon icon={Share2} />

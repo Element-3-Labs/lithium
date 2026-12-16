@@ -717,28 +717,22 @@ try {
   await gone('What happened?')
   step('Declare an issue opens and cancels')
 
-  // About {version}, then Sponsor and Share Lithium: QR codes for a phone (nothing opens or is paid).
+  // About {version}, then Share Lithium: QR codes for a phone; no donation in an App Store app.
   await press(menuLabel)
   await press(`About ${appVersion}`)
   await see('Beta · your media, your server.')
   await see('Your servers')
   await gone('Check for updates', 1000)
   await shot('about')
-  await press('Sponsor Lithium')
-  await see('How often')
-  await press('Monthly')
-  await see('Charged every month. Change or cancel it anytime on GitHub.')
-  await see('Scan to continue on GitHub Sponsors', { partial: true })
-  await shot('sponsor')
-  await press('Close')
-  await gone('How often')
+  await see('Privacy policy', { partial: true })
+  await gone('Sponsor Lithium', 1000)
   await press('Share Lithium')
   await see("Lithium's website", { partial: true })
   await shot('share')
   await press('Close')
   await remote('menu')
   await see(menuLabel)
-  step('About, Sponsor Lithium and Share Lithium')
+  step('About and Share Lithium')
 
   // Menu on Home leaves the app (to the TV's home screen), as nothing is left to go back to.
   await remote('menu')

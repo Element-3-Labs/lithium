@@ -107,6 +107,7 @@ try {
   const recap = page.getByRole('dialog', { name: 'Previously on Breaking Bad' })
   await button.focus()
   await page.keyboard.press('Enter')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Allow' }).click()
   await recap.getByText(/didn't answer: 503 — The engine is loading/).waitFor()
   await page.screenshot({ path: `${out}/recap-failed.png` })
   await page.keyboard.press('Escape')

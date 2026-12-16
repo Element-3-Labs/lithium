@@ -5,7 +5,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { QrLink } from '@/components/QrLink'
 import { CardGrid, Labelled, ListRow, Muted, perServer, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
-import { Select } from '@/components/ui'
+import { Button, Select } from '@/components/ui'
+import { aiConsents, hasConsent, loadConsents, withdrawConsent } from '@/lib/aiConsent'
 import { assistantButton, loadAssistant, setAssistantButton } from '@/lib/assistant'
 import { notice } from '@/lib/queue'
 import { useSession } from '@/lib/session'
@@ -19,7 +20,9 @@ import { px, space } from '@/theme'
 export default perServer(Screen)
 
 function Screen() {
-  const { api, key, server } = useSession()
+  const { api, key, server, user } = useSession()
+  aiConsents.use()
+  useEffect(() => void loadConsents(), [])
   const button = assistantButton.use()
   const [mine, setMine] = useState<Schemas['MyAssistant'] | null>(null)
   const load = useCallback(async () => setMine(await unwrap(api.GET('/api/v1/me/assistant'))), [api])
@@ -60,6 +63,12 @@ function Screen() {
               </Labelled>
             )}
             <Muted>What goes to the model’s service: your questions, the titles it looks up in your libraries, and, for picks for the household, what your profiles played. A model on your network keeps it all at home.</Muted>
+            {answering && user && !answering.on_server && hasConsent(key, user.uid, answering) && (
+              <View style={{ gap: space[3], alignItems: 'flex-start' }}>
+                <Muted>You allowed this Apple TV to send them to {answering.name}.</Muted>
+                <Button label="Withdraw permission" onPress={() => withdrawConsent(key, user.uid, answering)} />
+              </View>
+            )}
           </View>
         </SettingsCard>
         {mine?.enabled && (

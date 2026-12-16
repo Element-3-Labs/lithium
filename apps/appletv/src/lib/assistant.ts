@@ -2,6 +2,7 @@ import type { ApiClient, Schemas } from '@lithium/api-client'
 import { type AssistantAction, type Exchange, messagesOf, titleRef, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
 import { openTitle } from '@/components/ItemMenu'
+import { mayUseAi } from './aiConsent'
 import { addToQueue, notice, playableOf, playNow, playRadio, queue, shufflePlay } from './queue'
 import { createStore } from './store'
 
@@ -44,6 +45,11 @@ export async function ask(api: ApiClient, key: string, question: string, path: s
   const text = question.trim()
   if (!text) return
   assistantOpen.set(true)
+  try {
+    if (!(await mayUseAi(api, key))) return
+  } catch (e) {
+    return notice.set({ text: (e as Error).message, tone: 'error' })
+  }
   if (conversation.get().key !== key) newConversation(key)
   const before = conversation.get().exchanges
   const at = before.length

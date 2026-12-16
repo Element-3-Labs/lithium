@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import AvatarPicker from '@/components/AvatarPicker'
+import DeleteAccount from '@/components/settings/DeleteAccount'
 import SignOutButton from '@/components/SignOutButton'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
@@ -13,7 +14,7 @@ import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
 import SettingsCard, { CardIcon } from '@/components/SettingsCard'
-import { Eye, KeyRound, LogOut, UserRound } from 'lucide-react'
+import { Eye, KeyRound, LogOut, Trash2, UserRound } from 'lucide-react'
 
 const blankPin = { pin: '', password: '', open: false }
 
@@ -290,6 +291,13 @@ export default function Page() {
             <SignOutButton />
           </section>
         </SettingsCard>
+
+        {/* A profile is deleted by its account holder, in Profiles; a friend's account on their own server. */}
+        {user && isLocal && user.profile_of == null && (
+          <SettingsCard icon={<CardIcon><Trash2 /></CardIcon>} title="Delete account" status="Your account and everything in it">
+            <DeleteAccount owner={user.role === 'owner'} />
+          </SettingsCard>
+        )}
       </div>
     </SettingsLayout>
   )

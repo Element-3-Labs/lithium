@@ -1,10 +1,24 @@
 ---
 title: Privacy policy
-description: What this website collects, why, and how to have it removed.
-updated: 2026-12-09
+description: What the Lithium apps and this website collect, why, and how to have it removed.
+updated: 2026-12-16
 ---
 
-This policy covers the Lithium website. The Lithium apps and server are software you run yourself: they have no analytics, send nothing to us, and what they store stays on your own devices.
+This policy covers the Lithium apps (iPhone, iPad, Apple TV, Android, desktop and TVs), Lithium Server and this website.
+
+## The apps and the server
+
+Lithium Server is software you, or someone you know, run on their own computer. The apps connect to that server. They have no analytics, no advertising and no tracking, and **send us nothing**, unless you send a feature request or an issue report (below).
+
+**Your account** is on the server you sign in to, not with us: your name, username, password (kept only as a one-way hash), email if you add one, photo, what you watched and played, playlists and requests. The people who manage that server can see your account and what was played on it. On your device, the app keeps your servers' addresses, your sign-in and your settings.
+
+**Delete your account** at any time in the app: **Settings → Account → Delete account**. It deletes your account, your profiles, your history, your playlists and your requests from that server. A line with your username can stay in that server's activity log for up to 90 days. If you own the server, your account goes when you delete the server's data folder. We keep no copy, as we never had one.
+
+**Microphone.** The app listens only while you press the microphone. Your device turns what you say into text, with its maker's speech recognition (Apple's on an iPhone, iPad, Apple TV or Mac), which may process the sound on its own servers. Lithium doesn't keep the sound.
+
+**AI assistant.** It works only if you or the server's owner set up an AI model. Before your first question, the app asks your permission and names the model. If you allow it, the server sends that model your questions, what you're looking at or playing, the titles it looks up in your libraries, and, for recaps and picks for the household, what you and your profiles watched or played. A model of an outside company (such as Anthropic, OpenAI, Google or Mistral) receives them under that company's own policy; a model the server runs itself sends nothing out. Withdraw your permission in **Settings → AI assistant**.
+
+**Other services.** To show posters, descriptions, release dates, trailers and lyrics, the server and the apps ask services such as TMDB, MusicBrainz, ListenBrainz and YouTube about a title. Those services see the title asked for and the IP address it's asked from, not your account. Services you connect yourself, such as Last.fm, receive what that connection is for.
 
 ## What this website collects
 

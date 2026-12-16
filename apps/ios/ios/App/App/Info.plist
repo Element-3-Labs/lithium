@@ -73,6 +73,10 @@
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Lithium connects to your media server on this network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lithium listens when you press the microphone, to turn what you say into a search or a command.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Lithium turns what you say into text, to search your library or do what you ask.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

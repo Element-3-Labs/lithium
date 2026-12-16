@@ -8,11 +8,14 @@ import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import ModelsEditor from '@/components/settings/ModelsEditor'
 import SettingsSection from '@/components/settings/SettingsSection'
+import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { aiConsents, hasConsent, withdrawConsent } from '@/lib/aiConsent'
 import { assistantButton, loadAssistant, setAssistantButton } from '@/lib/assistant'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { activeKey } from '@/lib/servers'
 
 /** Each server has its own models and choice: choosing another server reloads the page. */
 export const keyByFullPath = true
@@ -22,6 +25,7 @@ export default function Page() {
   usePersonalServer()
   useTitle('AI assistant · Lithium')
   const button = assistantButton.use()
+  aiConsents.use()
   const [mine, setMine] = useState<Schemas['MyAssistant'] | null>(null)
   const load = () => void unwrap(api().GET('/api/v1/me/assistant')).then(setMine).catch((e: Error) => toast.error(e.message))
   useEffect(load, [])
@@ -72,6 +76,14 @@ export default function Page() {
           <p className="text-sm text-muted-foreground">
             What goes to the model’s service: your questions, the titles it looks up in your libraries, and, for picks for the household, what your profiles played. A model on your network keeps it all at home.
           </p>
+          {answering && !answering.on_server && hasConsent(activeKey() ?? '', answering) && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted-foreground">You allowed this device to send them to {answering.name}.</p>
+              <Button variant="secondary" size="sm" onClick={() => withdrawConsent(activeKey() ?? '', answering)}>
+                Withdraw permission
+              </Button>
+            </div>
+          )}
         </SettingsSection>
         {mine?.enabled && <ModelsEditor mine title="Your models" onChange={load} />}
       </CardGrid>

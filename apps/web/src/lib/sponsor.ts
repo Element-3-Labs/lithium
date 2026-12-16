@@ -9,5 +9,7 @@ export { SPONSORS, SPONSOR_PRESETS as PRESETS, type SponsorFrequency as Frequenc
 export const sponsorOpen = createStore<{ opener: Element | null } | null>(null)
 export const openSponsor = (opener: Element | null = document.activeElement) => sponsorOpen.set({ opener })
 
-/** Not on TVs: paying there means a phone or a computer anyway. */
-export const canSponsor = () => !isTv() && !shell()?.tv && !tvBrowser(navigator.userAgent)
+/** Share Lithium shows everywhere but on TVs, which have nothing to share with. */
+export const canShare = () => !isTv() && !shell()?.tv && !tvBrowser(navigator.userAgent)
+/** Only on web pages and the desktop app: the App Store and Google Play allow no donation outside their own payments. */
+export const canSponsor = () => canShare() && (!shell() || shell()?.platform === 'desktop')

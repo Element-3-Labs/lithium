@@ -1,9 +1,11 @@
 import { unwrap } from '@lithium/core'
 import { History } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
+import { mayUseAi } from '@/lib/aiConsent'
 import { api } from '@/lib/servers'
 
 /**
@@ -16,7 +18,12 @@ export default function RecapButton({ server, item, title, size = 'lg', classNam
   const [open, setOpen] = useState(false)
   const [recap, setRecap] = useState<{ text?: string; error?: string } | null>(null)
   if (!assistantReady()) return null
-  function show() {
+  async function show() {
+    try {
+      if (!(await mayUseAi(server))) return
+    } catch (e) {
+      return void toast.error((e as Error).message)
+    }
     setOpen(true)
     if (recap?.text) return
     setRecap(null)
@@ -26,7 +33,7 @@ export default function RecapButton({ server, item, title, size = 'lg', classNam
   }
   return (
     <>
-      <Button ref={button} size={size} variant="secondary" className={className} onClick={show}>
+      <Button ref={button} size={size} variant="secondary" className={className} onClick={() => void show()}>
         <History /> Previously on…
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>

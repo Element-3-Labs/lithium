@@ -2502,7 +2502,11 @@ export interface paths {
         get: operations["get_me"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Deletes the signed-in account, its profiles and all they hold (history, playlists, requests), and
+         *     signs them out everywhere. Not the owner's: the server is theirs.
+         */
+        delete: operations["delete_me"];
         options?: never;
         head?: never;
         /** Updates the signed-in user's name, profile details and UI preferences. */
@@ -5934,6 +5938,8 @@ export interface components {
             /** @description One of the person's own models. */
             mine: boolean;
             name: string;
+            /** @description The server runs it itself: what it's asked goes to no outside service. */
+            on_server: boolean;
             /** @description Whether it can call tools, as its last test found; none: untested. */
             tools_ok?: boolean | null;
         };
@@ -6813,6 +6819,9 @@ export interface components {
             rejections: string[];
             /** Format: int64 */
             score: number;
+        };
+        DeleteAccount: {
+            password: string;
         };
         DeliveryTest: {
             error?: string | null;
@@ -17611,6 +17620,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    delete_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteAccount"];
+            };
+        };
+        responses: {
+            /** @description Account deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The owner's account */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wrong password, or not an account holder */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

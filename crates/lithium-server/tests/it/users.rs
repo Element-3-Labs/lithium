@@ -172,6 +172,52 @@ async fn delete_signs_out_and_self_delete_is_refused() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
+#[tokio::test]
+async fn people_delete_their_own_account_with_their_password() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (kid_id, kid) = create_user(&app, &owner, "kid", "user").await;
+    sqlx::query(
+        "INSERT INTO users (kind, username, display_name, password_hash, role, profile_of, created_at)
+         VALUES ('local', 'kid-junior', 'Junior', '-', 'user', ?, '2026-01-01T00:00:00Z')",
+    )
+    .bind(kid_id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+
+    let delete = async |token: &str, password: &str| {
+        let body = Some(json!({ "password": password }));
+        call(&app, Method::DELETE, "/api/v1/me", Some(token), body)
+            .await
+            .status()
+    };
+    assert_eq!(delete(&kid, "not my password").await, StatusCode::FORBIDDEN);
+    assert_eq!(me_status(&app, &kid).await, StatusCode::OK);
+    assert_eq!(delete(&owner, PASSWORD).await, StatusCode::BAD_REQUEST);
+    let (_, remote) = remote_user(&state, "adam").await;
+    assert_eq!(delete(&remote, PASSWORD).await, StatusCode::FORBIDDEN);
+
+    assert_eq!(delete(&kid, PASSWORD).await, StatusCode::NO_CONTENT);
+    assert_eq!(me_status(&app, &kid).await, StatusCode::UNAUTHORIZED);
+    let left: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE id = ?1 OR profile_of = ?1")
+            .bind(kid_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(left, 0);
+    // The server's activity log says so, without the account.
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM activity_log WHERE text = 'Deleted their account' AND user_id IS NULL",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(logged, 1);
+}
+
 /// Inserts a remote account (as M5 server-to-server redemption will) and returns (id, token).
 pub(crate) async fn remote_user(state: &lithium_server::AppState, username: &str) -> (i64, String) {
     let (id,): (i64,) = sqlx::query_as(

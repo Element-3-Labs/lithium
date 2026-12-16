@@ -201,7 +201,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
     let private = OpenApiRouter::new()
         .routes(routes!(crate::events::events))
         .routes(routes!(session::logout))
-        .routes(routes!(me::get_me, me::update_me))
+        .routes(routes!(me::get_me, me::update_me, me::delete_me))
         .routes(routes!(equalizer::get, equalizer::put))
         .routes(routes!(sidebar::get, sidebar::put))
         .routes(routes!(sync::get, sync::put))
