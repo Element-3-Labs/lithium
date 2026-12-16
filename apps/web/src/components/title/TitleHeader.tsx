@@ -1,5 +1,6 @@
 import { forwardRef, type ReactNode } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
+import ActionRow from './ActionRow'
 import { cn } from '@/lib/utils'
 
 export type Shape = 'poster' | 'square' | 'round' | 'video'
@@ -14,14 +15,14 @@ const PHONE_WIDTH: Record<Shape, string> = { poster: 'w-24', square: 'w-28', rou
 /**
  * A title's header, the same in a library and on Discover: its cover, an optional kicker, the
  * title (focused on arrival through `ref`) and `meta` (the facts line), then `children` (scores,
- * overview) and `actions` (the main buttons and the one "⋯"). On phones, a small cover sits beside
+ * overview), `actions` (the main buttons), `more` (those only wider screens show) and `menu` (the one "⋯"). On phones, a small cover sits beside
  * the title and its facts; from `md`, a large one stands to the left of everything. `startHere` makes
  * the first action where keys and remotes start (`data-arrival`).
  */
 export default forwardRef<
   HTMLHeadingElement,
-  { cover: ReactNode; shape: Shape; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; after?: ReactNode; startHere?: boolean }
->(function TitleHeader({ cover, shape, kicker, title, meta, children, actions, after, startHere }, ref) {
+  { cover: ReactNode; shape: Shape; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; more?: ReactNode; menu: ReactNode; after?: ReactNode; startHere?: boolean }
+>(function TitleHeader({ cover, shape, kicker, title, meta, children, actions, more, menu, after, startHere }, ref) {
   return (
     <header className={GRID}>
       <div
@@ -38,8 +39,9 @@ export default forwardRef<
       </div>
       <div className="col-span-2 flex flex-col gap-5 md:col-span-1 md:col-start-2">
         {children}
-        {/* On phones, each row of buttons fills the width; the menus (⋯) and the Favorites/Later toggles keep their size. */}
-        <div data-arrival={startHere || undefined} className="flex flex-wrap items-center gap-3 pt-2 max-md:flex-col max-md:items-stretch max-sm:[&>*:not([aria-haspopup]):not([aria-pressed])]:grow">{actions}</div>
+        <ActionRow startHere={startHere} className="pt-2" buttons={actions} menu={menu}>
+          {more}
+        </ActionRow>
         {after}
       </div>
     </header>
@@ -65,7 +67,7 @@ export function TitleHeaderSkeleton({ shape = 'poster' }: { shape?: Shape }) {
           <Skeleton className="h-4 w-2/3 md:hidden" />
         </div>
         <div className="flex gap-3 pt-2">
-          <Skeleton className="h-10 w-32 max-sm:grow" />
+          <Skeleton className="h-10 w-32 max-md:grow" />
           <Skeleton className="size-10" />
         </div>
       </div>

@@ -79,8 +79,8 @@ async function run(name) {
     // The tile's name is TMDB's, the page's may be TVmaze's ("Maxton Hall – The World Between Us" and "Maxton Hall"): one
     // holds the other. The request keeps the page's.
     const heading = (await rita.getByRole('heading', { level: 1 }).first().textContent()).trim()
-    // Accents aside: one may write "Eşref Tek", the other "Esref Tek".
-    const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    // Accents aside: one may write "Eşref Tek", the other "Esref Tek" or "Eshref Tek".
+    const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('sh', 's')
     if (!plain(title).includes(plain(heading)) && !plain(heading).includes(plain(title))) throw new Error(`the page is “${heading}”, the tile “${title}”`)
     await covers(rita)
     await rita.screenshot({ path: `${out}/discover-${name}-${label}-not-here.png` })

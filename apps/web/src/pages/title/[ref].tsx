@@ -62,6 +62,7 @@ import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playl
 import MonitorSwitch from '@/components/MonitorSwitch'
 import { absolute, api, isAdminOf, inUse, servers, useServers } from '@/lib/servers'
 import TrailerPlayer from '@/components/TrailerPlayer'
+import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { usePhone } from '@/lib/phone'
 import { streamLine } from '@/lib/stream'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
@@ -207,6 +208,7 @@ export default function Page() {
   const watched = watchedAnywhere(sources)
   // Phones keep the main buttons in view; the others go to the ⋯ menu.
   const phone = usePhone()
+  assistantInfo.use()
   const resumable = latest(sources)
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
@@ -350,13 +352,10 @@ export default function Page() {
   function playButtons(copies: Source[], label: string) {
     const own = copies.filter((c) => !isStream(c))
     const streams = copies.filter(isStream)
-    return (
-      // The title opens on Play (keys and remotes).
-      <span data-arrival className="contents">
-        {own.length > 0 && <PlayMenuButton label={label} onPlay={() => resumeOrPlay(own)} actions={playActions} />}
-        <StreamButton copies={streams} primary={!own.length} onPick={(copy) => resumeOrPlay([copy])} />
-      </span>
-    )
+    return [
+      own.length > 0 && <PlayMenuButton key="play" label={label} onPlay={() => resumeOrPlay(own)} actions={playActions} />,
+      streams.length > 0 && <StreamButton key="stream" copies={streams} primary={!own.length} onPick={(copy) => resumeOrPlay([copy])} />,
+    ]
   }
 
   /** A show's or season's episodes in order: a season's own, else those of `season` (the first regular one by default). */
@@ -661,8 +660,8 @@ export default function Page() {
       <FocusBackdrop item={item} server={server} />
       <TitleHeader
         ref={heading}
-        // An album starts on Play; an artist on its first album; the rest on their Play button (`playButtons`), else their first season or episode.
-        startHere={item.kind === 'album' && queue.length > 0}
+        // An album starts on Play; an artist on its first album; the rest on their Play button, else their first season or episode.
+        startHere={item.kind === 'album' ? queue.length > 0 : item.kind !== 'artist' && (playable || !!nextUp)}
         title={item.title}
         shape={coverShape(item.kind)}
         cover={item.poster_url && <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" />}
@@ -682,25 +681,27 @@ export default function Page() {
             </div>
           </div>
         }
-        actions={
-          <>
-            {(item.kind === 'album' && queue.length > 0) || item.kind === 'artist' ? (
-              <>
-                <Button size="lg" onClick={primaryPlay}>
+        actions={[
+          ...((item.kind === 'album' && queue.length > 0) || item.kind === 'artist'
+            ? [
+                <Button key="play" size="lg" onClick={primaryPlay}>
                   <Play className="fill-current" /> Play
-                </Button>
-                <Button size="lg" variant="secondary" onClick={() => shuffleAll!.onSelect()}>
+                </Button>,
+                <Button key="shuffle" size="lg" variant="secondary" onClick={() => shuffleAll!.onSelect()}>
                   <Shuffle /> Shuffle
-                </Button>
-              </>
-            ) : playable ? (
-              playButtons(sources, resumeLabel)
-            ) : nextUp ? (
-              playButtons(nextUp.sources, nextUpLabel)
-            ) : null}
-            {item.kind === 'show' && needsRecap(item.last_played_at) && <RecapButton server={server} item={item.id} title={item.title} />}
+                </Button>,
+              ]
+            : playable
+              ? playButtons(sources, resumeLabel)
+              : nextUp
+                ? playButtons(nextUp.sources, nextUpLabel)
+                : []),
+          item.kind === 'show' && assistantReady() && needsRecap(item.last_played_at) && <RecapButton key="recap" server={server} item={item.id} title={item.title} />,
+        ]}
+        // On phones these are in the menu.
+        more={
+          <>
             {!phone && downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
-            {/* Phones: only the play buttons and "More", each across the width; these are in its menu. */}
             {keepable && (
               <>
                 {!phone && offline.button}
@@ -721,9 +722,9 @@ export default function Page() {
                 <BuiltinToggle server={server} item={item.id} kind="later" />
               </>
             )}
-            <ItemMenuButton size="lg" label="More actions" text={phone ? 'More' : undefined} actions={headerActions} />
           </>
         }
+        menu={<ItemMenuButton size="lg" label="More actions" actions={headerActions} />}
       >
         {item.stream && (
           <p className={cn('flex items-center gap-2 text-sm font-medium', item.stream.state === 'available' ? 'text-success' : 'text-muted-foreground')}>
@@ -801,8 +802,8 @@ export default function Page() {
                       ),
                       trailing: (
                         <>
-                          {child.sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
-                          {child.sources.every(isStream) && <TileBadge state="stream" inline />}
+                          {child.sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline row />}
+                          {child.sources.every(isStream) && <TileBadge state="stream" inline row />}
                           {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
                           {canDownload(on) && copy.can_download && (
                             <Button variant="ghost" size="icon" aria-label={`Download ${child.title}`} onClick={() => void startDownload(on, copy.id)}>

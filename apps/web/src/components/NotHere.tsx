@@ -221,50 +221,54 @@ export default function NotHere({
             <RequestCover kind={found.kind === 'artist' ? 'album' : found.kind} className="size-full rounded-none" />
           )
         }
-        actions={
-          <>
-            {canAsk ? (
-              <Button size="lg" onClick={() => setAsking(askingFor(found))}>
-                <Inbox /> Request to add
-              </Button>
-            ) : asked ? (
-              <>
-                <p className={REQUEST_STATE[asked.state].tone}>{REQUEST_STATE[asked.state].label}</p>
-                <Link to="/requests" className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-                  See your requests
-                </Link>
-              </>
-            ) : (
-              found.kind !== 'artist' && !streamTargets.length && <p className="text-muted-foreground">Not on your servers.</p>
-            )}
-            {/* Streams now from the first streaming library; the menu adds it to another. */}
-            {streamTargets[0] && (
-              <Button size="lg" variant={canAsk ? 'secondary' : 'default'} disabled={checking} onClick={() => stream(streamTargets[0]!)}>
-                <Radio /> {checking ? 'Checking sources…' : 'Stream now'}
-              </Button>
-            )}
-            {/* Under the buttons, on its own line (after the rest of them). */}
-            {noRelease && (
-              <p role="status" className="order-last mt-3 flex basis-full max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
-                <RadioTower className="mt-0.5 size-5 flex-none" aria-hidden />
-                <span>
-                  <span className="font-medium">No release to stream right now.</span> Lithium looks again later.
-                </span>
-              </p>
-            )}
-            {entries.length > 0 && (
-              <Button size="lg" variant="secondary" onClick={() => playNow(entries)}>
-                <Play className="fill-current" /> Play previews
-              </Button>
-            )}
-            {found.trailer && (
-              <Button size="lg" variant="secondary" onClick={() => setTrailer(true)}>
-                <Play /> Play trailer
-              </Button>
-            )}
-            <ItemMenuButton size="lg" label="More actions" actions={menu} />
-          </>
-        }
+        actions={[
+          // Under the buttons, on its own line.
+          noRelease && (
+            <p key="none" role="status" className="order-last mt-3 flex basis-full max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
+              <RadioTower className="mt-0.5 size-5 flex-none" aria-hidden />
+              <span>
+                <span className="font-medium">No release to stream right now.</span> Lithium looks again later.
+              </span>
+            </p>
+          ),
+          !canAsk && asked && (
+            <p key="asked" className={REQUEST_STATE[asked.state].tone}>
+              {REQUEST_STATE[asked.state].label}
+            </p>
+          ),
+          !canAsk && !asked && found.kind !== 'artist' && !streamTargets.length && (
+            <p key="nowhere" className="text-muted-foreground">
+              Not on your servers.
+            </p>
+          ),
+          canAsk && (
+            <Button key="ask" size="lg" onClick={() => setAsking(askingFor(found))}>
+              <Inbox /> Request to add
+            </Button>
+          ),
+          !canAsk && asked && (
+            <Link key="requests" to="/requests" className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              See your requests
+            </Link>
+          ),
+          // Streams now from the first streaming library; the menu adds it to another.
+          streamTargets[0] && (
+            <Button key="stream" size="lg" variant={canAsk ? 'secondary' : 'default'} disabled={checking} onClick={() => stream(streamTargets[0]!)}>
+              <Radio /> {checking ? 'Checking sources…' : 'Stream now'}
+            </Button>
+          ),
+          entries.length > 0 && (
+            <Button key="previews" size="lg" variant="secondary" onClick={() => playNow(entries)}>
+              <Play className="fill-current" /> Play previews
+            </Button>
+          ),
+          found.trailer && (
+            <Button key="trailer" size="lg" variant="secondary" onClick={() => setTrailer(true)}>
+              <Play /> Play trailer
+            </Button>
+          ),
+        ]}
+        menu={<ItemMenuButton size="lg" label="More actions" actions={menu} />}
         after={found.next && <NextAiring next={found.next} />}
         meta={<Facts facts={facts} />}
       >

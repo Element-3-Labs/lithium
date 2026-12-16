@@ -123,7 +123,7 @@ export const coverage: Record<string, Coverage> = {
   'TV mode': ['keyboard-focus', 'smoke'],
   'Top Shelf on Apple TV': { cannot: 'the Apple TV Home Screen, outside the browser; its sections are tested in apps/appletv/src/lib/topShelf.test.ts' },
   'Desktop app': ['desktop-updates', 'nearby-prompt'],
-  'iPhone, iPad and Android': ['phone-apps', 'phone-shell', 'haptics'],
+  'iPhone, iPad and Android': ['phone-apps', 'phone-shell', 'phone-actions', 'haptics'],
   'Updates itself': ['desktop-updates'],
   'Tray mini player': ['tray-player'],
   'Tell us from the app': ['feedback'],

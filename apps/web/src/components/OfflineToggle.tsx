@@ -135,7 +135,7 @@ export function useOfflineToggle({ server, kind, id, title, video }: OfflineProp
     button: (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="lg" variant="secondary" aria-label={`Offline: ${done ? 'on this device' : `${ready} of ${total} ready${left}`}`}>
+        <Button size="lg" variant="secondary" className="min-w-0" aria-label={`Offline: ${done ? 'on this device' : `${ready} of ${total} ready${left}`}`}>
           {done ? (
             <CircleCheck className="text-success" />
           ) : problem ? (
@@ -143,7 +143,7 @@ export function useOfflineToggle({ server, kind, id, title, video }: OfflineProp
           ) : (
             <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" aria-hidden />
           )}
-          {state}
+          <span className="truncate">{state}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-72">

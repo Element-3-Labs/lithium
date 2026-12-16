@@ -1,0 +1,3 @@
+- [x] 1 The shared button row, on playlists, titles and titles not here yet
+- [x] 2 List rows on phones: titles first
+- [x] 3 e2e: `phone-actions.mjs` (new), `title-actions.mjs`

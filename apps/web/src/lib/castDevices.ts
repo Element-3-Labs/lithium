@@ -164,7 +164,9 @@ let sdk: Promise<boolean> | null = null
 /** Loads Google's Cast SDK once (only in Chrome, only when asked); false when it can't. */
 export function loadGoogleCast(): Promise<boolean> {
   sdk ??= new Promise<boolean>((resolve) => {
-    window.__onGCastApiAvailable = (available) => {
+    window.__onGCastApiAvailable = (found) => {
+      // Google can say yes while its framework didn't load (the network went in between).
+      const available = found && !!window.cast?.framework
       if (available) {
         window.cast.framework.CastContext.getInstance().setOptions({
           receiverApplicationId: window.chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
