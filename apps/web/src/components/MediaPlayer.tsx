@@ -545,8 +545,22 @@ export default function MediaPlayer(props: Props) {
       // A converted session starts where it was asked (its time 0): Safari may join it further on.
       fromStart(element)
     } else {
-      const { default: HlsPlayer } = await import('hls.js')
-      if (run !== generation.current) return null
+      let HlsPlayer: typeof Hls | undefined
+      while (!HlsPlayer) {
+        try {
+          HlsPlayer = (await import('hls.js')).default
+        } catch (e) {
+          if (run !== generation.current) return null
+          // Its code didn't come: asked again like the rest, or the player would wait for ever.
+          if (!stillTrying()) {
+            giveUp('Lost the connection to the server.')
+            return null
+          }
+          recordPlayer('engine-retry', { message: (e as Error).message, attempt: attempt.current })
+          await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt.current++)))
+        }
+        if (run !== generation.current) return null
+      }
       const player = new HlsPlayer(hlsConfig())
       hls.current = player
       engine.current = 'hls.js'
