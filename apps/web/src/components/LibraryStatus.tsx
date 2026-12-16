@@ -26,6 +26,7 @@ export default function LibraryStatus({ library }: { library: Library }) {
     if (left !== undefined) return ['organize', left]
     if (library.stats.artwork_moving > 0) return ['artwork', library.stats.artwork_moving]
     if (library.stats.metadata_refreshing > 0) return ['refresh', library.stats.metadata_refreshing]
+    if ((library.stats.linked_fetching ?? 0) > 0) return ['linked', library.stats.linked_fetching]
     if (library.stats.metadata_pending > 0) return ['pending', library.stats.metadata_pending]
     if (library.stats.images_generating > 0) return ['pictures', library.stats.images_generating]
     if (library.stats.genres_reading > 0) return ['genres', library.stats.genres_reading]
@@ -65,6 +66,7 @@ export default function LibraryStatus({ library }: { library: Library }) {
     if (library.stats.images_generating > 0) return { tone: 'text-info', text: `Generating pictures · ${library.stats.images_generating.toLocaleString('en-US')} left` }
     if (library.stats.genres_reading > 0) return { tone: 'text-info', text: `Reading genres · ${library.stats.genres_reading.toLocaleString('en-US')} left` }
     if (library.stats.metadata_refreshing > 0) return { tone: 'text-info', text: `Refreshing info · ${library.stats.metadata_refreshing.toLocaleString('en-US')} left` }
+    if ((library.stats.linked_fetching ?? 0) > 0) return { tone: 'text-info', text: `Getting posters from ${library.stats.linked_from} · ${library.stats.linked_fetching.toLocaleString('en-US')} left` }
     if (library.stats.item_count === 0) return { tone: 'text-muted-foreground', text: 'No media found in its folders yet.' }
     if (library.stats.metadata_pending > 0)
       return {

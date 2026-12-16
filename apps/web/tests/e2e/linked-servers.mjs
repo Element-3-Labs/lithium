@@ -13,6 +13,11 @@ const password = 'a long password'
 const step = (name) => console.log(`• ${name}`)
 const keyOf = async (url) => (await (await fetch(`${url}/api/v1/health`)).json()).public_key
 
+const tokenOf = async (username) => {
+  const login = await fetch(`${HOME}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) })
+  return (await login.json()).token
+}
+
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const errors = []
 async function signIn(url, username) {
@@ -49,8 +54,48 @@ try {
   const place = alex.getByRole('combobox', { name: 'Where Films shows' })
   await place.waitFor({ timeout: 60_000 })
   await place.click()
+  // The copy is held as soon as it runs, so its progress can be looked at.
+  const admin = await tokenOf('alex')
+  const jobs = async (path = '', method = 'GET') => {
+    const answer = await fetch(`${HOME}/api/v1/activity${path}`, { method, headers: { authorization: `Bearer ${admin}` } })
+    return method === 'GET' ? answer.json() : answer.ok
+  }
+  const holding = (async () => {
+    for (let i = 0; i < 3000; i++) {
+      const job = (await jobs()).jobs.find((j) => j.id.startsWith('linked:'))
+      if (job && (await jobs(`/${encodeURIComponent(job.id)}/pause`, 'POST'))) return job
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    throw new Error('no job for the copy')
+  })()
   await alex.getByRole('option', { name: 'In Movies' }).click()
-  await alex.getByText('1 title here').waitFor({ timeout: 60_000 })
+  const job = await holding
+  if (job.name !== 'Copying from Den') throw new Error(`the job is named ${job.name}`)
+  await alex.getByText('61 titles here').waitFor({ timeout: 60_000 })
+
+  step('the library’s tooltip counts the posters left, and from where')
+  const row = alex.getByRole('navigation').getByRole('link', { name: /^Movies/ }).first()
+  const spinner = row.locator('svg.animate-spin')
+  await spinner.waitFor()
+  await spinner.locator('..').hover()
+  const tooltip = alex.getByRole('tooltip').getByText(/^Getting posters from Den: \d+ titles? left|^Getting posters from Den: \d+ titles? ·/)
+  await tooltip.first().waitFor({ state: 'attached' })
+  await alex.screenshot({ path: `${out}/linked-tooltip.png` })
+
+  step('resumed from the Jobs page, a pill shows the job until every poster is in')
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/jobs`)
+  await alex.getByText('Copying from Den').first().waitFor()
+  const pill = alex.getByRole('link', { name: /^Copying from Den.*: open Jobs$/ })
+  const seen = pill.waitFor({ timeout: 30_000 })
+  await alex.getByRole('button', { name: /^Resume/ }).first().click()
+  await seen
+  await alex.screenshot({ path: `${out}/linked-pill.png` })
+  await pill.waitFor({ state: 'detached', timeout: 60_000 })
+  // Nobody opened Movies: the posters came by themselves.
+  const run = (await jobs()).finished.find((j) => j.id === job.id)
+  if (run?.outcome !== 'done' || run.left !== 0 || run.done < 61) throw new Error(`the copy ended ${JSON.stringify(run)}`)
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/settings/linked`)
+  await alex.getByText('61 titles here').waitFor()
   await alex.screenshot({ path: `${out}/linked-placed.png` })
 
   step('Den sees the link, and nothing plays yet')
@@ -60,7 +105,7 @@ try {
   step('each server’s overview shows the link and its state; a name opens Linked servers')
   await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}`)
   const alexLinks = alex.getByRole('region', { name: 'Linked servers' })
-  await alexLinks.getByText('1 title from 1 library').waitFor()
+  await alexLinks.getByText('61 titles from 1 library').waitFor()
   await alexLinks.getByText(/^Linked · checked /).waitFor()
   await alexLinks.screenshot({ path: `${out}/linked-overview.png` })
   await alexLinks.getByRole('link').first().click()
@@ -99,8 +144,7 @@ try {
   await sam.keyboard.press('Escape')
 
   step('Sam’s progress is on his own server')
-  const login = await fetch(`${HOME}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'sam', password }) })
-  const { token } = await login.json()
+  const token = await tokenOf('sam')
   let continuing = []
   for (let i = 0; i < 20 && !continuing.some((t) => /Dusk/.test(t.title)); i++) {
     await new Promise((r) => setTimeout(r, 500))

@@ -1375,19 +1375,6 @@ pub(crate) async fn image_file(
     }
     // A title here only through a linked server: its image there, stored here per the library.
     if let Some(bytes) = crate::linked::artwork(state, id, kind).await? {
-        let stored = state
-            .metadata
-            .store_artwork(
-                id,
-                kind,
-                crate::metadata::storage::Source::Bytes(bytes.clone()),
-            )
-            .await?;
-        if let Some(path) = stored
-            && kind == "poster"
-        {
-            state.metadata.set_palette(id, path).await;
-        }
         // Whole this once; resized from the stored copy from then on.
         let content_type = content_type_of(&bytes);
         return Ok(Some((bytes, content_type)));

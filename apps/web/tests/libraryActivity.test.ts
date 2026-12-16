@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activity, activityDetails, type Library } from '@/lib/libraries'
+import { activity, activityDetails, applyLibraryEvent, libraries, type Library } from '@/lib/libraries'
 
 const library = (scanning: boolean, stats: Partial<Library['stats']>) =>
   ({ scanning, stats: { metadata_refreshing: 0, metadata_fetching: 0, metadata_waiting_key: 0, artwork_moving: 0, images_generating: 0, genres_reading: 0, ...stats } }) as Library
@@ -27,6 +27,16 @@ describe('activityDetails', () => {
       'Fetching posters and info: 120 titles left',
       'Reading genres: 1 track left',
     ])
+  })
+  it('counts the posters still coming from a linked server', () => {
+    const copying = library(false, { linked_fetching: 876, linked_from: 'Claudy' })
+    expect(activity(copying)).toBe('Getting posters from Claudy')
+    expect(activityDetails(copying)).toEqual(['Getting posters from Claudy: 876 titles left'])
+  })
+  it('follows that count as the server tells it', () => {
+    libraries.list.set([{ ...library(false, {}), id: 4, server: 'k' }])
+    applyLibraryEvent({ server: 'k', type: 'linked.progress', data: { library_id: 4, remaining: 12, server: 'Claudy' } })
+    expect(activity(libraries.list.get()[0]!)).toBe('Getting posters from Claudy')
   })
   it('says a movie waits for a TMDB key, not that it is being fetched', () => {
     expect(activity(library(false, { metadata_fetching: 1, metadata_waiting_key: 1 }))).toBe('Waiting for a TMDB key')
