@@ -101,13 +101,17 @@ pub struct ProviderUrls {
 impl Default for ProviderUrls {
     fn default() -> Self {
         Self {
-            tmdb_api: "https://api.themoviedb.org/3".into(),
+            // Overridable so test servers (the e2e runner) talk to a stand-in.
+            tmdb_api: std::env::var("LITHIUM_TMDB_URL")
+                .unwrap_or_else(|_| "https://api.themoviedb.org/3".into()),
             tmdb_images: "https://image.tmdb.org/t/p/original".into(),
             tvmaze_api: "https://api.tvmaze.com".into(),
-            musicbrainz_api: "https://musicbrainz.org/ws/2".into(),
-            cover_art: "https://coverartarchive.org".into(),
             tvdb_api: "https://api4.thetvdb.com/v4".into(),
             // Overridable so test servers (the e2e runner) talk to stand-ins.
+            musicbrainz_api: std::env::var("LITHIUM_MUSICBRAINZ_URL")
+                .unwrap_or_else(|_| "https://musicbrainz.org/ws/2".into()),
+            cover_art: std::env::var("LITHIUM_COVER_ART_URL")
+                .unwrap_or_else(|_| "https://coverartarchive.org".into()),
             omdb_api: std::env::var("LITHIUM_OMDB_URL")
                 .unwrap_or_else(|_| "https://www.omdbapi.com".into()),
             opensubtitles_api: std::env::var("LITHIUM_OPENSUBTITLES_URL")

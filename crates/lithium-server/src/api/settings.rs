@@ -128,6 +128,15 @@ pub async fn update_metadata(
         };
         metadata::set_setting(&state.db, SETTING_LANGUAGE, Some(&language)).await?;
     }
+    // Saved, it would look like the daily limit was reached.
+    if let Some(key) = body.omdb_api_key.as_deref().map(str::trim)
+        && !key.is_empty()
+        && metadata::omdb::unknown_key(&state.metadata.http, key).await
+    {
+        return Err(ApiError::BadRequest(
+            "OMDb doesn't know this key: check it, and that you opened the link in OMDb's email to turn it on".into(),
+        ));
+    }
     let keys = [
         (SETTING_TMDB_KEY, &body.tmdb_api_key),
         (SETTING_TVDB_KEY, &body.tvdb_api_key),

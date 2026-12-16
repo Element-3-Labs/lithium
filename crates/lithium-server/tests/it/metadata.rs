@@ -175,6 +175,13 @@ async fn tvdb_series(headers: axum::http::HeaderMap) -> Response {
 }
 
 async fn omdb(Query(q): Q) -> Response {
+    if q.get("apikey").is_some_and(|k| k == "typo") {
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(json!({ "Response": "False", "Error": "Invalid API key!" })),
+        )
+            .into_response();
+    }
     if q.get("apikey").is_some_and(|k| k == "limited") {
         return (
             StatusCode::UNAUTHORIZED,
@@ -1378,7 +1385,11 @@ async fn omdb_refusal_pauses_it_without_failing_details() {
         "TMDB score only"
     );
     assert_eq!(matrix["runtime"], 136);
-    assert_eq!(f.requests("/omdb"), 1, "paused after the first refusal");
+    assert_eq!(
+        f.requests("/omdb"),
+        2,
+        "the key's check, then paused after the first refusal"
+    );
     let (due,): (i64,) = sqlx::query_as("SELECT count(*) FROM items WHERE omdb_checked_at IS NULL")
         .fetch_one(&f.state.db)
         .await
@@ -1393,6 +1404,24 @@ fn sources(item: &Value) -> Vec<String> {
         .iter()
         .map(|s| s["source"].as_str().unwrap().to_owned())
         .collect()
+}
+
+#[tokio::test]
+async fn an_omdb_key_omdb_does_not_know_is_not_saved() {
+    let f = fixture().await;
+    let response = call(
+        &f.app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&f.token),
+        Some(json!({ "omdb_api_key": "typo" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        f.get("/api/v1/settings/metadata").await["omdb_api_key_set"],
+        false
+    );
 }
 
 #[tokio::test]
@@ -1451,8 +1480,8 @@ async fn scores_of_titles_not_here_are_cached() {
     assert_eq!(f.get(uri).await, first);
     assert_eq!(
         f.requests("/omdb"),
-        1,
-        "the second answer comes from the cache"
+        2,
+        "the key's check, then the second answer comes from the cache"
     );
 
     let bad = call(
@@ -2035,6 +2064,22 @@ async fn nfo_ids_match_exactly_and_nfo_info_wins() {
     .await;
     f.settle(id).await;
     assert_eq!(f.top(id).await[0]["title"], "Matrix (Remastered)");
+
+    // So is one edited in place, then taken away, by the scan of its folder alone (what the folder's
+    // watcher asks for; an edit in place doesn't change the folder's date).
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let nfo = dir.join("whatever.1080p.nfo");
+    std::fs::write(&nfo, MATRIX_NFO.replace("Director's Cut", "Open Matte")).unwrap();
+    let scan = || f.state.scanner.scan_dirs(id, vec![dir.clone()]);
+    scan().await.unwrap();
+    f.settle(id).await;
+    assert_eq!(f.top(id).await[0]["title"], "Matrix (Open Matte)");
+    std::fs::remove_file(&nfo).unwrap();
+    scan().await.unwrap();
+    f.settle(id).await;
+    let movie = &f.top(id).await[0];
+    assert_eq!(movie["title"], "The Matrix", "the provider's title is back");
+    assert_ne!(movie["overview"], "My own plot & notes.");
 }
 
 #[tokio::test]
