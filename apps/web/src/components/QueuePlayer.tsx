@@ -272,7 +272,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   // Still loading: a track's bar stays, with its title and cover; a video's black screen stays.
-  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} retry={retry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : <VideoLoading title={entry.item.title} />
+  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} retry={retry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : <VideoLoading title={entry.item.title} onClose={closePlayer} />
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
   return (

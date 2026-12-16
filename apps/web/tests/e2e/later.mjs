@@ -102,9 +102,22 @@ try {
   step('Heat, played to its end from Later, leaves it by itself, and is still a favorite')
   await page.getByRole('button', { name: `Play from here: ${heat.title}` }).click()
   await playsPast(page, 1)
-  await until('Heat is finished', async () => (await api.get(`/items/${heat.id}`)).watched, 40_000)
+  // Night Sky comes next: Escape while it loads (its details held back) closes the player too.
+  const details = (url) => url.pathname === `/api/v1/items/${night.id}`
+  let release
+  const held = new Promise((done) => (release = done))
+  await page.route(details, async (route) => {
+    await held
+    await route.continue()
+  })
+  const loading = page.getByRole('dialog', { name: `Loading ${night.title}` })
+  await loading.waitFor({ timeout: 40_000 })
   await page.keyboard.press('Escape')
-  await page.locator('[role=dialog] video').waitFor({ state: 'detached' })
+  await loading.waitFor({ state: 'detached' })
+  release()
+  await page.unroute(details, { behavior: 'wait' })
+  await page.getByRole('dialog', { name: `Playing ${night.title}` }).waitFor({ timeout: 2000 }).then(() => fail('Night Sky plays after Escape'), () => {})
+  await until('Heat is finished', async () => (await api.get(`/items/${heat.id}`)).watched)
   await lists('Later', [night.title, pattern.title, pilot.title])
   await lists('Favorites', [heat.title])
 

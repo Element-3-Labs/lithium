@@ -33,6 +33,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - A revoked access token stops receiving live events at once.
 - A server you turned off in an app is sent nothing.
 - A connection lost while opening the player no longer leaves it broken.
+- Escape closes the player while the next video loads.
 - No crash when Google Cast can't load.
 - The sidebar's logo no longer takes the focus; a click still opens Home.
 
