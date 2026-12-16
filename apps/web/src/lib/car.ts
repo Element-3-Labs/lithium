@@ -1,22 +1,34 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { CAR_ROOT, carId, carItem, type CarNode, carNumber, carRef, unwrap } from '@lithium/core'
 import { shell } from './connection'
-import { playableOf, playNow, playRadio, toEntries } from './queue'
-import { absolute, activeKey, api } from './servers'
+import { sizedSrc } from './image'
+import { currentNow } from './mediaSession'
+import { playableOf, playNow, playRadio, queue, shuffleQueue, toEntries, unshuffleQueue } from './queue'
+import { absolute, activeKey, api, entry } from './servers'
 
 /**
  * CarPlay and Android Auto: the phone apps' car screen lists what this answers, from the active
  * server, and plays what the driver picks through the same queue as the app (its lock-screen and
  * car controls come from `mediaSession.ts`). Native side: `CarPlugin` (Android, with its
- * `CarBrowserService`) and `CarPlugin.swift` with `CarPlaySceneDelegate.swift` (iOS).
+ * `CarBrowserService`) and `CarPlaySceneDelegate`, in `SceneDelegate.swift` (iOS).
  */
 
 /** How the native side talks to this page: asks for a node's children, and to play one. */
 export type CarPort = {
   onChildren: (listener: (ask: { request: string; parent: string }) => void) => void
-  onPlay: (listener: (ask: { id: string }) => void) => void
-  answer: (request: string, items: CarNode[], error?: string) => void
+  /** A `request` wants an answer, once it plays or can't. */
+  onPlay: (listener: (ask: { id: string; request?: string }) => void) => void
+  /** `server`: where the covers come from, and the token that opens them. */
+  answer: (request: string, items: CarNode[], error?: string, server?: { origin: string; token: string }) => void
+  /** The player's Shuffle button: on, off, or none (a radio, a single title). */
+  player: (state: { shuffled: boolean | null }) => void
 }
+
+/** What the Shuffle button sends as its pick. */
+const SHUFFLE = 'shuffle'
+
+/** A cover's width in a car's list (px): CarPlay draws them small. */
+const COVER = 240
 
 /** The most titles a list sends to the car (car screens cap their lists anyway). */
 const MOST = 200
@@ -24,7 +36,7 @@ const MOST = 200
 /** The lists under `parent` on `server`. */
 export async function carChildren(server: string, parent: string): Promise<CarNode[]> {
   const client = api(server)
-  const art = (path: string) => absolute(path, server)
+  const art = (path: string) => absolute(sizedSrc(path, COVER, 1), server)
   const libraries = async (kind: string) => (await unwrap(client.GET('/api/v1/libraries'))).filter((l) => l.kind === kind)
   const itemsOf = async (library: number) => (await unwrap(client.GET('/api/v1/libraries/{id}/items', { params: { path: { id: library }, query: { limit: MOST } } }))).items
   switch (parent) {
@@ -92,26 +104,60 @@ export async function carPlay(server: string, id: string): Promise<boolean> {
   }
 }
 
+/** Waits for the sound (8 s at most): a Now Playing that CarPlay opens before it stays empty. */
+async function started() {
+  for (let i = 0; i < 32; i++) {
+    // Waits first: what played before the pick is still there until the next render.
+    await new Promise((r) => setTimeout(r, 250))
+    const now = currentNow()
+    if (now?.playing?.() && now.position > 0) return
+  }
+}
+
+const SIGNED_OUT = 'Sign in to a server in Lithium on your phone.'
+
 /** Answers the car through `port`, from whichever server is active when it asks. */
 export function connectCar(port: CarPort) {
   port.onChildren(({ request, parent }) => {
     const server = activeKey()
-    if (!server) return port.answer(request, [], 'Sign in to a server in Lithium on your phone.')
+    if (!server) return port.answer(request, [], SIGNED_OUT)
+    const { url, token } = entry(server) ?? {}
     carChildren(server, parent).then(
-      (items) => port.answer(request, items),
+      (items) => port.answer(request, items, undefined, url && token ? { origin: url, token } : undefined),
       (e: Error) => port.answer(request, [], e.message),
     )
   })
-  port.onPlay(({ id }) => {
+  port.onPlay(({ id, request }) => {
+    if (id === SHUFFLE) return queue.get()?.original ? unshuffleQueue() : shuffleQueue()
+    const answer = (error?: string) => request && port.answer(request, [], error)
     const server = activeKey()
-    if (server) void carPlay(server, id).catch((e: Error) => console.error('car: cannot play', id, e))
+    if (!server) return void answer(SIGNED_OUT)
+    carPlay(server, id).then(
+      async (plays) => {
+        if (plays && request) await started()
+        answer(plays ? undefined : 'There’s nothing to play here.')
+      },
+      (e: Error) => {
+        console.error('car: cannot play', id, e)
+        answer(e.message)
+      },
+    )
   })
+  let sent: boolean | null | undefined
+  const tell = () => {
+    const state = queue.get()
+    const shuffled = !state || state.radio || state.items.length < 2 ? null : !!state.original
+    if (shuffled !== sent) port.player({ shuffled: (sent = shuffled) })
+  }
+  queue.subscribe(tell)
+  tell()
 }
 
 type CarPlugin = {
   addListener(event: 'children', listener: (ask: { request: string; parent: string }) => void): Promise<PluginListenerHandle>
-  addListener(event: 'play', listener: (ask: { id: string }) => void): Promise<PluginListenerHandle>
-  answer(options: { request: string; items: CarNode[]; error?: string }): Promise<void>
+  addListener(event: 'play', listener: (ask: { id: string; request?: string }) => void): Promise<PluginListenerHandle>
+  answer(options: { request: string; items: CarNode[]; error?: string; origin?: string; token?: string }): Promise<void>
+  player(state: { shuffled: boolean | null }): Promise<void>
 }
 
 /** Connects the phone apps' car plugin (a shell may hand its own port, as the e2e's fake one does). */
@@ -123,6 +169,8 @@ export function installCar() {
   connectCar({
     onChildren: (listener) => void plugin.addListener('children', listener),
     onPlay: (listener) => void plugin.addListener('play', listener),
-    answer: (request, items, error) => void plugin.answer({ request, items, ...(error ? { error } : {}) }).catch(() => {}),
+    // Only CarPlay loads covers itself: Android's side has no use for the token.
+    answer: (request, items, error, server) => void plugin.answer({ request, items, ...(error ? { error } : {}), ...(here.platform === 'ios' ? server : {}) }).catch(() => {}),
+    player: (state) => void plugin.player(state).catch(() => {}),
   })
 }

@@ -48,9 +48,17 @@ public class MediaSessionPlugin extends Plugin {
     private String artworkUrl;
     private Bitmap artwork;
     private JSObject last;
+    private static MediaSessionPlugin instance;
+
+    /** Shows what plays again (the car's Shuffle changed). */
+    static void refresh() {
+        MediaSessionPlugin plugin = instance;
+        if (plugin != null) plugin.main.post(() -> plugin.publish(plugin.last));
+    }
 
     @Override
     public void load() {
+        instance = this;
         Context context = getContext();
         session(context);
         session.setCallback(
@@ -83,6 +91,11 @@ public class MediaSessionPlugin extends Plugin {
                 @Override
                 public void onPlayFromMediaId(String mediaId, android.os.Bundle extras) {
                     CarPlugin.play(mediaId);
+                }
+
+                @Override
+                public void onCustomAction(String action, android.os.Bundle extras) {
+                    CarPlugin.play(action);
                 }
 
                 @Override
@@ -175,12 +188,12 @@ public class MediaSessionPlugin extends Plugin {
         if (actions.contains("nexttrack")) available |= PlaybackStateCompat.ACTION_SKIP_TO_NEXT;
         if (actions.contains("previoustrack")) available |= PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
         if (actions.contains("seekto") && duration > 0) available |= PlaybackStateCompat.ACTION_SEEK_TO;
-        session.setPlaybackState(
-            new PlaybackStateCompat.Builder()
-                .setActions(available)
-                .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, position, playing ? 1f : 0f)
-                .build()
-        );
+        PlaybackStateCompat.Builder playback = new PlaybackStateCompat.Builder()
+            .setActions(available)
+            .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, position, playing ? 1f : 0f);
+        Boolean shuffled = CarPlugin.shuffled;
+        if (shuffled != null) playback.addCustomAction("shuffle", shuffled ? "Shuffle off" : "Shuffle on", shuffled ? R.drawable.ic_shuffle_on : R.drawable.ic_shuffle);
+        session.setPlaybackState(playback.build());
         session.setActive(true);
 
         Context context = getContext();
@@ -266,6 +279,7 @@ public class MediaSessionPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        instance = null;
         loader.shutdownNow();
         if (session != null) session.release();
         session = null;

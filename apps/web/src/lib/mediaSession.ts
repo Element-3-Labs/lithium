@@ -1,6 +1,7 @@
 import { BACK_STEP, FORWARD_STEP } from '@lithium/core'
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { useEffect, useRef, useState } from 'react'
+import { appleMobile } from './capabilities'
 import { shell } from './connection'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
@@ -231,6 +232,7 @@ export function useMediaSession(now: NowPlaying | null) {
   const subtitle = now?.subtitle
   const artist = now?.artist
   const album = now?.album
+  const song = now?.ref
   // A system notification when something new starts (whatever the media keys setting).
   const poster = now?.poster
   useEffect(() => {
@@ -238,9 +240,11 @@ export function useMediaSession(now: NowPlaying | null) {
   }, [title, subtitle])
   useEffect(() => {
     if (!active) return
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: artist ?? subtitle ?? '', album: album ?? '', artwork: artwork ? [{ src: artwork, sizes: `${ARTWORK}x${ARTWORK}` }] : [] })
+    // iOS tells songs apart by their cover's address: two with the same one (an album), and CarPlay stays on the first.
+    const cover = artwork && appleMobile ? `${artwork}#${encodeURIComponent(song ?? title ?? '')}` : artwork
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: artist ?? subtitle ?? '', album: album ?? '', artwork: cover ? [{ src: cover, sizes: `${ARTWORK}x${ARTWORK}` }] : [] })
     return () => void (navigator.mediaSession.metadata = null)
-  }, [active, title, subtitle, artist, album, artwork])
+  }, [active, title, subtitle, artist, album, artwork, song])
   // Re-applied as it plays (whole seconds), so handlers and the time bar follow.
   const second = Math.floor(now?.position ?? 0)
   useEffect(() => {
