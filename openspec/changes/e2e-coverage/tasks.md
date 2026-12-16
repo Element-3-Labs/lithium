@@ -1,4 +1,4 @@
 - [x] 1 The map and its test
-- [ ] 2 The missing scripts (`coverage.ts`, the `todo` entries)
-- [ ] 3 Bugs they found, fixed
+- [x] 2 The missing scripts
+- [x] 3 Bugs they found, fixed
 - [ ] 4 The whole suite passes

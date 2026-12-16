@@ -74,7 +74,7 @@ async function run(name) {
   await page.route(/\/api\/v1\/matches\/ai\/run/, (route) => route.fulfill({ status: 202, json: { items: 3 } }))
   await page.goto(server('/matches'))
   const ai = page.getByRole('region', { name: 'Match with AI' })
-  await ai.getByText('3 titles weren’t found from their file names', { exact: false }).waitFor()
+  await ai.getByText('3 titles weren’t found from the file name', { exact: false }).waitFor()
   const run = ai.getByRole('button', { name: 'Match 3 titles with AI' })
   if (!(await run.isDisabled())) throw new Error('runs without a model')
   await ai.getByRole('combobox', { name: 'AI model that helps matching' }).click()

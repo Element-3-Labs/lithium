@@ -15,7 +15,9 @@ Work happens on `main`. **Deploying is force-pushing `main` into `env/production
 **Saving compute:** on `main` and pull requests, lithium-ci runs only the suites a change touches
 (none for docs). In production, the tests aren't run again when every suite already passed on that
 exact commit on `main`. Each release compiles the server once per platform: on macOS and Windows x64
-the app's copy is also packed as the server archive (`scripts/pack-server.sh`). Linux's archives
+the app's copy is also packed as the server archive (`scripts/pack-server.sh`), then started on its own
+from an empty folder (`scripts/check-server-archive.sh`: setup, scan, play; not on 32-bit Arm, which is
+cross-built). Linux's archives
 are built apart, on an old glibc (the manylinux_2_28 images; Ubuntu 20.04 for 32-bit Arm), so they run
 on any distribution since 2018; Windows on Arm's too. The Docker image is made from Linux's archives.
 

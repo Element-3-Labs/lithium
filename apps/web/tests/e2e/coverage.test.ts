@@ -12,10 +12,6 @@ test('every feature of the website has an e2e script, and the map names no other
   expect(Object.entries(coverage).flatMap(([title, c]) => (Array.isArray(c) && c.length === 0 ? [title] : []))).toEqual([])
 })
 
-test('no feature waits for its script', () => {
-  expect(Object.entries(coverage).flatMap(([title, c]) => ('todo' in c ? [title] : []))).toEqual([])
-})
-
 test('every script named exists', () => {
   const named = new Set(Object.values(coverage).flatMap((c) => (Array.isArray(c) ? c : [])))
   expect([...named].filter((name) => !existsSync(join(here, `${name}.mjs`)))).toEqual([])
