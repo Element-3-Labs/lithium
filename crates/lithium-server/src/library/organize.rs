@@ -98,13 +98,6 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn is_video(name: &str) -> bool {
-    Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| parse::VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-}
-
 /// Plans moving the library's files into its naming. Changes nothing on disk.
 pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
     let (kind, movie_template, episode_template): (String, Option<String>, Option<String>) =
@@ -241,16 +234,21 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
         let source_dir = from.parent().unwrap_or(&root).to_path_buf();
         let old_stem = parse::stem(&from).to_owned();
         let file_name = from.file_name().map(|n| n.to_string_lossy().into_owned());
-        for name in list(files, &mut listings, &source_dir).await {
-            let rest = name.strip_prefix(old_stem.as_str()).unwrap_or_default();
-            if Some(&name) == file_name.as_ref()
-                || !(rest.starts_with('.') || rest.starts_with('-'))
-                || is_video(&name)
-                || media.contains(&source_dir.join(&name))
+        let names = list(files, &mut listings, &source_dir).await;
+        for name in &names {
+            let path = source_dir.join(name);
+            let rest = parse::after_stem(name, &old_stem).unwrap_or_default();
+            // Subtitles are found with any separator after the video's name ("Heat - English.srt").
+            let named = rest.starts_with(['.', '-']) || crate::subtitles::is_subtitle(&path);
+            if Some(name) == file_name.as_ref()
+                || !named
+                || (parse::is_video(&path) && !parse::is_trailer(&path))
+                || !parse::goes_with(name, &old_stem, names.iter().map(String::as_str))
+                || media.contains(&path)
+                || claimed.contains(&path)
             {
                 continue;
             }
-            let path = source_dir.join(&name);
             let meta = files.stat(&path.to_string_lossy()).await.ok();
             let mut sidecar = Entry {
                 kind: EntryKind::Sidecar,
@@ -365,7 +363,10 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
     for (from_dir, to_dir, root, group) in folder_moves {
         for name in list(files, &mut listings, &from_dir).await {
             let path = from_dir.join(&name);
-            if claimed.contains(&path) || media.contains(&path) || is_video(&name) {
+            if claimed.contains(&path)
+                || media.contains(&path)
+                || (parse::is_video(&path) && !parse::is_trailer(&path))
+            {
                 continue;
             }
             let meta = files.stat(&path.to_string_lossy()).await.ok();
@@ -505,6 +506,39 @@ async fn record_move(state: &AppState, library_id: i64, from: &str, to: &str) ->
     Ok(())
 }
 
+/// Whether a file goes with a video that didn't move (it changed, its new name was taken…): it
+/// stays with it.
+fn left_behind(entries: &[Entry], file: &Entry) -> bool {
+    let from = Path::new(&file.from);
+    let (dir, name) = (from.parent(), from.file_name().unwrap_or_default());
+    let name = name.to_string_lossy();
+    let videos = || entries.iter().filter(|e| e.kind == EntryKind::Video);
+    let stays = |e: &Entry| matches!(e.status, EntryStatus::Skipped | EntryStatus::Failed);
+    match file.kind {
+        EntryKind::Video => false,
+        EntryKind::Sidecar => {
+            let named: Vec<&Entry> = videos()
+                .filter(|e| Path::new(&e.from).parent() == dir)
+                .filter(|e| parse::after_stem(&name, parse::stem(Path::new(&e.from))).is_some())
+                .collect();
+            let longest = named
+                .iter()
+                .map(|e| parse::stem(Path::new(&e.from)).len())
+                .max();
+            let mut own = named
+                .into_iter()
+                .filter(|e| Some(parse::stem(Path::new(&e.from)).len()) == longest)
+                .peekable();
+            own.peek().is_some() && own.all(stays)
+        }
+        EntryKind::FolderFile => videos().filter(|e| stays(e)).any(|e| {
+            let video = Path::new(&e.from);
+            video.parent() == dir
+                || (e.group == file.group && dir.is_some_and(|d| video.starts_with(d)))
+        }),
+    }
+}
+
 /// Moves one entry after checking it again. Returns the new status and why.
 async fn apply_entry(
     state: &AppState,
@@ -613,11 +647,18 @@ async fn apply(state: &AppState, run_id: i64) -> Result<()> {
         .filter(|e| e.status == EntryStatus::Move)
         .count();
     let mut done = 0;
-    for i in 0..entries.len() {
+    // Videos first: the files that go with one move only if it did.
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    order.sort_by_key(|&i| entries[i].kind != EntryKind::Video);
+    for i in order {
         if entries[i].status != EntryStatus::Move {
             continue;
         }
-        let (status, reason) = apply_entry(state, library_id, &entries[i]).await;
+        let (status, reason) = if left_behind(&entries, &entries[i]) {
+            (EntryStatus::Skipped, Some("its video stays here".into()))
+        } else {
+            apply_entry(state, library_id, &entries[i]).await
+        };
         entries[i].status = status;
         entries[i].reason = reason;
         done += 1;

@@ -374,6 +374,76 @@ async fn changed_files_and_taken_names_are_skipped_at_apply() {
 }
 
 #[tokio::test]
+async fn files_follow_their_own_video_and_stay_with_one_that_stays() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let root = media.path();
+    let movies = f
+        .library(
+            "movies",
+            root,
+            &[
+                // Two films side by side, the name of one starting the other's.
+                ("Alien.mkv", "alien"),
+                ("Alien - English.srt", "alien subs"),
+                ("Alien-trailer.mp4", "alien trailer"),
+                ("Alien.Resurrection.mkv", "resurrection"),
+                ("Alien.Resurrection.en.srt", "resurrection subs"),
+                ("old heat/heat.1995.mkv", "heat"),
+                ("old heat/heat.1995.en.srt", "heat subs"),
+                ("old heat/poster.jpg", "heat poster"),
+            ],
+        )
+        .await;
+    f.send(
+        Method::PATCH,
+        &format!("/api/v1/libraries/{movies}"),
+        Some(json!({ "movie_template": "{title}[ ({year})]/{title}[ ({year})]" })),
+    )
+    .await;
+    let before = snapshot(root);
+    let run = f.preview(movies).await;
+    for (from, to) in [
+        ("Alien - English.srt", "Alien/Alien - English.srt"),
+        ("Alien-trailer.mp4", "Alien/Alien-trailer.mp4"),
+        (
+            "Alien.Resurrection.en.srt",
+            "Alien Resurrection/Alien Resurrection.en.srt",
+        ),
+    ] {
+        assert_eq!(entry(&run, from)["to"], to, "{run}");
+    }
+    let all = run["entries"].as_array().unwrap();
+    assert_eq!(all.len(), 8, "each file once: {run}");
+
+    // Someone puts a file where Heat would go: Heat stays, with everything that goes with it.
+    std::fs::create_dir_all(root.join("Heat (1995)")).unwrap();
+    std::fs::write(root.join("Heat (1995)/Heat (1995).mkv"), "another heat").unwrap();
+    let done = f.apply(&run).await;
+    for from in ["old heat/heat.1995.en.srt", "old heat/poster.jpg"] {
+        assert_eq!(entry(&done, from)["status"], "skipped", "{done}");
+        assert_eq!(entry(&done, from)["reason"], "its video stays here");
+        assert!(root.join(from).exists());
+    }
+    assert!(root.join("old heat/heat.1995.mkv").exists());
+    assert_eq!(done["counts"]["done"], 5, "{done}");
+
+    // Undone: as before, with the file someone added.
+    let (_, undo) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/organize/{}/undo", run["id"]),
+            None,
+        )
+        .await;
+    f.apply(&undo).await;
+    let mut expected = before;
+    expected.push(("Heat (1995)/Heat (1995).mkv".into(), "another heat".into()));
+    expected.sort();
+    assert_eq!(snapshot(root), expected);
+}
+
+#[tokio::test]
 async fn a_run_interrupted_by_a_restart_continues() {
     let f = fixture().await;
     let media = tempfile::tempdir().unwrap();
