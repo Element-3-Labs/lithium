@@ -127,7 +127,8 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       {/* The logo (32 px, 6 px in) is centred on the entries' icons below (centres 22 px in); the name starts where their labels do (44 px in).
           The sidebar's own settings sit at the end of its row. */}
       <div className="mb-5 flex items-center justify-between gap-2">
-        <Link to="/" className="ml-1.5 flex items-center gap-1.5 rounded-md py-1 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
+        {/* For the pointer only: keys and remotes have Home below. The mouse leaves the focus where it was. */}
+        <Link to="/" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} className="ml-1.5 flex items-center gap-1.5 rounded-md py-1 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
           <img src={logo} alt="" className="size-8" />
           Lithium
         </Link>

@@ -136,9 +136,8 @@ export function Sidebar() {
       {/* The logo (32 px, 6 px in) sits over the entries' icons; the name starts where their labels do. */}
       {/* The sidebar's own settings sit at the end of the logo's row (web AppNav). */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2], marginBottom: space[5] }}>
-        <Focusable accessibilityRole="link" accessibilityLabel="Lithium: Home" radius={radius.md} onPress={go('/')} style={{ marginLeft: space[1.5], paddingVertical: space[1] }}>
-          <Wordmark />
-        </Focusable>
+        {/* Not for the remote: Home is below (web AppNav). */}
+        <Wordmark style={{ marginLeft: space[1.5], paddingVertical: space[1] }} />
         <Focusable accessibilityRole="button" accessibilityLabel="Customize the sidebar" radius={radius.md} onPress={openSidebarSettings} style={{ width: px(36), height: px(36), alignItems: 'center', justifyContent: 'center' }}>
           <Settings2 size={px(20)} color={colors.muted} />
         </Focusable>
