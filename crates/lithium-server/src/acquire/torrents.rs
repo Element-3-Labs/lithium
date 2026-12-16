@@ -52,7 +52,8 @@ pub const DEFAULT_EPISODE_TEMPLATE: &str =
 pub const DEFAULT_TRACK_TEMPLATE: &str =
     "{artist.name}/{album.title} ({album.year})/{track.number} {track.title}";
 
-/// Network behaviour; tests turn everything off and point at a local peer.
+/// Network behaviour; tests turn everything off and point at a local peer. The e2e servers run with
+/// `LITHIUM_TORRENT_LOCAL` set: no DHT, local discovery or router port, only the torrents' trackers.
 #[derive(Debug, Clone)]
 pub struct EngineOptions {
     pub dht: bool,
@@ -63,10 +64,11 @@ pub struct EngineOptions {
 
 impl Default for EngineOptions {
     fn default() -> Self {
+        let public = std::env::var_os("LITHIUM_TORRENT_LOCAL").is_none();
         Self {
-            dht: true,
+            dht: public,
             trackers: true,
-            upnp: true,
+            upnp: public,
             initial_peers: Vec::new(),
         }
     }
@@ -491,6 +493,15 @@ pub struct Engine {
     stalled_announced: std::sync::Mutex<std::collections::HashSet<i64>>,
 }
 
+/// The engine's id for a torrent, from its info hash. Left to choose, the engine gives two torrents
+/// added at the same moment the same id, and takes the second for the first.
+fn engine_id(info_hash: &str) -> Option<usize> {
+    // 60 bits: the engine's own ids are the highest plus one, which mustn't overflow.
+    u64::from_str_radix(info_hash.get(..15)?, 16)
+        .ok()
+        .map(|id| id as usize)
+}
+
 /// A file inside a download.
 #[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
 pub struct TorrentFile {
@@ -635,6 +646,8 @@ impl Engine {
         if let Some(session) = self.session.lock().await.take() {
             session.stop().await;
         }
+        // With no download to resume, nothing else would clear what the new settings fixed.
+        *self.error.lock().expect("engine error lock") = None;
         self.port_wake.notify_one();
     }
 
@@ -743,8 +756,13 @@ impl Engine {
                         .fetch_one(&this.db)
                         .await
                         .unwrap_or(false);
-                this.hand_over(row.id, AddTorrent::from_url(row.source), stream)
-                    .await
+                this.hand_over(
+                    row.id,
+                    row.info_hash,
+                    AddTorrent::from_url(row.source),
+                    stream,
+                )
+                .await
             });
         }
         Ok(())
@@ -834,14 +852,20 @@ impl Engine {
             AddTorrent::TorrentFileBytes(bytes) => AddTorrent::TorrentFileBytes(bytes),
         };
         let stream = new.stream_for.is_some();
-        tokio::spawn(async move { this.hand_over(id, add, stream).await });
+        tokio::spawn(async move { this.hand_over(id, hash, add, stream).await });
         Ok(self
             .get(id)
             .await?
             .ok_or_else(|| anyhow!("download vanished"))?)
     }
 
-    async fn hand_over(self: Arc<Self>, id: i64, add: AddTorrent<'static>, stream: bool) {
+    async fn hand_over(
+        self: Arc<Self>,
+        id: i64,
+        hash: String,
+        add: AddTorrent<'static>,
+        stream: bool,
+    ) {
         let result = async {
             let session = self.session().await?;
             let options = AddTorrentOptions {
@@ -849,6 +873,7 @@ impl Engine {
                 paused: stream,
                 overwrite: true,
                 initial_peers: (!self.options.initial_peers.is_empty()).then(|| self.options.initial_peers.clone()),
+                preferred_id: engine_id(&hash),
                 ..Default::default()
             };
             match session.add_torrent(add, Some(options)).await? {
@@ -1267,6 +1292,7 @@ impl Engine {
                     output_folder: Some(folder),
                     initial_peers: (!self.options.initial_peers.is_empty())
                         .then(|| self.options.initial_peers.clone()),
+                    preferred_id: engine_id(&handle.info_hash().as_string()),
                     ..Default::default()
                 }),
             )

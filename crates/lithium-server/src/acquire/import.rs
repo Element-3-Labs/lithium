@@ -541,7 +541,7 @@ fn plan(
         .filter(|(path, size)| parse::is_media(library, path, *size))
         .collect();
     let subtitles_of = |video: &Path| -> Vec<PathBuf> {
-        let stem = parse::stem(video).to_lowercase();
+        let stem = parse::stem(video);
         files
             .iter()
             .map(|(p, _)| p)
@@ -549,8 +549,11 @@ fn plan(
                 p.extension()
                     .and_then(|e| e.to_str())
                     .is_some_and(|e| SUBTITLE_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-                    && p.file_name()
-                        .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with(&stem))
+                    && p.file_name().and_then(|n| n.to_str()).is_some_and(|name| {
+                        // Not "Show - 10.srt" with "Show - 1.mkv".
+                        let names = files.iter().filter_map(|(f, _)| f.file_name()?.to_str());
+                        parse::goes_with(name, stem, names)
+                    })
             })
             .cloned()
             .collect()
@@ -845,7 +848,7 @@ async fn transfer(
         .await
         .with_context(|| format!("cannot read {}", source.display()))?
         .len();
-    let files = &state.shares;
+    let (db, files) = (&state.db, &state.shares);
     files
         .create_dir_all(&dir.to_string_lossy())
         .await
@@ -865,9 +868,17 @@ async fn transfer(
                 .await?
                 .with_context(|| format!("cannot import into {}", dir.display()))?;
         }
+    } else {
+        // There already: what is recorded about it stays. Not recorded, or changed since, it's the
+        // owner's, and recording it as imported would let an upgrade delete it.
+        sqlx::query("UPDATE imported_files SET download_id = ? WHERE path = ?")
+            .bind(download_id)
+            .bind(&dest_text)
+            .execute(db)
+            .await?;
+        return Ok(dest);
     }
     let meta = files.stat(&dest_text).await?;
-    let db = &state.db;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "INSERT INTO imported_files (path, library_id, download_id, wanted_id, title_key, season, episode, size, mtime, imported_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})

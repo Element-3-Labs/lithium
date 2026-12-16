@@ -1175,40 +1175,41 @@ async fn runs_only_so_many_downloads_at_once_in_queue_order() {
         assert_eq!(response.status(), StatusCode::CREATED);
         ids.push(json(response).await["id"].as_i64().unwrap());
     }
-    // The states once the queue has settled (a torrent checking its files waits a tick).
-    let states = || async {
-        let mut last = Vec::new();
-        for _ in 0..50 {
-            state.torrents.tick().await.unwrap();
-            let view = list(&app, &owner).await;
-            let now = ids
-                .iter()
-                .map(|id| {
-                    let d = view["downloads"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .find(|d| d["id"] == *id)
-                        .unwrap();
-                    (
-                        d["state"].as_str().unwrap().to_owned(),
-                        d["queue_place"].as_i64(),
-                    )
-                })
-                .collect::<Vec<_>>();
-            if now == last {
-                return now;
+    // Ticks until the queue is as expected, and checks it stays so: a torrent being handed to the
+    // engine or checking its files is only run or held once that's done, however long it takes.
+    let settles_at = |expected: [(&'static str, Option<i64>); 2]| {
+        let (app, owner, state, ids) = (&app, &owner, &state, &ids);
+        async move {
+            let states = || async {
+                state.torrents.tick().await.unwrap();
+                let view = list(app, owner).await;
+                let downloads = view["downloads"].as_array().unwrap();
+                ids.iter()
+                    .map(|id| {
+                        let d = downloads.iter().find(|d| d["id"] == *id).unwrap();
+                        (
+                            d["state"].as_str().unwrap().to_owned(),
+                            d["queue_place"].as_i64(),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            };
+            let expected = expected.map(|(state, place)| (state.to_owned(), place));
+            let mut now = states().await;
+            for _ in 0..600 {
+                if now == expected {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                now = states().await;
             }
-            last = now;
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert_eq!(now, expected);
+            assert_eq!(states().await, expected, "it changed again");
         }
-        last
     };
 
     // The first added runs; the second waits, first in line.
-    let now = states().await;
-    assert_ne!(now[0].0, "waiting", "{now:?}");
-    assert_eq!(now[1], ("waiting".into(), Some(1)));
+    settles_at([("downloading", None), ("waiting", Some(1))]).await;
 
     // Moved ahead, the second runs and the first waits.
     let status = call(
@@ -1221,18 +1222,60 @@ async fn runs_only_so_many_downloads_at_once_in_queue_order() {
     .await
     .status();
     assert_eq!(status, StatusCode::NO_CONTENT);
-    let now = states().await;
-    assert_eq!(now[0], ("waiting".into(), Some(1)), "{now:?}");
-    assert_eq!(now[1].0, "downloading");
+    settles_at([("waiting", Some(1)), ("downloading", None)]).await;
 
     // No limit: both run.
     settings(json!({ "max_active": 0 })).await;
-    let now = states().await;
-    assert!(
-        now.iter()
-            .all(|(s, place)| s != "waiting" && place.is_none()),
-        "{now:?}"
-    );
+    settles_at([("downloading", None), ("downloading", None)]).await;
+}
+
+#[tokio::test]
+async fn downloads_added_at_the_same_moment_each_fetch_their_own_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, state, _data, _downloads) =
+        app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
+    let owner = setup_owner(&app).await;
+    let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+    let mut adding = Vec::new();
+    for n in 0..8 {
+        let file = dir.path().join(format!("{n}.mkv"));
+        std::fs::write(&file, n.to_string().repeat(40_000)).unwrap();
+        let options = librqbit::CreateTorrentOptions {
+            name: None,
+            trackers: vec![],
+            piece_length: Some(262_144),
+        };
+        let torrent = librqbit::create_torrent(&file, options, &spawner)
+            .await
+            .unwrap();
+        let request = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/downloads/torrent")
+            .header("authorization", format!("Bearer {owner}"))
+            .header("content-type", "application/x-bittorrent")
+            .body(axum::body::Body::from(torrent.as_bytes().unwrap().to_vec()))
+            .unwrap();
+        adding.push(tower::ServiceExt::oneshot(app.clone(), request));
+    }
+    for (n, response) in futures_util::future::join_all(adding)
+        .await
+        .into_iter()
+        .enumerate()
+    {
+        let response = response.unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let id = json(response).await["id"].as_i64().unwrap();
+        let mut files = Vec::new();
+        for _ in 0..200 {
+            if let Ok(found) = state.torrents.torrent_files(id).await {
+                files = found;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let names: Vec<_> = files.iter().map(|f| f.name.clone()).collect();
+        assert_eq!(names, [format!("{n}.mkv")], "download {id}");
+    }
 }
 
 #[tokio::test]
