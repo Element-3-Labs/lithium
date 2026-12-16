@@ -58,6 +58,16 @@ public class CarPlugin extends Plugin {
         call.resolve();
     }
 
+    /** The car's Shuffle button: on, off, or null for none (a radio, a single title). */
+    static volatile Boolean shuffled;
+
+    @PluginMethod
+    public void player(PluginCall call) {
+        shuffled = call.getBoolean("shuffled");
+        MediaSessionPlugin.refresh();
+        call.resolve();
+    }
+
     /** The driver picked `id`. */
     static void play(String id) {
         CarPlugin plugin = instance;

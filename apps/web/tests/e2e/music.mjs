@@ -41,7 +41,8 @@ async function run(name) {
   await page.goto(`${base}/title/s-${key}-${firstTrack}`)
   await page.waitForURL(`${base}/title/s-${key}-${albumId}`)
   await shown(page)
-  const rows = page.getByRole('list').last().locator('button[aria-pressed]')
+  // The album's own list: "Sounds like" may follow it, once the server has listened to the songs.
+  const rows = page.getByRole('list').filter({ has: page.locator('button[aria-pressed]') }).first().locator('button[aria-pressed]')
   await rows.first().waitFor()
   if (await page.getByRole('button', { name: /Mark (un)?watched|Mark all watched/ }).count()) throw new Error('music shows "Mark watched"')
   if (!/\d+:\d\d/.test(await rows.first().innerText())) throw new Error('the track row shows no length')

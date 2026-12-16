@@ -31,6 +31,7 @@ try {
         onChildren: (l) => listeners.children.push(l),
         onPlay: (l) => listeners.play.push(l),
         answer: (request, items, error) => waiting.get(request)?.({ items, error }),
+        player: (state) => (window.carPlayer = state),
       },
     }
     window.car = {
@@ -39,7 +40,13 @@ try {
         waiting.set(request, resolve)
         listeners.children.forEach((l) => l({ request, parent }))
       }),
-      play: (id) => listeners.play.forEach((l) => l({ id })),
+      // As CarPlay picks: answered once it plays, or with why it can't.
+      play: (id) => new Promise((resolve) => {
+        const request = String(++n)
+        waiting.set(request, resolve)
+        listeners.play.forEach((l) => l({ id, request }))
+      }),
+      shuffle: () => listeners.play.forEach((l) => l({ id: 'shuffle' })),
     }
   })
   const page = await context.newPage()
@@ -79,10 +86,24 @@ try {
   }
 
   step(`picking ${album.title} plays it in the app`)
-  await page.evaluate((id) => window.car.play(id), album.id)
-  await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => a.currentSrc && !a.paused), null, { timeout: 15_000 })
+  const played = await page.evaluate((id) => window.car.play(id), album.id)
+  if (played.error) fail(played.error)
+  // Answered only once it sounds: CarPlay's Now Playing opened before that stays empty.
+  if (!(await page.evaluate(() => [...document.querySelectorAll('audio')].some((a) => a.currentSrc && !a.paused && a.currentTime > 0)))) fail('answered before the sound started')
   await page.waitForTimeout(500)
   await page.screenshot({ path: `${out}/car-playing.png` })
+
+  step('the car’s Shuffle button turns shuffle on and off')
+  const shuffled = (on) => page.waitForFunction((on) => window.carPlayer?.shuffled === on, on, { timeout: 5000 })
+  await shuffled(false)
+  await page.evaluate(() => window.car.shuffle())
+  await shuffled(true)
+  await page.evaluate(() => window.car.shuffle())
+  await shuffled(false)
+
+  step('a pick with nothing to play says so on the car')
+  const nothing = await page.evaluate(() => window.car.play('album:999999'))
+  if (!nothing.error) fail('no reason given for a pick that can’t play')
 
   if (errors.length) fail(`page errors: ${errors.join(' | ')}`)
   console.log('✓ car')
