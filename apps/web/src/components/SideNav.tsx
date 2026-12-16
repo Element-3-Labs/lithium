@@ -4,12 +4,13 @@ import { useLocation, useNavigationType } from 'react-router'
 import { keyboardOrTv } from '@/lib/focusFirstMedia'
 import { Link } from '@/lib/nav'
 import { groupChoices, setGroup } from '@/lib/settingsGroups'
-import { RING, revealIn } from '@/lib/spatialNav'
+import { ROW_AIR, revealIn } from '@/lib/spatialNav'
 import { cn } from '@/lib/utils'
 
 export type SideNavGroup = { /** None: the rows stand on their own, on top. */ label?: string; pages: { to: string; label: string; here: boolean; /** A count waiting there. */ badge?: number }[] }
 
-const rowStyle = 'flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground'
+// The focus ring goes inside: the rows touch, and the next one's background would cover it.
+const rowStyle = 'flex items-center justify-between gap-2 rounded-lg px-3 py-2 outline-offset-[-3px] text-left text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground'
 const rowHere = 'bg-surface-raised font-medium text-foreground'
 
 /** A page opened from the list: focus stays on its row (Right enters the page), instead of going to the page's content. */
@@ -30,15 +31,14 @@ export default function SideNav({ label, groups, children }: { label: string; gr
   useLayoutEffect(() => {
     const row = nav.current?.querySelector<HTMLElement>('[data-nav-here]')
     if (!row) return
-    revealIn(row, nav.current!, RING)
+    revealIn(row, nav.current!, ROW_AIR)
     if (fromSideNav(location.state) && navigation !== 'POP' && keyboardOrTv()) row.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page, as it arrives
   }, [location.key])
 
   return (
     <div className="grid grid-cols-[11.5rem_minmax(0,1fr)] items-start gap-6 lg:gap-10">
-      {/* As tall as fits under the page's title, so its last row is in the window before the page scrolls.
-          The padding leaves room for the focus ring, which the scrolling box would cut. */}
+      {/* As tall as fits under the page's title, so its last row is in the window before the page scrolls. */}
       <nav
         ref={nav}
         data-nav-pages

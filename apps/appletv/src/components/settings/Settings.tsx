@@ -1,7 +1,7 @@
 import { settingsGroups, unwrap } from '@lithium/core'
 import { type Href, router, useLocalSearchParams, usePathname } from 'expo-router'
 import { ChevronDown, type LucideIcon } from 'lucide-react-native'
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from 'react'
 import { Text, TVFocusGuideView, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { Page, PageTitle } from '@/components/Page'
@@ -78,7 +78,8 @@ export function SettingsLayout({ title, description, cards, children }: { title:
               // Closed with the page shown in it, the heading stands for the page's row.
               const hereShut = shut && holds
               return (
-              <View key={group.label} style={{ gap: space[0.5] }}>
+              // Not a View: a focused row comes forward among its siblings only, and its ring reaches the next group.
+              <Fragment key={group.label}>
                 <Focusable
                   ref={hereShut ? setHereRow : undefined}
                   accessibilityRole="button"
@@ -116,7 +117,7 @@ export function SettingsLayout({ title, description, cards, children }: { title:
                     </Focusable>
                   )
                 })}
-              </View>
+              </Fragment>
               )
             })}
           </TVFocusGuideView>
