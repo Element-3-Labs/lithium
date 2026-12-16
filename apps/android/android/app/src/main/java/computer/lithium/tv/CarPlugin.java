@@ -60,8 +60,8 @@ public class CarPlugin extends Plugin {
 
     /**
      * The car's player beside its transport (`CarPlayer` of `packages/core/src/car.ts`): `shuffled`,
-     * `repeat`, `favorite`, `artist` (each missing when it doesn't apply) and `queue`.
-     * shortcut: no equalizer button, Android Auto can't open a list from its player.
+     * `repeat`, `favorite`, `equalizer`, `artist` (each missing when it doesn't apply) and `queue`.
+     * shortcut: the equalizer button only turns it on or off, Android Auto can't open the presets' list from its player.
      */
     static volatile JSObject player = new JSObject();
 

@@ -1,7 +1,7 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import { CAR_ROOT, carId, carItem, type CarNode, carNumber, type CarPlayer, carRef, entryPoster, unwrap } from '@lithium/core'
 import { shell } from './connection'
-import { equalizerPicks, equalizers, loadEqualizer, OFF, pickEqualizer, setEqualizer } from './equalizer'
+import { equalizerPicks, equalizers, loadEqualizer, OFF, pickEqualizer, setEqualizer, toggleEqualizer } from './equalizer'
 import { sizedSrc } from './image'
 import { currentNow } from './mediaSession'
 import { builtinEntry, builtins, loadBuiltins, toggleBuiltin } from './playlists'
@@ -144,7 +144,10 @@ async function carPress(id: string): Promise<boolean> {
   if (id === 'shuffle') state?.original ? unshuffleQueue() : shuffleQueue()
   else if (id === 'repeat') state && setRepeat(REPEAT_NEXT[state.repeat])
   else if (id === 'favorite') entry && (await toggleBuiltin(entry.server, 'favorites', entry.item.id))
-  else if (ref?.kind === 'queue') playFrom(state?.items.findIndex((e) => e.key === ref.key) ?? -1)
+  else if (id === 'equalizer') {
+    const now = await sound()
+    if (now) setEqualizer(now.server, toggleEqualizer(now.equalizer))
+  } else if (ref?.kind === 'queue') playFrom(state?.items.findIndex((e) => e.key === ref.key) ?? -1)
   else if (ref?.kind === 'equalizer') {
     const now = await sound()
     if (now) setEqualizer(now.server, pickEqualizer(now.equalizer, ref.key, now.genres, now.family))

@@ -215,6 +215,10 @@ public class MediaSessionPlugin extends Plugin {
             boolean on = car.optBoolean("favorite");
             playback.addCustomAction("favorite", on ? "Remove from Favorites" : "Add to Favorites", on ? R.drawable.ic_favorite_on : R.drawable.ic_favorite);
         }
+        if (!car.isNull("equalizer")) {
+            boolean on = car.optBoolean("equalizer");
+            playback.addCustomAction("equalizer", on ? "Equalizer off" : "Equalizer on", on ? R.drawable.ic_equalizer_on : R.drawable.ic_equalizer);
+        }
         if (!car.isNull("repeat")) {
             String mode = car.optString("repeat");
             playback.addCustomAction("repeat", "Repeat: " + (mode.equals("all") ? "the whole queue" : mode.equals("one") ? "this one" : "off"), mode.equals("one") ? R.drawable.ic_repeat_one : mode.equals("all") ? R.drawable.ic_repeat_on : R.drawable.ic_repeat);

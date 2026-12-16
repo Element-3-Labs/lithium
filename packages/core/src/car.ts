@@ -2,7 +2,8 @@
  * CarPlay and Android Auto: what the car's screen lists. The phone apps' native side asks for a
  * node's children and plays a node; the web app answers from the active server (`lib/car.ts`).
  * Ids are `recent`, `playlists`, `artists`, `radios`, `<kind>:<key>` for a title, and for the player
- * `queue`, `equalizer` (lists), `queue:<entry>`, `equalizer:<preset>`, `shuffle`, `repeat`, `favorite`.
+ * `queue`, `equalizer` (lists), `queue:<entry>`, `equalizer:<preset>`, `shuffle`, `repeat`, `favorite`;
+ * pressed, `equalizer` turns it on or off (Android Auto's player can't open its list).
  */
 
 export type CarNode = {

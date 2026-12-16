@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveFor, equalizerChoice, FLAT, genrePreset, isFlat, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer, equalizerPicks, pickEqualizer } from '../src/equalizer'
+import { curveFor, equalizerChoice, FLAT, genrePreset, isFlat, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer, equalizerPicks, pickEqualizer, toggleEqualizer } from '../src/equalizer'
 
 const rock = PRESETS.find((p) => p.id === 'rock')!
 const bass = PRESETS.find((p) => p.id === 'bass-boost')!
@@ -124,5 +124,14 @@ describe('a pick in the car', () => {
   it('changes a style only for its own songs', () => {
     expect(pickEqualizer(own, 'jazz', ['Electronic'])).toMatchObject({ preset: 'pop', genre_presets: true, styles: [{ genre: 'Electronic', preset: 'jazz' }] })
     expect(pickEqualizer(own, 'jazz', ['Other'])).toMatchObject({ preset: 'jazz', genre_presets: false, styles: own.styles })
+  })
+})
+
+describe('toggleEqualizer', () => {
+  it('keeps what was set up, and is heard when nothing was', () => {
+    const set: Equalizer = { ...OFF, preset: 'pop' }
+    expect(toggleEqualizer(set)).toEqual({ ...set, enabled: true })
+    expect(toggleEqualizer(toggleEqualizer(set))).toEqual(set)
+    expect(isFlat(curveFor(toggleEqualizer(OFF), ['Rock']))).toBe(false)
   })
 })

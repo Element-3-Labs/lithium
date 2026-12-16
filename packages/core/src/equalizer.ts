@@ -143,3 +143,6 @@ export function pickEqualizer(eq: Equalizer, id: string, genres: string[], famil
   if (choice.why === 'style') return { ...eq, enabled: true, styles: (eq.styles ?? []).map((s) => (s.genre === choice.style ? { ...s, preset: id } : s)) }
   return { ...eq, enabled: true, preset: id, genre_presets: false }
 }
+
+/** `eq` turned on or off with one button. Never set up, it comes on with the genre presets: flat, the button would do nothing. */
+export const toggleEqualizer = (eq: Equalizer): Equalizer => ({ ...eq, enabled: !eq.enabled, genre_presets: eq.genre_presets || (!eq.enabled && eq.preset === 'flat' && !eq.styles?.length) })
