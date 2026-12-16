@@ -417,8 +417,8 @@ async fn files_follow_their_own_video_and_stay_with_one_that_stays() {
     assert_eq!(all.len(), 8, "each file once: {run}");
 
     // Someone puts a file where Heat would go: Heat stays, with everything that goes with it.
-    std::fs::create_dir_all(root.join("Heat (1995)")).unwrap();
-    std::fs::write(root.join("Heat (1995)/Heat (1995).mkv"), "another heat").unwrap();
+    std::fs::create_dir_all(root.join("heat (1995)")).unwrap();
+    std::fs::write(root.join("heat (1995)/heat (1995).mkv"), "another heat").unwrap();
     let done = f.apply(&run).await;
     for from in ["old heat/heat.1995.en.srt", "old heat/poster.jpg"] {
         assert_eq!(entry(&done, from)["status"], "skipped", "{done}");
@@ -438,7 +438,7 @@ async fn files_follow_their_own_video_and_stay_with_one_that_stays() {
         .await;
     f.apply(&undo).await;
     let mut expected = before;
-    expected.push(("Heat (1995)/Heat (1995).mkv".into(), "another heat".into()));
+    expected.push(("heat (1995)/heat (1995).mkv".into(), "another heat".into()));
     expected.sort();
     assert_eq!(snapshot(root), expected);
 }
