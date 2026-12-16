@@ -43,6 +43,8 @@ async function run(name, { view, width, height, query }) {
         side: !!a.closest('[data-nav-side]'),
         page: !!a.closest('[data-nav-pages] + div'),
         seen: box.top >= 0 && box.bottom <= innerHeight,
+        // Inside the row: outside, the next row's background covers it.
+        ring: getComputedStyle(a).outlineStyle === 'solid' && getComputedStyle(a).outlineOffset === '-3px',
       }
     })
   const expectFocus = async (what, test) => {
@@ -68,7 +70,8 @@ async function run(name, { view, width, height, query }) {
       if ((await page.evaluate(() => document.activeElement.getAttribute('aria-expanded'))) === 'false') await press('Enter')
     }
     await walk(label)
-    await expectFocus(`Down reaches ${label}`, (f) => f.list && f.label === label && f.seen)
+    await expectFocus(`Down reaches ${label}`, (f) => f.list && f.label === label && f.seen && f.ring)
+    await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-ring.png` })
     await press('Enter')
     await page.waitForURL((url) => url.pathname.endsWith(path))
     await shown(page)

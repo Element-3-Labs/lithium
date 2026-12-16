@@ -293,14 +293,14 @@ function land(next: HTMLElement): true {
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
   next.focus({ preventScroll: true })
   const side = next.closest('[data-nav-side], [data-nav-pages]')
-  if (side) revealIn(next, side, side.hasAttribute('data-nav-pages') ? RING : 0)
+  if (side) revealIn(next, side, side.hasAttribute('data-nav-pages') ? ROW_AIR : 0)
   else next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
   tick()
   return true
 }
 
-/** What the focus ring takes around a row (3 px wide, 3 px out, and air). */
-export const RING = 8
+/** Air kept around a focused row of the settings list. */
+export const ROW_AIR = 8
 
 /** Scrolls only the boxes between `el` and `stop`: on the sticky sidebar, scrollIntoView scrolls the page too. `room`: kept free around it. */
 export function revealIn(el: HTMLElement, stop: Element, room = 0) {
