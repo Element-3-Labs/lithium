@@ -34,8 +34,9 @@ async function run(name) {
   await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
   await page.goto(`${base}/server/${encodeURIComponent(key)}/settings/server`)
-  // Settings are grouped by subject: AI matches is under Libraries.
-  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'Libraries' }).getByRole('link', { name: 'AI matches' }).click()
+  // Settings are grouped by subject: AI matches is under Library settings.
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('button', { name: 'Library settings' }).click()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'Library settings' }).getByRole('link', { name: 'AI matches' }).click()
   await page.getByRole('heading', { name: 'AI matches' }).waitFor()
 
   step('surest first, each with its confidence')

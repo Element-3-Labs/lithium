@@ -1,7 +1,9 @@
 ## Decisions
-- **Groups open at first, and close on demand.** Every page is visible until the person closes a group;
-  each device keeps its choice. A closed group with the page shown in it isn't opened by itself: its
-  heading is marked and stands for the page's row, so Left still has somewhere to land.
+- **Groups start closed, and look like the other rows**, with their pages indented under them. The group of
+  the page shown is open, so the person sees where they are, unless they closed it: its row is then marked
+  and stands for the page's. Each device keeps what it opened and closed.
+- **No group shares its name with a page at the top level**: both are rows now. Libraries became Library
+  settings, Downloads became Downloading.
 - **The list is one target from outside.** Its rows are many and the page's controls rarely level with the
   right one, so Left from the page goes to the current page's row whatever its height, and Up and Down in
   the page never enter the list (`data-nav-pages` in `spatialNav`).

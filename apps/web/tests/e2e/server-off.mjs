@@ -99,6 +99,7 @@ try {
   await page.getByRole('menuitem', { name: 'Settings' }).click()
   await page.waitForURL(/\/settings/)
   await shown(page)
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Connections' }).click()
   await page.getByRole('link', { name: /^Servers/ }).first().click()
   await page.waitForURL(/\/settings\/servers$/)
   await shown(page)

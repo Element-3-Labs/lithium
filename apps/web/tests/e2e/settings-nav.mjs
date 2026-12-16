@@ -1,5 +1,5 @@
 // Settings and server settings with the arrow keys only: their pages are in one list on the left, in
-// groups that open and close. Down walks it, OK opens a page and focus stays in the list, Right enters the page,
+// groups closed at first but for the page shown's. Down walks it, OK opens a page and focus stays in the list, Right enters the page,
 // Left comes back to the row of the page shown, then to the sidebar. A page opened from elsewhere
 // starts on its content. At 1440 px, in TV mode and at a tablet's width.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/settings-nav.mjs (an `alex` / "a long password" owner)
@@ -56,9 +56,18 @@ async function run(name, { view, width, height, query }) {
     await page.keyboard.press(k)
     await page.waitForTimeout(120)
   }
-  /** Walks down the list to `label`, opens it, and checks focus stays on its row, in view. */
-  const open = async (label, path) => {
-    for (let i = 0; i < 40 && (await focused()).label !== label; i++) await press('ArrowDown')
+  /** Walks the list with `key` to `label`. */
+  const walk = async (label, key = 'ArrowDown') => {
+    for (let i = 0; i < 40 && (await focused()).label !== label; i++) await press(key)
+  }
+  /** Walks down the list to `label` (opening its `group` on the way), opens it, and checks focus stays on its row, in view. */
+  const open = async (label, path, group) => {
+    if (group) {
+      await walk(group)
+      await expectFocus(`Down reaches ${group}`, (f) => f.list && f.label === group && f.seen)
+      if ((await page.evaluate(() => document.activeElement.getAttribute('aria-expanded'))) === 'false') await press('Enter')
+    }
+    await walk(label)
     await expectFocus(`Down reaches ${label}`, (f) => f.list && f.label === label && f.seen)
     await press('Enter')
     await page.waitForURL((url) => url.pathname.endsWith(path))
@@ -83,9 +92,12 @@ async function run(name, { view, width, height, query }) {
 
   step('Down and OK go from page to page; Right enters, Left comes back, then leaves for the sidebar')
   await open('Devices', '/settings/devices')
-  await open('Servers', '/settings/servers')
-  for (let i = 0; i < 6; i++) await press('ArrowUp')
-  await expectFocus('Up walks back, across groups', (f) => f.list && f.label === 'Watch history')
+  await open('Servers', '/settings/servers', 'Connections')
+  await walk('You', 'ArrowUp')
+  await press('Enter')
+  await press('ArrowDown')
+  await walk('Watch history')
+  await expectFocus('Up walks back to another group, which OK opens', (f) => f.list && f.label === 'Watch history')
   await press('ArrowLeft')
   if (width >= 1024) await expectFocus('Left leaves for the sidebar', (f) => f.side)
   await page.goto(`${base}/settings/appearance${query}`)
@@ -111,25 +123,27 @@ async function run(name, { view, width, height, query }) {
   await app.getByRole('link', { name: 'Appearance' }).waitFor()
   await expectFocus('focus stays on the group', (f) => f.list && f.label === 'App')
 
-  step('the server: the same list, down to its last page')
+  step('the server: the same list, its groups closed, down to its last page')
   await page.goto(`${base}/server/${encodeURIComponent(key)}${query}`)
   await shown(page)
   await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-overview.png` })
   await fits('Overview')
+  const server = page.getByRole('navigation', { name: 'Server sections' })
+  if ((await server.getByRole('button', { expanded: false }).count()) !== 4) throw new Error('the server’s groups don’t start closed')
   await page.locator('[data-nav-pages] [aria-current="page"]').focus()
   await open('Jobs', '/jobs')
   await press('ArrowRight')
   await expectFocus('Right enters the page', (f) => f.page)
   await press('ArrowLeft')
   await expectFocus('Left comes back to its row', (f) => f.list && f.label === 'Jobs')
-  for (const [label, path] of [
-    ['Posters and info', '/settings/metadata'],
+  for (const [label, path, group] of [
+    ['Posters and info', '/settings/metadata', 'Library settings'],
     ['Optimized versions', '/settings/optimized'],
-    ['Users', '/users'],
-    ['Connections', '/settings/connections'],
+    ['Users', '/users', 'People'],
+    ['Connections', '/settings/connections', 'Server'],
     ['Logs', '/logs'],
   ]) {
-    await open(label, path)
+    await open(label, path, group)
     await fits(label)
     await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-${path.split('/').at(-1)}.png` })
   }
