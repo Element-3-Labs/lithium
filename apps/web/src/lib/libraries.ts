@@ -80,11 +80,15 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Applies one server event to the shared list; refreshes that server (debounced) when something finished. */
 export function applyLibraryEvent(event: ServerEvent) {
-  if (!['library.scan', 'metadata.updated', 'metadata.progress', 'artwork.progress', 'pictures.progress', 'genres.progress'].includes(event.type)) return
+  if (!['library.scan', 'metadata.updated', 'metadata.progress', 'artwork.progress', 'pictures.progress', 'genres.progress', 'linked.progress'].includes(event.type)) return
   const id = event.data.library_id as number
   const ref = `${event.server}:${id}`
   if (event.type === 'artwork.progress') {
     patch(event.server, id, (l) => ({ ...l, stats: { ...l.stats, artwork_moving: event.data.remaining as number } }))
+    if (event.data.remaining) return
+  }
+  if (event.type === 'linked.progress') {
+    patch(event.server, id, (l) => ({ ...l, stats: { ...l.stats, linked_fetching: event.data.remaining as number, linked_from: event.data.server as string } }))
     if (event.data.remaining) return
   }
   if (event.type === 'genres.progress') {
@@ -155,6 +159,7 @@ export function activityDetails(library: Library, scan?: { found: number; proces
     line('refresh', 'Refreshing info', stats.metadata_refreshing, 'title'),
     line('fetching', 'Fetching posters and info', stats.metadata_fetching - stats.metadata_waiting_key, 'title'),
     !!stats.metadata_waiting_key && `Waiting for a TMDB key: ${plural(stats.metadata_waiting_key, 'movie')} (Settings → Metadata)`,
+    line('linked', `Getting posters from ${stats.linked_from}`, stats.linked_fetching ?? 0, 'title'),
     line('artwork', 'Moving artwork', stats.artwork_moving, 'title'),
     line('pictures', 'Generating pictures', stats.images_generating, 'video'),
     line('genres', 'Reading genres', stats.genres_reading, 'track'),
@@ -164,6 +169,8 @@ export function activityDetails(library: Library, scan?: { found: number; proces
 export function activity(library: Library): string | null {
   if (library.scanning) return 'Scanning files'
   if (library.stats.metadata_refreshing > 0) return 'Refreshing info'
+  // Servers older than 0.9 don't say.
+  if ((library.stats.linked_fetching ?? 0) > 0) return `Getting posters from ${library.stats.linked_from}`
   if (library.stats.metadata_fetching > library.stats.metadata_waiting_key) return 'Fetching posters and info'
   if (library.stats.metadata_waiting_key) return 'Waiting for a TMDB key'
   if (library.stats.artwork_moving > 0) return 'Moving artwork'

@@ -27759,6 +27759,7 @@
           "artwork_moving",
           "images_generating",
           "genres_reading",
+          "linked_fetching",
           "samples"
         ],
         "properties": {
@@ -27785,6 +27786,18 @@
             "type": "integer",
             "format": "int64",
             "description": "Top-level items: movies, shows, artists, videos or stations (radios are in `mix_count`)."
+          },
+          "linked_fetching": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Posters still being fetched from a linked server, while its copy runs."
+          },
+          "linked_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That server's name."
           },
           "metadata_fetching": {
             "type": "integer",

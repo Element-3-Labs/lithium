@@ -672,3 +672,208 @@ async fn a_linked_title_takes_its_info_and_artwork_from_its_server() {
     let (_, detail) = home.send(Method::GET, &item(&ronin), None).await;
     assert_eq!(detail["metadata_status"], "linked");
 }
+
+/// Matches every movie of `server`, with a poster of its owner's own (in `dir`).
+async fn posters(server: &Server, dir: &TempDir) {
+    let poster = dir.path().join("poster.png");
+    image::RgbImage::from_pixel(20, 30, image::Rgb([200, 40, 40]))
+        .save(&poster)
+        .unwrap();
+    sqlx::query(
+            "UPDATE items SET local_poster = ?1, external_ids = json_object('tmdb', id || ''), provider_id = 'tmdb:' || id,
+                metadata_status = 'matched', metadata_updated_at = '2026-01-01T00:00:00Z', overview = 'From Den.' WHERE kind = 'movie'",
+    )
+    .bind(poster.to_string_lossy())
+    .execute(&server.state.db)
+    .await
+    .unwrap();
+}
+
+/// How many posters `server` has stored.
+async fn stored(server: &Server) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM items WHERE poster IS NOT NULL")
+        .fetch_one(&server.state.db)
+        .await
+        .unwrap()
+}
+
+/// Waits for `server`'s copy to end; returns how each run ended, the last first.
+async fn ended(server: &Server) -> Vec<String> {
+    for _ in 0..600 {
+        let list = server.state.jobs.list();
+        if !list.jobs.iter().any(|j| j.id.starts_with("linked:")) {
+            return list
+                .finished
+                .into_iter()
+                .filter(|j| j.id.starts_with("linked:"))
+                .map(|j| j.outcome)
+                .collect();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the copy never ends");
+}
+
+#[tokio::test]
+async fn linked_posters_come_by_themselves_with_their_progress() {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    let names: Vec<String> = (1..=30)
+        .map(|n| format!("Film {n} (2001)/Film {n} (2001).mp4"))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (den_movies, den_dir) = library(&den, "Films", "movies", &names, false).await;
+    posters(&den, &den_dir).await;
+    let (movies, _m) = library(&home, "Movies", "movies", &[], false).await;
+    let shown = link(&den, &home, vec![den_movies], json!({})).await;
+    assert!(ended(&home).await.is_empty(), "nothing placed, no job");
+    let job = format!("linked:{}", shown["id"]);
+
+    // Held while it runs: the job and the library both tell what's left, and from where.
+    let mut events = home.state.events.subscribe();
+    place(&home, &shown, json!(movies)).await;
+    assert!(home.state.jobs.pause(&job, true), "running");
+    let stats = || async {
+        let (_, list) = home.send(Method::GET, "/api/v1/libraries", None).await;
+        list[0]["stats"].clone()
+    };
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let held = stored(&home).await;
+    assert!(held < 30, "paused before the end: {held}");
+    let list = home.state.jobs.list();
+    assert_eq!(list.jobs[0].name, "Copying from Den");
+    assert_eq!(list.jobs[0].left, 30 - held);
+    let now = stats().await;
+    assert_eq!(now["linked_fetching"], 30 - held, "{now}");
+    assert_eq!(now["linked_from"], "Den");
+    assert_eq!(now["metadata_waiting_key"], 0);
+
+    // Den goes away: the run ends with posters left. Back, the next check brings them.
+    let remote = |on: bool| {
+        den.send(
+            Method::PUT,
+            "/api/v1/settings/remote",
+            Some(json!({ "enabled": on })),
+        )
+    };
+    remote(false).await;
+    home.state.jobs.pause(&job, false);
+    assert_eq!(ended(&home).await, ["incomplete"]);
+    assert!(stored(&home).await < 30);
+    assert_eq!(stats().await["linked_fetching"], 0, "no run, no progress");
+    remote(true).await;
+    home.knows(&den).await;
+    let id = shown["id"].as_i64().unwrap();
+    // The first check may still find the connection it had: the next one dials again.
+    for _ in 0..5 {
+        lithium_server::linked::sync(&home.state, id, false)
+            .await
+            .unwrap();
+        if ended(&home).await[0] == "done" {
+            break;
+        }
+    }
+    assert_eq!(ended(&home).await[0], "done");
+    assert_eq!(stored(&home).await, 30, "with no page asking");
+
+    // What the apps follow: the count down to 0, and the library's news.
+    let (mut counts, mut updated) = (Vec::new(), 0);
+    while let Ok(message) = events.try_recv() {
+        let event: Value = serde_json::from_str(&message).unwrap();
+        match event["type"].as_str() {
+            Some("linked.progress") => {
+                assert_eq!(event["data"]["library_id"], movies);
+                assert_eq!(event["data"]["server"], "Den");
+                counts.push(event["data"]["remaining"].as_i64().unwrap());
+            }
+            Some("metadata.updated") => updated += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(counts.first(), Some(&30));
+    assert_eq!(counts.last(), Some(&0));
+    assert!(updated >= 2, "once the info is in, once the posters are");
+
+    // The minute's check with nothing new: no job.
+    let runs = ended(&home).await.len();
+    lithium_server::linked::sync(&home.state, id, false)
+        .await
+        .unwrap();
+    assert_eq!(ended(&home).await.len(), runs);
+
+    // Cancelled: it stops, what's stored stays.
+    sqlx::query("UPDATE items SET poster = NULL")
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    sync(&home, &shown).await;
+    assert!(home.state.jobs.cancel(&job));
+    assert_eq!(ended(&home).await[0], "cancelled");
+    assert!(stored(&home).await < 30);
+}
+
+#[tokio::test]
+async fn a_movie_on_both_servers_takes_the_linked_info_until_there_is_a_key() {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    let heat = ["Heat (1995)/Heat (1995).mp4"];
+    let (den_movies, den_dir) = library(&den, "Films", "movies", &heat, false).await;
+    posters(&den, &den_dir).await;
+    let (movies, _m) = library(&home, "Movies", "movies", &heat, false).await;
+    let link = link(&den, &home, vec![den_movies], json!({})).await;
+    place(&home, &link, json!(movies)).await;
+    assert_eq!(ended(&home).await[0], "done");
+
+    let list = titles(&home, movies).await;
+    assert_eq!(list.len(), 1, "{list:?}");
+    let path = format!("/api/v1/items/{}", list[0]["id"]);
+    let detail = || async { home.send(Method::GET, &path, None).await.1 };
+    let shown = detail().await;
+    assert_eq!(shown["metadata_status"], "linked", "{shown}");
+    assert_eq!(shown["overview"], "From Den.");
+    assert_eq!(shown["files"].as_array().unwrap().len(), 2);
+    assert_eq!(stored(&home).await, 1);
+    // Its own file is still found where it was.
+    home.send(
+        Method::POST,
+        &format!("/api/v1/libraries/{movies}/scan"),
+        None,
+    )
+    .await;
+    home.state.scanner.wait_idle(movies).await;
+    assert_eq!(titles(&home, movies).await.len(), 1);
+
+    // A key: matched here from now on, and a new copy leaves it alone.
+    lithium_server::linked::release(&home.state, None)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('tmdb_api_key', 'k')")
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    sync(&home, &link).await;
+    ended(&home).await;
+    assert_ne!(detail().await["metadata_status"], "linked");
+
+    // Without one it takes Den's again, until the link goes: then it waits for a key here.
+    sqlx::query("DELETE FROM settings WHERE key = 'tmdb_api_key'")
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    sync(&home, &link).await;
+    ended(&home).await;
+    assert_eq!(detail().await["metadata_status"], "linked");
+    let (status, _) = home
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/linked-servers/{}", link["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let left = detail().await;
+    assert_eq!(left["metadata_status"], "pending", "{left}");
+    assert_eq!(left["files"].as_array().unwrap().len(), 1);
+}
