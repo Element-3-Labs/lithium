@@ -285,7 +285,7 @@ Stack: Nuxt 4 (SPA/static), shadcn-vue, Tailwind CSS v4. Served by `lithium-serv
 | W1 | **Libraries** | Create, edit and delete libraries; choose type, sources, naming template, profile, scan schedule. |
 | W2 | **Sources** | Create, edit and delete local, SMB/NFS, torrent and external sources; connection test; free-space display. |
 | W3 | **Users** | Create, edit and delete users; roles, per-library access, parental limits, remote bitrate cap, invite friends (link/QR). |
-| W4 | **Sharing** | Manage shared libraries per friend; revoke access; view active remote sessions. Linked servers: share libraries with a friend's whole server (streams and bitrate limits, activity), and show a linked server's libraries inside your own. |
+| W4 | **Sharing** | Manage shared libraries per friend; revoke access; view active remote sessions. Linked servers: two servers linked with one code, each admin picking the libraries the other sees (streams and bitrate limits, activity) and where the other's show inside their own. |
 | W5 | **Library management** | Metadata fix-up (FR-10), rename preview/apply (FR-11), monitoring status, missing/wanted lists, upgrade candidates (FR-16). |
 | W6 | **Activity & downloads** | Downloads/tasks view (FR-7/FR-8), queue, history, blocklist, import issues. Live playback sessions with transcode reasons. |
 | W7 | **Calendar** | FR-9. |

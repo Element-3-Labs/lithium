@@ -1,5 +1,6 @@
-// Linked servers: Den's admin shares its "Films" with Alex's server; Alex shows them in Movies; Sam,
-// who has no account on Den, finds Den's film in Movies, plays it, and his progress stays home.
+// Linked servers: Den's admin shares its "Films" with Alex's server, and Alex his "Movies" with Den's as he
+// pastes the code. Alex shows Films in Movies; Sam, who has no account on Den, finds Den's film in Movies,
+// plays it, and his progress stays home. Den is told to place Alex's Movies, plays one, and ends the link.
 // Usage: HOME_URL=… FRIEND_URL=… OUT_DIR=… node tests/e2e/linked-servers.mjs (run.mjs prepares both).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -36,7 +37,7 @@ try {
   step('Den’s admin makes a link code for its Films, two streams at once')
   const den = await signIn(FRIEND, 'alex')
   await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}/settings/linked`)
-  await den.getByRole('button', { name: 'Share with a server' }).click()
+  await den.getByRole('button', { name: 'Make a code' }).click()
   if (!(await den.getByRole('checkbox', { name: 'Films' }).isChecked())) throw new Error('Films is not offered checked')
   await den.getByRole('button', { name: 'Make a link code' }).click()
   const codeField = den.getByLabel('Send this code to the other server’s admin')
@@ -45,10 +46,15 @@ try {
   if (!code.startsWith('lithium://link/')) throw new Error(`not a link code: ${code}`)
   await den.screenshot({ path: `${out}/linked-code.png` })
 
-  step('Alex pastes it on his server and shows Den’s Films in Movies')
+  step('Alex pastes it on his server, shares his Movies in return, and shows Den’s Films in Movies')
   const alex = await signIn(HOME, 'alex')
   await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/settings/linked`)
   await alex.getByLabel('Link code from the other server').fill(code)
+  for (const box of await alex.getByRole('group', { name: 'Your libraries they see' }).getByRole('checkbox').all()) {
+    if (await box.isChecked()) throw new Error('a library of Alex’s is shared before he picks it')
+  }
+  await alex.getByRole('checkbox', { name: 'Movies', exact: true }).check()
+  await alex.screenshot({ path: `${out}/linked-paste.png` })
   await alex.getByRole('button', { name: 'Link', exact: true }).click()
   // Linking dials Den over the internet's discovery: allow it time.
   const place = alex.getByRole('combobox', { name: 'Where Films shows' })
@@ -105,16 +111,16 @@ try {
   step('each server’s overview shows the link and its state; a name opens Linked servers')
   await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}`)
   const alexLinks = alex.getByRole('region', { name: 'Linked servers' })
-  await alexLinks.getByText('61 titles from 1 library').waitFor()
+  await alexLinks.getByText('61 titles here, from 1 library').waitFor()
   await alexLinks.getByText(/^Linked · checked /).waitFor()
+  await alexLinks.getByText('Sees 1 library of yours · nothing playing').waitFor()
   await alexLinks.screenshot({ path: `${out}/linked-overview.png` })
   await alexLinks.getByRole('link').first().click()
   await alex.waitForURL(/\/settings\/linked$/)
   await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}`)
   const denLinks = den.getByRole('region', { name: 'Linked servers' })
-  await denLinks.getByText('Linked to this server').waitFor()
-  await denLinks.getByText('Nothing playing').waitFor()
-  await denLinks.getByText('Sees 1 library').waitFor()
+  await denLinks.getByText('Nothing of it shown here yet').waitFor()
+  await denLinks.getByText('Sees 1 library of yours · nothing playing').waitFor()
   await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}/settings/linked`)
 
   step('Sam finds Den’s film in Movies and plays it')
@@ -156,6 +162,57 @@ try {
   await sam.getByRole('button', { name: 'More ways to play' }).click()
   await sam.getByRole('menuitem', { name: /^Play from Den/ }).waitFor()
   await sam.keyboard.press('Escape')
+
+  step('Den’s Home says Alex’s library shows nowhere yet, and opens the page that places it')
+  await den.goto(`${FRIEND}/`)
+  await shown(den)
+  const reminder = den.getByRole('region', { name: 'Needs fixing' }).getByRole('link', { name: / shares a library that doesn’t show here yet\.$/ })
+  const alexName = (await reminder.textContent()).match(/(.+) shares a library/)[1].trim()
+  await den.screenshot({ path: `${out}/linked-reminder.png` })
+  await reminder.click()
+  await den.waitForURL(/\/settings\/linked$/)
+  const card = den.getByRole('listitem', { name: alexName, exact: true })
+  await card.getByRole('combobox', { name: 'Where Movies shows' }).click()
+  await den.getByRole('option', { name: 'In a new library' }).click()
+  await card.getByText(/^\d+ titles? here$/).waitFor({ timeout: 60_000 })
+  await den.screenshot({ path: `${out}/linked-both.png`, fullPage: true })
+  await den.goto(`${FRIEND}/`)
+  await shown(den)
+  if (await den.getByText('show here yet').count()) throw new Error('the reminder stays once the library has a place')
+
+  step('Den plays a film of Alex’s')
+  await den.getByRole('link', { name: new RegExp(`^Movies · `) }).first().click()
+  await den.getByText(/^\d+ items?$/).waitFor()
+  await den.getByRole('link', { name: /Heat/ }).filter({ visible: true }).first().click()
+  await den.getByRole('main').getByRole('button', { name: /^Play\b/ }).first().click()
+  await den.locator('video').waitFor({ timeout: 30_000 })
+  await den.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 3, null, { timeout: 60_000 })
+  await den.keyboard.press('Escape')
+
+  step('with the keys only, Alex stops sharing and stays linked')
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/settings/linked`)
+  const denCard = alex.getByRole('listitem', { name: 'Den', exact: true })
+  const change = denCard.getByRole('button', { name: 'Change what Den sees' })
+  await denCard.getByRole('combobox').focus()
+  for (let i = 0; i < 6 && !(await change.evaluate((el) => el === document.activeElement)); i++) await alex.keyboard.press('ArrowDown')
+  if (!(await change.evaluate((el) => el === document.activeElement))) throw new Error('Down doesn’t reach Change')
+  await alex.keyboard.press('Enter')
+  await denCard.getByRole('checkbox', { name: 'Movies', exact: true }).uncheck()
+  await denCard.getByRole('button', { name: 'Save' }).click()
+  await denCard.getByText('Nothing: pick the libraries it sees.').waitFor()
+  await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}/settings/linked`)
+  await card.getByRole('button', { name: 'Check now' }).click()
+  await card.getByText('Nothing yet. Its admin picks the libraries.').waitFor({ timeout: 30_000 })
+  await denCard.getByText('61 titles here').waitFor()
+
+  step('Den unlinks: both ways end')
+  den.on('dialog', (d) => void d.accept())
+  await card.getByRole('button', { name: 'Unlink' }).click()
+  await card.waitFor({ state: 'detached', timeout: 30_000 })
+  await alex.reload()
+  await denCard.getByText(/Its admin removed the link/).waitFor()
+  await denCard.getByRole('button', { name: 'Remove from this list' }).click()
+  await denCard.waitFor({ state: 'detached' })
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   console.log('linked-servers: ok')

@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 const STATUS: Record<string, string> = { active: 'Linked', unreachable: 'Not reachable now', removed: 'Its admin removed the link' }
 
-/** The servers this one shows titles from, and those linked to it: each with its state. None, no panel. */
+/** The linked servers: each with its state, what it brings here and what it sees. None, no panel. */
 export default function LinkedServers() {
   const key = useServerKey()
   const [from, setFrom] = useState<Schemas['Link'][]>([])
@@ -21,56 +21,41 @@ export default function LinkedServers() {
   }, [])
   if (!from.length && !to.length) return null
   const settings = serverPath(key, '/settings/linked')
-  const row = (id: string, name: string, ok: boolean, state: string, detail: string) => (
-    <li key={id} className="flex items-start gap-3">
-      <span aria-hidden className={cn('mt-2 size-2 flex-none rounded-full', ok ? 'bg-success' : 'bg-danger')} />
-      <div className="min-w-0">
-        <Link to={settings} className="font-medium hover:underline">
-          {name}
-        </Link>
-        <p className={cn('text-sm', ok ? 'text-muted-foreground' : 'text-danger')}>{state}</p>
-        {detail && <p className="text-sm text-muted-foreground">{detail}</p>}
-      </div>
-    </li>
-  )
+  const servers = [
+    ...from.map((link) => ({ key: link.server_key, name: link.server_name, link, share: to.find((s) => s.server_key === link.server_key) })),
+    ...to.filter((s) => !from.some((l) => l.server_key === s.server_key)).map((share) => ({ key: share.server_key, name: share.name, link: undefined, share })),
+  ].sort((a, b) => a.name.localeCompare(b.name))
   return (
     <Panel title="Linked servers">
-      <div className="grid gap-6 @2xl:grid-cols-2">
-        {from.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <h4 className="text-sm font-medium text-muted-foreground">Shows titles from</h4>
-            <ul className="flex flex-col gap-4">
-              {from.map((l) => {
-                const shown = l.libraries.filter((x) => x.target_library_id != null)
-                const titles = shown.reduce((n, x) => n + x.titles, 0)
-                return row(
-                  `from-${l.id}`,
-                  l.server_name,
-                  l.status === 'active',
-                  [STATUS[l.status] ?? l.status, l.status !== 'active' && l.error, l.checked_at && `checked ${timeAgo(l.checked_at)}`].filter(Boolean).join(' · '),
-                  shown.length ? `${plural(titles, 'title')} from ${plural(shown.length, 'library', 'libraries')}` : 'Nothing shown here yet',
-                )
-              })}
-            </ul>
-          </div>
-        )}
-        {to.length > 0 && (
-          <div className="flex flex-col gap-3">
-            <h4 className="text-sm font-medium text-muted-foreground">Linked to this server</h4>
-            <ul className="flex flex-col gap-4">
-              {to.map((l) =>
-                row(
-                  `to-${l.id}`,
-                  l.name,
-                  true,
-                  l.streams ? `${l.streams}${l.max_streams ? ` of ${l.max_streams}` : ''} playing now` : 'Nothing playing',
-                  `Sees ${plural(l.library_ids.length, 'library', 'libraries')}`,
-                ),
-              )}
-            </ul>
-          </div>
-        )}
-      </div>
+      <ul className="grid gap-6 @2xl:grid-cols-2">
+        {servers.map(({ key: id, name, link, share }) => {
+          const ok = !link || link.status === 'active'
+          const shown = link?.libraries.filter((x) => x.target_library_id != null) ?? []
+          const state = link ? [STATUS[link.status] ?? link.status, !ok && link.error, link.checked_at && `checked ${timeAgo(link.checked_at)}`].filter(Boolean).join(' · ') : 'Linked'
+          return (
+            <li key={id} className="flex items-start gap-3">
+              <span aria-hidden className={cn('mt-2 size-2 flex-none rounded-full', ok ? 'bg-success' : 'bg-danger')} />
+              <div className="min-w-0">
+                <Link to={settings} className="font-medium hover:underline">
+                  {name}
+                </Link>
+                <p className={cn('text-sm', ok ? 'text-muted-foreground' : 'text-danger')}>{state}</p>
+                {link?.status !== 'removed' && (
+                  <>
+                    <p className="text-sm text-muted-foreground">{shown.length ? `${plural(shown.reduce((n, x) => n + x.titles, 0), 'title')} here, from ${plural(shown.length, 'library', 'libraries')}` : 'Nothing of it shown here yet'}</p>
+                    {share && (
+                      <p className="text-sm text-muted-foreground">
+                        Sees {plural(share.library_ids.length, 'library', 'libraries')} of yours
+                        {share.library_ids.length > 0 && ` · ${share.streams ? `${share.streams}${share.max_streams ? ` of ${share.max_streams}` : ''} playing now` : 'nothing playing'}`}
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </Panel>
   )
 }

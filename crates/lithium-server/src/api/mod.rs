@@ -156,6 +156,7 @@ fn linked_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(linked::shared))
         .routes(routes!(linked::catalog))
         .routes(routes!(linked::unlink))
+        .routes(routes!(linked::back))
         .routes(routes!(linked::list_links, linked::add_link))
         .routes(routes!(linked::place_library))
         .routes(routes!(linked::sync_link))

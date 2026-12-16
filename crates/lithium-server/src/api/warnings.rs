@@ -16,7 +16,7 @@ use crate::metadata::setting;
 #[derive(Debug, Serialize, ToSchema, PartialEq)]
 pub struct Warning {
     /// Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,
-    /// `server_channel`, `subtitles_key`, `share_offline`.
+    /// `server_channel`, `subtitles_key`, `share_offline`, `linked_libraries`.
     pub kind: &'static str,
     /// What's wrong, in a sentence.
     pub text: String,
@@ -193,6 +193,25 @@ async fn gather(state: &AppState) -> Result<Vec<Warning>, ApiError> {
                 format!("Network share {name} is offline."),
             ));
         }
+    }
+
+    let waiting: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT l.server_name, count(*) FROM links l JOIN link_libraries ll ON ll.link_id = l.id
+         WHERE l.status != 'removed' AND ll.target_library_id IS NULL
+         GROUP BY l.id ORDER BY l.server_name",
+    )
+    .fetch_all(db)
+    .await?;
+    for (name, count) in waiting {
+        out.push(warning(
+            "linked_libraries",
+            "/settings/linked",
+            if count == 1 {
+                format!("{name} shares a library that doesn’t show here yet.")
+            } else {
+                format!("{name} shares {count} libraries that don’t show here yet.")
+            },
+        ));
     }
     Ok(out)
 }

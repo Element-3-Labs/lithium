@@ -825,6 +825,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/federation/back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The server that linked to this one gives it an account in return: the link goes both ways. Only
+         *     over iroh, from the server the account is for.
+         */
+        post: operations["federation_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/federation/catalog": {
         parameters: {
             query?: never;
@@ -909,7 +929,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** The linked server ends the link from its side: its account here goes. */
+        /** The linked server ends the link from its side: its account here goes, and its titles. */
         delete: operations["federation_unlink"];
         options?: never;
         head?: never;
@@ -2258,7 +2278,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Unlinks: the other server is told (when reachable), and its titles leave this one. People's
+         * Unlinks, both ways: the other server is told (when reachable), and its titles leave this one. People's
          *     watch state stays.
          */
         delete: operations["remove_link"];
@@ -4343,7 +4363,7 @@ export interface paths {
         put: operations["update_server_link"];
         post?: never;
         /**
-         * Ends a link: the linked server's account and tokens go; it shows none of this server's titles
+         * Ends a link, both ways: the linked server's account and tokens go; it shows none of this server's titles
          *     from its next check.
          */
         delete: operations["remove_server_link"];
@@ -5575,8 +5595,17 @@ export interface components {
             item_ids: number[];
         };
         AddLink: {
+            /** @description This server's libraries it sees in return; absent: none, or those it saw already. */
+            library_ids?: number[] | null;
             /** @description `lithium://link/<server key or public name>/<code>`. */
             link: string;
+            /** Format: int64 */
+            max_bitrate?: number | null;
+            /**
+             * Format: int64
+             * @description As for a link code.
+             */
+            max_streams?: number | null;
         };
         AddWanted: {
             /** @description `movie`, `show` or `album`. */
@@ -6395,6 +6424,8 @@ export interface components {
             id: number;
             /** @description `movie`, `show` or `video`. */
             kind: string;
+            /** @description Whether that server matched it itself, instead of taking its info from a linked one. */
+            matched?: boolean;
             /** Format: int64 */
             min_age?: number | null;
             overview?: string | null;
@@ -8124,6 +8155,11 @@ export interface components {
             server_name: string;
             /** @description `active`, `unreachable` or `removed` (by its admin). */
             status: string;
+            /**
+             * @description Whether that server can show this one's libraries too; false until it runs a version with
+             *     two-way links.
+             */
+            two_way: boolean;
         };
         LinkAddress: {
             /**
@@ -8131,6 +8167,10 @@ export interface components {
              *     through their own server.
              */
             address?: string | null;
+        };
+        LinkBack: {
+            /** @description The token of this server's account on the calling one. */
+            token: string;
         };
         LinkBundle: {
             servers: components["schemas"]["LinkedServer"][];
@@ -11068,7 +11108,7 @@ export interface components {
         Warning: {
             /**
              * @description Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,
-             *     `server_channel`, `subtitles_key`, `share_offline`.
+             *     `server_channel`, `subtitles_key`, `share_offline`, `linked_libraries`.
              */
             kind: string;
             /** @description The server settings page that fixes it (`/settings/server`), under `/server/<key>`. */
@@ -13023,6 +13063,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    federation_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkBack"];
+            };
+        };
+        responses: {
+            /** @description Taken */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };
