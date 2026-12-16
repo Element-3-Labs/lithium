@@ -112,6 +112,8 @@ async function find(api: ApiClient, key: string, words: string, path?: string): 
     router.push(`/people/${encodeURIComponent(key)}/${person.id}` as Href)
     return person.name
   }
+  // An agent is told there's nothing, rather than that the person has a choice.
+  if (path === undefined && !hits.length && !found.people.length) throw new Error(`Nothing called “${searched}”.`)
   router.push({ pathname: '/search', params: { q: searched } })
   return text({ key: 'choose-one' })
 }

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, plural, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -30,13 +30,18 @@ export default function SubtitleSearch({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  /** The latest search: an older one answering late (the language was changed meanwhile) is dropped. */
+  const latest = useRef(0)
+
   async function search(lang: string) {
+    const n = ++latest.current
     setResults(null)
     setError('')
     try {
-      setResults(await unwrap(api(server).GET('/api/v1/files/{id}/subtitles/search', { params: { path: { id: fileId }, query: { language: lang } } })))
+      const found = await unwrap(api(server).GET('/api/v1/files/{id}/subtitles/search', { params: { path: { id: fileId }, query: { language: lang } } }))
+      if (n === latest.current) setResults(found)
     } catch (e) {
-      setError((e as Error).message)
+      if (n === latest.current) setError((e as Error).message)
     }
   }
 

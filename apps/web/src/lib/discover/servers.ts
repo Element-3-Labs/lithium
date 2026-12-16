@@ -87,18 +87,9 @@ export async function requestsOn(server: string): Promise<Map<string, Schemas['T
 }
 
 
-/** What the person watched lately on their servers, most recent first: in progress, and shows they follow. */
+/** What the person watched lately on their servers; a server that fails is left out. */
 export async function seedsFrom(servers: string[]): Promise<Seeds> {
-  const items = await Promise.all(
-    servers.map(async (server) => {
-      const [watching, home] = await Promise.all([
-        unwrap(api(server).GET('/api/v1/me/continue')).catch((): Item[] => []),
-        unwrap(api(server).GET('/api/v1/home')).catch(() => null),
-      ])
-      return watchedOn(watching, home)
-    }),
-  )
-  return seedsOf(items.flat())
+  return seedsOf((await Promise.all(servers.map((server) => watchedOn(api(server)).catch((): Item[] => [])))).flat())
 }
 
 /**

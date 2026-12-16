@@ -130,6 +130,14 @@ export function installSpatialNav(root: Document = document) {
     },
     true,
   )
+  // OK chooses: on its own, Enter on a radio button or a checkbox sends the form, and a remote has no Space.
+  root.addEventListener('keydown', (event) => {
+    const active = root.activeElement
+    if (event.key !== 'Enter' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+    if (!(active instanceof HTMLInputElement) || !['checkbox', 'radio'].includes(active.type)) return
+    event.preventDefault()
+    if (!event.repeat) active.click()
+  })
   /** When the arrow being held was first pressed. */
   let heldAt = 0
   root.addEventListener('keydown', (event) => {

@@ -137,7 +137,4 @@ export function libraryCopy(api: ApiClient, title: Found): Promise<Item | null> 
 }
 
 /** What the person watched lately here: what Discover's "Because you watched…" rows start from. */
-export async function seedsFrom(api: ApiClient): Promise<Seeds> {
-  const [watching, home] = await Promise.all([unwrap(api.GET('/api/v1/me/continue')).catch((): Item[] => []), unwrap(api.GET('/api/v1/home')).catch(() => null)])
-  return seedsOf(watchedOn(watching, home))
-}
+export const seedsFrom = async (api: ApiClient): Promise<Seeds> => seedsOf(await watchedOn(api).catch((): Item[] => []))

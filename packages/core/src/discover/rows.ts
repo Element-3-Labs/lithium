@@ -1,4 +1,5 @@
-import type { Schemas } from '@lithium/api-client'
+import type { ApiClient, Schemas } from '@lithium/api-client'
+import { unwrap } from '../api'
 import { isoDay } from '../wanted'
 import type { Found } from './cache'
 import { freshReleases, similarArtists, topArtists, trendingAlbums } from './listenbrainz'
@@ -16,7 +17,7 @@ export type Seeds = {
   artist: { mbid: string; name: string } | null
 }
 
-/** The seeds in what the person watched lately (in progress, shows they follow, rediscover), most recent first. */
+/** The seeds in what the person watched lately (`watchedOn`), most recent first. */
 export function seedsOf(watched: Schemas['Item'][]): Seeds {
   const items = [...watched].sort((a, b) => (b.last_played_at ?? '').localeCompare(a.last_played_at ?? ''))
   const movies: Seeds['movies'] = []
@@ -32,12 +33,14 @@ export function seedsOf(watched: Schemas['Item'][]): Seeds {
   return { movies, shows, artist: null }
 }
 
-/** What a server's Home and Continue watching say the person watched: each followed show as its latest episode's play. */
-export const watchedOn = (watching: Schemas['Item'][], home: Pick<Schemas['Home'], 'next' | 'rediscover'> | null): Schemas['Item'][] => [
-  ...watching,
-  ...(home?.next.map((n) => ({ ...n.show, last_played_at: n.episode.last_played_at ?? n.show.last_played_at })) ?? []),
-  ...(home?.rediscover ?? []),
-]
+/** What the person watched lately on a server, finished or not: the latest plays of its movie and show libraries. */
+export async function watchedOn(api: ApiClient): Promise<Schemas['Item'][]> {
+  const libraries = (await unwrap(api.GET('/api/v1/libraries'))).filter((l) => l.kind === 'movies' || l.kind === 'shows')
+  const lists = await Promise.all(
+    libraries.map((l) => unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id: l.id }, query: { sort: 'played', limit: 10 } } })).then((page) => page.items)),
+  )
+  return lists.flat().filter((i) => i.last_played_at)
+}
 
 type Options = { genre?: number; maxAge: number | null; seeds: Seeds; today?: Date }
 /** A TMDB list a row shows. */

@@ -1,6 +1,6 @@
 import { followGroup, type TogetherGroup, togetherCode, unwrap } from '@lithium/core'
 import { useEffect, useRef } from 'react'
-import { api, servers } from './servers'
+import { api, inUse, servers } from './servers'
 import { createStore } from './store'
 
 /** The group this device is in: on which server, as which member. */
@@ -36,7 +36,7 @@ export async function startTogether(server: string, itemId: number, position: nu
  */
 export async function joinTogether(typed: string, server: string): Promise<Together> {
   const code = togetherCode(typed)
-  const order = [server, ...servers.get().map((s) => s.key).filter((k) => k !== server)]
+  const order = [server, ...servers.get().filter(inUse).map((s) => s.key).filter((k) => k !== server)]
   let refusal: unknown = null
   for (const key of order) {
     try {

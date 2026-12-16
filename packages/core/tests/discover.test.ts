@@ -1,3 +1,4 @@
+import { createApiClient } from '@lithium/api-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/discover/listenbrainz'
 import type { Found } from '../src/discover/cache'
@@ -304,9 +305,13 @@ describe('seeds', () => {
     ])
     expect(seeds).toEqual({ movies: [{ tmdb: '2', title: 'New' }, { tmdb: '1', title: 'Old' }], shows: [{ tvdb: '73739', imdb: null, title: 'Lost' }], artist: null })
   })
-  it('counts a followed show as played when its latest episode was', () => {
-    const show = item(9, 'show', 'Lost', '2025-01-01', { thetvdb: '73739' })
-    const watched = watchedOn([], { next: [{ show, episode: { last_played_at: '2026-05-01' } }], rediscover: [] } as never)
-    expect(watched).toMatchObject([{ id: 9, last_played_at: '2026-05-01' }])
+  it('reads the latest plays of the movie and show libraries, never titles not played', async () => {
+    serve({
+      '/libraries/1/items?sort=played': { items: [item(1, 'movie', 'Finished', '2026-03-01', { tmdb: '1' }), item(2, 'movie', 'Never', null as never, { tmdb: '2' })], total: 2 },
+      '/libraries/2/items?sort=played': { items: [item(9, 'show', 'Lost', '2026-05-01', { thetvdb: '73739' })], total: 1 },
+      '/libraries': [{ id: 1, kind: 'movies' }, { id: 2, kind: 'shows' }, { id: 3, kind: 'music' }],
+    })
+    vi.stubGlobal('fetch', ((f) => (r: Request) => f(r.url))(fetch as unknown as (url: string) => Promise<Response>))
+    expect((await watchedOn(createApiClient('http://lithium.test'))).map((i) => i.title)).toEqual(['Finished', 'Lost'])
   })
 })

@@ -560,6 +560,8 @@ function Palette({
     else if (item.action) void act(item.action, item).catch((e: Error) => toast.error(e.message))
   }
 
+  const nothing = verb ? `Nothing to ${verb.verb} called “${verb.rest}”.` : 'Nothing found.'
+
   // Spoken words: once their results are in, a clear match runs; otherwise the choices stay.
   useEffect(() => {
     const wanted = voiced.current
@@ -577,7 +579,9 @@ function Palette({
     if (!document.hasFocus() && (!clear || (!clear.run && clear.to))) bringForward()
     if (clear) choose(clear)
     // A page opened says its title; an action without its own reply, "done".
-    voiceDone(clear ? clear.label : 'Choose one')
+    if (clear) voiceDone(clear.label)
+    else if (items.length) voiceDone('Choose one')
+    else voiceDone(nothing, true)
   }, [items, foundFor])
 
   /** A title's actions (the app's own menu), as rows. */
@@ -756,7 +760,7 @@ function Palette({
             })}
           </div>
         ))}
-        {!groups.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="status">{top?.ask ? `${top.ask.ask?.label ?? 'Your answer'}: type it, then press Enter.` : top?.state === 'loading' ? 'Loading…' : top?.state === 'gone' ? 'This title is no longer here.' : top?.state === 'failed' ? 'Couldn’t load this list.' : top ? 'Nothing here.' : verb ? `Nothing to ${verb.verb} called “${verb.rest}”.` : 'Nothing found.'}</p>}
+        {!groups.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="status">{top?.ask ? `${top.ask.ask?.label ?? 'Your answer'}: type it, then press Enter.` : top?.state === 'loading' ? 'Loading…' : top?.state === 'gone' ? 'This title is no longer here.' : top?.state === 'failed' ? 'Couldn’t load this list.' : top ? 'Nothing here.' : nothing}</p>}
       </div>
       <p className="sr-only" aria-live="polite">
         {items.length === 1 ? '1 result' : `${items.length} results`}
