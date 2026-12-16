@@ -11,6 +11,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 
 ### Linked servers
 - **Sharing goes both ways:** one code links two servers, and each admin picks the libraries the other sees, how many streams at once and their quality. Links you already have go both ways once both servers are updated; nothing new is shared until you pick it.
+- **Share your music too:** music libraries can be shared over a link, in both directions. Their artists, albums and songs join your library, in search, playlists, radios and your music apps, and each song plays from its own server. An album you both have shows once, and your own files play first. Both servers need this version.
 - **One list of linked servers:** what each shares with you and where it shows, and what you share with it. Home tells you when a shared library doesn't show anywhere yet. Unlinking ends both ways.
 - **Posters arrive on their own:** linking a server copies its info and posters as a job you can follow, pause or cancel, with how many are left and how long it takes.
 - **No TMDB key needed** for movies that are on both servers: they take the linked server's info until you add a key.
