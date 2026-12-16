@@ -14,6 +14,13 @@ const snapshot: Snapshot = {
   suggestedPort: null,
   restartIn: query.get('phase') === 'crashed' ? 10 : null,
 }
+const now = Math.floor(Date.now() / 1000)
+const jobs = {
+  jobs: [{ id: 'sonic', name: 'Sonic analysis', state: 'running', done: 120, left: 380, current: 'Muse · Uprising', eta_seconds: 900, controls: ['pause'] }],
+  playing: [],
+  finished: [{ id: 'analysis', name: 'Reading files', outcome: 'done', done: 12, left: 0, started_at: now - 300, ended_at: now - 240 }],
+}
+let switches = ['sonic', 'markers', 'loudness', 'analysis', 'optimize'].map((id) => ({ id, enabled: true }))
 let settings: Settings = { dataDir: null, share: true, startAtLogin: true, startServer: true, autoUpdate: true, port: 8730, hardwareAcceleration: true, maxTranscodes: null }
 const log = [
   { timestamp: '2026-12-07T15:31:10.001Z', level: 'INFO', fields: { message: 'listening', address: '0.0.0.0:8730' } },
@@ -41,6 +48,12 @@ mockIPC(
         return { restartNeeded: true }
       case 'log_tail':
         return log
+      case 'server_api': {
+        const { method, path, body } = args as { method: string; path: string; body: { id: string; enabled: boolean } | null }
+        if (path.startsWith('/manager/activity')) return jobs
+        if (path === '/manager/jobs' && method === 'PUT') switches = switches.map((s) => (s.id === body?.id ? body : s))
+        return path === '/manager/jobs' ? switches : null
+      }
       default:
         return null
     }

@@ -1,14 +1,15 @@
-import { settingsSections, unwrap } from '@lithium/core'
+import { settingsGroups, unwrap } from '@lithium/core'
 import { type Href, router, useLocalSearchParams, usePathname } from 'expo-router'
 import { ChevronDown, type LucideIcon } from 'lucide-react-native'
-import { createContext, type ReactNode, useContext, useState } from 'react'
-import { Text, View } from 'react-native'
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
+import { Text, TVFocusGuideView, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { Page, PageTitle } from '@/components/Page'
 import { Switch } from '@/components/Switch'
 import { Pill } from '@/components/ui'
 import { useArtwork, useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
+import { useSettled } from '@/lib/scene'
 import { ServerScope, useServers, useSession } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 
@@ -32,10 +33,13 @@ export function perServer(Screen: () => ReactNode) {
   }
 }
 
+/** Set when a row of the list opens its page: focus stays on that row (Right enters the page), as on the web. */
+let fromList = false
+
 /**
- * The web's SettingsLayout in TV mode: "Settings", the section links, with
- * several servers "Settings for" and a pill per server on per-server pages, then the page's title and
- * description over its cards (`cards`) or in one box. The section links open their page on top of this
+ * The web's SettingsLayout in TV mode: "Settings", the sections in a list on the left (web SideNav), and
+ * beside it, with several servers, "Settings for" and a pill per server on per-server pages, then the
+ * page's title and description over its cards (`cards`) or in one box. The list's rows open their page on top of this
  * one, so Back walks back through Settings; a server pill replaces this one.
  */
 export function SettingsLayout({ title, description, cards, children }: { title: string; description: string; cards?: boolean; children?: ReactNode }) {
@@ -45,36 +49,69 @@ export function SettingsLayout({ title, description, cards, children }: { title:
   const theme = useTheme()
   const pathname = usePathname()
   const several = PER_SERVER.includes(pathname) && inUse.length > 1
-  const sections = settingsSections(user)
+  const groups = settingsGroups(user)
+  const [hereRow, setHereRow] = useState<View | null>(null)
+  // Once the page shows: before, it can't take focus, which would fall to the sidebar.
+  const settled = useSettled()
+  useEffect(() => {
+    if (!hereRow || !settled || !fromList) return
+    fromList = false
+    // A moment after: tvOS gives the page its own first focus as it settles, and the last one wins.
+    const timer = setTimeout(() => hereRow.requestTVFocus(), 150)
+    return () => clearTimeout(timer)
+  }, [hereRow, settled])
   const link = (to: string) => (several && PER_SERVER.includes(to) ? `${to}?server=${encodeURIComponent(current)}` : to)
   return (
     <Page>
-      <View style={{ gap: space[10] }}>
-        <View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: space[4] }}>
-            <PageTitle>Settings</PageTitle>
-          </View>
-          <View accessibilityLabel="Settings sections" style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-            {sections.map((s) => {
-              const here = pathname === s.to || (s.to === '/settings' && pathname === '/settings/account')
-              return <Pill key={s.to} label={s.label} on={here} onPress={() => !here && router.push(link(s.to) as Href)} />
-            })}
-          </View>
-          {several && (
-            <View accessibilityLabel="Server" style={{ marginTop: space[6], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] }}>
-              <Text style={[type.bodySm, { marginRight: space[2], color: colors.muted }]}>Settings for</Text>
-              {inUse.map((s) => (
-                <Pill key={s.key} label={s.name || 'Unnamed server'} on={s.key === current} onPress={() => s.key !== current && router.setParams({ server: s.key })} />
-              ))}
+      <View style={{ gap: space[8] }}>
+        <PageTitle>Settings</PageTitle>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space[10] }}>
+          {/* Focus enters the list on the page shown, from either side. */}
+          <TVFocusGuideView destinations={hereRow ? [hereRow] : []} accessibilityLabel="Settings sections" style={{ width: px(184), gap: space[5] }}>
+            {groups.map((group) => (
+              <View key={group.label} style={{ gap: space[0.5] }}>
+                <Text style={[type.label, { paddingHorizontal: space[3], paddingBottom: space[1], color: colors.muted }]}>{group.label}</Text>
+                {group.pages.map((page) => {
+                  const here = pathname === page.to || (page.to === '/settings' && pathname === '/settings/account')
+                  return (
+                    <Focusable
+                      key={page.to}
+                      ref={here ? setHereRow : undefined}
+                      accessibilityRole="button"
+                      accessibilityLabel={page.label}
+                      accessibilityState={{ selected: here }}
+                      radius={radius.lg}
+                      onPress={() => {
+                        if (here) return
+                        fromList = true
+                        router.push(link(page.to) as Href)
+                      }}
+                      style={{ paddingHorizontal: space[3], paddingVertical: space[2], backgroundColor: here ? theme.surfaceRaised : undefined }}
+                    >
+                      {({ focused }) => <Text style={[type.bodySm, { color: here || focused ? colors.foreground : colors.muted, fontWeight: here ? '500' : '400' }]}>{page.label}</Text>}
+                    </Focusable>
+                  )
+                })}
+              </View>
+            ))}
+          </TVFocusGuideView>
+          <TVFocusGuideView autoFocus style={{ flex: 1, minWidth: 0 }}>
+            {several && (
+              <View accessibilityLabel="Server" style={{ marginBottom: space[6], flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] }}>
+                <Text style={[type.bodySm, { marginRight: space[2], color: colors.muted }]}>Settings for</Text>
+                {inUse.map((s) => (
+                  <Pill key={s.key} label={s.name || 'Unnamed server'} on={s.key === current} onPress={() => s.key !== current && router.setParams({ server: s.key })} />
+                ))}
+              </View>
+            )}
+            <View style={cards ? { maxWidth: px(1024) } : { maxWidth: px(672), borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+              <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), color: colors.foreground }]}>
+                {title}
+              </Text>
+              {description ? <Text style={[type.body, { marginTop: space[2], marginBottom: space[8], color: colors.muted }]}>{description}</Text> : null}
+              {children}
             </View>
-          )}
-        </View>
-        <View style={cards ? { maxWidth: px(1024) } : { maxWidth: px(672), borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
-          <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), color: colors.foreground }]}>
-            {title}
-          </Text>
-          {description ? <Text style={[type.body, { marginTop: space[2], marginBottom: space[8], color: colors.muted }]}>{description}</Text> : null}
-          {children}
+          </TVFocusGuideView>
         </View>
       </View>
     </Page>

@@ -92,7 +92,10 @@ pub fn spawn(state: AppState) {
     });
     tokio::spawn(async move {
         loop {
-            if let Err(e) = pass(&state).await {
+            let Some(done) = state.jobs.while_on(JOB, pass(&state)).await else {
+                continue;
+            };
+            if let Err(e) = done {
                 warn!(error = format!("{e:#}"), "media analysis stopped");
             }
             state.analysis.wake.notified().await;
@@ -122,7 +125,7 @@ async fn pass(state: &AppState) -> Result<()> {
 }
 
 /// Its job on the Jobs page.
-const JOB: &str = "analysis";
+pub(crate) const JOB: &str = "analysis";
 const NAME: &str = "Reading files";
 const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
 

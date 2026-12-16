@@ -14,7 +14,7 @@ use crate::AppState;
 use crate::analysis::{busy, show_waiting, wait_for_playback};
 
 /// Its job on the Jobs page.
-const JOB: &str = "loudness";
+pub(crate) const JOB: &str = "loudness";
 const NAME: &str = "Measuring loudness";
 const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
 /// A song longer than this (a two-hour mix) is given up on rather than holding the job.
@@ -47,7 +47,10 @@ pub(crate) fn album_gain() -> String {
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         loop {
-            if let Err(e) = pass(&state).await {
+            let Some(done) = state.jobs.while_on(JOB, pass(&state)).await else {
+                continue;
+            };
+            if let Err(e) = done {
                 warn!(error = format!("{e:#}"), "loudness measuring stopped");
             }
             state.loudness.notified().await;

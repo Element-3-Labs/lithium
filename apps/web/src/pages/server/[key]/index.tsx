@@ -90,13 +90,13 @@ export default function Page() {
     return (
       // Laid out as the panels will be (ServerHealth): CPU, memory, disk and live, then the collection and the server.
       <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading">
-        <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-4 @2xl:grid-cols-3 @4xl:grid-cols-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-64 rounded-xl" />
           ))}
-          <Skeleton className="h-64 rounded-xl md:col-span-3 xl:col-span-1" />
+          <Skeleton className="h-64 rounded-xl @2xl:col-span-3 @4xl:col-span-1" />
         </div>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 @2xl:grid-cols-2">
           <Skeleton className="h-52 rounded-xl" />
           <Skeleton className="h-52 rounded-xl" />
         </div>
@@ -163,7 +163,7 @@ function StatusTab({ stats, activity }: { stats: Stats; activity: Activity | nul
 
       {!!activity?.now_playing.length && (
         <Panel title="Now playing">
-          <ul className="grid gap-4 md:grid-cols-2">
+          <ul className="grid gap-4 @2xl:grid-cols-2">
             {activity.now_playing.map((p) => (
               <li key={`${p.user_id}-${p.item_id}`} className="flex gap-4 rounded-lg bg-surface-raised p-3">
                 {/* A song's album cover is square; posters are 2:3. */}
@@ -232,7 +232,7 @@ function ActivityTab({ activity }: { activity: Activity | null }) {
         {activity ? <PlaysChart days={days} /> : <Skeleton className="h-40" />}
       </Panel>
 
-      <div className="grid gap-8 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-8 @2xl:grid-cols-2 @4xl:grid-cols-3">
         <Panel title="Most watched" note="Last 30 days">
           {activity?.top_titles.length ? (
             <BarList rows={activity.top_titles.map((t) => ({ label: t.title, count: t.seconds, href: title(t.id) }))} format={formatLong} />
@@ -272,7 +272,7 @@ function CollectionTab({ stats }: { stats: Stats }) {
   const videoTotal = stats.resolutions.reduce((n, r) => n + r.count, 0)
   return (
     <div className="flex flex-col gap-8">
-      <div className="grid gap-8 xl:grid-cols-2">
+      <div className="grid gap-8 @4xl:grid-cols-2">
         <Panel title="Libraries">
           <ul className="flex flex-col gap-4">
             {stats.libraries.map((l) => (
@@ -297,7 +297,7 @@ function CollectionTab({ stats }: { stats: Stats }) {
         </Panel>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 @2xl:grid-cols-2">
         <Panel title="Resolution" note={analysedNote}>
           <BarList rows={stats.resolutions} total={videoTotal} />
         </Panel>
@@ -318,7 +318,7 @@ function CollectionTab({ stats }: { stats: Stats }) {
         </Panel>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 @2xl:grid-cols-2">
         <Panel title="Genres">
           <BarList rows={stats.genres} />
         </Panel>

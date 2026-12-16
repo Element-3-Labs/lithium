@@ -10,9 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { jobOff } from '@/lib/jobs'
 import { Link } from '@/lib/nav'
 import { titlePath } from '@/lib/requests'
-import { useServerKey } from '@/lib/serverPaths'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
 
 type Version = Schemas['OptimizedVersion']
 
@@ -39,6 +40,8 @@ export default function Page() {
   const [data, setData] = useState<Schemas['OptimizedVersions'] | null>(null)
   const load = useCallback(() => void unwrap(api().GET('/api/v1/optimized')).then(setData), [])
   useEffect(load, [load])
+  const [off, setOff] = useState(false)
+  useEffect(() => void jobOff(key, 'optimize').then(setOff), [key])
   const busy = data?.versions.some((v) => v.status === 'making' || v.status === 'waiting')
   useEffect(() => {
     if (!busy) return
@@ -70,6 +73,15 @@ export default function Page() {
 
   return (
     <ServerSettingsLayout title="Optimized versions" description="Copies made ahead of time for phones (720p) or TVs (1080p), so watching away from home or on a small device never waits for the server to convert." cards>
+      {off && (
+        <p role="status" className="mb-6 rounded-xl bg-surface p-5">
+          Making optimized versions is turned off: nothing new is made until it’s{' '}
+          <Link to={serverPath(key, '/jobs')} className="text-primary underline underline-offset-4">
+            turned on in Jobs
+          </Link>
+          .
+        </p>
+      )}
       <CardGrid>
         <SettingsSection icon={FolderCog} title="Libraries" status={!data ? 'Loading…' : `${data.libraries.filter((l) => l.optimize).length} kept optimized`} defaultOpen>
           <p className="text-muted-foreground">Every movie and episode of a library kept optimized gets its version, new ones as they arrive. One title at a time: open its menu and pick Optimize.</p>

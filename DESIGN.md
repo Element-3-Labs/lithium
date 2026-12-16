@@ -308,7 +308,7 @@ Mostly flat with tonal layering: ground, surface and raised are three charcoal s
 
 ## Shapes
 
-Softly rounded rectangles throughout, scaled by role from one `--radius` of 8 px: 6 px for small inner parts, 8 px for controls (buttons, inputs, nav items, menus, strip posters), 12 px for poster tiles, the setup banner and dialogs, 16 px for panels, cards and the item hero poster. Fully round is reserved for pills and dots: overlay badges, avatars, progress tracks, setup step markers, settings tabs and the player's play button. Poster shapes follow the media: 2:3 for movies, shows and seasons; 1:1 for music; 16:9 for episodes and videos.
+Softly rounded rectangles throughout, scaled by role from one `--radius` of 8 px: 6 px for small inner parts, 8 px for controls (buttons, inputs, nav items, menus, strip posters), 12 px for poster tiles, the setup banner and dialogs, 16 px for panels, cards and the item hero poster. Fully round is reserved for pills and dots: overlay badges, avatars, progress tracks, setup step markers, the Overview's tabs and the player's play button. Poster shapes follow the media: 2:3 for movies, shows and seasons; 1:1 for music; 16:9 for episodes and videos.
 
 ## Components
 
@@ -343,13 +343,14 @@ Flat `charcoal-surface`, 16 px corners. Empty states, sign-in, setup and the det
 - **Folders:** chosen with the folder picker, a browsable list, never a typed path by default.
 
 ### Badges
-The only pills in the build are the poster overlays above, plus the settings section tabs (full round, 16 by 8 px, raised fill when current). The shadcn Badge component is installed but unused; a future badge follows the overlay pill: full round, `label` type, quiet fill.
+The only pills in the build are the poster overlays above, plus the tabs of a server's Overview (full round, 12 by 6 px, raised fill when current). The shadcn Badge component is installed but unused; a future badge follows the overlay pill: full round, `label` type, quiet fill.
 
 ### Dialogs
 Centred, max 512 px (wider where a form needs it), ground-coloured with a hairline border, 12 px corners, 24 px padding (32 px for confirmations), shadow over a dim overlay. Open and close fade and scale from 95% over 200 ms. Confirmations name the consequence in plain words and offer a gentle cancel ("Keep them") beside the danger action.
 
 ### Navigation
 - **Sidebar:** the "Lithium" wordmark (`title-sm` at 1.25rem, tight) and a muted server name; nav items 12 px by 10 px with 20 px icons and a 12 px gap, muted at rest, raised fill and strong text on hover; the current item keeps the raised fill, medium weight and an accent icon. A "Browse" group lists libraries with item counts. The Advanced settings switch and Sign out sit at the bottom.
+- **Settings and server pages:** one list beside the page, 184 px wide, sticky: group names in `label`, muted, then rows of 12 by 8 px (8 px corners), muted at rest, raised fill, medium weight and strong text for the page shown. Every group is open. Up and Down walk it, Right enters the page, Left comes back to the page's row. Phones show the list as a page of its own.
 - **Tablet:** sticky top bar (surface at 95%, blur) with a menu button opening the same nav in a left sheet.
 - **Phone:** a bottom tab bar (surface at 95%, blur, 60 px plus the home indicator's inset): Home, Search, Music, Video and You, each a 24 px icon over a label; the current tab has strong text and an accent icon (You shows the avatar, ringed in the accent). A page outside the tabs stays under the tab it was opened from; tab pages show no Back. Player bars dock above it (`--dock`). Music, Video and You are lists of 56 px rows (a 40 px icon tile, a name and a muted line, a chevron).
 

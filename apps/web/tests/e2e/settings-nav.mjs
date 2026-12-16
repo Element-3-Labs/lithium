@@ -1,0 +1,132 @@
+// Settings and server settings with the arrow keys only: their pages are in one list on the left, in
+// groups, all open. Down walks it, OK opens a page and focus stays in the list, Right enters the page,
+// Left comes back to the row of the page shown, then to the sidebar. A page opened from elsewhere
+// starts on its content. At 1440 px, in TV mode and at a tablet's width.
+// Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/settings-nav.mjs (an `alex` / "a long password" owner)
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
+mkdirSync(out, { recursive: true })
+
+const VIEWS = [
+  { view: 'desktop', width: 1440, height: 900, query: '' },
+  { view: 'tv', width: 1920, height: 1080, query: '?tv=1' },
+  { view: 'small', width: 1024, height: 700, query: '' },
+  { view: 'tablet', width: 820, height: 1180, query: '' },
+]
+
+async function run(name, { view, width, height, query }) {
+  const step = (text) => console.log(`• [${name} ${view}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const page = await browser.newPage({ viewport: { width, height } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(`${base}/login${query}`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL((url) => url.pathname === '/')
+  await shown(page)
+  const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
+
+  const focused = () =>
+    page.evaluate(() => {
+      const a = document.activeElement
+      const box = a.getBoundingClientRect()
+      return {
+        label: (a.getAttribute('aria-label') || a.textContent || '').trim(),
+        list: !!a.closest('[data-nav-pages]'),
+        side: !!a.closest('[data-nav-side]'),
+        page: !!a.closest('[data-nav-pages] + div'),
+        seen: box.top >= 0 && box.bottom <= innerHeight,
+      }
+    })
+  const expectFocus = async (what, test) => {
+    for (let i = 0; i < 50; i++) {
+      if (test(await focused())) return
+      await page.waitForTimeout(100)
+    }
+    throw new Error(`${what}: focus is on ${JSON.stringify(await focused())}`)
+  }
+  const press = async (k) => {
+    await page.keyboard.press(k)
+    await page.waitForTimeout(120)
+  }
+  /** Walks down the list to `label`, opens it, and checks focus stays on its row, in view. */
+  const open = async (label, path) => {
+    for (let i = 0; i < 40 && (await focused()).label !== label; i++) await press('ArrowDown')
+    await expectFocus(`Down reaches ${label}`, (f) => f.list && f.label === label && f.seen)
+    await press('Enter')
+    await page.waitForURL((url) => url.pathname.endsWith(path))
+    await shown(page)
+    await expectFocus(`${label} opened, its row keeps focus`, (f) => f.list && f.label === label && f.seen)
+    await page.locator('[data-nav-pages] [aria-current="page"]', { hasText: label }).waitFor()
+  }
+  /** Nothing of the page is wider than the window. */
+  const fits = async (where) => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    if (over > 0) throw new Error(`${where} is ${over} px wider than the window`)
+  }
+
+  step('your settings: a page opened by its address starts on its content')
+  await page.goto(`${base}/settings/playback${query}`)
+  await shown(page)
+  await press('ArrowDown')
+  await expectFocus('the page has focus', (f) => f.page)
+  await press('ArrowLeft')
+  for (let i = 0; i < 5 && !(await focused()).list; i++) await press('ArrowLeft')
+  await expectFocus('Left comes to its row', (f) => f.list && f.label === 'Playback')
+
+  step('Down and OK go from page to page; Right enters, Left comes back, then leaves for the sidebar')
+  await open('Devices', '/settings/devices')
+  await open('Servers', '/settings/servers')
+  await press('ArrowUp')
+  await press('ArrowUp')
+  await press('ArrowUp')
+  await press('ArrowUp')
+  await expectFocus('Up walks back, across groups', (f) => f.list && f.label === 'Watch history')
+  await press('ArrowLeft')
+  if (width >= 1024) await expectFocus('Left leaves for the sidebar', (f) => f.side)
+  await page.goto(`${base}/settings/appearance${query}`)
+  await shown(page)
+  await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-appearance.png` })
+  await fits('Appearance')
+
+  step('the server: the same list, down to its last page')
+  await page.goto(`${base}/server/${encodeURIComponent(key)}${query}`)
+  await shown(page)
+  await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-overview.png` })
+  await fits('Overview')
+  await page.locator('[data-nav-pages] [aria-current="page"]').focus()
+  await open('Jobs', '/jobs')
+  await press('ArrowRight')
+  await expectFocus('Right enters the page', (f) => f.page)
+  await press('ArrowLeft')
+  await expectFocus('Left comes back to its row', (f) => f.list && f.label === 'Jobs')
+  for (const [label, path] of [
+    ['Posters and info', '/settings/metadata'],
+    ['Optimized versions', '/settings/optimized'],
+    ['Users', '/users'],
+    ['Connections', '/settings/connections'],
+    ['Logs', '/logs'],
+  ]) {
+    await open(label, path)
+    await fits(label)
+    await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-${path.split('/').at(-1)}.png` })
+  }
+
+  step('Back returns to the page before, on its row')
+  await page.goBack()
+  await page.waitForURL((url) => url.pathname.endsWith('/settings/connections'))
+  await page.locator('[data-nav-pages] [aria-current="page"]', { hasText: 'Connections' }).waitFor()
+
+  if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
+  await browser.close()
+}
+
+for (const name of browsers) for (const view of VIEWS) await run(name, view)
+console.log('✓ settings navigation test passed')

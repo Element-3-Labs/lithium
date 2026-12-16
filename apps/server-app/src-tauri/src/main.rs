@@ -283,15 +283,15 @@ async fn choose_folder(app: AppHandle) -> Option<String> {
     picked.into_path().ok().map(|p| p.display().to_string())
 }
 
-/// A backup or restore request to the server (see `Server::backups_api`).
+/// A backup, restore or jobs request to the server (see `Server::server_api`).
 #[tauri::command]
-async fn backups_api(
+async fn server_api(
     server: State<'_, Server>,
     method: String,
     path: String,
     body: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, server::ApiFailure> {
-    server.backups_api(&method, &path, body).await
+    server.server_api(&method, &path, body).await
 }
 
 /// The system file chooser for a backup to restore; None when cancelled.
@@ -515,7 +515,7 @@ fn main() {
             name_get,
             name_set,
             choose_folder,
-            backups_api,
+            server_api,
             choose_backup,
             open_folder,
             open_backup_settings,

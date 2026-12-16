@@ -74,7 +74,7 @@ export default function Page() {
 
   return (
     <SettingsLayout title="Your account" description="How you appear to others, what they see of you, and how you sign in." cards>
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 @2xl:grid-cols-2">
         <SettingsCard icon={<CardIcon><UserRound /></CardIcon>} title="Profile" status={[user?.display_name, isLocal ? user?.email : null].filter(Boolean).join(' · ') || 'Your name and photo'}>
           <section aria-labelledby="photo-heading" className="flex flex-col gap-4">
             <h3 id="photo-heading" className="font-semibold">

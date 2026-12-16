@@ -221,7 +221,7 @@ export const catalog: Group[] = [
       { title: 'Runs anywhere', text: 'One archive for Linux, macOS and Windows, with its own FFmpeg.', href: '/features/server/' },
       { title: 'Users and invites', text: 'Admins and users, and invites for friends, from the app.', href: '/features/server/' },
       { title: 'Config file, env, flags', text: 'Every setting also in a config file, environment variables or flags, for scripts.', href: '/docs/configuration/' },
-      { title: 'Jobs', text: 'Every scan, artwork and conversion running in the background, with its progress; pause or cancel any.', href: '/features/server/' },
+      { title: 'Jobs', text: 'Every scan, artwork and conversion running in the background, with its progress; pause or cancel any, or turn off for good the ones you don’t need, on the web or in the server app.', href: '/features/server/' },
       { title: 'History of each person', text: 'What each person played, when, on which device and whether the server converted it; top viewers and top devices.', href: '/features/server/' },
       { title: 'Activity log', text: 'Who signed in or failed to, what they played, and who changed a setting, a user or a library, over 90 days.', href: '/features/server/' },
       { title: 'Logs in the app', text: 'The server’s last 5,000 lines, live, filtered by level, area or words; copy or download them for a bug report.', href: '/features/server/' },

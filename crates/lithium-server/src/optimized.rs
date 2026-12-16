@@ -19,7 +19,7 @@ use crate::auth::NOW;
 use crate::media::MediaInfo;
 use crate::playback::decide::{self, Capabilities, Decision, Method, PlaybackRequest};
 
-const JOB: &str = "optimize";
+pub(crate) const JOB: &str = "optimize";
 const NAME: &str = "Making optimized versions";
 const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
 /// How often libraries kept optimized are checked for new files, without a wake.
@@ -102,17 +102,33 @@ pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         remove_orphans(&state).await;
         // A version cut short by a restart is made again.
-        let _ =
-            sqlx::query("UPDATE optimized_versions SET status = 'waiting' WHERE status = 'making'")
-                .execute(&state.db)
-                .await;
+        unmake(&state).await;
         loop {
-            if let Err(e) = pass(&state).await {
+            let Some(done) = state.jobs.while_on(JOB, pass(&state)).await else {
+                // Cut short: what was being made is made again once it's on.
+                unmake(&state).await;
+                continue;
+            };
+            if let Err(e) = done {
                 warn!(error = format!("{e:#}"), "optimized versions stopped");
             }
             let _ = tokio::time::timeout(CHECK_EVERY, state.optimized.wake.notified()).await;
         }
     });
+}
+
+/// Puts a version cut short while it was made back in the queue.
+async fn unmake(state: &AppState) {
+    *state.optimized.progress.lock().expect("optimize lock") = None;
+    let cut: Vec<i64> = sqlx::query_scalar(
+        "UPDATE optimized_versions SET status = 'waiting' WHERE status = 'making' RETURNING id",
+    )
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+    for id in cut {
+        let _ = tokio::fs::remove_file(part(state, id)).await;
+    }
 }
 
 /// Queues the files of libraries kept optimized and those changed since, then makes every version

@@ -15,7 +15,7 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
   const open = choice ?? suggested
   const id = useId()
   return (
-    <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && !onOpen && 'lg:col-span-2')}>
+    <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && !onOpen && '@2xl:col-span-2')}>
       <button
         type="button"
         aria-expanded={onOpen ? undefined : open}
@@ -58,5 +58,5 @@ export function CardIcon({ children }: { children: ReactNode }) {
 
 /** The grid settings cards sit in: one column, two on wide screens. */
 export function CardGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-2">{children}</div>
+  return <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 @2xl:grid-cols-2">{children}</div>
 }

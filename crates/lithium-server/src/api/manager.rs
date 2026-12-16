@@ -1,11 +1,12 @@
-//! Control for the app that runs this server (the Lithium Server app): how busy it is, and a
-//! graceful shutdown that works on every OS. Only that app can call it: the request must come
+//! Control for the app that runs this server (the Lithium Server app): how busy it is, its
+//! background jobs, and a graceful shutdown that works on every OS. Only that app can call it: the request must come
 //! from this computer and carry the secret the app passed at launch. Anything else gets 404,
 //! so the endpoints don't show they exist. Not in the OpenAPI document: no other client uses them.
 
 use std::net::SocketAddr;
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, FromRequestParts, Path, Request, State};
+use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -13,11 +14,61 @@ use axum::{Json, Router};
 use serde::Serialize;
 
 use crate::AppState;
+use crate::error::{ApiError, ApiJson};
+use crate::jobs::{JobList, JobSwitch};
+
+use super::activity;
 
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/manager/state", get(busy))
         .route("/api/v1/manager/shutdown", post(shutdown))
+        .route("/api/v1/manager/activity", get(jobs))
+        .route("/api/v1/manager/activity/{job}/{action}", post(control))
+        .route("/api/v1/manager/jobs", get(switches).put(switch))
+}
+
+/// The managing app; anything else gets 404 (see `is_manager`).
+struct Manager;
+
+impl FromRequestParts<AppState> for Manager {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, StatusCode> {
+        is_manager(state, &parts.extensions, &parts.headers)
+            .then_some(Self)
+            .ok_or(StatusCode::NOT_FOUND)
+    }
+}
+
+/// The background jobs, as `GET /activity` gives them to an admin.
+async fn jobs(_: Manager, State(state): State<AppState>) -> Result<Json<JobList>, ApiError> {
+    activity::listed(&state).await
+}
+
+async fn control(
+    _: Manager,
+    State(state): State<AppState>,
+    Path((job, action)): Path<(String, String)>,
+) -> Result<Json<JobList>, ApiError> {
+    match action.as_str() {
+        "cancel" => activity::cancelled(&state, &job).await,
+        "pause" => activity::paused(&state, &job, true).await,
+        "resume" => activity::paused(&state, &job, false).await,
+        _ => Err(ApiError::NotFound),
+    }
+}
+
+async fn switches(_: Manager, State(state): State<AppState>) -> Json<Vec<JobSwitch>> {
+    Json(state.jobs.switches())
+}
+
+async fn switch(
+    _: Manager,
+    State(state): State<AppState>,
+    ApiJson(job): ApiJson<JobSwitch>,
+) -> Result<Json<Vec<JobSwitch>>, ApiError> {
+    activity::turned(&state, &job).await
 }
 
 #[derive(Debug, Serialize)]

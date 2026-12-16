@@ -375,6 +375,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(activity::cancel))
         .routes(routes!(activity::pause))
         .routes(routes!(activity::resume))
+        .routes(routes!(activity::switches, activity::set_switch))
         .routes(routes!(matches::get_ai, matches::set_ai))
         .routes(routes!(matches::run_ai))
         .routes(routes!(matches::ai_matches))
@@ -659,6 +660,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server/whatsapp/groups",
     "GET /settings/downloads",
     "GET /settings/indexers",
+    "GET /settings/jobs",
     "GET /settings/metadata",
     "GET /settings/scan-hook",
     "GET /settings/server",
@@ -772,6 +774,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /server/email",
     "PUT /settings/downloads",
     "PUT /settings/indexers",
+    "PUT /settings/jobs",
     "PUT /settings/metadata",
     "PUT /settings/remote",
     "PUT /settings/server",

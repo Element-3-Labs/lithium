@@ -28,6 +28,12 @@ export function useJobs(server: string): Schemas['JobList'] | null {
   return list && list !== 'forbidden' ? list : null
 }
 
+/** The jobs server `server` lets an admin turn off, and whether each is on; none on a server too old to have them. */
+export const jobSwitches = (server: string): Promise<Schemas['JobSwitch'][]> => unwrap(api(server).GET('/api/v1/settings/jobs')).catch(() => [])
+
+/** Whether job `id` is turned off for good on server `server`. */
+export const jobOff = async (server: string, id: string) => (await jobSwitches(server)).some((job) => job.id === id && !job.enabled)
+
 const HOW: Record<Schemas['PlayingHow'], string> = {
   converting: 'Converting',
   repackaging: 'Direct stream',

@@ -35,7 +35,7 @@ sections:
       - A network share offline, or your own address missing from DNS
       - Subtitles wanted without an OpenSubtitles key
   - heading: Jobs you can stop
-    body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it.
+    body: Jobs lists everything running in the background, with its progress. Pause or cancel any of it. Turn off for good what you don't need, like sonic analysis or finding intros. What was already made stays. The Lithium Server app has the same list in its Jobs tab.
     points:
       - Every scan, artwork and conversion job in one list
   - heading: Who did what
@@ -53,6 +53,7 @@ sections:
   - heading: Full control, from any app
     body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default, and every expert option is in plain view.
     points:
+      - One list of every page on the left, walked with the arrow keys
       - Users, admins and invites
       - Your own domain, or remote access with no router setup
       - Or a config file, environment variables and flags, for scripts

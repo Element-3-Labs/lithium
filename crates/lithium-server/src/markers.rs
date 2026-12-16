@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::analysis::{busy, show_waiting, wait_for_playback};
 
-const JOB: &str = "markers";
+pub(crate) const JOB: &str = "markers";
 const NAME: &str = "Finding intros and credits";
 const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
 /// One decode (10 minutes of a file on a slow share) given up after this.
@@ -79,7 +79,10 @@ pub async fn of_file(db: &sqlx::SqlitePool, id: i64) -> Result<Option<Markers>> 
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         loop {
-            if let Err(e) = pass(&state).await {
+            let Some(done) = state.jobs.while_on(JOB, pass(&state)).await else {
+                continue;
+            };
+            if let Err(e) = done {
                 warn!(
                     error = format!("{e:#}"),
                     "intro and credits detection stopped"

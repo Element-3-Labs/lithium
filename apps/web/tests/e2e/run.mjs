@@ -210,6 +210,14 @@ const SCRIPTS = {
     env: (c) => ({ SHOW: String(c.show) }),
   },
   jobs: golden1,
+  'settings-nav': golden1,
+  // The Lithium Server app's window, built as the app ships it.
+  'server-app-jobs': {
+    servers: ['golden'],
+    serverEnv: () => ({ LITHIUM_MANAGER_SECRET: 'e2e-launch' }),
+    env: () => ({ MANAGER_SECRET: 'e2e-launch' }),
+    before: () => execFileSync('npx', ['vite', 'build', '--mode', 'server-app'], { cwd: join(repo, 'apps/web'), stdio: 'ignore' }),
+  },
   logs: golden1,
   languages: { servers: ['blank'] },
   'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },

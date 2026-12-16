@@ -107,13 +107,13 @@ export default function Page() {
       </header>
 
       {!loaded ? (
-        <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-6 @2xl:grid-cols-2 @6xl:grid-cols-3">
           {[1, 2].map((n) => (
             <Skeleton key={n} className="h-80 rounded-xl" />
           ))}
         </div>
       ) : libraries.length ? (
-        <div className="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid gap-6 @2xl:grid-cols-2 @6xl:grid-cols-3">
           {libraries.map((library) => (
             <LibraryCard
               key={library.id}

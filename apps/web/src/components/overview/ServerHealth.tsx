@@ -69,7 +69,7 @@ export default function ServerHealth({ disks = [], collection }: { disks?: Schem
       <h2 id="server-health" className="sr-only">
         Server
       </h2>
-      <div className="grid gap-4 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-4 @2xl:grid-cols-3 @4xl:grid-cols-4">
         <Gauge
           label="CPU"
           value={percent(cpu.machine_percent)}
@@ -103,7 +103,7 @@ export default function ServerHealth({ disks = [], collection }: { disks?: Schem
             <p className="text-sm text-muted-foreground">The library folders can’t be reached right now.</p>
           </Panel>
         )}
-        <Panel title="Live" className="md:col-span-3 xl:col-span-1">
+        <Panel title="Live" className="@2xl:col-span-3 @4xl:col-span-1">
           <dl className="-my-2.5 flex flex-col">
             <LiveRow label="Network" value={`↓ ${rate(network.received_per_second)}`} detail={`↑ ${rate(network.sent_per_second)}`} />
             <LiveRow label="Torrents" value={`↓ ${rate(torrents.download_per_second)}`} detail={`↑ ${rate(torrents.upload_per_second)}`} />
@@ -113,7 +113,7 @@ export default function ServerHealth({ disks = [], collection }: { disks?: Schem
           </dl>
         </Panel>
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 @2xl:grid-cols-2">
         {collectionPanel}
         <Panel title="Server">
           <div className="grid grid-cols-2 gap-x-6">

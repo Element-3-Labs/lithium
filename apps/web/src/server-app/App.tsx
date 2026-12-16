@@ -10,9 +10,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { describe, keep, parseLine, type LevelFilter, type Settings, type Snapshot, type Tone } from './model'
 import { Backups } from './Backups'
+import { Jobs } from './Jobs'
 import { Setup } from './Setup'
 
-type Tab = 'status' | 'backups' | 'settings' | 'logs'
+type Tab = 'status' | 'jobs' | 'backups' | 'settings' | 'logs'
 /** "Check for updates": its last answer. */
 type UpdateCheck = { state: 'idle' | 'checking' | 'current' } | { state: 'failed'; message: string }
 
@@ -100,11 +101,13 @@ export function App() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex-1 gap-5">
         <TabsList className="h-11 w-full">
           <TabsTrigger value="status" className="px-4">Status</TabsTrigger>
+          <TabsTrigger value="jobs" className="px-4">Jobs</TabsTrigger>
           <TabsTrigger value="backups" className="px-4">Backups</TabsTrigger>
           <TabsTrigger value="settings" className="px-4">Settings</TabsTrigger>
           <TabsTrigger value="logs" className="px-4">Logs</TabsTrigger>
         </TabsList>
         <TabsContent value="status">{snapshot && <Status snapshot={snapshot} run={run} />}</TabsContent>
+        <TabsContent value="jobs">{snapshot && <Jobs snapshot={snapshot} run={run} />}</TabsContent>
         <TabsContent value="backups">{snapshot && <Backups snapshot={snapshot} run={run} />}</TabsContent>
         <TabsContent value="settings">
           <SettingsTab run={run} onRestart={() => void run('restart')} updates={{ check, update, onCheck: () => void checkNow() }} />

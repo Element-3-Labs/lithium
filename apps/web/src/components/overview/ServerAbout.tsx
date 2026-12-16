@@ -43,7 +43,7 @@ export default function ServerAbout() {
   // Walking the data folder takes a moment the first time: the four panels' shapes meanwhile.
   if (!about)
     return (
-      <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading about this server">
+      <div className="grid gap-4 @2xl:grid-cols-2" aria-busy="true" aria-label="Loading about this server">
         {['h-80', 'h-80', 'h-96', 'h-72'].map((height, i) => (
           <Skeleton key={i} className={`${height} rounded-xl`} />
         ))}
@@ -53,7 +53,7 @@ export default function ServerAbout() {
   const used = storage.parts.reduce((n, p) => n + p.bytes, 0)
   const { encoders } = conversion
   return (
-    <section aria-label="About this server" className="grid gap-4 lg:grid-cols-2">
+    <section aria-label="About this server" className="grid gap-4 @2xl:grid-cols-2">
       <Panel title="Data folder" note={storage.free_bytes != null ? `${formatBytes(used)} · ${formatBytes(storage.free_bytes)} free on its disk` : formatBytes(used)}>
         <Copyable text={setup.data_dir} label="Data folder" />
         <p className="text-sm text-muted-foreground">{dataFolderHint(setup.data_dir_source, setup.config_file)}</p>
