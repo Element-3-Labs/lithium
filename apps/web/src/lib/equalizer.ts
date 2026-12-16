@@ -5,7 +5,7 @@ import { synced } from '@/lib/userSync'
 import { appleMobile } from '@/lib/capabilities'
 
 // The presets and how a song's curve is chosen are shared with the Apple TV app.
-export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, equalizerPicks, FLAT, genrePreset, MAX_GAIN, OFF, pickEqualizer, PRESETS, presetCurve, presetName, styleMatches } from '@lithium/core'
+export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, equalizerPicks, FLAT, genrePreset, MAX_GAIN, OFF, pickEqualizer, PRESETS, presetCurve, presetName, styleMatches, toggleEqualizer } from '@lithium/core'
 // ---------- each server's equalizer (the person's account there) ----------
 
 /** By server key: what this person set there (off until loaded or set). */

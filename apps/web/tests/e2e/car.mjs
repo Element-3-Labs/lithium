@@ -139,6 +139,14 @@ try {
   if (!saved.enabled || saved.preset !== 'bass-boost') fail(`not saved: ${JSON.stringify(saved)}`)
   await pick('equalizer:off')
 
+  step('Android Auto’s Equalizer button turns it on and off, keeping the preset')
+  await playerIs('equalizer', false)
+  await press('equalizer')
+  await playerIs('equalizer', true)
+  if ((await marked()) !== 'Bass boost') fail(`on again with: ${await marked()}`)
+  await press('equalizer')
+  await playerIs('equalizer', false)
+
   step('Up next lists the songs to come; picking one plays it')
   const next = (await list('queue')).items
   if (next.length < 2 || !next[0].id.startsWith('queue:')) fail(`Up next: ${JSON.stringify(next)}`)

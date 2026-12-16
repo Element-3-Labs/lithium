@@ -4,7 +4,7 @@
 
 ## 2. The car's player
 - [x] 2.1 CarPlay: Favorites, equalizer presets, Repeat, Up Next, the artist's albums
-- [x] 2.2 Android Auto: Favorites, Repeat, the queue, the artist's link; it compiles
+- [x] 2.2 Android Auto: Favorites, the equalizer on or off, Repeat, the queue, the artist's link; it compiles
 - [x] 2.3 The waiting song is muted, so the state shown is the playing song's
 
 ## 3. Checks
