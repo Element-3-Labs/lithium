@@ -44,7 +44,7 @@ import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
 import { noteWatchState } from '@/lib/watchState'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
-import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
+import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF, serverCurve } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { versionLabel } from '@/lib/sources'
 import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConverted, wholeSong } from '@/lib/nextUp'
@@ -280,6 +280,18 @@ export default function MediaPlayer(props: Props) {
     const curve = curveFor(eqs[server] ?? OFF, item?.genres ?? [], item?.family_genres ?? [])
     applyCurve(audioElement, { ...curve, preamp: curve.preamp + (props.gain ?? 0) - leveling.server })
   }, [eqs, item?.id, props.gain])
+  /** An iPhone or iPad: the curve the server converts this song through, as text, and the one it plays with. */
+  const sound = JSON.stringify(audioOnly && server && item ? serverCurve(server, item) : null)
+  const playsWith = useRef<string | null>(null)
+  // The equalizer changed: the song goes on through the new curve, once it stops changing (a slider moves a lot).
+  useEffect(() => {
+    if (playsWith.current === null || playsWith.current === sound) return
+    const later = setTimeout(() => {
+      const paused = media.current?.paused ?? false
+      void open(positionRef.current).then((next) => next && paused && media.current?.pause())
+    }, 500)
+    return () => clearTimeout(later)
+  }, [sound, session])
   /** Handed to the fader: its session stops when the fade ends, not with this player. */
   const handedOff = useRef(false)
   /** Rising from silence: the volume follows the fade, not the volume control. */
@@ -463,9 +475,22 @@ export default function MediaPlayer(props: Props) {
       // The song prepared ahead: its session, its element already buffering.
       const ready = prepared && !previous && at === 0 ? prepared : null
       // Its element is this player's in any case (held until claimed: see `onePlaying`).
-      if (prepared) claimNextUp(prepared.key)
+      if (prepared) {
+        claimNextUp(prepared.key)
+        prepared.element.muted = mutedRef.current
+      }
       // A title kept on this device always plays from its copy (the app's local server), online or not.
       const local = ready || skipLocal.current ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
+      // The person's equalizer and leveling go with the request there: known first (3 s at most), or the song would start twice.
+      const converts = appleMobile && audioOnly && server && streamed && !ready && !local
+      if (converts) {
+        // Then a tick, for `gain` to be rendered with them.
+        await Promise.race([loadEqualizer(server).then(() => new Promise((resolve) => setTimeout(resolve))), new Promise((resolve) => setTimeout(resolve, 3000))])
+        body.gain_db = latestProps.current.gain || null
+      }
+      const curve = converts ? serverCurve(server, streamed) : (ready?.curve ?? null)
+      // This device's copy plays as it is: the curve doesn't apply, so a new one doesn't restart it.
+      playsWith.current = local || ready?.session.session_id === LOCAL_SESSION ? null : JSON.stringify(curve)
       // The server waits up to 20 s for a conversion's first part: a request that hangs longer is lost.
       // A streaming library's title is different: the server may try several releases for minutes.
       const signal = streams ? undefined : AbortSignal.timeout(30_000)
@@ -476,7 +501,7 @@ export default function MediaPlayer(props: Props) {
             ? api(server).POST('/api/v1/downloads/{id}/playback', { params: { path: { id: dl.id } }, body: { ...body, file: dl.file }, signal })
             : streams && streamed
               ? api(server).POST('/api/v1/items/{id}/playback', { params: { path: { id: streamed.id } }, body, signal })
-              : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body, signal }),
+              : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body: { ...body, equalizer: curve }, signal }),
       )
     } catch (e) {
       if (run !== generation.current) return null
@@ -538,7 +563,7 @@ export default function MediaPlayer(props: Props) {
         const id = current.session_id
         void wholeSong(url).then((blob) => blob && sessionRef.current?.session_id === id && (whole.current = { session: id, url: blob }))
       }
-    } else if (preferNativeHls(element) && !attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain) {
+    } else if (preferNativeHls(element) && (appleMobile || (!attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain))) {
       // (With the equalizer on or a leveling gain, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
       element.src = url
@@ -1841,9 +1866,9 @@ function SongFacts(props: Song & { /** The full player shows the cover and names
       <span className="flex items-center justify-between gap-3">
         <span className="flex flex-col gap-0.5">
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Equalizer</span>
-          <span>{choice.why === 'off' ? 'Off' : `${choice.name}, ${why}`}</span>
+          <span>{choice.why === 'off' ? 'Off' : props.offline && appleMobile ? 'Not for songs kept on this device' : `${choice.name}, ${why}`}</span>
         </span>
-        {choice.why !== 'off' && <CurveMiniature curve={curveFor(equalizer, genres, item.family_genres)} />}
+        {choice.why !== 'off' && !(props.offline && appleMobile) && <CurveMiniature curve={curveFor(equalizer, genres, item.family_genres)} />}
       </span>
       <span className="text-muted-foreground">
         {item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}

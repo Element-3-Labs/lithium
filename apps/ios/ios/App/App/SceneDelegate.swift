@@ -591,18 +591,36 @@ class CarPlugin: CAPPlugin, CAPBridgedPlugin {
         ask("play", ["id": id], done)
     }
 
-    /** The player's buttons: Shuffle on or off (`shuffled`), or none when it doesn't apply. */
+    /** The playing artist's list (`artist:<id>`) and name, opened from the player. */
+    private(set) var artist: (id: String, name: String)?
+    /** The car's side opens the equalizer's presets. */
+    var openEqualizer: (() -> Void)?
+
+    /** The player's buttons, each left out when it doesn't apply, its Up next and its artist. */
     @objc func player(_ call: CAPPluginCall) {
         let shuffled = call.getBool("shuffled")
+        let `repeat` = call.getString("repeat")
+        let favorite = call.getBool("favorite")
+        let equalizer = call.getBool("equalizer")
+        let artist = call.getObject("artist").flatMap { node in (node["id"] as? String).map { (id: $0, name: node["title"] as? String ?? "") } }
+        let next = call.getArray("queue")?.isEmpty == false
         DispatchQueue.main.async {
-            var buttons: [CPNowPlayingButton] = []
-            if let shuffled {
-                let image = UIImage(systemName: "shuffle") ?? UIImage()
-                let shuffle = CPNowPlayingImageButton(image: image) { [weak self] _ in self?.notifyListeners("play", data: ["id": "shuffle"]) }
-                shuffle.isSelected = shuffled
-                buttons = [shuffle]
+            let press = { (id: String) in { [weak self] in self?.notifyListeners("play", data: ["id": id]) ?? () } }
+            let button = { (symbol: String, on: Bool, action: @escaping () -> Void) -> CPNowPlayingButton in
+                let button = CPNowPlayingImageButton(image: UIImage(systemName: symbol) ?? UIImage()) { _ in action() }
+                button.isSelected = on
+                return button
             }
-            CPNowPlayingTemplate.shared.updateNowPlayingButtons(buttons)
+            var buttons: [CPNowPlayingButton] = []
+            if let shuffled { buttons.append(button("shuffle", shuffled, press("shuffle"))) }
+            if let favorite { buttons.append(button(favorite ? "heart.fill" : "heart", favorite, press("favorite"))) }
+            if let equalizer { buttons.append(button("slider.vertical.3", equalizer) { [weak self] in self?.openEqualizer?() }) }
+            if let `repeat` { buttons.append(button(`repeat` == "one" ? "repeat.1" : "repeat", `repeat` != "off", press("repeat"))) }
+            self.artist = artist
+            let player = CPNowPlayingTemplate.shared
+            player.updateNowPlayingButtons(buttons)
+            player.isUpNextButtonEnabled = next
+            player.isAlbumArtistButtonEnabled = artist != nil
             call.resolve()
         }
     }
@@ -618,7 +636,7 @@ class CarPlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 /** CarPlay: Lithium's music as tabs (Recently played, Playlists, Artists, Radios), then Now Playing. */
-class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate {
+class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate, CPNowPlayingTemplateObserver {
     private var interface: CPInterfaceController?
     private static let icons = ["recent": "clock", "playlists": "music.note.list", "artists": "music.mic", "radios": "dot.radiowaves.left.and.right"]
 
@@ -626,13 +644,33 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPT
         interface = interfaceController
         // The lists come from the app's page: started here when the car opens the app before the phone does.
         PageWindow.car = UIWindow(frame: UIScreen.main.bounds)
+        CPNowPlayingTemplate.shared.upNextTitle = "Up Next"
+        CPNowPlayingTemplate.shared.add(self)
+        CarPlugin.shared?.openEqualizer = { [weak self] in self?.open("equalizer", titled: "Equalizer") }
         start()
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         interface = nil
+        CPNowPlayingTemplate.shared.remove(self)
         PageWindow.settle(onPhone: true)
         PageWindow.car = nil
+    }
+
+    func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+        open("queue", titled: "Up Next")
+    }
+
+    func nowPlayingTemplateAlbumArtistButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+        guard let artist = CarPlugin.shared?.artist else { return }
+        open(artist.id, titled: artist.name)
+    }
+
+    /** `parent`'s list, over what shows. */
+    private func open(_ parent: String, titled title: String) {
+        let list = CPListTemplate(title: title, sections: [])
+        fill(list, with: parent)
+        interface?.pushTemplate(list, animated: true, completion: nil)
     }
 
     /** The tabs; a message with "Try again" while there's no server to list. */
@@ -696,14 +734,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPT
             row.setImage(UIImage(systemName: "music.note"))
             load(artwork, answer) { row.setImage($0) }
         }
+        // The preset in use.
+        if node["current"] as? Bool ?? false { row.setAccessoryImage(UIImage(systemName: "checkmark")) }
         if node["browsable"] as? Bool ?? false {
             row.accessoryType = .disclosureIndicator
             row.handler = { [weak self] _, done in
                 defer { done() }
-                guard let self else { return }
-                let list = CPListTemplate(title: title, sections: [])
-                self.fill(list, with: id)
-                self.interface?.pushTemplate(list, animated: true, completion: nil)
+                self?.open(id, titled: title)
             }
         } else {
             // The row shows it's busy until `done`.
@@ -714,8 +751,13 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPT
                     if let error = answer.error {
                         let close = CPAlertAction(title: "OK", style: .cancel) { _ in self?.interface?.dismissTemplate(animated: true, completion: nil) }
                         self?.interface?.presentTemplate(CPAlertTemplate(titleVariants: [error], actions: [close]), animated: true, completion: nil)
-                    } else if self?.interface?.topTemplate != CPNowPlayingTemplate.shared {
-                        self?.interface?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+                    } else if let interface = self?.interface, interface.topTemplate != CPNowPlayingTemplate.shared {
+                        // A list opened from the player goes back to it: CarPlay refuses a template already in its stack.
+                        if interface.templates.contains(CPNowPlayingTemplate.shared) {
+                            interface.pop(to: CPNowPlayingTemplate.shared, animated: true, completion: nil)
+                        } else {
+                            interface.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+                        }
                     }
                 }
             }

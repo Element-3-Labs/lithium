@@ -1,9 +1,11 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import { CAR_ROOT, carId, carItem, type CarNode, carNumber, carRef, unwrap } from '@lithium/core'
+import { CAR_ROOT, carId, carItem, type CarNode, carNumber, type CarPlayer, carRef, entryPoster, unwrap } from '@lithium/core'
 import { shell } from './connection'
+import { equalizerPicks, equalizers, loadEqualizer, OFF, pickEqualizer, setEqualizer } from './equalizer'
 import { sizedSrc } from './image'
 import { currentNow } from './mediaSession'
-import { playableOf, playNow, playRadio, queue, shuffleQueue, toEntries, unshuffleQueue } from './queue'
+import { builtinEntry, builtins, loadBuiltins, toggleBuiltin } from './playlists'
+import { current, type Entry, playableOf, playFrom, playNow, playRadio, queue, REPEAT_NEXT, setRepeat, shuffleQueue, toEntries, unshuffleQueue } from './queue'
 import { absolute, activeKey, api, entry } from './servers'
 
 /**
@@ -20,18 +22,42 @@ export type CarPort = {
   onPlay: (listener: (ask: { id: string; request?: string }) => void) => void
   /** `server`: where the covers come from, and the token that opens them. */
   answer: (request: string, items: CarNode[], error?: string, server?: { origin: string; token: string }) => void
-  /** The player's Shuffle button: on, off, or none (a radio, a single title). */
-  player: (state: { shuffled: boolean | null }) => void
+  /** The player's buttons and what comes next, as they change. */
+  player: (state: CarPlayer) => void
 }
-
-/** What the Shuffle button sends as its pick. */
-const SHUFFLE = 'shuffle'
 
 /** A cover's width in a car's list (px): CarPlay draws them small. */
 const COVER = 240
 
 /** The most titles a list sends to the car (car screens cap their lists anyway). */
 const MOST = 200
+
+/** The most songs its Up next shows. */
+const NEXT = 50
+
+/** The queue's song, when one plays (not a station, a film or a store preview). */
+function song(): Entry | undefined {
+  const entry = current(queue.get())
+  return entry && entry.item.kind === 'track' && !entry.preview ? entry : undefined
+}
+
+/** The songs after the one playing. */
+function upNext(): CarNode[] {
+  const state = queue.get()
+  if (!state) return []
+  return state.items.slice(state.index + 1, state.index + 1 + NEXT).map((e) => {
+    const poster = entryPoster(e)
+    return { id: carId('queue', e.key), title: e.item.title, ...(e.artist ? { subtitle: e.artist } : {}), ...(poster && e.server ? { artwork: absolute(sizedSrc(poster, COVER, 1), e.server) } : {}), browsable: false, playable: true }
+  })
+}
+
+/** The playing song's server, genres and equalizer there; null when no song plays. */
+async function sound() {
+  const entry = song()
+  if (!entry) return null
+  const [detail] = await Promise.all([unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } })), loadEqualizer(entry.server)])
+  return { server: entry.server, genres: detail.genres ?? [], family: detail.family_genres ?? [], equalizer: equalizers.get()[entry.server] ?? OFF }
+}
 
 /** The lists under `parent` on `server`. */
 export async function carChildren(server: string, parent: string): Promise<CarNode[]> {
@@ -42,6 +68,12 @@ export async function carChildren(server: string, parent: string): Promise<CarNo
   switch (parent) {
     case 'root':
       return CAR_ROOT
+    case 'queue':
+      return upNext()
+    case 'equalizer': {
+      const now = await sound()
+      return now ? equalizerPicks(now.equalizer, now.genres, now.family).map(({ id, ...row }) => ({ ...row, id: carId('equalizer', id), browsable: false, playable: true })) : []
+    }
     case 'recent': {
       const home = await unwrap(client.GET('/api/v1/home', { params: { query: { sections: 'listened', limit: 40 } } }))
       return home.listened.map((t) => carItem(t.item, art))
@@ -104,6 +136,38 @@ export async function carPlay(server: string, id: string): Promise<boolean> {
   }
 }
 
+/** The player's own buttons and lists; false when `id` is a title to play. */
+async function carPress(id: string): Promise<boolean> {
+  const state = queue.get()
+  const entry = song()
+  const ref = carRef(id)
+  if (id === 'shuffle') state?.original ? unshuffleQueue() : shuffleQueue()
+  else if (id === 'repeat') state && setRepeat(REPEAT_NEXT[state.repeat])
+  else if (id === 'favorite') entry && (await toggleBuiltin(entry.server, 'favorites', entry.item.id))
+  else if (ref?.kind === 'queue') playFrom(state?.items.findIndex((e) => e.key === ref.key) ?? -1)
+  else if (ref?.kind === 'equalizer') {
+    const now = await sound()
+    if (now) setEqualizer(now.server, pickEqualizer(now.equalizer, ref.key, now.genres, now.family))
+  } else return false
+  return true
+}
+
+/** The player beside its transport, as it is now. */
+function carPlayer(): CarPlayer {
+  const state = queue.get()
+  const entry = song()
+  const listed = state && !state.radio && current(state)?.item.kind !== 'station'
+  return {
+    shuffled: listed && state.items.length > 1 ? !!state.original : null,
+    repeat: listed ? state.repeat : null,
+    favorite: entry && builtins.get()[entry.server]?.favorites ? !!builtinEntry(entry.server, 'favorites', entry.item.id) : null,
+    equalizer: entry ? !!equalizers.get()[entry.server]?.enabled : null,
+    // The lists are the active server's.
+    artist: entry?.artistId != null && entry.server === activeKey() ? { id: carId('artist', entry.artistId), title: entry.artist ?? '' } : null,
+    queue: upNext(),
+  }
+}
+
 /** Waits for the sound (8 s at most): a Now Playing that CarPlay opens before it stays empty. */
 async function started() {
   for (let i = 0; i < 32; i++) {
@@ -128,28 +192,40 @@ export function connectCar(port: CarPort) {
     )
   })
   port.onPlay(({ id, request }) => {
-    if (id === SHUFFLE) return queue.get()?.original ? unshuffleQueue() : shuffleQueue()
     const answer = (error?: string) => request && port.answer(request, [], error)
     const server = activeKey()
     if (!server) return void answer(SIGNED_OUT)
-    carPlay(server, id).then(
-      async (plays) => {
-        if (plays && request) await started()
-        answer(plays ? undefined : 'There’s nothing to play here.')
-      },
-      (e: Error) => {
-        console.error('car: cannot play', id, e)
-        answer(e.message)
-      },
-    )
+    const pick = async () => {
+      if (await carPress(id)) return answer()
+      const plays = await carPlay(server, id)
+      if (plays && request) await started()
+      answer(plays ? undefined : 'There’s nothing to play here.')
+    }
+    pick().catch((e: Error) => {
+      console.error('car: cannot play', id, e)
+      answer(e.message)
+    })
   })
-  let sent: boolean | null | undefined
+  let sent = ''
   const tell = () => {
-    const state = queue.get()
-    const shuffled = !state || state.radio || state.items.length < 2 ? null : !!state.original
-    if (shuffled !== sent) port.player({ shuffled: (sent = shuffled) })
+    const player = carPlayer()
+    const now = JSON.stringify(player)
+    if (now === sent) return
+    sent = now
+    port.player(player)
   }
-  queue.subscribe(tell)
+  const asked = new Set<string>()
+  queue.subscribe(() => {
+    // The heart needs the person's Favorites, read only by pages that show playlists.
+    const server = song()?.server
+    if (server && !asked.has(server)) {
+      asked.add(server)
+      if (!builtins.get()[server]) loadBuiltins(server)
+    }
+    tell()
+  })
+  builtins.subscribe(tell)
+  equalizers.subscribe(tell)
   tell()
 }
 
@@ -157,7 +233,7 @@ type CarPlugin = {
   addListener(event: 'children', listener: (ask: { request: string; parent: string }) => void): Promise<PluginListenerHandle>
   addListener(event: 'play', listener: (ask: { id: string; request?: string }) => void): Promise<PluginListenerHandle>
   answer(options: { request: string; items: CarNode[]; error?: string; origin?: string; token?: string }): Promise<void>
-  player(state: { shuffled: boolean | null }): Promise<void>
+  player(state: CarPlayer): Promise<void>
 }
 
 /** Connects the phone apps' car plugin (a shell may hand its own port, as the e2e's fake one does). */

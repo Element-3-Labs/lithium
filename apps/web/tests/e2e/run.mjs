@@ -118,6 +118,7 @@ const SCRIPTS = {
     },
   },
   equalizer: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  'equalizer-iphone': benchServer,
   // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).
   memory: {
     servers: ['golden'],

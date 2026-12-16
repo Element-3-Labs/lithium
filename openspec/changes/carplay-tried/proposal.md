@@ -9,4 +9,4 @@ CarPlay was written (`car-audio`) but never run. In the simulator the app quit a
 ## Impact
 - iOS: `AppDelegate.swift`, `SceneDelegate.swift`. Android: `CarPlugin.java`, `MediaSessionPlugin.java`, two icons. Web: `lib/car.ts`, `lib/mediaSession.ts`.
 - Other apps have no car: unchanged.
-- Not covered: an equalizer button (the equalizer doesn't apply on iPhone and iPad); Android Auto still needs the app to have been opened.
+- Not covered: Android Auto still needs the app to have been opened.

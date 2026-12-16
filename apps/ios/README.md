@@ -28,12 +28,13 @@ pnpm --filter ios open     # Xcode
 
 ## CarPlay
 
-Lithium is a CarPlay audio app: tabs for Recently played, Playlists, Artists (then their albums) and Radios, then Now Playing with Shuffle. The lists come from the web app (`apps/web/src/lib/car.ts`) through `CarPlugin`; `CarPlaySceneDelegate` shows them (both in `SceneDelegate.swift`). Now Playing and the car's buttons come from WebKit's media session, like the lock screen.
+Lithium is a CarPlay audio app: tabs for Recently played, Playlists, Artists (then their albums) and Radios, then Now Playing with Shuffle, Favorites, the equalizer's presets, Repeat, Up Next, and the playing artist's albums (their name). The lists come from the web app (`apps/web/src/lib/car.ts`) through `CarPlugin`; `CarPlaySceneDelegate` shows them (both in `SceneDelegate.swift`). Now Playing and the car's buttons come from WebKit's media session, like the lock screen.
 
 - **One page, two windows.** iOS suspends a web view out of sight and won't start its music, so `PageWindow` moves the app's page to a window nobody sees while CarPlay is on and the phone is locked, on another app, or never opened Lithium. Opening Lithium on the phone takes it back.
 - **The entitlement.** CarPlay needs `com.apple.developer.carplay-audio`, which Apple grants per team. Until then `App/CarPlay.entitlements` is used for simulator builds only (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`), so device builds still sign. Once granted, set `CODE_SIGN_ENTITLEMENTS = App/CarPlay.entitlements` for every SDK and regenerate the provisioning profile.
 - **Try it in the simulator.** Build with `CODE_SIGN_IDENTITY=-` (an unsigned build has no entitlement, so no icon on the car's screen), install it, then Simulator → I/O → External Displays → CarPlay. `xcrun simctl io <udid> screenshot --display=CarPlay car.png` captures the car's screen. For another screen size: `defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES`, then pick CarPlay again.
-- **Tried on 2026-12-16** in the iOS 26.5 and 17.5 simulators: opened from the car with the app closed, with the phone on another app, and back on the phone; lists, covers, an album and a playlist, next, pause, Shuffle, songs following each other. Now Playing showed no cover there: iOS's own media process refuses the picture WebKit gives it ("Failed to determine dimensions"). Not tried: a real iPhone or car.
+- **One song to show.** iOS shows the state of any element that could sound, so the next song, loaded ahead, waits muted (`onePlaying.ts` `hold`): otherwise the car and the lock screen show ▶ while music plays.
+- **Tried on 2026-12-16** in the iOS 26.5 and 17.5 simulators: opened from the car with the app closed, with the phone on another app, and back on the phone; lists, covers, an album and a playlist, next, pause, Shuffle, songs following each other. In 17.5 only: Repeat, Favorites, a preset picked mid-song, a song picked from Up Next, the artist's albums. Now Playing showed no cover there: iOS's own media process refuses the picture WebKit gives it ("Failed to determine dimensions"). Not tried: a real iPhone or car.
 
 ### Requesting the entitlement
 

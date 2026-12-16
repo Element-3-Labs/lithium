@@ -91,6 +91,8 @@ export const move = (key: string, to: number) => queue.set((state) => state && m
 export const clearUpcoming = () => queue.set((state) => state && { ...state, items: state.items.slice(0, state.index + 1), original: undefined })
 export const shuffleQueue = () => queue.set((state) => state && shuffleAll(state))
 export const unshuffleQueue = () => queue.set((state) => state && unshuffle(state))
+/** What the Repeat button does next. */
+export const REPEAT_NEXT: Record<Repeat, Repeat> = { off: 'all', all: 'one', one: 'off' }
 export const setRepeat = (repeat: Repeat) => queue.set((state) => state && { ...state, repeat })
 export const playFrom = (index: number) => queue.set((state) => (state && index >= 0 && index < state.items.length ? fromHere(state, index) : state))
 export const jump = (index: number) => queue.set((state) => state && index >= 0 && index < state.items.length ? { ...state, index, paused: false, closed: false } : state)

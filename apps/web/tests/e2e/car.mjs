@@ -1,7 +1,8 @@
 // CarPlay and Android Auto: the Android phone app (a fake `window.lithiumShell`, in Chrome's phone
 // emulation) whose car port stands in for the car's screen. The car lists Recently played,
 // Playlists, Artists and Radios; an artist opens its albums; picking an album plays it in the
-// app's queue, as Now Playing on the car shows it.
+// app's queue, as Now Playing on the car shows it, with Shuffle, Repeat, the Favorites heart, the
+// equalizer's presets, Up next and the playing artist's albums.
 // Usage: APP_URL=… SERVER=localhost:18802 USER_NAME=alex USER_PASSWORD=… OUT=… node tests/e2e/car.mjs
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
@@ -46,7 +47,8 @@ try {
         waiting.set(request, resolve)
         listeners.play.forEach((l) => l({ id, request }))
       }),
-      shuffle: () => listeners.play.forEach((l) => l({ id: 'shuffle' })),
+      // A button of the player: no answer waited for.
+      press: (id) => listeners.play.forEach((l) => l({ id })),
     }
   })
   const page = await context.newPage()
@@ -93,13 +95,62 @@ try {
   await page.waitForTimeout(500)
   await page.screenshot({ path: `${out}/car-playing.png` })
 
+  const press = (id) => page.evaluate((id) => window.car.press(id), id)
+  const playerIs = (key, value) =>
+    page.waitForFunction(([key, value]) => window.carPlayer?.[key] === value, [key, value], { timeout: 5000 }).catch(async () => fail(`the player's ${key} isn't ${value}: ${JSON.stringify(await page.evaluate(() => window.carPlayer))}`))
+  const pick = async (id) => {
+    const { error } = await page.evaluate((id) => window.car.play(id), id)
+    if (error) fail(`${id}: ${error}`)
+  }
+
   step('the car’s Shuffle button turns shuffle on and off')
-  const shuffled = (on) => page.waitForFunction((on) => window.carPlayer?.shuffled === on, on, { timeout: 5000 })
-  await shuffled(false)
-  await page.evaluate(() => window.car.shuffle())
-  await shuffled(true)
-  await page.evaluate(() => window.car.shuffle())
-  await shuffled(false)
+  await playerIs('shuffled', false)
+  await press('shuffle')
+  await playerIs('shuffled', true)
+  await press('shuffle')
+  await playerIs('shuffled', false)
+
+  step('Repeat: the queue, the song, off')
+  for (const mode of ['off', 'all', 'one', 'off']) {
+    await playerIs('repeat', mode)
+    if (mode !== 'off' || !(await page.evaluate(() => window.seenRepeat))) await press('repeat')
+    await page.evaluate(() => (window.seenRepeat = true))
+  }
+
+  step('the heart adds the song to Favorites, and takes it out')
+  await playerIs('favorite', false)
+  await press('favorite')
+  await playerIs('favorite', true)
+  await press('favorite')
+  await playerIs('favorite', false)
+
+  step('Equalizer lists the presets; picking one plays with it and marks it')
+  const marked = async () => (await list('equalizer')).items.filter((i) => i.current).map((i) => i.title).join(', ')
+  await pick('equalizer:off')
+  await playerIs('equalizer', false)
+  if ((await marked()) !== 'Off') fail(`marked: ${await marked()}`)
+  await pick('equalizer:bass-boost')
+  await playerIs('equalizer', true)
+  if ((await marked()) !== 'Bass boost') fail(`marked: ${await marked()}`)
+  await page.waitForTimeout(1000)
+  const token = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers'))[0].token)
+  const url = server.startsWith('http') ? server : `http://${server}`
+  const saved = await (await page.request.get(`${url}/api/v1/me/equalizer`, { headers: { authorization: `Bearer ${token}` } })).json()
+  if (!saved.enabled || saved.preset !== 'bass-boost') fail(`not saved: ${JSON.stringify(saved)}`)
+  await pick('equalizer:off')
+
+  step('Up next lists the songs to come; picking one plays it')
+  const next = (await list('queue')).items
+  if (next.length < 2 || !next[0].id.startsWith('queue:')) fail(`Up next: ${JSON.stringify(next)}`)
+  await pick(next[1].id)
+  // Attached, not visible: the phone's full player covers its bar.
+  await page.locator(`[role=region][aria-label="Now playing: ${next[1].title}"]`).waitFor({ state: 'attached', timeout: 10000 })
+  await page.waitForFunction((was) => window.carPlayer.queue[0]?.id !== was, next[0].id, { timeout: 5000 })
+
+  step('the playing artist’s albums open from the player')
+  const from = await page.evaluate(() => window.carPlayer.artist?.id)
+  if (from !== artist.id) fail(`the player's artist is ${from}, not ${artist.id}`)
+  if (!(await list(from)).items.some((i) => i.id === album.id)) fail('the artist’s list lacks the playing album')
 
   step('a pick with nothing to play says so on the car')
   const nothing = await page.evaluate(() => window.car.play('album:999999'))

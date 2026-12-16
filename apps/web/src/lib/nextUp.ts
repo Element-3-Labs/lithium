@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { type Curve, unwrap } from '@lithium/core'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { hold, release as letPlay } from '@/lib/onePlaying'
 import { appleMobile, browserCapabilities } from '@/lib/capabilities'
@@ -8,8 +8,8 @@ import { absolute, api } from '@/lib/servers'
 
 type PlaybackSession = Schemas['PlaybackSession']
 
-/** A song ready to play at once: its session started and its opening buffered in an element of its own. */
-export type Prepared = { key: string; server: string; session: PlaybackSession; element: HTMLAudioElement }
+/** A song ready to play at once: its session started and its opening buffered in an element of its own. `curve`: the equalizer converted in. */
+export type Prepared = { key: string; server: string; session: PlaybackSession; element: HTMLAudioElement; curve: Curve | null }
 
 /** Ready songs by queue entry key: the next one, and the one just left (for Previous). */
 const ready = new Map<string, Prepared & { timer?: ReturnType<typeof setTimeout>; alive?: ReturnType<typeof setInterval> }>()
@@ -124,15 +124,17 @@ function keep(prepared: Prepared, forMs?: number) {
   while (ready.size > MOST) release(ready.keys().next().value!)
 }
 
-/** Prepares song `fileId` (`itemId` of `server`) for queue entry `key`, its volume leveling `gain` (dB) converted in where the device can't apply it (iPhone and iPad); nothing when it's already ready. */
-export async function prepareNext(key: string, server: string, itemId: number, fileId: number | undefined, gain = 0) {
-  if (ready.has(key) || preparing === key) return
-  preparing = key
+/** Prepares song `fileId` (`itemId` of `server`) for queue entry `key`, its volume leveling `gain` (dB) and equalizer `curve` converted in where the device can't apply them (iPhone and iPad); nothing when it's already ready with that curve. */
+export async function prepareNext(key: string, server: string, itemId: number, fileId: number | undefined, gain = 0, curve: Curve | null = null) {
+  const turn = key + JSON.stringify(curve)
+  const held = ready.get(key)
+  if ((held && JSON.stringify(held.curve) === JSON.stringify(curve)) || preparing === turn) return
+  preparing = turn
   try {
     const session =
       (await localSession(server, itemId)) ??
-      (fileId == null ? null : await unwrap(api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: fileId } }, body: { capabilities: browserCapabilities(), start: 0, gain_db: appleMobile && gain ? gain : null } })))
-    if (!session || preparing !== key) {
+      (fileId == null ? null : await unwrap(api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: fileId } }, body: { capabilities: browserCapabilities(), start: 0, gain_db: appleMobile && gain ? gain : null, equalizer: curve } })))
+    if (!session || preparing !== turn) {
       if (session && session.session_id !== 'local') stopSession(server, session.session_id)
       return
     }
@@ -147,7 +149,7 @@ export async function prepareNext(key: string, server: string, itemId: number, f
       return
     }
     const element = takeAudio()
-    if (preparing !== key) {
+    if (preparing !== turn) {
       giveAudio(element)
       if (session.session_id !== 'local') stopSession(server, session.session_id)
       return
@@ -155,11 +157,11 @@ export async function prepareNext(key: string, server: string, itemId: number, f
     element.src = whole ?? url
     if (session.method !== 'direct' && !whole) fromStart(element)
     element.load()
-    keep({ key, server, session, element })
+    keep({ key, server, session, element, curve })
   } catch {
     // Not prepared: the song starts as before when its turn comes.
   } finally {
-    if (preparing === key) preparing = null
+    if (preparing === turn) preparing = null
   }
 }
 
@@ -170,7 +172,7 @@ export async function prepareNext(key: string, server: string, itemId: number, f
 export function keepPlayed(key: string, server: string, session: PlaybackSession, element: HTMLAudioElement) {
   if (session.method !== 'direct') return false
   element.pause()
-  keep({ key, server, session, element }, KEPT_MS)
+  keep({ key, server, session, element, curve: null }, KEPT_MS)
   return true
 }
 

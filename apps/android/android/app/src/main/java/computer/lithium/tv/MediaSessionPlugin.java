@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.support.v4.media.MediaDescriptionCompat;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -40,6 +41,8 @@ import java.util.concurrent.Executors;
 @CapacitorPlugin(name = "MediaSession", permissions = @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS }))
 public class MediaSessionPlugin extends Plugin {
     private static final String CHANNEL = "playback";
+    /** `MetadataExtras.KEY_SUBTITLE_LINK_MEDIA_ID` of androidx.car.app, not worth the library for one name. */
+    private static final String ARTIST_LINK = "androidx.car.app.mediaextensions.KEY_SUBTITLE_LINK_MEDIA_ID";
     static MediaSessionCompat session;
     static Notification notification;
 
@@ -50,7 +53,7 @@ public class MediaSessionPlugin extends Plugin {
     private JSObject last;
     private static MediaSessionPlugin instance;
 
-    /** Shows what plays again (the car's Shuffle changed). */
+    /** Shows what plays again (the car's buttons or queue changed). */
     static void refresh() {
         MediaSessionPlugin plugin = instance;
         if (plugin != null) plugin.main.post(() -> plugin.publish(plugin.last));
@@ -96,6 +99,12 @@ public class MediaSessionPlugin extends Plugin {
                 @Override
                 public void onCustomAction(String action, android.os.Bundle extras) {
                     CarPlugin.play(action);
+                }
+
+                @Override
+                public void onSkipToQueueItem(long id) {
+                    org.json.JSONObject song = CarPlugin.player.optJSONArray("queue") == null ? null : CarPlugin.player.optJSONArray("queue").optJSONObject((int) id);
+                    if (song != null) CarPlugin.play(song.optString("id"));
                 }
 
                 @Override
@@ -182,17 +191,34 @@ public class MediaSessionPlugin extends Plugin {
         // A live station has no length, and so no seek bar.
         if (duration > 0) metadata.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, duration);
         if (artwork != null) metadata.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork);
+        JSObject car = CarPlugin.player;
+        // The artist's name on the car's player opens their albums.
+        org.json.JSONObject artist = car.optJSONObject("artist");
+        if (artist != null) metadata.putString(ARTIST_LINK, artist.optString("id"));
         session.setMetadata(metadata.build());
+        session.setQueueTitle("Up next");
+        session.setQueue(queue(car));
 
         long available = PlaybackStateCompat.ACTION_PLAY | PlaybackStateCompat.ACTION_PAUSE | PlaybackStateCompat.ACTION_PLAY_PAUSE | PlaybackStateCompat.ACTION_STOP | PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID;
         if (actions.contains("nexttrack")) available |= PlaybackStateCompat.ACTION_SKIP_TO_NEXT;
         if (actions.contains("previoustrack")) available |= PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS;
+        available |= PlaybackStateCompat.ACTION_SKIP_TO_QUEUE_ITEM;
         if (actions.contains("seekto") && duration > 0) available |= PlaybackStateCompat.ACTION_SEEK_TO;
         PlaybackStateCompat.Builder playback = new PlaybackStateCompat.Builder()
             .setActions(available)
             .setState(playing ? PlaybackStateCompat.STATE_PLAYING : PlaybackStateCompat.STATE_PAUSED, position, playing ? 1f : 0f);
-        Boolean shuffled = CarPlugin.shuffled;
-        if (shuffled != null) playback.addCustomAction("shuffle", shuffled ? "Shuffle off" : "Shuffle on", shuffled ? R.drawable.ic_shuffle_on : R.drawable.ic_shuffle);
+        if (!car.isNull("shuffled")) {
+            boolean on = car.optBoolean("shuffled");
+            playback.addCustomAction("shuffle", on ? "Shuffle off" : "Shuffle on", on ? R.drawable.ic_shuffle_on : R.drawable.ic_shuffle);
+        }
+        if (!car.isNull("favorite")) {
+            boolean on = car.optBoolean("favorite");
+            playback.addCustomAction("favorite", on ? "Remove from Favorites" : "Add to Favorites", on ? R.drawable.ic_favorite_on : R.drawable.ic_favorite);
+        }
+        if (!car.isNull("repeat")) {
+            String mode = car.optString("repeat");
+            playback.addCustomAction("repeat", "Repeat: " + (mode.equals("all") ? "the whole queue" : mode.equals("one") ? "this one" : "off"), mode.equals("one") ? R.drawable.ic_repeat_one : mode.equals("all") ? R.drawable.ic_repeat_on : R.drawable.ic_repeat);
+        }
         session.setPlaybackState(playback.build());
         session.setActive(true);
 
@@ -242,6 +268,18 @@ public class MediaSessionPlugin extends Plugin {
                 // Android 12+ refuses from the background: the session still works, without the service.
             }
         }
+    }
+
+    /** What comes next, as the car lists it; an item's id is its place in the list. */
+    private static List<MediaSessionCompat.QueueItem> queue(JSObject car) {
+        List<MediaSessionCompat.QueueItem> items = new java.util.ArrayList<>();
+        org.json.JSONArray songs = car.optJSONArray("queue");
+        for (int i = 0; songs != null && i < songs.length(); i++) {
+            org.json.JSONObject song = songs.optJSONObject(i);
+            if (song == null) continue;
+            items.add(new MediaSessionCompat.QueueItem(new MediaDescriptionCompat.Builder().setMediaId(song.optString("id")).setTitle(song.optString("title")).setSubtitle(song.optString("subtitle")).build(), i));
+        }
+        return items;
     }
 
     private static List<String> actions(JSObject state) {
