@@ -145,6 +145,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/pack-server.sh ${{ inputs.version }} ${{ matrix.triple }}
+      # shortcut: macOS only, the script reads .tar.gz; teach it .zip when Windows is back.
+      - name: The archive works on its own
+        if: runner.os == 'macOS'
+        run: sh scripts/check-server-archive.sh "target/pack/lithium-server-${{ inputs.version }}-${{ matrix.triple }}.tar.gz"
       # The Lithium Server app: the same server and FFmpeg, its own window and update feed.
       - name: The server, beside the Server app
         shell: bash
@@ -272,6 +276,10 @@ jobs:
       - name: Only glibc, at most the build's
         run: sh scripts/check-linux-binary.sh target/${{ matrix.triple }}/release/lithium-server "${{ matrix.cross }}"
       - run: sh scripts/pack-server.sh ${{ inputs.version }} ${{ matrix.triple }}
+      # Not 32-bit Arm's: it's cross-built, this machine can't run it.
+      - name: The archive works on its own
+        if: ${{ !matrix.cross }}
+        run: sh scripts/check-server-archive.sh "target/pack/lithium-server-${{ inputs.version }}-${{ matrix.triple }}.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: server-${{ matrix.triple }}

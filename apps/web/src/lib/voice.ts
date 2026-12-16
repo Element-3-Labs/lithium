@@ -14,14 +14,14 @@ import { spokenLanguage } from './language'
 
 /** Listening now, and what's heard so far (or last heard, for a moment after). */
 /** Where a voice command is: being heard, being worked out (the words final, the command running), or done. */
-export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: string; result?: string }
+export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: string; result?: string; failed?: boolean }
 export const voice = createStore<VoiceState | null>(null)
 
 let clearing: ReturnType<typeof setTimeout> | undefined
 /** The command is done: shows what happened ("Playing Daft Punk"), then the pill goes. Nothing is said aloud. */
-export function voiceDone(result: string) {
+export function voiceDone(result: string, failed = false) {
   clearTimeout(clearing)
-  voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))
+  voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result, failed }))
   clearing = setTimeout(() => voice.set(null), 2500)
 }
 /** Words for the quick finder to take (with when, so the same words twice still count). */
@@ -247,19 +247,20 @@ const PLAYER: Record<PlayerCommand, () => Reply> = {
   mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), { key: 'muted' }),
 }
 
-/** An agent's command in words ("play Sintel"), run like a voice command: what came of it, in words. */
+/** An agent's command in words ("play Sintel"), run like a voice command: what came of it, in words; rejected when nothing answers to them. */
 export function actForAgent(said: string, waitMs = 8000): Promise<string> {
   const before = voice.get()
-  return new Promise((resolve) => {
-    const finish = (result: string) => {
+  return new Promise((resolve, reject) => {
+    const finish = (result: string, failed = false) => {
       clearTimeout(late)
       unsubscribe()
-      resolve(result)
+      if (failed) reject(new Error(result))
+      else resolve(result)
     }
     const late = setTimeout(() => finish('Still working on it'), waitMs)
     const unsubscribe = voice.subscribe(() => {
       const now = voice.get()
-      if (now !== before && now?.phase === 'done') finish(now.result ?? 'Done')
+      if (now !== before && now?.phase === 'done') finish(now.result ?? 'Done', now.failed)
     })
     actOnSpeech(said)
   })

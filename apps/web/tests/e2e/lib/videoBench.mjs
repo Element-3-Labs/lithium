@@ -81,6 +81,14 @@ const scenarios = [
     bar: (m, r) => [...common(m, r), m.stallSeconds > 5 && 'stalled too long'],
   },
   {
+    // The player's own code fails to load, twice: asked again, as any request.
+    name: 'player code lost',
+    modes: ['converted'],
+    setup: ({ page }) => page.route(/\/assets\/hls-[^/]*\.js$/, (route) => route.abort('connectionreset'), { times: 2 }),
+    run: async ({ page }) => void (await page.waitForTimeout(10_000)),
+    bar: (m, r) => [...common(m, r), r.firstFrameSeconds > 20 && 'slow to start'],
+  },
+  {
     name: 'paused 100 s',
     modes: ['direct'],
     run: async ({ page }) => {
@@ -171,7 +179,7 @@ for (const name of browsers) {
       }
     })
     const net = await network(page, base)
-    await s.setup?.({ net })
+    await s.setup?.({ net, page })
     let row = { scenario: `${name} · ${mode} · ${s.name}`, failures: [] }
     try {
       await page.goto(`${base}/title/s-${encodeURIComponent(key)}-${film.id}`)

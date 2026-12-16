@@ -1015,11 +1015,23 @@ impl Scanner {
                     (new_nfo != nfo || new_mtime != mtime)
                         && !crate::metadata::storage::is_ours(&self.db, &self.shares, path).await
                 }
-                None => false,
+                // The owner's NFO was taken away: the providers' information comes back.
+                None => match &nfo {
+                    Some(path) => {
+                        !sqlx::query_scalar::<_, bool>(
+                            "SELECT EXISTS (SELECT 1 FROM written_files WHERE path = ?)",
+                        )
+                        .bind(path)
+                        .fetch_one(&self.db)
+                        .await?
+                    }
+                    None => false,
+                },
             };
             let colors = match &new_poster {
                 Some(source)
-                    if (new_poster != poster || colors_due) && !source.starts_with("embedded:") =>
+                    if (new_poster != poster || new_mtime != mtime || colors_due)
+                        && !source.starts_with("embedded:") =>
                 {
                     // On a share or a local disk alike.
                     match self.shares.read(source, POSTER_MAX_BYTES).await {
@@ -1126,7 +1138,10 @@ fn walk(
         if !visited.insert(identity(&dir)) {
             continue;
         }
-        if let Some(info) = known.get(&dir).filter(|info| info.mtime == mtime) {
+        // A folder named by a targeted scan is always listed: a file edited in place (a poster, an
+        // NFO) doesn't change its folder's date.
+        let named = only.is_some() && !trusted;
+        if let Some(info) = known.get(&dir).filter(|info| info.mtime == mtime && !named) {
             out.dirs.insert(dir.clone(), info.clone());
             out.unchanged.insert(dir.clone());
             let Some(kids) = children.get(dir.as_path()) else {

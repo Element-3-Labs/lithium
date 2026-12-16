@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useNav } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
-import { activeKey, entry, isAdminOf, servers } from '@/lib/servers'
+import { activeKey, entry, inUse, isAdminOf, servers } from '@/lib/servers'
 import { droppedTorrents, isTorrent } from '@/lib/torrentDrop'
 
 /** The server a dropped torrent goes to: the one being administered, else the active one, else any the user runs. */
 function target(): string | null {
   const here = location.pathname.match(/^\/server\/([^/]+)/)?.[1]
-  const candidates = [here && decodeURIComponent(here), activeKey(), ...servers.get().map((s) => s.key)]
+  const candidates = [here && decodeURIComponent(here), activeKey(), ...servers.get().filter(inUse).map((s) => s.key)]
   return candidates.find((key) => key && isAdminOf(entry(key))) ?? null
 }
 

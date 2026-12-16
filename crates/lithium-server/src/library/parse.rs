@@ -83,10 +83,7 @@ pub fn is_media(kind: LibraryKind, path: &Path, size: u64) -> bool {
 /// A trailer file, as Plex, Jellyfin and Radarr name them: `trailer.mkv`, `Heat (1995)-trailer.mkv`
 /// (or `.trailer`, `_trailer`), or any video in a `trailers` folder. It belongs to its title.
 pub fn is_trailer(path: &Path) -> bool {
-    let video = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+    let video = is_video(path);
     let stem = stem(path).to_lowercase();
     let in_trailers = path
         .parent()
@@ -236,6 +233,32 @@ pub fn stem(path: &Path) -> &str {
         .unwrap_or_default()
 }
 
+pub fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| VIDEO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// What follows a video's name (`stem`) in the name of a file next to it: `.en.srt` for
+/// "Heat.en.srt". None when it's named after something else ("Heatwave.srt").
+pub fn after_stem<'a>(name: &'a str, stem: &str) -> Option<&'a str> {
+    let (head, rest) = name.split_at_checked(stem.len())?;
+    (head.to_lowercase() == stem.to_lowercase() && !rest.starts_with(char::is_alphanumeric))
+        .then_some(rest)
+}
+
+/// Whether `name`, in a folder with the files `names`, goes with the video named `stem` rather than
+/// with another whose name starts the same: "Alien.Resurrection.srt" isn't Alien's.
+pub fn goes_with<'a>(name: &str, stem: &str, names: impl IntoIterator<Item = &'a str>) -> bool {
+    after_stem(name, stem).is_some()
+        && !names.into_iter().map(Path::new).any(|other| {
+            is_video(other)
+                && !is_trailer(other)
+                && self::stem(other).len() > stem.len()
+                && after_stem(name, self::stem(other)).is_some()
+        })
+}
+
 /// Folder names above the file, nearest first.
 fn parent_names(rel: &Path) -> Vec<String> {
     let mut names: Vec<String> = rel
@@ -333,6 +356,27 @@ mod tests {
         assert!(!is_trailer(&p("Trailer Park Boys (2001)/S01E01.mkv")));
         assert!(!is_trailer(&p("Heat (1995)/Heat (1995)-trailer.nfo")));
         assert!(!is_media(LibraryKind::Shows, &p("noext"), gb));
+    }
+
+    #[test]
+    fn files_go_with_the_video_they_are_named_after() {
+        let folder = [
+            "Alien.mkv",
+            "Alien-trailer.mp4",
+            "Alien.Resurrection.mkv",
+            "Alien.Resurrection.en.srt",
+        ];
+        let goes = |name, stem| goes_with(name, stem, folder);
+        assert_eq!(after_stem("Alien.en.srt", "alien"), Some(".en.srt"));
+        assert!(goes("Alien.en.srt", "Alien"));
+        assert!(goes("Alien - English.srt", "Alien"));
+        assert!(goes("Alien-trailer.mp4", "Alien"));
+        assert!(goes("Alien-trailer.srt", "Alien"));
+        assert!(!goes("Aliens.en.srt", "Alien"));
+        assert!(!goes("Alien.Resurrection.en.srt", "Alien"));
+        assert!(goes("Alien.Resurrection.en.srt", "Alien.Resurrection"));
+        assert!(!goes("Ali.srt", "Alien"));
+        assert_eq!(after_stem("é.srt", "ab"), None);
     }
 
     #[test]

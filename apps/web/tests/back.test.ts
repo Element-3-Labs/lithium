@@ -25,15 +25,17 @@ describe('goBack', () => {
     expect(back).not.toHaveBeenCalled()
   })
 
-  it('goes nowhere from Home opened first', () => {
+  it('goes nowhere from Home opened first, nor from the tray window', () => {
     history.replaceState({ idx: 0 }, '')
     const navigate = vi.fn()
     expect(goBack('/', navigate)).toBe(false)
+    expect(goBack('/tray', navigate)).toBe(false)
     expect(navigate).not.toHaveBeenCalled()
   })
 
-  it('shows Back everywhere but Home', () => {
+  it('shows Back everywhere but Home and the tray window', () => {
     expect(canGoBack('/')).toBe(false)
+    expect(canGoBack('/tray')).toBe(false)
     expect(canGoBack('/libraries/s/3')).toBe(true)
   })
 })

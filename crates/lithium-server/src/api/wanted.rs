@@ -91,7 +91,7 @@ pub struct AddWanted {
     pub kind: String,
     /// TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums).
     pub provider_id: String,
-    /// `all` (default), `future` (shows) or `none`.
+    /// `all` (default), `future` or `some` (shows: only the episodes checked) or `none`.
     pub monitor: Option<String>,
     pub quality_profile_id: Option<i64>,
     /// Search the indexers right away (default true).
@@ -107,7 +107,8 @@ pub struct EpisodeMonitor {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateWanted {
-    /// `all`, `future` (shows) or `none`; for shows, sets every episode accordingly.
+    /// `all`, `future` (shows) or `none`; for shows, sets every episode accordingly. `some`
+    /// (shows) keeps the episodes checked as they are, and leaves new ones out.
     pub monitor: Option<String>,
     /// Where later downloads are imported; files already imported stay.
     pub library_id: Option<i64>,
@@ -151,9 +152,9 @@ pub fn provider(kind: &str) -> &'static str {
 
 fn check_monitor(kind: &str, monitor: &str) -> Result<(), ApiError> {
     match (kind, monitor) {
-        (_, "all" | "none") | ("show", "future") => Ok(()),
+        (_, "all" | "none") | ("show", "future" | "some") => Ok(()),
         _ => Err(ApiError::BadRequest(
-            "monitor must be all, none, or future for shows".into(),
+            "monitor must be all, none, or (shows) future or some".into(),
         )),
     }
 }
@@ -238,6 +239,8 @@ async fn apply_monitor(
     monitor: &str,
 ) -> Result<(), ApiError> {
     let rule = match monitor {
+        // The episodes checked stay so.
+        "some" => return Ok(()),
         "all" => "season > 0",
         "future" => "season > 0 AND (air_date IS NULL OR air_date > date('now'))",
         _ => "0",
@@ -717,6 +720,13 @@ pub async fn update(
         .bind(e.episode)
         .execute(&mut *tx)
         .await?;
+    }
+    // "None", then an episode checked: that one is wanted, so the show is looked for again.
+    if body.episodes.iter().flatten().any(|e| e.monitored) {
+        sqlx::query("UPDATE wanted SET monitor = 'some' WHERE id = ? AND monitor = 'none'")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
     }
     tx.commit().await?;
     state

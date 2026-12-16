@@ -21,17 +21,18 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// WebSocket close codes (RFC 6455 §7.4).
 const CLOSE_GOING_AWAY: u16 = 1001;
+const CLOSE_POLICY: u16 = 1008;
 const CLOSE_TRY_AGAIN_LATER: u16 = 1013;
 
 /// A message for some device sessions only, and those sessions.
-type Targeted = (Arc<[i64]>, Arc<str>);
+pub(crate) type Targeted = (Arc<[i64]>, Arc<str>);
 
 /// Fan-out of server events to every connected client, and of targeted events (casting) to the
 /// connections of the device sessions they name.
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<Arc<str>>,
-    targeted: broadcast::Sender<Targeted>,
+    pub(crate) targeted: broadcast::Sender<Targeted>,
     shutdown: Arc<watch::Sender<bool>>,
     /// Open connections per device session.
     open: Arc<std::sync::Mutex<std::collections::HashMap<i64, usize>>>,
@@ -216,6 +217,10 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
                 Some(Ok(_)) => {}
             },
             _ = ping.tick() => {
+                // Signed in when it opened; a token revoked since hears nothing more.
+                if !crate::auth::session_lives(&state.db, session).await {
+                    return close(socket, CLOSE_POLICY, "signed out").await;
+                }
                 if last_pong.elapsed() > PONG_TIMEOUT
                     || !send(&mut socket, Message::Ping(Default::default())).await
                 {

@@ -35,6 +35,22 @@ describe('spatial navigation and the player bar', () => {
     expect(document.activeElement?.id).toBe('cover')
   })
 
+  it('OK on a radio button or a checkbox chooses it, without sending the form', () => {
+    installSpatialNav()
+    const sent = vi.fn((event: Event) => event.preventDefault())
+    for (const type of ['radio', 'checkbox']) {
+      document.body.innerHTML = `<form><input type="${type}" /><button>Send</button></form>`
+      const form = document.querySelector('form')!
+      form.addEventListener('submit', sent)
+      const input = document.querySelector('input')!
+      input.focus()
+      const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+      input.dispatchEvent(key)
+      expect([input.checked, key.defaultPrevented]).toEqual([true, true])
+    }
+    expect(sent).not.toHaveBeenCalled()
+  })
+
   it('holding Down jumps to the bar’s Play button', () => {
     installSpatialNav()
     page(true)

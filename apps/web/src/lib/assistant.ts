@@ -2,7 +2,8 @@ import type { Schemas } from '@lithium/api-client'
 import { type AssistantAction, type Exchange, messagesOf, parseRef, unwrap } from '@lithium/core'
 import { toast } from 'sonner'
 import { spokenLanguage } from './language'
-import { playableOf, playNow, addToQueue, queue, startRadio, shufflePlay } from './queue'
+import { currentNow } from './mediaSession'
+import { playableOf, playNow, addToQueue, startRadio, shufflePlay } from './queue'
 import { activeKey, api } from './servers'
 import { createStore } from './store'
 
@@ -58,13 +59,14 @@ function context(): Schemas['AssistantContext'] {
   const server = activeKey()
   const title = /^\/title\/([^/?#]+)/.exec(location.pathname)?.[1]
   const ref = title ? parseRef(decodeURIComponent(title)) : null
-  const now = queue.get()
-  const playing = now?.items[now.index]
+  const now = currentNow()
+  const playing = now?.ref ? parseRef(now.ref) : null
   return {
     page: location.pathname,
     title_id: ref?.by === 'server' && ref.server === server ? ref.id : null,
-    playing_id: playing && playing.server === server && !playing.preview ? playing.item.id : null,
-    // shortcut: no multi-person "Who's watching?" exists on the web yet; household picks ask the model to read every profile's tastes.
+    playing_id: playing?.by === 'server' && playing.server === server ? playing.id : null,
+    position: playing ? now!.position : null,
+    // shortcut: no multi-person "Who's watching?" exists on the web yet; household picks go by the household's profiles, which the server names to the model.
     watching_with: [],
   }
 }

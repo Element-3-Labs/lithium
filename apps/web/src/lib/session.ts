@@ -1,8 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { createClient, unwrap } from '@lithium/core'
 import { mode } from './connection'
 import { isDesktop, isOwnServer, startServer } from './desktop'
-import { activeKey, api, entry, isAdminOf, legacyServer, patchServer, probeServer, putServer, servers } from './servers'
+import { queue, remove as dropFromQueue } from './queue'
+import { activeKey, api, entry, inUse, isAdminOf, legacyServer, patchServer, probeServer, putServer, servers } from './servers'
 import { createStore } from './store'
 
 export { reachable } from './reachability'
@@ -98,7 +99,11 @@ export async function loadSession(force = false) {
 /** Turns a server off on this device (it keeps its sign-in), or on again (its sign-in is checked). */
 export async function setServerEnabled(key: string, on: boolean) {
   patchServer(key, { disabled: !on })
-  if (!on) return
+  if (!on) {
+    // Its songs leave the queue: they'd play on from it, then fail one after the other.
+    dropFromQueue(queue.get()?.items.filter((song) => song.server === key).map((song) => song.key) ?? [])
+    return
+  }
   try {
     patchServer(key, { user: await whoAmI(key) })
   } catch {
@@ -109,7 +114,9 @@ export async function setServerEnabled(key: string, on: boolean) {
 /** Signs out of one server (default: the active one). The device forgets the token, not the server. */
 export async function signOut(key = activeKey()) {
   if (!key) return
-  await api(key).POST('/api/v1/auth/logout').catch(() => {})
+  // Not through `api`: a server turned off here is signed out of too.
+  const server = entry(key)
+  if (server) await createClient(server.url, server.token).POST('/api/v1/auth/logout').catch(() => {})
   patchServer(key, { user: null, token: null })
 }
 
@@ -136,5 +143,5 @@ export function useSession() {
 /** Servers where the person is owner or admin: what the Server menu lists. */
 export function useAdministered() {
   const list = servers.use()
-  return list.filter((s) => isAdminOf(s))
+  return list.filter((s) => inUse(s) && isAdminOf(s))
 }

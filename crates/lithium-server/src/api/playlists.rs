@@ -425,6 +425,8 @@ pub async fn create(
         rules.as_deref(),
     )
     .await?;
+    // The person's other open apps list it at once.
+    changed(&state, id);
     crate::sync::stamp_playlist(&state, id).await?;
     Ok((
         StatusCode::CREATED,

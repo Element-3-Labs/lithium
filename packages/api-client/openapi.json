@@ -20716,7 +20716,7 @@
               "string",
               "null"
             ],
-            "description": "`all` (default), `future` (shows) or `none`."
+            "description": "`all` (default), `future` or `some` (shows: only the episodes checked) or `none`."
           },
           "provider_id": {
             "type": "string",
@@ -36093,7 +36093,7 @@
               "string",
               "null"
             ],
-            "description": "`all`, `future` (shows) or `none`; for shows, sets every episode accordingly."
+            "description": "`all`, `future` (shows) or `none`; for shows, sets every episode accordingly. `some`\n(shows) keeps the episodes checked as they are, and leaves new ones out."
           },
           "quality_profile_id": {
             "type": [

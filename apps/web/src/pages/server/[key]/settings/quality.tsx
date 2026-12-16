@@ -89,15 +89,21 @@ export default function Page() {
     setEditing(profile)
   }
 
-  /** Changes the allowed qualities; the cutoff follows when it is no longer allowed. */
+  /** Changes the allowed qualities; a cutoff no longer allowed becomes the best one left (of video, or of music). */
   function setQualities(allowed: string[]) {
-    setForm((f) => ({ ...f, qualities: allowed, cutoff: allowed.length && !allowed.includes(f.cutoff) ? allowed.at(-1)! : f.cutoff }))
+    setForm((f) => {
+      if (!allowed.length || allowed.includes(f.cutoff)) return { ...f, qualities: allowed }
+      const left = ladder.filter((q) => allowed.includes(q.id))
+      const audio = ladder.find((q) => q.id === f.cutoff)?.audio
+      return { ...f, qualities: allowed, cutoff: (left.filter((q) => q.audio === audio).at(-1) ?? left.at(-1)!).id }
+    })
   }
 
   async function save() {
     setError('')
     const body = {
       ...form,
+      qualities: allowedInOrder.map((q) => q.id),
       preferred: form.preferred
         .split('\n')
         .map((line) => line.split('='))

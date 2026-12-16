@@ -710,6 +710,24 @@ async fn shows_take_a_season_pack_and_monitor_episodes() {
         .send(Method::PATCH, &uri, Some(json!({ "monitor": "sometimes" })))
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // None, then one episode checked: that one is looked for, not left out with the show.
+    let (_, entry) = f
+        .send(Method::PATCH, &uri, Some(json!({ "monitor": "none" })))
+        .await;
+    assert_eq!(entry["missing"], 0);
+    let toggle = json!({ "episodes": [{ "season": 1, "episode": 2, "monitored": true }] });
+    let (_, entry) = f.send(Method::PATCH, &uri, Some(toggle)).await;
+    assert_eq!(entry["monitor"], "some");
+    let monitored = |entry: &serde_json::Value| -> Vec<bool> {
+        let episodes = entry["episodes"].as_array().unwrap();
+        episodes.iter().map(|e| e["monitored"] == true).collect()
+    };
+    assert_eq!(monitored(&entry), [false, true, false, false]);
+    let (_, entry) = f
+        .send(Method::PATCH, &uri, Some(json!({ "monitor": "some" })))
+        .await;
+    assert_eq!(monitored(&entry), [false, true, false, false]);
 }
 
 #[tokio::test]
@@ -974,6 +992,49 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     assert_eq!(
         std::fs::read_to_string(folder.join("The.Matrix.1999.720p.HDTV.mkv")).unwrap(),
         "owner's copy"
+    );
+}
+
+/// The owner's own file can have the very name and size of a release: an upgrade never deletes it.
+#[tokio::test]
+async fn an_upgrade_keeps_the_owners_file_found_where_a_download_goes() {
+    let f = fixture(true).await;
+    let uri = format!("/api/v1/libraries/{}", f.movies);
+    let replace = json!({ "replace_upgrades": true });
+    let (status, _) = f.send(Method::PATCH, &uri, Some(replace)).await;
+    assert_eq!(status, StatusCode::OK);
+    let wanted =
+        json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false });
+    let (_, movie) = f.add(wanted.clone()).await;
+    let own = f
+        .folder("movies")
+        .join("The Matrix (1999)/The Matrix (1999) - Blu-ray 1080p.mkv");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "owner's film, 1080p").unwrap();
+    let name = "The.Matrix.1999.1080p.BluRay.x264-GRP";
+    let file = format!("{name}.mkv");
+    let id = f
+        .finished(&movie, name, None, &[(&file, "the movie, in 1080p")])
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+
+    let (status, movie) = f.add(wanted).await;
+    assert_eq!(status, StatusCode::CREATED, "wanted again: {movie}");
+    let name = "The.Matrix.1999.2160p.WEB-DL.x265-UHD";
+    let file = format!("{name}.mkv");
+    let id = f
+        .finished(&movie, name, None, &[(&file, "the movie, in 4K")])
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert!(
+        own.with_file_name("The Matrix (1999) - WEB-DL 2160p.mkv")
+            .exists()
+    );
+    assert_eq!(
+        std::fs::read_to_string(&own).expect("the owner's file is still there"),
+        "owner's film, 1080p"
     );
 }
 

@@ -348,9 +348,11 @@ const ROTTEN_TOMATOES: &str =
      WHERE json_extract(sc.value, '$.source') = 'rotten_tomatoes')";
 
 /// The latest play by the user bound as `?1` of item `i` or of anything in it; null if never.
-const PLAYED: &str = "(SELECT max(u.last_played_at) FROM user_item_state u WHERE u.user_id = ?1 AND (
-       u.item_id = i.id OR u.item_id IN (SELECT c.id FROM items c WHERE c.parent_id = i.id)
-       OR u.item_id IN (SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = i.id)))";
+/// From the items to their states, not over the person's whole history for each one.
+const PLAYED: &str = "(SELECT max(u.last_played_at) FROM (SELECT i.id AS id
+       UNION ALL SELECT c.id FROM items c WHERE c.parent_id = i.id
+       UNION ALL SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = i.id) d
+     CROSS JOIN user_item_state u WHERE u.item_id = d.id AND u.user_id = ?1)";
 
 /// `ORDER BY` for a library listing: missing values last in either direction, then by title so
 /// pages never overlap.
@@ -585,7 +587,8 @@ fn item_columns() -> String {
     {track_gain} AS track_gain, {album_gain} AS album_gain,
     {CAN_DOWNLOAD} AS can_download,
     {} AS watched,
-    coalesce(s.play_count, 0) AS play_count, s.last_played_at,
+    coalesce(s.play_count, 0) AS play_count,
+    CASE WHEN i.kind IN ('show', 'season') THEN {PLAYED} ELSE s.last_played_at END AS last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
         translated("title"),
         translated("overview"),

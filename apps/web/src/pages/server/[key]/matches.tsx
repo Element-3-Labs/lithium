@@ -81,6 +81,7 @@ export default function Page() {
 
   /** Takes a row off the list once it's settled. */
   function settled(id: number) {
+    if (items?.find((m) => m.id === id)?.status === 'unmatched') setCounts((c) => ({ ...c, unmatched: Math.max(0, c.unmatched - 1) }))
     setItems((current) => current?.filter((m) => m.id !== id) ?? null)
     setTotal((n) => Math.max(0, n - 1))
   }
@@ -228,7 +229,7 @@ export default function Page() {
             </h3>
             <p className="text-sm text-muted-foreground">
               {counts.unmatched
-                ? `${plural(counts.unmatched, 'title')} weren’t found from their file names. An AI model can read those names and tell Lithium what to search; the providers still decide.`
+                ? `${plural(counts.unmatched, 'title')} ${counts.unmatched === 1 ? 'wasn’t' : 'weren’t'} found from the file name. An AI model can read it and tell Lithium what to search; the providers still decide.`
                 : 'Every title was found, or is being matched.'}
               {helper != null && ' New titles get this help as they’re added.'}
             </p>

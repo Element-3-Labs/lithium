@@ -123,6 +123,13 @@ pub async fn offer(
     ))
 }
 
+/// The servers left under `code`, which then works no more; none past its time.
+fn take(code: &str) -> Option<Vec<LinkedServer>> {
+    let mut offers = OFFERS.lock().expect("links lock");
+    offers.retain(|_, (_, at)| at.elapsed() < VALID_FOR);
+    offers.remove(code).map(|(servers, _)| servers)
+}
+
 /// Claims the servers left under `code` (once). Wrong codes are throttled like passwords.
 #[utoipa::path(
     post,
@@ -138,13 +145,8 @@ pub async fn claim(
 ) -> Result<Json<LinkBundle>, ApiError> {
     state.throttle.check(CLAIM_BUCKET)?;
     let code: String = body.code.chars().filter(char::is_ascii_digit).collect();
-    let found = {
-        let mut offers = OFFERS.lock().expect("links lock");
-        offers.retain(|_, (_, at)| at.elapsed() < VALID_FOR);
-        offers.remove(&code)
-    };
-    match found {
-        Some((servers, _)) => Ok(Json(LinkBundle { servers })),
+    match take(&code) {
+        Some(servers) => Ok(Json(LinkBundle { servers })),
         None => {
             state.throttle.failed(CLAIM_BUCKET);
             Err(ApiError::NotFound)
@@ -213,4 +215,32 @@ pub async fn rename_current(
         .execute(&state.db)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_code_stops_working_after_its_ten_minutes() {
+        let server = LinkedServer {
+            url: "http://192.168.1.20:8730".into(),
+            name: "Home".into(),
+            key: "k3y".into(),
+            token: "lit_a".into(),
+        };
+        // Letters: never a code handed out, which other tests may be doing.
+        let left = |code: &str, ago: Duration| {
+            let at = Instant::now().checked_sub(ago).expect("a clock past it");
+            OFFERS
+                .lock()
+                .unwrap()
+                .insert(code.into(), (vec![server.clone()], at));
+        };
+        left("fresh", VALID_FOR - Duration::from_secs(30));
+        left("expired", VALID_FOR);
+        assert!(take("expired").is_none());
+        assert_eq!(take("fresh").unwrap()[0].token, "lit_a");
+        assert!(take("fresh").is_none(), "a code works once");
+    }
 }

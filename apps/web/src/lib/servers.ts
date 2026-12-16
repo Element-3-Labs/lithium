@@ -113,11 +113,16 @@ export const pageFetch: typeof fetch = (input, init) => {
   )
 }
 
-/** {@link pageFetch} that tells the reachability store how server `key` answered: any answer means up. */
+/**
+ * {@link pageFetch} that tells the reachability store how server `key` answered: any answer means up.
+ * A server turned off on this device is sent nothing, whoever asks.
+ */
 const reportingFetch =
   (key: string): typeof fetch =>
-  (input, init) =>
-    pageFetch(input, init).then(
+  (input, init) => {
+    const server = servers.get().find((s) => s.key === key)
+    if (server?.disabled) return Promise.reject(new Error(`${server.name || 'This server'} is turned off on this device.`))
+    return pageFetch(input, init).then(
       (response) => {
         markReachable(key, true)
         return response
@@ -127,6 +132,7 @@ const reportingFetch =
         return Promise.reject(e)
       },
     )
+  }
 
 const clients = new Map<string, ApiClient>()
 let active: string | null = null

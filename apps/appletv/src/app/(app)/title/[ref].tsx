@@ -100,6 +100,7 @@ export default function Title() {
   const playingMusic = playQueue.use()
   /** This title on every server that has it; details come from the first. */
   const [sources, setSources] = useState<Source[]>([])
+  const shownCopy = useRef<Source>(undefined)
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [children, setChildren] = useState<MergedChild[]>([])
   const [childrenComing, setChildrenComing] = useState(0)
@@ -120,7 +121,9 @@ export default function Title() {
   const load = useCallback(async () => {
     setError('')
     try {
-      const found = await resolve(parsed, keys, apiFor)
+      let found = await resolve(parsed, keys, apiFor)
+      // Matched again as something else: this address named its old match, but the copy shown is still there.
+      if (!found.length && shownCopy.current) found = await resolve({ by: 'server', server: shownCopy.current.server, id: shownCopy.current.item.id }, keys, apiFor)
       const first = found[0]
       if (!first) return setNotFound(true)
       setNotFound(false)
@@ -128,6 +131,7 @@ export default function Title() {
       const loaded = await unwrap(apiFor(first.server).GET('/api/v1/items/{id}', { params: { path: { id: first.item.id } } }))
       // A song has no page of its own: its album's.
       if (loaded.kind === 'track' && loaded.parent_id != null) return router.replace(`/title/s-${first.server}-${loaded.parent_id}` as Href)
+      shownCopy.current = first
       setSources(found)
       setItem(loaded)
       const withChildren = found.filter((s) => s.item.child_count)

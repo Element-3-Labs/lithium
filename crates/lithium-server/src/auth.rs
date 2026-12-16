@@ -644,6 +644,18 @@ pub async fn resolve_session(
     }))
 }
 
+/// Whether a session still works: not signed out, revoked nor expired. A database error isn't a no.
+pub async fn session_lives(db: &SqlitePool, session_id: i64) -> bool {
+    sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
+        "SELECT 1 FROM sessions WHERE id = ? AND NOT ({})",
+        expired_sql("")
+    )))
+    .bind(session_id)
+    .fetch_optional(db)
+    .await
+    .map_or(true, |found| found.is_some())
+}
+
 /// WebSocket subprotocol prefix carrying a token: browsers can't set headers on a WebSocket,
 /// so apps on another origin offer `bearer.<token>` (and `lithium`, which the server picks).
 pub const WS_TOKEN_PROTOCOL: &str = "bearer.";

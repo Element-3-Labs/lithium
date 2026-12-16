@@ -183,8 +183,18 @@ impl Apps {
         if new {
             entry.connections += 1;
         }
-        let report = entry.report.clone();
+        let (report, user) = (entry.report.clone(), entry.user_id);
         self.tell_others(&live, events, session, report);
+        if new {
+            // It listed the others before it counted among them: what they changed since, it missed.
+            for (id, other) in live
+                .iter()
+                .filter(|(id, a)| a.user_id == user && **id != session)
+            {
+                let data = json!({ "id": id, "report": other.report });
+                events.publish_to(&[session], "app.report", data);
+            }
+        }
     }
 
     /// API token `session` of `user` follows that person's apps on one more event connection.
@@ -628,5 +638,29 @@ mod tests {
         ))
         .unwrap();
         assert!(sent.validate().is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_app_that_joins_hears_what_the_others_show() {
+        let (apps, events) = (Apps::default(), EventBus::default());
+        let mut heard = events.targeted.subscribe();
+        let alex = || (1, "Alex".to_owned());
+        apps.report(&events, 10, alex(), "Desk".into(), report(0, 1), true);
+        apps.report(
+            &events,
+            20,
+            (2, "Sam".into()),
+            "Sam".into(),
+            report(0, 0),
+            true,
+        );
+        assert!(heard.try_recv().is_err(), "no other app of theirs is open");
+        apps.report(&events, 11, alex(), "Laptop".into(), report(0, 0), true);
+        let mut told = Vec::new();
+        while let Ok((sessions, message)) = heard.try_recv() {
+            let event: Value = serde_json::from_str(&message).unwrap();
+            told.push((sessions.to_vec(), event["data"]["id"].as_i64().unwrap()));
+        }
+        assert_eq!(told, [(vec![10], 11), (vec![11], 10)]);
     }
 }

@@ -10,7 +10,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
-import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
+import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, sweepMedia, waitIdle } from './fixture.mjs'
 
 const web = join(repo, 'apps/web')
 const browsers = process.env.BROWSERS ?? 'chrome'
@@ -22,6 +22,8 @@ const one = browsers.split(',')[0]
  * `skip`: why it can't run here.
  */
 const golden1 = { servers: ['golden'] }
+/** Where a script's own stand-in for an outside service answers: the server is given it at its start, the script listens there. */
+const standIn = `http://127.0.0.1:${await freePort()}`
 const benchServer = {
   servers: ['golden'],
   before: async (c) => {
@@ -32,6 +34,16 @@ const benchServer = {
     await new Promise((r) => setTimeout(r, 2000))
     // The files scanned is enough: a lookup service that's down (MusicBrainz) can't hold the benchmark.
     await waitIdle(api, { metadata: false })
+  },
+}
+/** Downloads for real: the fixture, and a second server that seeds (lib/torrents.mjs), each on its own torrent port. */
+const torrentServers = {
+  servers: ['golden', 'owner'],
+  serverEnv: () => ({ LITHIUM_TORRENT_LOCAL: 'true' }),
+  env: (c) => ({ SEEDER_URL: c.urls[1], FILMS: join(c.out, 'films') }),
+  before: async (c) => {
+    mkdirSync(join(c.out, 'films'), { recursive: true })
+    for (const url of c.urls) await (await session(url)).put('/settings/downloads', { port: await freePort() })
   },
 }
 const appletvApp = process.env.APPLETV_APP ?? join(repo, 'apps/appletv/ios/build/dd/Build/Products/Release-appletvsimulator/Lithium.app')
@@ -47,6 +59,10 @@ const SCRIPTS = {
   'activity-log': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   agents: golden1,
   assistant: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie), ALBUM: String(c.fixture.album) }) },
+  // Its own film stays as it's named: TMDB is out of reach.
+  'recap-translate': { servers: ['golden'], serverEnv: () => ({ LITHIUM_TMDB_URL: 'http://127.0.0.1:9' }) },
+  // Its server reads a stand-in TMDB, served by the script.
+  'assistant-answers': { servers: ['golden'], serverEnv: () => ({ LITHIUM_TMDB_URL: process.env.E2E_TMDB_URL }), env: () => ({ TMDB_URL: process.env.E2E_TMDB_URL }) },
   'ai-matches': golden1,
   android: { skip: 'needs an Android device or emulator' },
   // The simulator build: `pnpm --filter appletv prebuild`, then the xcodebuild in lithium-tv-apps.yml; and `appium driver install xcuitest`.
@@ -234,18 +250,34 @@ const SCRIPTS = {
   'music-apps': golden1,
   // Stand-in Jellyfin and Navidrome (never real ones), at the addresses the script enters.
   'music-imports': { servers: ['golden'], env: () => ({ JELLYFIN_URL: process.env.E2E_JELLYFIN_URL, NAVIDROME_URL: process.env.E2E_NAVIDROME_URL }) },
+  // It starts its own servers; this one only holds a port.
+  configuration: { servers: ['blank'], env: (c) => ({ UI_DIR: c.ui }) },
   'plex-sync': golden1,
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'desktop-updates': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'discord-presence': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, LIBRARY: 'Music' }) },
+  // The script stops its server, at the end.
+  'tray-player': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], SERVER_PID: String(c.pids[0]), USER_NAME: 'alex', USER_PASSWORD: PASSWORD, ALBUM: String(c.fixture.album) }) },
   'notification-channels': golden1,
   'server-channels': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'fresh'), MEDIA: c.fixture.media }), before: (c) => mkdirSync(join(c.out, 'fresh'), { recursive: true }) },
+  // Its server reaches nothing on the internet (a proxy that refuses): titles have only what their files say.
+  'new-titles': {
+    servers: ['owner'],
+    serverEnv: () => ({ HTTPS_PROXY: 'http://127.0.0.1:9' }),
+    env: (c) => ({ FOLDER: join(c.out, 'media'), MEDIA: c.fixture.media }),
+  },
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'now-playing': golden1,
   'now-playing-gestures': golden1,
   offline: golden1,
   'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  // MusicBrainz and the Cover Art Archive are the script's own stand-in.
+  'lossless-covers': { servers: ['golden'], serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn, LITHIUM_COVER_ART_URL: standIn }), env: () => ({ MUSICBRAINZ_PORT: new URL(standIn).port }) },
+  matching: { servers: ['golden'], env: (c) => ({ MEDIA: c.fixture.media }) },
+  // Its own films, copies made by the script: it moves files for real.
+  organize: { servers: ['golden'], env: (c) => ({ MEDIA: c.fixture.media }) },
   overview: golden1,
+  'own-artwork': { servers: ['golden'], env: (c) => ({ MEDIA: c.fixture.media }) },
   'palette-catalog': golden1,
   palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
   'phone-apps': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
@@ -281,6 +313,7 @@ const SCRIPTS = {
     },
   },
   remember: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  'release-to-library': torrentServers,
   remote: golden1,
   'remove-completed': golden1,
   requests: golden1,
@@ -293,6 +326,8 @@ const SCRIPTS = {
       return { LITHIUM_LISTENBRAINZ_URL: fake, LITHIUM_LASTFM_URL: `${fake}/lastfm`, LITHIUM_LASTFM_AUTH_URL: `${fake}/lastfm-approve`, LITHIUM_LASTFM_KEY: 'e2e-key', LITHIUM_LASTFM_SECRET: 'e2e-secret' }
     },
   },
+  // OMDb is the script's own stand-in, at the address the server was given.
+  scores: { servers: ['golden'], serverEnv: () => ({ LITHIUM_OMDB_URL: standIn }), env: () => ({ OMDB_PORT: new URL(standIn).port }) },
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
   // Its server syncs with the stand-in Trakt (never the real one).
   'watch-history': {
@@ -301,17 +336,48 @@ const SCRIPTS = {
     env: () => ({ TRAKT_URL: process.env.E2E_TRAKT_URL }),
   },
   sidebar: { servers: ['golden'], before: sidebarFixture },
+  'sign-in-code': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'setup-skip': { servers: ['blank'] },
   splash: golden1,
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
-  streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
+  streaming: { servers: ['golden'], serverEnv: torrentServers.serverEnv, env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
   'torrent-drop': { servers: ['golden'] },
+  // OpenSubtitles is the script's own stand-in; a film arrives from a real (local) download.
+  subtitles: {
+    ...torrentServers,
+    serverEnv: () => ({ ...torrentServers.serverEnv(), LITHIUM_OPENSUBTITLES_URL: standIn }),
+    env: (c) => ({ ...torrentServers.env(c), SUBTITLES_PORT: new URL(standIn).port }),
+  },
+  'torrent-client': torrentServers,
+  'download-rules': torrentServers,
+  // A minute of the checks' schedule lasts a second.
+  'wanted-episodes': {
+    ...torrentServers,
+    serverEnv: () => ({ ...torrentServers.serverEnv(), LITHIUM_MONITOR_MINUTE_SECONDS: '1' }),
+    env: (c) => ({ ...torrentServers.env(c), SERIES: join(c.out, 'films') }),
+  },
   // B is stopped and started again by the script (its data folder and the UI to serve).
   'user-sync': { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1], B_DIR: c.dirs[1], UI_DIR: c.ui }), before: async (c) => {
       await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
       await (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' })
+    },
+  },
+  // Den (golden) and Claudy, with only the Discovery album, its covers and names from the files.
+  'server-off': {
+    servers: ['golden', 'owner'],
+    env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1], ALBUM_B: String(c.albumB) }),
+    before: async (c) => {
+      await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
+      const b = await session(c.urls[1])
+      await b.put('/settings/server', { name: 'Claudy' })
+      await b.post('/libraries', { name: 'Songs', kind: 'music', folders: [join(c.fixture.media, 'Music/Daft Punk')] })
+      for (let i = 0; i < 120 && !c.albumB; i++) {
+        await new Promise((r) => setTimeout(r, 250))
+        const [library] = await b.get('/libraries')
+        c.albumB = (await b.get(`/libraries/${library.id}/playable`))[0]?.album_id
+      }
     },
   },
   'stopped-session': { servers: ['golden'] },
@@ -399,7 +465,7 @@ async function runOne(name, ui, fixture) {
       }
       started.push(server)
     }
-    const ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), out, fixture, ui }
+    const ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), pids: started.map((s) => s.process.pid), out, fixture, ui }
     if (spec.app) {
       const app = await preview(ui)
       stops.push(app.stop)
@@ -430,6 +496,7 @@ async function runOne(name, ui, fixture) {
     return { name, result: 'failed', note: `setup: ${e.message}` }
   } finally {
     for (const stop of stops.reverse()) await stop()
+    sweepMedia(fixture.media)
     log.end()
   }
 }
@@ -455,6 +522,8 @@ async function fakeLrclib() {
   process.env.LITHIUM_LRCLIB_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeLrclib()
+// Where the assistant-answers script serves its stand-in TMDB.
+process.env.E2E_TMDB_URL = `http://127.0.0.1:${await freePort()}`
 // No server started here downloads the sonic model: the sonic script seeds its songs' sounds instead
 // (LITHIUM_SONIC_MODEL, a local model file, makes them really listen).
 process.env.LITHIUM_SONIC_MODEL_URL ??= 'http://127.0.0.1:9/sonic.onnx'

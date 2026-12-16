@@ -121,7 +121,7 @@ ws.onmessage = (e) => {
 }
 ```
 
-The server answers with `lithium` alone, never echoing the token. It pings every 30 seconds, and closes a connection that stops answering or falls too far behind. Reconnect when that happens.
+The server answers with `lithium` alone, never echoing the token. It pings every 30 seconds, and closes a connection that stops answering or falls too far behind. Reconnect when that happens. A revoked or expired token's connection closes too, within 30 seconds, with code `1008`.
 
 ## Versioning
 

@@ -43,6 +43,30 @@ fn number(text: &str) -> Option<f64> {
     text.trim().parse().ok()
 }
 
+/// Whether OMDb says `key` isn't one of its keys (it answers 401 for the daily limit too). False when
+/// it can't be asked.
+pub async fn unknown_key(http: &Http, key: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Refusal {
+        #[serde(rename = "Error", default)]
+        error: String,
+    }
+    let Ok(response) = http
+        .client
+        .get(format!("{}/", http.urls.omdb_api))
+        .query(&[("i", "tt0111161"), ("apikey", key)])
+        .send()
+        .await
+    else {
+        return false;
+    };
+    response.status() == reqwest::StatusCode::UNAUTHORIZED
+        && response
+            .json::<Refusal>()
+            .await
+            .is_ok_and(|r| r.error.starts_with("Invalid API key"))
+}
+
 /// Scores for an IMDb id; empty when OMDb doesn't know it. `Err(Refused)` on HTTP 401.
 pub async fn scores(http: &Http, key: &str, imdb: &str) -> Result<Vec<Score>> {
     http.omdb_limit.wait().await;

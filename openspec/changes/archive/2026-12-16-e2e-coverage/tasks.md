@@ -1,0 +1,4 @@
+- [x] 1 The map and its test
+- [x] 2 The missing scripts
+- [x] 3 Bugs they found, fixed
+- [x] 4 The whole suite passes, but `playback-direct` at 1 Mb/s (on `main` before too: the quality goes down one step at a time)

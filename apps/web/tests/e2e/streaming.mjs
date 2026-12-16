@@ -3,7 +3,7 @@
 // library and in Search, and presses Play: the player says what it's doing, then why it can't
 // play (nobody seeds the test release). The library's "Not available" filter is there for admins.
 // The library searches only the script's feed (its Indexers choice), and offers French and
-// English: the release names no language (English), so it leaves when English is turned off.
+// English: the release names no language (English), so it leaves when English is turned off; Sam's languages are his own.
 // Usage: BASE_URL=http://localhost:18802 TMDB_KEY=… BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/streaming.mjs
 // The server has an `alex` / "a long password" owner. TMDB is live (the key is set on the server);
 // the indexer is a Torznab feed this script serves, listing one 1080p release of The Matrix.
@@ -144,6 +144,20 @@ async function run(name, indexerUrl) {
     await page.getByRole('link', { name: /The Matrix/ }).first().waitFor({ state: 'detached' })
     if ((await english.getAttribute('aria-pressed')) !== 'false') throw new Error('English is still on')
     await page.screenshot({ path: `${out}/streaming-${name}-languages.png` })
+    step('Sam chooses his own: he still has the English title, and English stays his when Alex drops it')
+    const sam = (await api('/users', { token })).find((u) => u.username === 'sam')
+    await api(`/users/${sam.id}/libraries`, { method: 'PUT', token, body: { library_ids: [library.id] } })
+    const his = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+    await his.goto(`${base}/login`)
+    await his.getByLabel('Username').fill('sam')
+    await his.getByLabel('Password').fill('a long password')
+    await his.getByRole('button', { name: 'Sign in' }).click()
+    await his.waitForURL(`${base}/`)
+    await shown(his)
+    await his.goto(`${base}/libraries/${key}/${library.id}`)
+    await his.getByRole('link', { name: /The Matrix/ }).first().waitFor()
+    await his.getByRole('group', { name: 'Languages' }).getByRole('button', { name: 'English', pressed: true }).waitFor()
+    await his.context().close()
     await english.click()
     await page.getByRole('link', { name: /The Matrix/ }).first().waitFor()
     await page.goto(`${base}/search?q=matrix`)

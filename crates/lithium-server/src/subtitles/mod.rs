@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use sqlx::SqlitePool;
 
+use crate::library::parse;
+
 pub mod opensubtitles;
 pub mod sync;
 pub mod timing;
@@ -93,7 +95,7 @@ pub struct External {
     pub downloaded: Option<i64>,
 }
 
-fn is_subtitle(path: &Path) -> bool {
+pub fn is_subtitle(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
@@ -123,18 +125,21 @@ pub fn sidecars(fs: &crate::share::Blocking, video: &Path) -> Vec<External> {
     let (Some(dir), Some(stem)) = (video.parent(), video.file_stem()) else {
         return Vec::new();
     };
-    let stem = stem.to_string_lossy().to_lowercase();
+    let stem = stem.to_string_lossy();
     let Ok(entries) = fs.list(dir) else {
         return Vec::new();
     };
+    let names: Vec<String> = entries.iter().map(|(name, _)| name.clone()).collect();
     let mut found: Vec<External> = entries
         .into_iter()
         .map(|(name, _)| dir.join(name))
         .filter(|p| is_subtitle(p))
         .filter_map(|path| {
-            let name = path.file_name()?.to_string_lossy().to_lowercase();
-            let rest = name.strip_prefix(&stem)?.to_owned();
-            let (language, forced, hearing_impaired) = describe(&rest);
+            let name = path.file_name()?.to_string_lossy().into_owned();
+            if !parse::goes_with(&name, &stem, names.iter().map(String::as_str)) {
+                return None;
+            }
+            let (language, forced, hearing_impaired) = describe(parse::after_stem(&name, &stem)?);
             Some(External {
                 path,
                 language,
@@ -322,6 +327,10 @@ mod tests {
             "Movie (2010) - English SDH.srt",
             "Movie (2010).nfo",
             "Other.en.srt",
+            // Another film's, whose name starts the same.
+            "Movie (2010) Part 2.mkv",
+            "Movie (2010) Part 2.en.srt",
+            "Movie (2010)b.en.srt",
         ] {
             std::fs::write(dir.path().join(name), "").unwrap();
         }

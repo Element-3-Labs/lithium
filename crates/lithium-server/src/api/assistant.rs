@@ -465,8 +465,12 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
     if let Some(page) = &body.context.page {
         context.push(format!("The page shown: {page}"));
     }
+    let on_screen = match (body.context.title_id, &body.context.page) {
+        (None, Some(page)) => tools.title_of_page(page).await,
+        (id, _) => id,
+    };
     for (what, id) in [
-        ("The title on screen", body.context.title_id),
+        ("The title on screen", on_screen),
         ("What plays now", body.context.playing_id),
     ] {
         if let Some(id) = id
@@ -483,6 +487,28 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
     }
     if let Some(position) = body.context.position {
         context.push(format!("Playing at {} seconds.", position.round()));
+    }
+    let household: Vec<Value> = tools
+        .api(Method::GET, "/me/profiles", None)
+        .await
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    if household.len() > 1 {
+        let people: Vec<String> = household
+            .iter()
+            .filter_map(|p| {
+                Some(format!(
+                    "{} ({})",
+                    p["display_name"].as_str()?,
+                    p["uid"].as_str()?
+                ))
+            })
+            .collect();
+        context.push(format!(
+            "The profiles of their household (uids for `tastes`): {}",
+            people.join(", ")
+        ));
     }
     if !body.context.watching_with.is_empty() {
         context.push(format!(
@@ -622,9 +648,13 @@ fn plain_reply(reply: &str, shown: &[&str]) -> String {
     out.join("\n")
 }
 
-fn clip(mut text: String) -> String {
-    if text.len() > MAX_RESULT {
-        let mut end = MAX_RESULT;
+fn clip(text: String) -> String {
+    clip_to(text, MAX_RESULT)
+}
+
+fn clip_to(mut text: String, max: usize) -> String {
+    if text.len() > max {
+        let mut end = max;
         while !text.is_char_boundary(end) {
             end -= 1;
         }
@@ -854,6 +884,9 @@ impl Tools<'_> {
 
     async fn run(&self, call: &ToolCall) -> Result<String, String> {
         let args = &call.args;
+        if !args.is_object() && !args.is_null() {
+            return Err("the arguments must be a JSON object".into());
+        }
         let pairs = |keys: &[(&str, &str)]| {
             crate::mcp::query(
                 &keys
@@ -953,17 +986,48 @@ impl Tools<'_> {
                     .rev()
                     .take(60)
                     .collect();
-                let activity = self
-                    .api(Method::GET, "/server/activity-log", None)
-                    .await
-                    .unwrap_or_default();
-                let jobs = self
-                    .api(Method::GET, "/activity", None)
-                    .await
-                    .unwrap_or_default();
-                Ok(json!({ "warnings_and_errors": lines, "activity_log": serde_json::from_str::<Value>(&activity).unwrap_or_default(),
-                    "jobs": serde_json::from_str::<Value>(&jobs).unwrap_or_default() })
-                .to_string())
+                let read = async |path: &str| -> Value {
+                    self.api(Method::GET, path, None)
+                        .await
+                        .ok()
+                        .and_then(|text| serde_json::from_str(&text).ok())
+                        .unwrap_or_default()
+                };
+                let downloads = read("/downloads").await;
+                let failed: Vec<Value> = downloads["downloads"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|d| {
+                        ["error", "import_error", "stalled_minutes"]
+                            .iter()
+                            .any(|key| !d[key].is_null())
+                    })
+                    .map(|d| {
+                        json!({ "name": d["name"], "state": d["state"], "error": d["error"],
+                            "import_error": d["import_error"], "stalled_minutes": d["stalled_minutes"] })
+                    })
+                    .collect();
+                // Each part cut on its own: a long activity log must not push out the failures.
+                Ok([
+                    ("Downloads with a problem", json!(failed), 4000),
+                    (
+                        "Download engine error",
+                        downloads["engine_error"].clone(),
+                        500,
+                    ),
+                    ("Warnings and errors, newest first", json!(lines), 6000),
+                    ("Jobs", read("/activity").await, 3000),
+                    (
+                        "Activity log, newest first",
+                        read("/server/activity-log").await,
+                        2000,
+                    ),
+                ]
+                .into_iter()
+                .map(|(what, value, max)| format!("{what}: {}", clip_to(value.to_string(), max)))
+                .collect::<Vec<_>>()
+                .join("\n"))
             }
             "match_candidates" if admin => {
                 self.read(format!(
@@ -975,6 +1039,40 @@ impl Tools<'_> {
             }
             other => Err(format!("unknown tool {other}")),
         }
+    }
+
+    /// The title of a page opened by its provider id (`/title/tmdb-603`, `/title/thetvdb-81189~2e5`:
+    /// the apps' `titleRef` and `childRef`), as the person sees it here.
+    async fn title_of_page(&self, page: &str) -> Option<i64> {
+        let (provider, rest) = page.strip_prefix("/title/")?.split_once('-')?;
+        let provider = match provider {
+            "mb" => "musicbrainz",
+            "tmdb" | "imdb" | "thetvdb" | "tvmaze" | "musicbrainz" => provider,
+            _ => return None,
+        };
+        let (id, place) = rest
+            .split_once('~')
+            .map_or((rest, None), |(id, p)| (id, Some(p)));
+        let list = async |path: String| -> Option<Vec<Value>> {
+            serde_json::from_str(&self.api(Method::GET, &path, None).await.ok()?).ok()
+        };
+        let query = crate::mcp::query(&[(provider, Some(&json!(id)))]);
+        let found = list(format!("/items/lookup{query}")).await?;
+        // As the apps do: a title rather than an episode carrying the same id.
+        let mut at = found
+            .iter()
+            .find(|i| !matches!(i["kind"].as_str(), Some("season" | "episode" | "track")))
+            .or(found.first())?["id"]
+            .as_i64()?;
+        for number in place.into_iter().flat_map(|p| p.split('e')) {
+            let number: i64 = number.parse().ok()?;
+            at = list(format!("/items/{at}/children"))
+                .await?
+                .iter()
+                .find(|c| c["index_number"] == number)?["id"]
+                .as_i64()?;
+        }
+        Some(at)
     }
 
     /// Most played genres (the last year) and recent titles of the household's profiles.
@@ -1019,15 +1117,15 @@ impl Tools<'_> {
             .fetch_all(&self.state.db)
             .await
             .map_err(|e| e.to_string())?;
-            let recent: Vec<String> = sqlx::query_scalar(
-                "SELECT title FROM (
-                   SELECT CASE WHEN i.kind = 'episode' THEN b.title WHEN i.kind = 'track' THEN a.title
-                               ELSE i.title END AS title, max(p.started_at) AS at
-                   FROM plays p JOIN items i ON i.id = p.item_id
-                   LEFT JOIN items a ON a.id = i.parent_id LEFT JOIN items b ON b.id = a.parent_id
-                   WHERE p.user_id = ? GROUP BY 1)
-                 WHERE title IS NOT NULL ORDER BY at DESC LIMIT 12",
-            )
+            // Only titles the asker may see: a kid's answer never names a parent's film.
+            let recent: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT t.title FROM plays p JOIN items i ON i.id = p.item_id
+                 LEFT JOIN items a ON a.id = i.parent_id
+                 JOIN items t ON t.id = CASE i.kind WHEN 'episode' THEN a.parent_id WHEN 'track' THEN a.id ELSE i.id END
+                 WHERE p.user_id = ? AND {}
+                 GROUP BY t.id ORDER BY max(p.started_at) DESC LIMIT 12",
+                crate::library::item_visible("t", self.current)
+            )))
             .bind(id)
             .fetch_all(&self.state.db)
             .await
@@ -1144,6 +1242,9 @@ impl Tools<'_> {
             .flat_map(|s| s.items.iter().map(|i| i.title.as_str()))
             .collect();
         reply = plain_reply(&reply, &shown);
+        if reply.trim().is_empty() && sections.is_empty() && actions.is_empty() {
+            return Err(model_failed(ai::AiError("its answer was empty".into())));
+        }
         Ok(AssistantAnswer {
             reply,
             sections,
@@ -1164,7 +1265,8 @@ struct EpisodeSeen {
 }
 
 /// The show of item `id` (a show, season or episode) and, in order, its episodes the person
-/// watched up to their last one, then the next (without its overview: no spoilers).
+/// watched up to their last one, then the next. Only watched ones keep their overview (no spoilers):
+/// the one they are in the middle of isn't watched yet.
 async fn watched_episodes(
     state: &AppState,
     current: &CurrentUser,
@@ -1176,7 +1278,7 @@ async fn watched_episodes(
     }
     let all: Vec<EpisodeSeen> = sqlx::query_as(
         "SELECT e.id, s.index_number AS season, e.index_number AS episode, e.title, e.overview,
-                coalesce(st.watched, 0) OR coalesce(st.position, 0) > 0 AS watched
+                coalesce(st.watched, 0) AS watched
          FROM items e JOIN items s ON s.id = e.parent_id
          LEFT JOIN user_item_state st ON st.item_id = e.id AND st.user_id = ?
          WHERE s.parent_id = ? AND e.kind = 'episode'
@@ -1191,8 +1293,8 @@ async fn watched_episodes(
         Some(last) => all.into_iter().take(last + 2).collect(),
         None => all.into_iter().take(1).collect(),
     };
-    if let Some(next) = episodes.last_mut().filter(|e| !e.watched) {
-        next.overview = None;
+    for unseen in episodes.iter_mut().filter(|e| !e.watched) {
+        unseen.overview = None;
     }
     // The last 30 watched are enough to tell the story so far.
     let start = episodes.len().saturating_sub(31);
@@ -1233,8 +1335,10 @@ pub async fn recap(
             "Nothing watched yet: no recap needed.".into(),
         ));
     }
-    let next = episodes.iter().find(|e| !e.watched).map(|e| e.id);
-    let key = next.or(episodes.last().map(|e| e.id)).unwrap_or(show.id);
+    // The one after the last watched, not a special or an episode skipped on the way: those stay
+    // unwatched, and the recap kept under them would never move on.
+    let next = episodes.last().filter(|e| !e.watched).map(|e| e.id);
+    let key = next.unwrap_or(show.id);
     let language = body
         .language
         .or_else(|| current.user.spoken_language.clone())

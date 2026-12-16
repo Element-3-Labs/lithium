@@ -795,7 +795,8 @@ pub async fn refresh_movie(state: &AppState, wanted_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Fetches a show's episode list again. New episodes are monitored unless the show monitors nothing.
+/// Fetches a show's episode list again. New episodes are monitored unless the show monitors nothing,
+/// or only the episodes checked.
 pub async fn refresh_episodes(state: &AppState, wanted_id: i64) -> Result<()> {
     let Some(wanted) = find(&state.db, wanted_id).await? else {
         return Ok(());
@@ -804,7 +805,8 @@ pub async fn refresh_episodes(state: &AppState, wanted_id: i64) -> Result<()> {
         return Ok(());
     };
     let mut tx = crate::db::begin_write(&state.db).await?;
-    save_episodes(&mut tx, wanted_id, &show, wanted.monitor != "none").await?;
+    let monitor_new = !matches!(wanted.monitor.as_str(), "none" | "some");
+    save_episodes(&mut tx, wanted_id, &show, monitor_new).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE wanted SET title = ?, year = ?, poster_url = coalesce(?, poster_url), refreshed_at = {NOW} WHERE id = ?"
     )))
@@ -979,11 +981,17 @@ pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         // Looks every minute, so a changed interval applies without waiting out the old one.
         let mut last: Option<tokio::time::Instant> = None;
-        let mut minute = tokio::time::interval(Duration::from_secs(60));
+        // The e2e servers make a minute shorter, to see the checks come as often as set.
+        let length = std::env::var("LITHIUM_MONITOR_MINUTE_SECONDS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|&s: &u64| s > 0)
+            .unwrap_or(60);
+        let mut minute = tokio::time::interval(Duration::from_secs(length));
         loop {
             minute.tick().await;
             let minutes = super::torrents::rss_minutes(&state.db).await.unwrap_or(15);
-            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(minutes as u64 * 60)) {
+            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(minutes as u64 * length)) {
                 continue;
             }
             last = Some(tokio::time::Instant::now());

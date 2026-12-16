@@ -175,6 +175,7 @@ export default function WantedEntry() {
                         ? [
                             { value: 'all', label: 'All episodes' },
                             { value: 'future', label: 'Only new episodes' },
+                            { value: 'some', label: 'Only those checked' },
                             { value: 'none', label: 'None' },
                           ]
                         : [

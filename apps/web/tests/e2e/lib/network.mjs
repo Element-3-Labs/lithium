@@ -96,7 +96,8 @@ export function probeScript() {
   })
   let last = null
   setInterval(() => {
-    for (const el of document.querySelectorAll('audio,video')) watch(el)
+    // Not the launch splash's: its video isn't what the person plays.
+    for (const el of document.querySelectorAll('audio,video')) if (!el.closest('#splash')) watch(el)
     const playing = [...media].filter((el) => !el.paused && !el.ended)
     const el = playing[0] ?? (last && media.has(last) ? last : null)
     if (!el) return bench.samples.push({ t: performance.now(), none: true })

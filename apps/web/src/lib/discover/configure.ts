@@ -1,7 +1,7 @@
 import { unwrap } from '@lithium/core'
 import { configureProviders } from '@lithium/core/src/discover/tmdb'
 import { contentLanguage } from '../language'
-import { api, servers } from '../servers'
+import { api, inUse, servers } from '../servers'
 import { createStore } from '../store'
 
 /** Without a built-in key, the signed-in server that reads TMDB with its own (Settings → Posters and info). */
@@ -10,7 +10,7 @@ let checked: { servers: string; done: Promise<boolean> } | null = null
 
 /** Asks the signed-in servers, once per sign-in, which one reads TMDB for the app. */
 function serverReady(): Promise<boolean> {
-  const signedIn = servers.get().filter((s) => s.user).map((s) => s.key)
+  const signedIn = servers.get().filter(inUse).map((s) => s.key)
   const key = signedIn.join(' ')
   if (checked?.servers !== key) {
     const done = (async () => {

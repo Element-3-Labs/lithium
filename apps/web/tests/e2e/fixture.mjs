@@ -199,6 +199,7 @@ export async function golden(uiDir, log) {
     makeMedia(media)
     writeFileSync(join(media, '.done'), '')
   }
+  sweepMedia(media)
   rmSync(data, { recursive: true, force: true })
   const server = await startServer(data, uiDir, { log })
   try {
@@ -225,6 +226,11 @@ export async function golden(uiDir, log) {
   } finally {
     await server.stop()
   }
+}
+
+/** Removes the NFOs a script's "Fix match" left next to the shared media: the next library would believe them. */
+export function sweepMedia(media) {
+  for (const file of readdirSync(media, { recursive: true })) if (file.endsWith('.nfo')) rmSync(join(media, file), { force: true })
 }
 
 /** A fresh copy of the golden data folder for one script. */

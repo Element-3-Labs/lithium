@@ -1,6 +1,7 @@
 // Agents: a token made in Settings → Agents & API drives the open app through the MCP endpoint
 // (list_apps, app_navigate, app_command), the app shows that an agent is at work, and "Stop" turns
-// agent control off for this device (the app stays listed, closed to agents). The Everyday use
+// agent control off for this device (the app stays listed, closed to agents). It adds songs to the queue of what
+// the person plays, in words and by reference, without stopping the song; one that doesn't exist is said. The Everyday use
 // level says Home Assistant needs it, and such a token's event connection follows the app live.
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/agents.mjs
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
@@ -109,6 +110,41 @@ const chip = page.getByRole('status').filter({ hasText: 'An agent is using this 
 await chip.waitFor()
 if (!(await chip.textContent()).includes('E2E agent')) fail('the chip doesn’t name the token')
 await page.screenshot({ path: `${out}/agents-chip-${name}.png` })
+
+step('while an album plays, the agent adds songs to the queue, in words and by reference, and the music goes on')
+const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
+const find = async (title, kind) => {
+  const found = (await tool('api_call', { method: 'GET', path: '/search/everything', query: { q: title } })).items.find(({ item }) => item.title === title && item.kind === kind)
+  return found ? `s-${key}-${found.item.id}` : fail(`no ${kind} ${title} in the library`)
+}
+await tool('app_navigate', { app_id: app, path: `/title/${await find('Discovery', 'album')}` })
+await page.getByRole('heading', { level: 1, name: 'Discovery' }).waitFor()
+await page.getByRole('main').getByRole('button', { name: /^Play\b/ }).first().click()
+const bar = page.getByRole('region', { name: /^Now playing/ })
+await page.getByRole('region', { name: 'Now playing: One More Time' }).waitFor()
+const said = await tool('app_command', { app_id: app, text: 'queue Bliss' })
+if (!said.ok || !said.message.includes('Bliss')) fail(`queue in words: ${JSON.stringify(said)}`)
+const queueSongs = async (action, ...refs) => tool('api_call', { method: 'POST', path: `/apps/${app}/command`, body: { type: 'queue', action, refs } })
+const added = await queueSongs('next', await find('New Born', 'track'))
+if (!added.ok || !added.message.includes('New Born')) fail(`queue by reference: ${JSON.stringify(added)}`)
+
+step('a song it doesn’t have, or a film, is refused, and the queue stays as it was')
+const unknown = await tool('app_command', { app_id: app, text: 'queue Zzyzx Unheard' })
+if (unknown.ok || !/zzyzx unheard/i.test(unknown.message)) fail(`an unknown song: ${unknown.ok} ${unknown.message}`)
+await page.keyboard.press('Escape')
+await page.getByRole('dialog').waitFor({ state: 'detached' })
+const notMusic = await queueSongs('append', await find('Heat', 'movie'))
+if (notMusic.ok || !notMusic.message) fail(`a film in the music queue: ${JSON.stringify(notMusic)}`)
+await bar.getByRole('button', { name: /^Queue/ }).focus()
+await page.keyboard.press('Enter')
+const panel = page.getByRole('dialog', { name: 'Queue' })
+await panel.waitFor()
+const titles = await panel.locator('[data-act="play"]').evaluateAll((rows) => rows.map((r) => r.getAttribute('aria-label').replace(/^(Playing|Play from here): ([^,]+).*/, '$2')))
+if (titles.join() !== 'One More Time,New Born,Aerodynamic,Digital Love,Harder,Bliss') fail(`the queue: ${titles.join(', ')}`)
+if (!(await page.evaluate(() => [...document.querySelectorAll('audio')].some((a) => !a.paused)))) fail('the music stopped')
+await page.screenshot({ path: `${out}/agents-queue-${name}.png` })
+await page.keyboard.press('Escape')
+await panel.waitFor({ state: 'detached' })
 
 // The app stays listed (its person's other apps see it), marked as closed to agents, and refuses them.
 step('"Stop" turns agent control off: the app says so, and refuses agents')
