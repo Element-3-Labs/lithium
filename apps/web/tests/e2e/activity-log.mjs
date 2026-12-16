@@ -40,6 +40,7 @@ try {
   step('the server’s list has, under People, the Activity log, which opens on today')
   await page.goto(`${base}/server/${encodeURIComponent(key)}`)
   await shown(page)
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('button', { name: 'People' }).click()
   await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'People' }).getByRole('link', { name: 'Activity log' }).click()
   await page.getByRole('heading', { name: 'Activity log' }).waitFor()
   const lines = page.locator('main li')

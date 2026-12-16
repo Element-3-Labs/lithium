@@ -6,7 +6,7 @@ Implements the product principle "TV-usable" for settings.
 
 ## What Changes
 - Settings and server settings show their pages in one list on the left, in named groups
-  that open and close: open at first, then as the device left them.
+  that open and close: closed at first but for the page shown's, then as the device left them.
 - Personal settings, a flat list until now, get groups: You, App, Connections.
 - Keys: Up and Down walk the list, OK opens a page and keeps focus in the list, Right enters the page,
   Left comes back to the row of the page shown, then goes to the sidebar.

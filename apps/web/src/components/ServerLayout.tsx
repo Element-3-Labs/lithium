@@ -19,10 +19,10 @@ const MAIN = [
   { path: '/wanted', label: 'Wanted' },
 ]
 
-/** Under them, by what an admin is doing: how it's set up and looked after. */
+/** Under them, by what an admin is doing: how it's set up and looked after. No name is one of MAIN's: they look alike in the list. */
 const SETTING_GROUPS = [
   {
-    label: 'Libraries',
+    label: 'Library settings',
     pages: [
       { path: '/settings/metadata', label: 'Posters and info' },
       { path: '/matches', label: 'Matches' },
@@ -31,7 +31,7 @@ const SETTING_GROUPS = [
     ],
   },
   {
-    label: 'Downloads',
+    label: 'Downloading',
     pages: [
       { path: '/settings/indexers', label: 'Indexers' },
       { path: '/settings/quality', label: 'Release rules' },
