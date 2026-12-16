@@ -87,6 +87,36 @@ async fn events_reach_every_client() {
 }
 
 #[tokio::test]
+async fn a_new_playlist_is_told_to_the_other_apps() {
+    let (state, _dir) = common::state().await;
+    let server = serve(state).await;
+    let mut other = connect(&server).await;
+    next_json(&mut other).await;
+
+    let (addr, token) = &server;
+    let made: Value = reqwest::Client::new()
+        .post(format!("http://{addr}/api/v1/playlists"))
+        .bearer_auth(token)
+        .json(&json!({ "name": "Road trip" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let told = loop {
+        let event = next_json(&mut other).await;
+        if event["type"] != "me.synced" {
+            break event;
+        }
+    };
+    assert_eq!(
+        told,
+        json!({ "type": "playlist.changed", "data": { "id": made["id"] } })
+    );
+}
+
+#[tokio::test]
 async fn slow_client_is_closed_without_slowing_others() {
     const EVENTS: usize = 1500;
     let (state, _dir) = common::state().await;

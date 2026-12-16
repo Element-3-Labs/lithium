@@ -5562,7 +5562,7 @@ export interface components {
             kind: string;
             /** Format: int64 */
             library_id: number;
-            /** @description `all` (default), `future` (shows) or `none`. */
+            /** @description `all` (default), `future` or `some` (shows: only the episodes checked) or `none`. */
             monitor?: string | null;
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
             provider_id: string;
@@ -10860,7 +10860,10 @@ export interface components {
              * @description Where later downloads are imported; files already imported stay.
              */
             library_id?: number | null;
-            /** @description `all`, `future` (shows) or `none`; for shows, sets every episode accordingly. */
+            /**
+             * @description `all`, `future` (shows) or `none`; for shows, sets every episode accordingly. `some`
+             *     (shows) keeps the episodes checked as they are, and leaves new ones out.
+             */
             monitor?: string | null;
             /**
              * Format: int64
