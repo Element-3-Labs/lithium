@@ -49,6 +49,19 @@ await nav.getByRole('button', { name: 'Search or jump to' }).click()
 await page.getByRole('dialog', { name: 'Search or jump to' }).waitFor()
 await page.keyboard.press('Escape')
 
+step('the logo opens Home with a click, and never takes the focus')
+const logo = nav.getByRole('link', { name: 'Lithium' })
+const onLogo = () => logo.evaluate((el) => el === document.activeElement)
+await logo.click()
+await page.waitForURL(`${base}/`)
+await pageShown(page)
+if (await onLogo()) throw new Error('a click gives the logo the focus')
+for (const key of ['ArrowUp', 'ArrowLeft', 'Shift+Tab']) {
+  await nav.getByRole('button', { name: 'Customize the sidebar' }).focus()
+  await page.keyboard.press(key)
+  if (await onLogo()) throw new Error(`${key} gives the logo the focus`)
+}
+
 step('the settings icon beside the logo opens the sidebar’s settings in a dialog, on the same page')
 const customize = nav.getByRole('button', { name: 'Customize the sidebar' })
 const [logoBox, iconBox] = [await nav.getByRole('link', { name: 'Lithium' }).boundingBox(), await customize.boundingBox()]
