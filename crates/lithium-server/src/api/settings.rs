@@ -174,6 +174,14 @@ pub async fn update_metadata(
             .await?;
         state.metadata.resume_omdb();
     }
+    if body
+        .tmdb_api_key
+        .as_deref()
+        .is_some_and(|k| !k.trim().is_empty())
+    {
+        // Movies here that had a linked server's info for want of a key are matched now.
+        crate::linked::release(&state, None).await?;
+    }
     if added {
         // A new source can add details to everything matched so far.
         sqlx::query(

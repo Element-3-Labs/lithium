@@ -6,14 +6,16 @@
 //! through `start`. Sharing side: `admit` applies a link's limits to its plays.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow};
 use axum::body::{Body, Bytes};
 use axum::http::{Method, Request, StatusCode, header};
+use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -22,7 +24,10 @@ use crate::api::items::MediaFile;
 use crate::api::stream::PlaybackSession;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::ApiError;
+use crate::jobs::Control;
 use crate::library::parse;
+use crate::metadata::SETTING_TMDB_KEY;
+use crate::metadata::storage::Source;
 use crate::playback::decide::PlaybackRequest;
 
 /// The link protocol: both servers must speak the same.
@@ -35,6 +40,14 @@ const FULL_EVERY: Duration = Duration::from_secs(6 * 3600);
 pub const PAGE: i64 = 100;
 /// Plays kept per link for its activity.
 const RECENT_PLAYS: i64 = 20;
+/// Posters asked of a linked server at a time.
+const POSTERS_AT_ONCE: usize = 4;
+/// Live poster counts at most this often.
+const PROGRESS_EVERY: Duration = Duration::from_secs(1);
+/// Items `i` (of library `l`) whose poster is on their linked server and not stored here yet.
+/// Episodes wait to be shown: their pictures are many and seldom seen.
+pub const MISSING_POSTER: &str = "i.link_poster = 1 AND i.link_remote_id IS NOT NULL
+    AND i.poster IS NULL AND i.local_poster IS NULL AND i.kind != 'episode' AND l.artwork_storage != 'none'";
 /// The largest answer read from a linked server (a catalog page).
 const MAX_ANSWER: usize = 32 << 20;
 
@@ -270,46 +283,210 @@ pub async fn link(state: &AppState, id: i64) -> Result<Option<Link>, ApiError> {
 }
 
 /// Item `id`'s `kind` image (`poster` or `backdrop`) from the linked server it takes its info
-/// from, when that server has one; `None` too when it can't be reached (asked again next time).
+/// from, stored here per its library; `None` when that server has none or can't be reached
+/// (asked again next time).
 pub async fn artwork(state: &AppState, id: i64, kind: &str) -> Result<Option<Vec<u8>>, ApiError> {
+    match fetch_artwork(state, id, kind).await {
+        Ok(bytes) => Ok(bytes),
+        Err(Ok(e)) => Err(e),
+        Err(Err(e)) => {
+            tracing::debug!(
+                item = id,
+                error = describe(&e),
+                "linked artwork unavailable"
+            );
+            Ok(None)
+        }
+    }
+}
+
+/// `artwork`, with the linked server's failure told apart (`Err(Err)`).
+async fn fetch_artwork(
+    state: &AppState,
+    id: i64,
+    kind: &str,
+) -> Result<Option<Vec<u8>>, Result<ApiError, CallError>> {
     let row: Option<(i64, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT link_id, link_remote_id FROM items
          WHERE id = ? AND link_{kind} = 1 AND link_id IS NOT NULL AND link_remote_id IS NOT NULL"
     )))
     .bind(id)
     .fetch_optional(&state.db)
-    .await?;
+    .await
+    .map_err(|e| Ok(e.into()))?;
     let Some((link_id, remote)) = row else {
         return Ok(None);
     };
     let Some(link) = link(state, link_id)
-        .await?
+        .await
+        .map_err(Ok)?
         .filter(|l| l.status != "removed")
     else {
         return Ok(None);
     };
-    let path = format!("/api/v1/items/{remote}/images/{kind}");
-    match send(
+    let bytes = send(
         state,
         &link.server_key,
         Method::GET,
-        &path,
+        &format!("/api/v1/items/{remote}/images/{kind}"),
         Some(&link.token),
         None,
     )
     .await
+    .map_err(Err)?
+    .to_vec();
+    let stored = state
+        .metadata
+        .store_artwork(id, kind, Source::Bytes(bytes.clone()))
+        .await
+        .map_err(|e| Ok(e.into()))?;
+    if let Some(path) = stored
+        && kind == "poster"
     {
-        Ok(bytes) => Ok(Some(bytes.to_vec())),
-        Err(e) => {
-            tracing::debug!(link = link.id, item = id, error = ?e, "linked artwork unavailable");
-            Ok(None)
+        state.metadata.set_palette(id, path).await;
+    }
+    Ok(Some(bytes))
+}
+
+/// The job of copying from link `id`.
+fn job(id: i64) -> String {
+    format!("linked:{id}")
+}
+
+/// The links being copied from now (a JSON list, for queries).
+pub fn copying(state: &AppState) -> String {
+    let ids: Vec<i64> = state
+        .jobs
+        .list()
+        .jobs
+        .iter()
+        .filter_map(|j| j.id.strip_prefix("linked:")?.parse().ok())
+        .collect();
+    json!(ids).to_string()
+}
+
+fn start_job(state: &AppState, link: &Link) {
+    state.jobs.start(
+        &job(link.id),
+        &format!("Copying from {}", link.server_name),
+        0,
+        &[Control::Cancel, Control::Pause],
+    );
+}
+
+/// One run of posters per link: another asked meanwhile starts after it, with what's missing then.
+static FETCHING: LazyLock<Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(Default::default);
+
+/// Fetches link `id`'s missing posters in the background, and ends its job.
+fn fetch_posters(state: &AppState, id: i64) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let turn = FETCHING
+            .lock()
+            .expect("fetching lock")
+            .entry(id)
+            .or_default()
+            .clone();
+        let _turn = turn.lock().await;
+        let outcome = match posters(&state, id).await {
+            Ok(outcome) => outcome,
+            Err(e) => {
+                tracing::warn!(link = id, error = %e, "cannot fetch a linked server's posters");
+                "failed"
+            }
+        };
+        state.jobs.finish(&job(id), outcome);
+    });
+}
+
+/// Fetches link `id`'s missing posters, a few at a time. Returns how it ended: `done`, or
+/// `incomplete` when its server couldn't be reached (they resume once it's back).
+async fn posters(state: &AppState, id: i64) -> Result<&'static str, ApiError> {
+    let Some(link) = link(state, id).await?.filter(|l| l.status == "active") else {
+        return Ok("incomplete");
+    };
+    let missing: Vec<(i64, i64, String)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT i.id, i.library_id, i.title FROM items i JOIN libraries l ON l.id = i.library_id
+         WHERE i.link_id = ? AND {MISSING_POSTER} ORDER BY i.library_id, i.sort_title"
+    )))
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    if missing.is_empty() {
+        return Ok("done");
+    }
+    start_job(state, &link);
+    let job = job(id);
+    let mut left = missing.len() as i64;
+    let mut by_library: BTreeMap<i64, i64> = BTreeMap::new();
+    for (_, library, _) in &missing {
+        *by_library.entry(*library).or_default() += 1;
+    }
+    let tell = |library: i64, remaining: i64| {
+        state.events.publish(
+            "linked.progress",
+            json!({ "library_id": library, "remaining": remaining, "server": link.server_name }),
+        );
+    };
+    state.jobs.step(&job, None, left);
+    for (library, remaining) in &by_library {
+        tell(*library, *remaining);
+    }
+    let mut told = Instant::now();
+    let mut outcome = "done";
+    let mut fetched = futures_util::stream::iter(missing)
+        .map(|(item, library, title)| {
+            let job = &job;
+            async move {
+                state.jobs.hold(job).await;
+                if state.jobs.cancelled(job) {
+                    return (library, title, Ok(None));
+                }
+                (library, title, fetch_artwork(state, item, "poster").await)
+            }
+        })
+        .buffer_unordered(POSTERS_AT_ONCE);
+    while let Some((library, title, result)) = fetched.next().await {
+        if state.jobs.cancelled(&job) {
+            break;
+        }
+        match result {
+            Ok(_) => {}
+            Err(Err(e @ CallError::Unreachable(_))) => {
+                // The check that finds it back starts the posters again.
+                unreachable(state, id, &describe(&e)).await?;
+                outcome = "incomplete";
+                break;
+            }
+            // One picture that can't be had or read doesn't stop the others.
+            Err(Err(e)) => tracing::debug!(title, error = describe(&e), "no linked poster"),
+            Err(Ok(e)) => tracing::warn!(title, error = %e, "cannot store a linked poster"),
+        }
+        left -= 1;
+        state.jobs.step(&job, Some(title), left);
+        let remaining = by_library.entry(library).or_default();
+        *remaining -= 1;
+        if told.elapsed() >= PROGRESS_EVERY || *remaining == 0 {
+            told = Instant::now();
+            tell(library, *remaining);
         }
     }
+    drop(fetched);
+    for library in by_library.keys() {
+        tell(*library, 0);
+        state
+            .events
+            .publish("metadata.updated", json!({ "library_id": library }));
+    }
+    Ok(outcome)
 }
 
 /// Checks every link every minute, copying a catalog that changed (all of them every 6 hours).
+/// Posters a restart interrupted go on.
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
+        let mut resumed = false;
         let mut full_at = Instant::now() + FULL_EVERY;
         loop {
             tokio::time::sleep(CHECK_EVERY).await;
@@ -326,7 +503,11 @@ pub fn spawn(state: AppState) {
                 if let Err(e) = sync(&state, id, full).await {
                     tracing::warn!(link = id, error = %e, "cannot copy a linked server's catalog");
                 }
+                if !resumed {
+                    fetch_posters(&state, id);
+                }
             }
+            resumed = true;
         }
     });
 }
@@ -411,7 +592,8 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
     .execute(&state.db)
     .await?;
 
-    if full || link.stamp.as_deref() != Some(shared.stamp.as_str()) {
+    let copy = full || link.stamp.as_deref() != Some(shared.stamp.as_str());
+    if copy {
         let libraries: Vec<(i64, i64, i64)> = sqlx::query_as(
             "SELECT id, remote_id, target_library_id FROM link_libraries
              WHERE link_id = ? AND target_library_id IS NOT NULL",
@@ -419,11 +601,23 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
         .bind(id)
         .fetch_all(&state.db)
         .await?;
+        if !libraries.is_empty() {
+            start_job(state, &link);
+        }
         for (link_library, remote, target) in libraries {
             match copy_library(state, &link, link_library, remote, target).await {
-                Ok(items) => touched.extend(items),
-                Err(Ok(e)) => return Err(e),
+                Ok(items) => {
+                    touched.extend(items);
+                    state
+                        .events
+                        .publish("metadata.updated", json!({ "library_id": target }));
+                }
+                Err(Ok(e)) => {
+                    state.jobs.finish(&job(id), "failed");
+                    return Err(e);
+                }
                 Err(Err(e)) => {
+                    state.jobs.finish(&job(id), "incomplete");
                     tidy(state, touched).await?;
                     return unreachable(state, id, &describe(&e)).await;
                 }
@@ -435,7 +629,12 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
             .execute(&state.db)
             .await?;
     }
-    tidy(state, touched).await
+    tidy(state, touched).await?;
+    // Back after an outage: the posters it interrupted.
+    if copy || link.status == "unreachable" {
+        fetch_posters(state, id);
+    }
+    Ok(())
 }
 
 fn describe(e: &CallError) -> String {
@@ -480,6 +679,7 @@ pub async fn forget(state: &AppState, id: i64) -> Result<(), ApiError> {
         .bind(id)
         .execute(&state.db)
         .await?;
+    release(state, Some(id)).await?;
     tidy(state, touched).await
 }
 
@@ -547,6 +747,7 @@ async fn copy_library(
         .await
         .map_err(Err)?;
         for title in &page.titles {
+            state.jobs.step(&job(link.id), Some(title.title.clone()), 0);
             made |= place(
                 state,
                 link.id,
@@ -637,8 +838,9 @@ async fn place(
             .await?
         }
     };
-    let linked =
-        !has_own_files(state, id).await? && copy_info(state, link_id, id, item_kind, title).await?;
+    let own = has_own_files(state, id).await?;
+    let linked = (!own || needs_info(state, id).await?)
+        && copy_info(state, link_id, id, item_kind, title, own).await?;
     if !linked {
         // The linked server's artwork, where this title has none of its own yet.
         let (poster, backdrop) = (
@@ -702,14 +904,44 @@ async fn has_own_files(state: &AppState, id: i64) -> Result<bool, ApiError> {
     .await?)
 }
 
-/// Makes `id`, a title here only through link `link_id`, take its info from `title` when it
-/// changed there (fields an admin locked stay). Returns false when another link gives it its info.
+/// Whether `id`, a movie with files here, can't be matched here: no TMDB key, no NFO, no match yet.
+async fn needs_info(state: &AppState, id: i64) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar(
+        "SELECT kind = 'movie' AND local_nfo IS NULL AND metadata_status IN ('pending', 'failed', 'linked')
+            AND NOT EXISTS (SELECT 1 FROM settings WHERE key = ? AND value != '')
+         FROM items WHERE id = ?",
+    )
+    .bind(SETTING_TMDB_KEY)
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?)
+}
+
+/// Gives movies with files here that took a linked server's info (any's, or `link`'s) back to this
+/// server's own matching. They keep that info until matched.
+pub async fn release(state: &AppState, link: Option<i64>) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE items SET metadata_status = 'pending', link_id = NULL, link_remote_id = NULL,
+            link_updated = NULL, link_poster = 0, link_backdrop = 0
+         WHERE kind = 'movie' AND metadata_status = 'linked' AND (?1 IS NULL OR link_id = ?1)
+           AND EXISTS (SELECT 1 FROM media_files f WHERE f.item_id = items.id)",
+    )
+    .bind(link)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Makes `id` take its info from `title` of link `link_id` when it changed there (fields an admin
+/// locked stay; with files of its `own`, so does the key their scan finds it by). Returns false
+/// when another link gives it its info.
 async fn copy_info(
     state: &AppState,
     link_id: i64,
     id: i64,
     kind: &str,
     title: &CatalogTitle,
+    own: bool,
 ) -> Result<bool, ApiError> {
     let mine: Option<i64> = sqlx::query_scalar(
         "UPDATE items SET link_id = ?1, link_remote_id = ?2, link_poster = ?3, link_backdrop = ?4,
@@ -727,7 +959,7 @@ async fn copy_info(
         return Ok(false);
     }
     let changed = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE items SET title = {}, sort_title = {}, match_key = ?3, year = {}, overview = {},
+        "UPDATE items SET title = {}, sort_title = {}, match_key = CASE WHEN ?19 THEN match_key ELSE ?3 END, year = {}, overview = {},
             air_date = {}, tagline = {}, genres = {}, studios = {}, external_ids = ?10,
             provider_id = ?11, content_rating = ?12, min_age = ?13, runtime = ?14, scores = ?15,
             trailer_key = ?16, link_updated = ?17, metadata_updated_at = {NOW},
@@ -760,6 +992,7 @@ async fn copy_info(
     .bind(&title.trailer_key)
     .bind(&title.updated)
     .bind(id)
+    .bind(own)
     .execute(&state.db)
     .await?
     .rows_affected()

@@ -131,6 +131,10 @@ pub struct LibraryStats {
     pub images_generating: i64,
     /// Music whose genres are still being read (tags, MusicBrainz).
     pub genres_reading: i64,
+    /// Posters still being fetched from a linked server, while its copy runs.
+    pub linked_fetching: i64,
+    /// That server's name.
+    pub linked_from: Option<String>,
     /// Up to eight top-level items for card artwork: items with posters first, newest matches first.
     #[sqlx(skip)]
     pub samples: Vec<LibrarySample>,
@@ -199,9 +203,16 @@ async fn with_folders(
             (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND images_pending != 0) AS images_generating,
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND (genre_pending != 0 OR mb_genres_pending != 0)) AS genres_reading"
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND (genre_pending != 0 OR mb_genres_pending != 0)) AS genres_reading,
+            (SELECT count(*) FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.library_id = ?1
+                AND i.link_id IN (SELECT value FROM json_each(?2)) AND {missing}) AS linked_fetching,
+            (SELECT k.server_name FROM links k WHERE k.id IN (SELECT value FROM json_each(?2))
+                AND EXISTS (SELECT 1 FROM items i JOIN libraries l ON l.id = i.library_id
+                    WHERE i.library_id = ?1 AND i.link_id = k.id AND {missing}) LIMIT 1) AS linked_from",
+        missing = crate::linked::MISSING_POSTER,
     )))
     .bind(row.id)
+    .bind(crate::linked::copying(state))
     .fetch_one(&state.db)
     .await?;
     stats.samples = sqlx::query_as(sqlx::AssertSqlSafe(format!(

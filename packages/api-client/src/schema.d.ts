@@ -8016,6 +8016,13 @@ export interface components {
             item_count: number;
             /**
              * Format: int64
+             * @description Posters still being fetched from a linked server, while its copy runs.
+             */
+            linked_fetching: number;
+            /** @description That server's name. */
+            linked_from?: string | null;
+            /**
+             * Format: int64
              * @description Items whose metadata is still pending (not failed): the matcher is still at work.
              */
             metadata_fetching: number;
