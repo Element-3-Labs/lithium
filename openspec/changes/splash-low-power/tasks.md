@@ -2,3 +2,4 @@
 - [x] 2 iPhone: the launch screen stays until `splashDrawn`
 - [x] 3 e2e: `apps/web/tests/e2e/splash.mjs`, a refused video
 - [x] 4 Checked in the iPhone simulator, with the video allowed and refused
+- [x] 5 No black flash: the still stays under the video (web, Apple TV), the web video fades in; `splash.mjs`, and launches recorded in the iPhone and Apple TV simulators

@@ -2,7 +2,7 @@ import { router, Stack, usePathname } from 'expo-router'
 import { assistantOpen, loadAssistantButton } from '@/lib/assistant'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, BackHandler, StyleSheet, TVEventControl, useTVEventHandler } from 'react-native'
+import { Animated, BackHandler, Image, StyleSheet, TVEventControl, useTVEventHandler } from 'react-native'
 import Video from 'react-native-video'
 import { ArtworkProvider } from '@/lib/artwork'
 import { loadReceiverSettings, useCastReceiver } from '@/lib/cast'
@@ -89,6 +89,8 @@ function Splash() {
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', alignItems: 'center', justifyContent: 'center', opacity }]}>
       {/* On black, as the video's own ground (web index.html's #splash). CSS px on the web: 250 points, not scaled for TV. */}
+      {/* Its first frame, under the video: until the player has drawn one, it would show as a black flash. */}
+      <Image source={require('../../assets/images/splash-logo.png')} style={{ position: 'absolute', width: 250, height: 250 }} />
       <Video source={require('../../assets/splash.mp4')} muted paused={still || !playing} onEnd={() => setPlayed(true)} onError={() => setPlayed(true)} resizeMode="contain" style={{ width: 250, height: 250 }} />
     </Animated.View>
   )
