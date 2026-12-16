@@ -1,6 +1,6 @@
 import { unwrap } from '@lithium/core'
 import { History } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
@@ -12,6 +12,7 @@ import { api } from '@/lib/servers'
  */
 export default function RecapButton({ server, item, title, size = 'lg', className }: { server: string; item: number; title: string; size?: 'lg' | 'default'; className?: string }) {
   assistantInfo.use()
+  const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [recap, setRecap] = useState<{ text?: string; error?: string } | null>(null)
   if (!assistantReady()) return null
@@ -25,11 +26,17 @@ export default function RecapButton({ server, item, title, size = 'lg', classNam
   }
   return (
     <>
-      <Button size={size} variant="secondary" className={className} onClick={show}>
+      <Button ref={button} size={size} variant="secondary" className={className} onClick={show}>
         <History /> Previously on…
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+        <DialogContent
+          className="max-h-[85dvh] overflow-y-auto sm:max-w-xl"
+          onCloseAutoFocus={(e) => {
+            e.preventDefault()
+            button.current?.focus()
+          }}
+        >
           <DialogTitle>Previously on {title}</DialogTitle>
           <DialogDescription>Up to where you are, nothing after.</DialogDescription>
           {!recap ? (

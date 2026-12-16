@@ -447,8 +447,13 @@ async fn previously_on_recaps_what_was_watched_without_spoilers() {
            (12, 1, 11, 'episode', 'Pilot', 'p', 'p', 'x', 1, 'They meet.'),
            (13, 1, 11, 'episode', 'Plan', 'q', 'q', 'x', 2, 'The heist is planned.'),
            (14, 1, 11, 'episode', 'Twist', 'r', 'r', 'x', 3, 'SPOILER: it was a trap.')",
-        "INSERT INTO user_item_state (user_id, item_id, watched) SELECT id, 12, 1 FROM users",
-        "INSERT INTO user_item_state (user_id, item_id, watched) SELECT id, 13, 1 FROM users",
+        "INSERT INTO items (id, library_id, parent_id, kind, title, sort_title, match_key, added_at, index_number, overview) VALUES
+           (20, 1, 10, 'season', 'Specials', 's0', 's0', 'x', 0, NULL),
+           (21, 1, 20, 'episode', 'Behind the scenes', 'b', 'b', 'x', 1, 'SPOILER: how the trap was filmed.')",
+        "INSERT INTO user_item_state (user_id, item_id, watched, last_played_at) SELECT id, 12, 1, '2026-01-01T00:00:00Z' FROM users",
+        "INSERT INTO user_item_state (user_id, item_id, watched, last_played_at) SELECT id, 13, 1, '2026-01-02T00:00:00Z' FROM users",
+        // In the middle of the next one: not watched, so not told.
+        "INSERT INTO user_item_state (user_id, item_id, position, last_played_at) SELECT id, 14, 60, '2026-01-03T00:00:00Z' FROM users",
     ] {
         sql(&state, statement).await;
     }
@@ -482,6 +487,160 @@ async fn previously_on_recaps_what_was_watched_without_spoilers() {
     .await;
     assert_eq!(again["recap"], "They planned a heist.");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+    // The show says when it was last played (its latest episode): what offers the recap.
+    let show = json(call(&app, Method::GET, "/api/v1/items/10", Some(&owner), None).await).await;
+    assert_eq!(show["last_played_at"], "2026-01-03T00:00:00Z");
+
+    // The finale watched, the special never: a new recap, then kept.
+    sql(
+        &state,
+        "UPDATE user_item_state SET watched = 1, position = 0 WHERE item_id = 14",
+    )
+    .await;
+    sql(
+        &state,
+        "UPDATE items SET overview = 'They escape.' WHERE id = 14",
+    )
+    .await;
+    for _ in 0..2 {
+        let ask = json!({ "item_id": 10, "language": "en" });
+        let uri = "/api/v1/assistant/recap";
+        let last = json(call(&app, Method::POST, uri, Some(&owner), Some(ask)).await).await;
+        assert_eq!(last["next_id"], Value::Null);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+}
+
+/// A stand-in model that keeps what it's sent: "run <tool> <arguments>" calls that tool then
+/// answers "done"; anything else gets an empty answer.
+async fn recorder(seen: Arc<std::sync::Mutex<Vec<Value>>>) -> String {
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |axum::Json(body): axum::Json<Value>| {
+            let seen = seen.clone();
+            async move {
+                let messages = body["messages"].as_array().unwrap();
+                let last = messages.last().unwrap();
+                let (name, args) = match last["content"].as_str().unwrap().strip_prefix("run ") {
+                    Some(run) if last["role"] == "user" => run.split_once(' ').unwrap(),
+                    _ if last["role"] == "tool" => ("answer", r#"{"reply":"done"}"#),
+                    _ => ("answer", "{\"reply\": \"cut sho"),
+                };
+                let reply = json!({ "choices": [{ "message": { "content": null, "tool_calls": [
+                    { "id": "c", "type": "function", "function": { "name": name, "arguments": args } }] } }] });
+                seen.lock().unwrap().push(body);
+                axum::Json(reply)
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+#[tokio::test]
+async fn the_model_gets_the_page_the_household_and_what_failed() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (kid_id, kid) = create_user(&app, &owner, "kid", "user").await;
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let base = recorder(seen.clone()).await;
+    let model = json!({ "name": "Local", "kind": "openai_compatible", "endpoint": format!("{base}/v1"), "model": "m" });
+    let uri = "/api/v1/models";
+    let id =
+        json(call(&app, Method::POST, uri, Some(&owner), Some(model)).await).await["id"].clone();
+    let uri = "/api/v1/assistant/settings";
+    let settings = json!({ "enabled": true, "default_model": id });
+    call(&app, Method::PUT, uri, Some(&owner), Some(settings)).await;
+    for statement in [
+        "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'All', 'shows', 'x')",
+        "INSERT INTO items (id, library_id, parent_id, kind, title, sort_title, match_key, added_at, index_number, min_age, external_ids) VALUES
+           (9, 1, NULL, 'movie', 'Heat', 'heat', 'heat', 'x', NULL, 17, '{\"tmdb\":\"949\"}'),
+           (8, 1, NULL, 'movie', 'Up', 'up', 'up', 'x', NULL, 0, '{}'),
+           (10, 1, NULL, 'show', 'Crew', 'crew', 'crew', 'x', NULL, 0, '{\"thetvdb\":\"77\"}'),
+           (11, 1, 10, 'season', 'Season 2', 's2', 's2', 'x', 2, NULL, '{}'),
+           (12, 1, 11, 'episode', 'Pilot', 'p', 'p', 'x', 5, NULL, '{}')",
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration) SELECT 1, 9, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 'x', 0, 1 FROM json_each('[' || substr(replace(hex(zeroblob(150)), '00', ',1'), 2) || ']')",
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration) VALUES (1, 8, '2026-01-01T00:00:00Z', 'x', 0, 1)",
+        "INSERT INTO downloads (info_hash, name, source, state, error, added_at) VALUES ('aa', 'Dusk.2001', 'magnet:', 'failed', 'the disk is full', 'x')",
+    ] {
+        sql(&state, statement).await;
+    }
+    let child = format!("UPDATE users SET profile_of = 1, max_age = 8 WHERE id = {kid_id}");
+    sql(&state, &child).await;
+    sql(
+        &state,
+        &format!("INSERT INTO library_access (user_id, library_id) VALUES ({kid_id}, 1)"),
+    )
+    .await;
+
+    let ask = async |token: &str, text: &str, page: &str| {
+        let body =
+            json!({ "messages": [{ "role": "user", "text": text }], "context": { "page": page } });
+        let status = call(
+            &app,
+            Method::POST,
+            "/api/v1/assistant",
+            Some(token),
+            Some(body),
+        )
+        .await
+        .status();
+        let last = seen.lock().unwrap().last().unwrap()["messages"].clone();
+        let system = last[0]["content"].as_str().unwrap().to_owned();
+        let tool = last.as_array().unwrap().last().unwrap()["content"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        (status, system, tool)
+    };
+    // Pages named by a provider's id are told as the title here, as far as the asker may see it.
+    let (status, system, _) = ask(&owner, "what is this?", "/title/tmdb-949").await;
+    assert!(
+        system.contains("The title on screen: Heat (id 9"),
+        "{system}"
+    );
+    // An answer cut short says nothing: it's a failure to try again, not an empty bubble.
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    let (_, system, _) = ask(&owner, "what is this?", "/title/thetvdb-77~2e5").await;
+    assert!(
+        system.contains("The title on screen: Pilot (id 12"),
+        "{system}"
+    );
+    let (_, system, _) = ask(&kid, "what is this?", "/title/tmdb-949").await;
+    assert!(!system.contains("Heat"), "{system}");
+
+    // The household's uids are given, and their tastes hold only what the asker may see.
+    let profiles =
+        json(call(&app, Method::GET, "/api/v1/me/profiles", Some(&owner), None).await).await;
+    let uid = profiles[0]["uid"].as_str().unwrap();
+    assert!(system.contains(uid), "{system}");
+    let tastes = format!(r#"run tastes {{"uids":["{uid}"]}}"#);
+    let (status, _, parents) = ask(&owner, &tastes, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        parents.contains("Heat") && parents.contains("Up"),
+        "{parents}"
+    );
+    let (_, _, kids) = ask(&kid, &tastes, "/").await;
+    assert!(!kids.contains("Heat") && kids.contains("Up"), "{kids}");
+
+    // A long activity log doesn't push out what failed; people who aren't admins get neither.
+    let (_, _, problems) = ask(&owner, "run server_problems {}", "/").await;
+    assert!(
+        problems.contains("the disk is full") && problems.contains("Jobs: {"),
+        "{problems}"
+    );
+    let (_, _, refused) = ask(&kid, "run server_problems {}", "/").await;
+    assert_eq!(refused, "error: unknown tool server_problems");
+    // Arguments that aren't an object are told to the model, not a crash.
+    let (status, _, wrong) = ask(&owner, "run find_titles [1]", "/").await;
+    assert_eq!(
+        (status, wrong.as_str()),
+        (StatusCode::OK, "error: the arguments must be a JSON object")
+    );
 }
 
 #[tokio::test]

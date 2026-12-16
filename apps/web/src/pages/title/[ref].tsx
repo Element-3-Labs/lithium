@@ -456,7 +456,9 @@ export default function Page() {
 
   async function load() {
     try {
-      const found = await resolve(ref)
+      let found = await resolve(ref)
+      // Matched again as something else: this address named its old match, but the copy shown is still there.
+      if (!found.length && sources[0]) found = await resolve(`s-${sources[0].server}-${sources[0].item.id}`)
       const first = found[0]
       if (!first) return setNotFound(true)
       setNotFound(false)

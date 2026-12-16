@@ -101,7 +101,10 @@ export async function runAction(api: ApiClient, key: string, action: AssistantAc
       const id = action.item_ids?.[0]
       if (id == null) return
       await unwrap(api.PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id } }, body: { provider_id: action.provider_id ?? '' } }))
-      return notice.set({ text: 'Matched again.', tone: 'success' })
+      notice.set({ text: 'Matched again.', tone: 'success' })
+      // Its page doesn't follow the server's changes: opened anew, it shows the right title.
+      assistantOpen.set(false)
+      return openTitle(`s-${key}-${id}`)
     }
     case 'open':
       if (!action.path) return
