@@ -73,7 +73,8 @@ async function run(name) {
   await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted/77`)
   await page.getByText('42%').waitFor()
   await page.getByText('9 peers · 4 seeds').waitFor()
-  if (await page.getByText('Downloading', { exact: true }).count()) throw new Error('"Downloading" is still shown')
+  // The settings' menu has a group of that name.
+  if (await page.getByText('Downloading', { exact: true }).evaluateAll((all) => all.some((el) => !el.closest('nav')))) throw new Error('"Downloading" is still shown')
 
   step('its releases are listed at once; the one in Downloads can’t be grabbed')
   await page.getByRole('button', { name: 'In Downloads' }).waitFor()

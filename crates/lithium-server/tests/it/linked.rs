@@ -1345,14 +1345,21 @@ async fn linked_music_joins_this_servers_music() {
     let found = list(&home, "/api/v1/search?q=Dee").await;
     assert_eq!(found[0]["title"], "Dee", "{found}");
 
-    // A second copy changes nothing.
-    sqlx::query("UPDATE links SET stamp = NULL")
-        .execute(&home.state.db)
-        .await
-        .unwrap();
-    let before: Vec<(i64, String)> = items(&home).await;
-    sync(&home, &link).await;
-    assert_eq!(before, items(&home).await);
+    // A second copy changes nothing, while Den's own info doesn't (it matches its music meanwhile).
+    let mut compared = false;
+    for _ in 0..20 {
+        let theirs = items(&den, false).await;
+        copy_again(&home, &link).await;
+        let first = items(&home, true).await;
+        copy_again(&home, &link).await;
+        let second = items(&home, true).await;
+        if theirs == items(&den, false).await {
+            assert_eq!(first, second);
+            compared = true;
+            break;
+        }
+    }
+    assert!(compared, "Den's info never settled");
 
     // Another edition (other songs) stays another album.
     song(den_dir.path(), ("Bea", "Early (Live)"), 1, "One (Live)");
@@ -1409,12 +1416,25 @@ async fn linked_music_joins_this_servers_music() {
     assert_eq!(left, 0);
 }
 
-/// Every item and when its info last changed.
-async fn items(server: &Server) -> Vec<(i64, String)> {
-    sqlx::query_as("SELECT id, coalesce(metadata_updated_at, '') FROM items ORDER BY id")
-        .fetch_all(&server.state.db)
+/// Copies all that `link` shares, changed or not.
+async fn copy_again(home: &Server, link: &Value) {
+    sqlx::query("UPDATE links SET stamp = NULL")
+        .execute(&home.state.db)
         .await
-        .unwrap()
+        .unwrap();
+    sync(home, link).await;
+}
+
+/// Every item, and when its info last changed; `linked`: only for those a link gave, as a server
+/// matches its own meanwhile.
+async fn items(server: &Server, linked: bool) -> Vec<(i64, String)> {
+    sqlx::query_as(
+        "SELECT id, iif(?1 AND link_id IS NULL, '', coalesce(metadata_updated_at, '')) FROM items ORDER BY id",
+    )
+    .bind(linked)
+    .fetch_all(&server.state.db)
+    .await
+    .unwrap()
 }
 
 #[tokio::test]

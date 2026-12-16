@@ -53,6 +53,7 @@ const film = Object.fromEntries((await alex.get(`/libraries/${movies}/items`)).i
 const heat = film.Heat
 const sky = film['Night Sky']
 const pattern = film['Test Pattern']
+const episode = sql("SELECT id FROM items WHERE kind = 'episode' AND title LIKE 'Cat''s in the Bag%'")
 const users = await alex.get('/users')
 const id = (name) => users.find((u) => u.username === name).id
 await alex.put(`/users/${id('sam')}/libraries`, { library_ids: [movies] })
@@ -94,7 +95,7 @@ const model = await fakeModel((turn) => {
       return finish('Another drama.', { sections: [{ title: 'Dramas', item_ids: [pattern.id] }], actions: [{ kind: 'open', label: 'Open it', path: `/libraries/${movies}` }] })
     }
     case 'What happens here?':
-      has(system, 'The title on screen: Cat\'s in the Bag... (id 7, Episode', 'on an episode’s page')
+      has(system, `The title on screen: Cat's in the Bag... (id ${episode}, Episode`, 'on an episode’s page')
       return finish('Walter and Jesse tie up loose ends.')
     case 'Who plays in this?': {
       has(system, `What plays now: Night Sky (id ${sky.id}`, 'over the player')
