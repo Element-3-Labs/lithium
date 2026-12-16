@@ -150,23 +150,24 @@ async function run(name) {
   if (await player.count()) throw new Error('the held Down reopened something')
 
   step('a trackpad: two fingers up on the bar open the full player, down close it, left play the next song')
+  // Each swipe is one event: two of them over 150 ms apart (a slow machine) would be two gestures, each too short.
   const onBar = async () => {
     const box = await bar.boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await page.waitForTimeout(300)
   }
   await onBar()
-  for (let i = 0; i < 2; i++) await page.mouse.wheel(0, 40)
+  await page.mouse.wheel(0, 80)
   await player.waitFor()
   // Over its header: in the queue or the lyrics, scrolled down, two fingers down scroll back first.
   const close = await player.getByRole('button', { name: 'Close the player' }).first().boundingBox()
   await page.mouse.move(close.x + close.width / 2, close.y + close.height / 2)
   await page.waitForTimeout(300)
-  for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -40)
+  await page.mouse.wheel(0, -80)
   await player.waitFor({ state: 'detached' })
   const song = await bar.getAttribute('aria-label')
   await onBar()
-  for (let i = 0; i < 2; i++) await page.mouse.wheel(40, 0)
+  await page.mouse.wheel(80, 0)
   await page.waitForFunction((was) => document.querySelector('[role="region"][aria-label^="Now playing"]')?.getAttribute('aria-label') !== was, song)
 
   step('the bar’s cover shows an up arrow while its title has keyboard focus, none otherwise')
