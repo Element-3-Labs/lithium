@@ -63,15 +63,11 @@ async function run(name) {
   await rita.getByRole('button', { name: 'Send my request' }).click()
   await rita.getByText('Waiting for an answer').waitFor()
 
-  step('the admin sees it waiting, with the count on the pill')
+  step('the admin sees it waiting, with the count in the list')
   // Servers you manage are in the profile menu.
   await admin.getByRole('button', { name: /profile, settings and servers/ }).click()
   await admin.getByRole('menuitem').and(admin.locator('[href^="/server/"]')).first().click()
-  const pill = admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Settings\s*1 waiting/ })
-  await pill.waitFor()
-  await pill.click()
-  await admin.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name: /People\s*1 waiting/ }).click()
-  await admin.getByRole('navigation', { name: 'People settings' }).getByRole('link', { name: /Requests\s*1 waiting/ }).click()
+  await admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Requests\s*1 waiting/ }).click()
   await admin.getByText('“The spy one, please”').waitFor()
   await admin.screenshot({ path: `${out}/requests-${name}-admin.png` })
 

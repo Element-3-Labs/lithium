@@ -210,6 +210,7 @@ const SCRIPTS = {
     env: (c) => ({ SHOW: String(c.show) }),
   },
   jobs: golden1,
+  'settings-nav': golden1,
   // The Lithium Server app's window, built as the app ships it.
   'server-app-jobs': {
     servers: ['golden'],

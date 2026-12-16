@@ -35,9 +35,7 @@ async function run(name) {
 
   step('Network shares in the server settings')
   await page.getByRole('group', { name: 'Servers you manage' }).getByRole('link').first().click()
-  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Settings' }).click()
-  await page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name: 'Server' }).click()
-  await page.getByRole('navigation', { name: 'Server settings' }).getByRole('link', { name: 'Network shares' }).click()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Network shares' }).click()
   await page.getByRole('heading', { name: 'Network shares' }).waitFor()
   const key = decodeURIComponent(new URL(page.url()).pathname.split('/')[2])
   await page.getByRole('button', { name: 'Add a network share' }).click()
@@ -56,7 +54,7 @@ async function run(name) {
   await page.screenshot({ path: `${out}/shares-${name}-list.png` })
 
   step('a Music library from a folder on the share')
-  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Libraries' }).click()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Libraries', exact: true }).click()
   await page.getByRole('heading', { name: 'Libraries' }).first().waitFor()
   await page.getByRole('button', { name: /Add (your first )?library/ }).first().click()
   const dialog = page.getByRole('dialog')

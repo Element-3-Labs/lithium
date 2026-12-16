@@ -35,7 +35,7 @@ export default function LinkedServers() {
   )
   return (
     <Panel title="Linked servers">
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 @2xl:grid-cols-2">
         {from.length > 0 && (
           <div className="flex flex-col gap-3">
             <h4 className="text-sm font-medium text-muted-foreground">Shows titles from</h4>

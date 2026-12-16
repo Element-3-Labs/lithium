@@ -60,6 +60,7 @@ import { usePhone } from '@/lib/phone'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
 import { useTrackpadBack } from '@/hooks/useTrackpadBack'
 import { noteFocus, restoreFocus } from '@/lib/focusMemory'
+import { fromSideNav } from '@/components/SideNav'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -77,7 +78,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     const shown = main.current?.querySelector<HTMLElement>('[data-page-top]') ?? main.current
     if (!shown) return
     const unnote = noteFocus(shown, location.key)
-    if (!keyboardOrTv()) return unnote
+    // Opened from the list beside it: focus stays there (SideNav), unless the person goes Back to it.
+    if (!keyboardOrTv() || (navigation !== 'POP' && fromSideNav(location.state))) return unnote
     const cancel = navigation === 'POP' && !launch ? restoreFocus(shown, location.key) : navigation !== 'POP' || isTv() ? focusFirstMedia(shown) : undefined
     return () => {
       unnote()
@@ -189,7 +191,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         ref={main}
         className={cn(
           'mx-auto w-full max-w-[1600px] px-5 py-8 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(var(--dock)+2rem)] sm:px-10 md:pt-8 lg:px-14 lg:py-12',
-          playing && 'pb-[calc(var(--dock)+7rem)] lg:pb-32 floating:pb-[calc(var(--dock)+8rem)] lg:floating:pb-36',
+          playing && '[--bar:7rem] pb-[calc(var(--dock)+7rem)] lg:pb-32 floating:pb-[calc(var(--dock)+8rem)] lg:floating:pb-36',
         )}
       >
         {/* Phones: pages stack, each kept alive under the next, so Back slides it in as it was (server

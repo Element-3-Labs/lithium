@@ -1,6 +1,7 @@
-import { settingsSections } from '@lithium/core'
+import { settingsGroups } from '@lithium/core'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
+import SideNav from '@/components/SideNav'
 import { useLocation, useSearchParams } from 'react-router'
 import { hubRow } from '@/components/hub/HubLibraries'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -30,7 +31,7 @@ export function usePersonalServer() {
 const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/assistant', '/settings/music-apps', '/settings/watch-history']
 const perServerPage = (to: string) => PER_SERVER.includes(to)
 
-/** Personal settings frame with its section links, and a server picker on per-server pages. */
+/** Personal settings frame with the list of its sections, and a server picker on per-server pages. */
 /** With `cards`, the children are cards of their own: the frame is only the title and its description. */
 export default function SettingsLayout({ title, description, cards, children }: { title: string; description: string; cards?: boolean; children?: ReactNode }) {
   const { user } = useSession()
@@ -42,7 +43,8 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const perServer = perServerPage(pathname)
   const current = signedIn.find((s) => s.key === searchParams.get('server'))?.key ?? signedIn[0]?.key
   const query = perServer && signedIn.length > 1 && current ? `?server=${encodeURIComponent(current)}` : ''
-  const sections = settingsSections(user)
+  const groups = settingsGroups(user)
+  const sections = groups.flatMap((g) => g.pages)
   const link = (to: string) => (perServerPage(to) ? to + query : to)
 
   // Phones: Settings is a list of its sections, each one a page of its own (Account has its own address there).
@@ -64,69 +66,62 @@ export default function SettingsLayout({ title, description, cards, children }: 
     )
   }
 
-  return (
-    <div className="flex flex-col gap-10">
-      <header>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
-        </div>
-        {/* Phones reach the sections from the Settings list (and back), not from tabs. */}
-        {!phone && (
-        <nav className="mt-6 flex flex-wrap gap-2" aria-label="Settings sections">
-          {sections.map((s) => {
-            const here = pathname === s.to || (s.to === '/settings' && pathname === '/settings/account')
-            return (
-              <Link
-                key={s.to}
-                to={perServerPage(s.to) ? s.to + query : s.to}
-                className={cn(pill, here && 'bg-surface-raised text-foreground font-medium')}
-                aria-current={here ? 'page' : undefined}
-              >
-                {s.label}
-              </Link>
-            )
-          })}
+  const page = (
+    <>
+      {perServer && signedIn.length > 1 && phone && (
+        <label className="mb-6 flex items-center gap-3 text-sm text-muted-foreground">
+          Settings for
+          <Select value={current} onValueChange={(key) => nav(`${pathname}?server=${encodeURIComponent(key)}`, { replace: true })}>
+            <SelectTrigger className="h-11 min-w-0 flex-1 text-foreground">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {signedIn.map((s) => (
+                <SelectItem key={s.key} value={s.key}>
+                  {s.name || 'Unnamed server'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+      )}
+      {perServer && signedIn.length > 1 && !phone && (
+        <nav className="mb-6 flex flex-wrap items-center gap-2" aria-label="Server">
+          <span className="mr-2 text-sm text-muted-foreground">Settings for</span>
+          {signedIn.map((s) => (
+            <Link
+              key={s.key}
+              to={`${pathname}?server=${encodeURIComponent(s.key)}`}
+              replace
+              className={cn(pill, s.key === current && 'bg-surface-raised text-foreground font-medium')}
+              aria-current={s.key === current ? 'true' : undefined}
+            >
+              {s.name || 'Unnamed server'}
+            </Link>
+          ))}
         </nav>
-        )}
-        {perServer && signedIn.length > 1 && phone && (
-          <label className="mt-6 flex items-center gap-3 text-sm text-muted-foreground">
-            Settings for
-            <Select value={current} onValueChange={(key) => nav(`${pathname}?server=${encodeURIComponent(key)}`, { replace: true })}>
-              <SelectTrigger className="h-11 min-w-0 flex-1 text-foreground">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {signedIn.map((s) => (
-                  <SelectItem key={s.key} value={s.key}>
-                    {s.name || 'Unnamed server'}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </label>
-        )}
-        {perServer && signedIn.length > 1 && !phone && (
-          <nav className="mt-6 flex flex-wrap items-center gap-2" aria-label="Server">
-            <span className="mr-2 text-sm text-muted-foreground">Settings for</span>
-            {signedIn.map((s) => (
-              <Link
-                key={s.key}
-                to={`${pathname}?server=${encodeURIComponent(s.key)}`}
-                replace
-                className={cn(pill, s.key === current && 'bg-surface-raised text-foreground font-medium')}
-                aria-current={s.key === current ? 'true' : undefined}
-              >
-                {s.name || 'Unnamed server'}
-              </Link>
-            ))}
-          </nav>
-        )}
-      </header>
+      )}
       <section data-arrival className={cn(cards ? 'max-w-5xl' : 'max-w-2xl rounded-xl bg-surface p-5 sm:p-10')}>
         <h2 className="text-xl font-semibold">{title}</h2>
         <p className="mt-2 mb-8 text-muted-foreground">{description}</p>
         {children}
       </section>
+    </>
+  )
+  return (
+    <div className="flex flex-col gap-8">
+      <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
+      {/* Phones reach the sections from the Settings list (and back), not from a list beside the page. */}
+      {phone ? (
+        <div>{page}</div>
+      ) : (
+        <SideNav
+          label="Settings sections"
+          groups={groups.map((g) => ({ label: g.label, pages: g.pages.map((p) => ({ to: link(p.to), label: p.label, here: pathname === p.to || (p.to === '/settings' && pathname === '/settings/account') })) }))}
+        >
+          {page}
+        </SideNav>
+      )}
     </div>
   )
 }

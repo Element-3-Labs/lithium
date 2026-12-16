@@ -178,7 +178,7 @@ export function installSpatialNav(root: Document = document) {
     // Starting with keys (nothing focused, or after the mouse, outside the page's media): the first
     // media on screen, not the sidebar.
     const main = root.querySelector('main')
-    const starting = !active || active === root.body || (!wasKeys && !active.closest('[role="dialog"]') && !(main?.contains(active) && active.closest('[data-media]')))
+    const starting = !active || active === root.body || (!wasKeys && !active.closest('[data-nav-pages]') && !active.closest('[role="dialog"]') && !(main?.contains(active) && active.closest('[data-media]')))
     if (starting && !isTextEntry(active) && main && focusFirstVisibleMedia(main)) return event.preventDefault()
     if (moveFocus(direction, root)) event.preventDefault()
   })
@@ -239,6 +239,26 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     return !!first
   }
   const from = active.getBoundingClientRect()
+  // A list of pages beside the one shown (`data-nav-pages`, settings): Up and Down walk it, Right
+  // enters the page where it starts. From outside it's one target, level with everything: Left (or
+  // Right from the sidebar) goes to the current page's row, Up and Down never enter it.
+  const pages = [...scope.querySelectorAll<HTMLElement>('[data-nav-pages]')].find((el) => el.offsetParent !== null && !el.closest('[inert]'))
+  const horizontal = direction === 'left' || direction === 'right'
+  const here = !pages?.contains(active) && horizontal ? (pages?.querySelector<HTMLElement>('[aria-current="page"]') ?? null) : null
+  const boxOf = (el: HTMLElement): Box => {
+    const box = el.getBoundingClientRect()
+    return el === here ? { left: box.left, width: box.width, top: from.top, height: from.height } : box
+  }
+  if (pages?.contains(active)) {
+    const own = candidates.filter((el) => pages.contains(el))
+    const outside = candidates.filter((el) => !pages.contains(el))
+    if (direction === 'right') {
+      const page = pages.nextElementSibling
+      const start = page && (arrivalTarget(page) ?? outside.find((el) => page.contains(el)))
+      if (start) return land(start)
+    } else if (horizontal) candidates = outside
+    else candidates = pickNeighbor(from, own.map(boxOf), direction) >= 0 ? own : outside.filter((el) => !el.closest('[data-nav-side]'))
+  } else if (pages) candidates = candidates.filter((el) => el === here || !pages.contains(el))
   // In a side-scrolling row (`data-nav-row`), Left and Right go through all its tiles first (scrolled
   // away ones too), then only to what spans its height (the sidebar), never the buttons over it.
   const row = (direction === 'left' || direction === 'right') && active.closest('[data-nav-row]')
@@ -246,10 +266,10 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     const tiles = candidates.filter((el) => row.contains(el))
     const band = row.getBoundingClientRect()
     candidates =
-      pickNeighbor(from, tiles.map((el) => el.getBoundingClientRect()), direction) >= 0
+      pickNeighbor(from, tiles.map(boxOf), direction) >= 0
         ? tiles
         : candidates.filter((el) => {
-            const box = el.getBoundingClientRect()
+            const box = boxOf(el)
             return box.top < band.top + band.height && box.top + box.height > band.top
           })
   }
@@ -257,31 +277,38 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   const inBar = (el: Element) => !!el.closest(PLAYER_BAR)
   // In the bar, only Up leaves it: the other arrows move between its controls.
   const page = !inBar(active) ? candidates.filter((el) => !inBar(el)) : direction === 'up' ? candidates : candidates.filter(inBar)
-  let index = pickNeighbor(from, page.map((el) => el.getBoundingClientRect()), direction)
+  let index = pickNeighbor(from, page.map(boxOf), direction)
   if (index >= 0) index = candidates.indexOf(page[index]!)
-  else if (!inBar(active)) index = pickNeighbor(from, candidates.map((el) => el.getBoundingClientRect()), direction)
+  else if (!inBar(active)) index = pickNeighbor(from, candidates.map(boxOf), direction)
   if (index < 0) return false
   let next = candidates[index]!
   // A group marked `data-nav-entry` (the sidebar's icon row) is entered at its first element, from any side.
   const group = next.closest('[data-nav-entry]')
   if (group && !group.contains(active)) next = candidates.find((el) => group.contains(el)) ?? next
+  return land(next)
+}
+
+function land(next: HTMLElement): true {
   // Glide to it instead of jumping (the page and side-scrolling rows alike); reduced motion jumps.
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
   next.focus({ preventScroll: true })
-  const side = next.closest('[data-nav-side]')
-  if (side) revealIn(next, side)
+  const side = next.closest('[data-nav-side], [data-nav-pages]')
+  if (side) revealIn(next, side, side.hasAttribute('data-nav-pages') ? RING : 0)
   else next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
   tick()
   return true
 }
 
-/** Scrolls only the boxes between `el` and `stop`: on the sticky sidebar, scrollIntoView scrolls the page too. */
-export function revealIn(el: HTMLElement, stop: Element) {
+/** What the focus ring takes around a row (3 px wide, 3 px out, and air). */
+export const RING = 8
+
+/** Scrolls only the boxes between `el` and `stop`: on the sticky sidebar, scrollIntoView scrolls the page too. `room`: kept free around it. */
+export function revealIn(el: HTMLElement, stop: Element, room = 0) {
   for (let box = el.parentElement; box; box = box.parentElement) {
     const item = el.getBoundingClientRect()
     const area = box.getBoundingClientRect()
-    if (item.top < area.top) box.scrollTop -= area.top - item.top
-    else if (item.bottom > area.bottom) box.scrollTop += item.bottom - area.bottom
+    if (item.top - room < area.top) box.scrollTop -= area.top - item.top + room
+    else if (item.bottom + room > area.bottom) box.scrollTop += item.bottom - area.bottom + room
     if (box === stop) break
   }
 }

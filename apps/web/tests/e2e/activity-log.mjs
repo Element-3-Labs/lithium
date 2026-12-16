@@ -37,12 +37,10 @@ try {
   await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
 
-  step('Settings → People lists Activity log, which opens on today')
+  step('the server’s list has, under People, the Activity log, which opens on today')
   await page.goto(`${base}/server/${encodeURIComponent(key)}`)
   await shown(page)
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name: 'People' }).click()
-  await page.getByRole('navigation', { name: 'People settings' }).getByRole('link', { name: 'Activity log' }).click()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'People' }).getByRole('link', { name: 'Activity log' }).click()
   await page.getByRole('heading', { name: 'Activity log' }).waitFor()
   const lines = page.locator('main li')
   await lines.first().waitFor()

@@ -609,7 +609,7 @@ export function Connections({ setup, onConnected }: { setup?: boolean; onConnect
     <>
       {connections && (
         // Setup: one app per row (a grid would grow a column for the open card's span).
-        <div className={setup ? 'flex flex-col gap-3' : 'grid grid-cols-1 items-start gap-4 lg:grid-cols-2'}>
+        <div className={setup ? 'flex flex-col gap-3' : 'grid grid-cols-1 items-start gap-4 @2xl:grid-cols-2'}>
           <PlexCard connection={of('plex')} users={users} onChange={load} open={setup} />
           {(['jellyfin', 'navidrome'] as const).map((kind) => (
             // Not keyed by the connection: the card stays open once connected.

@@ -26,12 +26,10 @@ try {
   await shown(page)
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
 
-  step('Settings → Server lists Logs, which opens the page')
+  step('the server’s list has Logs under Server, which opens the page')
   await page.goto(`${base}/server/${encodeURIComponent(key)}`)
   await shown(page)
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name: 'Server' }).click()
-  await page.getByRole('navigation', { name: 'Server settings' }).getByRole('link', { name: 'Logs' }).focus()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'Server' }).getByRole('link', { name: 'Logs' }).focus()
   await page.keyboard.press('Enter')
   await page.getByRole('heading', { name: 'Logs' }).waitFor()
   const lines = page.getByRole('region', { name: 'Log lines' }).getByRole('listitem')

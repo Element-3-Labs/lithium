@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import SideNav from '@/components/SideNav'
 import { unwrap } from '@lithium/core'
 import { MonitorSmartphone } from 'lucide-react'
 import { useLocation, useSearchParams } from 'react-router'
@@ -9,7 +10,7 @@ import { useEvents } from '@/lib/events'
 import { api, useAllServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
-/** First level: what the server does. */
+/** On top of the list: what the server does. */
 const MAIN = [
   { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
@@ -18,7 +19,7 @@ const MAIN = [
   { path: '/wanted', label: 'Wanted' },
 ]
 
-/** Under Settings, by what an admin is doing: how it's set up and looked after. */
+/** Under them, by what an admin is doing: how it's set up and looked after. */
 const SETTING_GROUPS = [
   {
     label: 'Libraries',
@@ -109,8 +110,6 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
     const section = serverPath(key, path)
     return pathname === section || (path !== '' && pathname.startsWith(`${section}/`))
   }
-  const currentGroup = SETTING_GROUPS.find((g) => g.pages.some((p) => isHere(p.path)))
-  const inSettings = !!currentGroup
   const overviewTab = useOverviewTab()
   const phone = usePhone()
 
@@ -151,58 +150,22 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
     )
   }
 
+  const row = (p: { path: string; label: string }) => ({ to: serverPath(key, p.path), label: p.label, here: isHere(p.path), badge: p.path === '/requests' ? pending : 0 })
   return (
-    <div className="flex flex-col gap-10">
-      <header>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-3xl font-semibold tracking-tight">{name || 'Server'}</h1>
-        </div>
-        <nav className="mt-6 flex flex-wrap gap-2" aria-label="Server sections">
-          {MAIN.map((section) => (
-            <SectionLink key={section.path} to={serverPath(key, section.path)} label={section.label} here={isHere(section.path)} />
-          ))}
-          <SectionLink to={serverPath(key, SETTINGS[0]!.path)} label="Settings" here={inSettings} badge={pending} />
-        </nav>
+    <div className="flex flex-col gap-8">
+      <h1 className="text-3xl font-semibold tracking-tight">{name || 'Server'}</h1>
+      <SideNav label="Server sections" groups={[{ pages: MAIN.map(row) }, ...SETTING_GROUPS.map((g) => ({ label: g.label, pages: g.pages.map(row) }))]}>
         {isHere('') && (
-          <nav className="mt-3 flex flex-wrap gap-1 border-t border-border pt-3" aria-label="Overview sections">
+          <nav className="mb-8 flex flex-wrap gap-1" aria-label="Overview sections">
             {OVERVIEW_TABS.map((t) => (
               <SectionLink key={t.value} to={serverPath(key, t.value === 'status' ? '' : `?tab=${t.value}`)} label={t.label} here={t.value === overviewTab} replace small />
             ))}
           </nav>
         )}
-        {inSettings && (
-          <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
-            <nav className="flex flex-wrap gap-1" aria-label="Settings groups">
-              {SETTING_GROUPS.map((group) => (
-                <SectionLink
-                  key={group.label}
-                  to={serverPath(key, group.pages[0]!.path)}
-                  label={group.label}
-                  here={group === currentGroup}
-                  badge={group.label === 'People' ? pending : 0}
-                  small
-                />
-              ))}
-            </nav>
-            {currentGroup && (
-              <nav className="flex flex-wrap gap-1 border-l-2 pl-3" aria-label={`${currentGroup.label} settings`}>
-                {currentGroup.pages.map((section) => (
-                  <SectionLink
-                    key={section.path}
-                    to={serverPath(key, section.path)}
-                    label={section.label}
-                    here={isHere(section.path)}
-                    badge={section.path === '/requests' ? pending : 0}
-                    small
-                  />
-                ))}
-              </nav>
-            )}
-          </div>
-        )}
-      </header>
-      {/* A server's page opens on its content, not its section links. */}
-      <div data-arrival className="contents">{children}</div>
+        <div data-arrival className="contents">
+          {children}
+        </div>
+      </SideNav>
     </div>
   )
 }

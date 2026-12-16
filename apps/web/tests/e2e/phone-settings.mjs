@@ -30,7 +30,7 @@ async function run(name) {
   await list.getByRole('link', { name: 'Playback' }).click()
   await page.waitForURL(`${base}/settings/playback`)
   await shown(page)
-  if (await page.getByRole('navigation', { name: 'Settings sections' }).count()) throw new Error('a section shows the tabs on a phone')
+  if (await page.getByRole('navigation', { name: 'Settings sections' }).count()) throw new Error('a section shows the list beside it on a phone')
   await page.getByRole('button', { name: 'Back' }).click()
   await page.waitForURL(`${base}/settings`)
   await shown(page)
@@ -53,7 +53,7 @@ async function run(name) {
 
   step('a wider window shows the page itself')
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.getByRole('navigation', { name: 'Settings groups' }).waitFor()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('group', { name: 'People' }).waitFor()
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   await browser.close()
 }

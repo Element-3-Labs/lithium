@@ -35,6 +35,40 @@ describe('spatial navigation and the player bar', () => {
     expect(document.activeElement?.id).toBe('cover')
   })
 
+  it('a list of pages: Up and Down walk it, Right enters the page, Left comes back to the page shown, then the sidebar', () => {
+    document.body.innerHTML = `
+      <aside data-nav-side><a href="#" id="home" data-box="0,250">Home</a></aside>
+      <main>
+        <button id="back" data-back data-box="200,0">Back</button>
+        <nav data-nav-pages>
+          <a href="#" id="one" data-box="200,100">One</a>
+          <a href="#" id="two" aria-current="page" data-box="200,200">Two</a>
+          <a href="#" id="three" data-box="200,300">Three</a>
+        </nav>
+        <div>
+          <button id="tab" data-box="400,100">Tab</button>
+          <div data-arrival><button id="first" data-box="400,200">First</button><button id="low" data-box="400,900">Low</button></div>
+        </div>
+      </main>`
+    const walk = (from: string, ...keys: Parameters<typeof moveFocus>[0][]) => {
+      document.getElementById(from)!.focus()
+      for (const key of keys) moveFocus(key)
+      return document.activeElement?.id
+    }
+    expect(walk('two', 'down')).toBe('three')
+    // Its end: never the page beside it, nor the sidebar. Its top: what's over it.
+    expect(walk('three', 'down')).toBe('low')
+    expect(walk('one', 'up')).toBe('back')
+    // Right starts the page where it starts, however far the row is from it.
+    expect(walk('three', 'right')).toBe('first')
+    // Left from anywhere in the page: the row of the page shown, then the sidebar.
+    expect(walk('low', 'left')).toBe('two')
+    expect(walk('low', 'left', 'left')).toBe('home')
+    expect(walk('home', 'right')).toBe('two')
+    // Up and Down in the page stay in it.
+    expect(walk('low', 'up')).toBe('first')
+  })
+
   it('OK on a radio button or a checkbox chooses it, without sending the form', () => {
     installSpatialNav()
     const sent = vi.fn((event: Event) => event.preventDefault())
