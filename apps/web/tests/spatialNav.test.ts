@@ -42,7 +42,7 @@ describe('spatial navigation and the player bar', () => {
         <button id="back" data-back data-box="200,0">Back</button>
         <nav data-nav-pages>
           <a href="#" id="one" data-box="200,100">One</a>
-          <a href="#" id="two" aria-current="page" data-box="200,200">Two</a>
+          <a href="#" id="two" data-nav-here data-box="200,200">Two</a>
           <a href="#" id="three" data-box="200,300">Three</a>
         </nav>
         <div>

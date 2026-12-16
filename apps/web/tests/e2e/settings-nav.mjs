@@ -1,5 +1,5 @@
 // Settings and server settings with the arrow keys only: their pages are in one list on the left, in
-// groups, all open. Down walks it, OK opens a page and focus stays in the list, Right enters the page,
+// groups that open and close. Down walks it, OK opens a page and focus stays in the list, Right enters the page,
 // Left comes back to the row of the page shown, then to the sidebar. A page opened from elsewhere
 // starts on its content. At 1440 px, in TV mode and at a tablet's width.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/settings-nav.mjs (an `alex` / "a long password" owner)
@@ -84,10 +84,7 @@ async function run(name, { view, width, height, query }) {
   step('Down and OK go from page to page; Right enters, Left comes back, then leaves for the sidebar')
   await open('Devices', '/settings/devices')
   await open('Servers', '/settings/servers')
-  await press('ArrowUp')
-  await press('ArrowUp')
-  await press('ArrowUp')
-  await press('ArrowUp')
+  for (let i = 0; i < 6; i++) await press('ArrowUp')
   await expectFocus('Up walks back, across groups', (f) => f.list && f.label === 'Watch history')
   await press('ArrowLeft')
   if (width >= 1024) await expectFocus('Left leaves for the sidebar', (f) => f.side)
@@ -95,6 +92,24 @@ async function run(name, { view, width, height, query }) {
   await shown(page)
   await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-appearance.png` })
   await fits('Appearance')
+
+  step('OK on a group’s name closes it; closed after a reload, it stands for its page; OK opens it again')
+  const app = page.getByRole('navigation', { name: 'Settings sections' }).getByRole('group', { name: 'App' })
+  await app.getByRole('button', { name: 'App' }).focus()
+  await press('Enter')
+  await app.getByRole('link').first().waitFor({ state: 'detached' })
+  await page.reload()
+  await shown(page)
+  await app.getByRole('button', { name: 'App', expanded: false }).waitFor()
+  if (await app.getByRole('link').count()) throw new Error('the closed group shows its pages after a reload')
+  await page.screenshot({ path: `${out}/settings-nav-${name}-${view}-closed.png` })
+  await press('ArrowDown')
+  await expectFocus('the page has focus', (f) => f.page)
+  for (let i = 0; i < 5 && !(await focused()).list; i++) await press('ArrowLeft')
+  await expectFocus('Left comes to the closed group of the page shown', (f) => f.list && f.label === 'App')
+  await press('Enter')
+  await app.getByRole('link', { name: 'Appearance' }).waitFor()
+  await expectFocus('focus stays on the group', (f) => f.list && f.label === 'App')
 
   step('the server: the same list, down to its last page')
   await page.goto(`${base}/server/${encodeURIComponent(key)}${query}`)

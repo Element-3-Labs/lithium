@@ -241,10 +241,10 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   const from = active.getBoundingClientRect()
   // A list of pages beside the one shown (`data-nav-pages`, settings): Up and Down walk it, Right
   // enters the page where it starts. From outside it's one target, level with everything: Left (or
-  // Right from the sidebar) goes to the current page's row, Up and Down never enter it.
+  // Right from the sidebar) goes to the current page's row (its group's heading when closed), Up and Down never enter it.
   const pages = [...scope.querySelectorAll<HTMLElement>('[data-nav-pages]')].find((el) => el.offsetParent !== null && !el.closest('[inert]'))
   const horizontal = direction === 'left' || direction === 'right'
-  const here = !pages?.contains(active) && horizontal ? (pages?.querySelector<HTMLElement>('[aria-current="page"]') ?? null) : null
+  const here = !pages?.contains(active) && horizontal ? (pages?.querySelector<HTMLElement>('[data-nav-here]') ?? null) : null
   const boxOf = (el: HTMLElement): Box => {
     const box = el.getBoundingClientRect()
     return el === here ? { left: box.left, width: box.width, top: from.top, height: from.height } : box

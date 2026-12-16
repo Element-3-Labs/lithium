@@ -11,6 +11,7 @@ import { listen } from '@/lib/voice'
 import { useEventConnections, useServerEvents } from '@/lib/events'
 import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
+import { loadClosedGroups } from '@/lib/closedGroups'
 import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadFrameRates } from '@/lib/frameRates'
 import { loadArtworkColors } from '@/lib/artworkColors'
@@ -34,6 +35,7 @@ export default function Layout() {
   useEffect(() => {
     void loadNavSound()
     void loadFloatingUi()
+    void loadClosedGroups()
     void loadAssistantButton()
     void loadFrameRates()
     void loadArtworkColors()
