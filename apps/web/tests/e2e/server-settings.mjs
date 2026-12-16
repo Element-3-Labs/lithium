@@ -70,6 +70,8 @@ async function run(name) {
   await load(() => page.goto(server('/settings/server')), '/settings/server')
   const serverName = `Den ${name}`
   let section = await card('Name')
+  // The saved name is in the field: it would replace what's typed before it.
+  await page.waitForFunction(() => document.querySelector('#server-name')?.value)
   await section.getByLabel('Server name').fill(serverName)
   await section.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('heading', { level: 1, name: serverName }).waitFor()

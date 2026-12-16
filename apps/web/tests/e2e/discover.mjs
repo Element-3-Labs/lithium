@@ -45,11 +45,16 @@ async function run(name) {
   let listenBrainzRefused = false
   rita.on('response', (r) => r.url().includes('listenbrainz.org') && r.status() >= 400 && (listenBrainzRefused = true))
   rita.on('requestfailed', (r) => r.url().includes('listenbrainz.org') && (listenBrainzRefused = true))
+  // MusicBrainz refuses busy addresses too, then answers again a moment later.
+  let musicBrainzRefused = false
+  rita.on('response', (r) => r.url().includes('musicbrainz.org') && r.status() >= 400 && (musicBrainzRefused = true))
+  rita.on('requestfailed', (r) => r.url().includes('musicbrainz.org') && r.failure()?.errorText !== 'net::ERR_ABORTED' && (musicBrainzRefused = true))
   // Refused calls are tried again after the wait ListenBrainz asks for (a few times), so its rows rarely miss.
   await context.route(/^https:\/\/api\.listenbrainz\.org\//, async (route) => {
     for (let i = 0; ; i++) {
       const answer = await route.fetch().catch(() => null)
       if (answer && (answer.status() < 400 || i === 4)) return route.fulfill({ response: answer })
+      listenBrainzRefused = true // Waiting for it may take longer than a step does.
       if (!answer && i === 4) return route.abort()
       const wait = Math.min(10, Number(answer?.headers()['x-ratelimit-reset-in'] ?? 1) + 1)
       await new Promise((done) => setTimeout(done, wait * 1000))
@@ -121,13 +126,14 @@ async function run(name) {
   const series = await requestFrom(trending, 'show')
 
   // Discover's music is MetaBrainz's (ListenBrainz's charts, MusicBrainz's search), asked from the browser.
-  // When a music step fails while MetaBrainz answers with its bot check or not at all, the step can't pass
+  // When a music step fails while MetaBrainz refuses calls, answers with its bot check or not at all, the step can't pass
   // anywhere: it says so and the test goes on. While MetaBrainz answers, a failure is a failure.
   const needsMetaBrainz = async (what, steps) => {
+    listenBrainzRefused = musicBrainzRefused = false
     try {
       await steps()
     } catch (error) {
-      const up = await rita.evaluate(async () => {
+      const up = !listenBrainzRefused && !musicBrainzRefused && await rita.evaluate(async () => {
         for (const url of ['https://api.listenbrainz.org/1/stats/sitewide/release-groups?range=week&count=40', 'https://musicbrainz.org/ws/2/release-group?query=ok%20computer&fmt=json&limit=1']) {
           const r = await fetch(url).catch(() => null)
           if (!r?.ok || !(r.headers.get('content-type') ?? '').includes('json')) return false
@@ -246,6 +252,7 @@ async function run(name) {
 
   step('phone width')
   await rita.setViewportSize({ width: 390, height: 844 })
+  listenBrainzRefused = false
   await rita.goto(`${base}/discover?kind=music`)
   if (await albums.waitFor({ timeout: 30000 }).then(() => true, (e) => { if (!listenBrainzRefused) throw e; return false })) {
     await covers(rita)
