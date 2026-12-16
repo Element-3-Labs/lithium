@@ -30,7 +30,7 @@ pub(crate) fn gain_sql(loudness: &str, peak: &str) -> String {
 /// [`crate::api::items::Item::track_gain`] of the row `i`: its newest file's.
 pub(crate) fn track_gain() -> String {
     format!(
-        "CASE WHEN i.kind = 'track' THEN (SELECT {} FROM media_files f WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1) END",
+        "CASE WHEN i.kind = 'track' THEN (SELECT {} FROM played_files f WHERE f.item_id = i.id) END",
         gain_sql("f.loudness", "f.loudness_peak")
     )
 }
@@ -178,12 +178,11 @@ async fn update_album(state: &AppState, item_id: i64) -> Result<()> {
     .flatten() else {
         return Ok(());
     };
-    // Each song's newest measured file.
+    // The measured songs, by the file each plays.
     let songs: Vec<(f64, Option<f64>, Option<f64>)> = sqlx::query_as(
         "SELECT f.loudness, f.loudness_peak, CAST(json_extract(f.probe, '$.duration') AS REAL)
-         FROM items t JOIN media_files f ON f.id = (
-             SELECT g.id FROM media_files g WHERE g.item_id = t.id AND g.loudness IS NOT NULL ORDER BY g.id DESC LIMIT 1)
-         WHERE t.parent_id = ?",
+         FROM items t JOIN played_files f ON f.item_id = t.id
+         WHERE t.parent_id = ? AND f.loudness IS NOT NULL",
     )
     .bind(album)
     .fetch_all(&state.db)

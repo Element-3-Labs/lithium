@@ -5,7 +5,7 @@ use std::process::Stdio;
 
 use axum::body::Body;
 use axum::extract::{Request, State};
-use axum::http::{StatusCode, header, request::Parts};
+use axum::http::{HeaderMap, StatusCode, header, request::Parts};
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt;
 
@@ -112,6 +112,13 @@ pub(crate) async fn original(
     let (Some(file_id), Some(path)) = (song.file_id, song.path.as_deref()) else {
         return Err(ApiError::NotFound);
     };
+    if file_id < 0 {
+        // A linked server's song is streamed, never handed over as a file.
+        if attachment {
+            return Err(ApiError::Forbidden);
+        }
+        return crate::linked::song(state, user, -file_id, None, &parts.headers).await;
+    }
     let request = Request::from_parts(parts, Body::empty());
     let mut response = crate::api::files::stream(
         State(state.clone()),
@@ -174,18 +181,22 @@ pub(crate) async fn convert_song(
     state: &AppState,
     song: &SongRow,
     // The person, and their music app.
-    (user_id, client): (i64, Option<&str>),
+    (user, client): (&CurrentUser, Option<&str>),
     path: &str,
     target: Target,
     kbps: i64,
     offset: Option<i64>,
 ) -> Result<Response, ApiError> {
+    if let Some(source) = song.file_id.filter(|id| *id < 0) {
+        let convert = Some((kbps, offset));
+        return crate::linked::song(state, user, -source, convert, &HeaderMap::new()).await;
+    }
     if !state.shares.exists(path).await {
         state.scanner.request(song.library_id);
         return Err(ApiError::NotFound);
     }
     if let Some(file_id) = song.file_id {
-        state.analysis.playing(user_id, file_id, 0, client);
+        state.analysis.playing(user.user.id, file_id, 0, client);
     }
     let target = available(&state.transcoder.ffmpeg, target).await;
     let mut command = tokio::process::Command::new(&state.transcoder.ffmpeg);

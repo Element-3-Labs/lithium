@@ -61,6 +61,12 @@ sections:
     points:
       - Sonos groups listed once, named after their rooms
       - The cover, title and artist on the speaker's app
+  - heading: A friend's music beside yours
+    body: Link your server with a friend's, and the music they share joins your library. Their artists and albums show in search, playlists and radios like your own, and each song plays from their server.
+    points:
+      - An album you both have shows once, and your own files play first
+      - The same volume leveling, lyrics and covers
+      - Songs stay on your friend's server, so they can't be kept for offline
   - heading: Playlists that fill themselves
     body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it. Or just ask the assistant for "calm jazz for dinner" and save what it picks.
     shot: playlist

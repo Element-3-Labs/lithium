@@ -566,6 +566,9 @@ impl Scanner {
                 {
                     warn!(error = %e, "applying waiting sync entries failed");
                 }
+                if report.added > 0 && kind == LibraryKind::Music {
+                    crate::linked::music::settle(&self.db, library_id).await?;
+                }
                 if shown || report.added + report.updated + report.removed > 0 {
                     let mut data = serde_json::to_value(&report)?;
                     data["library_id"] = json!(library_id);

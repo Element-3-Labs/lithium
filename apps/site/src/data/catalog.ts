@@ -177,7 +177,7 @@ export const catalog: Group[] = [
       { title: 'Profiles of your account', text: 'Your family’s profiles belong to your account and follow it to every server you sign in to.', href: '/features/sharing/' },
       { title: 'Your data on every server', text: 'Settings, progress, Favorites, Later and playlists kept on every server you use.', href: '/docs/your-data/' },
       { title: 'Invite friends', text: 'A link gives a friend access to the libraries you choose.', href: '/features/sharing/' },
-      { title: 'Linked servers', text: 'Link your server with a friend’s, both ways: each of you picks what the other sees, and those films and shows appear in your libraries with their posters and info, within the streams and quality allowed. No metadata key needed, and you see how far the copy is.', href: '/features/sharing/' },
+      { title: 'Linked servers', text: 'Link your server with a friend’s, both ways: each of you picks what the other sees, and those films, shows and music appear in your libraries with their posters and info, within the streams and quality allowed. No metadata key needed, and you see how far the copy is.', href: '/features/sharing/' },
       { title: 'Roles and access', text: 'Owner, admins and users; choose which libraries each person sees and what they may request.' },
       { title: 'See what others watch', text: 'Small badges show who in the household watched what, if they share it.' },
       { title: 'Your devices, in your hands', text: 'See every signed-in device and sign any of them out.' },

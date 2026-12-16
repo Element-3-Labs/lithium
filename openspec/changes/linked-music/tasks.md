@@ -1,0 +1,5 @@
+- [x] 1 Server: share, copy and place music (`linked/music.rs`, `/federation/music`), the file each item plays (`played_files`). Tests in `tests/it/linked.rs`
+- [x] 2 Server: playing linked songs, one stream per listener; lyrics, covers, casting, Subsonic and Jellyfin apps
+- [x] 3 Web: music libraries on the Linked servers page
+- [x] 4 Docs, PRD, website (sharing and music pages, catalog)
+- [x] 5 e2e: `apps/web/tests/e2e/linked-servers.mjs`, with music

@@ -201,6 +201,13 @@ pub struct Playing {
     pub paused: bool,
 }
 
+/// The id and path of the file item `?1` casts: its first by path, as its page plays, else the one
+/// on a linked server.
+pub(crate) const FIRST_FILE: &str =
+    "SELECT id, path FROM (SELECT id, path, 0 AS linked FROM media_files WHERE item_id = ?1
+        UNION ALL SELECT id, path, 1 FROM played_files WHERE item_id = ?1 AND id < 0)
+     ORDER BY linked, path LIMIT 1";
+
 /// The name an announcement gives, else the device session's own.
 pub async fn receiver_name(state: &AppState, session: i64, given: &str) -> String {
     let given = given.trim();
@@ -338,18 +345,17 @@ pub async fn play(
         ));
     }
     // The title page's choice: the first file by path.
-    let file: i64 =
-        sqlx::query_scalar("SELECT id FROM media_files WHERE item_id = ? ORDER BY path LIMIT 1")
-            .bind(item.id)
-            .fetch_optional(&state.db)
-            .await?
-            // A streaming library's title has no file: it streams only in Lithium's own player.
-            .ok_or_else(|| {
-                ApiError::BadRequest(
-                    "this title streams from a torrent and can't be played on another screen yet"
-                        .into(),
-                )
-            })?;
+    let (file, _): (i64, String) = sqlx::query_as(FIRST_FILE)
+        .bind(item.id)
+        .fetch_optional(&state.db)
+        .await?
+        // A streaming library's title has no file: it streams only in Lithium's own player.
+        .ok_or_else(|| {
+            ApiError::BadRequest(
+                "this title streams from a torrent and can't be played on another screen yet"
+                    .into(),
+            )
+        })?;
     if receiver < 0 {
         let base = lan_base(host(&headers)).ok_or_else(|| {
             ApiError::BadRequest("the server has no address on the local network".into())

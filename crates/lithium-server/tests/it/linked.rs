@@ -1206,3 +1206,346 @@ async fn two_servers_without_a_key_never_copy_each_other_without_end() {
     assert_eq!(state(&home).await.0, "pending");
     assert_eq!(state(&den).await.0, "pending");
 }
+
+/// Writes a 3-second FLAC song of `artist` / `album` under `dir`; false without ffmpeg.
+fn song(dir: &std::path::Path, (artist, album): (&str, &str), number: u32, title: &str) -> bool {
+    let path = dir.join(format!("{artist}/{album}/{number:02} - {title}.flac"));
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("sine=frequency=440:duration=3")
+        .args(["-metadata", &format!("artist={artist}")])
+        .args(["-metadata", &format!("album={album}")])
+        .args(["-metadata", &format!("title={title}")])
+        .args(["-metadata", &format!("track={number}")])
+        .arg(path)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+async fn scan(server: &Server, library: i64) {
+    let path = format!("/api/v1/libraries/{library}/scan");
+    server.send(Method::POST, &path, None).await;
+    server.state.scanner.wait_idle(library).await;
+}
+
+/// The ids of `server`'s items of `kind` titled `title`, in `library`.
+async fn ids(server: &Server, library: i64, kind: &str, title: &str) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT id FROM items WHERE library_id = ? AND kind = ? AND title = ? ORDER BY id",
+    )
+    .bind(library)
+    .bind(kind)
+    .bind(title)
+    .fetch_all(&server.state.db)
+    .await
+    .unwrap()
+}
+
+/// Den's music (Bea: Early with One, Two and Three; Dee: Solo with Alone) and Home's own (Bea:
+/// Early with One and Two). `None` without ffmpeg.
+async fn music(den: &Server, home: &Server) -> Option<((i64, TempDir), (i64, TempDir))> {
+    let theirs = tempfile::tempdir().unwrap();
+    let early = ("Bea", "Early");
+    if !(song(theirs.path(), early, 1, "One")
+        && song(theirs.path(), early, 2, "Two")
+        && song(theirs.path(), early, 3, "Three")
+        && song(theirs.path(), ("Dee", "Solo"), 1, "Alone"))
+    {
+        eprintln!("ffmpeg missing: skipped");
+        return None;
+    }
+    std::fs::write(
+        theirs.path().join("Dee/Solo/01 - Alone.lrc"),
+        "[00:01.00]All alone",
+    )
+    .unwrap();
+    let ours = tempfile::tempdir().unwrap();
+    song(ours.path(), early, 1, "One");
+    song(ours.path(), early, 2, "Two");
+    let mut made = Vec::new();
+    for (server, dir) in [(den, theirs), (home, ours)] {
+        let body = json!({ "name": "Music", "kind": "music", "folders": [dir.path()] });
+        let (status, library) = server
+            .send(Method::POST, "/api/v1/libraries", Some(body))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{library}");
+        let id = library["id"].as_i64().unwrap();
+        server.state.scanner.wait_idle(id).await;
+        made.push((id, dir));
+    }
+    let ours = made.pop()?;
+    Some((made.pop()?, ours))
+}
+
+#[tokio::test]
+async fn linked_music_joins_this_servers_music() {
+    let (den, home) = pair().await;
+    let Some(((den_music, den_dir), (music, dir))) = music(&den, &home).await else {
+        return;
+    };
+    lithium_server::loudness::pass(&den.state).await.unwrap();
+    // Den knows how Alone sounds, and has a cover for Solo.
+    let alone = ids(&den, den_music, "track", "Alone").await[0];
+    sqlx::query(
+        "INSERT OR REPLACE INTO track_sounds (item_id, file_id, model, vector, analyzed_at)
+         SELECT item_id, id, 'test', zeroblob(960), datetime('now') FROM media_files WHERE item_id = ?",
+    )
+    .bind(alone)
+    .execute(&den.state.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE items SET poster_remote = 'https://coverartarchive.org/solo.jpg' WHERE title = 'Solo'")
+        .execute(&den.state.db)
+        .await
+        .unwrap();
+    let link = link(&den, &home, vec![den_music], json!({})).await;
+    assert_eq!(link["libraries"][0]["kind"], "music", "{link}");
+
+    // Only with libraries of its kind, as for videos.
+    let placed = place(&home, &link, json!(music)).await;
+    assert_eq!(placed["libraries"][0]["titles"], 2, "{placed}");
+    // Early is the same album: once, with Den's third song. Solo comes from Den.
+    let early = ids(&home, music, "album", "Early").await;
+    assert_eq!(early.len(), 1);
+    assert_eq!(ids(&home, music, "artist", "Bea").await.len(), 1);
+    assert_eq!(ids(&home, music, "track", "One").await.len(), 1);
+    assert_eq!(ids(&home, music, "track", "Three").await.len(), 1);
+    let solo = ids(&home, music, "album", "Solo").await[0];
+    let one = ids(&home, music, "track", "One").await[0];
+    let alone = ids(&home, music, "track", "Alone").await[0];
+
+    // Home's own file plays first.
+    let item = list(&home, &format!("/api/v1/items/{one}")).await;
+    assert_eq!(item["files"][0]["server"], Value::Null, "{item}");
+    assert_eq!(item["files"][1]["server"], "Den", "{item}");
+    // Den's song shows what it is, and is levelled like the others.
+    let item = list(&home, &format!("/api/v1/items/{alone}")).await;
+    assert_eq!(item["files"][0]["server"], "Den", "{item}");
+    assert!(item["track_gain"].is_number(), "{item}");
+    let album = list(&home, &format!("/api/v1/items/{solo}")).await;
+    assert!(album["poster_url"].is_string(), "{album}");
+    let name: String = sqlx::query_scalar("SELECT path FROM played_files WHERE item_id = ?")
+        .bind(alone)
+        .fetch_one(&home.state.db)
+        .await
+        .unwrap();
+    assert_eq!(name, "Alone.flac", "never Den's folders");
+    let sound: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM track_sounds WHERE item_id = ? AND vector IS NOT NULL",
+    )
+    .bind(alone)
+    .fetch_one(&home.state.db)
+    .await
+    .unwrap();
+    assert_eq!(sound, 1);
+    // Its lyrics are asked of Den, and it is found by a search.
+    let lyrics = list(&home, &format!("/api/v1/items/{alone}/lyrics")).await;
+    assert_eq!(lyrics["synced"][0]["text"], "All alone", "{lyrics}");
+    let found = list(&home, "/api/v1/search?q=Dee").await;
+    assert_eq!(found[0]["title"], "Dee", "{found}");
+
+    // A second copy changes nothing.
+    sqlx::query("UPDATE links SET stamp = NULL")
+        .execute(&home.state.db)
+        .await
+        .unwrap();
+    let before: Vec<(i64, String)> = items(&home).await;
+    sync(&home, &link).await;
+    assert_eq!(before, items(&home).await);
+
+    // Another edition (other songs) stays another album.
+    song(den_dir.path(), ("Bea", "Early (Live)"), 1, "One (Live)");
+    scan(&den, den_music).await;
+    sync(&home, &link).await;
+    assert_eq!(ids(&home, music, "album", "Early").await, early);
+    assert_eq!(ids(&home, music, "album", "Early (Live)").await.len(), 1);
+
+    // Solo is added here too: one album again, with its own file first, matched here.
+    song(dir.path(), ("Dee", "Solo"), 1, "Alone");
+    scan(&home, music).await;
+    sync(&home, &link).await;
+    let solo = ids(&home, music, "album", "Solo").await;
+    assert_eq!(solo.len(), 1);
+    let alone = ids(&home, music, "track", "Alone").await;
+    assert_eq!(alone.len(), 1);
+    let item = list(&home, &format!("/api/v1/items/{}", alone[0])).await;
+    assert_eq!(item["files"][0]["server"], Value::Null, "{item}");
+    assert_eq!(item["files"].as_array().unwrap().len(), 2, "{item}");
+    let linked: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM items WHERE title IN ('Dee', 'Solo') AND metadata_status = 'linked'",
+    )
+    .fetch_one(&home.state.db)
+    .await
+    .unwrap();
+    assert_eq!(linked, 0);
+
+    // To a library of its own and back: the same songs, so favorites and playlists hold.
+    let three = ids(&home, music, "track", "Three").await;
+    let live = ids(&home, music, "track", "One (Live)").await;
+    let placed = place(&home, &link, json!("new")).await;
+    let made = placed["libraries"][0]["target_library_id"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(ids(&home, made, "track", "One (Live)").await, live);
+    assert_eq!(ids(&home, made, "album", "Early").await.len(), 1);
+    assert!(ids(&home, music, "track", "Three").await.is_empty());
+    assert_eq!(three.len(), 1);
+    place(&home, &link, json!(music)).await;
+    assert_eq!(ids(&home, music, "track", "One (Live)").await, live);
+    assert!(ids(&home, made, "artist", "Bea").await.is_empty());
+
+    // Not shared any more: only Home's own is left.
+    place(&home, &link, Value::Null).await;
+    assert!(ids(&home, music, "track", "Three").await.is_empty());
+    assert!(ids(&home, music, "album", "Early (Live)").await.is_empty());
+    assert_eq!(ids(&home, music, "track", "One").await, [one]);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM linked_sources) + (SELECT count(*) FROM track_sounds WHERE file_id < 0)",
+    )
+    .fetch_one(&home.state.db)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
+/// Every item and when its info last changed.
+async fn items(server: &Server) -> Vec<(i64, String)> {
+    sqlx::query_as("SELECT id, coalesce(metadata_updated_at, '') FROM items ORDER BY id")
+        .fetch_all(&server.state.db)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn linked_songs_play_with_the_next_ones_loaded_as_one_stream() {
+    let (den, home) = pair().await;
+    let Some(((den_music, _d), (music, _m))) = music(&den, &home).await else {
+        return;
+    };
+    let link = link(&den, &home, vec![den_music], json!({ "max_streams": 1 })).await;
+    let placed = place(&home, &link, json!("new")).await;
+    let shown = placed["libraries"][0]["target_library_id"]
+        .as_i64()
+        .unwrap();
+    assert!(ids(&home, music, "track", "Alone").await.is_empty());
+    let mut songs = Vec::new();
+    for title in ["One", "Two", "Three", "Alone"] {
+        let song = ids(&home, shown, "track", title).await[0];
+        let item = list(&home, &format!("/api/v1/items/{song}")).await;
+        songs.push(item["files"][0]["id"].as_i64().unwrap());
+    }
+    let (rita, rita_token) = common::create_user(&home.app, &home.token, "rita", "user").await;
+    let access = format!("/api/v1/users/{rita}/libraries");
+    home.send(
+        Method::PUT,
+        &access,
+        Some(json!({ "library_ids": [shown] })),
+    )
+    .await;
+    let play = async |token: &str, song: i64| {
+        let path = format!("/api/v1/files/{song}/playback");
+        let body = json!({ "capabilities": crate::transcode::chrome() });
+        let response = common::call(&home.app, Method::POST, &path, Some(token), Some(body)).await;
+        let status = response.status();
+        (status, common::json(response).await)
+    };
+
+    // One after the other, each loaded while the one before plays: one stream on Den.
+    let mut urls = Vec::new();
+    for song in &songs {
+        let (status, session) = play(&home.token, *song).await;
+        assert_eq!(status, StatusCode::OK, "{session}");
+        urls.push(session["url"].as_str().unwrap().to_owned());
+    }
+    for url in &urls[1..] {
+        let response = common::call(&home.app, Method::GET, url, None, None).await;
+        assert!(response.status().is_success(), "{url}");
+        assert!(!common::text_bytes(response).await.is_empty());
+    }
+    // The fourth closed the first.
+    for _ in 0..50 {
+        if den.state.transcoder.active().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(den.state.transcoder.active().len(), 3);
+    // Someone else is a second stream: one too many.
+    let (status, busy) = play(&rita_token, songs[0]).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{busy}");
+
+    // Who may not see the library can't play its songs.
+    home.send(Method::PUT, &access, Some(json!({ "library_ids": [] })))
+        .await;
+    assert_eq!(play(&rita_token, songs[0]).await.0, StatusCode::NOT_FOUND);
+
+    // Den allows more: room for the app below.
+    sqlx::query("UPDATE server_links SET max_streams = 3")
+        .execute(&den.state.db)
+        .await
+        .unwrap();
+    // A music app (Subsonic) streams it through Home: whole, in part, or as MP3; no download.
+    let (status, made) = home.send(Method::POST, "/api/v1/me/subsonic", None).await;
+    assert!(status.is_success(), "{made}");
+    let password = made["password"].as_str().unwrap();
+    let auth = format!("u=owner&p={password}&v=1.16.1&c=test&f=json");
+    let found = list(&home, &format!("/rest/search3.view?{auth}&query=Alone")).await;
+    let alone = &found["subsonic-response"]["searchResult3"]["song"][0];
+    assert_eq!(alone["suffix"], "flac", "{found}");
+    let id = alone["id"].as_str().unwrap();
+    let app = async |method: &str, more: &str, range: Option<&str>| {
+        let uri = format!("/rest/{method}?{auth}&id={id}{more}");
+        let mut request = axum::http::Request::get(uri);
+        if let Some(range) = range {
+            request = request.header("range", range);
+        }
+        use tower::ServiceExt;
+        let request = request.body(axum::body::Body::empty()).unwrap();
+        home.app.clone().oneshot(request).await.unwrap()
+    };
+    let whole = app("stream.view", "&format=raw", None).await;
+    assert_eq!(whole.status(), StatusCode::OK);
+    let whole = common::text_bytes(whole).await;
+    assert_eq!(&whole[..4], b"fLaC", "{}", String::from_utf8_lossy(&whole));
+    let part = app("stream.view", "&format=raw", Some("bytes=0-3")).await;
+    assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(common::text_bytes(part).await, b"fLaC");
+    let mp3 = app("stream.view", "&format=mp3&maxBitRate=128", None).await;
+    assert_eq!(mp3.headers()["content-type"], "audio/mpeg");
+    assert!(common::text_bytes(mp3).await.len() > 1000);
+    let download = app("download.view", "", None).await;
+    assert_ne!(download.headers()["content-type"], "audio/flac", "refused");
+}
+
+#[tokio::test]
+async fn music_goes_both_ways_and_older_servers_are_not_shown_any() {
+    let (den, home) = pair().await;
+    let Some(((den_music, _d), (music, _m))) = music(&den, &home).await else {
+        return;
+    };
+    let link = link_both(&den, &home, den_music, json!({ "library_ids": [music] })).await;
+    place(&home, &link, json!(music)).await;
+    let back = its_link(&den, 1).await;
+    place(&den, &back, json!(den_music)).await;
+    // Both have both, and what came from the other never goes back to it.
+    sync(&home, &link).await;
+    let back = sync(&den, &back).await;
+    assert_eq!(back["libraries"][0]["titles"], 1, "{back}");
+    assert_eq!(ids(&den, den_music, "album", "Early").await.len(), 1);
+    assert_eq!(ids(&den, den_music, "track", "Three").await.len(), 1);
+
+    // A server from before this asks without `music`.
+    let token = lithium_server::linked::link(&home.state, link["id"].as_i64().unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+        .token;
+    for (query, libraries) in [("", 0), ("?music=true", 1)] {
+        let path = format!("/api/v1/federation/shared{query}");
+        let response = common::call(&den.app, Method::GET, &path, Some(&token), None).await;
+        let shared = common::json(response).await;
+        let shared = shared["libraries"].as_array().unwrap();
+        assert_eq!(shared.len(), libraries, "{shared:?}");
+    }
+}

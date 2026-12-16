@@ -41,6 +41,8 @@ pub struct Session {
     pub song_length: std::sync::OnceLock<f64>,
     /// The library file, when `input` is its optimized version: subtitles are read from it.
     pub original: std::sync::OnceLock<PathBuf>,
+    /// Who listens on the linked server that opened it (`PlaybackRequest::listener`).
+    pub listener: std::sync::OnceLock<String>,
 }
 
 /// How many times the idle timeout a session with no FFmpeg running is kept.
@@ -241,6 +243,7 @@ impl Transcoder {
             failure: Arc::default(),
             song_length: std::sync::OnceLock::new(),
             original: std::sync::OnceLock::new(),
+            listener: std::sync::OnceLock::new(),
         };
 
         if decision.method != Method::Direct {
@@ -358,6 +361,21 @@ impl Transcoder {
             .map(|(_, s)| s)
             .collect();
         sessions.iter().for_each(|s| s.stop());
+    }
+
+    /// How many play at once for account `user_id`, besides `listener`: a listener's sessions (a
+    /// song and those loaded around it) are one.
+    pub fn playing(&self, user_id: i64, listener: Option<&str>) -> usize {
+        let sessions = self.sessions.lock().expect("sessions lock");
+        let mut seen = std::collections::HashSet::new();
+        sessions
+            .values()
+            .filter(|s| s.user_id == user_id)
+            .filter(|s| match s.listener.get() {
+                Some(one) => Some(one.as_str()) != listener && seen.insert(one.as_str()),
+                None => true,
+            })
+            .count()
     }
 
     pub fn active(&self) -> Vec<SessionInfo> {

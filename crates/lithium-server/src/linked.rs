@@ -1,4 +1,4 @@
-//! Linked servers: another Lithium server's movies and shows, copied into this server's libraries
+//! Linked servers: another Lithium server's movies, shows and music, copied into this server's libraries
 //! and played from there (docs/architecture/federation.md, "Linked servers").
 //!
 //! Linking side: `sync` copies each linked server's catalog (polled every minute for a change,
@@ -8,13 +8,16 @@
 //! A link goes both ways: the server that pasted the code gives the other an account too
 //! (`offer`), and each picks what that account sees (nothing until then).
 
+pub mod music;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, anyhow};
 use axum::body::{Body, Bytes};
-use axum::http::{Method, Request, StatusCode, header};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use axum::response::Response;
 use futures_util::StreamExt;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -31,7 +34,7 @@ use crate::jobs::Control;
 use crate::library::parse;
 use crate::metadata::SETTING_TMDB_KEY;
 use crate::metadata::storage::Source;
-use crate::playback::decide::PlaybackRequest;
+use crate::playback::decide::{Capabilities, PlaybackRequest};
 
 /// The link protocol: both servers must speak the same.
 pub const VERSION: i64 = 1;
@@ -61,7 +64,7 @@ const MAX_ANSWER: usize = 32 << 20;
 pub struct SharedLibrary {
     pub id: i64,
     pub name: String,
-    /// `movies`, `shows` or `other`.
+    /// `movies`, `shows`, `other` or `music`.
     pub kind: String,
 }
 
@@ -558,7 +561,7 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
     if link.status == "removed" {
         return Ok(());
     }
-    let shared: Shared = match get(state, &link, "/api/v1/federation/shared").await {
+    let shared: Shared = match get(state, &link, "/api/v1/federation/shared?music=true").await {
         Ok(shared) => shared,
         Err(CallError::Refused(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _)) => {
             // Unless it gave this server a new token meanwhile.
@@ -828,6 +831,10 @@ pub async fn forget(state: &AppState, id: i64) -> Result<(), ApiError> {
         .execute(&state.db)
         .await?;
     release(state, Some(id)).await?;
+    // What another link also has takes its info from that one, from its next check.
+    sqlx::query("UPDATE links SET stamp = NULL")
+        .execute(&state.db)
+        .await?;
     tidy(state, touched).await
 }
 
@@ -887,6 +894,28 @@ async fn copy_library(
     let mut after = 0;
     let mut made = false;
     loop {
+        if kind == "music" {
+            let page: music::MusicPage = get(
+                state,
+                link,
+                &format!("/api/v1/federation/music?library={remote}&after={after}"),
+            )
+            .await
+            .map_err(Err)?;
+            if let Some(last) = page.albums.last() {
+                state
+                    .jobs
+                    .step(&job(link.id), Some(last.album.title.clone()), 0);
+            }
+            made |= music::place_page(state, link.id, link_library, target, &page, &mut seen)
+                .await
+                .map_err(Ok)?;
+            match page.next {
+                Some(next) => after = next,
+                None => break,
+            }
+            continue;
+        }
         let page: CatalogPage = get(
             state,
             link,
@@ -1421,10 +1450,45 @@ struct Opened {
     user_id: i64,
     device: i64,
     at: Instant,
+    /// The linked source it plays, and where the stream is (a path of that server).
+    source: i64,
+    url: String,
+    /// For a song: the name its server counts this device's songs under.
+    listener: Option<String>,
 }
 
 /// Sessions opened on linked servers, by session id: stopping one here stops it there.
 static OPENED: LazyLock<Mutex<HashMap<String, Opened>>> = LazyLock::new(Default::default);
+
+/// Songs a device has open at once on a linked server: the one before, the one playing and the next.
+const SONGS_OPEN: usize = 3;
+
+/// What a song file may hold, as FFmpeg names it.
+const SONG_CODECS: &[&str] = &[
+    "aac",
+    "ac3",
+    "alac",
+    "ape",
+    "dsd_lsbf",
+    "dsd_lsbf_planar",
+    "dsd_msbf",
+    "dsd_msbf_planar",
+    "eac3",
+    "flac",
+    "mp2",
+    "mp3",
+    "opus",
+    "pcm_f32le",
+    "pcm_s16be",
+    "pcm_s16le",
+    "pcm_s24be",
+    "pcm_s24le",
+    "pcm_s32le",
+    "vorbis",
+    "wavpack",
+    "wmalossless",
+    "wmav2",
+];
 
 /// Plays linked source `source` for `current`: the session is opened on its server with the
 /// link's token, and its URLs lead there (its own address), or through this server.
@@ -1434,15 +1498,15 @@ pub async fn start(
     source: i64,
     mut request: PlaybackRequest,
 ) -> Result<PlaybackSession, ApiError> {
-    let row: Option<(i64, i64, i64)> = sqlx::query_as(
-        "SELECT s.item_id, s.link_id, s.remote_file_id FROM linked_sources s
+    let row: Option<(i64, i64, i64, bool)> = sqlx::query_as(
+        "SELECT s.item_id, s.link_id, s.remote_file_id, ll.kind = 'music' FROM linked_sources s
          JOIN link_libraries ll ON ll.id = s.link_library_id
          WHERE s.id = ? AND ll.target_library_id IS NOT NULL",
     )
     .bind(source)
     .fetch_optional(&state.db)
     .await?;
-    let Some((item, link_id, remote_file)) = row else {
+    let Some((item, link_id, remote_file, song)) = row else {
         return Err(ApiError::NotFound);
     };
     crate::api::items::visible_item(state, current, item).await?;
@@ -1451,10 +1515,13 @@ pub async fn start(
         return Err(ApiError::NotFound);
     }
     // A device plays one thing: the session it had there (a seek, the next episode) stops first,
-    // so the link's stream count stays right.
-    stop_device(state, current.user.id, current.session_id);
+    // so the link's stream count stays right. Songs are loaded ahead of their turn, and count as one.
+    let keep = if song { SONGS_OPEN - 1 } else { 0 };
+    let listener = stop_device(state, (current.user.id, current.session_id), keep);
+    request.listener = song.then(|| listener.unwrap_or_else(auth::new_token));
+    let listener = request.listener.clone();
     // The LAN address (casting) is this server's; the other one only streams.
-    request.lan = false;
+    let lan = std::mem::take(&mut request.lan);
     let body = serde_json::to_vec(&request).map_err(anyhow::Error::from)?;
     let answer = send(
         state,
@@ -1489,7 +1556,9 @@ pub async fn start(
     };
     let mut session: PlaybackSession =
         serde_json::from_slice(&bytes).context("a linked server's playback session")?;
-    match &link.address {
+    let url = session.url.clone();
+    // A speaker or a TV asks this server: many can't open another's https address.
+    match link.address.as_ref().filter(|_| !lan) {
         Some(address) => session.on_lan(address.trim_end_matches('/')),
         None => session.on_lan(&format!("/api/v1/linked-servers/{link_id}/relay")),
     }
@@ -1503,6 +1572,9 @@ pub async fn start(
             user_id: current.user.id,
             device: current.session_id,
             at: Instant::now(),
+            source,
+            url,
+            listener,
         },
     );
     Ok(session)
@@ -1517,18 +1589,153 @@ pub async fn stop(state: &AppState, id: &str) -> bool {
     true
 }
 
-fn stop_device(state: &AppState, user_id: i64, device: i64) {
+/// Stops what a person's device had open on linked servers, but its `keep` newest songs; returns
+/// the name those are counted under.
+fn stop_device(state: &AppState, (user_id, device): (i64, i64), keep: usize) -> Option<String> {
     let mut opened = OPENED.lock().expect("linked sessions");
-    let ids: Vec<String> = opened
+    let mut mine: Vec<(Instant, String, Option<String>)> = opened
         .iter()
         .filter(|(_, o)| o.user_id == user_id && o.device == device)
-        .map(|(id, _)| id.clone())
+        .map(|(id, o)| (o.at, id.clone(), o.listener.clone()))
         .collect();
-    for id in ids {
+    mine.sort_by_key(|(at, _, listener)| (listener.is_none(), std::cmp::Reverse(*at)));
+    let songs = mine.iter().take_while(|(_, _, l)| l.is_some()).count();
+    let gone = mine.split_off(keep.min(songs));
+    for (_, id, _) in gone {
         if let Some(o) = opened.remove(&id) {
             stop_there(state, o.server_key, id);
         }
     }
+    mine.into_iter()
+        .next()
+        .and_then(|(_, _, listener)| listener)
+}
+
+/// A GET of the linked server `key`'s playback path `uri`, its answer passed on.
+pub async fn relay(
+    state: &AppState,
+    key: &str,
+    uri: String,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
+    let mut request = Request::get(uri);
+    if let Some(range) = headers.get(header::RANGE) {
+        request = request.header(header::RANGE, range);
+    }
+    let request = request.body(Body::empty()).map_err(anyhow::Error::from)?;
+    let node = crate::remote::node_id(key).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    // shortcut: one iroh connection per request (each segment); pooling would save a handshake each.
+    let response = state.remote.request(node, request).await.map_err(|e| {
+        ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("not reachable now: {e:#}"))
+    })?;
+    let mut out = Response::builder().status(response.status());
+    for name in [
+        header::CONTENT_TYPE,
+        header::CONTENT_LENGTH,
+        header::CONTENT_RANGE,
+        header::ACCEPT_RANGES,
+        header::CACHE_CONTROL,
+    ] {
+        if let Some(value) = response.headers().get(&name) {
+            out = out.header(name, value);
+        }
+    }
+    Ok(out
+        .body(Body::new(response.into_body()))
+        .map_err(anyhow::Error::from)?)
+}
+
+/// A linked song for a music app (Subsonic, Jellyfin), which takes one stream from this server:
+/// the original with ranges, or (`convert`: kbit/s, and where to start in s) an MP3 of it.
+pub async fn song(
+    state: &AppState,
+    current: &CurrentUser,
+    source: i64,
+    convert: Option<(i64, Option<i64>)>,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
+    // These apps ask for a song in many ranges: they share its session.
+    let open = {
+        let opened = OPENED.lock().expect("linked sessions");
+        opened
+            .values()
+            .find(|o| {
+                convert.is_none()
+                    && o.source == source
+                    && o.url.ends_with("/file")
+                    && (o.user_id, o.device) == (current.user.id, current.session_id)
+            })
+            .map(|o| (o.server_key.clone(), o.url.clone()))
+    };
+    if let Some((key, url)) = open {
+        let response = relay(state, &key, url, headers).await?;
+        if response.status() != StatusCode::NOT_FOUND {
+            return Ok(response);
+        }
+    }
+    let formats = |list: &[&str]| list.iter().map(|f| (*f).to_owned()).collect();
+    let capabilities = if convert.is_some() {
+        Capabilities {
+            containers: formats(&["mp3"]),
+            audio_codecs: formats(&["mp3"]),
+            ..Capabilities::default()
+        }
+    } else {
+        // Asked for as it is: whatever it is (its codec may not be known yet).
+        let name: String =
+            sqlx::query_scalar("SELECT coalesce(file_name, '') FROM linked_sources WHERE id = ?")
+                .bind(source)
+                .fetch_optional(&state.db)
+                .await?
+                .ok_or(ApiError::NotFound)?;
+        Capabilities {
+            containers: vec![crate::media::container(std::path::Path::new(&name))],
+            audio_codecs: formats(SONG_CODECS),
+            max_audio_channels: Some(i64::MAX),
+            ..Capabilities::default()
+        }
+    };
+    let request = PlaybackRequest {
+        capabilities,
+        max_bitrate: convert.map(|(kbps, _)| kbps * 1000),
+        start: convert.and_then(|(_, offset)| offset).map(|s| s as f64),
+        progressive: true,
+        ..PlaybackRequest::default()
+    };
+    let session = start(state, current, source, request).await?;
+    let (key, url) = OPENED
+        .lock()
+        .expect("linked sessions")
+        .get(&session.session_id)
+        .map(|o| (o.server_key.clone(), o.url.clone()))
+        .ok_or(ApiError::NotFound)?;
+    relay(state, &key, url, headers).await
+}
+
+/// The lyrics the linked server has of song `id`, here only through it; `None` when it has none or
+/// can't be reached.
+pub async fn lyrics(
+    state: &AppState,
+    id: i64,
+) -> Result<Option<crate::library::lyrics::Lyrics>, ApiError> {
+    let row: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT link_id, link_remote_id FROM items WHERE id = ? AND link_id IS NOT NULL AND link_remote_id IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((link_id, remote)) = row else {
+        return Ok(None);
+    };
+    let Some(link) = link(state, link_id)
+        .await?
+        .filter(|l| l.status != "removed")
+    else {
+        return Ok(None);
+    };
+    Ok(get(state, &link, &format!("/api/v1/items/{remote}/lyrics"))
+        .await
+        .ok())
 }
 
 fn stop_there(state: &AppState, key: String, id: String) {
@@ -1565,10 +1772,7 @@ pub async fn admit(
     if let Some(max) = max_streams {
         let playing = state
             .transcoder
-            .active()
-            .iter()
-            .filter(|s| s.user_id == current.user.id)
-            .count() as i64;
+            .playing(current.user.id, request.listener.as_deref()) as i64;
         if playing >= max {
             return Err(ApiError::Rejected(
                 StatusCode::TOO_MANY_REQUESTS,

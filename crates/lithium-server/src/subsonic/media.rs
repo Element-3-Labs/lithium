@@ -42,7 +42,7 @@ pub(crate) async fn stream(
         // Named after the Subsonic app (`c`).
         return Ok(convert::original(state, user, &song, parts, params.get("c"), download).await?);
     };
-    let who = (user.user.id, params.get("c"));
+    let who = (user, params.get("c"));
     Ok(convert::convert_song(
         state,
         &song,

@@ -591,10 +591,10 @@ async fn albums(
     covered: bool,
 ) -> Result<Vec<i64>, ApiError> {
     let pool = pool(state, current, rules).await?;
-    let cover = "coalesce(al.local_poster, al.poster, al.poster_remote) IS NOT NULL";
+    let cover = crate::music_api::picture("al");
     let sql = pool.sql(
         "al.id",
-        if covered { cover } else { "al.id IS NOT NULL" },
+        if covered { &cover } else { "al.id IS NOT NULL" },
         &format!("GROUP BY al.id ORDER BY {cover} DESC, random()"),
         n,
     );

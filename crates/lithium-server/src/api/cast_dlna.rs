@@ -212,12 +212,11 @@ async fn load(
     let entry = &cast.queue[index];
     let music = entry.kind == ItemKind::Track;
     // The title page's choice: the first file by path.
-    let (file, path): (i64, String) =
-        sqlx::query_as("SELECT id, path FROM media_files WHERE item_id = ? ORDER BY path LIMIT 1")
-            .bind(entry.item)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or_else(|| ApiError::BadRequest(format!("{} has no file to play", entry.title)))?;
+    let (file, path): (i64, String) = sqlx::query_as(crate::api::cast::FIRST_FILE)
+        .bind(entry.item)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| ApiError::BadRequest(format!("{} has no file to play", entry.title)))?;
     let request = PlaybackRequest {
         capabilities: if music {
             music_capabilities(&cast.renderer)
@@ -263,8 +262,11 @@ async fn load(
     };
     // The session authorizes its title's cover, as it does the stream.
     let cover = format!(
-        "{}/api/v1/playback/{}/poster.jpg",
-        cast.base, session.session_id
+        "{}/poster.jpg",
+        session
+            .url
+            .rsplit_once('/')
+            .map_or("", |(folder, _)| folder)
     );
     let metadata = dlna::didl(
         &dlna::Metadata {

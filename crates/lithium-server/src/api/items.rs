@@ -470,7 +470,7 @@ pub(crate) fn poster_url(i: &str) -> String {
             CASE WHEN {i}.kind = 'artist' THEN (
                 SELECT '/api/v1/items/' || a.id || '/images/poster?v=' || a.local_mtime || '-' || coalesce(a.metadata_updated_at, '')
                 FROM items a
-                WHERE a.parent_id = {i}.id AND coalesce(a.local_poster, a.poster, a.poster_remote) IS NOT NULL
+                WHERE a.parent_id = {i}.id AND (coalesce(a.local_poster, a.poster, a.poster_remote) IS NOT NULL OR a.link_poster = 1)
                 ORDER BY coalesce(a.air_date, a.year || '') DESC, a.id DESC LIMIT 1) END,
             CASE WHEN {i}.kind IN ('season', 'track') THEN (
                 SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '')
@@ -487,13 +487,13 @@ pub(crate) fn poster_url(i: &str) -> String {
     )
 }
 
-/// `value` (an expression over `f.probe`) read from the newest file of the row `i`.
+/// `value` (an expression over `f.probe`) read from the file the row `i` plays, its newest.
 macro_rules! newest_probe {
     ($value:literal) => {
         concat!(
             "(SELECT ",
             $value,
-            " FROM media_files f WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1)"
+            " FROM played_files f WHERE f.item_id = i.id)"
         )
     };
 }
@@ -1033,24 +1033,30 @@ pub async fn item_lyrics(
 
 /// The newest file of a song.
 async fn song_file(state: &AppState, id: i64) -> Result<String, ApiError> {
-    sqlx::query_scalar("SELECT path FROM media_files WHERE item_id = ? ORDER BY id DESC LIMIT 1")
+    sqlx::query_scalar("SELECT path FROM played_files WHERE item_id = ? AND path IS NOT NULL")
         .bind(id)
         .fetch_optional(&state.db)
         .await?
         .ok_or(ApiError::NotFound)
 }
 
-/// The lyrics a song already has: beside it, in its tags, or kept by the server.
+/// The lyrics a song already has: beside it, in its tags, on its linked server (`path` is then
+/// only a name), or kept by the server.
 pub(crate) async fn own_lyrics(
     state: &AppState,
     id: i64,
     path: String,
 ) -> Result<Option<crate::library::lyrics::Lyrics>, ApiError> {
     use crate::library::lyrics;
+    let on_link = !std::path::Path::new(&path).is_absolute();
+    if on_link && let Some(found) = crate::linked::lyrics(state, id).await? {
+        return Ok(Some(found));
+    }
     let fs = crate::share::Blocking::new(&state.shares);
     let kept = lyrics::kept(&state.metadata.images_dir, id);
     Ok(tokio::task::spawn_blocking(move || {
-        lyrics::read(&fs, std::path::Path::new(&path)).or_else(|| {
+        let beside = (!on_link).then(|| lyrics::read(&fs, std::path::Path::new(&path)));
+        beside.flatten().or_else(|| {
             std::fs::read_to_string(kept)
                 .ok()
                 .and_then(|text| lyrics::parse(&text))
@@ -1089,8 +1095,8 @@ pub async fn fetch_item_lyrics(
     let (title, album, artist, seconds): (String, Option<String>, Option<String>, Option<f64>) =
         sqlx::query_as(
             "SELECT i.title, al.title, ar.title,
-                    (SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM media_files f
-                     WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1)
+                    (SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM played_files f
+                     WHERE f.item_id = i.id)
              FROM items i
              LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
              LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
@@ -1131,6 +1137,7 @@ pub async fn fetch_item_lyrics(
         "txt"
     });
     let written = settings.storage == artwork::ArtworkStorage::Media
+        && beside.is_absolute()
         && artwork::write_ours(
             &state.db,
             &state.shares,
@@ -1840,15 +1847,37 @@ mod length_tests {
         FILE_AUDIO_CHANNELS, FILE_AUDIO_CODEC, FILE_BITRATE, FILE_LENGTH, FILE_SAMPLE_RATE,
     };
 
-    #[tokio::test]
-    async fn length_is_the_newest_files_probed_duration_or_null() {
-        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    /// A database with `n` songs, without files.
+    async fn items(n: i64) -> sqlx::SqlitePool {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!().run(&pool).await.unwrap();
         sqlx::query(
-            "CREATE TABLE media_files (id INTEGER PRIMARY KEY, item_id INTEGER, probe TEXT)",
+            "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'm', 'music', '')",
         )
         .execute(&pool)
         .await
         .unwrap();
+        sqlx::query("INSERT INTO library_folders (id, library_id, path) VALUES (1, 1, '/m')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        for id in 1..=n {
+            sqlx::query("INSERT INTO items (id, library_id, kind, title, sort_title, match_key, metadata_status, added_at) VALUES (?1, 1, 'track', '', '', ?1, 'none', '')")
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        pool
+    }
+
+    #[tokio::test]
+    async fn length_is_the_newest_files_probed_duration_or_null() {
+        let pool = items(5).await;
         // Item 1: two files, the newer one counts; item 2: a whole number; item 3: not probed;
         // item 4: a probe without a duration; item 5: no file.
         for (id, item, probe) in [
@@ -1858,7 +1887,7 @@ mod length_tests {
             (4, 3, None),
             (5, 4, Some(r#"{"streams": []}"#)),
         ] {
-            sqlx::query("INSERT INTO media_files VALUES (?, ?, ?)")
+            sqlx::query("INSERT INTO media_files (id, item_id, probe, library_id, folder_id, path, size, modified_at, added_at) VALUES (?1, ?2, ?3, 1, 1, ?1, 1, 1, '')")
                 .bind(id)
                 .bind(item)
                 .bind(probe)
@@ -1887,13 +1916,7 @@ mod length_tests {
 
     #[tokio::test]
     async fn audio_codec_and_bitrate_come_from_the_newest_files_probe() {
-        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
-        sqlx::query(
-            "CREATE TABLE media_files (id INTEGER PRIMARY KEY, item_id INTEGER, probe TEXT)",
-        )
-        .execute(&pool)
-        .await
-        .unwrap();
+        let pool = items(5).await;
         // Item 1: an MP3 replaced by a FLAC; item 2: probed without audio or bitrate; item 3: no file.
         for (id, item, probe) in [
             (1, 1, r#"{"bitrate": 320000, "audio": [{"codec": "mp3"}]}"#),
@@ -1904,7 +1927,7 @@ mod length_tests {
             ),
             (3, 2, r#"{"audio": []}"#),
         ] {
-            sqlx::query("INSERT INTO media_files VALUES (?, ?, ?)")
+            sqlx::query("INSERT INTO media_files (id, item_id, probe, library_id, folder_id, path, size, modified_at, added_at) VALUES (?1, ?2, ?3, 1, 1, ?1, 1, 1, '')")
                 .bind(id)
                 .bind(item)
                 .bind(probe)

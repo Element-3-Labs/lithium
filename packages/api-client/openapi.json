@@ -2894,6 +2894,69 @@
         ]
       }
     },
+    "/api/v1/federation/music": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "One page of a shared music library's albums, each with its artist and songs: what they show, and\nnot where their files are.",
+        "operationId": "federation_music",
+        "parameters": [
+          {
+            "name": "library",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The previous page's `next`.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MusicPage"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/federation/shared": {
       "get": {
         "tags": [
@@ -2901,6 +2964,17 @@
         ],
         "summary": "What this server shares with the calling linked server, and a stamp of it all.",
         "operationId": "federation_shared",
+        "parameters": [
+          {
+            "name": "music",
+            "in": "query",
+            "description": "The calling server can show music (those from before music links can't).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -23042,6 +23116,42 @@
           }
         }
       },
+      "CatalogAlbum": {
+        "type": "object",
+        "required": [
+          "artist",
+          "album",
+          "tracks"
+        ],
+        "properties": {
+          "album": {
+            "$ref": "#/components/schemas/CatalogTitle"
+          },
+          "artist": {
+            "$ref": "#/components/schemas/CatalogTitle"
+          },
+          "loudness": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "peak": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogTrack"
+            }
+          }
+        }
+      },
       "CatalogEntry": {
         "type": "object",
         "description": "A site the catalog offers.",
@@ -23418,6 +23528,126 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "CatalogTrack": {
+        "type": "object",
+        "description": "A song a linked server shares, with its newest file.",
+        "required": [
+          "id",
+          "title",
+          "genres",
+          "external_ids",
+          "file_id",
+          "size",
+          "container"
+        ],
+        "properties": {
+          "bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Bits per second."
+          },
+          "channels": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "codec": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "container": {
+            "type": "string",
+            "description": "The file's extension (`flac`)."
+          },
+          "external_ids": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "file_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "length": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Seconds."
+          },
+          "loudness": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Measured loudness (LUFS) and true peak (dBTP), for volume leveling."
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "peak": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "sample_rate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sound": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it sounds (base64), and the model that says so: \"sounds like\" here without its file."
+          },
+          "sound_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -24128,7 +24358,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Movies, shows and other videos libraries to share."
+            "description": "Movies, shows, other videos and music libraries to share."
           },
           "max_bitrate": {
             "type": [
@@ -28237,7 +28467,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`movies`, `shows` or `other`."
+            "description": "`movies`, `shows`, `other` or `music`."
           },
           "name": {
             "type": "string"
@@ -28253,7 +28483,7 @@
           "titles": {
             "type": "integer",
             "format": "int64",
-            "description": "Its titles here."
+            "description": "Its titles here (a music library's: its albums)."
           }
         }
       },
@@ -29233,6 +29463,28 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "MusicPage": {
+        "type": "object",
+        "required": [
+          "albums"
+        ],
+        "properties": {
+          "albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogAlbum"
+            }
+          },
+          "next": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The `after` of the next page; null on the last."
           }
         }
       },
@@ -30923,6 +31175,13 @@
           "lan": {
             "type": "boolean",
             "description": "For a casting device: the session's URLs are absolute, on the server's LAN address."
+          },
+          "listener": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "From a linked server: who listens there (a name made up for the time they do), so the\nsongs one device loads ahead count as one stream."
           },
           "max_bitrate": {
             "type": [
@@ -33642,7 +33901,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`movies`, `shows` or `other`."
+            "description": "`movies`, `shows`, `other` or `music`."
           },
           "name": {
             "type": "string"

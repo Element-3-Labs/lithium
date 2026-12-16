@@ -205,7 +205,7 @@ pub async fn stats(State(state): State<AppState>, _: Admin) -> Result<Json<Stats
     let libraries: Vec<LibraryTotals> = sqlx::query_as(
         "WITH d AS (
            SELECT i.library_id, sum(coalesce(
-             (SELECT max(json_extract(f.probe, '$.duration')) FROM media_files f WHERE f.item_id = i.id),
+             (SELECT json_extract(f.probe, '$.duration') FROM played_files f WHERE f.item_id = i.id),
              i.runtime * 60, 0)) AS seconds
            FROM items i WHERE i.kind IN ('movie', 'episode', 'track', 'video') GROUP BY i.library_id)
          SELECT l.id, l.name, l.kind,

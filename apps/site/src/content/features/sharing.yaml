@@ -22,11 +22,12 @@ sections:
     diagram: FriendsReach
     alt: Your server sharing Movies and Shows with Alex, who watches in the Lithium app
   - heading: Link your server with a friend's
-    body: When a friend runs Lithium too, link your two servers with one code. Their films and shows appear in your own libraries, yours appear in theirs, and each plays from its own server. Nobody needs an invite or a second server in their app.
+    body: When a friend runs Lithium too, link your two servers with one code. Their films, shows and music appear in your own libraries, yours appear in theirs, and each plays from its own server. Nobody needs an invite or a second server in their app.
     points:
       - A link code, made in Server → Settings → Linked servers, that works once
       - Each of you picks the libraries the other sees, how many streams at once and their quality, and can change it any time
       - Each linked server shows what it plays now, never who watches
+      - Music too, with its covers and lyrics. An album you both have shows once, and your own files play first
       - Their titles arrive with their posters, summaries and genres, so your server needs no metadata key for them; a job shows how many are left
   - heading: Away from home
     body: Away from home, the apps reach your server from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router. The connections are made by iroh (iroh.computer), the open-source networking library from n0.

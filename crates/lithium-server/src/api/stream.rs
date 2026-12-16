@@ -216,6 +216,9 @@ pub(crate) async fn start_file(
     {
         let _ = session.song_length.set(length);
     }
+    if let Some(listener) = request.listener {
+        let _ = session.listener.set(listener);
+    }
     first_segment(&session).await;
     // A song has no subtitles: its folder (on a share, slow to list) isn't looked through.
     let external = if info.video.is_empty() {

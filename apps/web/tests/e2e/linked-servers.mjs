@@ -1,6 +1,7 @@
 // Linked servers: Den's admin shares its "Films" with Alex's server, and Alex his "Movies" with Den's as he
 // pastes the code. Alex shows Films in Movies; Sam, who has no account on Den, finds Den's film in Movies,
-// plays it, and his progress stays home. Den is told to place Alex's Movies, plays one, and ends the link.
+// plays it, and his progress stays home. Den's music joins a library of its own there, and plays song after song
+// as one stream. Den is told to place Alex's Movies, plays one, and ends the link.
 // Usage: HOME_URL=… FRIEND_URL=… OUT_DIR=… node tests/e2e/linked-servers.mjs (run.mjs prepares both).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -120,7 +121,7 @@ try {
   await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}`)
   const denLinks = den.getByRole('region', { name: 'Linked servers' })
   await denLinks.getByText('Nothing of it shown here yet').waitFor()
-  await denLinks.getByText('Sees 1 library of yours · nothing playing').waitFor()
+  await denLinks.getByText('Sees 2 libraries of yours · nothing playing').waitFor()
   await den.goto(`${FRIEND}/server/${encodeURIComponent(await keyOf(FRIEND))}/settings/linked`)
 
   step('Sam finds Den’s film in Movies and plays it')
@@ -163,6 +164,38 @@ try {
   await sam.getByRole('menuitem', { name: /^Play from Den/ }).waitFor()
   await sam.keyboard.press('Escape')
 
+  step('Den’s music shows in a library of its own on Alex’s server')
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/settings/linked`)
+  await alex.getByRole('combobox', { name: 'Where Tunes shows' }).click()
+  await alex.getByRole('option', { name: 'In a new library' }).click()
+  await alex.getByText('1 album here').waitFor({ timeout: 60_000 })
+  await alex.screenshot({ path: `${out}/linked-music-placed.png` })
+  await alex.getByRole('navigation').getByRole('link', { name: /^Tunes · Den/ }).first().click()
+  await alex.waitForURL(/\/libraries\//)
+  await shown(alex)
+  await alex.getByRole('main').getByRole('link', { name: /Nova/ }).filter({ visible: true }).first().click()
+  await alex.getByRole('main').getByRole('link', { name: /First Light/ }).filter({ visible: true }).first().click()
+  await alex.waitForURL(/\/title\//)
+  await alex.getByText('Noon').first().waitFor()
+  await alex.screenshot({ path: `${out}/linked-album.png` })
+
+  step('its songs play one after the other through Alex’s server, the next loaded ahead, as one stream')
+  const relayedSongs = new Set()
+  alex.on('request', (r) => r.url().includes('/api/v1/linked-servers/') && r.url().includes('/playback/') && relayedSongs.add(r.url()))
+  await alex.getByRole('main').getByRole('button', { name: 'Play', exact: true }).first().click()
+  const bar = alex.getByRole('region', { name: /Now playing/ })
+  const sounding = () => alex.waitForFunction(() => [...document.querySelectorAll('audio')].some((a) => !a.paused && a.currentTime > 2), null, { timeout: 30_000 })
+  await bar.getByText('Dawn').first().waitFor()
+  await sounding()
+  await bar.getByRole('button', { name: 'Next track' }).click()
+  await bar.getByText('Noon').first().waitFor()
+  await sounding()
+  await alex.screenshot({ path: `${out}/linked-song.png` })
+  if (relayedSongs.size < 2) throw new Error('the songs did not come through the home server’s relay')
+  await den.reload()
+  await den.getByText('1 playing now').waitFor({ timeout: 20_000 })
+  await bar.getByRole('button', { name: /^Pause/ }).first().click()
+
   step('Den’s Home says Alex’s library shows nowhere yet, and opens the page that places it')
   await den.goto(`${FRIEND}/`)
   await shown(den)
@@ -193,7 +226,7 @@ try {
   await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/settings/linked`)
   const denCard = alex.getByRole('listitem', { name: 'Den', exact: true })
   const change = denCard.getByRole('button', { name: 'Change what Den sees' })
-  await denCard.getByRole('combobox').focus()
+  await denCard.getByRole('combobox').last().focus()
   for (let i = 0; i < 6 && !(await change.evaluate((el) => el === document.activeElement)); i++) await alex.keyboard.press('ArrowDown')
   if (!(await change.evaluate((el) => el === document.activeElement))) throw new Error('Down doesn’t reach Change')
   await alex.keyboard.press('Enter')

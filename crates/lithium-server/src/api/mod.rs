@@ -155,6 +155,7 @@ fn linked_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(linked::get_address, linked::put_address))
         .routes(routes!(linked::shared))
         .routes(routes!(linked::catalog))
+        .routes(routes!(linked::music))
         .routes(routes!(linked::unlink))
         .routes(routes!(linked::back))
         .routes(routes!(linked::list_links, linked::add_link))

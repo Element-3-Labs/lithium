@@ -40,7 +40,7 @@ Open **Settings → Servers → Link a device**: it shows an address and a code.
 
 ## Linking your server with a friend's
 
-When a friend runs Lithium too, link your two servers. Your friend's films and shows then appear in your own libraries, for the people you choose. Nobody needs an invite or a second server in their app. It's all set up by the two admins, in **Server → Settings → Linked servers**.
+When a friend runs Lithium too, link your two servers. Your friend's films, shows and music then appear in your own libraries, for the people you choose. Nobody needs an invite or a second server in their app. It's all set up by the two admins, in **Server → Settings → Linked servers**.
 
 ### Sharing with a friend's server
 
