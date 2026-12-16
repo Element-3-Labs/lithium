@@ -25,14 +25,14 @@ const CLOSE_POLICY: u16 = 1008;
 const CLOSE_TRY_AGAIN_LATER: u16 = 1013;
 
 /// A message for some device sessions only, and those sessions.
-type Targeted = (Arc<[i64]>, Arc<str>);
+pub(crate) type Targeted = (Arc<[i64]>, Arc<str>);
 
 /// Fan-out of server events to every connected client, and of targeted events (casting) to the
 /// connections of the device sessions they name.
 #[derive(Clone)]
 pub struct EventBus {
     tx: broadcast::Sender<Arc<str>>,
-    targeted: broadcast::Sender<Targeted>,
+    pub(crate) targeted: broadcast::Sender<Targeted>,
     shutdown: Arc<watch::Sender<bool>>,
     /// Open connections per device session.
     open: Arc<std::sync::Mutex<std::collections::HashMap<i64, usize>>>,
