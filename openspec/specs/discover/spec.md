@@ -36,7 +36,7 @@ Movies and shows SHALL offer TMDB's genres as pills. Choosing one SHALL limit ev
 - **THEN** every row lists comedies
 
 ### Requirement: For you
-Discover SHALL add "Because you watched X" rows with TMDB recommendations for up to three movies or shows the person watched lately on their servers (`GET /me/continue` and `GET /home`). Titles already here SHALL be left out.
+Discover SHALL add "Because you watched X" rows with TMDB recommendations for up to three movies or shows the person watched lately on their servers (finished or in progress: the latest plays of their movie and show libraries). Titles already here SHALL be left out.
 
 #### Scenario: Recommendations from one's own titles
 - **WHEN** Rita is in the middle of "The Matrix"
