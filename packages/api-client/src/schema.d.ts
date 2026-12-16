@@ -902,6 +902,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/federation/music": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of a shared music library's albums, each with its artist and songs: what they show, and
+         *     not where their files are.
+         */
+        get: operations["federation_music"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/federation/shared": {
         parameters: {
             query?: never;
@@ -6333,6 +6353,15 @@ export interface components {
              */
             volume: number;
         };
+        CatalogAlbum: {
+            album: components["schemas"]["CatalogTitle"];
+            artist: components["schemas"]["CatalogTitle"];
+            /** Format: double */
+            loudness?: number | null;
+            /** Format: double */
+            peak?: number | null;
+            tracks: components["schemas"]["CatalogTrack"][];
+        };
         /** @description A site the catalog offers. */
         CatalogEntry: {
             /** @description Already added as an indexer. */
@@ -6449,6 +6478,49 @@ export interface components {
             updated?: string | null;
             /** Format: int64 */
             year?: number | null;
+        };
+        /** @description A song a linked server shares, with its newest file. */
+        CatalogTrack: {
+            /**
+             * Format: int64
+             * @description Bits per second.
+             */
+            bitrate?: number | null;
+            /** Format: int64 */
+            channels?: number | null;
+            codec?: string | null;
+            /** @description The file's extension (`flac`). */
+            container: string;
+            external_ids: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            file_id: number;
+            genres: string[];
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            length?: number | null;
+            /**
+             * Format: double
+             * @description Measured loudness (LUFS) and true peak (dBTP), for volume leveling.
+             */
+            loudness?: number | null;
+            /** Format: int64 */
+            number?: number | null;
+            /** Format: double */
+            peak?: number | null;
+            /** Format: int64 */
+            sample_rate?: number | null;
+            /** Format: int64 */
+            size: number;
+            /** @description How it sounds (base64), and the model that says so: "sounds like" here without its file. */
+            sound?: string | null;
+            sound_model?: string | null;
+            title: string;
         };
         ChangePassword: {
             current_password: string;
@@ -6663,7 +6735,7 @@ export interface components {
              * @description 1 to 30 (7 by default).
              */
             expires_in_days?: number | null;
-            /** @description Movies, shows and other videos libraries to share. */
+            /** @description Movies, shows, other videos and music libraries to share. */
             library_ids: number[];
             /**
              * Format: int64
@@ -8194,7 +8266,7 @@ export interface components {
         LinkLibrary: {
             /** Format: int64 */
             id: number;
-            /** @description `movies`, `shows` or `other`. */
+            /** @description `movies`, `shows`, `other` or `music`. */
             kind: string;
             name: string;
             /**
@@ -8204,7 +8276,7 @@ export interface components {
             target_library_id?: number | null;
             /**
              * Format: int64
-             * @description Its titles here.
+             * @description Its titles here (a music library's: its albums).
              */
             titles: number;
         };
@@ -8543,6 +8615,14 @@ export interface components {
             /** @description `all` (every album of theirs) or `future` (released since they were added). */
             monitor: string;
             name: string;
+        };
+        MusicPage: {
+            albums: components["schemas"]["CatalogAlbum"][];
+            /**
+             * Format: int64
+             * @description The `after` of the next page; null on the last.
+             */
+            next?: number | null;
         };
         /** @description The person's assistant: whether it's there, the models they may use and which one answers. */
         MyAssistant: {
@@ -9150,6 +9230,11 @@ export interface components {
             gain_db?: number | null;
             /** @description For a casting device: the session's URLs are absolute, on the server's LAN address. */
             lan?: boolean;
+            /**
+             * @description From a linked server: who listens there (a name made up for the time they do), so the
+             *     songs one device loads ahead count as one stream.
+             */
+            listener?: string | null;
             /**
              * Format: int64
              * @description Bitrate cap in bits per second (quality on request); original quality when absent.
@@ -10041,7 +10126,7 @@ export interface components {
         SharedLibrary: {
             /** Format: int64 */
             id: number;
-            /** @description `movies`, `shows` or `other`. */
+            /** @description `movies`, `shows`, `other` or `music`. */
             kind: string;
             name: string;
         };
@@ -13276,9 +13361,51 @@ export interface operations {
             };
         };
     };
+    federation_music: {
+        parameters: {
+            query: {
+                library: number;
+                /** @description The previous page's `next`. */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MusicPage"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     federation_shared: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The calling server can show music (those from before music links can't). */
+                music?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

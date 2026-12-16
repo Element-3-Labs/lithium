@@ -138,7 +138,7 @@ async fn play(
     convert::convert_song(
         state,
         &song,
-        (user.user.id, client.as_deref()),
+        (user, client.as_deref()),
         &path,
         target,
         kbps,

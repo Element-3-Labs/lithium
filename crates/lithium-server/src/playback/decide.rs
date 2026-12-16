@@ -58,6 +58,10 @@ pub struct PlaybackRequest {
     /// a TV): not zero, the audio is converted with it (the server checks it's within −40 to +20 dB).
     #[serde(default)]
     pub gain_db: Option<f32>,
+    /// From a linked server: who listens there (a name made up for the time they do), so the
+    /// songs one device loads ahead count as one stream.
+    #[serde(default)]
+    pub listener: Option<String>,
     /// The user's preferred audio language (ISO 639-2), set by the server from the account.
     #[serde(skip)]
     pub preferred_audio_language: Option<String>,

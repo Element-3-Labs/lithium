@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { expiresIn, timeAgo, unwrap } from '@lithium/core'
+import { expiresIn, plural, timeAgo, unwrap } from '@lithium/core'
 import { Check, Copy, Server } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -80,7 +80,7 @@ function useVideoLibraries() {
   useEffect(() => {
     if (!loaded) void refreshLibraries(key)
   }, [loaded])
-  return libraries.filter((l) => l.server === key && l.source === 'folders' && ['movies', 'shows', 'other'].includes(l.kind))
+  return libraries.filter((l) => l.server === key && l.source === 'folders' && ['movies', 'shows', 'other', 'music'].includes(l.kind))
 }
 
 // ---- A linked server ----
@@ -178,7 +178,7 @@ function Theirs({ peer: { name, link }, libraries, onChange }: { peer: Peer; lib
                 <div key={library.id} className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <label htmlFor={id} className="min-w-32 flex-1 text-sm">
                     <span className="font-medium">{library.name}</span>
-                    <span className="block text-muted-foreground">{library.target_library_id == null ? 'Not shown' : `${library.titles} ${library.titles === 1 ? 'title' : 'titles'} here`}</span>
+                    <span className="block text-muted-foreground">{library.target_library_id == null ? 'Not shown' : `${plural(library.titles, library.kind === 'music' ? 'album' : 'title')} here`}</span>
                   </label>
                   <Select value={library.target_library_id == null ? 'none' : String(library.target_library_id)} onValueChange={(v) => void place(library, v)}>
                     <SelectTrigger id={id} className="w-48" aria-label={`Where ${library.name} shows`}>
@@ -327,7 +327,7 @@ function TermsFields({ terms, set, libraries, id, hint }: { terms: Terms; set: (
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-2 text-sm font-medium">Your libraries they see</legend>
         {hint && <p className="mb-1 text-sm text-muted-foreground">{hint}</p>}
-        {!libraries.length && <p className="text-sm text-muted-foreground">No movie, show or video library yet.</p>}
+        {!libraries.length && <p className="text-sm text-muted-foreground">No library on folders yet.</p>}
         {libraries.map((library) => (
           <label key={library.id} className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-2">
             <input

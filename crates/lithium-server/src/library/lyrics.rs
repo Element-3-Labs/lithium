@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 /// One synced line: when it starts, and its words (empty for an instrumental pause).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Line {
     pub at_ms: i64,
     pub text: String,
 }
 
 /// A song's lyrics: synced lines when the source has timestamps, and the words as plain text.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Lyrics {
     pub synced: Option<Vec<Line>>,
     pub plain: Option<String>,

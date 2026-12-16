@@ -58,14 +58,16 @@ pub(crate) fn favorites(user: &CurrentUser) -> String {
 
 /// SQL condition: item `x` has a picture of its own (not a drawn cover).
 pub(crate) fn picture(x: &str) -> String {
-    format!("coalesce({x}.local_poster, {x}.poster, {x}.poster_remote) IS NOT NULL")
+    format!(
+        "(coalesce({x}.local_poster, {x}.poster, {x}.poster_remote) IS NOT NULL OR {x}.link_poster = 1)"
+    )
 }
 
 /// Probed duration of track `t`'s newest file.
 fn duration(t: &str) -> String {
     format!(
-        "(SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM media_files f
-          WHERE f.item_id = {t}.id ORDER BY f.id DESC LIMIT 1)"
+        "(SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM played_files f
+          WHERE f.item_id = {t}.id)"
     )
 }
 
@@ -154,7 +156,7 @@ pub(crate) fn song_sql(user: &CurrentUser, rest: &str) -> String {
          FROM items i
          LEFT JOIN items al ON al.id = i.parent_id
          LEFT JOIN items ar ON ar.id = al.parent_id
-         LEFT JOIN media_files f ON f.id = (SELECT max(m.id) FROM media_files m WHERE m.item_id = i.id)
+         JOIN played_files f ON f.item_id = i.id
          LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = {u}
          WHERE i.kind = 'track' AND {} {rest}",
         picture("al"),

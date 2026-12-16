@@ -85,7 +85,7 @@ async fn track(state: &AppState, id: i64) -> sqlx::Result<Option<Track>> {
          FROM items i
          JOIN items al ON al.id = i.parent_id
          JOIN items ar ON ar.id = al.parent_id
-         LEFT JOIN media_files f ON f.id = (SELECT max(m.id) FROM media_files m WHERE m.item_id = i.id)
+         JOIN played_files f ON f.item_id = i.id
          WHERE i.id = ? AND i.kind = 'track'",
     )
     .bind(id)

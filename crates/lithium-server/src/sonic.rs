@@ -51,7 +51,7 @@ pub struct Sonic {
 
 impl Sonic {
     /// Forgets the index: the next search reads the vectors again.
-    fn changed(&self) {
+    pub(crate) fn changed(&self) {
         *self.index.write().unwrap_or_else(|e| e.into_inner()) = None;
     }
 }
@@ -537,7 +537,7 @@ pub async fn songs_of(state: &AppState, item: i64) -> Result<Vec<i64>> {
 /// How far the analysis is: songs analyzed, songs in all, and why the model is missing.
 pub async fn progress(state: &AppState) -> Result<(i64, i64, Option<String>)> {
     let (done, total): (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM track_sounds WHERE vector IS NOT NULL AND model = ?), (SELECT count(*) FROM items WHERE kind = 'track')",
+        "SELECT (SELECT count(*) FROM track_sounds WHERE vector IS NOT NULL AND model = ?), (SELECT count(*) FROM items i WHERE kind = 'track' AND (EXISTS (SELECT 1 FROM media_files f WHERE f.item_id = i.id) OR EXISTS (SELECT 1 FROM track_sounds s WHERE s.item_id = i.id)))",
     )
     .bind(MODEL)
     .fetch_one(&state.db)

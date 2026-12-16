@@ -4,11 +4,12 @@
 //! and what a linked server reads (`/federation/…`). Linking side: the servers this one shows
 //! (`/links`), their libraries' places here, and the relay of their streams.
 
-use axum::body::Body;
 use axum::extract::{Path, RawQuery, State};
-use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use axum::http::{HeaderMap, Method, StatusCode};
 use axum::response::Response;
 use axum::{Extension, Json};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -16,6 +17,7 @@ use crate::AppState;
 use crate::api::federation::{server_key, server_name};
 use crate::auth::{self, Admin, CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
+use crate::linked::music::{CatalogAlbum, CatalogTrack, MusicPage};
 use crate::linked::{
     self, CallError, CatalogEpisode, CatalogFile, CatalogPage, CatalogTitle, Shared, SharedLibrary,
     VERSION,
@@ -31,7 +33,7 @@ const SETTING_ADDRESS: &str = "link_address";
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateLinkCode {
-    /// Movies, shows and other videos libraries to share.
+    /// Movies, shows, other videos and music libraries to share.
     pub library_ids: Vec<i64>,
     /// Streams the linked server may play at once; unlimited when absent.
     pub max_streams: Option<i64>,
@@ -118,14 +120,14 @@ async fn check_libraries(
 ) -> Result<(), ApiError> {
     for id in library_ids {
         let ok: Option<i64> = sqlx::query_scalar(
-            "SELECT id FROM libraries WHERE id = ? AND kind IN ('movies', 'shows', 'other') AND source = 'folders'",
+            "SELECT id FROM libraries WHERE id = ? AND kind IN ('movies', 'shows', 'other', 'music') AND source = 'folders'",
         )
         .bind(id)
         .fetch_optional(&mut *conn)
         .await?;
         if ok.is_none() {
             return Err(ApiError::BadRequest(format!(
-                "library {id} can't be shared with a server: only movies, shows and other videos libraries on folders"
+                "library {id} can't be shared with a server: only movies, shows, other videos and music libraries on folders"
             )));
         }
     }
@@ -248,7 +250,6 @@ async fn server_links(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLin
     .bind(id)
     .fetch_all(&state.db)
     .await?;
-    let active = state.transcoder.active();
     let mut links = Vec::new();
     for (id, name, server_key, libraries, max_streams, max_bitrate, created_at) in rows {
         let recent = sqlx::query_as(
@@ -266,7 +267,7 @@ async fn server_links(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLin
             max_streams,
             max_bitrate,
             created_at,
-            streams: active.iter().filter(|s| s.user_id == id).count() as i64,
+            streams: state.transcoder.playing(id, None) as i64,
             recent,
         });
     }
@@ -614,25 +615,46 @@ async fn link_account(state: &AppState, current: &CurrentUser) -> Result<(), Api
     linked.map(|_| ()).ok_or(ApiError::Forbidden)
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SharedQuery {
+    /// The calling server can show music (those from before music links can't).
+    #[serde(default)]
+    pub music: bool,
+}
+
 /// What this server shares with the calling linked server, and a stamp of it all.
 #[utoipa::path(operation_id = "federation_shared", get, path = "/federation/shared", tag = "auth",
+    params(SharedQuery),
     responses((status = 200, body = Shared), (status = 403, body = crate::error::Problem)))]
 pub async fn shared(
     State(state): State<AppState>,
     current: CurrentUser,
+    ApiQuery(query): ApiQuery<SharedQuery>,
 ) -> Result<Json<Shared>, ApiError> {
     link_account(&state, &current).await?;
     let libraries: Vec<(i64, String, String)> = sqlx::query_as(
         "SELECT l.id, l.name, l.kind FROM libraries l JOIN library_access a ON a.library_id = l.id
-         WHERE a.user_id = ? AND l.kind IN ('movies', 'shows', 'other') AND l.source = 'folders'
+         WHERE a.user_id = ? AND l.source = 'folders'
+           AND (l.kind IN ('movies', 'shows', 'other') OR (?2 AND l.kind = 'music'))
          ORDER BY l.id",
     )
     .bind(current.user.id)
+    .bind(query.music)
     .fetch_all(&state.db)
     .await?;
+    // Songs are analyzed over hours: what's left counts by thousands, so each step isn't a new copy.
     let stamp: String = sqlx::query_scalar(
         "SELECT count(f.id) || '-' || coalesce(max(f.id), 0) || '-' || coalesce(sum(f.id), 0) || '-'
                 || coalesce(max(i.metadata_updated_at), '') || '-'
+                || coalesce((SELECT max(metadata_updated_at) FROM items WHERE kind IN ('artist', 'album')
+                     AND link_id IS NULL AND library_id IN (SELECT library_id FROM library_access WHERE user_id = ?1)), '') || '-'
+                || (SELECT (count(*) FILTER (WHERE m.probe IS NULL AND m.probe_error IS NULL) + 999) / 1000 || '.'
+                        || (count(*) FILTER (WHERE m.loudness IS NULL AND m.loudness_error IS NULL) + 999) / 1000 || '.'
+                        || (count(*) FILTER (WHERE t.genre_pending != 0 OR t.mb_genres_pending != 0) + 999) / 1000 || '.'
+                        || (count(*) FILTER (WHERE s.item_id IS NULL) + 999) / 1000
+                    FROM items t JOIN media_files m ON m.item_id = t.id LEFT JOIN track_sounds s ON s.item_id = t.id
+                    WHERE t.kind = 'track' AND t.library_id IN (SELECT library_id FROM library_access WHERE user_id = ?1)) || '-'
                 || coalesce((SELECT group_concat(library_id) FROM
                      (SELECT library_id FROM library_access WHERE user_id = ?1 ORDER BY library_id)), '')
          FROM media_files f JOIN items i ON i.id = f.item_id
@@ -779,6 +801,101 @@ pub async fn catalog(
     Ok(Json(CatalogPage { titles, next }))
 }
 
+/// One page of a shared music library's albums, each with its artist and songs: what they show, and
+/// not where their files are.
+#[utoipa::path(operation_id = "federation_music", get, path = "/federation/music", tag = "auth",
+    params(CatalogQuery),
+    responses((status = 200, body = MusicPage), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn music(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<CatalogQuery>,
+) -> Result<Json<MusicPage>, ApiError> {
+    link_account(&state, &current).await?;
+    let shared: Option<i64> = sqlx::query_scalar(
+        "SELECT a.library_id FROM library_access a JOIN libraries l ON l.id = a.library_id
+         WHERE a.user_id = ? AND a.library_id = ? AND l.kind = 'music' AND l.source = 'folders'",
+    )
+    .bind(current.user.id)
+    .bind(query.library)
+    .fetch_optional(&state.db)
+    .await?;
+    if shared.is_none() {
+        return Err(ApiError::NotFound);
+    }
+    // Only albums with files of this server's own: what came by a link isn't passed on.
+    let ids: Vec<(i64, i64, Option<f64>, Option<f64>)> = sqlx::query_as(
+        "SELECT i.id, i.parent_id, i.album_loudness, i.album_peak FROM items i
+         WHERE i.library_id = ? AND i.kind = 'album' AND i.parent_id IS NOT NULL AND i.id > ?
+           AND EXISTS (SELECT 1 FROM items t JOIN media_files f ON f.item_id = t.id WHERE t.parent_id = i.id)
+         ORDER BY i.id LIMIT ?",
+    )
+    .bind(query.library)
+    .bind(query.after)
+    .bind(linked::PAGE)
+    .fetch_all(&state.db)
+    .await?;
+    let next = (ids.len() as i64 == linked::PAGE)
+        .then(|| ids.last().map(|a| a.0))
+        .flatten();
+    let mut albums = Vec::new();
+    for (id, artist, loudness, peak) in ids {
+        let mut tracks: Vec<CatalogTrack> = sqlx::query_as(
+            "SELECT i.id, i.title, i.index_number AS number, i.genres, i.external_ids, f.id AS file_id, f.size,
+                    f.path AS container, CAST(json_extract(f.probe, '$.duration') AS REAL) AS length,
+                    CAST(json_extract(f.probe, '$.bitrate') AS INTEGER) AS bitrate,
+                    json_extract(f.probe, '$.audio[0].codec') AS codec,
+                    CAST(json_extract(f.probe, '$.audio[0].sample_rate') AS INTEGER) AS sample_rate,
+                    CAST(json_extract(f.probe, '$.audio[0].channels') AS INTEGER) AS channels,
+                    f.loudness, f.loudness_peak AS peak, NULL AS sound, s.model AS sound_model
+             FROM items i JOIN media_files f ON f.id = (SELECT max(m.id) FROM media_files m WHERE m.item_id = i.id)
+             LEFT JOIN track_sounds s ON s.item_id = i.id AND s.vector IS NOT NULL
+             WHERE i.parent_id = ? AND i.kind = 'track' ORDER BY i.index_number, i.id",
+        )
+        .bind(id)
+        .fetch_all(&state.db)
+        .await?;
+        let sounds: std::collections::HashMap<i64, Vec<u8>> = sqlx::query_as(
+            "SELECT s.item_id, s.vector FROM track_sounds s JOIN items i ON i.id = s.item_id
+             WHERE i.parent_id = ? AND s.vector IS NOT NULL",
+        )
+        .bind(id)
+        .fetch_all(&state.db)
+        .await?
+        .into_iter()
+        .collect();
+        for track in &mut tracks {
+            // Only the extension leaves this server.
+            track.container = crate::media::container(std::path::Path::new(&track.container));
+            track.sound = sounds.get(&track.id).map(|v| STANDARD.encode(v));
+        }
+        albums.push(CatalogAlbum {
+            artist: music_info(&state, artist).await?,
+            album: music_info(&state, id).await?,
+            loudness,
+            peak,
+            tracks,
+        });
+    }
+    Ok(Json(MusicPage { albums, next }))
+}
+
+/// An artist's or an album's info, and whether it has a picture here.
+async fn music_info(state: &AppState, id: i64) -> Result<CatalogTitle, ApiError> {
+    Ok(sqlx::query_as(
+        "SELECT id, kind, title, year, overview, provider_id, coalesce(external_ids, '{}') AS external_ids,
+                content_rating, min_age, NULL AS poster, NULL AS backdrop,
+                coalesce(metadata_updated_at, '') || '-' || local_mtime AS updated,
+                coalesce(genres, '[]') AS genres, NULL AS tagline, NULL AS runtime,
+                coalesce(studios, '[]') AS studios, '[]' AS scores, air_date, NULL AS trailer_key,
+                coalesce(local_poster, poster, poster_remote) IS NOT NULL AS has_poster, 0 AS has_backdrop, 1 AS matched
+         FROM items WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?)
+}
+
 /// The linked server ends the link from its side: its account here goes, and its titles.
 #[utoipa::path(operation_id = "federation_unlink", delete, path = "/federation/unlink", tag = "auth",
     responses((status = 204, description = "Removed"), (status = 403, body = crate::error::Problem)))]
@@ -809,11 +926,11 @@ pub async fn unlink(
 pub struct LinkLibrary {
     pub id: i64,
     pub name: String,
-    /// `movies`, `shows` or `other`.
+    /// `movies`, `shows`, `other` or `music`.
     pub kind: String,
     /// The library here that shows it; null: not shown.
     pub target_library_id: Option<i64>,
-    /// Its titles here.
+    /// Its titles here (a music library's: its albums).
     pub titles: i64,
 }
 
@@ -855,7 +972,7 @@ async fn links(state: &AppState, id: Option<i64>) -> Result<Vec<Link>, ApiError>
     {
         let libraries = sqlx::query_as(
             "SELECT ll.id, ll.name, ll.kind, ll.target_library_id,
-                    (SELECT count(DISTINCT coalesce(p.parent_id, i.id)) FROM linked_sources s
+                    (SELECT count(DISTINCT CASE WHEN ll.kind = 'music' THEN p.id ELSE coalesce(p.parent_id, i.id) END) FROM linked_sources s
                      JOIN items i ON i.id = s.item_id LEFT JOIN items p ON p.id = i.parent_id
                      WHERE s.link_library_id = ll.id) AS titles
              FROM link_libraries ll WHERE ll.link_id = ? ORDER BY ll.name COLLATE NOCASE",
@@ -1083,7 +1200,9 @@ pub async fn place_library(
     if target != before {
         // Titles only this link brought move with it (their watch state too); this server's own
         // titles keep their place, and the link's files stay their sources.
-        if let (Some(before), Some(target)) = (before, target) {
+        if let (Some(before), Some(target), "music") = (before, target, kind.as_str()) {
+            linked::music::move_albums(&state, library, before, target).await?;
+        } else if let (Some(before), Some(target)) = (before, target) {
             let tops: Vec<i64> = sqlx::query_scalar(
                 "SELECT DISTINCT coalesce(g.id, p.id, i.id) FROM linked_sources s
                  JOIN items i ON i.id = s.item_id LEFT JOIN items p ON p.id = i.parent_id
@@ -1171,29 +1290,5 @@ pub async fn relay(
         Some(query) => format!("/{path}?{query}"),
         None => format!("/{path}"),
     };
-    let mut request = Request::get(uri);
-    if let Some(range) = headers.get(header::RANGE) {
-        request = request.header(header::RANGE, range);
-    }
-    let request = request.body(Body::empty()).map_err(anyhow::Error::from)?;
-    let node = crate::remote::node_id(&key).map_err(|e| ApiError::BadRequest(e.to_string()))?;
-    // shortcut: one iroh connection per request (each segment); pooling would save a handshake each.
-    let response = state.remote.request(node, request).await.map_err(|e| {
-        ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("not reachable now: {e:#}"))
-    })?;
-    let mut out = Response::builder().status(response.status());
-    for name in [
-        header::CONTENT_TYPE,
-        header::CONTENT_LENGTH,
-        header::CONTENT_RANGE,
-        header::ACCEPT_RANGES,
-        header::CACHE_CONTROL,
-    ] {
-        if let Some(value) = response.headers().get(&name) {
-            out = out.header(name, value);
-        }
-    }
-    Ok(out
-        .body(Body::new(response.into_body()))
-        .map_err(anyhow::Error::from)?)
+    linked::relay(&state, &key, uri, &headers).await
 }

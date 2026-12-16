@@ -222,7 +222,7 @@ const SCRIPTS = {
   logs: golden1,
   languages: { servers: ['blank'] },
   'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },
-  // Alex's server (golden) and Den, a friend's (blank) with Dusk and 60 more films, and their posters, in its "Films". Sam sees Movies here.
+  // Alex's server (golden) and Den, a friend's (blank) with Dusk and 60 more films, and their posters, in its "Films", and an album in its "Tunes". Sam sees Movies here.
   'linked-servers': {
     servers: ['golden', 'owner'],
     env: (c) => ({ HOME_URL: c.urls[0], FRIEND_URL: c.urls[1] }),
@@ -235,8 +235,14 @@ const SCRIPTS = {
         // Den's own poster (no provider has it): Alex's server shows it, fetched from Den.
         linkSync(join(c.fixture.media, 'Music/Daft Punk/Discovery/cover.jpg'), join(dir, 'poster.jpg'))
       }
+      const songs = join(c.out, 'den-tunes', 'Nova', 'First Light')
+      mkdirSync(songs, { recursive: true })
+      for (const [n, title] of ['Dawn', 'Noon', 'Night'].entries()) {
+        execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=frequency=${330 + n * 110}:duration=20`, '-metadata', 'artist=Nova', '-metadata', 'album=First Light', '-metadata', `title=${title}`, '-metadata', `track=${n + 1}`, join(songs, `0${n + 1} - ${title}.flac`)])
+      }
       const den = await session(c.urls[1])
       await den.put('/settings/server', { name: 'Den' })
+      await den.post('/libraries', { name: 'Tunes', kind: 'music', folders: [join(c.out, 'den-tunes')] })
       await den.post('/libraries', { name: 'Films', kind: 'movies', folders: [join(c.out, 'den-films')] })
       await new Promise((r) => setTimeout(r, 2000))
       await waitIdle(den, { tmdb: false })
