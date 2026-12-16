@@ -2618,6 +2618,41 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/federation/back": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The server that linked to this one gives it an account in return: the link goes both ways. Only\nover iroh, from the server the account is for.",
+        "operationId": "federation_back",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkBack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Taken"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/federation/catalog": {
       "get": {
         "tags": [
@@ -2896,7 +2931,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "The linked server ends the link from its side: its account here goes.",
+        "summary": "The linked server ends the link from its side: its account here goes, and its titles.",
         "operationId": "federation_unlink",
         "responses": {
           "204": {
@@ -8471,7 +8506,7 @@
         "tags": [
           "libraries"
         ],
-        "summary": "Unlinks: the other server is told (when reachable), and its titles leave this one. People's\nwatch state stays.",
+        "summary": "Unlinks, both ways: the other server is told (when reachable), and its titles leave this one. People's\nwatch state stays.",
         "operationId": "remove_link",
         "parameters": [
           {
@@ -16090,7 +16125,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Ends a link: the linked server's account and tokens go; it shows none of this server's titles\nfrom its next check.",
+        "summary": "Ends a link, both ways: the linked server's account and tokens go; it shows none of this server's titles\nfrom its next check.",
         "operationId": "remove_server_link",
         "parameters": [
           {
@@ -20779,9 +20814,35 @@
           "link"
         ],
         "properties": {
+          "library_ids": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "This server's libraries it sees in return; absent: none, or those it saw already."
+          },
           "link": {
             "type": "string",
             "description": "`lithium://link/<server key or public name>/<code>`."
+          },
+          "max_bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "max_streams": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "As for a link code."
           }
         }
       },
@@ -23278,6 +23339,10 @@
           "kind": {
             "type": "string",
             "description": "`movie`, `show` or `video`."
+          },
+          "matched": {
+            "type": "boolean",
+            "description": "Whether that server matched it itself, instead of taking its info from a linked one."
           },
           "min_age": {
             "type": [
@@ -28013,6 +28078,7 @@
           "server_name",
           "status",
           "created_at",
+          "two_way",
           "libraries"
         ],
         "properties": {
@@ -28058,6 +28124,10 @@
           "status": {
             "type": "string",
             "description": "`active`, `unreachable` or `removed` (by its admin)."
+          },
+          "two_way": {
+            "type": "boolean",
+            "description": "Whether that server can show this one's libraries too; false until it runs a version with\ntwo-way links."
           }
         }
       },
@@ -28070,6 +28140,18 @@
               "null"
             ],
             "description": "`https://…`: linked servers' apps stream from it directly. Without it, streams go\nthrough their own server."
+          }
+        }
+      },
+      "LinkBack": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The token of this server's account on the calling one."
           }
         }
       },
@@ -36671,7 +36753,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,\n`server_channel`, `subtitles_key`, `share_offline`."
+            "description": "Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,\n`server_channel`, `subtitles_key`, `share_offline`, `linked_libraries`."
           },
           "path": {
             "type": "string",

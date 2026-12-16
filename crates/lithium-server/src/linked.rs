@@ -4,6 +4,9 @@
 //! Linking side: `sync` copies each linked server's catalog (polled every minute for a change,
 //! in full every 6 hours); a linked file is a source of a title here, played as file id `-id`
 //! through `start`. Sharing side: `admit` applies a link's limits to its plays.
+//!
+//! A link goes both ways: the server that pasted the code gives the other an account too
+//! (`offer`), and each picks what that account sees (nothing until then).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -22,7 +25,7 @@ use crate::AppState;
 use crate::api::edits::unless_locked;
 use crate::api::items::MediaFile;
 use crate::api::stream::PlaybackSession;
-use crate::auth::{CurrentUser, NOW};
+use crate::auth::{self, CurrentUser, NOW};
 use crate::error::ApiError;
 use crate::jobs::Control;
 use crate::library::parse;
@@ -36,6 +39,8 @@ pub const VERSION: i64 = 1;
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 /// How often each link's catalog is copied again in full.
 const FULL_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Streams at once a linked server gets until an admin says otherwise.
+pub const DEFAULT_STREAMS: i64 = 2;
 /// Titles per catalog page.
 pub const PAGE: i64 = 100;
 /// Plays kept per link for its activity.
@@ -149,10 +154,17 @@ pub struct CatalogTitle {
     pub has_poster: bool,
     #[serde(default)]
     pub has_backdrop: bool,
+    /// Whether that server matched it itself, instead of taking its info from a linked one.
+    #[serde(default = "yes")]
+    pub matched: bool,
     #[sqlx(skip)]
     pub files: Vec<CatalogFile>,
     #[sqlx(skip)]
     pub episodes: Vec<CatalogEpisode>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Image hosts of the metadata providers: the only artwork URLs taken from a linked server, which
@@ -262,11 +274,13 @@ pub struct Link {
     pub token: String,
     pub status: String,
     pub stamp: Option<String>,
+    /// Whether that server holds its token for this one.
+    pub returned: bool,
 }
 
 pub async fn link(state: &AppState, id: i64) -> Result<Option<Link>, ApiError> {
     let link: Option<Link> = sqlx::query_as(
-        "SELECT id, server_key, server_name, address, token, status, stamp FROM links WHERE id = ?",
+        "SELECT id, server_key, server_name, address, token, status, stamp, returned FROM links WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(&state.db)
@@ -346,6 +360,25 @@ async fn fetch_artwork(
         state.metadata.set_palette(id, path).await;
     }
     Ok(Some(bytes))
+}
+
+/// Whether `user` is a linked server's asking for an image this server would itself ask of a
+/// linked one: not passed on, or two servers could ask each other without end.
+pub async fn passes_on(
+    state: &AppState,
+    user: i64,
+    item: i64,
+    kind: &str,
+) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM server_links WHERE user_id = ?)
+            AND EXISTS (SELECT 1 FROM items WHERE id = ? AND link_{kind} = 1
+                        AND {kind} IS NULL AND local_{kind} IS NULL)"
+    )))
+    .bind(user)
+    .bind(item)
+    .fetch_one(&state.db)
+    .await?)
 }
 
 /// The job of copying from link `id`.
@@ -528,6 +561,11 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
     let shared: Shared = match get(state, &link, "/api/v1/federation/shared").await {
         Ok(shared) => shared,
         Err(CallError::Refused(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _)) => {
+            // Unless it gave this server a new token meanwhile.
+            let now = self::link(state, id).await?;
+            if now.is_some_and(|now| now.token != link.token) {
+                return Ok(());
+            }
             return removed(state, id).await;
         }
         Err(e) => return unreachable(state, id, &describe(&e)).await,
@@ -553,6 +591,9 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
     .bind(id)
     .execute(&state.db)
     .await?;
+    if !link.returned {
+        offer(state, &link).await?;
+    }
 
     // Libraries no longer shared take their titles with them.
     let mut touched = items_of(state, "link_id = ?1 AND link_library_id IN (SELECT id FROM link_libraries WHERE link_id = ?1 AND target_library_id IS NULL)", id).await?;
@@ -655,11 +696,118 @@ async fn unreachable(state: &AppState, id: i64, error: &str) -> Result<(), ApiEr
     Ok(())
 }
 
-/// The other server ended the link: its titles go, the link stays listed as removed.
+/// The account here of the server `key`, named `name`: made, or renamed. It sees no library yet.
+pub async fn account(
+    conn: &mut sqlx::SqliteConnection,
+    key: &str,
+    name: &str,
+) -> Result<i64, ApiError> {
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO users (username, display_name, kind, role, home_key, home_uid, home_name, created_at)
+         VALUES ('link-' || ?2, ?1, 'remote', 'user', ?2, 'link', ?1, {NOW})
+         ON CONFLICT (home_key, home_uid) WHERE kind = 'remote'
+         DO UPDATE SET display_name = excluded.display_name, home_name = excluded.home_name
+         RETURNING id"
+    )))
+    .bind(name)
+    .bind(key)
+    .fetch_one(conn)
+    .await?)
+}
+
+/// Makes link `link` go both ways: gives its server an account here, which sees what an admin
+/// picks (nothing until then). Asked again at each check until that server takes it: one from
+/// before two-way links doesn't.
+async fn offer(state: &AppState, link: &Link) -> Result<(), ApiError> {
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    let user = account(&mut tx, &link.server_key, &link.server_name).await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT OR IGNORE INTO server_links (user_id, max_streams, created_at) VALUES (?, {DEFAULT_STREAMS}, {NOW})"
+    )))
+    .bind(user)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let name = format!("{} (linked server)", link.server_name);
+    let token = auth::create_session(&state.db, user, &name).await?;
+    let answer = send(
+        state,
+        &link.server_key,
+        Method::POST,
+        "/api/v1/federation/back",
+        Some(&link.token),
+        Some(to_json(&json!({ "token": token }))?.into_bytes()),
+    )
+    .await;
+    let hash = auth::token_hash(&token);
+    match answer {
+        Ok(_) => {
+            sqlx::query("UPDATE links SET returned = 1 WHERE id = ?")
+                .bind(link.id)
+                .execute(&state.db)
+                .await?;
+            // Tokens of offers whose answer was lost.
+            sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
+                .bind(user)
+                .bind(hash)
+                .execute(&state.db)
+                .await?;
+        }
+        Err(CallError::Refused(..)) => {
+            sqlx::query("DELETE FROM sessions WHERE token_hash = ?")
+                .bind(hash)
+                .execute(&state.db)
+                .await?;
+        }
+        // It may have taken it: the token stays good until another replaces it.
+        Err(CallError::Unreachable(e)) => {
+            tracing::debug!(link = link.id, error = e, "cannot offer the way back");
+        }
+    }
+    Ok(())
+}
+
+/// Takes away the account here of link `id`'s server.
+async fn close_account(state: &AppState, id: i64) -> Result<(), ApiError> {
+    sqlx::query(
+        "DELETE FROM users WHERE id IN (SELECT user_id FROM server_links)
+            AND home_key = (SELECT server_key FROM links WHERE id = ?)",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Ends link `id`, both ways: its server is told (when reachable), its titles and its account go.
+pub async fn end(state: &AppState, link: Link) -> Result<(), ApiError> {
+    if link.status != "removed" {
+        let _ = send(
+            state,
+            &link.server_key,
+            Method::DELETE,
+            "/api/v1/federation/unlink",
+            Some(&link.token),
+            None,
+        )
+        .await;
+    }
+    forget(state, link.id).await?;
+    close_account(state, link.id).await?;
+    sqlx::query("DELETE FROM links WHERE id = ?")
+        .bind(link.id)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
+/// The other server ended the link: its titles and its account go, the link stays listed as
+/// removed.
 pub async fn removed(state: &AppState, id: i64) -> Result<(), ApiError> {
     forget(state, id).await?;
+    close_account(state, id).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE links SET status = 'removed', error = NULL, stamp = NULL, checked_at = {NOW} WHERE id = ?"
+        "UPDATE links SET status = 'removed', returned = 0, error = NULL, stamp = NULL, checked_at = {NOW} WHERE id = ?"
     )))
     .bind(id)
     .execute(&state.db)
@@ -839,7 +987,12 @@ async fn place(
         }
     };
     let own = has_own_files(state, id).await?;
-    let linked = (!own || needs_info(state, id).await?)
+    if own && !title.matched {
+        // That server has no info of its own to give: were it this one's, the two would copy each
+        // other's without end.
+        release_title(state, link_id, id).await?;
+    }
+    let linked = (!own || (title.matched && needs_info(state, id).await?))
         && copy_info(state, link_id, id, item_kind, title, own).await?;
     if !linked {
         // The linked server's artwork, where this title has none of its own yet.
@@ -926,6 +1079,20 @@ pub async fn release(state: &AppState, link: Option<i64>) -> Result<(), ApiError
          WHERE kind = 'movie' AND metadata_status = 'linked' AND (?1 IS NULL OR link_id = ?1)
            AND EXISTS (SELECT 1 FROM media_files f WHERE f.item_id = items.id)",
     )
+    .bind(link)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// Gives movie `id` back to this server's own matching, when it took link `link`'s info.
+async fn release_title(state: &AppState, link: i64, id: i64) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE items SET metadata_status = 'pending', link_id = NULL, link_remote_id = NULL,
+            link_updated = NULL, link_poster = 0, link_backdrop = 0
+         WHERE id = ? AND kind = 'movie' AND metadata_status = 'linked' AND link_id = ?",
+    )
+    .bind(id)
     .bind(link)
     .execute(&state.db)
     .await?;

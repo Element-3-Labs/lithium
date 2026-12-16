@@ -1,0 +1,6 @@
+- [x] 1 Server: the way back (`offer`, `/federation/back`), terms while linking, ending both ways. Tests in `tests/it/linked.rs`
+- [x] 2 Server: no endless copy between two servers; the reminder in `warnings.rs`
+- [x] 3 Web: one list of linked servers, the form that pastes a code, the overview's panel
+- [x] 4 Docs, PRD, website (sharing page, catalog, home page)
+- [x] 5 e2e: `apps/web/tests/e2e/linked-servers.mjs`, both ways
+- [x] 6 An older server (0.8.0) stays linked one way

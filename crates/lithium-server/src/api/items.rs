@@ -1272,6 +1272,9 @@ pub async fn image(
         "backdrop" => "backdrop",
         _ => return Err(ApiError::NotFound),
     };
+    if crate::linked::passes_on(&state, current.user.id, id, kind).await? {
+        return Err(ApiError::NotFound);
+    }
     let webp = images::wants_webp(&headers);
     let (bytes, content_type) = image_file(&state, id, kind, query.width, webp)
         .await?

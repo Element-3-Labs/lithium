@@ -301,6 +301,17 @@ pub async fn update_server_link(
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<UpdateServerLink>,
 ) -> Result<Json<ServerLink>, ApiError> {
+    set_terms(&state, id, &body).await?;
+    Ok(Json(
+        server_links(&state, Some(id))
+            .await?
+            .pop()
+            .ok_or(ApiError::NotFound)?,
+    ))
+}
+
+/// What the linked server with account `id` may see and play.
+async fn set_terms(state: &AppState, id: i64, body: &UpdateServerLink) -> Result<(), ApiError> {
     check_limits(body.max_streams, body.max_bitrate)?;
     let mut tx = crate::db::begin_write(&state.db).await?;
     check_libraries(&mut tx, &body.library_ids).await?;
@@ -326,15 +337,10 @@ pub async fn update_server_link(
             .await?;
     }
     tx.commit().await?;
-    Ok(Json(
-        server_links(&state, Some(id))
-            .await?
-            .pop()
-            .ok_or(ApiError::NotFound)?,
-    ))
+    Ok(())
 }
 
-/// Ends a link: the linked server's account and tokens go; it shows none of this server's titles
+/// Ends a link, both ways: the linked server's account and tokens go; it shows none of this server's titles
 /// from its next check.
 #[utoipa::path(operation_id = "remove_server_link", delete, path = "/server-links/{id}", tag = "users",
     params(("id" = i64, Path, description = "The linked server's account id")),
@@ -344,14 +350,26 @@ pub async fn remove_server_link(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let deleted =
-        sqlx::query("DELETE FROM users WHERE id = ? AND id IN (SELECT user_id FROM server_links)")
-            .bind(id)
-            .execute(&state.db)
-            .await?;
-    if deleted.rows_affected() == 0 {
-        return Err(ApiError::NotFound);
+    let key: String = sqlx::query_scalar(
+        "SELECT home_key FROM users WHERE id = ? AND id IN (SELECT user_id FROM server_links)",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let link: Option<i64> = sqlx::query_scalar("SELECT id FROM links WHERE server_key = ?")
+        .bind(&key)
+        .fetch_optional(&state.db)
+        .await?;
+    if let Some(link) = link
+        && let Some(link) = linked::link(&state, link).await?
+    {
+        linked::end(&state, link).await?;
     }
+    sqlx::query("DELETE FROM users WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -486,17 +504,7 @@ async fn redeem(state: &AppState, code: &str, key: &str, name: &str) -> Result<i
     if claimed.rows_affected() == 0 {
         return Err(ApiError::Conflict("this link code was already used".into()));
     }
-    let user: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO users (username, display_name, kind, role, home_key, home_uid, home_name, created_at)
-         VALUES ('link-' || ?2, ?1, 'remote', 'user', ?2, 'link', ?1, {NOW})
-         ON CONFLICT (home_key, home_uid) WHERE kind = 'remote'
-         DO UPDATE SET display_name = excluded.display_name, home_name = excluded.home_name
-         RETURNING id"
-    )))
-    .bind(name)
-    .bind(key)
-    .fetch_one(&mut *tx)
-    .await?;
+    let user = linked::account(&mut tx, key, name).await?;
     sqlx::query("UPDATE invites SET used_by = ? WHERE id = ?")
         .bind(user)
         .bind(invite.id)
@@ -523,8 +531,77 @@ async fn redeem(state: &AppState, code: &str, key: &str, name: &str) -> Result<i
     .bind(invite.id)
     .execute(&mut *tx)
     .await?;
+    // Linked already the other way: from now on it holds its token for this server.
+    sqlx::query("UPDATE links SET returned = 1 WHERE server_key = ?")
+        .bind(key)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(user)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LinkBack {
+    /// The token of this server's account on the calling one.
+    pub token: String,
+}
+
+/// The server that linked to this one gives it an account in return: the link goes both ways. Only
+/// over iroh, from the server the account is for.
+#[utoipa::path(operation_id = "federation_back", post, path = "/federation/back", tag = "auth",
+    request_body = LinkBack,
+    responses((status = 204, description = "Taken"), (status = 403, body = crate::error::Problem)))]
+pub async fn back(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    peer: Option<Extension<RemotePeer>>,
+    ApiJson(body): ApiJson<LinkBack>,
+) -> Result<StatusCode, ApiError> {
+    link_account(&state, &current).await?;
+    let (key, name): (String, String) =
+        sqlx::query_as("SELECT home_key, display_name FROM users WHERE id = ?")
+            .bind(current.user.id)
+            .fetch_one(&state.db)
+            .await?;
+    if peer.is_none_or(|Extension(RemotePeer(peer))| peer != key) {
+        return Err(ApiError::Forbidden);
+    }
+    let id = save_link(&state, &key, &name, &body.token, true).await?;
+    // Not waited for: the caller waits for this answer, and the copy asks it what it shares.
+    tokio::spawn(async move {
+        if let Err(e) = linked::sync(&state, id, true).await {
+            tracing::warn!(link = id, error = %e, "cannot copy a linked server's catalog");
+        }
+    });
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Records (or renews) the link to the server `key`, with its `token` there; returns its id.
+async fn save_link(
+    state: &AppState,
+    key: &str,
+    name: &str,
+    token: &str,
+    returned: bool,
+) -> Result<i64, ApiError> {
+    let token = state
+        .shares
+        .secrets
+        .seal(token)
+        .map_err(anyhow::Error::from)?;
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO links (server_key, server_name, token, returned, status, created_at, checked_at)
+         VALUES (?, ?, ?, ?, 'active', {NOW}, {NOW})
+         ON CONFLICT (server_key) DO UPDATE SET server_name = excluded.server_name, token = excluded.token,
+            returned = excluded.returned, status = 'active', error = NULL, stamp = NULL, checked_at = excluded.checked_at
+         RETURNING id"
+    )))
+    .bind(key)
+    .bind(name)
+    .bind(&token)
+    .bind(returned)
+    .fetch_one(&state.db)
+    .await?)
 }
 
 /// Only a linked server's account reads what is shared with it.
@@ -636,7 +713,8 @@ pub async fn catalog(
                 metadata_updated_at AS updated, coalesce(genres, '[]') AS genres, tagline, runtime,
                 coalesce(studios, '[]') AS studios, coalesce(scores, '[]') AS scores, air_date, trailer_key,
                 (coalesce(local_poster, poster, poster_remote) IS NOT NULL OR link_poster = 1) AS has_poster,
-                (coalesce(local_backdrop, backdrop, backdrop_remote) IS NOT NULL OR link_backdrop = 1) AS has_backdrop
+                (coalesce(local_backdrop, backdrop, backdrop_remote) IS NOT NULL OR link_backdrop = 1) AS has_backdrop,
+                metadata_status = 'matched' OR local_nfo IS NOT NULL AS matched
          FROM items WHERE library_id = ? AND parent_id IS NULL AND kind IN ('movie', 'show', 'video') AND id > ?
          ORDER BY id LIMIT ?",
     )
@@ -701,7 +779,7 @@ pub async fn catalog(
     Ok(Json(CatalogPage { titles, next }))
 }
 
-/// The linked server ends the link from its side: its account here goes.
+/// The linked server ends the link from its side: its account here goes, and its titles.
 #[utoipa::path(operation_id = "federation_unlink", delete, path = "/federation/unlink", tag = "auth",
     responses((status = 204, description = "Removed"), (status = 403, body = crate::error::Problem)))]
 pub async fn unlink(
@@ -709,6 +787,15 @@ pub async fn unlink(
     current: CurrentUser,
 ) -> Result<StatusCode, ApiError> {
     link_account(&state, &current).await?;
+    let link: Option<i64> = sqlx::query_scalar(
+        "SELECT l.id FROM links l JOIN users u ON u.home_key = l.server_key WHERE u.id = ?",
+    )
+    .bind(current.user.id)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some(link) = link {
+        linked::removed(&state, link).await?;
+    }
     sqlx::query("DELETE FROM users WHERE id = ?")
         .bind(current.user.id)
         .execute(&state.db)
@@ -744,21 +831,28 @@ pub struct Link {
     pub error: Option<String>,
     pub created_at: String,
     pub checked_at: Option<String>,
+    /// Whether that server can show this one's libraries too; false until it runs a version with
+    /// two-way links.
+    pub two_way: bool,
     pub libraries: Vec<LinkLibrary>,
 }
 
 async fn links(state: &AppState, id: Option<i64>) -> Result<Vec<Link>, ApiError> {
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(i64, String, String, Option<String>, String, Option<String>, String, Option<String>)> =
+    let rows: Vec<(i64, String, String, Option<String>, String, Option<String>, String, Option<String>, bool)> =
         sqlx::query_as(
-            "SELECT id, server_key, server_name, address, status, error, created_at, checked_at FROM links
+            "SELECT id, server_key, server_name, address, status, error, created_at, checked_at,
+                    returned OR EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+                                        WHERE u.home_key = server_key AND u.home_uid = 'link') FROM links
              WHERE ?1 IS NULL OR id = ?1 ORDER BY server_name COLLATE NOCASE",
         )
         .bind(id)
         .fetch_all(&state.db)
         .await?;
     let mut list = Vec::new();
-    for (id, server_key, server_name, address, status, error, created_at, checked_at) in rows {
+    for (id, server_key, server_name, address, status, error, created_at, checked_at, two_way) in
+        rows
+    {
         let libraries = sqlx::query_as(
             "SELECT ll.id, ll.name, ll.kind, ll.target_library_id,
                     (SELECT count(DISTINCT coalesce(p.parent_id, i.id)) FROM linked_sources s
@@ -778,6 +872,7 @@ async fn links(state: &AppState, id: Option<i64>) -> Result<Vec<Link>, ApiError>
             error,
             created_at,
             checked_at,
+            two_way,
             libraries,
         });
     }
@@ -805,6 +900,11 @@ pub async fn list_links(
 pub struct AddLink {
     /// `lithium://link/<server key or public name>/<code>`.
     pub link: String,
+    /// This server's libraries it sees in return; absent: none, or those it saw already.
+    pub library_ids: Option<Vec<i64>>,
+    /// As for a link code.
+    pub max_streams: Option<i64>,
+    pub max_bitrate: Option<i64>,
 }
 
 /// Splits `lithium://link/<server>/<code>`.
@@ -836,6 +936,16 @@ pub async fn add_link(
     ApiJson(body): ApiJson<AddLink>,
 ) -> Result<(StatusCode, Json<Link>), ApiError> {
     let (server, code) = parse_link(&body.link)?;
+    let terms = body.library_ids.map(|library_ids| UpdateServerLink {
+        library_ids,
+        max_streams: body.max_streams,
+        max_bitrate: body.max_bitrate,
+    });
+    // Before the code is used up.
+    if let Some(terms) = &terms {
+        check_limits(terms.max_streams, terms.max_bitrate)?;
+        check_libraries(&mut *state.db.acquire().await?, &terms.library_ids).await?;
+    }
     let key = server_key(&state, &server).await?;
     if key == state.identity.public_key {
         return Err(ApiError::BadRequest(
@@ -895,23 +1005,20 @@ pub async fn add_link(
             "the server answered with another key".into(),
         ));
     }
-    let token = state
-        .shares
-        .secrets
-        .seal(&joined.token)
-        .map_err(anyhow::Error::from)?;
-    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO links (server_key, server_name, token, status, created_at, checked_at)
-         VALUES (?, ?, ?, 'active', {NOW}, {NOW})
-         ON CONFLICT (server_key) DO UPDATE SET server_name = excluded.server_name, token = excluded.token,
-            status = 'active', error = NULL, stamp = NULL, checked_at = excluded.checked_at
-         RETURNING id"
-    )))
-    .bind(&key)
-    .bind(&joined.server_name)
-    .bind(&token)
-    .fetch_one(&state.db)
-    .await?;
+    let id = save_link(&state, &key, &joined.server_name, &joined.token, false).await?;
+    if let Some(terms) = terms {
+        // The account it is given while linking sees them from its first look.
+        let mut tx = crate::db::begin_write(&state.db).await?;
+        let user = linked::account(&mut tx, &key, &joined.server_name).await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO server_links (user_id, created_at) VALUES (?, {NOW})"
+        )))
+        .bind(user)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        set_terms(&state, user, &terms).await?;
+    }
     linked::sync(&state, id, true).await?;
     Ok((StatusCode::CREATED, Json(one(&state, id).await?)))
 }
@@ -1028,7 +1135,7 @@ pub async fn sync_link(
     Ok(Json(one(&state, id).await?))
 }
 
-/// Unlinks: the other server is told (when reachable), and its titles leave this one. People's
+/// Unlinks, both ways: the other server is told (when reachable), and its titles leave this one. People's
 /// watch state stays.
 #[utoipa::path(operation_id = "remove_link", delete, path = "/linked-servers/{id}", tag = "libraries",
     params(("id" = i64, Path, description = "Link id")),
@@ -1039,22 +1146,7 @@ pub async fn remove_link(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     let link = linked::link(&state, id).await?.ok_or(ApiError::NotFound)?;
-    if link.status != "removed" {
-        let _ = linked::send(
-            &state,
-            &link.server_key,
-            Method::DELETE,
-            "/api/v1/federation/unlink",
-            Some(&link.token),
-            None,
-        )
-        .await;
-    }
-    linked::forget(&state, id).await?;
-    sqlx::query("DELETE FROM links WHERE id = ?")
-        .bind(id)
-        .execute(&state.db)
-        .await?;
+    linked::end(&state, link).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

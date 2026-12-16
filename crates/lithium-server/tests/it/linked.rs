@@ -877,3 +877,332 @@ async fn a_movie_on_both_servers_takes_the_linked_info_until_there_is_a_key() {
     assert_eq!(left["metadata_status"], "pending", "{left}");
     assert_eq!(left["files"].as_array().unwrap().len(), 1);
 }
+
+/// Den and Home, each able to dial the other.
+async fn pair() -> (Server, Server) {
+    let den = Server::start("Den").await;
+    let home = Server::start("Home").await;
+    home.knows(&den).await;
+    den.knows(&home).await;
+    (den, home)
+}
+
+/// Home links with a code of Den's for `theirs`, and shows it `ours` in return.
+async fn link_both(den: &Server, home: &Server, theirs: i64, ours: Value) -> Value {
+    let (_, code) = den
+        .send(
+            Method::POST,
+            "/api/v1/server-links/codes",
+            Some(json!({ "library_ids": [theirs] })),
+        )
+        .await;
+    let mut body = json!({ "link": code["link"] });
+    body.as_object_mut()
+        .unwrap()
+        .extend(ours.as_object().unwrap().clone());
+    let (status, link) = home
+        .send(Method::POST, "/api/v1/linked-servers", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{link}");
+    link
+}
+
+async fn list(server: &Server, path: &str) -> Value {
+    server.send(Method::GET, path, None).await.1
+}
+
+/// `server`'s only link once its copy has run (it starts by itself), with `libraries` of them.
+async fn its_link(server: &Server, libraries: usize) -> Value {
+    let mut links = Value::Null;
+    for _ in 0..200 {
+        links = list(server, "/api/v1/linked-servers").await;
+        if links[0]["libraries"]
+            .as_array()
+            .is_some_and(|l| l.len() == libraries)
+        {
+            return links[0].clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no link with {libraries} libraries: {links}");
+}
+
+fn warned(warnings: &Value) -> Option<&Value> {
+    warnings
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["kind"] == "linked_libraries")
+}
+
+#[tokio::test]
+async fn a_link_goes_both_ways_and_ends_both_ways() {
+    let (den, home) = pair().await;
+    let (films, _d) = library(
+        &den,
+        "Films",
+        "movies",
+        &["Heat (1995)/Heat (1995).mp4"],
+        false,
+    )
+    .await;
+    let (den_shows, _s) = library(&den, "Den's movies", "movies", &[], false).await;
+    let (movies, _m) = library(
+        &home,
+        "Movies",
+        "movies",
+        &["Ronin (1998)/Ronin (1998).mp4"],
+        false,
+    )
+    .await;
+    let (private, _p) = library(&home, "Private", "movies", &[], false).await;
+
+    // A library that can't be shared is refused before the code is used up.
+    let link = link_both(
+        &den,
+        &home,
+        films,
+        json!({ "library_ids": [movies], "max_streams": 1, "max_bitrate": 4_000_000 }),
+    )
+    .await;
+    assert_eq!(link["two_way"], true);
+
+    // Each lists the other once, with what it shares.
+    let given = list(&home, "/api/v1/server-links").await;
+    assert_eq!(given.as_array().unwrap().len(), 1, "{given}");
+    assert_eq!(given[0]["name"], "Den");
+    assert_eq!(given[0]["server_key"], link["server_key"]);
+    assert_eq!(given[0]["library_ids"], json!([movies]));
+    assert_eq!(given[0]["max_streams"], 1);
+    assert_eq!(given[0]["max_bitrate"], 4_000_000);
+    let back = its_link(&den, 1).await;
+    assert_eq!(back["server_name"], "Home");
+    assert_eq!(back["two_way"], true);
+    assert_eq!(back["libraries"][0]["name"], "Movies");
+    assert_eq!(back["libraries"][0]["target_library_id"], Value::Null);
+
+    // Den's admins are told, until it has a place.
+    let warnings = list(&den, "/api/v1/server/warnings").await;
+    let told = warned(&warnings).expect("a reminder");
+    assert_eq!(
+        told["text"],
+        "Home shares a library that doesn’t show here yet."
+    );
+    assert_eq!(told["path"], "/settings/linked");
+    place(&den, &back, json!(den_shows)).await;
+    assert!(warned(&list(&den, "/api/v1/server/warnings").await).is_none());
+    place(&home, &link, json!(movies)).await;
+    ended(&den).await;
+    ended(&home).await;
+    assert!(find(&titles(&den, den_shows).await, "Ronin").is_some());
+    assert!(find(&titles(&home, movies).await, "Heat").is_some());
+
+    // A title shown through the link is never shared back.
+    let back = sync(&den, &back).await;
+    assert_eq!(back["libraries"][0]["titles"], 1);
+    assert_eq!(titles(&den, den_shows).await.len(), 1);
+
+    // Home shares another library, then none: the link stays.
+    let account = format!("/api/v1/server-links/{}", given[0]["id"]);
+    for (ids, count) in [(json!([movies, private]), 2), (json!([]), 0)] {
+        let (status, _) = home
+            .send(Method::PUT, &account, Some(json!({ "library_ids": ids })))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        let now = sync(&den, &back).await;
+        assert_eq!(now["libraries"].as_array().unwrap().len(), count, "{now}");
+        assert_eq!(now["status"], "active");
+    }
+    assert_eq!(titles(&den, den_shows).await.len(), 0);
+
+    // Home stops it from its sharing side: gone here, and over there both ways too.
+    let (status, _) = home.send(Method::DELETE, &account, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    for path in ["/api/v1/linked-servers", "/api/v1/server-links"] {
+        assert_eq!(list(&home, path).await, json!([]), "{path}");
+    }
+    assert!(find(&titles(&home, movies).await, "Heat").is_none());
+    assert_eq!(list(&den, "/api/v1/server-links").await, json!([]));
+    assert_eq!(
+        list(&den, "/api/v1/linked-servers").await[0]["status"],
+        "removed"
+    );
+}
+
+#[tokio::test]
+async fn a_one_way_link_goes_both_ways_by_itself_and_shares_nothing() {
+    let (den, home) = pair().await;
+    let (films, _d) = library(&den, "Films", "movies", &[], false).await;
+    let (_movies, _m) = library(&home, "Movies", "movies", &[], false).await;
+    let link = link_both(&den, &home, films, json!({})).await;
+    its_link(&den, 0).await;
+
+    // As links were before.
+    for (server, sql) in [
+        (&den, "DELETE FROM links"),
+        (
+            &home,
+            "DELETE FROM users WHERE id IN (SELECT user_id FROM server_links)",
+        ),
+        (&home, "UPDATE links SET returned = 0"),
+    ] {
+        sqlx::query(sql).execute(&server.state.db).await.unwrap();
+    }
+    assert_eq!(
+        list(&home, "/api/v1/linked-servers").await[0]["two_way"],
+        false
+    );
+    let link = sync(&home, &link).await;
+    assert_eq!(link["two_way"], true);
+    let back = its_link(&den, 0).await;
+    assert_eq!(back["server_name"], "Home");
+    let given = list(&home, "/api/v1/server-links").await;
+    assert_eq!(given[0]["library_ids"], json!([]));
+    assert_eq!(sync(&den, &back).await["status"], "active");
+
+    // Den ends it from its linking side; Home learns at once.
+    let (status, _) = den
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/linked-servers/{}", back["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(list(&den, "/api/v1/server-links").await, json!([]));
+    assert_eq!(list(&home, "/api/v1/server-links").await, json!([]));
+    assert_eq!(
+        list(&home, "/api/v1/linked-servers").await[0]["status"],
+        "removed"
+    );
+}
+
+#[tokio::test]
+async fn the_way_back_is_taken_only_from_the_linked_server() {
+    let (den, home) = pair().await;
+    let other = Server::start("Other").await;
+    other.knows(&den).await;
+    let (films, _d) = library(&den, "Films", "movies", &[], false).await;
+    let link = link_both(&den, &home, films, json!({})).await;
+    let token = lithium_server::linked::link(&home.state, link["id"].as_i64().unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+        .token;
+    let body = json!({ "token": "x" });
+    let path = "/api/v1/federation/back";
+
+    // Over plain HTTP, and from a person's account.
+    for token in [&token, &den.token] {
+        let response = common::call(
+            &den.app,
+            Method::POST,
+            path,
+            Some(token),
+            Some(body.clone()),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+    // From another server that got hold of the token.
+    match lithium_server::linked::send(
+        &other.state,
+        &den.state.identity.public_key,
+        Method::POST,
+        path,
+        Some(&token),
+        Some(body.to_string().into_bytes()),
+    )
+    .await
+    {
+        Err(lithium_server::linked::CallError::Refused(status, _)) => {
+            assert_eq!(status, StatusCode::FORBIDDEN);
+        }
+        other => panic!("{other:?}"),
+    }
+
+    // A library that can't be shared is refused before the code is used up.
+    let (_, code) = den
+        .send(
+            Method::POST,
+            "/api/v1/server-links/codes",
+            Some(json!({ "library_ids": [films] })),
+        )
+        .await;
+    for (ids, expected) in [
+        (json!([999]), StatusCode::BAD_REQUEST),
+        (json!([]), StatusCode::CREATED),
+    ] {
+        let (status, answer) = home
+            .send(
+                Method::POST,
+                "/api/v1/linked-servers",
+                Some(json!({ "link": code["link"], "library_ids": ids })),
+            )
+            .await;
+        assert_eq!(status, expected, "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn two_servers_without_a_key_never_copy_each_other_without_end() {
+    let (den, home) = pair().await;
+    let heat = ["Heat (1995)/Heat (1995).mp4"];
+    let (films, _d) = library(&den, "Films", "movies", &heat, false).await;
+    let (movies, _m) = library(&home, "Movies", "movies", &heat, false).await;
+    let link = link_both(&den, &home, films, json!({ "library_ids": [movies] })).await;
+    let back = its_link(&den, 1).await;
+    // The same film by its id, matched by neither.
+    tmdb(&den, "Heat", "949").await;
+    tmdb(&home, "Heat", "949").await;
+    place(&home, &link, json!(movies)).await;
+    place(&den, &back, json!(films)).await;
+
+    let state = |server: &Server| {
+        let db = server.state.db.clone();
+        async move {
+            sqlx::query_as::<_, (String, Option<String>, Option<i64>)>(
+                "SELECT metadata_status, metadata_updated_at, link_id FROM items WHERE kind = 'movie'",
+            )
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let (first_home, first_den) = (state(&home).await, state(&den).await);
+    assert_eq!((first_home.2, first_den.2), (None, None));
+    for _ in 0..2 {
+        sync(&home, &link).await;
+        sync(&den, &back).await;
+    }
+    assert_eq!(state(&home).await, first_home);
+    assert_eq!(state(&den).await, first_den);
+
+    // Pointing at each other, as before this rule: asking for the poster ends, and the next copy
+    // gives each its film back.
+    for server in [&home, &den] {
+        sqlx::query(
+            "UPDATE items SET metadata_status = 'linked', link_poster = 1, link_id = (SELECT id FROM links),
+                link_remote_id = (SELECT i.id FROM items i WHERE i.kind = 'movie') WHERE kind = 'movie'",
+        )
+        .execute(&server.state.db)
+        .await
+        .unwrap();
+    }
+    let id = titles(&home, movies).await[0]["id"].clone();
+    let asked = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        home.send(
+            Method::GET,
+            &format!("/api/v1/items/{id}/images/poster"),
+            None,
+        ),
+    )
+    .await
+    .expect("the two ask each other without end");
+    assert_eq!(asked.0, StatusCode::NOT_FOUND);
+    sync(&home, &link).await;
+    sync(&den, &back).await;
+    assert_eq!(state(&home).await.0, "pending");
+    assert_eq!(state(&den).await.0, "pending");
+}
