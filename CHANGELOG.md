@@ -2,6 +2,15 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.2 — 2026-12-17
+
+### Desktop app
+- **Install and restart on the About page:** when Check for updates finds a newer Lithium, the About page offers to install it, besides the note.
+
+### Fixed
+- **Unlink** a linked server, and **Remove** a profile, work in the desktop app: they ask in the app's own dialog.
+- Sites are searched more gently: one request at a time, spaced as their definition asks. After a site asks Lithium to slow down, the server's own searches wait until its rest is over, even across a restart; yours still go through.
+
 ## 0.9.1 — 2026-12-17
 
 ### Linked servers
