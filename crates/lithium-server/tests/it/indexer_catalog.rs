@@ -5,8 +5,9 @@
 use crate::common;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use axum::extract::{Form, Query, State};
@@ -31,6 +32,10 @@ struct Mock {
     session: AtomicUsize,
     logins: AtomicUsize,
     searches: Mutex<Vec<HashMap<String, String>>>,
+    /// When each HTML search came.
+    asked: Mutex<Vec<Instant>>,
+    /// The HTML site answers 429 to searches.
+    limited: AtomicBool,
 }
 
 type Shared = Arc<Mock>;
@@ -70,14 +75,19 @@ async fn serve(mock: Shared) -> String {
     async fn html_search(
         State((mock, _)): State<(Shared, String)>,
         Query(q): Query<HashMap<String, String>>,
-    ) -> Html<&'static str> {
+    ) -> Response {
         mock.searches.lock().unwrap().push(q);
+        mock.asked.lock().unwrap().push(Instant::now());
+        if mock.limited.load(Ordering::SeqCst) {
+            return StatusCode::TOO_MANY_REQUESTS.into_response();
+        }
         Html(
             r#"<table class="results"><tr><th>Name</th></tr>
             <tr><td><a href="/browse?cat=2">HD</a></td><td><a class="title" href="/t/1">The.Matrix.1999.1080p.BluRay.x264-GRP</a></td>
               <td><a href="magnet:?xt=urn:btih:AAA111&amp;dn=m">m</a></td><td class="size">8 GB</td>
               <td class="seeders">40</td><td class="leechers">2</td><td class="added">2024-03-05 07:08</td></tr></table>"#,
         )
+        .into_response()
     }
     async fn json_search(Query(_q): Query<HashMap<String, String>>) -> axum::Json<Value> {
         axum::Json(json!([
@@ -714,4 +724,147 @@ async fn sources_are_added_changed_and_removed() {
     let indexers =
         json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
     assert_eq!(indexers[0]["definition_id"], "examplehtml");
+}
+
+#[tokio::test]
+async fn a_site_is_asked_one_request_at_a_time_its_delay_apart() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let mock = Shared::default();
+    let base = serve(Arc::clone(&mock)).await;
+    let paced = HTML_SITE.replace("encoding: UTF-8\n", "encoding: UTF-8\nrequestDelay: 0.5\n");
+    put_files(&mock, &[("html-site.yml", "h1", &paced)]);
+    add_source(&app, &owner, &format!("{base}/defs/")).await;
+    let (status, _) = add_site(
+        &app,
+        &owner,
+        "examplehtml",
+        json!({ "sitelink": format!("{base}/") }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    mock.asked.lock().unwrap().clear();
+
+    // Three searches at once.
+    let search = |q: &str| {
+        let (app, owner) = (app.clone(), owner.clone());
+        let path = format!("/api/v1/releases/search?kind=movie&q={q}");
+        async move {
+            call(&app, Method::GET, &path, Some(&owner), None)
+                .await
+                .status()
+        }
+    };
+    let statuses = tokio::join!(search("one"), search("two"), search("three"));
+    assert_eq!(statuses, (StatusCode::OK, StatusCode::OK, StatusCode::OK));
+    let asked = mock.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 3);
+    for pair in asked.windows(2) {
+        let gap = pair[1] - pair[0];
+        assert!(gap >= Duration::from_millis(450), "asked {gap:?} apart");
+    }
+}
+
+#[tokio::test]
+async fn after_a_429_the_server_waits_and_a_person_does_not_even_after_a_restart() {
+    let (state, dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let mock = Shared::default();
+    let base = serve(Arc::clone(&mock)).await;
+    put_files(&mock, &[("html-site.yml", "h1", HTML_SITE)]);
+    add_source(&app, &owner, &format!("{base}/defs/")).await;
+    let (_, site) = add_site(
+        &app,
+        &owner,
+        "examplehtml",
+        json!({ "sitelink": format!("{base}/") }),
+    )
+    .await;
+    let id = site["id"].as_i64().unwrap();
+    let resumes_at = |app: Router| {
+        let owner = owner.clone();
+        async move {
+            let list =
+                json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
+            list.as_array()
+                .unwrap()
+                .iter()
+                .find(|i| i["id"] == id)
+                .unwrap()["resumes_at"]
+                .clone()
+        }
+    };
+
+    mock.limited.store(true, Ordering::SeqCst);
+    let r = call(
+        &app,
+        Method::GET,
+        "/api/v1/releases/search?kind=movie&q=one",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert!(
+        resumes_at(app.clone()).await.is_string(),
+        "it rests after the 429"
+    );
+
+    // The server's own check of recent releases leaves it alone.
+    let asked = mock.asked.lock().unwrap().len();
+    lithium_server::acquire::monitor::rss(&state).await.unwrap();
+    assert_eq!(
+        mock.asked.lock().unwrap().len(),
+        asked,
+        "the server asked a resting site"
+    );
+    // A person's search still asks it.
+    call(
+        &app,
+        Method::GET,
+        "/api/v1/releases/search?kind=movie&q=two",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(mock.asked.lock().unwrap().len(), asked + 1);
+
+    // Restarted: still resting.
+    let again = lithium_server::AppState::open_with(dir.path(), common::offline_providers())
+        .await
+        .unwrap();
+    lithium_server::acquire::budget::restore(&again)
+        .await
+        .unwrap();
+    assert!(
+        resumes_at(build_router(again.clone(), None))
+            .await
+            .is_string(),
+        "the rest outlived the restart"
+    );
+    lithium_server::acquire::monitor::rss(&again).await.unwrap();
+    assert_eq!(
+        mock.asked.lock().unwrap().len(),
+        asked + 1,
+        "the server asked a resting site after a restart"
+    );
+
+    // An answer ends it.
+    mock.limited.store(false, Ordering::SeqCst);
+    call(
+        &app,
+        Method::GET,
+        "/api/v1/releases/search?kind=movie&q=three",
+        Some(&owner),
+        None,
+    )
+    .await;
+    let rest: Option<String> = sqlx::query_scalar("SELECT rests_until FROM indexers WHERE id = ?")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(rest, None);
 }

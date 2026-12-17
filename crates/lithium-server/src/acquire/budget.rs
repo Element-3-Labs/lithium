@@ -1,6 +1,6 @@
 //! How often the server searches each indexer on its own: a budget of searches per rolling hour,
-//! and a rest after failures, rate limits and challenges. Other searches (a person's, monitoring)
-//! always go through, but count toward the budget.
+//! and a rest after failures, rate limits and challenges. The wanted list's searches skip a resting
+//! indexer; a person's search for one title always goes through. All count toward the budget.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
@@ -18,7 +18,10 @@ const BUSY_REST: Duration = HOUR;
 pub enum Origin {
     /// The server on its own (availability checks): within the budget, never while resting.
     Background,
-    /// A person (release search, a manual search, playing a title) or monitoring: always.
+    /// The wanted list's searches (an entry added, Search all missing): never while resting, but
+    /// not held to the budget, which a long list would wait hours for.
+    Automatic,
+    /// A person searching for one title (Search now, the releases list, playing a title): always.
     Direct,
 }
 
@@ -118,25 +121,38 @@ impl Budgets {
     fn admit_at(&self, id: i64, per_hour: i64, origin: Origin, now: Instant) -> bool {
         let mut indexers = self.indexers.lock().expect("budgets lock");
         let indexer = indexers.entry(id).or_default();
-        if origin == Origin::Background && indexer.resumes(per_hour, now).is_some() {
+        let blocked = match origin {
+            Origin::Background => indexer.resumes(per_hour, now).is_some(),
+            Origin::Automatic => indexer.rest_until.is_some_and(|t| t > now),
+            Origin::Direct => false,
+        };
+        if blocked {
             return false;
         }
         indexer.searches.push_back(now);
         true
     }
 
-    /// Records how a search of indexer `id` went.
-    pub fn record(&self, id: i64, outcome: Outcome) {
-        self.record_at(id, outcome, Instant::now());
+    /// Records how a search of indexer `id` went; a rate limit or challenge gives the rest it set,
+    /// for keeping across a restart.
+    pub fn record(&self, id: i64, outcome: Outcome) -> Option<Duration> {
+        self.record_at(id, outcome, Instant::now())
     }
 
-    fn record_at(&self, id: i64, outcome: Outcome, now: Instant) {
+    /// Indexer `id` rests for `rest` from now (one kept from before a restart).
+    pub fn rest(&self, id: i64, rest: Duration) {
+        let mut indexers = self.indexers.lock().expect("budgets lock");
+        indexers.entry(id).or_default().rest_until = Some(Instant::now() + rest);
+    }
+
+    fn record_at(&self, id: i64, outcome: Outcome, now: Instant) -> Option<Duration> {
         let mut indexers = self.indexers.lock().expect("budgets lock");
         let indexer = indexers.entry(id).or_default();
         match outcome {
             Outcome::Ok => {
                 indexer.failures = 0;
                 indexer.rest_until = None;
+                None
             }
             Outcome::Failed => {
                 let rest = FIRST_BACKOFF
@@ -144,10 +160,12 @@ impl Budgets {
                     .min(MAX_BACKOFF);
                 indexer.failures += 1;
                 indexer.rest_until = Some(now + rest);
+                None
             }
             Outcome::Busy(retry_after) => {
                 let rest = retry_after.map_or(BUSY_REST, |r| r.max(BUSY_REST));
                 indexer.rest_until = Some(now + rest);
+                Some(rest)
             }
         }
     }
@@ -165,6 +183,22 @@ impl Budgets {
         let at = indexers.get_mut(&id)?.resumes(per_hour, now)?;
         Some(at.duration_since(now).as_secs().max(1))
     }
+}
+
+/// Rests kept from before a restart (`indexers.rests_until`) apply again.
+pub async fn restore(state: &crate::AppState) -> anyhow::Result<()> {
+    let rests: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT id, unixepoch(rests_until) - unixepoch('now') FROM indexers
+         WHERE rests_until > strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for (id, seconds) in rests {
+        state
+            .budgets
+            .rest(id, Duration::from_secs(seconds.max(1) as u64));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -222,6 +256,35 @@ mod tests {
         budgets.record_at(2, Outcome::Busy(Some(Duration::from_secs(5))), start);
         assert!(!budgets.admit_at(2, 60, Origin::Background, start + Duration::from_secs(3599)));
         assert!(budgets.admit_at(2, 60, Origin::Direct, start + Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn the_wanted_list_skips_a_resting_indexer_but_not_a_spent_budget() {
+        let budgets = Budgets::default();
+        let start = Instant::now();
+        // Past the budget: the wanted list still searches.
+        for n in 0..3 {
+            assert!(budgets.admit_at(1, 2, Origin::Automatic, start + Duration::from_secs(n)));
+        }
+        assert!(!budgets.admit_at(1, 2, Origin::Background, start + Duration::from_secs(3)));
+        // Resting after a 429: it doesn't, a person does.
+        let rest = budgets.record_at(1, Outcome::Busy(None), start + Duration::from_secs(4));
+        assert_eq!(rest, Some(BUSY_REST));
+        assert!(!budgets.admit_at(1, 2, Origin::Automatic, start + Duration::from_secs(5)));
+        assert!(budgets.admit_at(1, 2, Origin::Direct, start + Duration::from_secs(5)));
+        assert!(budgets.admit_at(
+            1,
+            2,
+            Origin::Automatic,
+            start + BUSY_REST + Duration::from_secs(4)
+        ));
+        // Only rate limits and challenges give a rest to keep.
+        assert_eq!(budgets.record_at(2, Outcome::Failed, start), None);
+        assert_eq!(budgets.record_at(2, Outcome::Ok, start), None);
+        // A rest kept from before a restart applies.
+        budgets.rest(3, Duration::from_secs(600));
+        assert!(!budgets.admit(3, 60, Origin::Automatic));
+        assert!(budgets.admit(3, 60, Origin::Direct));
     }
 
     #[test]

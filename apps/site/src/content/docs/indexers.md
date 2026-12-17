@@ -51,7 +51,9 @@ Lithium judges every definition again each time it starts, so a site can become 
 
 Adding a feed or a site tests it right away: a site signs in, if it has a sign-in, then must answer an empty search. You see "*Name* works." or the problem. **Test**, next to each indexer, checks again later.
 
-When a site fails, limits its traffic or shows a "checking your browser" page, Lithium rests it for a while and says when its own searches resume. Your searches still go through. You can also set a **Challenge solver** for browser-check pages, and how many times an hour Lithium may search each indexer on its own.
+Lithium asks a site one request at a time, spaced by the delay its definition asks for (one second when it names none), so a busy wanted list doesn't trip its limits.
+
+When a site fails, limits its traffic or shows a "checking your browser" page, Lithium rests it for a while and says when its own searches resume: the wanted list and the check for new releases wait, even after a restart. Your searches, from Try a search or a title's Search now, still go through. You can also set a **Challenge solver** for browser-check pages, and how many times an hour Lithium may search each indexer on its own.
 
 ## Languages
 

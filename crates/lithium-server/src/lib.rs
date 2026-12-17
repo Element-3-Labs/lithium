@@ -414,6 +414,9 @@ async fn serve(
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     state.metadata.spawn_omdb_wake();
+    if let Err(e) = acquire::budget::restore(&state).await {
+        tracing::warn!(error = format!("{e:#}"), "indexers' rests not restored");
+    }
     acquire::monitor::spawn(state.clone());
     acquire::catalog::spawn(state.clone());
     acquire::cardigann::source::spawn(state.clone());
