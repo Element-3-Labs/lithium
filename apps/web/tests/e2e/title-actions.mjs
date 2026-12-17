@@ -196,6 +196,40 @@ async function run(name) {
   await rating.waitFor({ state: 'detached' })
   await page.locator('main header').getByText('E2E-15', { exact: true }).waitFor({ state: 'detached' })
 
+  step('a rating saved while the page reloads stays, though the older answer comes last')
+  const itemUrl = new RegExp(`/api/v1/items/${movie.id}$`)
+  let release
+  const released = new Promise((resolve) => (release = resolve))
+  let held
+  const oldAnswer = new Promise((resolve) => (held = resolve))
+  // A reload asks twice: which copy the page is for, then its details, which it shows. Those are held.
+  let asks = 0
+  await page.route(itemUrl, async (route) => {
+    if (++asks === 1) return route.continue()
+    const response = await route.fetch()
+    held()
+    await released
+    await route.fulfill({ response })
+  })
+  // Back on a page left a moment ago: it shows what it had, and reloads once.
+  await page.locator('aside, nav').getByRole('link', { name: 'Home', exact: true }).first().click()
+  await page.waitForURL((url) => url.pathname === '/')
+  await page.goBack()
+  await oldAnswer
+  await page.waitForTimeout(500)
+  await pick(page, 'Change rating…')
+  await rating.getByLabel('Rating').fill('E2E-16')
+  await rating.getByLabel(/^Ages/).fill('16')
+  await rating.getByRole('button', { name: 'Save rating' }).click()
+  await rating.waitFor({ state: 'detached' })
+  const answered = page.waitForResponse((r) => itemUrl.test(r.url()))
+  release()
+  await answered
+  await page.waitForTimeout(1000)
+  if (!(await page.locator('main header').getByText('E2E-16', { exact: true }).isVisible())) throw new Error('an older answer hid the new rating')
+  await page.unroute(itemUrl)
+  await call(page, 'DELETE', `/items/${movie.id}/rating`)
+
   step('a movie in progress: Resume plays from there, From the start is in Play’s menu')
   await call(page, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
   await page.reload()

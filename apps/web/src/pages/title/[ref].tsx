@@ -7,7 +7,7 @@ import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, SOUND_KINDS, titleFacts, unwrap, versionLabel, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
@@ -184,6 +184,12 @@ export default function Page() {
   /** This title on every server that has it; details come from the first. */
   const [sources, setSources] = useState<Source[]>(saved?.sources ?? [])
   const [item, setItem] = useState<ItemDetail | null>(saved?.item ?? null)
+  /** Edits made here: a load that was on its way during one holds what the title was before it, and asks again. */
+  const edits = useRef(0)
+  const editItem: typeof setItem = (next) => {
+    edits.current++
+    setItem(next)
+  }
   const [children, setChildren] = useState<MergedChild[]>(saved?.children ?? [])
   /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
   const [childrenComing, setChildrenComing] = useState(0)
@@ -459,7 +465,8 @@ export default function Page() {
     setNextUp(pickEpisode(episodes))
   }
 
-  async function load() {
+  async function load(): Promise<void> {
+    const before = edits.current
     try {
       let found = await resolve(ref)
       // Matched again as something else: this address named its old match, but the copy shown is still there.
@@ -468,6 +475,7 @@ export default function Page() {
       if (!first) return setNotFound(true)
       setNotFound(false)
       const loaded = await unwrap(api(first.server).GET('/api/v1/items/{id}', { params: { path: { id: first.item.id } } }))
+      if (edits.current !== before) return load()
       // A song has no page of its own: its album's.
       if (loaded.kind === 'track' && loaded.parent_id != null) return void navigate(`/title/s-${first.server}-${loaded.parent_id}`, { replace: true })
       setSources(found)
@@ -580,7 +588,7 @@ export default function Page() {
   async function confirmMatch() {
     try {
       const detail = await unwrap(api(server).POST('/api/v1/items/{id}/metadata/confirm', { params: { path: { id } } }))
-      setItem(detail)
+      editItem(detail)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -590,7 +598,7 @@ export default function Page() {
     try {
       const body = { content_rating: rating.content_rating.trim(), min_age: rating.min_age === '' ? undefined : Number(rating.min_age) }
       const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/rating', { params: { path: { id } }, body }))
-      setItem((current) => (current ? { ...current, ...updated } : current))
+      editItem((current) => (current ? { ...current, ...updated } : current))
       setRating({ content_rating: '', min_age: '' })
       setRatingOpen(false)
     } catch (e) {
@@ -600,7 +608,7 @@ export default function Page() {
 
   async function resetRating() {
     const updated = await unwrap(api(server).DELETE('/api/v1/items/{id}/rating', { params: { path: { id } } }))
-    setItem((current) => (current ? { ...current, ...updated } : current))
+    editItem((current) => (current ? { ...current, ...updated } : current))
     setRatingOpen(false)
   }
 
@@ -905,10 +913,10 @@ export default function Page() {
       )}
 
       {isAdmin && editing && (
-        <EditMetadataDialog server={server} item={item} open onOpenChange={setEditing} onSaved={(saved) => setItem((current) => (current ? { ...current, ...saved } : current))} />
+        <EditMetadataDialog server={server} item={item} open onOpenChange={setEditing} onSaved={(saved) => editItem((current) => (current ? { ...current, ...saved } : current))} />
       )}
       {isAdmin && matchable && (
-        <FixMatchDialog server={server} item={item} open={matchOpen} onOpenChange={setMatchOpen} onMatched={(detail) => setItem(detail)} />
+        <FixMatchDialog server={server} item={item} open={matchOpen} onOpenChange={setMatchOpen} onMatched={(detail) => editItem(detail)} />
       )}
       {trailer && item.trailer && (
         <TrailerPlayer

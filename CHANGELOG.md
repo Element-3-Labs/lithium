@@ -18,6 +18,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 ### Fixed
 - On iPhone, music plays on with the app out of sight or the phone locked (with the next iPhone build).
 - A click outside the open list of sites reaches its button.
+- A rating, a match or details changed while a title's page was reloading show at once.
 
 ## 0.9.0 — 2026-12-16
 
