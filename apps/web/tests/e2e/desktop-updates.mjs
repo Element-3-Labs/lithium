@@ -1,6 +1,7 @@
 // "Check for updates" in the desktop app, with Tauri's bridge stubbed: the app checks when it opens,
 // Settings › Devices shows its version and checks on demand (up to date, a newer version offered in
-// a note, a failed check), and the tray's "Check for Updates…" checks and answers in a note.
+// a note, a failed check), About checks too and offers the update in a note and with its own
+// Install and restart button, and the tray's "Check for Updates…" checks and answers in a note.
 // Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… node tests/e2e/desktop-updates.mjs
 import { chromium } from 'playwright-core'
 
@@ -18,6 +19,8 @@ await context.addInitScript(([entry]) => {
   window.__checks = 0
   // What the next check answers: a newer version, null (up to date), or { error }.
   window.__answer = null
+  window.__installs = 0
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
     transformCallback: (callback) => {
@@ -32,6 +35,7 @@ await context.addInitScript(([entry]) => {
         if (window.__answer?.error) throw window.__answer.error
         return window.__answer
       }
+      if (command === 'install_update') return void window.__installs++
       if (command === 'nearby_state') return { device: 'Test Mac', apps: [], servers: [] }
       if (command === 'plugin:event|listen') {
         window.__fire[args.event] = (payload) => callbacks[args.handler]({ event: args.event, id: 1, payload })
@@ -73,6 +77,19 @@ step('a failed check says why')
 await page.evaluate(() => (window.__answer = { error: 'error sending request' }))
 await section.getByRole('button', { name: 'Check for updates' }).click()
 await section.getByRole('status').filter({ hasText: 'Couldn’t check for updates: error sending request' }).waitFor()
+
+step('About: a newer version shows in a note and with its own Install and restart button')
+await page.goto(`${app}/about`)
+await page.evaluate(() => (window.__answer = { version: '0.6.0', notes: null }))
+await page.getByRole('button', { name: 'Check for updates' }).click()
+await page.getByRole('status').filter({ hasText: 'Lithium 0.6.0 is available.' }).waitFor()
+await page.getByText('Lithium 0.6.0 is available', { exact: true }).waitFor()
+const note = page.locator('[data-sonner-toast]').filter({ hasText: 'Lithium 0.6.0 is available' })
+await note.getByRole('button', { name: 'Install and restart' }).waitFor()
+const install = page.locator('main').getByRole('button', { name: 'Install and restart' })
+await install.focus()
+await page.keyboard.press('Enter')
+await page.waitForFunction(() => window.__installs === 1)
 
 step('the tray’s Check for Updates… answers in a note')
 await page.evaluate(() => (window.__answer = null))

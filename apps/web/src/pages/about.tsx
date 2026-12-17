@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Heart, RotateCw, Share2 } from 'lucide-react'
+import { Download, Heart, RotateCw, Share2 } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/head'
 import { shell } from '@/lib/connection'
-import { checkDesktopUpdate, desktopUpdate, isDesktop, type DesktopUpdate } from '@/lib/desktop'
+import { checkDesktopUpdate, desktopUpdate, installDesktopUpdate, isDesktop, type DesktopUpdate } from '@/lib/desktop'
 import { feedbackPlatform, serverDiagnostics } from '@/lib/feedback'
 import { useServers } from '@/lib/servers'
 import { openShare } from '@/lib/shareLithium'
@@ -109,7 +109,7 @@ export default function Page() {
 }
 
 /**
- * "Check for updates": the desktop app asks its updater, which offers to install in a note; any other app or
+ * "Check for updates": the desktop app asks its updater, which offers to install in a note and with a button here; any other app or
  * page asks GitHub for the newest release and says where the update comes from.
  */
 function Updates() {
@@ -140,6 +140,11 @@ function Updates() {
       <Button variant="secondary" disabled={update.state === 'checking'} onClick={() => void check()}>
         <RotateCw className={cn(update.state === 'checking' && 'motion-safe:animate-spin')} /> Check for updates
       </Button>
+      {isDesktop && update.state === 'available' && (
+        <Button onClick={() => void installDesktopUpdate(update.version)}>
+          <Download /> Install and restart
+        </Button>
+      )}
       <p role="status" className={cn('text-sm text-muted-foreground', update.state === 'failed' && 'text-danger')}>
         {status}
         {update.state === 'available' && (

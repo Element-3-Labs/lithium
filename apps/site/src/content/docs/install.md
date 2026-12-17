@@ -208,6 +208,6 @@ Before a new version changes the database, the server copies it with both keys t
 
 ## Updates
 
-- **Desktop app:** it looks for a new version each time it starts, and offers to install it. A progress bar shows the download and the install, then the app restarts. Updates are signed: the app refuses one that isn't.
+- **Desktop app:** it looks for a new version when it starts and every hour, and offers to install it in a note. **Check for updates**, on the About page or in Settings → Devices, looks right away; the About page then shows **Install and restart** too. A progress bar shows the download and the install, then the app restarts. Updates are signed: the app refuses one that isn't.
 - **Lithium Server app:** automatic, when nobody is watching or listening (or when you click **Install and restart**, if automatic updates are off). Updates are signed: the app refuses one that isn't.
 - **Standalone server:** for now, by hand. Stop the server, unpack the new archive over the old one, and start it again. The database is upgraded on start. Back it up first.
