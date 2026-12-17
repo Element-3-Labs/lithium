@@ -10,7 +10,7 @@ import { playsNatively } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { createStore } from '@/lib/store'
 import { toast } from 'sonner'
 import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
@@ -35,6 +35,7 @@ import { isTv } from '@/lib/tv'
 import { dockedBar } from '@/lib/floatingUi'
 import { command, controlling, otherApps, playingOf, tell, useControlled } from '@/lib/remote'
 import { appleMobile } from '@/lib/capabilities'
+import { nativeAudio, playInApp } from '@/lib/nativeAudio'
 
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole queue', one: 'Repeat: this one' }
 
@@ -296,7 +297,8 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       // The sleep timer, at the end of this song or album: the queue moves on, paused.
       onEnded={() => (sleepsAfter(sleepTimer.get(), entry, following) ? (sleepTimer.set(null), queue.set((s) => s && { ...afterEnd(s), paused: true })) : ended())}
       nextUpKey={entry.key}
-      continueIn={following && !sleepsAfter(sleepTimer.get(), entry, following) ? (element) => continueIn(element, following.key) : undefined}
+      // The app starts a song in an element of its own, locked or not: no need to play on in this one.
+      continueIn={!nativeAudio && following && !sleepsAfter(sleepTimer.get(), entry, following) ? (element) => continueIn(element, following.key) : undefined}
       resumeAt={() => takeRestoredAt(entry.key)}
       gain={entry.item.kind === 'track' ? gainAt(state, state.index, detail) : undefined}
       onPosition={entry.item.kind === 'track' ? (seconds) => (notePosition(entry.key, seconds), seconds > 0 && soundingKey.get() !== entry.key && soundingKey.set(entry.key)) : undefined}
@@ -321,6 +323,20 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
 let fadingInto: { key: string; seconds: number } | null = null
 
 /** A Discover preview in the bar: 30 seconds straight from the store, no server session or progress. */
+/** Gives a bar's audio element its sound (played by the app where it plays its own), and lets it go with the bar. */
+function useBarSound(audio: RefObject<HTMLAudioElement | null>, url: string | null | undefined) {
+  useEffect(() => {
+    const element = audio.current
+    if (!element || !url) return
+    playInApp(element).src = url
+    return () => {
+      element.pause()
+      element.removeAttribute('src')
+      element.load()
+    }
+  }, [url])
+}
+
 function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry; startPaused: boolean; canPrevious: boolean; canNext: boolean }) {
   const audio = useRef<HTMLAudioElement>(null)
   const [position, setPosition] = useState(0)
@@ -355,6 +371,7 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
           kind: 'music',
         },
   )
+  useBarSound(audio, entry.preview!.url)
   useEffect(() => {
     if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
   }, [])
@@ -362,7 +379,6 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
     <div role="region" aria-label={`Now playing: ${entry.item.title} (preview)`} className={dockedBar}>
       <audio
         ref={audio}
-        src={entry.preview!.url}
         onPlay={() => (setPausedHere(false), setPaused(false))}
         onPause={() => (setPausedHere(true), setPaused(true))}
         onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
@@ -453,6 +469,7 @@ function StationBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
           kind: 'music',
         },
   )
+  useBarSound(audio, url)
   useEffect(() => {
     if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
   }, [])
@@ -461,7 +478,6 @@ function StationBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
       {url && (
         <audio
           ref={audio}
-          src={url}
           preload="none"
           onPlay={() => (setPausedHere(false), setPaused(false))}
           onPause={() => (setPausedHere(true), setPaused(true))}

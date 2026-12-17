@@ -1,3 +1,5 @@
+import AVFoundation
+import MediaPlayer
 import UIKit
 import WebKit
 import Capacitor
@@ -89,6 +91,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler {
         bridge?.registerPluginInstance(HapticPlugin())
         bridge?.registerPluginInstance(OfflinePlugin())
         bridge?.registerPluginInstance(CarPlugin())
+        bridge?.registerPluginInstance(NativeAudioPlugin())
         #if targetEnvironment(simulator)
         testSignIn()
         #endif
@@ -539,6 +542,382 @@ class OfflinePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
+
+/** One song the page loaded (web `playInApp`): its player, and what the page last asked of it. Main thread only. */
+final class Song {
+    let id: Int
+    let load: Int
+    /** The page's last command heard: said back with every event, so it drops those from before its next one. */
+    var turn: Int
+    let player: AVPlayer
+    /** Asked to play (it may still be waiting for data). */
+    private(set) var playing = false
+    /** When iOS itself last paused it. */
+    private(set) var stopped = Date.distantPast
+    private var over = false
+    private var said = 0.0
+    private var watches: [NSKeyValueObservation] = []
+    private var notes: [NSObjectProtocol] = []
+    private var clock: Any?
+    private let say: (Song, String, [String: Any]) -> Void
+
+    init(id: Int, load: Int, turn: Int, url: URL, muted: Bool, say: @escaping (Song, String, [String: Any]) -> Void) {
+        self.id = id
+        self.load = load
+        self.turn = turn
+        self.say = say
+        let item = AVPlayerItem(url: url)
+        player = AVPlayer(playerItem: item)
+        player.isMuted = muted
+        watches.append(item.observe(\.status) { [weak self] _, _ in DispatchQueue.main.async { self?.status() } })
+        watches.append(player.observe(\.timeControlStatus) { [weak self] _, _ in DispatchQueue.main.async { self?.control() } })
+        notes.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in self?.end() })
+        notes.append(NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] note in
+            self?.fail(note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError)
+        })
+        clock = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in self?.tick(time.seconds) }
+    }
+
+    func release() {
+        playing = false
+        watches.removeAll()
+        notes.forEach(NotificationCenter.default.removeObserver)
+        if let clock { player.removeTimeObserver(clock) }
+        clock = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+    }
+
+    func play() {
+        playing = true
+        if over { player.seek(to: .zero) }
+        over = false
+        player.play()
+    }
+
+    func pause() {
+        playing = false
+        player.pause()
+    }
+
+    func seek(to seconds: Double) {
+        over = false
+        player.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+    }
+
+    /** iOS's audio restarted (rare): every player is dead, and the page opens the song again. */
+    func lost() { fail(nil) }
+
+    private var facts: [String: Any] {
+        var facts: [String: Any] = ["time": max(0, player.currentTime().seconds)]
+        guard let item = player.currentItem else { return facts }
+        if item.duration.isNumeric { facts["duration"] = item.duration.seconds }
+        if let end = item.loadedTimeRanges.last?.timeRangeValue.end, end.isNumeric { facts["buffered"] = end.seconds }
+        return facts
+    }
+
+    private func tell(_ type: String) { say(self, type, facts) }
+
+    private func status() {
+        guard let item = player.currentItem else { return }
+        if item.status == .failed { return fail(item.error as NSError?) }
+        guard item.status == .readyToPlay else { return }
+        // The whole song ahead, as far as iOS allows: a tunnel doesn't stop it.
+        if item.duration.isNumeric { item.preferredForwardBufferDuration = item.duration.seconds }
+        tell("ready")
+    }
+
+    private func control() {
+        guard playing else { return }
+        switch player.timeControlStatus {
+        case .playing: tell("playing")
+        case .waitingToPlayAtSpecifiedRate: tell("waiting")
+        default:
+            // Stopped by iOS (a call, headphones unplugged), not by its end or a failure, which say so themselves.
+            guard let item = player.currentItem, item.status != .failed else { return }
+            if item.duration.isNumeric, item.duration.seconds - player.currentTime().seconds < 0.5 { return }
+            playing = false
+            stopped = Date()
+            tell("paused")
+        }
+    }
+
+    private func tick(_ seconds: Double) {
+        guard playing, seconds.isFinite else { return }
+        // Out of sight, once a second is enough.
+        if UIApplication.shared.applicationState == .background, abs(seconds - said) < 0.9 { return }
+        said = seconds
+        tell("time")
+    }
+
+    private func end() {
+        playing = false
+        over = true
+        tell("ended")
+    }
+
+    private func fail(_ error: NSError?) {
+        playing = false
+        // As `MediaError.code`: the network's, or data that can't be read (the page then asks the server which).
+        let network = error == nil || error?.domain == NSURLErrorDomain
+        say(self, "error", ["code": network ? 2 : 3, "message": error.map { "\($0.domain) \($0.code)" } ?? "audio was reset"])
+    }
+}
+
+/**
+ * Songs play here, in the app's own process, not in the web view (web `lib/nativeAudio.ts`): iOS keeps
+ * an app running locked or in the background only while the app itself plays, and the web view's sound
+ * is another process's. While one plays the page is kept awake too, for its queue to go on. It also
+ * fills the lock screen, Control Center and CarPlay's player, and answers their buttons.
+ */
+@objc(NativeAudioPlugin)
+class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "NativeAudioPlugin"
+    let jsName = "NativeAudio"
+    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+
+    private var songs: [Int: Song] = [:]
+    /** The last song asked to play: what the lock screen's Play and Pause act on. */
+    private weak var current: Song?
+    /** A call stopped it: it goes on after. */
+    private weak var interrupted: Song?
+    private var sounding: Bool { songs.values.contains { $0.playing } }
+
+    override func load() {
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(interruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.songs.values.forEach { $0.lost() }
+        }
+        DispatchQueue.main.async { self.listenToControls() }
+    }
+
+    // ---------- the songs ----------
+
+    /** Runs `work` on the main thread with the call's song, then answers. */
+    private func on(_ call: CAPPluginCall, _ work: @escaping (Song) -> Void) {
+        guard let id = call.getInt("id") else { return call.reject("an id is needed") }
+        let turn = call.getInt("turn")
+        DispatchQueue.main.async {
+            if let song = self.songs[id] {
+                if let turn { song.turn = turn }
+                work(song)
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func load(_ call: CAPPluginCall) {
+        guard let id = call.getInt("id"), let load = call.getInt("load"), let url = URL(string: call.getString("url") ?? "") else { return call.reject("an id and a URL are needed") }
+        let turn = call.getInt("turn") ?? 0
+        let muted = call.getBool("muted") ?? false
+        // A song kept on this device: Capacitor's address for a file of the app's.
+        let kept = "/_capacitor_file_"
+        let source = url.path.hasPrefix(kept) ? URL(fileURLWithPath: String(url.path.dropFirst(kept.count))) : url
+        DispatchQueue.main.async {
+            self.songs[id]?.release()
+            self.songs[id] = Song(id: id, load: load, turn: turn, url: source, muted: muted) { [weak self] song, type, facts in self?.heard(song, type, facts) }
+            call.resolve()
+        }
+    }
+
+    @objc func play(_ call: CAPPluginCall) { on(call) { self.start($0) } }
+    @objc func pause(_ call: CAPPluginCall) { on(call) { $0.pause(); self.rest() } }
+
+    @objc func seek(_ call: CAPPluginCall) {
+        let to = call.getDouble("to") ?? 0
+        on(call) { $0.seek(to: max(0, to)) }
+    }
+
+    @objc func mute(_ call: CAPPluginCall) {
+        let muted = call.getBool("muted") ?? false
+        on(call) { $0.player.isMuted = muted }
+    }
+
+    @objc func release(_ call: CAPPluginCall) {
+        on(call) { song in
+            song.release()
+            self.songs[song.id] = nil
+            self.rest()
+        }
+    }
+
+    @objc func reset(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.songs.values.forEach { $0.release() }
+            self.songs = [:]
+            self.clearControls()
+            call.resolve()
+        }
+    }
+
+    private func start(_ song: Song) {
+        current = song
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(true)
+        song.play()
+        stayAwake()
+    }
+
+    private func heard(_ song: Song, _ type: String, _ facts: [String: Any]) {
+        notifyListeners("audio", data: facts.merging(["id": song.id, "load": song.load, "turn": song.turn, "type": type]) { $1 })
+        if ["ended", "paused", "error"].contains(type) { rest() }
+    }
+
+    @objc private func interruption(_ note: Notification) {
+        let info = note.userInfo ?? [:]
+        guard let type = (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init) else { return }
+        let options = AVAudioSession.InterruptionOptions(rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+        DispatchQueue.main.async {
+            if type == .began {
+                // iOS may have paused it just before saying so.
+                self.interrupted = self.songs.values.first { $0.playing || Date().timeIntervalSince($0.stopped) < 2 }
+            } else {
+                if options.contains(.shouldResume), let song = self.interrupted, self.songs[song.id] === song { self.start(song) }
+                self.interrupted = nil
+            }
+        }
+    }
+
+    // ---------- the page, awake while a song plays ----------
+
+    private var awake = false
+    private var resting: DispatchWorkItem?
+    private var between: UIBackgroundTaskIdentifier = .invalid
+
+    /** WebKit puts a page out of sight to sleep, but not while it answers the app: this call is answered once the music is over. */
+    private func stayAwake() {
+        resting?.cancel()
+        resting = nil
+        endBetween()
+        guard !awake, let web = webView else { return }
+        awake = true
+        // (The `__` name is Objective-C's: Swift's needs a library iOS 18 doesn't have, and the app wouldn't start.)
+        // Kept on `window`: a promise nothing holds is collected, and the call answered.
+        web.__callAsyncJavaScript("await new Promise((done) => { window.lithiumRest = done })", arguments: [:], inFrame: nil, in: .page) { [weak self] _, _ in
+            self?.awake = false
+            // The page was loaded again meanwhile.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if self?.sounding == true { self?.stayAwake() } }
+        }
+    }
+
+    /** Nothing plays now: the app and the page stay up a moment, for the next song to start, then sleep. */
+    private func rest() {
+        guard !sounding else { return }
+        resting?.cancel()
+        if between == .invalid { between = UIApplication.shared.beginBackgroundTask { [weak self] in self?.endBetween() } }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.sounding else { return }
+            self.webView?.evaluateJavaScript("window.lithiumRest?.()")
+            self.endBetween()
+        }
+        resting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
+    }
+
+    private func endBetween() {
+        guard between != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(between)
+        between = .invalid
+    }
+
+    // ---------- the lock screen, Control Center, headphones and CarPlay's player ----------
+
+    private var cover: (source: String, art: MPMediaItemArtwork)?
+    /** The cover asked for last. */
+    private var wanted: String?
+
+    private func listenToControls() {
+        let center = MPRemoteCommandCenter.shared()
+        // Play and Pause act at once, here; the page follows. Without a song loaded, they're the page's.
+        let play = { [weak self] in self?.control(true) ?? .commandFailed }
+        let pause = { [weak self] in self?.control(false) ?? .commandFailed }
+        center.playCommand.addTarget { _ in play() }
+        center.pauseCommand.addTarget { _ in pause() }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in self?.current?.playing == true ? pause() : play() }
+        center.nextTrackCommand.addTarget { [weak self] _ in self?.act("nexttrack") ?? .commandFailed }
+        center.previousTrackCommand.addTarget { [weak self] _ in self?.act("previoustrack") ?? .commandFailed }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            return self?.act("seekto", ["seekTime": event.positionTime]) ?? .commandFailed
+        }
+        clearControls()
+    }
+
+    private func control(_ play: Bool) -> MPRemoteCommandHandlerStatus {
+        guard let song = current, songs[song.id] === song else { return act(play ? "play" : "pause") }
+        interrupted = nil
+        if play { start(song) } else if song.playing {
+            song.pause()
+            heard(song, "paused", [:])
+        }
+        return .success
+    }
+
+    private func act(_ action: String, _ more: [String: Any] = [:]) -> MPRemoteCommandHandlerStatus {
+        notifyListeners("action", data: more.merging(["action": action]) { $1 })
+        return .success
+    }
+
+    /** What plays, from the page (web `createAndroidMirror`), as it changes. */
+    @objc func update(_ call: CAPPluginCall) {
+        let actions = call.getArray("actions", String.self) ?? []
+        let position = call.getDouble("position") ?? 0
+        let duration = call.getDouble("duration") ?? 0
+        let playing = call.getBool("playing") ?? false
+        let source = call.getString("artwork")
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: call.getString("title") ?? "",
+            MPMediaItemPropertyArtist: call.getString("artist") ?? "",
+            MPMediaItemPropertyAlbumTitle: call.getString("album") ?? "",
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+        ]
+        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration } else { info[MPNowPlayingInfoPropertyIsLiveStream] = true }
+        DispatchQueue.main.async {
+            let center = MPRemoteCommandCenter.shared()
+            for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand] { command.isEnabled = true }
+            center.nextTrackCommand.isEnabled = actions.contains("nexttrack")
+            center.previousTrackCommand.isEnabled = actions.contains("previoustrack")
+            center.changePlaybackPositionCommand.isEnabled = actions.contains("seekto")
+            if let cover = self.cover, cover.source == source { info[MPMediaItemPropertyArtwork] = cover.art }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            if let source, self.wanted != source { self.fetch(source) }
+            self.wanted = source
+            call.resolve()
+        }
+    }
+
+    /** The cover, shown once it's there if it's still the song's. */
+    private func fetch(_ source: String) {
+        guard let url = URL(string: source) else { return }
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            guard let data, let image = UIImage(data: data) else { return }
+            let art = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            DispatchQueue.main.async {
+                guard let self, self.wanted == source else { return }
+                self.cover = (source, art)
+                MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork] = art
+            }
+        }.resume()
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.clearControls()
+            call.resolve()
+        }
+    }
+
+    private func clearControls() {
+        let center = MPRemoteCommandCenter.shared()
+        for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.nextTrackCommand, center.previousTrackCommand, center.changePlaybackPositionCommand] as [MPRemoteCommand] { command.isEnabled = false }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+}
 
 /**
  * CarPlay's lists and picks, passed to the web app (`lib/car.ts`), which answers from the active

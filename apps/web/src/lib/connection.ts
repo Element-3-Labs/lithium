@@ -5,6 +5,8 @@ export type Shell = {
   form?: 'phone' | 'tablet' | 'tv'
   /** The car screen's connection, when the shell brings its own (see `lib/car.ts`). */
   car?: import('./car').CarPort
+  /** The app's own audio, when the shell brings its own (see `lib/nativeAudio.ts`). */
+  audio?: import('./nativeAudio').AudioPort
 }
 
 declare global {

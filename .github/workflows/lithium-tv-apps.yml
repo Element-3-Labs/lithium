@@ -159,7 +159,7 @@ jobs:
     # The iPhone and iPad app (apps/ios), unsigned, for the iOS simulator. A device build needs a
     # team picked in Xcode (apps/ios/README.md).
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -176,3 +176,25 @@ jobs:
           name: lithium-ios-simulator
           path: apps/ios/Lithium-ios-simulator.zip
           if-no-files-found: error
+      # Music with the app out of sight, in the simulator, against the last released server.
+      - name: Music goes on in the background (iphone-background)
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
+          E2E_HOME: ${{ github.workspace }}/e2e-home
+          LITHIUM_BIN: ${{ github.workspace }}/server/lithium-server
+        run: |
+          brew install ffmpeg
+          mkdir server
+          gh release download --pattern 'lithium-server-*-aarch64-apple-darwin.tar.gz' --dir server
+          tar -xzf server/*.tar.gz -C server
+          [ -f "$LITHIUM_BIN" ] || mv "$(find server -type f -name lithium-server | head -1)" "$LITHIUM_BIN"
+          cd apps/web && node tests/e2e/run.mjs iphone-background
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: iphone-background
+          path: e2e-home/runs/**/*.log
+          if-no-files-found: ignore

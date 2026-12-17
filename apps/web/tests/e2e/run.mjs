@@ -47,6 +47,7 @@ const torrentServers = {
   },
 }
 const appletvApp = process.env.APPLETV_APP ?? join(repo, 'apps/appletv/ios/build/dd/Build/Products/Release-appletvsimulator/Lithium.app')
+const iosApp = process.env.IOS_APP ?? join(repo, 'apps/ios/build/Build/Products/Debug-iphonesimulator/App.app')
 const hasAppium = () => {
   try {
     return execFileSync('appium', ['driver', 'list', '--installed', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).includes('xcuitest')
@@ -119,6 +120,9 @@ const SCRIPTS = {
   },
   equalizer: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'equalizer-iphone': benchServer,
+  'iphone-music': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
+  // The simulator build: `pnpm --filter ios build`.
+  'iphone-background': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).
   memory: {
     servers: ['golden'],
