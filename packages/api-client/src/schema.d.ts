@@ -862,6 +862,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/federation/files/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A shared file, for a linked server that may download it: its name, and the files beside it. */
+        get: operations["federation_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/files/{id}/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The bytes of a shared file (`n` = 0) or of a file beside it (from 1, in the order listed), with
+         *     byte ranges.
+         */
+        get: operations["federation_file_bytes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/federation/join": {
         parameters: {
             query?: never;
@@ -1697,6 +1734,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What can be downloaded of a title from linked servers: its size, where it goes, and how far a
+         *     running download is.
+         */
+        get: operations["get_item_copy"];
+        put?: never;
+        /**
+         * Downloads what a title lacks here from the linked servers that have it, named and filed as an
+         *     import is.
+         */
+        post: operations["copy_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/download": {
         parameters: {
             query?: never;
@@ -2302,6 +2363,77 @@ export interface paths {
          *     for a release at once. `201` with the item when added, `200` when it was there already.
          */
         post: operations["add_library_title"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The downloads from linked servers, the newest first. */
+        get: operations["list_linked_copies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-copies/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancels a download from a linked server, or takes a finished one off the list. Files already in
+         *     the library stay.
+         */
+        delete: operations["remove_linked_copy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-copies/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pauses a download from a linked server; what came stays. */
+        post: operations["pause_linked_copy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/linked-copies/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Goes on with a paused, waiting or failed download from a linked server. */
+        post: operations["resume_linked_copy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5658,6 +5790,8 @@ export interface components {
             item_ids: number[];
         };
         AddLink: {
+            /** @description Whether it may download the files it sees. */
+            can_copy?: boolean | null;
             /** @description This server's libraries it sees in return; absent: none, or those it saw already. */
             library_ids?: number[] | null;
             /** @description `lithium://link/<server key or public name>/<code>`. */
@@ -6206,6 +6340,11 @@ export interface components {
             avatar_url?: string | null;
             name: string;
         };
+        BesideFile: {
+            name: string;
+            /** Format: int64 */
+            size: number;
+        };
         /** @description An item in Favorites or Later, and its entry (to remove it). */
         BuiltinEntry: {
             /** Format: int64 */
@@ -6738,6 +6877,33 @@ export interface components {
          * @enum {string}
          */
         Control: "cancel" | "pause";
+        /** @description What a title lacks here and linked servers let this one download. */
+        CopyPlan: {
+            current?: null | components["schemas"]["LinkedCopy"];
+            /**
+             * Format: int64
+             * @description Files to download; 0 when nothing is missing, or all of it is on its way.
+             */
+            files: number;
+            /**
+             * @description The libraries they can go in: the one that shows the title first, when it has a folder.
+             *     Empty: a library of that kind with a folder is needed first.
+             */
+            libraries: components["schemas"]["CopyTarget"][];
+            /** @description The servers they come from. */
+            servers: string[];
+            /** Format: int64 */
+            size: number;
+        };
+        /** @enum {string} */
+        CopyState: "queued" | "running" | "waiting" | "paused" | "failed" | "done";
+        CopyTarget: {
+            /** @description Where the files go, below the library's folder. */
+            folder: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
         /** @description A label and how many have it. */
         Count: {
             /** Format: int64 */
@@ -6775,6 +6941,8 @@ export interface components {
             source?: components["schemas"]["LibrarySource"];
         };
         CreateLinkCode: {
+            /** @description Whether the linked server may download the files it sees (no by default). */
+            can_copy?: boolean;
             /**
              * Format: int32
              * @description 1 to 30 (7 by default).
@@ -7784,6 +7952,11 @@ export interface components {
              */
             bitrate?: number | null;
             /**
+             * @description Whether it, or something in it, can be downloaded to this server from a linked one (admins:
+             *     `GET /items/{id}/copy` says what).
+             */
+            can_copy: boolean;
+            /**
              * @description Whether the signed-in user may download this item: the server, their own permission and
              *     the item's library all allow it.
              */
@@ -8269,6 +8442,8 @@ export interface components {
         Link: {
             /** @description Where its streams come from: its own address, or null (through this server). */
             address?: string | null;
+            /** @description Whether this server may download the files that one shares. */
+            can_copy: boolean;
             checked_at?: string | null;
             created_at: string;
             /** @description Why the last check failed. */
@@ -8348,6 +8523,40 @@ export interface components {
          * @enum {string}
          */
         LinkState: "unlinked" | "linking" | "connected" | "disconnected";
+        /** @description A download from linked servers. */
+        LinkedCopy: {
+            created_at: string;
+            /** @description Why it failed or waits. */
+            error?: string | null;
+            /** Format: int64 */
+            files: number;
+            /**
+             * Format: int64
+             * @description Files in the library already.
+             */
+            files_done: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The title, while it is in the library.
+             */
+            item_id?: number | null;
+            kind?: null | components["schemas"]["ItemKind"];
+            /** @description The library's name. */
+            library: string;
+            /** Format: int64 */
+            library_id: number;
+            /** Format: int64 */
+            received: number;
+            /** @description The servers it comes from. */
+            servers: string[];
+            /** Format: int64 */
+            size: number;
+            state: components["schemas"]["CopyState"];
+            /** @description The title's name, as when it was asked. */
+            title: string;
+        };
         /** @description A server handed to another device, with that device's own token there. */
         LinkedServer: {
             /** @description The server's public key. */
@@ -9709,6 +9918,8 @@ export interface components {
         ReceiverKind: "tv" | "desktop" | "browser" | "dlna" | "speaker";
         RecentPlay: {
             at: string;
+            /** @description Downloaded to that server, not played. */
+            copied: boolean;
             /** Format: int64 */
             item_id: number;
             title: string;
@@ -9987,6 +10198,8 @@ export interface components {
         };
         /** @description A server linked to this one: what it may see and play, and what it plays. */
         ServerLink: {
+            /** @description Whether it may download the files it sees. */
+            can_copy: boolean;
             created_at: string;
             /**
              * Format: int64
@@ -10010,6 +10223,7 @@ export interface components {
         };
         /** @description A pending link code. The code itself is only in `link`, once, when it's made. */
         ServerLinkCode: {
+            can_copy: boolean;
             created_at: string;
             expires_at: string;
             /** Format: int64 */
@@ -10173,11 +10387,22 @@ export interface components {
         Shared: {
             /** @description Where apps reach it directly (`https://…`), if its admin set it. */
             address?: string | null;
+            /** @description Whether the calling server may download the files it sees (older servers don't say: no). */
+            can_copy?: boolean;
             libraries: components["schemas"]["SharedLibrary"][];
             /** Format: int64 */
             link_version: number;
             server_name: string;
             stamp: string;
+        };
+        /** @description A file a linked server gives: the media file, and those that go with it. */
+        SharedFile: {
+            /** @description Subtitles, lyrics and covers beside it. */
+            beside: components["schemas"]["BesideFile"][];
+            /** @description Its name, without its folder. */
+            name: string;
+            /** Format: int64 */
+            size: number;
         };
         /** @description A library a server shares with a linked one. */
         SharedLibrary: {
@@ -10286,6 +10511,13 @@ export interface components {
             input_tokens: number;
             /** Format: int64 */
             output_tokens: number;
+        };
+        StartCopy: {
+            /**
+             * Format: int64
+             * @description The library it goes in (`CopyPlan::libraries`); the first one when absent.
+             */
+            library_id?: number | null;
         };
         StartTogether: {
             as?: null | components["schemas"]["Guest"];
@@ -11016,6 +11248,8 @@ export interface components {
             relay?: string | null;
         };
         UpdateServerLink: {
+            /** @description Whether it may download the files it sees; unchanged when absent. */
+            can_copy?: boolean | null;
             library_ids: number[];
             /** Format: int64 */
             max_bitrate?: number | null;
@@ -13277,6 +13511,92 @@ export interface operations {
             };
         };
     };
+    federation_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedFile"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    federation_file_bytes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description File id */
+                id: number;
+                /** @description 0 for the file, or the place of a file beside it */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description The range asked */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     federation_join: {
         parameters: {
             query?: never;
@@ -15405,6 +15725,102 @@ export interface operations {
             };
         };
     };
+    get_item_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyPlan"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    copy_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartCopy"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedCopy"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     link: {
         parameters: {
             query?: never;
@@ -17310,6 +17726,146 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_linked_copies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedCopy"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_linked_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pause_linked_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedCopy"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_linked_copy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedCopy"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

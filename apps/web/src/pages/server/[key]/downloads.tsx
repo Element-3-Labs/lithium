@@ -1,8 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatBytes, formatEta, formatRuntime, formatSpeed, unwrap } from '@lithium/core'
+import { formatBytes, formatEta, formatRuntime, formatSpeed, copyStatus, unwrap } from '@lithium/core'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { CopyBar, CopyControls } from '@/components/CopyToServerDialog'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import DownloadDetails from '@/components/DownloadDetails'
 import DownloadPlan, { usePlan } from '@/components/DownloadPlan'
@@ -104,6 +105,8 @@ export default function Downloads() {
   const key = useServerKey()
   useTitle('Downloads · Lithium')
   const [view, setView] = useState<Schemas['Downloads'] | null>(null)
+  /** Downloads from linked servers. */
+  const [copies, setCopies] = useState<Schemas['LinkedCopy'][]>([])
   const [magnet, setMagnet] = useState('')
   const torrentFile = useRef<HTMLInputElement>(null)
   /** Torrents waiting for their library, the first one asked about. */
@@ -138,7 +141,9 @@ export default function Downloads() {
   const unfinished = downloads.filter((d) => d.queue_position != null).length
 
   async function load() {
-    setView(await unwrap(api().GET('/api/v1/downloads')))
+    const [torrents, linked] = await Promise.all([unwrap(api().GET('/api/v1/downloads')), unwrap(api().GET('/api/v1/linked-copies'))])
+    setView(torrents)
+    setCopies(linked)
   }
   useEffect(() => {
     void load()
@@ -319,7 +324,7 @@ export default function Downloads() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Downloads</h2>
-          <p className="mt-2 text-muted-foreground">What the built-in torrent client is fetching and sharing.</p>
+          <p className="mt-2 text-muted-foreground">What the built-in torrent client is fetching and sharing, and what comes from linked servers.</p>
         </div>
         <div className="flex items-center gap-5">
           <Link to={serverPath(key, '/settings/downloads')} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
@@ -378,6 +383,36 @@ export default function Downloads() {
           </Button>
         </DialogContent>
       </Dialog>
+
+      {copies.length > 0 && (
+        <section className="flex flex-col gap-3" aria-labelledby="from-linked">
+          <h3 id="from-linked" className="font-semibold">
+            From linked servers
+          </h3>
+          <ul className="flex flex-col gap-3">
+            {copies.map((copy) => (
+              <li key={copy.id} className="flex flex-col gap-1.5 rounded-xl bg-surface px-5 py-3.5">
+                <div className="flex items-center gap-1">
+                  <p className="min-w-0 flex-1 truncate font-medium">
+                    {copy.item_id == null ? (
+                      copy.title
+                    ) : (
+                      <Link to={`/title/s-${key}-${copy.item_id}`} className="hover:underline">
+                        {copy.title}
+                      </Link>
+                    )}
+                  </p>
+                  <CopyControls server={key} copy={copy} onChange={() => void load()} />
+                </div>
+                {copy.state !== 'done' && copy.state !== 'failed' && <CopyBar copy={copy} />}
+                <p className={cn('text-sm break-words', copy.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+                  From {copy.servers.join(' and ')} · {copyStatus(copy)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {!!downloads.length && view && <Summary view={view} onLimit={(on) => void limitSpeed(on)} />}
 
@@ -441,7 +476,7 @@ export default function Downloads() {
           {[1, 2].map((n) => <Skeleton key={n} className="h-24 rounded-xl" />)}
         </div>
       ) : !downloads.length ? (
-        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, use Add a torrent, or drop a .torrent file anywhere.</p>
+        !copies.length && <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, use Add a torrent, or drop a .torrent file anywhere.</p>
       ) : !shown.length ? (
         <p className="text-muted-foreground">{query.trim() ? `No download matches “${query.trim()}”.` : 'No download here.'}</p>
       ) : (

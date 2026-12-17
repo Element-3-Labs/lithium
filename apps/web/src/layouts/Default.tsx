@@ -29,6 +29,7 @@ import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
+import CopyToServerDialog from '@/components/CopyToServerDialog'
 import MediaInfoDialog from '@/components/MediaInfoDialog'
 import SidebarDialog from '@/components/settings/SidebarDialog'
 import { canShare, canSponsor } from '@/lib/sponsor'
@@ -229,6 +230,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <ShortcutsDialog />
       <AddToPlaylistDialog />
       <MediaInfoDialog />
+      <CopyToServerDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />
       <VoicePill />

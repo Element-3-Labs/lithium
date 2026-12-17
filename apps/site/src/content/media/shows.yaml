@@ -24,6 +24,8 @@ sections:
   - heading: Seasons that look the part
     body: Every season lists its episodes with their pictures, summaries and air dates, and the next episode to air. When an episode has no picture, Lithium takes one from the video itself.
     points: []
+  - heading: A friend's show, on your server
+    body: When a linked friend allows it, download a whole show, a season or one episode of theirs. Only the episodes you lack come, filed in your own season folders.
   - heading: Home knows where you are
     body: Continue watching and Up next on Home, for each person in the household, with small badges showing who else watched what.
     shot: home

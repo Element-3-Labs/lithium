@@ -8,6 +8,7 @@
 //! A link goes both ways: the server that pasted the code gives the other an account too
 //! (`offer`), and each picks what that account sees (nothing until then).
 
+pub mod copy;
 pub mod music;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -77,6 +78,9 @@ pub struct Shared {
     pub stamp: String,
     pub libraries: Vec<SharedLibrary>,
     pub link_version: i64,
+    /// Whether the calling server may download the files it sees (older servers don't say: no).
+    #[serde(default)]
+    pub can_copy: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -249,7 +253,7 @@ pub async fn send(
     }
 }
 
-async fn get<T: DeserializeOwned>(
+pub async fn get<T: DeserializeOwned>(
     state: &AppState,
     link: &Link,
     path: &str,
@@ -521,6 +525,7 @@ async fn posters(state: &AppState, id: i64) -> Result<&'static str, ApiError> {
 /// Checks every link every minute, copying a catalog that changed (all of them every 6 hours).
 /// Posters a restart interrupted go on.
 pub fn spawn(state: AppState) {
+    copy::resume(state.clone());
     tokio::spawn(async move {
         let mut resumed = false;
         let mut full_at = Instant::now() + FULL_EVERY;
@@ -587,16 +592,18 @@ pub async fn sync(state: &AppState, id: i64, full: bool) -> Result<(), ApiError>
         .await;
     }
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE links SET status = 'active', error = NULL, server_name = ?, address = ?, checked_at = {NOW} WHERE id = ?"
+        "UPDATE links SET status = 'active', error = NULL, server_name = ?, address = ?, can_copy = ?, checked_at = {NOW} WHERE id = ?"
     )))
     .bind(&shared.server_name)
     .bind(&shared.address)
+    .bind(shared.can_copy)
     .bind(id)
     .execute(&state.db)
     .await?;
     if !link.returned {
         offer(state, &link).await?;
     }
+    copy::reachable(state, id).await?;
 
     // Libraries no longer shared take their titles with them.
     let mut touched = items_of(state, "link_id = ?1 AND link_library_id IN (SELECT id FROM link_libraries WHERE link_id = ?1 AND target_library_id IS NULL)", id).await?;
@@ -822,6 +829,7 @@ pub async fn removed(state: &AppState, id: i64) -> Result<(), ApiError> {
 /// the libraries made for it. People's watch state stays (kept by provider id, `sync`).
 pub async fn forget(state: &AppState, id: i64) -> Result<(), ApiError> {
     let touched = items_of(state, "link_id = ?1", id).await?;
+    copy::unlinked(state, id).await?;
     sqlx::query("DELETE FROM linked_sources WHERE link_id = ?")
         .bind(id)
         .execute(&state.db)
@@ -1786,10 +1794,16 @@ pub async fn admit(
     if let Some(cap) = max_bitrate {
         request.max_bitrate = Some(request.max_bitrate.map_or(cap, |b| b.min(cap)));
     }
+    note(state, current.user.id, file, false).await
+}
+
+/// Records file `file` played, or downloaded (`copied`), by linked server account `user`: the newest are kept.
+pub async fn note(state: &AppState, user: i64, file: i64, copied: bool) -> Result<(), ApiError> {
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO link_plays (user_id, item_id, at) SELECT ?, item_id, {NOW} FROM media_files WHERE id = ?"
+        "INSERT INTO link_plays (user_id, item_id, at, copied) SELECT ?, item_id, {NOW}, ? FROM media_files WHERE id = ?"
     )))
-    .bind(current.user.id)
+    .bind(user)
+    .bind(copied)
     .bind(file)
     .execute(&state.db)
     .await?;
@@ -1797,7 +1811,7 @@ pub async fn admit(
         "DELETE FROM link_plays WHERE user_id = ?1 AND rowid NOT IN
             (SELECT rowid FROM link_plays WHERE user_id = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2)",
     )
-    .bind(current.user.id)
+    .bind(user)
     .bind(RECENT_PLAYS)
     .execute(&state.db)
     .await?;

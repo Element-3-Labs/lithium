@@ -18,7 +18,7 @@ const one = browsers.split(',')[0]
 
 /**
  * What each script needs. `servers`: how many, each `golden` (the fixture) or `blank`; `env(ctx)`:
- * its variables; `serverEnv()`: the servers' own; `app`: a separate web origin (a static server of the build) as APP_URL;
+ * its variables; `after(ctx)`: once its servers stopped; `serverEnv()`: the servers' own; `app`: a separate web origin (a static server of the build) as APP_URL;
  * `skip`: why it can't run here.
  */
 const golden1 = { servers: ['golden'] }
@@ -230,7 +230,12 @@ const SCRIPTS = {
   'linked-servers': {
     servers: ['golden', 'owner'],
     env: (c) => ({ HOME_URL: c.urls[0], FRIEND_URL: c.urls[1] }),
+    // What it downloads lands in the media every script shares: gone again at the end.
+    after: (c) => {
+      for (const file of readdirSync(c.fixture.media, { recursive: true })) if (c.had && !c.had.has(file)) rmSync(join(c.fixture.media, file), { recursive: true, force: true })
+    },
     before: async (c) => {
+      c.had = new Set(readdirSync(c.fixture.media, { recursive: true }))
       // Enough films for the copy's progress to be seen.
       for (const name of ['Dusk (2001)', ...Array.from({ length: 60 }, (_, n) => `Zenith ${n + 1} (2001)`)]) {
         const dir = join(c.out, 'den-films', name)
@@ -469,6 +474,7 @@ async function runOne(name, ui, fixture) {
   const log = createWriteStream(join(out, 'server.log'))
   const started = []
   const stops = []
+  let ctx
   try {
     for (const [i, kind] of spec.servers.entries()) {
       const dir = join(out, `data-${i}`)
@@ -484,7 +490,7 @@ async function runOne(name, ui, fixture) {
       }
       started.push(server)
     }
-    const ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), pids: started.map((s) => s.process.pid), out, fixture, ui }
+    ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), pids: started.map((s) => s.process.pid), out, fixture, ui }
     if (spec.app) {
       const app = await preview(ui)
       stops.push(app.stop)
@@ -515,6 +521,7 @@ async function runOne(name, ui, fixture) {
     return { name, result: 'failed', note: `setup: ${e.message}` }
   } finally {
     for (const stop of stops.reverse()) await stop()
+    if (ctx) spec.after?.(ctx)
     sweepMedia(fixture.media)
     log.end()
   }

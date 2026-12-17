@@ -13,6 +13,7 @@ import { createStore } from '@/lib/store'
 import { soundActions } from '@/lib/sonic'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
+import { copyActions } from './CopyToServer'
 import { mediaInfoAction } from './MediaInfo'
 import { Button } from './ui'
 
@@ -219,6 +220,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
       ...(item.kind === 'video' ? watchedActions(true) : []),
       ...go,
       ...playlistActions(api, key, item),
+      ...copyActions(key, item),
       mediaInfoAction(key, item.id),
     ]
   }
@@ -237,6 +239,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   ]
   actions.push(...go.map((g, i) => ({ ...g, group: i === 0 })))
   actions.push(...playlistActions(api, key, item))
+  actions.push(...copyActions(key, item))
   actions.push(mediaInfoAction(key, item.id))
   return actions
 }

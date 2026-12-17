@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// A library `name` of `kind` with `files` (paths in it; videos made with ffmpeg when `real`).
-async fn library(
+pub(crate) async fn library(
     server: &Server,
     name: &str,
     kind: &str,
@@ -36,7 +36,7 @@ async fn library(
 }
 
 /// Gives the titles of `server` named `title` a TMDB id, as matching would.
-async fn tmdb(server: &Server, title: &str, id: &str) {
+pub(crate) async fn tmdb(server: &Server, title: &str, id: &str) {
     sqlx::query("UPDATE items SET external_ids = json_object('tmdb', ?) WHERE title = ? AND parent_id IS NULL")
         .bind(id)
         .bind(title)
@@ -46,7 +46,7 @@ async fn tmdb(server: &Server, title: &str, id: &str) {
 }
 
 /// Den makes a link code for `libraries` with `limits`; Home links with it. Returns Home's link.
-async fn link(den: &Server, home: &Server, libraries: Vec<i64>, limits: Value) -> Value {
+pub(crate) async fn link(den: &Server, home: &Server, libraries: Vec<i64>, limits: Value) -> Value {
     let mut body = json!({ "library_ids": libraries });
     body.as_object_mut()
         .unwrap()
@@ -67,7 +67,7 @@ async fn link(den: &Server, home: &Server, libraries: Vec<i64>, limits: Value) -
 }
 
 /// Puts the link's first library in `target` (a library id, "new", or null).
-async fn place(home: &Server, link: &Value, target: Value) -> Value {
+pub(crate) async fn place(home: &Server, link: &Value, target: Value) -> Value {
     let body = if target == "new" {
         json!({ "new": true })
     } else {
@@ -102,7 +102,7 @@ fn find<'a>(titles: &'a [Value], title: &str) -> Option<&'a Value> {
     titles.iter().find(|t| t["title"] == title)
 }
 
-async fn sync(home: &Server, link: &Value) -> Value {
+pub(crate) async fn sync(home: &Server, link: &Value) -> Value {
     let (status, link) = home
         .send(
             Method::POST,
@@ -879,7 +879,7 @@ async fn a_movie_on_both_servers_takes_the_linked_info_until_there_is_a_key() {
 }
 
 /// Den and Home, each able to dial the other.
-async fn pair() -> (Server, Server) {
+pub(crate) async fn pair() -> (Server, Server) {
     let den = Server::start("Den").await;
     let home = Server::start("Home").await;
     home.knows(&den).await;
@@ -907,7 +907,7 @@ async fn link_both(den: &Server, home: &Server, theirs: i64, ours: Value) -> Val
     link
 }
 
-async fn list(server: &Server, path: &str) -> Value {
+pub(crate) async fn list(server: &Server, path: &str) -> Value {
     server.send(Method::GET, path, None).await.1
 }
 
@@ -1208,7 +1208,12 @@ async fn two_servers_without_a_key_never_copy_each_other_without_end() {
 }
 
 /// Writes a 3-second FLAC song of `artist` / `album` under `dir`; false without ffmpeg.
-fn song(dir: &std::path::Path, (artist, album): (&str, &str), number: u32, title: &str) -> bool {
+pub(crate) fn song(
+    dir: &std::path::Path,
+    (artist, album): (&str, &str),
+    number: u32,
+    title: &str,
+) -> bool {
     let path = dir.join(format!("{artist}/{album}/{number:02} - {title}.flac"));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::process::Command::new("ffmpeg")
@@ -1223,14 +1228,14 @@ fn song(dir: &std::path::Path, (artist, album): (&str, &str), number: u32, title
         .is_ok_and(|s| s.success())
 }
 
-async fn scan(server: &Server, library: i64) {
+pub(crate) async fn scan(server: &Server, library: i64) {
     let path = format!("/api/v1/libraries/{library}/scan");
     server.send(Method::POST, &path, None).await;
     server.state.scanner.wait_idle(library).await;
 }
 
 /// The ids of `server`'s items of `kind` titled `title`, in `library`.
-async fn ids(server: &Server, library: i64, kind: &str, title: &str) -> Vec<i64> {
+pub(crate) async fn ids(server: &Server, library: i64, kind: &str, title: &str) -> Vec<i64> {
     sqlx::query_scalar(
         "SELECT id FROM items WHERE library_id = ? AND kind = ? AND title = ? ORDER BY id",
     )
@@ -1244,7 +1249,7 @@ async fn ids(server: &Server, library: i64, kind: &str, title: &str) -> Vec<i64>
 
 /// Den's music (Bea: Early with One, Two and Three; Dee: Solo with Alone) and Home's own (Bea:
 /// Early with One and Two). `None` without ffmpeg.
-async fn music(den: &Server, home: &Server) -> Option<((i64, TempDir), (i64, TempDir))> {
+pub(crate) async fn music(den: &Server, home: &Server) -> Option<((i64, TempDir), (i64, TempDir))> {
     let theirs = tempfile::tempdir().unwrap();
     let early = ("Bea", "Early");
     if !(song(theirs.path(), early, 1, "One")

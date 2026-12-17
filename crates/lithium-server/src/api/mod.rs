@@ -27,6 +27,7 @@ mod invites;
 pub(crate) mod items;
 mod libraries;
 mod linked;
+mod linked_copies;
 mod links;
 mod logs;
 pub mod manager;
@@ -162,6 +163,13 @@ fn linked_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(linked::place_library))
         .routes(routes!(linked::sync_link))
         .routes(routes!(linked::remove_link))
+        .routes(routes!(linked_copies::shared_file))
+        .routes(routes!(linked_copies::shared_file_bytes))
+        .routes(routes!(linked_copies::plan, linked_copies::start))
+        .routes(routes!(linked_copies::list))
+        .routes(routes!(linked_copies::pause))
+        .routes(routes!(linked_copies::resume))
+        .routes(routes!(linked_copies::remove))
 }
 
 /// Public and private route sets; private ones get the auth layer in [`router`].
@@ -597,6 +605,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /invites/{id}",
     "DELETE /items/{id}/rating",
     "DELETE /libraries/{id}",
+    "DELETE /linked-copies/{id}",
     "DELETE /linked-servers/{id}",
     "DELETE /mixes/{id}",
     "DELETE /models/local/downloads/{file}",
@@ -633,10 +642,12 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /integrations/{id}/people",
     "GET /integrations/{id}/playlists",
     "GET /invites",
+    "GET /items/{id}/copy",
     "GET /items/{id}/metadata/candidates",
     "GET /items/{id}/monitoring",
     "GET /libraries/{id}/access",
     "GET /libraries/{id}/organize",
+    "GET /linked-copies",
     "GET /linked-servers",
     "GET /matches",
     "GET /matches/ai",
@@ -719,6 +730,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /integrations/{id}/sync",
     "POST /integrations/{id}/test",
     "POST /invites",
+    "POST /items/{id}/copy",
     "POST /items/{id}/keep",
     "POST /items/{id}/metadata/confirm",
     "POST /items/{id}/metadata/refresh",
@@ -729,6 +741,8 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /libraries/{id}/organize",
     "POST /libraries/{id}/scan",
     "POST /libraries/{id}/stations",
+    "POST /linked-copies/{id}/pause",
+    "POST /linked-copies/{id}/resume",
     "POST /linked-servers",
     "POST /linked-servers/{id}/sync",
     "POST /matches/ai/run",

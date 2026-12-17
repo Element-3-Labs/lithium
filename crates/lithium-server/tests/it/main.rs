@@ -28,6 +28,7 @@ mod jobs;
 mod libraries;
 mod library_sort;
 mod linked;
+mod linked_copies;
 mod links;
 mod local_models;
 mod loudness;

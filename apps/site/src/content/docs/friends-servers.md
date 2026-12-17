@@ -51,6 +51,8 @@ When a friend runs Lithium too, link your two servers. Your friend's films, show
 
 Each linked server is listed with what it plays now and its recent titles, never who watches. **Change** its libraries and limits, or **Remove** it: its people stop seeing your titles.
 
+**They can download files to their server** is off: turn it on to let their admins copy the original files of the libraries they see. What they downloaded stays theirs, even once unlinked. Titles they downloaded are marked **(downloaded)** in the link's recent titles.
+
 Give your server an HTTPS address under **Direct address** (optional), and your friend's apps stream from it directly. Without one, streams go through their own server.
 
 ### Showing a friend's server
@@ -61,6 +63,17 @@ Give your server an HTTPS address under **Direct address** (optional), and your 
 Their titles then appear in that library, with your own posters and info. A film you both have shows once: the best copy plays, and the title's **⋯** menu offers **Play from** each server. The people who see that library see them, within their age limits. Their progress and watch history stay on your server.
 
 When your friend's server is off, its titles say **not reachable now**, and your own copies still play. When your friend has as many streams playing as they allow, a play says so.
+
+### Downloading from a friend's server
+
+When your friend's admin allows it, admins see **Download to** *your server* on each title your friend has and you lack: a film, a show, a season, an episode, an artist, an album or a song. It's also in the titles' menus. It appears once your server has checked the link: choose **Check now** in **Linked servers** to see it at once.
+
+1. Choose **Download to** *your server*. You see how many files come, their size, and where they go.
+2. Choose **Download**. If the title is in a library made for the link, first choose one of your own libraries of that kind.
+
+Only what you lack comes. Files take the same names and folders as your other downloads, with their subtitles, lyrics and cover. Follow them in **Server → Downloads**, under **From linked servers**, where you can pause, retry or cancel. If your friend's server goes off, the download waits and goes on where it stopped.
+
+The title then plays from your server. It keeps its place in favorites and playlists, and stays if you unlink.
 
 Link only with people you trust: your files play on their side.
 

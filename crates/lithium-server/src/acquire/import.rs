@@ -19,10 +19,10 @@ use crate::auth::NOW;
 use crate::library::{ItemKind, LibraryKind, parse};
 use crate::share::{self, Meta, Shares};
 
-const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "sub", "vtt"];
+pub const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "sub", "vtt"];
 /// Album artwork that comes along with the tracks.
-const COVER_NAMES: &[&str] = &["cover", "folder", "front"];
-const COVER_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
+pub const COVER_NAMES: &[&str] = &["cover", "folder", "front"];
+pub const COVER_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
 
 /// Finished downloads for a wanted entry that are neither imported nor failed to import.
 pub async fn pending(db: &SqlitePool) -> Result<Vec<i64>> {
@@ -98,6 +98,135 @@ struct LibraryRow {
     /// None: the server's templates.
     movie_template: Option<String>,
     episode_template: Option<String>,
+}
+
+impl LibraryRow {
+    /// The template naming a title of `kind` (movie, show or album): the library's own, else the server's.
+    fn template<'a>(&'a self, settings: &'a torrents::DownloadSettings, kind: &str) -> &'a str {
+        match kind {
+            "album" => &settings.track_template,
+            "movie" => self
+                .movie_template
+                .as_deref()
+                .unwrap_or(&settings.movie_template),
+            _ => self
+                .episode_template
+                .as_deref()
+                .unwrap_or(&settings.episode_template),
+        }
+    }
+}
+
+/// A title whose files are named and placed in a library: a wanted one, or one copied from a
+/// linked server.
+pub struct Title {
+    /// `movie`, `show` or `album`.
+    pub kind: String,
+    pub title: String,
+    pub year: Option<i64>,
+    /// Albums: the artist.
+    pub artist: Option<String>,
+    pub ids: std::collections::BTreeMap<String, String>,
+    /// The files it has in the library: path, library folder, season.
+    pub existing: Vec<(String, String, Option<i64>)>,
+}
+
+/// The folder and the name (without extension) the library's naming gives `title`'s file `video`.
+/// `episode`: its season, number and title. `position`: a track's number when nothing else says.
+#[allow(clippy::type_complexity)]
+pub async fn name_in_library(
+    state: &AppState,
+    library_id: i64,
+    first_folder: &Path,
+    title: &Title,
+    video: &Path,
+    position: i64,
+    episode: Option<((i64, i64), Option<String>)>,
+) -> Result<(PathBuf, String)> {
+    let library: LibraryRow = library_row(&state.db, library_id).await?;
+    let settings = torrents::settings(&state.db, &state.data_dir).await?;
+    let template = library.template(&settings, &title.kind);
+    name_file(
+        state,
+        template,
+        first_folder,
+        title,
+        video,
+        position,
+        episode,
+    )
+    .await
+}
+
+async fn library_row(db: &SqlitePool, id: i64) -> Result<LibraryRow> {
+    Ok(sqlx::query_as(
+        "SELECT kind, replace_upgrades, movie_template, episode_template FROM libraries WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await?)
+}
+
+#[allow(clippy::type_complexity)]
+async fn name_file(
+    state: &AppState,
+    template: &str,
+    first_folder: &Path,
+    title: &Title,
+    video: &Path,
+    position: i64,
+    episode: Option<((i64, i64), Option<String>)>,
+) -> Result<(PathBuf, String)> {
+    let (episode, episode_title) = episode.unzip();
+    let in_file = release::parse(parse::stem(video)).episodes;
+    let naming = Naming {
+        title: title.title.clone(),
+        year: title.year,
+        season: episode.map(|(s, _)| s),
+        episodes: match episode {
+            // Every episode in a multi-episode file, starting with the planned one.
+            Some((_, e)) if in_file.first() == Some(&e) => in_file,
+            Some((_, e)) => vec![e],
+            None => Vec::new(),
+        },
+        episode_title: episode_title.flatten(),
+        ids: title.ids.clone(),
+        ..Naming::default()
+    };
+    let naming = if title.kind == "album" {
+        let (disc, track, track_title) = track_info(video, position).await;
+        Naming {
+            artist: title.artist.clone(),
+            disc,
+            track: Some(track),
+            track_title,
+            ..naming
+        }
+    } else {
+        naming
+    }
+    .with_release(parse::stem(video));
+    // An album's template without folders still goes in Artist/Album (Year).
+    let parts = if title.kind == "album" && !template.contains('/') {
+        naming::library_parts(template, &naming, "album")
+    } else {
+        naming::render(template, &naming)
+    };
+    let (file, folders) = parts.split_last().context("empty template")?;
+    let dir = if template.contains('/') || title.kind == "album" {
+        // The template lays out the folders below the library folder.
+        let mut dir = title
+            .existing
+            .first()
+            .map_or_else(|| first_folder.to_path_buf(), |(_, root, _)| root.into());
+        for part in folders {
+            dir = existing_case(&state.shares, &dir, part).await;
+        }
+        dir
+    } else {
+        destination(state, title, episode, first_folder).await
+    };
+    Ok((dir, file.clone()))
 }
 
 /// One video (or track) to import, with the episode it is (shows) and the files that go with it:
@@ -176,11 +305,7 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
     if let Some(library) = download.library_id {
         wanted.library_id = library;
     }
-    let library: LibraryRow =
-        sqlx::query_as("SELECT kind, replace_upgrades, movie_template, episode_template FROM libraries WHERE id = ?")
-            .bind(wanted.library_id)
-            .fetch_one(&state.db)
-            .await?;
+    let library = library_row(&state.db, wanted.library_id).await?;
     let folders: Vec<String> =
         sqlx::query_scalar("SELECT path FROM library_folders WHERE library_id = ? ORDER BY id")
             .bind(wanted.library_id)
@@ -188,6 +313,14 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
             .await?;
     let first_folder = folders.first().context("the library has no folder")?;
 
+    let title = Title {
+        kind: wanted.kind.clone(),
+        title: wanted.title.clone(),
+        year: wanted.year,
+        artist: wanted.artist.clone(),
+        ids: ids(&wanted),
+        existing: existing(&state.db, &wanted).await?,
+    };
     let mut files = state.torrents.files(download_id).await?;
     let guessed = files.is_empty();
     if guessed && download.completed_at.is_some() {
@@ -219,7 +352,7 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
         const SIZE: u64 = 2 << 30;
         files = match wanted.kind.as_str() {
             "album" => {
-                let folder = destination(state, &wanted, None, Path::new(first_folder)).await?;
+                let folder = destination(state, &title, None, Path::new(first_folder)).await;
                 return Ok(Layout {
                     wanted,
                     library,
@@ -261,68 +394,18 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
 
     let mut laid_out = Vec::new();
     for (position, planned) in plan.into_iter().enumerate() {
-        let (dir, stem) = {
-            let template = if wanted.kind == "album" {
-                &settings.track_template
-            } else if wanted.kind == "movie" {
-                library
-                    .movie_template
-                    .as_deref()
-                    .unwrap_or(&settings.movie_template)
-            } else {
-                library
-                    .episode_template
-                    .as_deref()
-                    .unwrap_or(&settings.episode_template)
-            };
-            let in_file = release::parse(parse::stem(&planned.video)).episodes;
-            let naming = Naming {
-                title: wanted.title.clone(),
-                year: wanted.year,
-                season: planned.episode.map(|(s, _)| s),
-                episodes: match planned.episode {
-                    // Every episode in a multi-episode file, starting with the planned one.
-                    Some((_, e)) if in_file.first() == Some(&e) => in_file,
-                    Some((_, e)) => vec![e],
-                    None => Vec::new(),
-                },
-                episode_title: planned.episode.and_then(|k| titles.get(&k)).cloned(),
-                ids: ids(&wanted),
-                ..Naming::default()
-            };
-            let naming = if wanted.kind == "album" {
-                let (disc, track, track_title) =
-                    track_info(&planned.video, position as i64 + 1).await;
-                Naming {
-                    artist: wanted.artist.clone(),
-                    disc,
-                    track: Some(track),
-                    track_title,
-                    ..naming
-                }
-            } else {
-                naming
-            }
-            .with_release(parse::stem(&planned.video));
-            // An album's template without folders still goes in Artist/Album (Year).
-            let parts = if wanted.kind == "album" && !template.contains('/') {
-                naming::library_parts(template, &naming, "album")
-            } else {
-                naming::render(template, &naming)
-            };
-            let (file, folders) = parts.split_last().context("empty template")?;
-            let dir = if template.contains('/') || wanted.kind == "album" {
-                // The template lays out the folders below the library folder.
-                let mut dir = item_root(&state.db, &wanted, Path::new(first_folder)).await?;
-                for part in folders {
-                    dir = existing_case(&state.shares, &dir, part).await;
-                }
-                dir
-            } else {
-                destination(state, &wanted, planned.episode, Path::new(first_folder)).await?
-            };
-            (dir, Some(file.clone()))
-        };
+        let episode_title = planned.episode.and_then(|k| titles.get(&k)).cloned();
+        let (dir, stem) = name_file(
+            state,
+            library.template(&settings, &wanted.kind),
+            Path::new(first_folder),
+            &title,
+            &planned.video,
+            position as i64 + 1,
+            planned.episode.map(|e| (e, episode_title)),
+        )
+        .await?;
+        let stem = Some(stem);
         laid_out.push((planned, dir, stem));
     }
     Ok(Layout {
@@ -682,40 +765,30 @@ pub async fn existing_case(files: &Shares, dir: &Path, name: &str) -> PathBuf {
         .map_or_else(|| dir.join(name), |(entry, _)| dir.join(entry))
 }
 
-/// The library folder that already holds the movie or show, else `first_folder`.
-async fn item_root(db: &SqlitePool, wanted: &Wanted, first_folder: &Path) -> Result<PathBuf> {
-    Ok(existing(db, wanted).await?.into_iter().next().map_or_else(
-        || first_folder.to_path_buf(),
-        |(_, root, _)| PathBuf::from(root),
-    ))
-}
-
 /// The folder the movie or show already uses in the library, else a new one under `first_folder`.
 async fn destination(
     state: &AppState,
-    wanted: &Wanted,
+    title: &Title,
     episode: Option<(i64, i64)>,
     first_folder: &Path,
-) -> Result<PathBuf> {
-    let existing = existing(&state.db, wanted).await?;
-    if wanted.kind == "album" {
+) -> PathBuf {
+    let existing = &title.existing;
+    if title.kind == "album" {
         // The album's own folder, else Artist/Album (Year), reusing the artist's folder.
         if let Some(parent) = existing
             .first()
             .and_then(|(path, _, _)| Path::new(path).parent())
         {
-            return Ok(parent.to_path_buf());
+            return parent.to_path_buf();
         }
-        let artist = wanted.artist.as_deref().unwrap_or("Unknown Artist");
-        let album = match wanted.year {
-            Some(year) => format!("{} ({year})", wanted.title),
-            None => wanted.title.clone(),
+        let artist = title.artist.as_deref().unwrap_or("Unknown Artist");
+        let album = match title.year {
+            Some(year) => format!("{} ({year})", title.title),
+            None => title.title.clone(),
         };
-        return Ok(
-            existing_case(&state.shares, first_folder, &sanitize(artist))
-                .await
-                .join(sanitize(&album)),
-        );
+        return existing_case(&state.shares, first_folder, &sanitize(artist))
+            .await
+            .join(sanitize(&album));
     }
     let season = episode.map(|(s, _)| s);
     // An episode of the same season already in the library: its folder.
@@ -724,10 +797,10 @@ async fn destination(
         .find(|(_, _, s)| season.is_some() && *s == season)
         && let Some(parent) = Path::new(path).parent()
     {
-        return Ok(parent.to_path_buf());
+        return parent.to_path_buf();
     }
     let mut own_folder = None;
-    for (path, root, _) in &existing {
+    for (path, root, _) in existing {
         let Some(first) = Path::new(path)
             .strip_prefix(root)
             .ok()
@@ -748,17 +821,17 @@ async fn destination(
         }
     }
     let base = own_folder.unwrap_or_else(|| {
-        let name = match (wanted.kind.as_str(), wanted.year) {
-            ("movie", Some(year)) => format!("{} ({year})", wanted.title),
-            _ => wanted.title.clone(),
+        let name = match (title.kind.as_str(), title.year) {
+            ("movie", Some(year)) => format!("{} ({year})", title.title),
+            _ => title.title.clone(),
         };
         first_folder.join(sanitize(&name))
     });
-    Ok(match season {
+    match season {
         Some(0) => base.join("Specials"),
         Some(s) => base.join(format!("Season {s:02}")),
         None => base,
-    })
+    }
 }
 
 /// The imported name: the original, or `stem` plus what follows the video's stem (".en.srt", ".mkv").
@@ -830,8 +903,39 @@ fn file_name(file: &Path, stem: Option<&str>, video: &Path) -> String {
     format!("{stem}{rest}")
 }
 
-fn mtime(meta: &Meta) -> i64 {
+pub fn mtime(meta: &Meta) -> i64 {
     meta.mtime_ns / 1_000_000_000
+}
+
+/// Puts `source` in `dir` as `name`, or the next free name: hard-linked, or copied. False when that
+/// file was there already.
+pub async fn put(files: &Shares, source: &Path, dir: &Path, name: &str) -> Result<(PathBuf, bool)> {
+    let size = tokio::fs::metadata(source)
+        .await
+        .with_context(|| format!("cannot read {}", source.display()))?
+        .len();
+    files
+        .create_dir_all(&dir.to_string_lossy())
+        .await
+        .with_context(|| format!("cannot create {}", dir.display()))?;
+    let dest = free_name(files, dir, name, size).await?;
+    let dest_text = dest.to_string_lossy().into_owned();
+    if files.exists(&dest_text).await {
+        return Ok((dest, false));
+    }
+    if share::is_share(&dest_text) {
+        // Onto a network share: copied under a temporary name, checked, then renamed.
+        files
+            .copy_in(source, &dest_text)
+            .await
+            .with_context(|| format!("cannot import into {}", dir.display()))?;
+    } else {
+        let (source_owned, dest_owned) = (source.to_path_buf(), dest.clone());
+        tokio::task::spawn_blocking(move || link_or_copy(&source_owned, &dest_owned))
+            .await?
+            .with_context(|| format!("cannot import into {}", dir.display()))?;
+    }
+    Ok((dest, true))
 }
 
 /// Links or copies `source` into `dir` as `name` (never overwriting) and records it. Returns the path.
@@ -844,31 +948,10 @@ async fn transfer(
     dir: &Path,
     name: &str,
 ) -> Result<PathBuf> {
-    let size = tokio::fs::metadata(source)
-        .await
-        .with_context(|| format!("cannot read {}", source.display()))?
-        .len();
     let (db, files) = (&state.db, &state.shares);
-    files
-        .create_dir_all(&dir.to_string_lossy())
-        .await
-        .with_context(|| format!("cannot create {}", dir.display()))?;
-    let dest = free_name(files, dir, name, size).await?;
+    let (dest, placed) = put(files, source, dir, name).await?;
     let dest_text = dest.to_string_lossy().into_owned();
-    if !files.exists(&dest_text).await {
-        if share::is_share(&dest_text) {
-            // Onto a network share: copied under a temporary name, checked, then renamed.
-            files
-                .copy_in(source, &dest_text)
-                .await
-                .with_context(|| format!("cannot import into {}", dir.display()))?;
-        } else {
-            let (source_owned, dest_owned) = (source.to_path_buf(), dest.clone());
-            tokio::task::spawn_blocking(move || link_or_copy(&source_owned, &dest_owned))
-                .await?
-                .with_context(|| format!("cannot import into {}", dir.display()))?;
-        }
-    } else {
+    if !placed {
         // There already: what is recorded about it stays. Not recorded, or changed since, it's the
         // owner's, and recording it as imported would let an upgrade delete it.
         sqlx::query("UPDATE imported_files SET download_id = ? WHERE path = ?")

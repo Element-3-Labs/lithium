@@ -19,11 +19,12 @@ import TitleHeader, { Facts, TitleHeaderSkeleton } from '@/components/title/Titl
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
 import SoundsLike from '@/components/title/SoundsLike'
 import { soundActions } from '@/lib/sonic'
-import { ItemMenuButton, type MenuAction, PlayMenuButton, playlistActions, queueActions } from '@/components/ItemMenu'
+import { copyActions, ItemMenuButton, type MenuAction, PlayMenuButton, playlistActions, queueActions } from '@/components/ItemMenu'
 import { playMenu } from '@/lib/playMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
+import { CopyToServerButton } from '@/components/CopyToServerDialog'
 import DownloadButton from '@/components/DownloadButton'
 import { useOfflineToggle } from '@/components/OfflineToggle'
 import KeepCopyDialog from '@/components/KeepCopyDialog'
@@ -307,10 +308,13 @@ export default function Page() {
     ...soundActions(entry.server, entry.item),
     ...playlistActions(entry.item, entry.server),
     ...(canDownload(entry.server) && entry.item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
+    ...copyActions(entry.server, entry.item),
     { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(entry.server, entry.item.id), group: true },
   ]
   // A stream has no file to send to another screen (yet).
   const castable = !!item && playable && item.kind !== 'track' && item.files.length > 0
+  /** The copy a linked server can complete (an admin's server: the item says so). */
+  const copyable = sources.find((s) => s.item.can_copy)
   const keepable = !!item && downloadable.includes(item.kind) && item.can_download
   const offline = useOfflineToggle({ server, kind: 'item', id: item?.id ?? 0, title: item?.title ?? '', video: !!item && !isMusic(item.kind) })
   const itemLibrary = item ? allLibraries.find((l) => l.server === server && l.id === item.library_id) : undefined
@@ -326,6 +330,7 @@ export default function Page() {
         ...(phone && !isMusic(item.kind) ? [{ label: watchedLabel(watched, playable), icon: Check, onSelect: () => void setWatched(!watched), group: true }] : []),
         ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
         ...(phone && keepable ? offline.actions : []),
+        ...(phone && copyable ? copyActions(copyable.server, copyable.item) : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
         ...playlistActions(item, server, { builtin: phone || !builtinKinds.includes(item.kind) || item.kind === 'track' }),
         ...(isAdmin && matchable
@@ -702,6 +707,7 @@ export default function Page() {
         more={
           <>
             {!phone && downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
+            {!phone && copyable && <CopyToServerButton server={copyable.server} item={copyable.item} />}
             {keepable && (
               <>
                 {!phone && offline.button}

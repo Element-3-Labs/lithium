@@ -2716,6 +2716,123 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/federation/files/{id}": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "A shared file, for a linked server that may download it: its name, and the files beside it.",
+        "operationId": "federation_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedFile"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/federation/files/{id}/{n}": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "The bytes of a shared file (`n` = 0) or of a file beside it (from 1, in the order listed), with\nbyte ranges.",
+        "operationId": "federation_file_bytes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "File id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "description": "0 for the file, or the place of a file beside it",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The range asked"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/federation/join": {
       "post": {
         "tags": [
@@ -5746,6 +5863,144 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/items/{id}/copy": {
+      "get": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "What can be downloaded of a title from linked servers: its size, where it goes, and how far a\nrunning download is.",
+        "operationId": "get_item_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyPlan"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Downloads what a title lacks here from the linked servers that have it, named and filed as an\nimport is.",
+        "operationId": "copy_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartCopy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedCopy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
     "/api/v1/items/{id}/download": {
       "post": {
         "tags": [
@@ -8701,6 +8956,200 @@
           }
         },
         "x-scope": "full"
+      }
+    },
+    "/api/v1/linked-copies": {
+      "get": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "The downloads from linked servers, the newest first.",
+        "operationId": "list_linked_copies",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LinkedCopy"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
+    "/api/v1/linked-copies/{id}": {
+      "delete": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Cancels a download from a linked server, or takes a finished one off the list. Files already in\nthe library stay.",
+        "operationId": "remove_linked_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/linked-copies/{id}/pause": {
+      "post": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Pauses a download from a linked server; what came stays.",
+        "operationId": "pause_linked_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedCopy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/linked-copies/{id}/resume": {
+      "post": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Goes on with a paused, waiting or failed download from a linked server.",
+        "operationId": "resume_linked_copy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedCopy"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
       }
     },
     "/api/v1/linked-servers": {
@@ -21156,6 +21605,13 @@
           "link"
         ],
         "properties": {
+          "can_copy": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it may download the files it sees."
+          },
           "library_ids": {
             "type": [
               "array",
@@ -22838,6 +23294,22 @@
           }
         }
       },
+      "BesideFile": {
+        "type": "object",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "BuiltinEntry": {
         "type": "object",
         "description": "An item in Favorites or Later, and its entry (to remove it).",
@@ -24485,6 +24957,84 @@
           "pause"
         ]
       },
+      "CopyPlan": {
+        "type": "object",
+        "description": "What a title lacks here and linked servers let this one download.",
+        "required": [
+          "files",
+          "size",
+          "servers",
+          "libraries"
+        ],
+        "properties": {
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LinkedCopy",
+                "description": "The unfinished download it is part of, if any."
+              }
+            ]
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files to download; 0 when nothing is missing, or all of it is on its way."
+          },
+          "libraries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CopyTarget"
+            },
+            "description": "The libraries they can go in: the one that shows the title first, when it has a folder.\nEmpty: a library of that kind with a folder is needed first."
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The servers they come from."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "CopyState": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "waiting",
+          "paused",
+          "failed",
+          "done"
+        ]
+      },
+      "CopyTarget": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "folder"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Where the files go, below the library's folder."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Count": {
         "type": "object",
         "description": "A label and how many have it.",
@@ -24616,6 +25166,10 @@
           "library_ids"
         ],
         "properties": {
+          "can_copy": {
+            "type": "boolean",
+            "description": "Whether the linked server may download the files it sees (no by default)."
+          },
           "expires_in_days": {
             "type": [
               "integer",
@@ -27375,6 +27929,7 @@
           "metadata_status",
           "position",
           "can_download",
+          "can_copy",
           "watched",
           "play_count",
           "studios",
@@ -27430,6 +27985,10 @@
             ],
             "format": "int64",
             "description": "The newest file's overall bitrate in bits per second, as probed; null when unknown."
+          },
+          "can_copy": {
+            "type": "boolean",
+            "description": "Whether it, or something in it, can be downloaded to this server from a linked one (admins:\n`GET /items/{id}/copy` says what)."
           },
           "can_download": {
             "type": "boolean",
@@ -28618,6 +29177,7 @@
           "status",
           "created_at",
           "two_way",
+          "can_copy",
           "libraries"
         ],
         "properties": {
@@ -28627,6 +29187,10 @@
               "null"
             ],
             "description": "Where its streams come from: its own address, or null (through this server)."
+          },
+          "can_copy": {
+            "type": "boolean",
+            "description": "Whether this server may download the files that one shares."
           },
           "checked_at": {
             "type": [
@@ -28840,6 +29404,96 @@
           "connected",
           "disconnected"
         ]
+      },
+      "LinkedCopy": {
+        "type": "object",
+        "description": "A download from linked servers.",
+        "required": [
+          "id",
+          "title",
+          "library_id",
+          "library",
+          "servers",
+          "state",
+          "files",
+          "files_done",
+          "size",
+          "received",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed or waits."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "files_done": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files in the library already."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The title, while it is in the library."
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ItemKind"
+              }
+            ]
+          },
+          "library": {
+            "type": "string",
+            "description": "The library's name."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The servers it comes from."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CopyState"
+          },
+          "title": {
+            "type": "string",
+            "description": "The title's name, as when it was asked."
+          }
+        }
       },
       "LinkedServer": {
         "type": "object",
@@ -32712,11 +33366,16 @@
         "required": [
           "item_id",
           "title",
-          "at"
+          "at",
+          "copied"
         ],
         "properties": {
           "at": {
             "type": "string"
+          },
+          "copied": {
+            "type": "boolean",
+            "description": "Downloaded to that server, not played."
           },
           "item_id": {
             "type": "integer",
@@ -33605,11 +34264,16 @@
           "name",
           "server_key",
           "library_ids",
+          "can_copy",
           "created_at",
           "streams",
           "recent"
         ],
         "properties": {
+          "can_copy": {
+            "type": "boolean",
+            "description": "Whether it may download the files it sees."
+          },
           "created_at": {
             "type": "string"
           },
@@ -33665,10 +34329,14 @@
         "required": [
           "id",
           "library_ids",
+          "can_copy",
           "created_at",
           "expires_at"
         ],
         "properties": {
+          "can_copy": {
+            "type": "boolean"
+          },
           "created_at": {
             "type": "string"
           },
@@ -34189,6 +34857,10 @@
             ],
             "description": "Where apps reach it directly (`https://…`), if its admin set it."
           },
+          "can_copy": {
+            "type": "boolean",
+            "description": "Whether the calling server may download the files it sees (older servers don't say: no)."
+          },
           "libraries": {
             "type": "array",
             "items": {
@@ -34204,6 +34876,32 @@
           },
           "stamp": {
             "type": "string"
+          }
+        }
+      },
+      "SharedFile": {
+        "type": "object",
+        "description": "A file a linked server gives: the media file, and those that go with it.",
+        "required": [
+          "name",
+          "size",
+          "beside"
+        ],
+        "properties": {
+          "beside": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BesideFile"
+            },
+            "description": "Subtitles, lyrics and covers beside it."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name, without its folder."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -34487,6 +35185,19 @@
           "output_tokens": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "StartCopy": {
+        "type": "object",
+        "properties": {
+          "library_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The library it goes in (`CopyPlan::libraries`); the first one when absent."
           }
         }
       },
@@ -36640,6 +37351,13 @@
           "library_ids"
         ],
         "properties": {
+          "can_copy": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it may download the files it sees; unchanged when absent."
+          },
           "library_ids": {
             "type": "array",
             "items": {

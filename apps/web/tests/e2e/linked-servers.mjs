@@ -1,7 +1,8 @@
 // Linked servers: Den's admin shares its "Films" with Alex's server, and Alex his "Movies" with Den's as he
 // pastes the code. Alex shows Films in Movies; Sam, who has no account on Den, finds Den's film in Movies,
 // plays it, and his progress stays home. Den's music joins a library of its own there, and plays song after song
-// as one stream. Den is told to place Alex's Movies, plays one, and ends the link.
+// as one stream. Once Den allows it, Alex downloads that album and Den's film to his own server: both are named and
+// filed there, and still play after the link ends. Den is told to place Alex's Movies, plays one, and ends the link.
 // Usage: HOME_URL=… FRIEND_URL=… OUT_DIR=… node tests/e2e/linked-servers.mjs (run.mjs prepares both).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -196,6 +197,70 @@ try {
   await den.getByText('1 playing now').waitFor({ timeout: 20_000 })
   await bar.getByRole('button', { name: /^Pause/ }).first().click()
 
+  step('Den doesn’t let Alex download: no button')
+  const homeName = (await (await fetch(`${HOME}/api/v1/health`)).json()).server_name
+  const take = (page) => page.getByRole('main').getByRole('button', { name: `Download to ${homeName}`, exact: true })
+  await alex.getByRole('main').getByRole('button', { name: 'Play', exact: true }).first().waitFor()
+  if (await take(alex).count()) throw new Error('Alex can download before Den allows it')
+
+  step('Den turns on “They can download files to their server”')
+  await den.getByRole('button', { name: /^Change what .* sees$/ }).click()
+  const allowed = den.getByRole('switch', { name: /They can download files to their server/ })
+  if (await allowed.isChecked()) throw new Error('downloads are allowed by default')
+  await allowed.click()
+  await den.screenshot({ path: `${out}/linked-allow.png`, fullPage: true })
+  await den.getByRole('button', { name: 'Save', exact: true }).first().click()
+  await den.getByText(/can download files/).waitFor()
+
+  step('Alex downloads the album from its page into his Music')
+  const albumPage = alex.url()
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/settings/linked`)
+  await alex.getByRole('button', { name: 'Check now' }).click()
+  await alex.getByRole('button', { name: 'Check now' }).and(alex.locator(':enabled')).waitFor({ timeout: 60_000 })
+  await alex.goto(albumPage)
+  await take(alex).click()
+  const dialog = alex.getByRole('dialog', { name: `Download to ${homeName}` })
+  await dialog.getByText(/^From Den · \d+ songs · /).waitFor()
+  await dialog.getByText(/Goes to .*Nova\/First Light.*named like your other downloads/).waitFor()
+  await alex.screenshot({ path: `${out}/linked-download-dialog.png` })
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  await take(alex).waitFor({ state: 'detached', timeout: 60_000 })
+
+  step('and Den’s film; Downloads follows both, each linked to its title')
+  const admins = { authorization: `Bearer ${admin}` }
+  const found = await (await fetch(`${HOME}/api/v1/search?q=Dusk`, { headers: admins })).json()
+  const dusk = found.find((t) => t.kind === 'movie' && /Dusk/.test(t.title)).id
+  const duskPage = `${HOME}/title/s-${encodeURIComponent(await keyOf(HOME))}-${dusk}`
+  await sam.goto(duskPage)
+  await sam.getByRole('main').getByRole('button', { name: /^(Play|Resume)\b/ }).first().waitFor()
+  if (await take(sam).count()) throw new Error('Sam, not an admin, can download')
+  await alex.goto(duskPage)
+  await take(alex).click()
+  await dialog.getByText(/^From Den · 1 movie · /).waitFor()
+  await dialog.getByRole('button', { name: 'Download', exact: true }).click()
+  await alex.goto(`${HOME}/server/${encodeURIComponent(await keyOf(HOME))}/downloads`)
+  const coming = alex.getByRole('region', { name: 'From linked servers' })
+  await coming.getByText(/^From Den · In Music · /).waitFor({ timeout: 60_000 })
+  await coming.getByText(/^From Den · In Movies · /).waitFor({ timeout: 60_000 })
+  await shown(alex)
+  await alex.screenshot({ path: `${out}/linked-downloads.png` })
+  await coming.getByRole('button', { name: /^Remove from the list: First Light/ }).click()
+  await coming.getByRole('link', { name: /First Light/ }).waitFor({ state: 'detached' })
+  await coming.getByRole('link', { name: /Dusk/ }).click()
+  await alex.waitForURL(/\/title\//)
+
+  step('the files are on Alex’s server, under his own names')
+  const filesOf = async (id) => (await (await fetch(`${HOME}/api/v1/items/${id}`, { headers: admins })).json()).files
+  const own = (await filesOf(dusk)).find((f) => !f.server)
+  if (own?.file_name !== 'Dusk (2001).mp4') throw new Error(`Dusk’s own file is ${own?.file_name}`)
+  await alex.getByRole('main').getByRole('button', { name: /^(Play|Resume)\b/ }).first().waitFor()
+  if (await take(alex).count()) throw new Error('the button stays once the film is here')
+
+  step('Den sees what was downloaded')
+  await den.reload()
+  await den.getByText('(downloaded)').first().waitFor()
+
   step('Den’s Home says Alex’s library shows nowhere yet, and opens the page that places it')
   await den.goto(`${FRIEND}/`)
   await shown(den)
@@ -246,6 +311,18 @@ try {
   await denCard.getByText(/Its admin removed the link/).waitFor()
   await denCard.getByRole('button', { name: 'Remove from this list' }).click()
   await denCard.waitFor({ state: 'detached' })
+
+  step('what Alex downloaded stays, and plays from his server')
+  const kept = await filesOf(dusk)
+  if (kept.length !== 1 || kept[0].server) throw new Error(`Dusk’s files after the link: ${JSON.stringify(kept)}`)
+  await alex.goto(duskPage)
+  await alex.getByRole('main').getByRole('button', { name: /^(Play|Resume)\b/ }).first().click()
+  await alex.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 60_000 })
+  await alex.keyboard.press('Escape')
+  const ask = async (path) => (await fetch(`${HOME}/api/v1${path}`, { headers: admins })).json()
+  const artists = (await ask('/search?q=Nova')).filter((t) => t.kind === 'artist')
+  const albums = artists.length === 1 ? await ask(`/items/${artists[0].id}/children`) : []
+  if (albums.length !== 1 || albums[0].title !== 'First Light') throw new Error(`Nova here: ${JSON.stringify([artists.map((a) => a.title), albums.map((a) => a.title)])}`)
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   console.log('linked-servers: ok')

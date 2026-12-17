@@ -76,6 +76,9 @@ pub struct Item {
     /// Whether the signed-in user may download this item: the server, their own permission and
     /// the item's library all allow it.
     pub can_download: bool,
+    /// Whether it, or something in it, can be downloaded to this server from a linked one (admins:
+    /// `GET /items/{id}/copy` says what).
+    pub can_copy: bool,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -552,6 +555,7 @@ const PERSON_LANGUAGE: &str = "(SELECT u.content_language FROM users u WHERE u.i
 /// Item columns for the user bound as `?1`, with their language's title, summary and tagline
 /// (needs the `s` and `tr` joins from [`item_select`]).
 fn item_columns() -> String {
+    let can_copy = crate::linked::copy::can_copy();
     let (track_gain, album_gain) = (crate::loudness::track_gain(), crate::loudness::album_gain());
     format!(
         "i.id, i.library_id, i.parent_id, i.kind, {} AS title, i.year, i.index_number, i.added_at,
@@ -585,7 +589,7 @@ fn item_columns() -> String {
     CASE WHEN i.kind = 'station' THEN (SELECT st.directory_id FROM stations st WHERE st.item_id = i.id) END AS directory_id,
     CASE WHEN i.kind = 'mix' THEN (SELECT m.rules FROM mixes m WHERE m.item_id = i.id) END AS mix_rules, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
     {track_gain} AS track_gain, {album_gain} AS album_gain,
-    {CAN_DOWNLOAD} AS can_download,
+    {CAN_DOWNLOAD} AS can_download, {can_copy} AS can_copy,
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count,
     CASE WHEN i.kind IN ('show', 'season') THEN {PLAYED} ELSE s.last_played_at END AS last_played_at,

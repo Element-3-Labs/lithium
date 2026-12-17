@@ -2,6 +2,7 @@ import { motion } from '@lithium/tokens'
 import { useAllLibraries } from '@/lib/libraries'
 import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
 import { useEffect, useMemo } from 'react'
+import { CopyToServer } from '@/components/CopyToServer'
 import { AddToPlaylist } from '@/components/AddToPlaylist'
 import { FeedbackDialog } from '@/components/FeedbackDialog'
 import { ItemMenuHost } from '@/components/ItemMenu'
@@ -90,6 +91,7 @@ export default function Shell() {
       <VoiceHost />
       <ItemMenuHost />
       <AddToPlaylist />
+      <CopyToServer />
       <MediaInfo />
       <FeedbackDialog />
       <RemoteButtonsDialog />
