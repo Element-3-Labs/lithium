@@ -50,7 +50,6 @@ export default function SideNav({ label, groups, children }: { label: string; gr
           const holds = group.pages.some((page) => page.here)
           const shut = !!group.label && !(choices[key] ?? holds)
           const here = shut && holds
-          const waiting = shut ? group.pages.reduce((sum, page) => sum + (page.badge ?? 0), 0) : 0
           return (
           <div key={group.label ?? ''} role={group.label ? 'group' : undefined} aria-labelledby={group.label ? `${id}${i}` : undefined} className="flex flex-col gap-0.5">
             {group.label && (
@@ -65,7 +64,6 @@ export default function SideNav({ label, groups, children }: { label: string; gr
                 <span id={`${id}${i}`} className="flex-1">
                   {group.label}
                 </span>
-                <Waiting count={waiting} />
                 <ChevronRight className={cn('size-4 flex-none transition-transform motion-reduce:transition-none', !shut && 'rotate-90')} aria-hidden />
               </button>
             )}
@@ -92,7 +90,7 @@ export default function SideNav({ label, groups, children }: { label: string; gr
   )
 }
 
-/** What waits on a page, or in a closed group. */
+/** What waits on a page. */
 function Waiting({ count }: { count?: number }) {
   if (!count) return null
   return (

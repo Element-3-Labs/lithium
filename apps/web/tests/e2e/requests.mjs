@@ -67,9 +67,12 @@ async function run(name) {
   // Servers you manage are in the profile menu.
   await admin.getByRole('button', { name: /profile, settings and servers/ }).click()
   await admin.getByRole('menuitem').and(admin.locator('[href^="/server/"]')).first().click()
-  // Closed, the group shows what waits in it.
-  await admin.getByRole('navigation', { name: 'Server sections' }).getByRole('button', { name: /People\s*1 waiting/ }).click()
-  await admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Requests\s*1 waiting/ }).click()
+  const sections = admin.getByRole('navigation', { name: 'Server sections' })
+  await sections.getByRole('link', { name: /Requests\s*1 waiting/ }).waitFor()
+  // At the first level, right under Wanted.
+  const rows = await sections.getByRole('link').allInnerTexts()
+  if (!rows[rows.indexOf('Wanted') + 1]?.startsWith('Requests')) throw new Error(`Requests isn't under Wanted: ${rows.join(', ')}`)
+  await sections.getByRole('link', { name: /Requests/ }).click()
   await admin.getByText('“The spy one, please”').waitFor()
   await admin.screenshot({ path: `${out}/requests-${name}-admin.png` })
 

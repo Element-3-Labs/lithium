@@ -17,6 +17,7 @@ const MAIN = [
   { path: '/jobs', label: 'Jobs' },
   { path: '/downloads', label: 'Downloads' },
   { path: '/wanted', label: 'Wanted' },
+  { path: '/requests', label: 'Requests' },
 ]
 
 /** Under them, by what an admin is doing: how it's set up and looked after. No name is one of MAIN's: they look alike in the list. */
@@ -43,7 +44,6 @@ const SETTING_GROUPS = [
     label: 'People',
     pages: [
       { path: '/users', label: 'Users' },
-      { path: '/requests', label: 'Requests' },
       { path: '/activity-log', label: 'Activity log' },
     ],
   },

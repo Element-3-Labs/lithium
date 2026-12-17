@@ -31,7 +31,7 @@ They can also ask from a title page. When they find a title in **Discover** that
 
 ## Answering requests
 
-In your server's **Settings**, open **Requests**. A badge on Settings shows how many are waiting. Each request shows the title, who asked, when, and their message.
+Open your server, then **Requests**, right under **Wanted**. A number next to it shows how many are waiting. Each request shows the title, who asked, when, and their message.
 
 - **Accept** adds it with the usual choices: the first library of that kind, and that library's quality.
 - **Accept…** lets you choose the **Library**, the **Quality**, and for shows the **Episodes to get**: all episodes, only new ones from now on, or none for now.
