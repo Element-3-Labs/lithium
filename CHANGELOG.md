@@ -2,6 +2,23 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.1 — 2026-12-17
+
+### Linked servers
+- **Download from a friend's server:** on a film, show, season, episode, artist, album or song they have and you don't, admins get a **Download to** your server button. Only what you lack comes, named and filed like your other downloads, with its subtitles, lyrics and cover. It keeps its place in your playlists, and stays if you unlink.
+- **Each server decides:** a switch per link, "They can download files to their server", is off until its admin turns it on. Both servers need this version.
+- **Follow it in Downloads**, beside the torrents: pause, retry or cancel. If the other server goes off, the download goes on where it stopped.
+
+### Settings
+- **Several sources of site definitions:** add, change and remove them in Indexers. The one you had stays, with the sites added from it.
+- **Requests** is right under Wanted in a server's settings.
+- **Delete my account**, in Settings → Account.
+- **The assistant asks first:** before anything is sent to an AI model outside your server, you are asked, and you can change your mind.
+
+### Fixed
+- On iPhone, music plays on with the app out of sight or the phone locked (with the next iPhone build).
+- A click outside the open list of sites reaches its button.
+
 ## 0.9.0 — 2026-12-16
 
 ### Settings and the server
