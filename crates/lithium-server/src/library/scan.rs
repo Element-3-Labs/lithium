@@ -1347,6 +1347,30 @@ async fn chains(
     Ok(batch.iter().map(|(_, file)| chain(kind, file)).collect())
 }
 
+/// The keys a scan finds file `path` of library folder `root` by, from its top title down.
+pub(crate) async fn keys(
+    shares: &Arc<Shares>,
+    kind: LibraryKind,
+    folder_id: i64,
+    root: &Path,
+    path: &Path,
+    meta: &share::Meta,
+) -> Result<Option<Vec<String>>> {
+    let file = Found {
+        folder_id,
+        rel: path.strip_prefix(root).unwrap_or(path).to_path_buf(),
+        path: path.to_path_buf(),
+        size: meta.size as i64,
+        modified: meta.mtime_ns / 1_000_000_000,
+    };
+    let nodes = chains(share::Blocking::new(shares), kind, &[(None, file)]).await?;
+    Ok(nodes
+        .into_iter()
+        .next()
+        .flatten()
+        .map(|nodes| nodes.into_iter().map(|n| n.key).collect()))
+}
+
 fn chain(kind: LibraryKind, file: &Found) -> Option<Vec<Node>> {
     let node = |kind, title: String, key: String, year, index| Node {
         kind,

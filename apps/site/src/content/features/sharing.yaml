@@ -29,6 +29,13 @@ sections:
       - Each linked server shows what it plays now, never who watches
       - Music too, with its covers and lyrics. An album you both have shows once, and your own files play first
       - Their titles arrive with their posters, summaries and genres, so your server needs no metadata key for them; a job shows how many are left
+  - heading: Keep what you like
+    body: When your friend allows it, an album, a film or a whole show of theirs comes to your server with one button. The files take your library's names and folders, with their subtitles, lyrics and cover, and play from your server from then on.
+    points:
+      - Your friend decides, with a switch that is off until they turn it on
+      - Only what you lack is downloaded, and only admins can start it
+      - Follow it on the Downloads page. If your friend's server goes off, it goes on where it stopped
+      - The title keeps its place in your playlists and favorites, and stays if you unlink
   - heading: Away from home
     body: Away from home, the apps reach your server from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router. The connections are made by iroh (iroh.computer), the open-source networking library from n0.
     points:

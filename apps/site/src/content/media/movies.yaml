@@ -41,6 +41,8 @@ sections:
   - heading: Requests from the household
     body: Everyone at home can ask for a film. You approve it, or let trusted people's requests go through on their own, and they see it on Home when it's ready.
     points: []
+  - heading: A friend's film, on your server
+    body: A film on a linked friend's server that you don't have downloads to yours with one button, when your friend allows it. It's named like your other films, and its subtitles come with it.
   - heading: Take it offline
     body: Download a film to your computer before a trip and watch it without a connection.
     points: []

@@ -66,7 +66,8 @@ sections:
     points:
       - An album you both have shows once, and your own files play first
       - The same volume leveling, lyrics and covers
-      - Songs stay on your friend's server, so they can't be kept for offline
+      - If your friend allows it, download a song, an album or an artist to your server, filed like the rest of your music
+      - Songs still on your friend's server can't be kept for offline
   - heading: Playlists that fill themselves
     body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it. Or just ask the assistant for "calm jazz for dinner" and save what it picks.
     shot: playlist

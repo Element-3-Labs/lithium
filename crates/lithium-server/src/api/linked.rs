@@ -39,6 +39,9 @@ pub struct CreateLinkCode {
     pub max_streams: Option<i64>,
     /// Bits per second at most for each stream; original quality when absent.
     pub max_bitrate: Option<i64>,
+    /// Whether the linked server may download the files it sees (no by default).
+    #[serde(default)]
+    pub can_copy: bool,
     /// 1 to 30 (7 by default).
     pub expires_in_days: Option<u32>,
 }
@@ -50,6 +53,7 @@ pub struct ServerLinkCode {
     pub library_ids: Vec<i64>,
     pub max_streams: Option<i64>,
     pub max_bitrate: Option<i64>,
+    pub can_copy: bool,
     pub created_at: String,
     pub expires_at: String,
     /// `lithium://link/<server>/<code>`: pasted in the other server's Linked servers.
@@ -62,6 +66,7 @@ struct CodeRow {
     library_ids: Option<String>,
     max_streams: Option<i64>,
     max_bitrate: Option<i64>,
+    can_copy: bool,
     created_at: String,
     expires_at: String,
 }
@@ -80,6 +85,7 @@ impl From<CodeRow> for ServerLinkCode {
             library_ids: ids(row.library_ids),
             max_streams: row.max_streams,
             max_bitrate: row.max_bitrate,
+            can_copy: row.can_copy,
             created_at: row.created_at,
             expires_at: row.expires_at,
             link: None,
@@ -90,7 +96,7 @@ impl From<CodeRow> for ServerLinkCode {
 async fn codes(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLinkCode>, ApiError> {
     let rows: Vec<CodeRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, (SELECT group_concat(library_id) FROM invite_libraries WHERE invite_id = i.id) AS library_ids,
-                i.max_streams, i.max_bitrate, i.created_at, i.expires_at
+                i.max_streams, i.max_bitrate, i.can_copy, i.created_at, i.expires_at
          FROM invites i
          WHERE i.kind = 'link' AND i.used_at IS NULL AND i.expires_at > {NOW} AND (?1 IS NULL OR i.id = ?1)
          ORDER BY i.id DESC"
@@ -161,13 +167,14 @@ pub async fn create_code(
     let mut tx = crate::db::begin_write(&state.db).await?;
     check_libraries(&mut tx, &library_ids).await?;
     let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO invites (code_hash, created_by, role, kind, max_streams, max_bitrate, created_at, expires_at)
-         VALUES (?, ?, 'user', 'link', ?, ?, {NOW}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)) RETURNING id"
+        "INSERT INTO invites (code_hash, created_by, role, kind, max_streams, max_bitrate, can_copy, created_at, expires_at)
+         VALUES (?, ?, 'user', 'link', ?, ?, ?, {NOW}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)) RETURNING id"
     )))
     .bind(auth::token_hash(&code))
     .bind(current.user.id)
     .bind(body.max_streams)
     .bind(body.max_bitrate)
+    .bind(body.can_copy)
     .bind(format!("+{days} days"))
     .fetch_one(&mut *tx)
     .await?;
@@ -211,6 +218,8 @@ pub struct RecentPlay {
     pub item_id: i64,
     pub title: String,
     pub at: String,
+    /// Downloaded to that server, not played.
+    pub copied: bool,
 }
 
 /// A server linked to this one: what it may see and play, and what it plays.
@@ -223,6 +232,8 @@ pub struct ServerLink {
     pub library_ids: Vec<i64>,
     pub max_streams: Option<i64>,
     pub max_bitrate: Option<i64>,
+    /// Whether it may download the files it sees.
+    pub can_copy: bool,
     pub created_at: String,
     /// Streams playing now.
     pub streams: i64,
@@ -239,11 +250,12 @@ async fn server_links(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLin
         Option<String>,
         Option<i64>,
         Option<i64>,
+        bool,
         String,
     )> = sqlx::query_as(
         "SELECT u.id, u.display_name, u.home_key,
                     (SELECT group_concat(library_id) FROM library_access WHERE user_id = u.id),
-                    s.max_streams, s.max_bitrate, s.created_at
+                    s.max_streams, s.max_bitrate, s.can_copy, s.created_at
              FROM server_links s JOIN users u ON u.id = s.user_id
              WHERE ?1 IS NULL OR u.id = ?1 ORDER BY u.display_name COLLATE NOCASE",
     )
@@ -251,9 +263,9 @@ async fn server_links(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLin
     .fetch_all(&state.db)
     .await?;
     let mut links = Vec::new();
-    for (id, name, server_key, libraries, max_streams, max_bitrate, created_at) in rows {
+    for (id, name, server_key, libraries, max_streams, max_bitrate, can_copy, created_at) in rows {
         let recent = sqlx::query_as(
-            "SELECT p.item_id, i.title, p.at FROM link_plays p JOIN items i ON i.id = p.item_id
+            "SELECT p.item_id, i.title, p.at, p.copied FROM link_plays p JOIN items i ON i.id = p.item_id
              WHERE p.user_id = ? ORDER BY p.at DESC, p.rowid DESC",
         )
         .bind(id)
@@ -266,6 +278,7 @@ async fn server_links(state: &AppState, id: Option<i64>) -> Result<Vec<ServerLin
             library_ids: ids(libraries),
             max_streams,
             max_bitrate,
+            can_copy,
             created_at,
             streams: state.transcoder.playing(id, None) as i64,
             recent,
@@ -289,6 +302,8 @@ pub struct UpdateServerLink {
     pub library_ids: Vec<i64>,
     pub max_streams: Option<i64>,
     pub max_bitrate: Option<i64>,
+    /// Whether it may download the files it sees; unchanged when absent.
+    pub can_copy: Option<bool>,
 }
 
 /// Changes what a linked server may see and play. Its server follows within a minute.
@@ -317,9 +332,10 @@ async fn set_terms(state: &AppState, id: i64, body: &UpdateServerLink) -> Result
     let mut tx = crate::db::begin_write(&state.db).await?;
     check_libraries(&mut tx, &body.library_ids).await?;
     let updated =
-        sqlx::query("UPDATE server_links SET max_streams = ?, max_bitrate = ? WHERE user_id = ?")
+        sqlx::query("UPDATE server_links SET max_streams = ?, max_bitrate = ?, can_copy = coalesce(?, can_copy) WHERE user_id = ?")
             .bind(body.max_streams)
             .bind(body.max_bitrate)
+            .bind(body.can_copy)
             .bind(id)
             .execute(&mut *tx)
             .await?;
@@ -512,9 +528,10 @@ async fn redeem(state: &AppState, code: &str, key: &str, name: &str) -> Result<i
         .execute(&mut *tx)
         .await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO server_links (user_id, max_streams, max_bitrate, created_at)
-         SELECT ?, max_streams, max_bitrate, {NOW} FROM invites WHERE id = ?
-         ON CONFLICT (user_id) DO UPDATE SET max_streams = excluded.max_streams, max_bitrate = excluded.max_bitrate"
+        "INSERT INTO server_links (user_id, max_streams, max_bitrate, can_copy, created_at)
+         SELECT ?, max_streams, max_bitrate, can_copy, {NOW} FROM invites WHERE id = ?
+         ON CONFLICT (user_id) DO UPDATE SET max_streams = excluded.max_streams, max_bitrate = excluded.max_bitrate,
+            can_copy = excluded.can_copy"
     )))
     .bind(user)
     .bind(invite.id)
@@ -606,7 +623,7 @@ async fn save_link(
 }
 
 /// Only a linked server's account reads what is shared with it.
-async fn link_account(state: &AppState, current: &CurrentUser) -> Result<(), ApiError> {
+pub(super) async fn link_account(state: &AppState, current: &CurrentUser) -> Result<(), ApiError> {
     let linked: Option<i64> =
         sqlx::query_scalar("SELECT user_id FROM server_links WHERE user_id = ?")
             .bind(current.user.id)
@@ -672,6 +689,10 @@ pub async fn shared(
             .map(|(id, name, kind)| SharedLibrary { id, name, kind })
             .collect(),
         link_version: VERSION,
+        can_copy: sqlx::query_scalar("SELECT can_copy FROM server_links WHERE user_id = ?")
+            .bind(current.user.id)
+            .fetch_one(&state.db)
+            .await?,
     }))
 }
 
@@ -951,24 +972,36 @@ pub struct Link {
     /// Whether that server can show this one's libraries too; false until it runs a version with
     /// two-way links.
     pub two_way: bool,
+    /// Whether this server may download the files that one shares.
+    pub can_copy: bool,
     pub libraries: Vec<LinkLibrary>,
 }
 
 async fn links(state: &AppState, id: Option<i64>) -> Result<Vec<Link>, ApiError> {
     #[allow(clippy::type_complexity)]
-    let rows: Vec<(i64, String, String, Option<String>, String, Option<String>, String, Option<String>, bool)> =
+    let rows: Vec<(i64, String, String, Option<String>, String, Option<String>, String, Option<String>, bool, bool)> =
         sqlx::query_as(
             "SELECT id, server_key, server_name, address, status, error, created_at, checked_at,
                     returned OR EXISTS (SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
-                                        WHERE u.home_key = server_key AND u.home_uid = 'link') FROM links
+                                        WHERE u.home_key = server_key AND u.home_uid = 'link'), can_copy FROM links
              WHERE ?1 IS NULL OR id = ?1 ORDER BY server_name COLLATE NOCASE",
         )
         .bind(id)
         .fetch_all(&state.db)
         .await?;
     let mut list = Vec::new();
-    for (id, server_key, server_name, address, status, error, created_at, checked_at, two_way) in
-        rows
+    for (
+        id,
+        server_key,
+        server_name,
+        address,
+        status,
+        error,
+        created_at,
+        checked_at,
+        two_way,
+        can_copy,
+    ) in rows
     {
         let libraries = sqlx::query_as(
             "SELECT ll.id, ll.name, ll.kind, ll.target_library_id,
@@ -990,6 +1023,7 @@ async fn links(state: &AppState, id: Option<i64>) -> Result<Vec<Link>, ApiError>
             created_at,
             checked_at,
             two_way,
+            can_copy,
             libraries,
         });
     }
@@ -1022,6 +1056,8 @@ pub struct AddLink {
     /// As for a link code.
     pub max_streams: Option<i64>,
     pub max_bitrate: Option<i64>,
+    /// Whether it may download the files it sees.
+    pub can_copy: Option<bool>,
 }
 
 /// Splits `lithium://link/<server>/<code>`.
@@ -1057,6 +1093,7 @@ pub async fn add_link(
         library_ids,
         max_streams: body.max_streams,
         max_bitrate: body.max_bitrate,
+        can_copy: body.can_copy,
     });
     // Before the code is used up.
     if let Some(terms) = &terms {

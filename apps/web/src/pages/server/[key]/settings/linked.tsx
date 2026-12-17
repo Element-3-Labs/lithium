@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -17,7 +18,7 @@ import { formatBitrate } from '@/lib/overview'
 import { useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 
-type Terms = { library_ids: number[]; max_streams: number | null; max_bitrate: number | null }
+type Terms = { library_ids: number[]; max_streams: number | null; max_bitrate: number | null; can_copy: boolean }
 type ServerLink = Schemas['ServerLink']
 type Linked = Schemas['Link']
 type Libraries = ReturnType<typeof useVideoLibraries>
@@ -211,7 +212,7 @@ function Theirs({ peer: { name, link }, libraries, onChange }: { peer: Peer; lib
 
 /** Links with the code another server's admin made, and picks what that server sees here. */
 function Paste({ libraries, onLinked }: { libraries: Libraries; onLinked: () => void }) {
-  const nothing: Terms = { library_ids: [], max_streams: 2, max_bitrate: null }
+  const nothing: Terms = { library_ids: [], max_streams: 2, max_bitrate: null, can_copy: false }
   const [pasted, setPasted] = useState('')
   const [terms, setTerms] = useState(nothing)
   const [busy, setBusy] = useState(false)
@@ -320,7 +321,7 @@ function Codes({ libraries }: { libraries: Libraries }) {
   )
 }
 
-/** Which libraries, how many streams at once, and how much bitrate a linked server gets. */
+/** Which libraries, how many streams at once, how much bitrate, and whether files, a linked server gets. */
 function TermsFields({ terms, set, libraries, id, hint }: { terms: Terms; set: (t: Terms) => void; libraries: Libraries; id: string; hint?: string }) {
   return (
     <>
@@ -362,12 +363,19 @@ function TermsFields({ terms, set, libraries, id, hint }: { terms: Terms; set: (
           ))}
         </div>
       </fieldset>
+      <div className="flex items-center justify-between gap-4">
+        <label htmlFor={`${id}-copy`} className="cursor-pointer text-sm">
+          <span className="font-medium">They can download files to their server</span>
+          <span className="block text-muted-foreground">The original files of the libraries they see. What they downloaded stays theirs, even once unlinked.</span>
+        </label>
+        <Switch id={`${id}-copy`} checked={terms.can_copy} onCheckedChange={(can_copy) => set({ ...terms, can_copy })} />
+      </div>
     </>
   )
 }
 
 function MakeCode({ libraries, onDone }: { libraries: Libraries; onDone: () => void }) {
-  const [terms, setTerms] = useState<Terms>({ library_ids: libraries.map((l) => l.id), max_streams: 2, max_bitrate: null })
+  const [terms, setTerms] = useState<Terms>({ library_ids: libraries.map((l) => l.id), max_streams: 2, max_bitrate: null, can_copy: false })
   const [link, setLink] = useState('')
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
@@ -475,6 +483,7 @@ function Ours({ peer: { name, link, share }, libraries, onChange }: { peer: Peer
                 <p className="text-sm text-muted-foreground">
                   {share.max_streams ? `${share.max_streams} ${share.max_streams === 1 ? 'stream' : 'streams'} at once` : 'No stream limit'}
                   {share.max_bitrate ? ` · up to ${formatBitrate(share.max_bitrate)}` : ''}
+                  {share.can_copy ? ' · can download files' : ''}
                 </p>
                 <p className="mt-1 text-sm">{share.streams ? `${share.streams} playing now` : <span className="text-muted-foreground">Nothing playing</span>}</p>
               </>
@@ -490,6 +499,7 @@ function Ours({ peer: { name, link, share }, libraries, onChange }: { peer: Peer
                     <Link to={`/title/s-${encodeURIComponent(key)}-${play.item_id}`} className="text-foreground hover:underline">
                       {play.title}
                     </Link>
+                    {play.copied && ' (downloaded)'}
                   </span>
                 ))}
               </p>
@@ -499,7 +509,7 @@ function Ours({ peer: { name, link, share }, libraries, onChange }: { peer: Peer
             variant="secondary"
             size="sm"
             aria-label={`${names.length ? 'Change' : 'Choose'} what ${name} sees`}
-            onClick={() => setEditing({ library_ids: share.library_ids, max_streams: share.max_streams ?? null, max_bitrate: share.max_bitrate ?? null })}
+            onClick={() => setEditing({ library_ids: share.library_ids, max_streams: share.max_streams ?? null, max_bitrate: share.max_bitrate ?? null, can_copy: share.can_copy })}
           >
             {names.length ? 'Change' : 'Choose libraries'}
           </Button>

@@ -39,6 +39,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { CastRow } from '@/components/CastRow'
+import { copyActions, CopyToServerButton } from '@/components/CopyToServer'
 import { Description } from '@/components/Description'
 import { Focusable } from '@/components/Focusable'
 import { Grid } from '@/components/Grid'
@@ -385,6 +386,8 @@ export default function Title() {
     playOn: castable ? () => setPlayOnOpen(true) : null,
     trailer: item.trailer ? () => router.push({ pathname: '/trailer/[item]', params: { item: String(item.id), server, title: item.title } }) : null,
   })
+  /** The copy a linked server can complete (an admin's server: the item says so). */
+  const copyable = sources.find((s) => s.item.can_copy)
   const headerActions: MenuAction[] = [
     ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
     ...(SOUND_KINDS.includes(item.kind) && item.id > 0 ? soundActions(api, server, item) : []),
@@ -401,6 +404,7 @@ export default function Title() {
     ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${server}-${item.parent_id}`), group: true }] : []),
     ...soundActions(apiFor(on), on, track),
     ...playlistActions(apiFor(on), on, track),
+    ...copyActions(on, track),
     mediaInfoAction(on, track.id),
   ]
   const heading = CHILDREN_HEADING[item.kind] ?? 'Contents'
@@ -453,6 +457,7 @@ export default function Title() {
                     <BuiltinToggle server={server} item={item.id} kind="later" />
                   </>
                 )}
+                {copyable && <CopyToServerButton server={copyable.server} item={copyable.item} />}
                 <ItemMenuButton actions={headerActions} />
                 {playable && item.kind !== 'track' && item.files.length > 0 && (
                   <PlayOn item={item} start={() => (item.position > 0 && !item.watched ? item.position : 0)} open={playOnOpen} onClose={() => setPlayOnOpen(false)} onScreens={setCastable} />

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { SOUND_KINDS, unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, HardDriveDownload, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { askCopy } from '@/components/CopyToServerDialog'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { libraries } from '@/lib/libraries'
 import { useLongPress } from '@/lib/longPress'
@@ -17,7 +18,7 @@ import { canDownload, download } from '@/lib/mediaDownloads'
 import { useNav } from '@/lib/nav'
 import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBuiltin } from '@/lib/playlists'
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow, startRadio } from '@/lib/queue'
-import { isAdminOf, useServers, api } from '@/lib/servers'
+import { isAdminOf, servers, useServers, api } from '@/lib/servers'
 import { noteWatchState } from '@/lib/watchState'
 import { soundActions } from '@/lib/sonic'
 
@@ -164,6 +165,10 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   return itemActions(item, server, ref, { navigate, admin, here })
 }
 
+/** "Download to Claudy…": what a linked server has of it and this one doesn't (admins). */
+export const copyActions = (server: string, item: Item, group = true): MenuAction[] =>
+  item.can_copy ? [{ label: `Download to ${servers.get().find((s) => s.key === server)?.name || 'this server'}…`, icon: HardDriveDownload, onSelect: () => askCopy(server, item), group }] : []
+
 /** What a radio can start from. */
 const RADIO_SEEDS = SOUND_KINDS
 
@@ -181,6 +186,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
         : { label: 'Keep offline', icon: ArrowDownToLine, onSelect: () => void keepOffline(server, 'item', item.id, item.title, offlinePrefs.get().quality ?? 'original'), group: !save.length },
     )
   }
+  save.push(...copyActions(server, item, !save.length))
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
   /** Two levels up (an episode's show, a track's artist): items know only their parent, so it's read first. */
   const grandparent = (label: string, icon: LucideIcon): MenuAction[] =>

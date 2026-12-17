@@ -45,6 +45,7 @@ const SHARE: Name = Name::Sql("SELECT name FROM network_shares WHERE id = ?");
 const CHANNEL: Name = Name::Sql("SELECT name FROM server_channels WHERE id = ?");
 const MODEL: Name = Name::Sql("SELECT name FROM ai_models WHERE id = ?");
 const DOWNLOAD: Name = Name::Sql("SELECT name FROM downloads WHERE id = ?");
+const LINKED_COPY: Name = Name::Sql("SELECT title FROM linked_copies WHERE id = ?");
 const WANTED: Name = Name::Sql("SELECT title FROM wanted WHERE id = ?");
 const COLLECTION: Name = Name::Sql("SELECT name FROM collections WHERE id = ?");
 const REQUEST: Name = Name::Sql("SELECT title FROM requests WHERE id = ?");
@@ -403,6 +404,18 @@ pub const ACTIONS: &[Action] = &[
         Downloads,
         "Removed download",
         Some(DOWNLOAD),
+    ),
+    action(
+        "POST /items/{id}/copy",
+        Downloads,
+        "Downloaded from a linked server",
+        Some(ITEM),
+    ),
+    action(
+        "DELETE /linked-copies/{id}",
+        Downloads,
+        "Removed download",
+        Some(LINKED_COPY),
     ),
     action("POST /wanted", Downloads, "Added to Wanted", None),
     action(
