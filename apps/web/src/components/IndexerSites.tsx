@@ -1,44 +1,61 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap, withScheme } from '@lithium/core'
 import { ChevronRight, Globe, Lock, RefreshCw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { type CatalogEntry, filterCatalog, initialValues, isInfo, isSecret, plainText, type Setting, type SettingValues, settingsBody, validSource } from '@/lib/indexerSites'
 
-type Settings = Schemas['IndexerSettings']
+type Source = Schemas['DefinitionSource']
+type Sources = Schemas['DefinitionSources']
 
 const TYPES: Record<string, string> = { public: 'Public', 'semi-private': 'Semi-private', private: 'Private' }
 
-/** Where site definitions come from: the link, with the last refresh and a refresh button. */
-export function DefinitionsSource({ settings, onSaved }: { settings: Settings; onSaved: (s: Settings) => void }) {
-  const [source, setSource] = useState(settings.definitions_source ?? '')
+/** The sources of site definitions, read again while the server reads them. */
+export function useDefinitionSources() {
+  const [list, setList] = useState<Sources | null>(null)
+  const reload = useCallback(async () => setList(await unwrap(api().GET('/api/v1/indexers/sources'))), [])
+  useEffect(() => void reload().catch((e: Error) => toast.error(e.message)), [reload])
+  const refreshing = !!list?.refreshing
+  useEffect(() => {
+    if (!refreshing) return
+    const timer = setInterval(() => void reload().catch(() => {}), 1000)
+    return () => clearInterval(timer)
+  }, [refreshing, reload])
+  return { list, reload }
+}
+
+/** A source's link: added, or changed when there is a `source`. */
+function SourceForm({ source, onSaved }: { source?: Source; onSaved: () => Promise<void> }) {
+  const id = useId()
+  const [url, setUrl] = useState(source?.url ?? '')
   const [error, setError] = useState('')
-  useEffect(() => setSource(settings.definitions_source ?? ''), [settings.definitions_source])
+  const [saving, setSaving] = useState(false)
 
   async function save() {
     setError('')
-    if (source.trim() && !validSource(source)) {
+    if (!validSource(url)) {
       setError('Enter a link (http or https) or a folder on the server.')
       return
     }
+    setSaving(true)
+    const body = { url: url.trim() }
     try {
-      onSaved(await unwrap(api().PUT('/api/v1/settings/indexers', { body: { solver_url: settings.solver_url, definitions_source: source.trim() } })))
+      if (source) await unwrap(api().PUT('/api/v1/indexers/sources/{id}', { params: { path: { id: source.id } }, body }))
+      else await unwrap(api().POST('/api/v1/indexers/sources', { body }))
+      if (!source) setUrl('')
+      await onSaved()
     } catch (e) {
       setError((e as Error).message)
-    }
-  }
-
-  async function refresh() {
-    try {
-      await unwrap(api().POST('/api/v1/indexers/catalog/refresh'))
-      onSaved({ ...settings, definitions_refreshing: true })
-    } catch (e) {
-      setError((e as Error).message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -50,30 +67,27 @@ export function DefinitionsSource({ settings, onSaved }: { settings: Settings; o
         void save()
       }}
     >
-      <Label htmlFor="definitions-source">Site definitions</Label>
+      <Label htmlFor={id}>{source ? 'Link or folder' : 'Add a source'}</Label>
       <div className="flex flex-wrap gap-3">
         <Input
-          id="definitions-source"
-          value={source}
-          onChange={(e) => setSource(e.target.value)}
-          onBlur={(e) => setSource(withScheme(e.target.value))}
+          id={id}
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onBlur={(e) => setUrl(withScheme(e.target.value))}
           placeholder="https://github.com/…/tree/…/definitions"
           spellCheck={false}
+          required
+          aria-invalid={!!error}
+          aria-describedby={`${id}-help`}
           className="h-11 min-w-0 flex-1"
         />
-        <Button type="submit" variant="secondary" className="h-11">
-          Save
+        <Button type="submit" variant="secondary" className="h-11" disabled={saving}>
+          {source ? 'Save' : 'Add'}
         </Button>
-        {settings.definitions_source && (
-          <Button type="button" variant="ghost" className="h-11" disabled={settings.definitions_refreshing} onClick={() => void refresh()}>
-            <RefreshCw className={settings.definitions_refreshing ? 'animate-spin' : ''} aria-hidden="true" /> Refresh now
-          </Button>
-        )}
       </div>
-      <p className="text-sm text-muted-foreground">
-        A link to a folder of site definitions, the YAML files Jackett and Prowlarr use (a GitHub folder works), or a folder on this server. Lithium comes with none, and checks the folder for changes every day.
+      <p id={`${id}-help`} className="text-sm text-muted-foreground">
+        A link to a folder of site definitions, the YAML files Jackett and Prowlarr use (a GitHub folder works), or a folder on this server. Lithium comes with none, and checks for changes every day.
       </p>
-      <SourceStatus settings={settings} />
       {error && (
         <p className="text-sm text-danger" role="alert">
           {error}
@@ -83,14 +97,100 @@ export function DefinitionsSource({ settings, onSaved }: { settings: Settings; o
   )
 }
 
-function SourceStatus({ settings }: { settings: Settings }) {
-  if (!settings.definitions_source) return null
-  if (settings.definitions_refreshing) return <p className="text-sm text-muted-foreground" role="status">Reading the definitions…</p>
+/** Where site definitions come from: each source with what it gave, to change or remove, and a form to add one. */
+export function DefinitionSources({ list, onChanged }: { list: Sources; onChanged: () => Promise<void> }) {
+  const [editing, setEditing] = useState<Source | null>(null)
+  const [removing, setRemoving] = useState<Source | null>(null)
+
+  async function act(call: Promise<unknown>) {
+    try {
+      await call
+      await onChanged()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   return (
-    <p className={settings.definitions_error ? 'text-sm text-danger' : 'text-sm text-muted-foreground'} role="status">
-      {settings.definitions_error
-        ? `Couldn’t refresh: ${settings.definitions_error}. ${settings.definitions_count ? 'The last list is kept.' : ''}`
-        : `${settings.definitions_count} sites${settings.definitions_refreshed_at ? `, checked ${new Date(settings.definitions_refreshed_at).toLocaleString()}` : ''}.`}
+    <>
+      {list.sources.length > 0 && (
+        <>
+          <ul className="flex flex-col gap-2" aria-label="Sources">
+            {list.sources.map((source) => (
+              <li key={source.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-background px-5 py-4">
+                <div className="min-w-0 flex-1 basis-60">
+                  <p className="font-medium break-all">{source.url}</p>
+                  <SourceStatus source={source} refreshing={list.refreshing} />
+                </div>
+                <Button variant="ghost" size="sm" aria-label={`Edit ${source.url}`} onClick={() => setEditing(source)}>
+                  Edit
+                </Button>
+                <Button variant="ghost" size="sm" className="text-danger hover:text-danger" aria-label={`Remove ${source.url}`} onClick={() => setRemoving(source)}>
+                  Remove
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {list.sources.length > 1 && <p className="text-sm text-muted-foreground">A site that several sources define is taken from the first one in this list.</p>}
+          <div>
+            <Button variant="ghost" disabled={list.refreshing} onClick={() => void act(unwrap(api().POST('/api/v1/indexers/catalog/refresh')))}>
+              <RefreshCw className={list.refreshing ? 'animate-spin' : ''} aria-hidden="true" /> Refresh now
+            </Button>
+          </div>
+        </>
+      )}
+      <SourceForm onSaved={onChanged} />
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="p-8 sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Edit the source</DialogTitle>
+            <DialogDescription>Its sites are read again from the new link. Sites you added stay.</DialogDescription>
+          </DialogHeader>
+          {editing && (
+            <SourceForm
+              source={editing}
+              onSaved={async () => {
+                setEditing(null)
+                await onChanged()
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(null)}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this source?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words">
+              {removing?.url}: its sites leave the list of sites to add. Those you already added stay and keep working, without updates from this source.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-danger text-destructive-foreground hover:bg-danger/90"
+              onClick={() => removing && void act(unwrap(api().DELETE('/api/v1/indexers/sources/{id}', { params: { path: { id: removing.id } } })))}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+function SourceStatus({ source, refreshing }: { source: Source; refreshing: boolean }) {
+  const failed = !refreshing && source.error
+  return (
+    <p className={failed ? 'text-sm break-words text-danger' : 'text-sm text-muted-foreground'} role="status">
+      {refreshing
+        ? 'Reading the definitions…'
+        : failed
+          ? `Couldn’t refresh: ${source.error}. ${source.definitions ? 'The last list is kept.' : ''}`
+          : `${source.definitions} ${source.definitions === 1 ? 'site' : 'sites'}${source.refreshed_at ? `, checked ${new Date(source.refreshed_at).toLocaleString()}` : ''}.`}
     </p>
   )
 }
@@ -105,7 +205,12 @@ export function SitePicker({ entries, onChoose }: { entries: CatalogEntry[]; onC
     <div
       className="flex flex-col gap-3"
       onFocus={() => setOpen(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return
+        // Closing moves what is below: while a press is on, wait for its click, or it misses its button.
+        if (document.querySelector(':active')) window.addEventListener('click', () => setOpen(false), { once: true })
+        else setOpen(false)
+      }}
       onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}
     >
       <Label htmlFor="site-search">Find a site</Label>
@@ -226,27 +331,25 @@ export function SiteFields({
   )
 }
 
-/** Adding a site: the definitions link when none is set, then the list, then the chosen site's settings. */
-export function AddSite({ settings, onSettings, onAdded, onCancel }: { settings: Settings; onSettings: (s: Settings) => void; onAdded: (saved: Schemas['Indexer']) => void; onCancel: () => void }) {
+/** Adding a site: a source of definitions when there is none, then the list, then the chosen site's settings. */
+export function AddSite({ list, onSourcesChanged, onAdded, onCancel }: { list: Sources; onSourcesChanged: () => Promise<void>; onAdded: (saved: Schemas['Indexer']) => void; onCancel: () => void }) {
   const [entries, setEntries] = useState<CatalogEntry[] | null>(null)
   const [chosen, setChosen] = useState<Schemas['CatalogSite'] | null>(null)
   const [values, setValues] = useState<SettingValues>({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const refreshing = settings.definitions_refreshing
+  const { sources, refreshing } = list
+  /** Changes as each source is read, added or removed: the sites to choose from follow. */
+  const read = sources.map((s) => `${s.id}:${s.definitions}`).join()
 
   useEffect(() => {
-    if (!settings.definitions_source) return
+    if (!read) return
     let live = true
-    void unwrap(api().GET('/api/v1/indexers/catalog')).then((list) => live && setEntries(list))
-    // While the list is read, check back.
-    if (!refreshing) return () => void (live = false)
-    const timer = setInterval(() => void unwrap(api().GET('/api/v1/settings/indexers')).then((s) => live && !s.definitions_refreshing && onSettings(s)), 1000)
-    return () => {
-      live = false
-      clearInterval(timer)
-    }
-  }, [settings.definitions_source, refreshing])
+    void unwrap(api().GET('/api/v1/indexers/catalog'))
+      .then((sites) => live && setEntries(sites))
+      .catch((e: Error) => live && toast.error(e.message))
+    return () => void (live = false)
+  }, [read, refreshing])
 
   async function choose(entry: CatalogEntry) {
     setError('')
@@ -276,10 +379,10 @@ export function AddSite({ settings, onSettings, onAdded, onCancel }: { settings:
       <h3 id="add-site-title" className="font-semibold">
         {chosen ? `Add ${chosen.name}` : 'Add a site'}
       </h3>
-      {!settings.definitions_source ? (
+      {!sources.length ? (
         <>
           <p className="text-muted-foreground">Lithium searches sites from their definitions. Tell it where to find them first.</p>
-          <DefinitionsSource settings={settings} onSaved={onSettings} />
+          <SourceForm onSaved={onSourcesChanged} />
         </>
       ) : chosen ? (
         <form
@@ -312,7 +415,12 @@ export function AddSite({ settings, onSettings, onAdded, onCancel }: { settings:
       ) : (
         <>
           <SitePicker entries={entries} onChoose={(e) => void choose(e)} />
-          <SourceStatus settings={settings} />
+          {sources.filter((s) => s.error).map((s) => (
+            <div key={s.id} className="text-sm">
+              <p className="break-all">{s.url}</p>
+              <SourceStatus source={s} refreshing={refreshing} />
+            </div>
+          ))}
         </>
       )}
       {!chosen && (

@@ -138,7 +138,7 @@ export const catalog: Group[] = [
       { title: 'Episode monitoring', text: 'All episodes, only new ones or none, with any episode switched on or off.', href: '/shows/' },
       { title: 'Quality profiles', text: 'A ladder of versions with a cutoff; upgrades until it’s reached.', href: '/movies/' },
       { title: 'Decisions explained', text: 'Every release is accepted or rejected with its reasons and a score.', href: '/movies/' },
-      { title: 'Sources you choose', text: 'Add Torznab and Newznab feeds, or a source of site definitions you trust. None are included.', href: '/features/automation/' },
+      { title: 'Sources you choose', text: 'Add Torznab and Newznab feeds, or the sources of site definitions you trust, as many as you like. None are included.', href: '/features/automation/' },
       { title: 'Safe imports', text: 'Imported files are renamed and filed without ever overwriting what you have.' },
       { title: 'Grab the best match', text: 'A wanted title lists its releases on arrival; Grab takes the best and says what happened.', href: '/features/automation/' },
       { title: 'Languages per source', text: 'Each person picks the languages they want, for each source and streaming library.', href: '/features/automation/' },

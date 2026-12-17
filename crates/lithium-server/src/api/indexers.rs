@@ -12,6 +12,7 @@ use crate::acquire::access::{self, Auth};
 use crate::acquire::budget::{self, Origin, Outcome};
 use crate::acquire::cardigann::{self, definition::Definition, definition::Setting, site, source};
 use crate::acquire::indexer::{self, Caps, IndexerKind, Release, SearchQuery};
+use crate::api::session::is_unique_violation;
 use crate::auth::Admin;
 use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
@@ -228,7 +229,7 @@ fn site_settings(
 /// The catalog's definition `id`, refused when the engine can't run it.
 async fn catalog_definition(state: &AppState, id: &str) -> Result<(String, Definition), ApiError> {
     let (yaml, unsupported): (String, Option<String>) =
-        sqlx::query_as("SELECT yaml, unsupported FROM indexer_definitions WHERE id = ?")
+        sqlx::query_as("SELECT yaml, unsupported FROM indexer_catalog WHERE id = ?")
             .bind(id)
             .fetch_optional(&state.db)
             .await?
@@ -949,30 +950,6 @@ pub async fn search(
 pub struct IndexerSettings {
     /// A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off.
     pub solver_url: Option<String>,
-    /// Where site definitions come from: a link to a folder of them (a GitHub folder, or a
-    /// listing in GitHub's format), one definition's link, or a folder on the server. None by
-    /// default. Left out of an update: unchanged; empty: removed.
-    #[serde(default, deserialize_with = "present_string")]
-    #[schema(value_type = Option<String>)]
-    pub definitions_source: Option<Option<String>>,
-    /// When the definitions were last refreshed (read-only).
-    #[serde(default)]
-    pub definitions_refreshed_at: Option<String>,
-    /// Why the last refresh failed (read-only).
-    #[serde(default)]
-    pub definitions_error: Option<String>,
-    /// Whether a refresh is running (read-only).
-    #[serde(default)]
-    pub definitions_refreshing: bool,
-    /// How many definitions the catalog holds (read-only).
-    #[serde(default)]
-    pub definitions_count: i64,
-}
-
-fn present_string<'de, D: serde::Deserializer<'de>>(
-    d: D,
-) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(d).map(Some)
 }
 
 /// Settings shared by all indexers (admins).
@@ -982,16 +959,8 @@ pub async fn get_settings(
     State(state): State<AppState>,
     _: Admin,
 ) -> Result<Json<IndexerSettings>, ApiError> {
-    let setting = |key| crate::metadata::setting(&state.db, key);
     Ok(Json(IndexerSettings {
         solver_url: access::solver(&state.db).await?,
-        definitions_source: Some(setting(source::SETTING_SOURCE).await?),
-        definitions_refreshed_at: setting(source::SETTING_REFRESHED).await?,
-        definitions_error: setting(source::SETTING_ERROR).await?,
-        definitions_refreshing: source::refreshing(),
-        definitions_count: sqlx::query_scalar("SELECT count(*) FROM indexer_definitions")
-            .fetch_one(&state.db)
-            .await?,
     }))
 }
 
@@ -1018,26 +987,150 @@ pub async fn update_settings(
         }
     }
     crate::metadata::set_setting(&state.db, access::SETTING_SOLVER, url).await?;
-    if let Some(definitions) = &body.definitions_source {
-        let definitions = definitions
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        if let Some(link) = definitions {
-            source::validate(link).map_err(ApiError::BadRequest)?;
-        }
-        let before = crate::metadata::setting(&state.db, source::SETTING_SOURCE).await?;
-        if before.as_deref() != definitions {
-            crate::metadata::set_setting(&state.db, source::SETTING_SOURCE, definitions).await?;
-            // A new source starts from an empty catalog.
-            sqlx::query("DELETE FROM indexer_definitions")
-                .execute(&state.db)
-                .await?;
-            crate::metadata::set_setting(&state.db, source::SETTING_ERROR, None).await?;
-            source::refresh_in_background(&state);
-        }
-    }
     get_settings(State(state), Admin(current)).await
+}
+
+/// Where site definitions come from: a link to a folder of them (a GitHub folder, or a listing in
+/// GitHub's format), one definition's link, or a folder on the server.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct DefinitionSource {
+    pub id: i64,
+    pub url: String,
+    pub refreshed_at: Option<String>,
+    /// Why the last refresh failed; its last definitions are kept.
+    pub error: Option<String>,
+    /// How many definitions it gave.
+    pub definitions: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DefinitionSources {
+    pub sources: Vec<DefinitionSource>,
+    /// Whether they are being read now.
+    pub refreshing: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PutDefinitionSource {
+    /// A link (http or https) or a folder on the server.
+    pub url: String,
+}
+
+const SOURCE_COLUMNS: &str = "id, url, refreshed_at, error,
+    (SELECT count(*) FROM indexer_definitions d WHERE d.source_id = indexer_definition_sources.id) AS definitions";
+
+async fn definition_source(state: &AppState, id: i64) -> Result<DefinitionSource, ApiError> {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {SOURCE_COLUMNS} FROM indexer_definition_sources WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)
+}
+
+fn source_url(body: &PutDefinitionSource) -> Result<&str, ApiError> {
+    let url = body.url.trim();
+    source::validate(url).map_err(ApiError::BadRequest)?;
+    Ok(url)
+}
+
+fn source_taken(e: sqlx::Error) -> ApiError {
+    if is_unique_violation(&e) {
+        ApiError::Conflict("this source is already in the list".into())
+    } else {
+        e.into()
+    }
+}
+
+/// The sources of site definitions, in the order they were added (admins). None by default. A site
+/// several of them define is taken from the first.
+#[utoipa::path(operation_id = "list_definition_sources", get, path = "/indexers/sources", tag = "acquisition",
+    responses((status = 200, body = DefinitionSources), (status = 403, body = crate::error::Problem)))]
+pub async fn sources(
+    State(state): State<AppState>,
+    _: Admin,
+) -> Result<Json<DefinitionSources>, ApiError> {
+    // Read first: a refresh that ends meanwhile is then told at the next call, not lost.
+    let refreshing = source::refreshing();
+    let sources = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {SOURCE_COLUMNS} FROM indexer_definition_sources ORDER BY id"
+    )))
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(DefinitionSources {
+        sources,
+        refreshing,
+    }))
+}
+
+/// Adds a source of site definitions and reads it, in the background (admins).
+#[utoipa::path(operation_id = "create_definition_source", post, path = "/indexers/sources", tag = "acquisition", request_body = PutDefinitionSource,
+    responses((status = 201, body = DefinitionSource), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
+pub async fn create_source(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<PutDefinitionSource>,
+) -> Result<(StatusCode, Json<DefinitionSource>), ApiError> {
+    let id = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO indexer_definition_sources (url, created_at) VALUES (?, {NOW})"
+    )))
+    .bind(source_url(&body)?)
+    .execute(&state.db)
+    .await
+    .map_err(source_taken)?
+    .last_insert_rowid();
+    source::refresh_in_background(&state);
+    Ok((
+        StatusCode::CREATED,
+        Json(definition_source(&state, id).await?),
+    ))
+}
+
+/// Changes a source's link and reads it again, in the background (admins). Sites added from it stay.
+#[utoipa::path(operation_id = "update_definition_source", put, path = "/indexers/sources/{id}", tag = "acquisition", request_body = PutDefinitionSource,
+    params(("id" = i64, Path, description = "Source id")),
+    responses((status = 200, body = DefinitionSource), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem), (status = 409, body = crate::error::Problem)))]
+pub async fn update_source(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<PutDefinitionSource>,
+) -> Result<Json<DefinitionSource>, ApiError> {
+    let url = source_url(&body)?;
+    if definition_source(&state, id).await?.url != url {
+        let mut tx = crate::db::begin_write(&state.db).await?;
+        sqlx::query("UPDATE indexer_definition_sources SET url = ?, refreshed_at = NULL, error = NULL WHERE id = ?")
+            .bind(url)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(source_taken)?;
+        // Another link starts from an empty list.
+        sqlx::query("DELETE FROM indexer_definitions WHERE source_id = ?")
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        source::refresh_in_background(&state);
+    }
+    Ok(Json(definition_source(&state, id).await?))
+}
+
+/// Removes a source; its sites leave the catalog, those already added stay (admins).
+#[utoipa::path(operation_id = "delete_definition_source", delete, path = "/indexers/sources/{id}", tag = "acquisition",
+    params(("id" = i64, Path, description = "Source id")),
+    responses((status = 204, description = "Removed"), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn delete_source(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    if source::remove(&state.db, id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
 }
 
 /// A site the catalog offers.
@@ -1067,9 +1160,9 @@ pub struct CatalogSite {
 }
 
 const CATALOG_COLUMNS: &str = "id, name, description, language, type, unsupported,
-    EXISTS (SELECT 1 FROM indexers i WHERE i.kind = 'cardigann' AND i.definition_id = indexer_definitions.id) AS added";
+    EXISTS (SELECT 1 FROM indexers i WHERE i.kind = 'cardigann' AND i.definition_id = indexer_catalog.id) AS added";
 
-/// The sites the definitions source offers (admins).
+/// The sites the definitions sources offer, each once (admins).
 #[utoipa::path(operation_id = "list_indexer_catalog", get, path = "/indexers/catalog", tag = "acquisition",
     responses((status = 200, body = Vec<CatalogEntry>), (status = 403, body = crate::error::Problem)))]
 pub async fn catalog(
@@ -1077,7 +1170,7 @@ pub async fn catalog(
     _: Admin,
 ) -> Result<Json<Vec<CatalogEntry>>, ApiError> {
     let entries = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {CATALOG_COLUMNS} FROM indexer_definitions ORDER BY name COLLATE NOCASE"
+        "SELECT {CATALOG_COLUMNS} FROM indexer_catalog ORDER BY name COLLATE NOCASE"
     )))
     .fetch_all(&state.db)
     .await?;
@@ -1094,13 +1187,13 @@ pub async fn catalog_site(
     ApiPath(id): ApiPath<String>,
 ) -> Result<Json<CatalogSite>, ApiError> {
     let entry: CatalogEntry = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {CATALOG_COLUMNS} FROM indexer_definitions WHERE id = ?"
+        "SELECT {CATALOG_COLUMNS} FROM indexer_catalog WHERE id = ?"
     )))
     .bind(&id)
     .fetch_optional(&state.db)
     .await?
     .ok_or(ApiError::NotFound)?;
-    let yaml: String = sqlx::query_scalar("SELECT yaml FROM indexer_definitions WHERE id = ?")
+    let yaml: String = sqlx::query_scalar("SELECT yaml FROM indexer_catalog WHERE id = ?")
         .bind(&id)
         .fetch_one(&state.db)
         .await?;
@@ -1113,19 +1206,19 @@ pub async fn catalog_site(
     }))
 }
 
-/// Refreshes the catalog from the definitions source now, in the background (admins).
+/// Refreshes the catalog from every definitions source now, in the background (admins).
 #[utoipa::path(operation_id = "refresh_indexer_catalog", post, path = "/indexers/catalog/refresh", tag = "acquisition",
     responses((status = 202, description = "Refreshing"), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn refresh_catalog(
     State(state): State<AppState>,
     _: Admin,
 ) -> Result<StatusCode, ApiError> {
-    if crate::metadata::setting(&state.db, source::SETTING_SOURCE)
-        .await?
-        .is_none()
-    {
+    let any: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM indexer_definition_sources)")
+        .fetch_one(&state.db)
+        .await?;
+    if !any {
         return Err(ApiError::BadRequest(
-            "set a definitions source first".into(),
+            "add a definitions source first".into(),
         ));
     }
     source::refresh_in_background(&state);

@@ -459,6 +459,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(indexers::list, indexers::create))
         .routes(routes!(indexers::update, indexers::delete))
         .routes(routes!(indexers::test))
+        .routes(routes!(indexers::sources, indexers::create_source))
+        .routes(routes!(indexers::update_source, indexers::delete_source))
         .routes(routes!(indexers::catalog))
         .routes(routes!(indexers::catalog_site))
         .routes(routes!(indexers::refresh_catalog))
@@ -589,6 +591,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /collections/{id}",
     "DELETE /collections/{id}/items/{item}",
     "DELETE /downloads/{id}",
+    "DELETE /indexers/sources/{id}",
     "DELETE /indexers/{id}",
     "DELETE /integrations/{id}",
     "DELETE /invites/{id}",
@@ -622,6 +625,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /indexers",
     "GET /indexers/catalog",
     "GET /indexers/catalog/{id}",
+    "GET /indexers/sources",
     "GET /integrations",
     "GET /integrations/plex/pin/{id}",
     "GET /integrations/{id}/import",
@@ -705,6 +709,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /downloads/{id}/resume",
     "POST /indexers",
     "POST /indexers/catalog/refresh",
+    "POST /indexers/sources",
     "POST /indexers/{id}/test",
     "POST /integrations",
     "POST /integrations/plex/pin",
@@ -756,6 +761,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /wanted",
     "POST /wanted/search",
     "POST /wanted/{id}/search",
+    "PUT /indexers/sources/{id}",
     "PUT /collections/{id}/items/{item}",
     "PUT /downloads/{id}/destination",
     "PUT /downloads/{id}/files",

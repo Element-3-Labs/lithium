@@ -1,11 +1,12 @@
-//! The definitions source the admin sets (none by default): a folder of definitions, listed and
+//! The definitions sources the admin adds (none by default): folders of definitions, listed and
 //! fetched into `indexer_definitions`, refreshed daily. Forms:
 //! - a GitHub folder link (`https://github.com/o/r/tree/<ref>/<path>`), listed with one API call;
 //! - any URL answering a listing in GitHub's contents format (`[{name, sha, download_url}]`);
 //! - one definition's URL (ending in `.yml`);
 //! - a folder on the server (an absolute path).
 //!
-//! Files are kept by their sha: a refresh downloads only what changed.
+//! Files are kept by their sha: a refresh downloads only what changed. A site several sources
+//! define is in `indexer_catalog` once (the view says from which).
 
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -19,11 +20,7 @@ use super::definition::Definition;
 use crate::AppState;
 use crate::auth::NOW;
 use crate::library::artwork::sha256;
-use crate::metadata::{set_setting, setting};
 
-pub const SETTING_SOURCE: &str = "indexer_definitions_source";
-pub const SETTING_REFRESHED: &str = "indexer_definitions_refreshed_at";
-pub const SETTING_ERROR: &str = "indexer_definitions_error";
 const EVERY: Duration = Duration::from_secs(24 * 3600);
 const MAX_FILE: usize = 512 * 1024;
 const MAX_FILES: usize = 2000;
@@ -147,39 +144,55 @@ async fn list(client: &reqwest::Client, source: &str) -> Result<Vec<(String, Str
         .collect())
 }
 
-/// Fetches the source's definitions into the catalog: changed files only, removed ones dropped.
-/// Added sites move to a newer version of their definition when it still runs.
-pub async fn refresh(state: &AppState) -> Result<usize> {
+/// Fetches every source's definitions into the catalog: changed files only, removed ones dropped.
+/// Added sites move to a newer version of their definition when it still runs. A source that
+/// fails keeps its last list and says why; the others go on.
+pub async fn refresh(state: &AppState) -> Result<()> {
     let db = &state.db;
-    let Some(source) = setting(db, SETTING_SOURCE).await? else {
-        sqlx::query("DELETE FROM indexer_definitions")
-            .execute(db)
+    let sources: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, url FROM indexer_definition_sources ORDER BY id")
+            .fetch_all(db)
             .await?;
-        return Ok(0);
-    };
-    let result = refresh_from(db, &state.metadata.http.client, &source).await;
-    match &result {
-        Ok(n) => {
-            set_setting(db, SETTING_ERROR, None).await?;
-            info!(definitions = n, "indexer definitions refreshed");
-        }
-        Err(e) => {
-            set_setting(db, SETTING_ERROR, Some(&format!("{e:#}"))).await?;
-            warn!(error = %format!("{e:#}"), "indexer definitions not refreshed");
-        }
-    }
-    let now: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {NOW}")))
-        .fetch_one(db)
+    for (id, url) in sources {
+        let error = match refresh_from(db, &state.metadata.http.client, id, &url).await {
+            Ok(n) => {
+                info!(
+                    source = url,
+                    definitions = n,
+                    "indexer definitions refreshed"
+                );
+                None
+            }
+            Err(e) => {
+                let e = format!("{e:#}");
+                warn!(source = url, error = %e, "indexer definitions not refreshed");
+                Some(e)
+            }
+        };
+        // Its link may have changed meanwhile: what was found isn't about the new one.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE indexer_definition_sources SET refreshed_at = {NOW}, error = ? WHERE id = ? AND url = ?"
+        )))
+        .bind(error)
+        .bind(id)
+        .bind(&url)
+        .execute(db)
         .await?;
-    set_setting(db, SETTING_REFRESHED, Some(&now)).await?;
-    result
+    }
+    Ok(())
 }
 
-async fn refresh_from(db: &SqlitePool, client: &reqwest::Client, source: &str) -> Result<usize> {
+async fn refresh_from(
+    db: &SqlitePool,
+    client: &reqwest::Client,
+    source_id: i64,
+    source: &str,
+) -> Result<usize> {
     let files = list(client, source).await?;
     let known: HashMap<String, String> = sqlx::query_as::<_, (String, Option<String>)>(
-        "SELECT sha, id FROM indexer_definitions WHERE sha IS NOT NULL",
+        "SELECT sha, id FROM indexer_definitions WHERE sha IS NOT NULL AND source_id = ?",
     )
+    .bind(source_id)
     .fetch_all(db)
     .await?
     .into_iter()
@@ -235,13 +248,14 @@ async fn refresh_from(db: &SqlitePool, client: &reqwest::Client, source: &str) -
             sha
         };
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO indexer_definitions (id, sha, yaml, name, description, language, type, unsupported, fetched_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW})
-             ON CONFLICT (id) DO UPDATE SET sha = excluded.sha, yaml = excluded.yaml, name = excluded.name,
+            "INSERT INTO indexer_definitions (id, source_id, sha, yaml, name, description, language, type, unsupported, fetched_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW})
+             ON CONFLICT (id, source_id) DO UPDATE SET sha = excluded.sha, yaml = excluded.yaml, name = excluded.name,
                 description = excluded.description, language = excluded.language, type = excluded.type,
                 unsupported = excluded.unsupported, fetched_at = excluded.fetched_at"
         )))
         .bind(&definition.id)
+        .bind(source_id)
         .bind(&sha)
         .bind(&text)
         .bind(&definition.name)
@@ -255,14 +269,15 @@ async fn refresh_from(db: &SqlitePool, client: &reqwest::Client, source: &str) -
         changed.push(definition.id);
     }
     // Definitions the source no longer has leave the catalog; sites added from them keep theirs.
-    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM indexer_definitions")
-        .fetch_all(db)
-        .await?;
-    for id in ids.into_iter().filter(|id| !keep.contains(id)) {
-        sqlx::query("DELETE FROM indexer_definitions WHERE id = ?")
-            .bind(id)
-            .execute(db)
-            .await?;
+    for id in ids_of(db, source_id).await? {
+        if !keep.contains(&id) {
+            sqlx::query("DELETE FROM indexer_definitions WHERE id = ? AND source_id = ?")
+                .bind(&id)
+                .bind(source_id)
+                .execute(db)
+                .await?;
+            changed.push(id);
+        }
     }
     for id in &changed {
         update_sites(db, id).await?;
@@ -270,10 +285,32 @@ async fn refresh_from(db: &SqlitePool, client: &reqwest::Client, source: &str) -
     Ok(keep.len())
 }
 
+async fn ids_of(db: &SqlitePool, source_id: i64) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar("SELECT id FROM indexer_definitions WHERE source_id = ?")
+        .bind(source_id)
+        .fetch_all(db)
+        .await
+}
+
+/// Removes a source with its definitions; false: there's none. Sites added from it stay, and
+/// follow another source that defines them.
+pub async fn remove(db: &SqlitePool, source_id: i64) -> Result<bool> {
+    let ids = ids_of(db, source_id).await?;
+    let removed = sqlx::query("DELETE FROM indexer_definition_sources WHERE id = ?")
+        .bind(source_id)
+        .execute(db)
+        .await?
+        .rows_affected();
+    for id in &ids {
+        update_sites(db, id).await?;
+    }
+    Ok(removed > 0)
+}
+
 /// Added sites take the catalog's version of their definition, unless it can't run.
 async fn update_sites(db: &SqlitePool, id: &str) -> Result<()> {
     let Some((yaml, unsupported)) = sqlx::query_as::<_, (String, Option<String>)>(
-        "SELECT yaml, unsupported FROM indexer_definitions WHERE id = ?",
+        "SELECT yaml, unsupported FROM indexer_catalog WHERE id = ?",
     )
     .bind(id)
     .fetch_optional(db)
@@ -309,37 +346,55 @@ pub fn refreshing() -> bool {
     REFRESHING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Starts a refresh unless one is running.
+/// A refresh was asked for while one ran: it runs again, for a source added or changed meanwhile.
+static AGAIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Starts a refresh, or has the one running start over once done.
 pub fn refresh_in_background(state: &AppState) {
-    if REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+    use std::sync::atomic::Ordering::SeqCst;
+    AGAIN.store(true, SeqCst);
+    if REFRESHING.swap(true, SeqCst) {
         return;
     }
     let state = state.clone();
     tokio::spawn(async move {
-        let _ = refresh(&state).await;
-        REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+        loop {
+            while AGAIN.swap(false, SeqCst) {
+                if let Err(e) = refresh(&state).await {
+                    warn!(error = %format!("{e:#}"), "indexer definitions not refreshed");
+                }
+            }
+            REFRESHING.store(false, SeqCst);
+            // Asked for between the two lines above: nobody else started it.
+            if !AGAIN.load(SeqCst) || REFRESHING.swap(true, SeqCst) {
+                break;
+            }
+        }
     });
 }
 
 /// Judges the stored definitions again with this engine: a definition that couldn't run may now
 /// (or the reverse), though its file didn't change. Returns how many changed.
 pub async fn recheck(db: &SqlitePool) -> Result<usize> {
-    let rows: Vec<(String, String, Option<String>)> =
-        sqlx::query_as("SELECT id, yaml, unsupported FROM indexer_definitions")
+    let rows: Vec<(String, i64, String, Option<String>)> =
+        sqlx::query_as("SELECT id, source_id, yaml, unsupported FROM indexer_definitions")
             .fetch_all(db)
             .await?;
     let mut changed = 0;
-    for (id, yaml, before) in rows {
+    for (id, source_id, yaml, before) in rows {
         let Ok(definition) = Definition::parse(&yaml) else {
             continue;
         };
         let now = definition.unsupported();
         if now != before {
-            sqlx::query("UPDATE indexer_definitions SET unsupported = ? WHERE id = ?")
-                .bind(&now)
-                .bind(&id)
-                .execute(db)
-                .await?;
+            sqlx::query(
+                "UPDATE indexer_definitions SET unsupported = ? WHERE id = ? AND source_id = ?",
+            )
+            .bind(&now)
+            .bind(&id)
+            .bind(source_id)
+            .execute(db)
+            .await?;
             update_sites(db, &id).await?;
             changed += 1;
         }
@@ -347,8 +402,8 @@ pub async fn recheck(db: &SqlitePool) -> Result<usize> {
     Ok(changed)
 }
 
-/// On start, judges the definitions again (this engine may run more of them); refreshes when the
-/// last refresh is a day old, then daily.
+/// On start, judges the definitions again (this engine may run more of them); refreshes when a
+/// source was last refreshed a day ago, then daily.
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         match recheck(&state.db).await {
@@ -359,20 +414,12 @@ pub fn spawn(state: AppState) {
         let mut every = tokio::time::interval(Duration::from_secs(3600));
         loop {
             every.tick().await;
-            let due = async {
-                let source = setting(&state.db, SETTING_SOURCE).await?;
-                let last = setting(&state.db, SETTING_REFRESHED).await?;
-                let age: Option<f64> = match last {
-                    Some(at) => {
-                        sqlx::query_scalar("SELECT (julianday('now') - julianday(?)) * 86400")
-                            .bind(at)
-                            .fetch_one(&state.db)
-                            .await?
-                    }
-                    None => None,
-                };
-                anyhow::Ok(source.is_some() && age.is_none_or(|a| a >= EVERY.as_secs_f64()))
-            }
+            let due: sqlx::Result<bool> = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM indexer_definition_sources
+                 WHERE refreshed_at IS NULL OR (julianday('now') - julianday(refreshed_at)) * 86400 >= ?)",
+            )
+            .bind(EVERY.as_secs_f64())
+            .fetch_one(&state.db)
             .await;
             if matches!(due, Ok(true)) {
                 refresh_in_background(&state);
