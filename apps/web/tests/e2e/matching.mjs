@@ -138,8 +138,19 @@ try {
 
   step('it works again: the film it recognizes is matched; the one it can’t tell stays')
   model.asked.length = 0
-  answer = ({ path }) => json(path.includes('mtrxrvlx') ? { title: 'The Matrix Revolutions', year: 2003, confidence: 92 } : { title: '', year: null, confidence: 0 })
+  // A slow model, as a real one: the top-right pill says how long matching has left.
+  answer = async ({ path }) => {
+    await new Promise((done) => setTimeout(done, 4000))
+    return json(path.includes('mtrxrvlx') ? { title: 'The Matrix Revolutions', year: 2003, confidence: 92 } : { title: '', year: null, confidence: 0 })
+  }
   await run.click()
+  const pills = page.getByRole('link', { name: /: open Jobs$/ })
+  const seen = new Set()
+  await until('a job pill says the time left', async () => {
+    const names = await pills.evaluateAll((links) => links.map((a) => a.getAttribute('aria-label')))
+    for (const n of names) seen.add(n)
+    return names.some((n) => / left: open Jobs$/.test(n))
+  }).catch((e) => fail(`${e.message}; pills seen: ${[...seen].join(' | ') || 'none'}`))
   await row('mtrxrvlx.mp4').getByText(/^Not matched/).waitFor({ state: 'detached', timeout: 60_000 })
   await row('zzqxhomecut.mp4').getByText(/^Not matched/).waitFor()
   await waitIdle(api)

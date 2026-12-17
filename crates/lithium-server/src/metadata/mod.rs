@@ -555,7 +555,8 @@ impl Agent {
         let shows = Shows::default();
         let mut processed = 0usize;
         loop {
-            self.report(Some(Phase::Matching), &settings).await?;
+            let (mut matching, mut checking) =
+                self.report(Some(Phase::Matching), &settings).await?;
             self.jobs.hold(JOB_MATCHING).await;
             self.jobs.hold(JOB_CHECKING).await;
             let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
@@ -582,12 +583,22 @@ impl Agent {
                 // the spawned task (rust-lang/rust#102211).
                 let jobs: Vec<_> = wave
                     .iter()
-                    .map(|item| self.process_or_fail(item, &settings, &shows))
+                    .map(|item| async {
+                        self.process_or_fail(item, &settings, &shows).await?;
+                        anyhow::Ok(item.match_check)
+                    })
                     .collect();
-                futures_util::stream::iter(jobs)
-                    .buffer_unordered(CONCURRENT_ITEMS)
-                    .try_collect::<Vec<()>>()
-                    .await?;
+                let mut done = futures_util::stream::iter(jobs).buffer_unordered(CONCURRENT_ITEMS);
+                // Each title counts as it's done: a batch with a slow AI model takes minutes.
+                while let Some(check) = done.try_next().await? {
+                    let (id, left) = if check {
+                        (JOB_CHECKING, &mut checking)
+                    } else {
+                        (JOB_MATCHING, &mut matching)
+                    };
+                    *left = (*left - 1).max(0);
+                    self.jobs.step(id, None, *left);
+                }
             }
             let mut libraries = Vec::new();
             for item in &batch {
@@ -627,11 +638,12 @@ impl Agent {
 
     /// Tells the Jobs page where each of this worker's jobs stands: the phase under way runs,
     /// the others with work wait behind it, and those with nothing left end.
+    /// Returns what's left to match and to check.
     pub(super) async fn report(
         &self,
         phase: Option<Phase>,
         settings: &ProviderSettings,
-    ) -> Result<()> {
+    ) -> Result<(i64, i64)> {
         let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
         let (matching, checking, details, artwork): (i64, i64, i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT coalesce(sum(({TO_MATCH}) AND match_check = 0), 0),
@@ -695,7 +707,7 @@ impl Agent {
                 self.jobs.wait(id, name, under_way, left, controls);
             }
         }
-        Ok(())
+        Ok((matching, checking))
     }
 
     /// Whether work was queued during this run (an AI run, a scan): the details and artwork
