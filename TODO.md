@@ -2,7 +2,7 @@
 
 - e2e tests
 - wanted - Add a movie + tv show + artist
-- shared queueI wan
+- shared queue
 - media keys not working anytime
 - jam "session"
 - web player subtitles does not display
@@ -21,6 +21,7 @@
 
 # Done
 
+- bi-directional linked server
 - AI assistant?
 - connect servers and share libraries
 - more classic display for music
