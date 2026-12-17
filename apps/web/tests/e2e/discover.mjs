@@ -69,18 +69,32 @@ async function run(name) {
    */
   async function requestFrom(row, label, refused) {
     // Tiles (not the "Show all" link) that aren't here or asked for.
-    const tile = row.getByRole('link').filter({ has: rita.locator('p') }).filter({ hasNotText: /Available|Requested/ }).first()
-    const title = (await tile.locator('p').first().textContent()).trim()
-    await tile.focus()
-    await rita.keyboard.press('Enter')
-    await rita
-      .getByText('Not in your libraries yet')
-      // MusicBrainz, when busy, is tried again for about half a minute.
-      .waitFor({ timeout: 60000 })
-      .catch(async (e) => {
-        await rita.screenshot({ path: `${out}/discover-${name}-${label}-failed.png` })
-        throw e
-      })
+    const tiles = row.getByRole('link').filter({ has: rita.locator('p') }).filter({ hasNotText: /Available|Requested/ })
+    const listed = rita.url()
+    let title
+    for (let n = 0; ; n++) {
+      const tile = tiles.nth(n)
+      title = (await tile.locator('p').first().textContent()).trim()
+      await tile.focus()
+      await rita.keyboard.press('Enter')
+      const unknown = rita.getByText('This isn’t available')
+      await rita
+        .getByText('Not in your libraries yet')
+        .or(unknown)
+        .first()
+        // MusicBrainz, when busy, is tried again for about half a minute.
+        .waitFor({ timeout: 60000 })
+        .catch(async (e) => {
+          await rita.screenshot({ path: `${out}/discover-${name}-${label}-failed.png` })
+          throw e
+        })
+      if (!(await unknown.isVisible())) break
+      // TMDB's trends may hold a show TVmaze doesn't know yet: the next one, then.
+      console.log(`• [${name}] “${title}” is unknown to its provider (${new URL(rita.url()).pathname})`)
+      if (n === 4) throw new Error('five titles in a row are unknown to their provider')
+      await rita.goto(listed)
+      await tiles.first().waitFor({ timeout: 30000 })
+    }
     // The tile's name is TMDB's, the page's may be TVmaze's ("Maxton Hall – The World Between Us" and "Maxton Hall"): one
     // holds the other. The request keeps the page's.
     const heading = (await rita.getByRole('heading', { level: 1 }).first().textContent()).trim()
