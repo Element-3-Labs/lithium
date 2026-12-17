@@ -4,7 +4,8 @@
 //! indexer access layer: the challenge solver, timeouts and 429 handling are the feeds' own.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use dom_query::Document;
@@ -34,6 +35,15 @@ static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
 /// Session cookies from each site's sign-in, by indexer id. Kept in memory: a restart signs in again.
 static SESSIONS: LazyLock<Mutex<HashMap<i64, BTreeMap<String, String>>>> =
     LazyLock::new(Default::default);
+
+/// Each site's turn, by indexer id: its requests go one at a time, and the next waits until then.
+static TURNS: LazyLock<Mutex<HashMap<i64, Arc<tokio::sync::Mutex<tokio::time::Instant>>>>> =
+    LazyLock::new(Default::default);
+
+/// Between two requests to a site whose definition asks for no delay.
+const DEFAULT_DELAY: f64 = 1.0;
+/// A definition can't hold its site back longer than this between two requests.
+const MAX_DELAY: f64 = 60.0;
 
 /// A site, ready to search.
 pub struct Site {
@@ -173,7 +183,23 @@ impl Site {
         let mut url = url;
         let mut method = method;
         let mut form = form;
+        // One request at a time to this site, `requestDelay` apart: held until the answer is in.
+        let turn = TURNS
+            .lock()
+            .expect("turns")
+            .entry(self.indexer_id)
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(tokio::time::Instant::now())))
+            .clone();
+        let delay = Duration::from_secs_f64(
+            self.def
+                .request_delay
+                .filter(|d| d.is_finite() && *d >= 0.0)
+                .unwrap_or(DEFAULT_DELAY)
+                .min(MAX_DELAY),
+        );
         for _ in 0..6 {
+            let mut next = turn.lock().await;
+            tokio::time::sleep_until(*next).await;
             let cookie = self.own_host(&url).then(|| self.session_cookie()).flatten();
             let outgoing = Outgoing {
                 method: method.clone(),
@@ -181,7 +207,10 @@ impl Site {
                 form: form.clone(),
                 cookie,
             };
-            let fetched = access::send(&CLIENT, None, solver, outgoing, TIMEOUT).await?;
+            let fetched = access::send(&CLIENT, None, solver, outgoing, TIMEOUT).await;
+            *next = tokio::time::Instant::now() + delay;
+            drop(next);
+            let fetched = fetched?;
             if self.own_host(&url) && !fetched.set_cookies.is_empty() {
                 let mut sessions = SESSIONS.lock().expect("sessions");
                 let jar = sessions.entry(self.indexer_id).or_default();

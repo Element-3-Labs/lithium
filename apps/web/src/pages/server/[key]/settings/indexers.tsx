@@ -259,7 +259,7 @@ export default function Page() {
                   </p>
                   {indexer.resumes_at && (
                     <p className="text-sm text-muted-foreground">
-                      Resting: background searches resume at {new Date(indexer.resumes_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      Resting: searches by the server resume at {new Date(indexer.resumes_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Your own searches still go through.
                     </p>
                   )}
                 </div>

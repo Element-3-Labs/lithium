@@ -29,6 +29,8 @@ const RESULTS = `<table class="results"><tr><th>Name</th></tr>
 <td class="seeders">42</td><td class="leechers">3</td><td class="added">2024-03-05 07:08</td></tr></table>`
 
 /** The definitions folder (GitHub's listing format) and the synthetic site, on a free port. */
+// `limits` makes the site answer 429, as a site that rations its traffic; `asked` counts its searches.
+const stub = { limits: false, asked: 0 }
 function mock() {
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url, 'http://x')
@@ -44,7 +46,11 @@ function mock() {
     }
     if (pathname === '/more/other.yml') return response.end(html.replace('id: examplehtml', 'id: exampleother').replace('name: Example HTML', 'name: Example Other'))
     if (pathname.startsWith('/defs/')) return response.end(FILES[pathname.slice(6)] ?? '')
-    if (pathname === '/search.php') return response.end(RESULTS)
+    if (pathname === '/search.php') {
+      stub.asked++
+      if (stub.limits) response.statusCode = 429
+      return response.end(stub.limits ? 'Too many requests' : RESULTS)
+    }
     response.statusCode = 404
     response.end()
   })
@@ -146,6 +152,28 @@ async function run(name, site) {
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await page.getByText('The.Matrix.1999.1080p.BluRay.x264-E2E').waitFor()
     await page.screenshot({ path: `${out}/indexer-catalog-${name}-search.png` })
+
+    step('a site that limits its traffic rests from the server, not from a person')
+    // Each search has its own words: the same words again aren't asked twice.
+    stub.limits = true
+    await page.getByLabel('Try a search').fill('the matrix')
+    const limited = page.waitForResponse((r) => r.url().includes('/releases/search'))
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await limited
+    await page.reload()
+    await row.getByText(/Resting: searches by the server resume at .+ Your own searches still go through\./).waitFor()
+    const before = stub.asked
+    await page.getByRole('button', { name: /See what your indexers find/ }).click()
+    await page.getByLabel('Try a search').fill('neo')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    for (let i = 0; stub.asked === before && i < 100; i++) await page.waitForTimeout(100)
+    if (stub.asked === before) throw new Error('a person\'s search did not reach the resting site')
+    stub.limits = false
+    await page.getByLabel('Try a search').fill('trinity')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await page.getByText('The.Matrix.1999.1080p.BluRay.x264-E2E').waitFor()
+    await page.reload()
+    await row.getByText(/Resting:/).waitFor({ state: 'detached' })
 
     step('the sources: the first one is listed, with its sites')
     await page.getByRole('button', { name: /Site definitions/ }).click()

@@ -660,6 +660,10 @@ pub async fn update(
         site::Site::sign_out(id);
         // Another address or sign-in: the rest earned by the old one doesn't apply.
         state.budgets.forget(id);
+        sqlx::query("UPDATE indexers SET rests_until = NULL WHERE id = ?")
+            .bind(id)
+            .execute(&state.db)
+            .await?;
         check(&state, id).await?;
     }
     Ok(Json(find(&state, id).await?))
@@ -782,22 +786,28 @@ pub async fn search_all(
         let Ok((id, priority, result)) = done else {
             continue;
         };
-        let error = match result {
+        // The rest kept for a restart: ended by an answer, set by a rate limit or challenge.
+        let (error, rest) = match result {
             Ok(found) => {
                 state.budgets.record(id, Outcome::Ok);
                 releases.extend(found.into_iter().map(|r| (priority, r)));
-                None
+                (None, "clear".to_owned())
             }
             Err(e) => {
-                state.budgets.record(id, budget::outcome_of(&e));
-                Some(format!("{e:#}"))
+                let rest = state.budgets.record(id, budget::outcome_of(&e));
+                let rest = rest.map_or("keep".to_owned(), |r| format!("+{} seconds", r.as_secs()));
+                (Some(format!("{e:#}")), rest)
             }
         };
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE indexers SET last_error = ?, last_checked_at = {NOW} WHERE id = ?"
+            "UPDATE indexers SET last_error = ?1, last_checked_at = {NOW},
+                    rests_until = CASE ?3 WHEN 'keep' THEN rests_until WHEN 'clear' THEN NULL
+                                  ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?3) END
+             WHERE id = ?2"
         )))
         .bind(error)
         .bind(id)
+        .bind(rest)
         .execute(&state.db)
         .await?;
     }

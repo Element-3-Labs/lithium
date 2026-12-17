@@ -780,7 +780,7 @@ pub async fn search_one(
     let wanted = monitor::find(&state.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let grabbed = monitor::search_entry(&state, &wanted)
+    let grabbed = monitor::search_entry(&state, &wanted, crate::acquire::budget::Origin::Direct)
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     Ok(Json(SearchOutcome { grabbed }))

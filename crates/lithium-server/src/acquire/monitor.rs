@@ -10,6 +10,8 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use sqlx::types::Json as DbJson;
 use tracing::{info, warn};
+
+use crate::acquire::budget::Origin;
 use utoipa::ToSchema;
 
 use super::decide::{self, Existing, ProfileRules};
@@ -442,20 +444,19 @@ pub fn search_query(wanted: &Wanted) -> SearchQuery {
     }
 }
 
-async fn search(state: &AppState, query: SearchQuery) -> Result<Vec<Release>> {
-    crate::api::indexers::search_all(
-        state,
-        &query,
-        crate::acquire::budget::Origin::Direct,
-        None,
-        false,
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!("{e}"))
+async fn search(state: &AppState, query: SearchQuery, origin: Origin) -> Result<Vec<Release>> {
+    crate::api::indexers::search_all(state, &query, origin, None, false)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 /// Searches the indexers for everything an entry is missing, and grabs what fits. Returns the grabbed titles.
-pub async fn search_entry(state: &AppState, wanted: &Wanted) -> Result<Vec<String>> {
+/// `origin`: `Direct` for a person's Search now, `Automatic` for the server's own (resting indexers skipped).
+pub async fn search_entry(
+    state: &AppState,
+    wanted: &Wanted,
+    origin: Origin,
+) -> Result<Vec<String>> {
     let Some(rules) = rules(state, wanted).await? else {
         return Ok(Vec::new());
     };
@@ -466,7 +467,7 @@ pub async fn search_entry(state: &AppState, wanted: &Wanted) -> Result<Vec<Strin
         if !target.searchable(&wanted.kind, &today) {
             return Ok(grabbed);
         }
-        let releases = search(state, search_query(wanted)).await?;
+        let releases = search(state, search_query(wanted), origin).await?;
         let releases = releases
             .into_iter()
             .filter(|r| names(&r.info, wanted) && release_target(&r.info, &wanted.kind).is_some())
@@ -507,7 +508,7 @@ pub async fn search_entry(state: &AppState, wanted: &Wanted) -> Result<Vec<Strin
         // A pack only replaces episodes that are all missing, so upgrades go episode by episode.
         let all_missing = season_all_missing(&state.db, wanted, season, &today).await?;
         if episodes.len() >= PACK_FROM && all_missing {
-            let packs = search(state, query(season, None))
+            let packs = search(state, query(season, None), origin)
                 .await?
                 .into_iter()
                 .filter(|r| {
@@ -534,7 +535,7 @@ pub async fn search_entry(state: &AppState, wanted: &Wanted) -> Result<Vec<Strin
         }
         for t in episodes {
             let episode = t.episode.unwrap_or(0);
-            let releases = search(state, query(season, Some(episode)))
+            let releases = search(state, query(season, Some(episode)), origin)
                 .await?
                 .into_iter()
                 .filter(|r| {
@@ -579,7 +580,7 @@ async fn season_all_missing(
 /// Checks the indexers' recent releases against every monitored entry.
 pub async fn rss(state: &AppState) -> Result<usize> {
     refresh_stale(state).await;
-    let releases = search(state, SearchQuery::default()).await?;
+    let releases = search(state, SearchQuery::default(), Origin::Automatic).await?;
     if releases.is_empty() {
         return Ok(0);
     }
@@ -920,7 +921,7 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
     match job {
         Job::Entry(id) => {
             if let Some(wanted) = find(&state.db, id).await? {
-                search_entry(state, &wanted).await?;
+                search_entry(state, &wanted, Origin::Automatic).await?;
             }
         }
         Job::AllMissing => {
@@ -930,7 +931,7 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
                     .await?;
             for id in ids {
                 if let Some(wanted) = find(&state.db, id).await? {
-                    search_entry(state, &wanted).await?;
+                    search_entry(state, &wanted, Origin::Automatic).await?;
                 }
             }
         }
