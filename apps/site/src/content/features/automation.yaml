@@ -36,6 +36,7 @@ sections:
   - heading: Sources are yours to choose
     body: Lithium ships with no content sources. You decide where it looks, by adding the sources you have the right to use, such as your own media, public-domain and Creative Commons collections, or services you subscribe to.
     points:
+      - Add, change or remove your sources of site definitions at any time; the sites you added stay
       - Each source says whether its releases may be streamed without keeping them
       - Choose how often the wanted list is checked
       - Titles leave the wanted list once they're in at the quality you want, and a show once it has ended

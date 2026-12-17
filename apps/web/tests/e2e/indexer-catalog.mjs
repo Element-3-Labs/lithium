@@ -1,7 +1,8 @@
 // Sites from definitions: Alex opens Add a site, is asked for a definitions link first, pastes the
 // one this script serves, finds the synthetic HTML site, sees its settings (a select and a note),
 // adds and tests it, then finds its release with Try a search. An unsupported site (a captcha at
-// sign-in) is listed but can't be chosen. Everything is synthetic, from crates/lithium-server/tests/fixtures/cardigann.
+// sign-in) is listed but can't be chosen. Then the sources themselves: a second one added (the same
+// link twice is refused), changed, one that can't be read says so, and both removed; the added site stays. Everything is synthetic, from crates/lithium-server/tests/fixtures/cardigann.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/indexer-catalog.mjs
 // The server has an `alex` / "a long password" owner.
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -36,6 +37,12 @@ function mock() {
       response.setHeader('content-type', 'application/json')
       return response.end(JSON.stringify(Object.keys(FILES).map((name) => ({ name, sha: name, download_url: `${origin}/defs/${name}` }))))
     }
+    // A second folder, with one site of its own.
+    if (pathname === '/more/') {
+      response.setHeader('content-type', 'application/json')
+      return response.end(JSON.stringify([{ name: 'other.yml', sha: 'other', download_url: `${origin}/more/other.yml` }]))
+    }
+    if (pathname === '/more/other.yml') return response.end(html.replace('id: examplehtml', 'id: exampleother').replace('name: Example HTML', 'name: Example Other'))
     if (pathname.startsWith('/defs/')) return response.end(FILES[pathname.slice(6)] ?? '')
     if (pathname === '/search.php') return response.end(RESULTS)
     response.statusCode = 404
@@ -62,7 +69,7 @@ async function run(name, site) {
   for (const indexer of await api('/indexers', { token })) {
     if (indexer.kind === 'cardigann') await api(`/indexers/${indexer.id}`, { method: 'DELETE', token })
   }
-  await api('/settings/indexers', { method: 'PUT', token, body: { definitions_source: '' } })
+  for (const source of (await api('/indexers/sources', { token })).sources) await api(`/indexers/sources/${source.id}`, { method: 'DELETE', token })
   const { public_key: key } = await api('/health')
 
   const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
@@ -82,8 +89,8 @@ async function run(name, site) {
     await page.goto(`${base}/server/${key}/settings/indexers`)
     await page.getByRole('button', { name: 'Add a site' }).click()
     const adding = page.getByRole('region', { name: 'Add a site' })
-    await adding.getByLabel('Site definitions').fill(`${site}/defs/`)
-    await adding.getByRole('button', { name: 'Save' }).click()
+    await adding.getByLabel('Add a source').fill(`${site}/defs/`)
+    await adding.getByRole('button', { name: 'Add', exact: true }).click()
 
     step('the list shows both sites; the unsupported one says why and can’t be chosen')
     const sites = adding.getByRole('list', { name: 'Sites' })
@@ -139,6 +146,59 @@ async function run(name, site) {
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await page.getByText('The.Matrix.1999.1080p.BluRay.x264-E2E').waitFor()
     await page.screenshot({ path: `${out}/indexer-catalog-${name}-search.png` })
+
+    step('the sources: the first one is listed, with its sites')
+    await page.getByRole('button', { name: /Site definitions/ }).click()
+    const sources = page.getByRole('list', { name: 'Sources' })
+    const first = sources.getByRole('listitem').filter({ hasText: `${site}/defs/` })
+    await first.getByText(/^2 sites, checked/).waitFor()
+
+    step('something that is not a link, and the same link again, are refused')
+    const add = async (url) => {
+      await page.getByLabel('Add a source').fill(url)
+      await page.getByRole('button', { name: 'Add', exact: true }).click()
+    }
+    await add('ftp://example.org/defs')
+    await page.getByRole('alert').getByText(/Enter a link/).waitFor()
+    await add(`${site}/defs/`)
+    await page.getByRole('alert').getByText(/already in the list/).waitFor()
+
+    step('a second source that can’t be read says so, and the first keeps its sites')
+    await add(`${site}/missing/`)
+    const second = sources.getByRole('listitem').nth(1)
+    await second.getByText(/Couldn’t refresh/).waitFor({ timeout: 15_000 })
+    await first.getByText(/^2 sites, checked/).waitFor()
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-sources.png` })
+
+    step('Edit changes its link, and its site joins the list of sites')
+    await second.getByRole('button', { name: /^Edit/ }).click()
+    const changing = page.getByRole('dialog', { name: 'Edit the source' })
+    await changing.getByLabel('Link or folder').fill(`${site}/more/`)
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-source-edit.png` })
+    await changing.getByRole('button', { name: 'Save' }).click()
+    await changing.waitFor({ state: 'detached' })
+    await second.getByText(/^1 site, checked/).waitFor({ timeout: 15_000 })
+    await page.getByRole('button', { name: 'Add a site' }).click()
+    await sites.getByRole('button', { name: /Example Other/ }).waitFor()
+    await sites.getByRole('button', { name: /Example HTML/ }).waitFor()
+
+    step('Remove asks first; its sites leave the list, the one added stays and works')
+    const remove = async (row) => {
+      await row.getByRole('button', { name: /^Remove/ }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click()
+    }
+    await first.getByRole('button', { name: /^Remove/ }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Keep it' }).click()
+    await first.waitFor()
+    await remove(first)
+    await first.waitFor({ state: 'detached' })
+    await adding.getByLabel('Find a site').click()
+    await sites.getByRole('button', { name: /Example HTML/ }).waitFor({ state: 'detached' })
+    await sites.getByRole('button', { name: /Example Other/ }).waitFor()
+    await remove(sources.getByRole('listitem').first())
+    await sources.waitFor({ state: 'detached' })
+    await row.getByRole('button', { name: 'Test' }).click()
+    await page.getByText('Example HTML works.').last().waitFor()
   } catch (e) {
     await page.screenshot({ path: `${out}/indexer-catalog-${name}-failed-step.png` })
     throw new Error(`[${name}] ${current}: ${e.message}`)

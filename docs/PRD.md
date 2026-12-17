@@ -265,7 +265,7 @@ The core stays **content-neutral**. Everything that points at specific content s
 
 ### 6.2 Built-in generic connectors (protocols only, content-neutral)
 - **Torznab / Newznab** clients: the user enters their own indexer URL and key (e.g. their own Prowlarr/Jackett, or a private tracker's API).
-- **Cardigann** engine: runs the YAML site definitions Jackett and Prowlarr use, so sites are added from a list in Settings → Indexers with no indexer proxy to install. The admin sets the definitions source (a link to a folder of definitions); there is no default, and none is suggested.
+- **Cardigann** engine: runs the YAML site definitions Jackett and Prowlarr use, so sites are added from a list in Settings → Indexers with no indexer proxy to install. The admin adds, changes and removes the definitions sources (each a link to a folder of definitions); there is no default, and none is suggested.
 - These are protocols, like the *arr apps support them. No indexer definitions, definitions sources or URLs ship with the core.
 
 ### 6.3 Expected first-party-optional and community addons

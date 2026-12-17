@@ -19,9 +19,13 @@ Lithium ships with no indexers and no site list. You decide where it looks, by a
 
 In the list, a switch turns an indexer off without removing it.
 
-## The definitions source
+## The definitions sources
 
-Before you can add a site, Lithium needs to know where your definitions are. The first time you press **Add a site**, it asks for **Site definitions**: a link to a folder of definitions (a GitHub folder works), or a folder on the server. Lithium shows how many sites it found, and checks the folder for changes every day, or now with **Refresh now**. The same setting stays at the bottom of the Indexers page.
+Before you can add a site, Lithium needs to know where your definitions are. The first time you press **Add a site**, it asks for a source: a link to a folder of definitions (a GitHub folder works), or a folder on the server.
+
+**Site definitions**, on the Indexers page, lists your sources. Add as many as you like, and use **Edit** to change a link or **Remove** to take one away. Each shows how many sites it gave and when it was checked, or why it couldn't be read; its last list is kept. Lithium checks them for changes every day, or now with **Refresh now**.
+
+When several sources define the same site, the first one in the list is used. Sites you added stay when you change or remove a source.
 
 ## Adding a site
 

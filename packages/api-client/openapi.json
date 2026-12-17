@@ -3835,7 +3835,7 @@
         "tags": [
           "acquisition"
         ],
-        "summary": "The sites the definitions source offers (admins).",
+        "summary": "The sites the definitions sources offer, each once (admins).",
         "operationId": "list_indexer_catalog",
         "responses": {
           "200": {
@@ -3871,7 +3871,7 @@
         "tags": [
           "acquisition"
         ],
-        "summary": "Refreshes the catalog from the definitions source now, in the background (admins).",
+        "summary": "Refreshes the catalog from every definitions source now, in the background (admins).",
         "operationId": "refresh_indexer_catalog",
         "responses": {
           "202": {
@@ -3953,6 +3953,231 @@
           }
         },
         "x-scope": "read",
+        "x-admin": true
+      }
+    },
+    "/api/v1/indexers/sources": {
+      "get": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "The sources of site definitions, in the order they were added (admins). None by default. A site\nseveral of them define is taken from the first.",
+        "operationId": "list_definition_sources",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionSources"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Adds a source of site definitions and reads it, in the background (admins).",
+        "operationId": "create_definition_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutDefinitionSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/indexers/sources/{id}": {
+      "put": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Changes a source's link and reads it again, in the background (admins). Sites added from it stay.",
+        "operationId": "update_definition_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Source id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutDefinitionSource"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionSource"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      },
+      "delete": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Removes a source; its sites leave the catalog, those already added stay (admins).",
+        "operationId": "delete_definition_source",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Source id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
         "x-admin": true
       }
     },
@@ -24643,6 +24868,61 @@
           }
         }
       },
+      "DefinitionSource": {
+        "type": "object",
+        "description": "Where site definitions come from: a link to a folder of them (a GitHub folder, or a listing in\nGitHub's format), one definition's link, or a folder on the server.",
+        "required": [
+          "id",
+          "url",
+          "definitions"
+        ],
+        "properties": {
+          "definitions": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many definitions it gave."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last refresh failed; its last definitions are kept."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refreshed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "DefinitionSources": {
+        "type": "object",
+        "required": [
+          "sources",
+          "refreshing"
+        ],
+        "properties": {
+          "refreshing": {
+            "type": "boolean",
+            "description": "Whether they are being read now."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DefinitionSource"
+            }
+          }
+        }
+      },
       "DeleteAccount": {
         "type": "object",
         "required": [
@@ -26912,36 +27192,6 @@
         "type": "object",
         "description": "Settings shared by all indexers.",
         "properties": {
-          "definitions_count": {
-            "type": "integer",
-            "format": "int64",
-            "description": "How many definitions the catalog holds (read-only)."
-          },
-          "definitions_error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why the last refresh failed (read-only)."
-          },
-          "definitions_refreshed_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "When the definitions were last refreshed (read-only)."
-          },
-          "definitions_refreshing": {
-            "type": "boolean",
-            "description": "Whether a refresh is running (read-only)."
-          },
-          "definitions_source": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Where site definitions come from: a link to a folder of them (a GitHub folder, or a\nlisting in GitHub's format), one definition's link, or a folder on the server. None by\ndefault. Left out of an update: unchanged; empty: removed."
-          },
           "solver_url": {
             "type": [
               "string",
@@ -32111,6 +32361,18 @@
             "type": "number",
             "format": "double",
             "description": "Playback position in seconds."
+          }
+        }
+      },
+      "PutDefinitionSource": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A link (http or https) or a folder on the server."
           }
         }
       },

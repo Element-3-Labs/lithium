@@ -174,43 +174,47 @@ fn captcha_site() -> String {
     )
 }
 
-async fn settings(app: &Router, owner: &str) -> Value {
+async fn sources(app: &Router, owner: &str) -> Value {
+    json(call(app, Method::GET, SOURCES, Some(owner), None).await).await
+}
+
+const SOURCES: &str = "/api/v1/indexers/sources";
+
+/// Adds a source and waits for its refresh.
+async fn add_source(app: &Router, owner: &str, url: &str) -> Value {
+    let body = Some(json!({ "url": url }));
+    let r = call(app, Method::POST, SOURCES, Some(owner), body).await;
+    assert_eq!(r.status(), StatusCode::CREATED);
+    let id = json(r).await["id"].clone();
+    let all = refreshed(app, owner).await;
+    let added = all.as_array().unwrap().iter().find(|s| s["id"] == id);
+    added.unwrap().clone()
+}
+
+/// The sources, once none is being read.
+async fn refreshed(app: &Router, owner: &str) -> Value {
+    for _ in 0..100 {
+        let s = sources(app, owner).await;
+        if s["refreshing"] == false {
+            return s["sources"].clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the catalog never refreshed");
+}
+
+async fn catalog(app: &Router, owner: &str) -> Value {
     json(
         call(
             app,
             Method::GET,
-            "/api/v1/settings/indexers",
+            "/api/v1/indexers/catalog",
             Some(owner),
             None,
         )
         .await,
     )
     .await
-}
-
-/// Sets the source and waits for its refresh.
-async fn set_source(app: &Router, owner: &str, source: &str) -> Value {
-    let r = call(
-        app,
-        Method::PUT,
-        "/api/v1/settings/indexers",
-        Some(owner),
-        Some(json!({ "definitions_source": source })),
-    )
-    .await;
-    assert_eq!(r.status(), StatusCode::OK);
-    refreshed(app, owner).await
-}
-
-async fn refreshed(app: &Router, owner: &str) -> Value {
-    for _ in 0..100 {
-        let s = settings(app, owner).await;
-        if s["definitions_refreshing"] == false && s["definitions_refreshed_at"].is_string() {
-            return s;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
-    panic!("the catalog never refreshed");
 }
 
 async fn add_site(app: &Router, owner: &str, id: &str, settings: Value) -> (StatusCode, Value) {
@@ -243,8 +247,8 @@ async fn the_catalog_comes_from_the_source_and_keeps_up_with_it() {
         ],
     );
 
-    let s = settings(&app, &owner).await;
-    assert_eq!(s["definitions_source"], Value::Null, "no source by default");
+    let s = sources(&app, &owner).await;
+    assert_eq!(s["sources"], json!([]), "no source by default");
     let r = call(
         &app,
         Method::GET,
@@ -255,9 +259,9 @@ async fn the_catalog_comes_from_the_source_and_keeps_up_with_it() {
     .await;
     assert_eq!(json(r).await, json!([]));
 
-    let s = set_source(&app, &owner, &format!("{base}/defs/")).await;
-    assert_eq!(s["definitions_error"], Value::Null, "{s}");
-    assert_eq!(s["definitions_count"], 3);
+    let s = add_source(&app, &owner, &format!("{base}/defs/")).await;
+    assert_eq!(s["error"], Value::Null, "{s}");
+    assert_eq!(s["definitions"], 3);
     let catalog = json(
         call(
             &app,
@@ -371,7 +375,7 @@ async fn the_catalog_comes_from_the_source_and_keeps_up_with_it() {
     let s = refreshed(&app, &owner).await;
     assert_eq!(mock.downloads.load(Ordering::SeqCst), before + 1);
     assert_eq!(
-        s["definitions_count"], 2,
+        s[0]["definitions"], 2,
         "the removed definition left the catalog"
     );
     let catalog = json(
@@ -390,11 +394,8 @@ async fn the_catalog_comes_from_the_source_and_keeps_up_with_it() {
 
     // An unreachable source keeps the list and says why.
     put_files(&mock, &[]);
-    let s = set_source(&app, &owner, "http://127.0.0.1:9/defs/").await;
-    assert!(
-        s["definitions_error"].as_str().unwrap().contains("reach"),
-        "{s}"
-    );
+    let s = add_source(&app, &owner, "http://127.0.0.1:9/defs/").await;
+    assert!(s["error"].as_str().unwrap().contains("reach"), "{s}");
     let indexers =
         json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
     assert_eq!(
@@ -418,7 +419,7 @@ async fn sites_search_alongside_each_other_and_keep_secrets() {
             ("signin-site.yml", "s1", SIGNIN_SITE),
         ],
     );
-    set_source(&app, &owner, &format!("{base}/defs/")).await;
+    add_source(&app, &owner, &format!("{base}/defs/")).await;
 
     let (_, html) = add_site(
         &app,
@@ -536,7 +537,7 @@ async fn a_signed_in_site_signs_in_again_and_resolves_its_download_pages() {
     let mock = Shared::default();
     let base = serve(Arc::clone(&mock)).await;
     put_files(&mock, &[("signin-site.yml", "s1", SIGNIN_SITE)]);
-    set_source(&app, &owner, &format!("{base}/defs/")).await;
+    add_source(&app, &owner, &format!("{base}/defs/")).await;
     let (_, site) = add_site(
         &app,
         &owner,
@@ -598,8 +599,9 @@ async fn stored_definitions_are_judged_again() {
     let (state, _dir) = common::state().await;
     let xml = include_str!("../fixtures/cardigann/xml-site.yml");
     sqlx::query(
-        "INSERT INTO indexer_definitions (id, sha, yaml, name, description, language, type, unsupported, fetched_at)
-         VALUES ('examplexml', 'old', ?, 'Example XML', '', 'en-US', 'public', 'xml responses', '2026-01-01')",
+        "INSERT INTO indexer_definition_sources (id, url, created_at) VALUES (1, '/defs', '2026-01-01');
+         INSERT INTO indexer_definitions (id, source_id, sha, yaml, name, description, language, type, unsupported, fetched_at)
+         VALUES ('examplexml', 1, 'old', ?, 'Example XML', '', 'en-US', 'public', 'xml responses', '2026-01-01')",
     )
     .bind(xml)
     .execute(&state.db)
@@ -618,4 +620,98 @@ async fn stored_definitions_are_judged_again() {
         0,
         "nothing left to change"
     );
+}
+
+/// Several sources: each is added, changed and removed on its own; a site two of them define comes
+/// from the first, and an added site stays through it all.
+#[tokio::test]
+async fn sources_are_added_changed_and_removed() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (first, second) = (Shared::default(), Shared::default());
+    let one = format!("{}/defs/", serve(Arc::clone(&first)).await);
+    let base = serve(Arc::clone(&second)).await;
+    let two = format!("{base}/defs/");
+    put_files(&first, &[("html-site.yml", "h1", HTML_SITE)]);
+    let other = HTML_SITE.replace("name: Example HTML", "name: Second HTML");
+    put_files(
+        &second,
+        &[
+            ("html-site.yml", "h2", &other),
+            ("json-site.yml", "j1", JSON_SITE),
+        ],
+    );
+    let names = async || -> Vec<String> {
+        let list = catalog(&app, &owner).await;
+        let names = list.as_array().unwrap().iter();
+        names
+            .map(|e| e["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let send = async |method: Method, path: &str, token: &str, url: Option<&str>| {
+        let body = url.map(|url| json!({ "url": url }));
+        call(&app, method, path, Some(token), body).await.status()
+    };
+
+    let a = add_source(&app, &owner, &one).await;
+    let b = add_source(&app, &owner, &two).await;
+    assert_eq!(
+        (&a["definitions"], &b["definitions"]),
+        (&json!(1), &json!(2))
+    );
+    assert_eq!(names().await, ["Example HTML", "Example JSON"]);
+    let link = json!({ "sitelink": format!("{base}/") });
+    let (status, added) = add_site(&app, &owner, "examplehtml", link).await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+
+    // Refused: not a link, one already there (also by a change), one that isn't, anyone but an admin.
+    let path = |s: &Value| format!("{SOURCES}/{}", s["id"]);
+    assert_eq!(
+        send(Method::POST, SOURCES, &owner, Some("ftp://x")).await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        send(Method::POST, SOURCES, &owner, Some(&one)).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        send(Method::PUT, &path(&b), &owner, Some(&one)).await,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        send(Method::DELETE, &format!("{SOURCES}/99"), &owner, None).await,
+        StatusCode::NOT_FOUND
+    );
+    let (_, user) = create_user(&app, &owner, "sam", "user").await;
+    assert_eq!(
+        send(Method::GET, SOURCES, &user, None).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(Method::DELETE, &path(&a), &user, None).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // The first one gone, the site comes from the second; with a link that fails, it has no list.
+    assert_eq!(
+        send(Method::DELETE, &path(&a), &owner, None).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(names().await, ["Example JSON", "Second HTML"]);
+    assert_eq!(
+        send(Method::PUT, &path(&b), &owner, Some("http://127.0.0.1:9/")).await,
+        StatusCode::OK
+    );
+    let s = refreshed(&app, &owner).await;
+    assert_eq!(s[0]["definitions"], 0);
+    assert!(s[0]["error"].as_str().unwrap().contains("reach"), "{s}");
+    assert_eq!(
+        send(Method::DELETE, &path(&b), &owner, None).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(names().await.is_empty());
+    let indexers =
+        json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
+    assert_eq!(indexers[0]["definition_id"], "examplehtml");
 }

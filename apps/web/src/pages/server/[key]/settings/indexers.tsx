@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import GrabButton, { toastGrabbed } from '@/components/GrabButton'
 import LanguageChecks from '@/components/LanguageChecks'
-import { AddSite, DefinitionsSource, SiteFields } from '@/components/IndexerSites'
+import { AddSite, DefinitionSources, SiteFields, useDefinitionSources } from '@/components/IndexerSites'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
@@ -32,6 +32,11 @@ const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url:
 const searchTypes = (indexer: Indexer) =>
   [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
 
+function definitionsStatus({ sources }: Schemas['DefinitionSources']): string {
+  if (!sources.length) return 'No source yet'
+  return `${sources.length} ${sources.length === 1 ? 'source' : 'sources'}${sources.some((s) => s.error) ? ' · some fail' : ''}`
+}
+
 const pill =
   'cursor-pointer rounded-full border px-4 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-surface-raised has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring'
 
@@ -45,7 +50,7 @@ export default function Page() {
   const [form, setForm] = useState(blank)
   const [error, setError] = useState('')
   const [solverUrl, setSolverUrl] = useState('')
-  const [settings, setSettings] = useState<Schemas['IndexerSettings'] | null>(null)
+  const definitions = useDefinitionSources()
   const [addingSite, setAddingSite] = useState(false)
   /** The site being edited: its settings' values. */
   const [siteValues, setSiteValues] = useState<SettingValues>({})
@@ -73,7 +78,6 @@ export default function Page() {
       await load()
       setProfiles(await unwrap(api().GET('/api/v1/quality-profiles')))
       const shared = await unwrap(api().GET('/api/v1/settings/indexers'))
-      setSettings(shared)
       setSolverUrl(shared.solver_url ?? '')
     })()
   }, [])
@@ -484,10 +488,10 @@ export default function Page() {
         </DialogContent>
       </Dialog>
 
-      {addingSite && settings ? (
+      {addingSite && definitions.list ? (
         <AddSite
-          settings={settings}
-          onSettings={setSettings}
+          list={definitions.list}
+          onSourcesChanged={definitions.reload}
           onCancel={() => setAddingSite(false)}
           onAdded={(saved) => {
             setAddingSite(false)
@@ -498,7 +502,7 @@ export default function Page() {
         />
       ) : (
         <div className="mt-6 flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={startAddingSite} disabled={!settings}>
+          <Button variant="secondary" onClick={startAddingSite} disabled={!definitions.list}>
             <Plus /> Add a site
           </Button>
           <Button variant="ghost" onClick={startAdding}>
@@ -531,9 +535,14 @@ export default function Page() {
       </form>
       </SettingsSection>
 
-      {settings && (
-        <SettingsSection icon={BookOpen} title="Site definitions" status="Where site definitions come from">
-          <DefinitionsSource settings={settings} onSaved={setSettings} />
+      {definitions.list && (
+        <SettingsSection
+          icon={BookOpen}
+          title="Site definitions"
+          status={definitionsStatus(definitions.list)}
+          warning={!definitions.list.refreshing && definitions.list.sources.some((s) => !!s.error)}
+        >
+          <DefinitionSources list={definitions.list} onChanged={definitions.reload} />
         </SettingsSection>
       )}
 

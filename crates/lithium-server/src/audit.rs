@@ -148,6 +148,24 @@ pub const ACTIONS: &[Action] = &[
     ),
     action("POST /indexers", Settings, "Added an indexer", None),
     action(
+        "POST /indexers/sources",
+        Settings,
+        "Added a source of site definitions",
+        None,
+    ),
+    action(
+        "PUT /indexers/sources/{id}",
+        Settings,
+        "Changed a source of site definitions",
+        None,
+    ),
+    action(
+        "DELETE /indexers/sources/{id}",
+        Settings,
+        "Removed a source of site definitions",
+        None,
+    ),
+    action(
         "PATCH /indexers/{id}",
         Settings,
         "Changed indexer",

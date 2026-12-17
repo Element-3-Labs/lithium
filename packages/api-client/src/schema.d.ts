@@ -1176,7 +1176,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The sites the definitions source offers (admins). */
+        /** The sites the definitions sources offer, each once (admins). */
         get: operations["list_indexer_catalog"];
         put?: never;
         post?: never;
@@ -1195,7 +1195,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Refreshes the catalog from the definitions source now, in the background (admins). */
+        /** Refreshes the catalog from every definitions source now, in the background (admins). */
         post: operations["refresh_indexer_catalog"];
         delete?: never;
         options?: never;
@@ -1215,6 +1215,45 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sources of site definitions, in the order they were added (admins). None by default. A site
+         *     several of them define is taken from the first.
+         */
+        get: operations["list_definition_sources"];
+        put?: never;
+        /** Adds a source of site definitions and reads it, in the background (admins). */
+        post: operations["create_definition_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/sources/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes a source's link and reads it again, in the background (admins). Sites added from it stay. */
+        put: operations["update_definition_source"];
+        post?: never;
+        /** Removes a source; its sites leave the catalog, those already added stay (admins). */
+        delete: operations["delete_definition_source"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6820,6 +6859,28 @@ export interface components {
             /** Format: int64 */
             score: number;
         };
+        /**
+         * @description Where site definitions come from: a link to a folder of them (a GitHub folder, or a listing in
+         *     GitHub's format), one definition's link, or a folder on the server.
+         */
+        DefinitionSource: {
+            /**
+             * Format: int64
+             * @description How many definitions it gave.
+             */
+            definitions: number;
+            /** @description Why the last refresh failed; its last definitions are kept. */
+            error?: string | null;
+            /** Format: int64 */
+            id: number;
+            refreshed_at?: string | null;
+            url: string;
+        };
+        DefinitionSources: {
+            /** @description Whether they are being read now. */
+            refreshing: boolean;
+            sources: components["schemas"]["DefinitionSource"][];
+        };
         DeleteAccount: {
             password: string;
         };
@@ -7642,23 +7703,6 @@ export interface components {
         IndexerKind: "torznab" | "newznab" | "cardigann";
         /** @description Settings shared by all indexers. */
         IndexerSettings: {
-            /**
-             * Format: int64
-             * @description How many definitions the catalog holds (read-only).
-             */
-            definitions_count?: number;
-            /** @description Why the last refresh failed (read-only). */
-            definitions_error?: string | null;
-            /** @description When the definitions were last refreshed (read-only). */
-            definitions_refreshed_at?: string | null;
-            /** @description Whether a refresh is running (read-only). */
-            definitions_refreshing?: boolean;
-            /**
-             * @description Where site definitions come from: a link to a folder of them (a GitHub folder, or a
-             *     listing in GitHub's format), one definition's link, or a folder on the server. None by
-             *     default. Left out of an update: unchanged; empty: removed.
-             */
-            definitions_source?: string | null;
             /** @description A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off. */
             solver_url?: string | null;
         };
@@ -9543,6 +9587,10 @@ export interface components {
              * @description Playback position in seconds.
              */
             position: number;
+        };
+        PutDefinitionSource: {
+            /** @description A link (http or https) or a folder on the server. */
+            url: string;
         };
         PutProfile: {
             /** @description Only movies and shows with one of these tags are shown; null or missing for no such limit. */
@@ -14113,6 +14161,175 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CatalogSite"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_definition_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionSources"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_definition_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDefinitionSource"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionSource"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_definition_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutDefinitionSource"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionSource"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_definition_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Source id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
