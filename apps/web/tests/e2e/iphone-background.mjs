@@ -77,10 +77,13 @@ async function listen(what, sound, seconds) {
   if (!(beats.at(-1)?.time > 3)) fail(`nothing plays: ${JSON.stringify(beats.at(-1) ?? 'the page never loaded')}`)
 
   step(`${what}: another app in front for ${seconds} s`)
-  const left = Date.now()
+  const launched = Date.now()
   simctl('launch', device, 'com.apple.Preferences')
+  // A slow simulator brings the other app forward seconds later: the time away counts from the page hidden.
+  for (let i = 0; i < 60 && !beats.some((b) => b.at > launched && b.hidden); i++) await wait(1)
+  const left = beats.find((b) => b.at > launched && b.hidden)?.at ?? fail(`the app never left the screen: ${JSON.stringify(beats.at(-1))}`)
   await wait(seconds)
-  const log = (predicate) => simctl('spawn', device, 'log', 'show', '--style', 'compact', '--info', '--last', `${Math.ceil((Date.now() - left) / 1000) + 3}s`, '--predicate', predicate)
+  const log = (predicate) => simctl('spawn', device, 'log', 'show', '--style', 'compact', '--info', '--last', `${Math.ceil((Date.now() - launched) / 1000) + 3}s`, '--predicate', predicate)
 
   const states = [...log(`process == "runningboardd" AND eventMessage CONTAINS "${id}" AND eventMessage CONTAINS "Calculated state"`).matchAll(/^\S+ (\S+).*?Calculated state for (?:app|xpcservice)<([\w.]+).*?: (running-\w+)/gm)]
   if (!states.some(([, , name]) => name === id)) fail('iOS’s log says nothing about the app: this can’t tell whether it was suspended')
@@ -90,7 +93,8 @@ async function listen(what, sound, seconds) {
   const away = beats.filter((b) => b.at > left + 5000)
   // A page out of sight has its timers slowed to one every 2 s.
   if (away.length < seconds / 3) fail(`the page slept: ${away.length} signs of life in ${seconds} s`)
-  if (away.some((b) => !b.hidden)) fail('the app never left the screen')
+  const shownAgain = away.filter((b) => !b.hidden)
+  if (shownAgain.length) fail(`the app came back on screen ${shownAgain.length} times, first at ${Math.round((shownAgain[0].at - left) / 1000)} s`)
   // Songs of 45 s, one after another, with no more than a breath between them.
   const songs = [...new Set(away.map((b) => b.song))]
   const expected = Math.floor(seconds / 45)
