@@ -111,7 +111,7 @@ export async function checkDesktopUpdate(manual = false) {
 }
 
 /** Installs the update with a progress bar in its note, then restarts the app. */
-async function installDesktopUpdate(version: string) {
+export async function installDesktopUpdate(version: string) {
   const [{ listen }, { invoke }, { toast }, { Progress }] = await Promise.all([
     import('@tauri-apps/api/event'),
     import('@tauri-apps/api/core'),
