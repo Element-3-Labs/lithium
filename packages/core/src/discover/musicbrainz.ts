@@ -20,7 +20,7 @@ const TRIES = 5
  * Lithium server matching music on the same network, say) went over its rate: then it's tried
  * again later, and every other call waits too.
  */
-const musicbrainz = <T>(path: string) =>
+const musicbrainz = <T>(path: string, tries = TRIES) =>
   cached(`mb ${path}`, async () => {
     const url = `${API}${path}${path.includes('?') ? '&' : '?'}fmt=json`
     for (let attempt = 1; ; attempt++) {
@@ -28,7 +28,7 @@ const musicbrainz = <T>(path: string) =>
       try {
         return await getJson<T>(url)
       } catch (e) {
-        if (attempt === TRIES || !String(e).includes('answered 503')) throw e
+        if (attempt === tries || !String(e).includes('answered 503')) throw e
         const wait = 2000 * 2 ** (attempt - 1)
         next = Math.max(next, Date.now() + wait)
       }
@@ -115,7 +115,8 @@ export async function albumOrArtist(mbid: string): Promise<Detail | null> {
     // for albums iTunes doesn't sell.
     const tracks = await albumTracks(album.artist ?? '', album.title, locale().region)
     if (tracks.length) return { ...album, tracks }
-    const releases = await musicbrainz<{ releases?: Release[] }>(`/release?release-group=${id}&inc=recordings&status=official&limit=10`).catch(() => null)
+    // Tried twice only: the album shows without its tracks rather than wait for them.
+    const releases = await musicbrainz<{ releases?: Release[] }>(`/release?release-group=${id}&inc=recordings&status=official&limit=10`, 2).catch(() => null)
     return { ...album, tracks: parseTracks(releases?.releases ?? []) }
   }
   const artist = await musicbrainz<Artist>(`/artist/${id}?inc=genres`)

@@ -13,12 +13,22 @@ export function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   return value
 }
 
+/** A provider that says nothing for this long counts as unreachable. */
+const PATIENCE = 15_000
+
 /** JSON of a GET; `null` on 404. */
 export async function getJson<T>(url: string, init?: RequestInit): Promise<T | null> {
-  const response = await fetch(url, init)
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`)
-  return (await response.json()) as T
+  // Not AbortSignal.timeout: not every React Native has it.
+  const stop = new AbortController()
+  const timer = setTimeout(() => stop.abort(), PATIENCE)
+  try {
+    const response = await fetch(url, { ...init, signal: stop.signal })
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`)
+    return (await response.json()) as T
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** A title from a provider, as Discover shows it. */

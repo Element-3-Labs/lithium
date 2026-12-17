@@ -214,6 +214,25 @@ describe('Discover search', () => {
     expect(fetched).toEqual([])
   })
 
+  it('shows an album soon when MusicBrainz keeps refusing its tracks, and gives up on a silent one', async () => {
+    const { albumOrArtist } = await import('../src/discover/musicbrainz')
+    vi.useFakeTimers()
+    const album = '11111111-2222-4333-8444-555555555555'
+    const asked = serve({ '/release-group/': { id: album, title: 'Nightfall' }, '/release?': 'fail', 'itunes.apple.com': { results: [] } })
+    const start = Date.now()
+    const shown = albumOrArtist(album)
+    await vi.runAllTimersAsync()
+    expect(await shown).toMatchObject({ title: 'Nightfall', tracks: [] })
+    expect(asked.filter((url) => url.includes('/release?'))).toHaveLength(2)
+    expect(Date.now() - start).toBeLessThan(10_000)
+
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted')))))
+    const silent = expect(albumOrArtist('99999999-2222-4333-8444-555555555555')).rejects.toThrow('aborted')
+    await vi.runAllTimersAsync()
+    await silent
+    vi.useRealTimers()
+  })
+
   it('takes shows from TVmaze without a key, and albums and artists from MusicBrainz', async () => {
     key = ''
     serve({

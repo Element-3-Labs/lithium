@@ -19,6 +19,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - On iPhone, music plays on with the app out of sight or the phone locked (with the next iPhone build).
 - A click outside the open list of sites reaches its button.
 - A rating, a match or details changed while a title's page was reloading show at once.
+- In Discover and the Calendar, an album's page no longer waits over a minute when MusicBrainz is busy: it shows without its tracks, or offers **Try again**.
 
 ## 0.9.0 — 2026-12-16
 
