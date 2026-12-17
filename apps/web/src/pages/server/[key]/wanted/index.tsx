@@ -1,8 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
 import { plural, unwrap } from '@lithium/core'
-import { Disc3, Film, Plus, Search, Tv, X } from 'lucide-react'
+import { Disc3, Film, MicVocal, Plus, Search, Tv, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { toast } from 'sonner'
 import WantedAddDialog from '@/components/WantedAddDialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -26,11 +27,12 @@ function caption(e: Schemas['WantedEntry']) {
   return WANTED_STATUS[e.status].label
 }
 
-/** The artists followed for new albums (Monitored on an artist, or a Lidarr import), on the Music tab. */
-function MonitoredArtists() {
+/** The artists followed for new albums (Add an artist, Monitored on an artist, or a Lidarr import), on the Music tab. */
+function MonitoredArtists({ version }: { version: number }) {
   const [artists, setArtists] = useState<Schemas['MonitoredArtist'][]>([])
   const load = () => void unwrap(api().GET('/api/v1/monitored-artists')).then(setArtists)
-  useEffect(load, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` asks for the list again
+  useEffect(load, [version])
   async function remove(artist: Schemas['MonitoredArtist']) {
     await unwrap(api().DELETE('/api/v1/monitored-artists/{id}', { params: { path: { id: artist.id } } }))
     load()
@@ -68,6 +70,9 @@ export default function Wanted() {
   const kind: WantedKind = KINDS.find((k) => k.value === searchParams.get('kind'))?.value ?? 'movie'
   const [entries, setEntries] = useState<Schemas['WantedEntry'][] | null>(null)
   const [adding, setAdding] = useState(false)
+  const [addingArtist, setAddingArtist] = useState(false)
+  /** Bumped when an artist is followed, to list them again. */
+  const [artistsVersion, setArtistsVersion] = useState(0)
 
   async function load() {
     setEntries(await unwrap(api().GET('/api/v1/wanted', { params: { query: { kind } } })))
@@ -103,6 +108,11 @@ export default function Wanted() {
           <Button variant="secondary" onClick={() => void searchAll()}>
             <Search /> Search all missing
           </Button>
+          {kind === 'album' && (
+            <Button variant="secondary" onClick={() => setAddingArtist(true)}>
+              <MicVocal /> Add an artist
+            </Button>
+          )}
           <Button onClick={() => setAdding(true)}>{addLabel}</Button>
         </div>
       </header>
@@ -131,13 +141,20 @@ export default function Wanted() {
               {
                 movie: 'No movies wanted yet. Add one, and Lithium searches your indexers and downloads it in the quality you chose.',
                 show: 'No shows wanted yet. Add one, and Lithium gets its episodes, including new ones as they air.',
-                album: 'No albums wanted yet. Add one, and Lithium searches your indexers for it in the formats you chose.',
+                album: 'No albums wanted yet. Add one, or an artist to get their albums, and Lithium searches your indexers for them in the formats you chose.',
               }[kind]
             }
           </p>
-          <Button variant="secondary" onClick={() => setAdding(true)}>
-            {addLabel}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => setAdding(true)}>
+              {addLabel}
+            </Button>
+            {kind === 'album' && (
+              <Button variant="secondary" onClick={() => setAddingArtist(true)}>
+                <MicVocal /> Add an artist
+              </Button>
+            )}
+          </div>
         </div>
       ) : (
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-6 gap-y-8">
@@ -164,9 +181,18 @@ export default function Wanted() {
         </ul>
       )}
 
-      {kind === 'album' && <MonitoredArtists />}
+      {kind === 'album' && <MonitoredArtists version={artistsVersion} />}
 
       <WantedAddDialog open={adding} onOpenChange={setAdding} kind={kind} onAdded={(e) => void navigate(serverPath(key, `/wanted/${e.id}`))} />
+      <WantedAddDialog
+        open={addingArtist}
+        onOpenChange={setAddingArtist}
+        kind="artist"
+        onArtistAdded={(a) => {
+          setArtistsVersion((v) => v + 1)
+          toast.success(`${a.name} is monitored: their albums join Wanted.`)
+        }}
+      />
     </div>
   )
 }

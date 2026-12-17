@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Disc3, Film, Tv } from 'lucide-react'
+import { Disc3, Film, MicVocal, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -16,19 +16,21 @@ import { sizedSrc } from '@/lib/image'
 
 type Monitor = 'all' | 'future' | 'none'
 
-/** Find a movie (TMDB), show (TVmaze) or album (MusicBrainz) and put it on the wanted list. */
+/** Find a movie (TMDB), show (TVmaze) or album (MusicBrainz) and put it on the wanted list; or an artist (MusicBrainz) to follow for their albums. */
 export default function WantedAddDialog({
   open,
   onOpenChange,
   kind,
   preset,
   onAdded,
+  onArtistAdded,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  kind: WantedKind
+  kind: WantedKind | 'artist'
   preset?: Schemas['Discovered'] | null
   onAdded?: (entry: Schemas['WantedEntry']) => void
+  onArtistAdded?: (artist: Schemas['MonitoredArtist']) => void
 }) {
   const key = useServerKey()
   const libraries = useLibraries().libraries.filter((l) => l.server === key)
@@ -43,7 +45,8 @@ export default function WantedAddDialog({
   const [profileId, setProfileId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const libraryKind = LIBRARY_KIND[kind]
+  const artist = kind === 'artist'
+  const libraryKind = LIBRARY_KIND[artist ? 'album' : kind]
   const fitting = libraries.filter((l) => l.kind === libraryKind)
   const noun = kind
   const libraryProfile = profiles.find((p) => p.id === fitting.find((l) => l.id === libraryId)?.quality_profile_id)
@@ -84,12 +87,18 @@ export default function WantedAddDialog({
     setSaving(true)
     setError('')
     try {
-      const entry = await unwrap(
-        api().POST('/api/v1/wanted', {
-          body: { kind, provider_id: chosen.provider_id, library_id: libraryId, monitor, search: searchNow, quality_profile_id: profileId },
-        }),
-      )
-      onAdded?.(entry)
+      if (kind === 'artist') {
+        if (monitor === 'none') return
+        onArtistAdded?.(await unwrap(api().POST('/api/v1/monitored-artists', { body: { mbid: chosen.provider_id, library_id: libraryId, monitor, quality_profile_id: profileId } })))
+      } else {
+        onAdded?.(
+          await unwrap(
+            api().POST('/api/v1/wanted', {
+              body: { kind, provider_id: chosen.provider_id, library_id: libraryId, monitor, search: searchNow, quality_profile_id: profileId },
+            }),
+          ),
+        )
+      }
       onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
@@ -98,15 +107,17 @@ export default function WantedAddDialog({
     }
   }
 
-  const Icon = { movie: Film, show: Tv, album: Disc3 }[kind]
+  const Icon = { movie: Film, show: Tv, album: Disc3, artist: MicVocal }[kind]
+  const article = kind === 'album' || artist ? 'an' : 'a'
+  const thumb = kind === 'album' ? 'aspect-square' : artist ? 'aspect-square rounded-full' : 'aspect-[2/3]'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="text-xl">{chosen ? `Add ${chosen.title}` : `Add ${kind === 'album' ? 'an' : 'a'} ${noun}`}</DialogTitle>
+          <DialogTitle className="text-xl">{chosen ? `Add ${chosen.title}` : `Add ${article} ${noun}`}</DialogTitle>
           <DialogDescription>
-            {chosen ? 'Choose where it goes and what to look for.' : { movie: 'Search TMDB by title.', show: 'Search TVmaze by name.', album: 'Search MusicBrainz by album or artist.' }[kind]}
+            {chosen ? (artist ? 'Choose where their albums go and which to get.' : 'Choose where it goes and what to look for.') : { movie: 'Search TMDB by title.', show: 'Search TVmaze by name.', album: 'Search MusicBrainz by album or artist.', artist: 'Search MusicBrainz for an artist or a band.' }[kind]}
           </DialogDescription>
         </DialogHeader>
 
@@ -119,7 +130,7 @@ export default function WantedAddDialog({
                 void search()
               }}
             >
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} required aria-label={`${noun} title`} placeholder={{ movie: 'The Matrix', show: 'Breaking Bad', album: 'Sia 1000 Forms of Fear' }[kind]} className="h-11" />
+              <Input value={query} onChange={(e) => setQuery(e.target.value)} required aria-label={artist ? 'Artist name' : `${noun} title`} placeholder={{ movie: 'The Matrix', show: 'Breaking Bad', album: 'Sia 1000 Forms of Fear', artist: 'Daft Punk' }[kind]} className="h-11" />
               <Button type="submit" variant="secondary" className="h-11" disabled={searching}>
                 Search
               </Button>
@@ -143,10 +154,10 @@ export default function WantedAddDialog({
                           referrerPolicy="no-referrer"
                           loading="lazy"
                           onError={(e) => e.currentTarget.removeAttribute('src')}
-                          className={cn('w-12 shrink-0 rounded bg-surface-raised object-cover', kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')}
+                          className={cn('w-12 shrink-0 rounded bg-surface-raised object-cover', thumb)}
                         />
                       ) : (
-                        <span className={cn('grid w-12 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground', kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')}>
+                        <span className={cn('grid w-12 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground', thumb)}>
                           <Icon className="size-5" />
                         </span>
                       )}
@@ -154,7 +165,7 @@ export default function WantedAddDialog({
                         <span className="font-medium">{r.title}</span>
                         {!!r.year && <span className="text-muted-foreground"> ({r.year})</span>}
                         {r.artist && <span className="block text-sm text-muted-foreground">{r.artist}</span>}
-                        {r.wanted_id != null && <span className="ml-2 text-sm text-muted-foreground">Already wanted</span>}
+                        {r.wanted_id != null && <span className="ml-2 text-sm text-muted-foreground">{artist ? 'Already monitored' : 'Already wanted'}</span>}
                         {r.overview && <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{r.overview}</span>}
                       </span>
                     </button>
@@ -175,7 +186,7 @@ export default function WantedAddDialog({
             <div className="flex flex-col gap-2">
               <Label htmlFor="wanted-library">Library</Label>
               {!fitting.length ? (
-                <p className="text-sm text-danger">Add a {{ movie: 'Movies', show: 'TV Shows', album: 'Music' }[kind]} library first.</p>
+                <p className="text-sm text-danger">Add a {{ movie: 'Movies', show: 'TV Shows', album: 'Music', artist: 'Music' }[kind]} library first.</p>
               ) : (
                 <Choice
                   id="wanted-library"
@@ -212,7 +223,24 @@ export default function WantedAddDialog({
                 ))}
               </fieldset>
             )}
-            {monitor !== 'none' && (
+            {artist && (
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-sm font-medium">Albums to get</legend>
+                {(
+                  [
+                    { value: 'all', label: 'All their albums' },
+                    { value: 'future', label: 'Only new albums, from now on' },
+                  ] as const
+                ).map((m) => (
+                  <label key={m.value} className="flex cursor-pointer items-center gap-3 py-1">
+                    <input type="radio" name="wanted-monitor" value={m.value} checked={monitor === m.value} onChange={() => setMonitor(m.value)} className="accent-[var(--primary)]" />
+                    {m.label}
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {/* An artist's albums are searched as they join Wanted. */}
+            {monitor !== 'none' && !artist && (
               <label className="flex cursor-pointer items-center gap-3 text-sm">
                 <input type="checkbox" checked={searchNow} onChange={(e) => setSearchNow(e.target.checked)} className="size-4 accent-[var(--primary)]" /> Start looking right away
               </label>

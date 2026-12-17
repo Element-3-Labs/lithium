@@ -175,6 +175,27 @@ async fn mb_release_group(Query(q): Q) -> Response {
     axum::Json(json!({ "release-groups": groups })).into_response()
 }
 
+fn sia() -> Value {
+    json!({ "id": "a-sia", "name": "Sia", "score": 100, "disambiguation": "Australian singer" })
+}
+
+async fn mb_artist_search(Query(q): Q) -> Response {
+    let found = if q.get("query").is_some_and(|q| q.contains("Sia")) {
+        json!([sia()])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "artists": found })).into_response()
+}
+
+async fn mb_artist(Path(id): Path<String>) -> Response {
+    if id == "a-sia" {
+        axum::Json(sia()).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
 async fn mb_release_group_by_id(Path(id): Path<String>) -> Response {
     if id == "rg-sia" {
         axum::Json(sia_album()).into_response()
@@ -354,6 +375,8 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/tmdb/search/movie", get(tmdb_search))
         .route("/mb/release-group", get(mb_release_group))
         .route("/mb/release-group/{id}", get(mb_release_group_by_id))
+        .route("/mb/artist", get(mb_artist_search))
+        .route("/mb/artist/{id}", get(mb_artist))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
         .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
         .route("/tmdb/discover/movie", get(tmdb_discover))
@@ -2117,6 +2140,85 @@ async fn monitored_turns_on_and_off_on_a_movie_and_follows_an_artist() {
         )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn an_artist_found_on_musicbrainz_is_followed_from_wanted() {
+    let f = fixture(true).await;
+    let (status, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=artist&q=Sia",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(
+        (
+            &found[0]["provider_id"],
+            &found[0]["title"],
+            &found[0]["overview"],
+            &found[0]["wanted_id"]
+        ),
+        (
+            &json!("a-sia"),
+            &json!("Sia"),
+            &json!("Australian singer"),
+            &Value::Null
+        )
+    );
+
+    let add = |body: Value| f.send(Method::POST, "/api/v1/monitored-artists", Some(body));
+    // Bad choices are refused before anything is asked of MusicBrainz.
+    let (status, _) =
+        add(json!({ "mbid": "a-sia", "library_id": f.music, "monitor": "some" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) =
+        add(json!({ "mbid": "a-sia", "library_id": f.movies, "monitor": "all" })).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a movie library takes no albums"
+    );
+    let (status, _) =
+        add(json!({ "mbid": "a-nobody", "library_id": f.music, "monitor": "all" })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Every album of theirs joins Wanted, in the music library; the name is MusicBrainz's.
+    let (status, artist) =
+        add(json!({ "mbid": "a-sia", "library_id": f.music, "monitor": "all" })).await;
+    assert_eq!(status, StatusCode::CREATED, "{artist}");
+    assert_eq!(
+        (&artist["name"], &artist["monitor"]),
+        (&json!("Sia"), &json!("all"))
+    );
+    f.state.monitor.wait_idle().await;
+    let albums: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT provider_id, library_id FROM wanted WHERE kind = 'album' ORDER BY provider_id",
+    )
+    .fetch_all(&f.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        albums,
+        vec![
+            ("rg-sia".to_owned(), f.music),
+            ("rg-sia-next".to_owned(), f.music)
+        ]
+    );
+
+    // Followed once: again is a conflict, and the search says so.
+    let (status, _) =
+        add(json!({ "mbid": "a-sia", "library_id": f.music, "monitor": "future" })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=artist&q=Sia",
+            None,
+        )
+        .await;
+    assert_eq!(found[0]["wanted_id"], artist["id"]);
 }
 
 #[tokio::test]

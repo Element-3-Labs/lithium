@@ -17,6 +17,7 @@ use crate::api::wanted::{self, monitor_title};
 use crate::auth::Admin;
 use crate::auth::NOW;
 use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::metadata::musicbrainz;
 
 /// Whether an item is monitored.
 #[derive(Debug, Serialize, ToSchema)]
@@ -232,6 +233,69 @@ pub async fn artists(
             .fetch_all(&state.db)
             .await?,
     ))
+}
+
+/// An artist to follow, found on MusicBrainz.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AddArtist {
+    /// MusicBrainz artist id.
+    pub mbid: String,
+    /// The music library their albums go to.
+    pub library_id: i64,
+    /// `all` (every album of theirs) or `future` (released from now on).
+    pub monitor: String,
+    /// Their albums' quality profile; none: the library's.
+    pub quality_profile_id: Option<i64>,
+}
+
+/// Follows an artist who may not be in a library yet: their albums missing from it join the
+/// wanted list (all of them, or those released from now on) and are searched.
+#[utoipa::path(operation_id = "add_monitored_artist", post, path = "/monitored-artists", tag = "monitoring",
+    request_body = AddArtist,
+    responses((status = 201, body = MonitoredArtist), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem), (status = 409, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
+pub async fn add_artist(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<AddArtist>,
+) -> Result<(StatusCode, Json<MonitoredArtist>), ApiError> {
+    if !matches!(body.monitor.as_str(), "all" | "future") {
+        return Err(ApiError::BadRequest("monitor must be all or future".into()));
+    }
+    if let Some(id) = body.quality_profile_id {
+        crate::api::quality_profiles::find(&state, id)
+            .await
+            .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
+    }
+    // The name comes from MusicBrainz, which also proves the id.
+    let artist = musicbrainz::artist(&state.metadata.http, &body.mbid)
+        .await
+        .map_err(|e| {
+            ApiError::Rejected(
+                StatusCode::BAD_GATEWAY,
+                format!("the provider can't be reached: {e:#}"),
+            )
+        })?
+        .ok_or(ApiError::NotFound)?;
+    if !follow_artist(
+        &state,
+        &body.mbid,
+        &artist.title,
+        body.library_id,
+        &body.monitor,
+        body.quality_profile_id,
+    )
+    .await?
+    {
+        return Err(ApiError::Conflict(format!(
+            "{} is already monitored",
+            artist.title
+        )));
+    }
+    let added = sqlx::query_as("SELECT id, name, mbid, library_id, monitor, added_at, checked_at FROM monitored_artists WHERE mbid = ?")
+        .bind(&body.mbid)
+        .fetch_one(&state.db)
+        .await?;
+    Ok((StatusCode::CREATED, Json(added)))
 }
 
 /// Stops following an artist; their albums already wanted stay.

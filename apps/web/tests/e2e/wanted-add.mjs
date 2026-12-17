@@ -1,8 +1,9 @@
 // Wanted: Alex adds a movie and a show to his wanted list from TMDB and TVmaze, and follows an
-// artist from their page, whose new albums then join Wanted. Each shows on the Wanted page.
+// artist from their page, whose new albums then join Wanted. Each shows on the Wanted page. Then he
+// follows an artist who isn't in his library (Justice), found on MusicBrainz from Add an artist.
 // Usage: BASE_URL=http://localhost:18802 ARTIST=… OUT_DIR=… node tests/e2e/wanted-add.mjs
 // The server has a TMDB key, an `alex` owner, Movies, TV Shows and Music libraries, and the artist ARTIST
-// (Daft Punk) matched to MusicBrainz. TMDB and TVmaze are live. Chrome only.
+// (Daft Punk) matched to MusicBrainz. TMDB, TVmaze and MusicBrainz are live. Chrome only.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
@@ -77,6 +78,30 @@ try {
   await followed.waitFor({ state: 'detached' })
   await page.goto(`${base}/title/s-${key}-${artist}`)
   await page.getByRole('switch', { name: 'Monitored', checked: false }).waitFor()
+
+  step('Add an artist on the Music tab: Justice, from MusicBrainz, new albums only')
+  await page.goto(`${wanted}?kind=album`)
+  await page.getByRole('main').getByRole('button', { name: 'Add an artist' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('textbox', { name: 'Artist name' }).fill('Justice')
+  await dialog.getByRole('button', { name: 'Search' }).click()
+  await dialog.getByRole('button', { name: /^Justice\b/ }).first().click({ timeout: 30_000 })
+  await dialog.getByRole('radio', { name: 'Only new albums, from now on' }).check()
+  await page.screenshot({ path: `${out}/wanted-add-artist-dialog.png` })
+  await dialog.getByRole('button', { name: 'Add artist', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  const listed = page.getByRole('region', { name: 'Monitored artists' })
+  await listed.getByRole('button', { name: 'Stop monitoring Justice' }).waitFor()
+  await page.screenshot({ path: `${out}/wanted-add-artist.png` })
+
+  step('searched again, Justice is already monitored; stopped, the list empties')
+  await page.getByRole('main').getByRole('button', { name: 'Add an artist' }).first().click()
+  await dialog.getByRole('textbox', { name: 'Artist name' }).fill('Justice')
+  await dialog.getByRole('button', { name: 'Search' }).click()
+  await dialog.getByRole('button', { name: /^Justice\b.*Already monitored/ }).first().waitFor({ timeout: 30_000 })
+  await page.keyboard.press('Escape')
+  await listed.getByRole('button', { name: 'Stop monitoring Justice' }).click()
+  await listed.waitFor({ state: 'detached' })
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   console.log('wanted-add: ok')

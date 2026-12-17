@@ -525,7 +525,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(wanted::search_every))
         .routes(routes!(wanted::releases))
         .routes(routes!(monitoring::get, monitoring::set))
-        .routes(routes!(monitoring::artists))
+        .routes(routes!(monitoring::artists, monitoring::add_artist))
         .routes(routes!(monitoring::remove_artist))
         .routes(routes!(requests::search))
         .routes(routes!(requests::list, requests::create))
@@ -753,6 +753,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /models/local",
     "POST /models/catalog",
     "POST /models/{id}/test",
+    "POST /monitored-artists",
     "POST /network-shares",
     "POST /network-shares/test",
     "POST /network-shares/{id}/check",

@@ -7,6 +7,7 @@ sections:
     body: Add a movie, a show or an artist to your wanted list. Lithium tracks release dates and new episodes and looks for them as soon as they're out.
     points:
       - Every episode, future episodes only, or just the ones you choose
+      - Follow an artist or a band you don't have yet, for all their albums or only new ones
       - A calendar of upcoming episodes and releases
       - Upgrades when a better version of something you have appears
     shot: wanted

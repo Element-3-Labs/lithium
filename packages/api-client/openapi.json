@@ -1510,13 +1510,13 @@
         "tags": [
           "monitoring"
         ],
-        "summary": "Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums) for titles to add.",
+        "summary": "Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums, artists) for titles to add.",
         "operationId": "discover_search",
         "parameters": [
           {
             "name": "kind",
             "in": "query",
-            "description": "`movie` (TMDB), `show` (TVmaze) or `album` (MusicBrainz).",
+            "description": "`movie` (TMDB), `show` (TVmaze), `album` or `artist` (MusicBrainz).",
             "required": true,
             "schema": {
               "type": "string"
@@ -12901,6 +12901,77 @@
         },
         "x-scope": "read",
         "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "Follows an artist who may not be in a library yet: their albums missing from it join the\nwanted list (all of them, or those released from now on) and are searched.",
+        "operationId": "add_monitored_artist",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddArtist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoredArtist"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
       }
     },
     "/api/v1/monitored-artists/{id}": {
@@ -21480,6 +21551,38 @@
           }
         }
       },
+      "AddArtist": {
+        "type": "object",
+        "description": "An artist to follow, found on MusicBrainz.",
+        "required": [
+          "mbid",
+          "library_id",
+          "monitor"
+        ],
+        "properties": {
+          "library_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The music library their albums go to."
+          },
+          "mbid": {
+            "type": "string",
+            "description": "MusicBrainz artist id."
+          },
+          "monitor": {
+            "type": "string",
+            "description": "`all` (every album of theirs) or `future` (released from now on)."
+          },
+          "quality_profile_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Their albums' quality profile; none: the library's."
+          }
+        }
+      },
       "AddConnection": {
         "type": "object",
         "required": [
@@ -25778,7 +25881,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Set when it is already on the wanted list."
+            "description": "Set when it is already on the wanted list (an artist: already monitored, the monitored artist's id)."
           },
           "year": {
             "type": [

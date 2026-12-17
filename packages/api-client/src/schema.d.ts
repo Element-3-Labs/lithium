@@ -479,7 +479,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums) for titles to add. */
+        /** Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums, artists) for titles to add. */
         get: operations["discover_search"];
         put?: never;
         post?: never;
@@ -3471,7 +3471,11 @@ export interface paths {
         /** The artists followed for new albums. */
         get: operations["list_monitored_artists"];
         put?: never;
-        post?: never;
+        /**
+         * Follows an artist who may not be in a library yet: their albums missing from it join the
+         *     wanted list (all of them, or those released from now on) and are searched.
+         */
+        post: operations["add_monitored_artist"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5753,6 +5757,23 @@ export interface components {
             user_id?: number | null;
             username: string;
         };
+        /** @description An artist to follow, found on MusicBrainz. */
+        AddArtist: {
+            /**
+             * Format: int64
+             * @description The music library their albums go to.
+             */
+            library_id: number;
+            /** @description MusicBrainz artist id. */
+            mbid: string;
+            /** @description `all` (every album of theirs) or `future` (released from now on). */
+            monitor: string;
+            /**
+             * Format: int64
+             * @description Their albums' quality profile; none: the library's.
+             */
+            quality_profile_id?: number | null;
+        };
         AddConnection: {
             /** @description A friend link: `lithium://join/<server key or public name>/<code>`. */
             link: string;
@@ -7145,7 +7166,7 @@ export interface components {
             title: string;
             /**
              * Format: int64
-             * @description Set when it is already on the wanted list.
+             * @description Set when it is already on the wanted list (an artist: already monitored, the monitored artist's id).
              */
             wanted_id?: number | null;
             /** Format: int64 */
@@ -12636,7 +12657,7 @@ export interface operations {
     discover_search: {
         parameters: {
             query: {
-                /** @description `movie` (TMDB), `show` (TVmaze) or `album` (MusicBrainz). */
+                /** @description `movie` (TMDB), `show` (TVmaze), `album` or `artist` (MusicBrainz). */
                 kind: string;
                 q: string;
             };
@@ -20666,6 +20687,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitoredArtist"][];
+                };
+            };
+        };
+    };
+    add_monitored_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddArtist"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoredArtist"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

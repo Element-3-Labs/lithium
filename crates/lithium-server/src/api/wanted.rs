@@ -24,7 +24,7 @@ use crate::metadata::{musicbrainz, provider_settings, tmdb, tvmaze};
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DiscoverQuery {
-    /// `movie` (TMDB), `show` (TVmaze) or `album` (MusicBrainz).
+    /// `movie` (TMDB), `show` (TVmaze), `album` or `artist` (MusicBrainz).
     pub kind: String,
     pub q: String,
 }
@@ -39,7 +39,7 @@ pub struct Discovered {
     pub year: Option<i64>,
     pub overview: Option<String>,
     pub poster_url: Option<String>,
-    /// Set when it is already on the wanted list.
+    /// Set when it is already on the wanted list (an artist: already monitored, the monitored artist's id).
     pub wanted_id: Option<i64>,
 }
 
@@ -260,7 +260,7 @@ async fn found(state: &AppState, id: i64) -> Result<Wanted, ApiError> {
         .ok_or(ApiError::NotFound)
 }
 
-/// Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums) for titles to add.
+/// Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums, artists) for titles to add.
 #[utoipa::path(operation_id = "discover_search", get, path = "/discover/search", tag = "monitoring", params(DiscoverQuery),
     responses((status = 200, body = Vec<Discovered>), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn discover(
@@ -268,7 +268,38 @@ pub async fn discover(
     _: Admin,
     ApiQuery(query): ApiQuery<DiscoverQuery>,
 ) -> Result<Json<Vec<Discovered>>, ApiError> {
+    if query.kind == "artist" {
+        return Ok(Json(search_artists(&state, &query.q).await?));
+    }
     Ok(Json(search_titles(&state, &query.kind, &query.q).await?))
+}
+
+/// Artists matching `q` on MusicBrainz, each noting whether it is already monitored.
+async fn search_artists(state: &AppState, q: &str) -> Result<Vec<Discovered>, ApiError> {
+    let q = q.trim();
+    if q.is_empty() {
+        return Err(ApiError::BadRequest("q is required".into()));
+    }
+    let found = musicbrainz::artist_candidates(&state.metadata.http, q)
+        .await
+        .map_err(provider_error)?;
+    let mut out = Vec::with_capacity(found.len());
+    for m in found {
+        let wanted_id = sqlx::query_scalar("SELECT id FROM monitored_artists WHERE mbid = ?")
+            .bind(&m.provider_id)
+            .fetch_optional(&state.db)
+            .await?;
+        out.push(Discovered {
+            provider_id: m.provider_id,
+            title: m.title,
+            artist: None,
+            year: m.year,
+            overview: m.overview,
+            poster_url: None,
+            wanted_id,
+        });
+    }
+    Ok(out)
 }
 
 /// Movies (TMDB), shows (TVmaze) or albums (MusicBrainz) matching `q`, each noting whether it is already wanted.
