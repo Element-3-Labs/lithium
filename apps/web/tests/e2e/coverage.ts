@@ -164,6 +164,7 @@ export const coverage: Record<string, Coverage> = {
   'Server problems explained': ['assistant-answers'],
   'Fix mismatched titles': ['assistant-answers'],
   'Your own AI models': ['assistant', 'models'],
+  'Asks before it sends': ['assistant'],
   'AI models on your own server': ['local-models'],
   'AI agents over MCP': ['agents'],
   'Agents drive your apps': ['agents'],

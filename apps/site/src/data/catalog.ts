@@ -247,6 +247,7 @@ export const catalog: Group[] = [
       { title: 'Server problems explained', text: 'Admins ask “why did that download fail?”: it reads the server’s jobs, logs and failures and says it plainly.', href: '/features/agents/' },
       { title: 'Fix mismatched titles', text: 'Admins ask for the right match: it looks the title up and offers Fix the match.', href: '/features/agents/' },
       { title: 'Your own AI models', text: 'Admins connect Claude, OpenAI, Gemini, Mistral, a model on your network or one the server runs; each person can add their own and pick which one answers, and you choose who may use the server’s.', href: '/features/agents/' },
+      { title: 'Asks before it sends', text: 'Before your first question goes to an AI model outside your server, the app says who gets it and asks. Change your mind at any time.', href: '/features/agents/' },
       { title: 'AI models on your own server', text: 'Download a model from a list sized to your server’s memory, and Lithium runs it itself: nothing to install, nothing leaves home, nothing to pay.', href: '/features/agents/' },
       { title: 'AI agents over MCP', text: 'Connect Claude or another agent: it searches, builds playlists, asks for titles and checks downloads.', href: '/features/agents/' },
       { title: 'Agents drive your apps', text: '“Play Sintel on the TV”: an agent can command the Lithium apps you have open, with a Stop button on screen.', href: '/features/agents/' },

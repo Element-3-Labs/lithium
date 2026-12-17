@@ -40,25 +40,29 @@ Open **Settings → Servers → Link a device**: it shows an address and a code.
 
 ## Linking your server with a friend's
 
-When a friend runs Lithium too, link your two servers. Your friend's films, shows and music then appear in your own libraries, for the people you choose. Nobody needs an invite or a second server in their app. It's all set up by the two admins, in **Server → Settings → Linked servers**.
+When a friend runs Lithium too, link your two servers. Your friend's films, shows and music then appear in your own libraries, for the people you choose. Nobody needs an invite or a second server in their app. It's all set up by the two admins, in **Server → Settings → Linked servers**. One code links both ways: each of you picks what the other sees.
 
-### Sharing with a friend's server
+### Making the code
 
-1. Choose **Share with a server**.
+1. Choose **Make a code**.
 2. Pick the libraries their server sees.
 3. Pick how many **streams at once** it can play, and the **quality of each stream**. These spare your upload and your computer.
 4. Choose **Make a link code**, and send the code to your friend's admin. It works once, for a week.
 
-Each linked server is listed with what it plays now and its recent titles, never who watches. **Change** its libraries and limits, or **Remove** it: its people stop seeing your titles.
+Each linked server is listed with what it plays now and its recent titles, never who watches. **Change** its libraries and limits, or **Unlink** it: its people stop seeing your titles, and yours stop seeing theirs.
 
 **They can download files to their server** is off: turn it on to let their admins copy the original files of the libraries they see. What they downloaded stays theirs, even once unlinked. Titles they downloaded are marked **(downloaded)** in the link's recent titles.
 
 Give your server an HTTPS address under **Direct address** (optional), and your friend's apps stream from it directly. Without one, streams go through their own server.
 
-### Showing a friend's server
+### Using a friend's code
 
-1. Paste the code your friend sent in **Link code from the other server**, and choose **Link**.
-2. For each of their libraries, choose where it shows: in one of your libraries of the same kind (their "Films" in your "Movies"), in a new library, or **not shown**.
+1. Paste the code your friend sent in **Link code from the other server**.
+2. Pick the libraries of yours their server sees, with the same limits, and choose **Link**.
+
+### Choosing where their titles show
+
+For each of their libraries, choose where it shows: in one of your libraries of the same kind (their "Films" in your "Movies"), in a new library, or **not shown**.
 
 Their titles then appear in that library, with your own posters and info. A film you both have shows once: the best copy plays, and the title's **⋯** menu offers **Play from** each server. The people who see that library see them, within their age limits. Their progress and watch history stay on your server.
 
