@@ -1,0 +1,199 @@
+import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core'
+import { shell } from './connection'
+import type { AndroidSessionPlugin } from './mediaSession'
+
+/**
+ * The iPhone and iPad app plays its songs itself (AVPlayer: `NativeAudioPlugin` in
+ * SceneDelegate.swift), not in the web view. iOS keeps an app running in the background or locked
+ * only while the app's own process plays: the web view's sound comes from another one, so iOS froze
+ * Lithium some 30 s after the screen locked and the music faded out. The app also keeps this page
+ * awake while a song plays, so the queue goes on.
+ */
+
+/** What a song does, from the app. `load` and `turn` say which `load` and which command it knew of. */
+export type AudioEvent = {
+  id: number
+  load: number
+  turn: number
+  /** `paused` and `playing` also come on their own: a call, headphones unplugged, the lock screen. */
+  type: 'ready' | 'time' | 'playing' | 'waiting' | 'paused' | 'ended' | 'error'
+  time?: number
+  /** Absent for a live station. */
+  duration?: number
+  /** Loaded up to there (seconds). */
+  buffered?: number
+  /** As `MediaError.code`. */
+  code?: number
+  message?: string
+}
+
+export type AudioPort = Pick<AndroidSessionPlugin, 'update' | 'stop'> & {
+  load(options: { id: number; load: number; turn: number; url: string; muted: boolean }): Promise<void>
+  play(options: { id: number; turn: number }): Promise<void>
+  pause(options: { id: number; turn: number }): Promise<void>
+  seek(options: { id: number; turn: number; to: number }): Promise<void>
+  mute(options: { id: number; muted: boolean }): Promise<void>
+  release(options: { id: number }): Promise<void>
+  /** Lets every song go: the page starts over. */
+  reset(): Promise<void>
+  addListener: AndroidSessionPlugin['addListener'] & ((event: 'audio', listener: (event: AudioEvent) => void) => Promise<PluginListenerHandle>)
+}
+
+/** The app's own audio, in the iPhone and iPad app only. */
+export const nativeAudio: AudioPort | null =
+  typeof window === 'undefined' ? null : (shell()?.audio ?? (shell()?.platform === 'ios' && Capacitor.isPluginAvailable('NativeAudio') ? registerPlugin<AudioPort>('NativeAudio') : null))
+
+const listeners = new Map<number, (event: AudioEvent) => void>()
+let last = 0
+
+if (nativeAudio) {
+  void nativeAudio.reset()
+  void nativeAudio.addListener('audio', (event) => listeners.get(event.id)?.(event))
+}
+
+const ranges = (end: number): TimeRanges => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end })
+
+/**
+ * Makes `element` play in the app (`port`) when there is one, else leaves it as it is. It stays an
+ * audio element for everything around it (its place in the page, its events, `paused`,
+ * `currentTime`…), but the web view never gets its `src`.
+ */
+export function playInApp(element: HTMLAudioElement, port = nativeAudio): HTMLAudioElement {
+  if (!port) return element
+  const id = ++last
+  let src = ''
+  let load = 0
+  let turn = 0
+  /** `src` was set and not sent yet: a `load()` right after it is the same load. */
+  let unsent = false
+  let muted = false
+  let paused = true
+  let ended = false
+  let time = 0
+  let duration = NaN
+  let buffered = 0
+  let ready = 0
+  let error: { code: number; message: string } | null = null
+
+  const fire = (type: string) => element.dispatchEvent(new Event(type))
+  const soon = (type: string) => queueMicrotask(() => fire(type))
+  const send = () => {
+    if (!unsent) return
+    unsent = false
+    void port.load({ id, load, turn, url: src, muted })
+  }
+  const restart = () => {
+    load++
+    paused = true
+    ended = false
+    time = buffered = ready = 0
+    duration = NaN
+    error = null
+    unsent = !!src
+    queueMicrotask(send)
+  }
+
+  const heard = (event: AudioEvent) => {
+    if (event.load !== load || unsent) return
+    if (event.duration !== undefined) duration = event.duration
+    if (event.buffered !== undefined) buffered = event.buffered
+    if (event.type === 'ready') {
+      if (event.duration === undefined) duration = Infinity
+      ready = HTMLMediaElement.HAVE_ENOUGH_DATA
+      fire('loadedmetadata')
+      fire('canplay')
+      return
+    }
+    if (event.type === 'error') {
+      error = { code: event.code ?? MediaError.MEDIA_ERR_NETWORK, message: event.message ?? '' }
+      return fire('error')
+    }
+    // Said before the last play, pause or seek reached the app: out of date.
+    if (event.turn !== turn) return
+    if (event.time !== undefined) time = event.time
+    if (event.type === 'time') fire('timeupdate')
+    else if (event.type === 'waiting') {
+      ready = HTMLMediaElement.HAVE_CURRENT_DATA
+      fire('waiting')
+    } else if (event.type === 'playing') {
+      ready = HTMLMediaElement.HAVE_ENOUGH_DATA
+      ended = false
+      if (paused) {
+        paused = false
+        fire('play')
+      }
+      fire('playing')
+    } else if (!paused) {
+      paused = true
+      ended = event.type === 'ended'
+      fire('pause')
+      if (ended) fire('ended')
+    }
+  }
+
+  Object.defineProperties(element, {
+    src: {
+      get: () => src,
+      set: (url: string) => {
+        src = new URL(url, location.href).href
+        listeners.set(id, heard)
+        restart()
+      },
+    },
+    hasAttribute: { value: (name: string) => (name === 'src' ? !!src : HTMLElement.prototype.hasAttribute.call(element, name)) },
+    removeAttribute: { value: (name: string) => (name === 'src' ? void (src = '') : HTMLElement.prototype.removeAttribute.call(element, name)) },
+    load: {
+      value: () => {
+        if (src) return void (unsent || restart())
+        restart()
+        listeners.delete(id)
+        void port.release({ id })
+      },
+    },
+    play: {
+      value: async () => {
+        if (!src) throw new DOMException('No song to play.', 'NotSupportedError')
+        send()
+        if (paused) {
+          paused = false
+          ended = false
+          soon('play')
+          if (ready < HTMLMediaElement.HAVE_FUTURE_DATA) soon('waiting')
+        }
+        await port.play({ id, turn: ++turn })
+      },
+    },
+    pause: {
+      value: () => {
+        if (paused) return
+        paused = true
+        soon('pause')
+        void port.pause({ id, turn: ++turn })
+      },
+    },
+    currentTime: {
+      get: () => time,
+      set: (to: number) => {
+        time = to
+        ended = false
+        send()
+        void port.seek({ id, turn: ++turn, to })
+      },
+    },
+    muted: {
+      get: () => muted,
+      set: (on: boolean) => {
+        muted = on
+        if (src && !unsent) void port.mute({ id, muted })
+      },
+    },
+    paused: { get: () => paused },
+    ended: { get: () => ended },
+    duration: { get: () => duration },
+    readyState: { get: () => ready },
+    error: { get: () => error },
+    buffered: { get: () => ranges(buffered) },
+    seekable: { get: () => ranges(Number.isFinite(duration) ? duration : 0) },
+  })
+  return element
+}

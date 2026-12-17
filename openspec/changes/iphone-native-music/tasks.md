@@ -1,0 +1,6 @@
+- [x] 1 `NativeAudioPlugin`: the songs, the page kept awake, the lock screen
+- [x] 2 `lib/nativeAudio.ts` behind the audio pool, the radio and preview bars, and the media session; unit tests
+- [x] 3 e2e: `apps/web/tests/e2e/iphone-background.mjs` (iOS simulator: fails on 0.9.0) and `iphone-music.mjs` (Chrome)
+- [x] 4 Checked in the simulator on iOS 18.5 and 26.5; the simulator test runs in `lithium-tv-apps.yml`
+- [ ] 5 On a real iPhone: locked for an album, a call, headphones unplugged, AirPlay, CarPlay
+- [ ] 6 In the next release's section of `CHANGELOG.md`: "Music no longer stops on iPhone and iPad when you leave the app or the screen locks: albums and playlists play on, song after song. The lock screen and Control Center always show the song that plays, and their buttons act at once."

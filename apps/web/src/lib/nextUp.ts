@@ -3,6 +3,7 @@ import { type Curve, unwrap } from '@lithium/core'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { hold, release as letPlay } from '@/lib/onePlaying'
 import { appleMobile, browserCapabilities } from '@/lib/capabilities'
+import { nativeAudio } from '@/lib/nativeAudio'
 import { localSession } from '@/lib/offline/player'
 import { absolute, api } from '@/lib/servers'
 
@@ -32,7 +33,8 @@ const WHOLES_KEPT = 5
  * loaded (it then streams as before). `size`: its size in bytes when known.
  */
 export async function wholeSong(url: string, size?: number | null): Promise<string | null> {
-  if (size != null && size > WHOLE_MAX) return null
+  // The app plays from the server and loads far ahead itself: this page's memory means nothing to it.
+  if (nativeAudio || (size != null && size > WHOLE_MAX)) return null
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(120_000) })
     if (!response.ok || Number(response.headers.get('content-length') ?? 0) > WHOLE_MAX) {

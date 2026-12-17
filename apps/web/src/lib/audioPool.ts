@@ -7,6 +7,7 @@
 
 import { wakeAudio } from '@/lib/equalizer'
 import { appleMobile } from '@/lib/capabilities'
+import { nativeAudio, playInApp } from '@/lib/nativeAudio'
 import { ignoreWhen, somethingPlays, track, untrack } from '@/lib/onePlaying'
 
 /** Current, next, previous, one fading out, and a spare. */
@@ -23,7 +24,7 @@ const free: HTMLAudioElement[] = []
 const unlocked = new WeakSet<HTMLMediaElement>()
 
 function make(): HTMLAudioElement {
-  const element = new Audio()
+  const element = playInApp(new Audio())
   element.crossOrigin = 'anonymous'
   element.preload = 'auto'
   // One thing at a time, even out of the page (see `onePlaying`).
@@ -36,6 +37,8 @@ ignoreWhen((media) => free.includes(media as HTMLAudioElement))
 
 /** From inside a click or a key press: fills the pool and unlocks the elements not unlocked yet. */
 function unlock() {
+  // Played by the app: nothing to unlock.
+  if (nativeAudio) return
   wakeAudio()
   // iPhone and iPad show the last element that played on the lock screen: a silent unlock there
   // mid-song would show Play while the song plays. Their next song plays on in its element anyway.

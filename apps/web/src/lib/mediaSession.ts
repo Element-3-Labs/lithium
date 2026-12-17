@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { appleMobile } from './capabilities'
 import { shell } from './connection'
 import { sizedSrc, useImageSrc } from './image'
+import { nativeAudio } from './nativeAudio'
 import { notify } from './notifications'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
@@ -222,9 +223,10 @@ export function useMediaSession(now: NowPlaying | null) {
   useDesktopNowPlaying(on && !!now && isDesktop ? now : null)
   // The desktop app's web view is a Now Playing client too: it gets the same handlers, through the
   // same one-press filter, so whichever of the two macOS sends a key to, it acts once.
-  const active = on && !!now && typeof navigator !== 'undefined' && 'mediaSession' in navigator
-  // The Android app's web view ignores the media session: its own plugin shows the same.
-  const mirrored = on && !!now && !!androidMirror
+  // The Android app's web view ignores the media session: its own plugin shows the same. The iPhone
+  // app plays its songs itself, so it shows them itself too (a film there is the web view's).
+  const mirrored = on && !!now && !!androidMirror && (!nativeAudio || now.kind === 'music')
+  const active = on && !!now && !(nativeAudio && mirrored) && typeof navigator !== 'undefined' && 'mediaSession' in navigator
   // One rendition, big enough for Now Playing and the lock screen.
   const artwork = useImageSrc(active || mirrored ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
   useAndroidSession(mirrored ? now : null, artwork)
@@ -276,7 +278,8 @@ export type AndroidSessionState = {
 export type AndroidSessionPlugin = {
   update(state: AndroidSessionState): Promise<void>
   stop(): Promise<void>
-  requestPermissions(options: { permissions: ['notifications'] }): Promise<unknown>
+  /** Android only. */
+  requestPermissions?(options: { permissions: ['notifications'] }): Promise<unknown>
   addListener(event: 'action', listener: (event: { action: MediaSessionAction; seekTime?: number }) => void): Promise<PluginListenerHandle>
 }
 
@@ -318,7 +321,7 @@ export function createAndroidMirror(plugin: AndroidSessionPlugin, wait = BETWEEN
       // Android 13+ asks once whether the app may show notifications (the media one included on some versions).
       if (!sent && state.playing && !askedNotifications()) {
         markAskedNotifications()
-        void plugin.requestPermissions({ permissions: ['notifications'] }).catch(() => {})
+        void plugin.requestPermissions?.({ permissions: ['notifications'] }).catch(() => {})
       }
       sent = { key, position: state.position, at, paused: !state.playing }
       void plugin.update(state).catch(() => {})
@@ -349,14 +352,15 @@ function markAskedNotifications() {
   }
 }
 
-const androidMirror = shell()?.platform === 'android' ? createAndroidMirror(registerPlugin<AndroidSessionPlugin>('MediaSession')) : null
+const androidMirror = shell()?.platform === 'android' ? createAndroidMirror(registerPlugin<AndroidSessionPlugin>('MediaSession')) : nativeAudio ? createAndroidMirror(nativeAudio) : null
 
-/** A blob: artwork as a data: URL the Android app can read; other URLs as they are. */
+/** A blob: artwork as a data: URL the app can read; other URLs as they are (on iPhone too a data: URL where the page can read it: iOS refuses the app plain http). */
 function useReadableArtwork(src: string | undefined): string | null {
   const [readable, setReadable] = useState<string | null>(null)
   useEffect(() => {
     if (!src) return setReadable(null)
-    if (!src.startsWith('blob:')) return setReadable(src)
+    const blob = src.startsWith('blob:')
+    if (!blob && !nativeAudio) return setReadable(src)
     let live = true
     void fetch(src)
       .then((response) => response.blob())
@@ -370,7 +374,7 @@ function useReadableArtwork(src: string | undefined): string | null {
           }),
       )
       .then((url) => live && setReadable(url))
-      .catch(() => live && setReadable(null))
+      .catch(() => live && setReadable(blob ? null : src))
     return () => {
       live = false
     }
