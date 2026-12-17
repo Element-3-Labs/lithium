@@ -2,10 +2,19 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
-## 0.9.2 — 2026-12-17
+## 0.9.2 — 2026-12-18
+
+### Home
+- **Coming this week, from everywhere or only your libraries:** an **Only my libraries** switch on the row (on by default, remembered on each device; kids' profiles keep their libraries). Off, it lists everything coming out this week, like the Calendar. Each tile marks its day: Today, Tomorrow, then the weekday. On the web and Apple TV.
+
+### Jobs
+- **Job pills say how long is left**, during an AI match run too, and for a model download or an optimized version. The Jobs page and the Lithium Server app show the same time.
 
 ### Desktop app
 - **Install and restart on the About page:** when Check for updates finds a newer Lithium, the About page offers to install it, besides the note.
+
+### Notifications
+- **One notification for a title that arrives in parts:** new titles are announced once their library has been quiet for 10 minutes (6 hours at most), so a show downloaded in several parts is announced once.
 
 ### Fixed
 - **Unlink** a linked server, and **Remove** a profile, work in the desktop app: they ask in the app's own dialog.

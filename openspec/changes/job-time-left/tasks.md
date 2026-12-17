@@ -9,4 +9,4 @@
 - [x] 2.2 e2e `jobs.mjs`, `server-app-jobs.mjs` and `linked-servers.mjs` still pass
 
 ## 3. Release
-- [ ] 3.1 Changelog line at the next release: "Job pills say how long is left, during an AI match run too."
+- [x] 3.1 Changelog line at the next release: "Job pills say how long is left, during an AI match run too."
