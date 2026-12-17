@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { filterReleases, parseMovieReleases, parseMusicReleases, parseScheduleDay, PER_DAY, libraryArtists, weekday, type Release, releaseIsMine } from '../src/discover/calendar'
+import { filterReleases, parseMovieReleases, parseMusicReleases, parseScheduleDay, PER_DAY, libraryArtists, weekday, dayBadge, type Release, releaseIsMine } from '../src/discover/calendar'
 
 const show = (id: number, weight = 0, genres: string[] = []) => ({ id, name: `S${id}`, weight, genres, network: { name: 'HBO' } })
 
@@ -118,5 +118,10 @@ describe('libraryArtists', () => {
 describe('day labels', () => {
   it('reads a day at local midnight', () => {
     expect(weekday('2026-12-07')).toBe(new Date(2026, 11, 7).toLocaleDateString(undefined, { weekday: 'short' }))
+  })
+  it('marks today and tomorrow by name, later days by weekday, across a month end', () => {
+    expect(dayBadge('2026-12-31', '2026-12-31')).toBe('Today')
+    expect(dayBadge('2027-01-01', '2026-12-31')).toBe('Tomorrow')
+    expect(dayBadge('2027-01-02', '2026-12-31')).toBe(weekday('2027-01-02'))
   })
 })

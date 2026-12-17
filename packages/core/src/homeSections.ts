@@ -7,12 +7,12 @@ export type KindsKey = 'comingKinds' | 'topKinds' | 'recentKinds'
 export const ROW_KINDS: Record<KindsKey, readonly HomeKind[]> = { comingKinds: HOME_KINDS, topKinds: ['movie', 'show'], recentKinds: HOME_KINDS }
 
 /** Which Home rows this device shows, how many titles each row holds, and the kinds some rows keep. */
-export type HomeSections = { available: boolean; top: boolean; listened: boolean; recent: boolean; next: boolean; coming: boolean; rediscover: boolean; perRow: number } & Record<KindsKey, HomeKind[]>
+export type HomeSections = { available: boolean; top: boolean; listened: boolean; recent: boolean; next: boolean; coming: boolean; rediscover: boolean; perRow: number; /** Coming this week keeps the person's libraries only. */ comingMine: boolean } & Record<KindsKey, HomeKind[]>
 
 /** The choices offered for titles per row. */
 export const PER_ROW = [10, 20, 30, 50] as const
 
-const DEFAULTS: HomeSections = { available: true, top: true, listened: true, recent: true, next: true, coming: true, rediscover: true, perRow: 20, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show'], recentKinds: [...HOME_KINDS] }
+const DEFAULTS: HomeSections = { available: true, top: true, listened: true, recent: true, next: true, coming: true, rediscover: true, perRow: 20, comingMine: true, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show'], recentKinds: [...HOME_KINDS] }
 
 /** Saved choices over the defaults; anything unreadable falls back to them. */
 export function parseSections(raw: string | null): HomeSections {
@@ -24,7 +24,7 @@ export function parseSections(raw: string | null): HomeSections {
       const offered = ROW_KINDS[key]
       return Array.isArray(list) && offered.some((k) => list.includes(k)) ? offered.filter((k) => list.includes(k)) : DEFAULTS[key]
     }
-    const flag = (key: 'available' | 'top' | 'listened' | 'recent' | 'next' | 'coming' | 'rediscover') => (typeof saved[key] === 'boolean' ? saved[key] : DEFAULTS[key])
+    const flag = (key: 'available' | 'top' | 'listened' | 'recent' | 'next' | 'coming' | 'rediscover' | 'comingMine') => (typeof saved[key] === 'boolean' ? saved[key] : DEFAULTS[key])
     return {
       available: flag('available'),
       top: flag('top'),
@@ -34,6 +34,7 @@ export function parseSections(raw: string | null): HomeSections {
       coming: flag('coming'),
       rediscover: flag('rediscover'),
       perRow: (PER_ROW as readonly number[]).includes(saved.perRow as number) ? (saved.perRow as number) : DEFAULTS.perRow,
+      comingMine: flag('comingMine'),
       comingKinds: kinds('comingKinds'),
       topKinds: kinds('topKinds'),
       recentKinds: kinds('recentKinds'),

@@ -44,7 +44,7 @@ export function useTitleActions(title: Found, { here, request, stream }: TileSta
  * ring, round for artists, square for albums; its pill says whether it's here, streams or was asked for.
  * It opens the title's page (the library's copy when here); holding select opens its menu.
  */
-export const DiscoverTile = memo(function DiscoverTile({ title, status, onFeature, autoFocus }: { title: Found; status: TileStatus; onFeature?: (title: Found, on: boolean) => void; autoFocus?: boolean }) {
+export const DiscoverTile = memo(function DiscoverTile({ title, status, day, onFeature, autoFocus }: { title: Found; status: TileStatus; /** The day it comes out ("Today", "Wed"…), marked on the artwork. */ day?: string; onFeature?: (title: Found, on: boolean) => void; autoFocus?: boolean }) {
   const self = useRef<View>(null)
   const look = useTileFocus()
   const actions = useTitleActions(title, status)
@@ -80,6 +80,11 @@ export const DiscoverTile = memo(function DiscoverTile({ title, status, onFeatur
             <Fallback size={px(32)} color={colors.muted} style={{ opacity: 0.6 }} />
           </View>
           {title.poster ? <AuthImage path={title.poster} width={width} style={{ width: '100%', height: '100%' }} accessibilityLabel={title.title} /> : null}
+          {day ? (
+            <View style={{ position: 'absolute', left: space[2], top: space[2], borderRadius: radius.full, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: space[2], paddingVertical: space[0.5] }}>
+              <Text style={{ fontSize: px(11.2), lineHeight: px(16), fontWeight: '500', letterSpacing: 0.025 * px(11.2), color: 'rgba(255,255,255,0.9)' }}>{day}</Text>
+            </View>
+          ) : null}
           {watched && <WatchedMark />}
           {badge && <TileBadge state={badge} corner />}
       </TileFrame>

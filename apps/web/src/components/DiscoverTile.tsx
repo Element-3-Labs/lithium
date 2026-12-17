@@ -20,6 +20,7 @@ export default function DiscoverTile({
   watched,
   request,
   stream,
+  day,
   onFeature,
 }: {
   title: Found
@@ -29,6 +30,8 @@ export default function DiscoverTile({
   request?: Schemas['RequestState']
   /** A streaming copy: it streams, or is being checked. */
   stream?: 'stream' | 'checking'
+  /** The day it comes out ("Today", "Wed"…), marked on the artwork. */
+  day?: string
   onFeature?: (title: Found | null) => void
 }) {
   const square = title.kind === 'album' || title.kind === 'artist'
@@ -85,6 +88,7 @@ export default function DiscoverTile({
             className="relative size-full object-cover"
           />
         )}
+        {day && <span data-day className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10">{day}</span>}
         {watched && <WatchedMark />}
         {badge && <TileBadge state={badge} />}
       </div>

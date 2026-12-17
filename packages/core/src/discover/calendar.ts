@@ -178,5 +178,7 @@ export function localDate(day: string) {
 /** "Monday 7 December", "Mon", "7", "7 Dec": the calendar's day labels, in the device's language. */
 export const dayLabel = (day: string) => localDate(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 export const weekday = (day: string) => localDate(day).toLocaleDateString(undefined, { weekday: 'short' })
+/** A release's day mark on its tile: Today, Tomorrow, else the short weekday. */
+export const dayBadge = (day: string, today: string) => (day === today ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : weekday(day))
 export const dayOfMonth = (day: string) => localDate(day).getDate()
 export const shortDay = (day: string) => localDate(day).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })

@@ -122,6 +122,29 @@ async function run(name) {
   await page.keyboard.press('Escape')
   await row('Top watched').waitFor()
 
+  step('Coming this week: Only my libraries on at first; switched off, everything coming, each tile marked with its day, kept after a reload')
+  const coming = row('Coming this week')
+  await coming.waitFor()
+  const mine = coming.getByRole('button', { name: 'Only my libraries' })
+  if ((await mine.getAttribute('aria-pressed')) !== 'true') throw new Error('Only my libraries should be on at first')
+  await mine.click()
+  await coming.locator('[data-shape] a').first().waitFor()
+  const days = await coming.evaluate((el) => {
+    const names = Array.from({ length: 7 }, (_, n) => new Date(2026, 11, 7 + n).toLocaleDateString(undefined, { weekday: 'short' }))
+    const tiles = [...el.querySelectorAll('[data-shape]')]
+    const marks = tiles.map((t) => t.querySelector('[data-day]')?.textContent)
+    return { marks, bad: marks.filter((m) => !['Today', 'Tomorrow', ...names].includes(m)) }
+  })
+  if (!days.marks.length || days.bad.length) throw new Error(`tiles without a day mark: ${JSON.stringify(days)}`)
+  await page.reload()
+  await coming.locator('[data-shape] a').first().waitFor()
+  if ((await mine.getAttribute('aria-pressed')) !== 'false') throw new Error('Only my libraries off was not remembered')
+  await shown(page)
+  await coming.scrollIntoViewIfNeeded()
+  await coming.screenshot({ path: `${out}/home-coming-${name}.png` })
+  await mine.click()
+  if ((await mine.getAttribute('aria-pressed')) !== 'true') throw new Error('Only my libraries did not switch back on')
+
   step('sharing off removes the badge')
   await page.goto(`${base}/settings`)
   await page.getByRole('button', { name: /^Privacy/ }).click()

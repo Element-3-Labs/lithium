@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { isoDay, plural, unwrap } from '@lithium/core'
 import { SlidersHorizontal } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { useMaxAge } from '@/components/DiscoverGrid'
 import DiscoverTile from '@/components/DiscoverTile'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
@@ -15,13 +16,13 @@ import SetupBanner from '@/components/SetupBanner'
 import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
-import { filterReleases, libraryArtists, type Release, releaseIsMine, weekday, weekReleases } from '@/lib/calendar'
+import { dayBadge, filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { useKeep, useSaved, useStillRestored } from '@/lib/pageMemory'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
-import { homeSections, PER_ROW, ROW_KINDS } from '@/lib/homeSections'
+import { homeSections, PER_ROW, ROW_KINDS, setHomeSections } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { useComeback, useUnreachable } from '@/lib/reachability'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
@@ -67,6 +68,8 @@ export default function Page() {
   const [sidebar] = useSidebar()
   const signedIn = useServers()
   const sections = homeSections.use()
+  const maxAge = useMaxAge()
+  const today = isoDay(new Date())
   const { featured, featuredServer, featuredImage, feature, featureTitle } = useFocusArtwork()
   // Back to Home: its rows as they were, refreshed in place by the loads below.
   const saved = useSaved<HomeMemory>('home')
@@ -248,7 +251,9 @@ export default function Page() {
     setSeen((current) => new Set([...current, ...rows.map((r) => `${r.server}:${r.request_id}`)]))
     for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
   }
-  const comingHere = filterReleases(coming ?? [], { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
+  // Kids profiles keep their libraries, as on the Calendar.
+  const comingMine = sections.comingMine || maxAge !== null
+  const comingHere = filterReleases(coming ?? [], { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: comingMine, genre: '', network: '' })
   // Until the week and what's here are known, skeletons: "nothing" would be wrong.
   const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
   const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
@@ -343,12 +348,23 @@ export default function Page() {
         />
       )}
 
-      {(comingLoading || comingHere.length > 0) && (
+      {/* Shown whenever the week has releases, so Only my libraries can be switched off. */}
+      {(comingLoading || (coming ?? []).length > 0) && (
         <Row
           id="coming"
           title="Coming this week"
           more={
             <span className="flex items-center gap-5">
+              {maxAge === null && (
+                <button
+                  type="button"
+                  aria-pressed={comingMine}
+                  onClick={() => setHomeSections({ comingMine: !comingMine })}
+                  className={cn('rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors', comingMine ? 'bg-surface-raised font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                >
+                  Only my libraries
+                </button>
+              )}
               <KindToggles setting="comingKinds" />
               <Link to="/calendar" className={link}>
                 Show all
@@ -359,11 +375,12 @@ export default function Page() {
             comingLoading
               ? SKELETONS
               : comingShown.length === 0
-              ? [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">Nothing of these this week.</p>]
+              ? [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">{comingMine && comingHere.length === 0 ? 'Nothing from your libraries this week.' : 'Nothing of these this week.'}</p>]
               : comingShown.slice(0, sections.perRow).map((r) => (
                   <DiscoverTile
                     key={`${r.date}:${r.title.ref}`}
-                    title={{ ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }}
+                    title={r.title}
+                    day={dayBadge(r.date, today)}
                     {...comingStatus.status(r.title)}
                     onFeature={featureTitle}
                   />

@@ -38,7 +38,7 @@ export const catalog: Group[] = [
       { title: 'Because you watched', text: 'Recommendations from what each person in the household watched lately.', href: '/features/discover/' },
       { title: 'Trailers and previews', text: 'Trailers play in Lithium’s own player; albums have 30-second previews.', href: '/features/discover/' },
       { title: 'Pages for everything', text: 'Details, cast, scores and seasons even for titles you don’t have yet.', href: '/features/discover/' },
-      { title: 'Calendar', text: 'A week of releases and episode air dates, for your libraries or everything coming out.', href: '/features/discover/' },
+      { title: 'Calendar', text: 'A week of releases and episode air dates, for your libraries or everything coming out, and on Home, Coming this week with each title’s day.', href: '/features/discover/' },
       { title: 'Requests', text: 'Anyone can ask for a title; admins approve it in one step and it shows up as Now available.', href: '/features/discover/' },
       { title: 'A Home that’s yours', text: 'Continue watching, Next up, Recently added, Top listened, Rediscover, Coming this week: pick your rows.', href: '/features/discover/' },
     ],

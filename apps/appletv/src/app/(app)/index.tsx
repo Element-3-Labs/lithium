@@ -6,9 +6,10 @@ import { Play, SlidersHorizontal } from 'lucide-react-native'
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { Found } from '@lithium/core/src/discover/cache'
-import { filterReleases, type Release, releaseIsMine, weekday, weekReleases } from '@lithium/core/src/discover/calendar'
+import { dayBadge, filterReleases, type Release, releaseIsMine, weekReleases } from '@lithium/core/src/discover/calendar'
 import { locale } from '@lithium/core/src/discover/tmdb'
 import { DiscoverTile } from '@/components/DiscoverTile'
+import { Focusable } from '@/components/Focusable'
 import { HomeSettings } from '@/components/HomeSettings'
 import { KindToggles } from '@/components/KindToggles'
 import { LoadMore } from '@/components/LoadMore'
@@ -20,10 +21,10 @@ import { ServerDownNotice } from '@/components/ServerDown'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, TextButton } from '@/components/ui'
 import { ViewerBadges } from '@/components/ViewerBadges'
-import { useFocusArtwork } from '@/lib/artwork'
+import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { artistsOn } from '@/lib/calendar'
 import { useProviders, useTileStatus } from '@/lib/discover'
-import { useHomeSections } from '@/lib/homeSections'
+import { setHomeSections, useHomeSections } from '@/lib/homeSections'
 import { playlistHref, playPlaylist } from '@/lib/playlists'
 import { saving } from '@/lib/saving'
 import { type ServerLibrary } from '@/lib/libraries'
@@ -78,8 +79,10 @@ export default function Home() {
   const { inUse, apiFor, signOutOf } = useServers()
   const { feature, featureTitle } = useFocusArtwork()
   // The week's releases come from the providers, in the person's language.
-  useProviders()
+  const { maxAge } = useProviders()
+  const theme = useTheme()
   const sections = useHomeSections()
+  const today = isoDay(new Date())
   /** Every server in use, merged as on the web: each row takes from all of them. */
   const keys = inUse.map((s) => s.key)
   const serversKey = keys.join(' ')
@@ -275,7 +278,9 @@ export default function Home() {
   const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
   const available = sections.available ? mergeAvailable(...source('available')).filter((a) => !seen.has(`${a.server}:${a.request_id}`)) : []
   const playlists = homes.find((h) => h.server === primaryKey)?.home.playlists ?? []
-  const comingHere = filterReleases(coming ?? [], { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
+  // Kids profiles keep their libraries, as on the Calendar.
+  const comingMine = sections.comingMine || maxAge !== null
+  const comingHere = filterReleases(coming ?? [], { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: comingMine, genre: '', network: '' })
   // Until the week and what's here are known, skeletons: "nothing" would be wrong.
   const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
   const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
@@ -371,11 +376,24 @@ export default function Home() {
           />
         )}
 
-        {(comingLoading || comingHere.length > 0) && (
+        {/* Shown whenever the week has releases, so Only my libraries can be switched off. */}
+        {(comingLoading || (coming ?? []).length > 0) && (
           <Row
             title="Coming this week"
             more={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[5] }}>
+                {maxAge === null && (
+                  <Focusable
+                    accessibilityRole="button"
+                    accessibilityLabel="Only my libraries"
+                    accessibilityState={{ selected: comingMine }}
+                    radius={radius.full}
+                    onPress={() => setHomeSections({ comingMine: !comingMine })}
+                    style={{ paddingHorizontal: space[3], paddingVertical: space[1], backgroundColor: comingMine ? theme.surfaceRaised : undefined }}
+                  >
+                    {({ focused }) => <Text style={[type.bodySm, { color: comingMine || focused ? colors.foreground : colors.muted, fontWeight: comingMine ? '500' : '400' }]}>Only my libraries</Text>}
+                  </Focusable>
+                )}
                 <KindToggles setting="comingKinds" />
                 <TextButton label="Show all" onPress={() => router.push('/calendar')} />
               </View>
@@ -384,11 +402,10 @@ export default function Home() {
               comingLoading
                 ? skeletons()
                 : comingShown.length === 0
-                  ? none('Nothing of these this week.')
-                  : comingShown.slice(0, sections.perRow).map((r, i) => {
-                      const title = { ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }
-                      return <DiscoverTile key={`${r.date}:${r.title.ref}`} title={title} status={comingStatus.status(r.title)} onFeature={onFeatureTitle} autoFocus={i === 0 && landing(title)} />
-                    })
+                  ? none(comingMine && comingHere.length === 0 ? 'Nothing from your libraries this week.' : 'Nothing of these this week.')
+                  : comingShown.slice(0, sections.perRow).map((r, i) => (
+                      <DiscoverTile key={`${r.date}:${r.title.ref}`} title={r.title} day={dayBadge(r.date, today)} status={comingStatus.status(r.title)} onFeature={onFeatureTitle} autoFocus={i === 0 && landing(r.title)} />
+                    ))
             }
           />
         )}
