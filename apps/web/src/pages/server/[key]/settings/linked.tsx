@@ -4,6 +4,16 @@ import { Check, Copy, Server } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -91,6 +101,7 @@ const STATUS: Record<string, string> = { active: 'Linked', unreachable: 'Not rea
 function PeerCard({ peer, libraries, onChange }: { peer: Peer; libraries: Libraries; onChange: () => void }) {
   const { link, share, name } = peer
   const [syncing, setSyncing] = useState(false)
+  const [asking, setAsking] = useState(false)
   const ok = !link || link.status === 'active'
 
   async function sync() {
@@ -107,7 +118,6 @@ function PeerCard({ peer, libraries, onChange }: { peer: Peer; libraries: Librar
   }
 
   async function remove() {
-    if (link?.status !== 'removed' && !confirm(`Unlink ${name}? Its titles leave this server, and yours leave it.`)) return
     try {
       if (link) await unwrap(api().DELETE('/api/v1/linked-servers/{id}', { params: { path: { id: link.id } } }))
       else if (share) await unwrap(api().DELETE('/api/v1/server-links/{id}', { params: { path: { id: share.id } } }))
@@ -145,10 +155,24 @@ function PeerCard({ peer, libraries, onChange }: { peer: Peer; libraries: Librar
             {syncing ? 'Checking…' : 'Check now'}
           </Button>
         )}
-        <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => void remove()}>
+        <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => (link?.status === 'removed' ? void remove() : setAsking(true))}>
           {link?.status === 'removed' ? 'Remove from this list' : 'Unlink'}
         </Button>
       </div>
+      <AlertDialog open={asking} onOpenChange={(v) => !v && setAsking(false)}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unlink {name}?</AlertDialogTitle>
+            <AlertDialogDescription>Its titles leave this server, and yours leave it. Both servers stop sharing with each other.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep the link</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void remove()}>
+              Unlink
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </li>
   )
 }

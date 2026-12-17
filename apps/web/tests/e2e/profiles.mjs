@@ -1,6 +1,7 @@
 // Profiles of an account: Alex, signed in to two servers, adds a kid with a PIN, an age limit of 12 and
 // one library on A; the kid enters with the PIN on both servers with their own state, Alex comes back,
-// a second device signed in to B finds the kid, and A's admin sees "Profile of Alex".
+// a second device signed in to B finds the kid, A's admin sees "Profile of Alex", and Alex removes the kid
+// after typing their password and confirming in the app's own dialog (the desktop app shows no browser boxes).
 // Usage (through the runner): A_URL (the golden fixture), B_URL (a blank server with the `alex` owner),
 // OUT_DIR. Both owners are `alex` / "a long password".
 import { chromium } from 'playwright-core'
@@ -17,6 +18,7 @@ const errors = []
 const open = async () => {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage()
   page.on('pageerror', (e) => errors.push(e.message))
+  page.on('dialog', (d) => (errors.push(`a browser box: ${d.message()}`), void d.dismiss()))
   return page
 }
 const signIn = async (page) => {
@@ -143,6 +145,20 @@ try {
   await page.goto(`${A}/server/${encodeURIComponent(key)}/users`)
   await page.getByText('Profile of Alex').waitFor()
   await page.screenshot({ path: `${out}/profiles-users.png` })
+
+  step('Alex removes the kid: the password, then the app’s own confirmation')
+  await page.goto(`${A}/settings/profiles`)
+  await page.locator('li').filter({ hasText: 'Kid' }).getByRole('button', { name: 'Edit' }).click()
+  await page.getByRole('button', { name: 'Remove Kid' }).click()
+  await page.getByLabel(/Your password, to remove Kid/).fill(password)
+  await page.getByRole('button', { name: 'Remove Kid' }).click()
+  const confirmRemove = page.getByRole('alertdialog', { name: 'Remove Kid?' })
+  await confirmRemove.getByRole('button', { name: 'Keep Kid' }).click()
+  await confirmRemove.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Remove Kid' }).click()
+  await confirmRemove.getByRole('button', { name: 'Remove', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  await page.locator('li').filter({ hasText: 'Kid' }).waitFor({ state: 'detached', timeout: 30_000 })
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   console.log('✓ profiles')
