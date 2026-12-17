@@ -779,7 +779,8 @@ pub async fn download_local(
                     }
                     None => format!("{:.1} GB", done as f64 / 1e9),
                 };
-                state.jobs.step(&job, Some(shown), 1);
+                let part = total.map_or(0.0, |total| done as f64 / total.max(1) as f64);
+                state.jobs.step_part(&job, Some(shown), 1, part);
                 !state.jobs.cancelled(&job)
             })
             .await;

@@ -294,7 +294,7 @@ async fn convert(
                     ) {
                         let progress = (us / 1_000_000.0 / total).clamp(0.0, 0.99);
                         *state.optimized.progress.lock().expect("optimize lock") = Some((id, progress));
-                        state.jobs.step(JOB, Some(format!("{title}: {:.0}%", progress * 100.0)), left);
+                        state.jobs.step_part(JOB, Some(format!("{title}: {:.0}%", progress * 100.0)), left, progress);
                     }
                 }
                 _ => break,

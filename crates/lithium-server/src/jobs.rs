@@ -21,6 +21,9 @@ const KEEP_FINISHED: Duration = Duration::from_secs(24 * 3600);
 const STALLED: Duration = Duration::from_secs(600);
 /// Live updates at most this often (start, wait and finish are sent at once).
 const EVENT_EVERY: Duration = Duration::from_secs(1);
+/// A run that ended with items left and starts again within this keeps its pace: work fed one
+/// item at a time (an AI run's answers) ends and starts a run per item.
+const PACE_KEPT: Duration = Duration::from_secs(600);
 
 /// What a job can be asked to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -91,6 +94,14 @@ struct Live {
     cancel: bool,
 }
 
+/// Where a run that ended with items left stood, for the next one to go on from.
+struct Pace {
+    total: i64,
+    started: Instant,
+    started_at: i64,
+    ended: Instant,
+}
+
 #[derive(Default)]
 struct Inner {
     live: BTreeMap<String, Live>,
@@ -98,6 +109,7 @@ struct Inner {
     asked: BTreeMap<String, String>,
     finished: VecDeque<(Instant, Finished)>,
     sent: Option<Instant>,
+    paces: BTreeMap<String, Pace>,
 }
 
 /// The jobs an admin may turn off for good: each does without what it would have made.
@@ -204,6 +216,10 @@ impl Jobs {
     /// Job `id` runs with `left` items (it shows as running; a run already under way goes on).
     pub fn start(&self, id: &str, name: &str, left: i64, controls: &[Control]) {
         self.with(true, |inner| {
+            let pace = inner
+                .paces
+                .remove(id)
+                .filter(|p| p.ended.elapsed() < PACE_KEPT);
             let live = inner.live.entry(id.to_owned()).or_insert_with(|| Live {
                 job: Job {
                     id: id.to_owned(),
@@ -214,12 +230,12 @@ impl Jobs {
                     left,
                     done: 0,
                     eta_seconds: None,
-                    started_at: unix_now(),
+                    started_at: pace.as_ref().map_or_else(unix_now, |p| p.started_at),
                     controls: controls.to_vec(),
                     by: None,
                 },
-                total: left,
-                started: Instant::now(),
+                total: pace.as_ref().map_or(left, |p| p.total),
+                started: pace.as_ref().map_or_else(Instant::now, |p| p.started),
                 heard: Instant::now(),
                 paused: false,
                 cancel: false,
@@ -230,7 +246,7 @@ impl Jobs {
             live.job.state = if live.paused { "paused" } else { "running" }.into();
             live.job.behind = None;
             live.heard = Instant::now();
-            Self::count(live, left);
+            Self::count(live, left, 0.0);
         });
     }
 
@@ -262,25 +278,37 @@ impl Jobs {
 
     /// Job `id` works on `current` with `left` items to go.
     pub fn step(&self, id: &str, current: Option<String>, left: i64) {
+        self.step_part(id, current, left, 0.0);
+    }
+
+    /// As [`Self::step`], with `part` (0 to 1) of the item under way done: a job of one long item
+    /// (a download, a conversion) has a time left too.
+    pub fn step_part(&self, id: &str, current: Option<String>, left: i64, part: f64) {
         self.with(false, |inner| {
             if let Some(live) = inner.live.get_mut(id) {
                 live.heard = Instant::now();
                 if current.is_some() {
                     live.job.current = current;
                 }
-                Self::count(live, left);
+                Self::count(live, left, part);
             }
         });
     }
 
-    fn count(live: &mut Live, left: i64) {
+    fn count(live: &mut Live, left: i64, part: f64) {
         live.total = live.total.max(left);
         live.job.left = left.max(0);
         live.job.done = live.total - live.job.left;
+        let part = if live.job.left > 0 {
+            part.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let done = live.job.done as f64 + part;
         let elapsed = live.started.elapsed().as_secs_f64();
         // A pace needs a little time and some work done, as the web's countdowns.
-        live.job.eta_seconds = (live.job.done > 0 && elapsed >= 3.0)
-            .then(|| (live.job.left as f64 / live.job.done as f64 * elapsed).round() as i64);
+        live.job.eta_seconds = (done > 0.0 && elapsed >= 3.0)
+            .then(|| ((live.job.left as f64 - part) / done * elapsed).round() as i64);
     }
 
     /// Job `id`'s run ended (`done`, `cancelled` or `failed`): it leaves the live list.
@@ -292,7 +320,18 @@ impl Jobs {
             let outcome = if live.cancel { "cancelled" } else { outcome };
             // Done: all of it, the last step included.
             if outcome == "done" {
-                Self::count(&mut live, 0);
+                Self::count(&mut live, 0, 0.0);
+            }
+            if outcome == "incomplete" && live.job.left > 0 {
+                inner.paces.insert(
+                    live.job.id.clone(),
+                    Pace {
+                        total: live.total,
+                        started: live.started,
+                        started_at: live.job.started_at,
+                        ended: Instant::now(),
+                    },
+                );
             }
             inner.finished.push_front((
                 Instant::now(),
@@ -497,6 +536,66 @@ mod tests {
         assert!(listed.jobs.is_empty());
         assert_eq!(listed.finished[0].outcome, "done");
         assert_eq!((listed.finished[0].done, listed.finished[0].left), (12, 0));
+    }
+
+    /// Job `id`'s run as if it had started `seconds` ago.
+    fn started_ago(jobs: &Jobs, id: &str, seconds: u64) {
+        let mut inner = jobs.inner.lock().unwrap();
+        let live = inner.live.get_mut(id).unwrap();
+        live.started = Instant::now() - Duration::from_secs(seconds);
+    }
+
+    #[test]
+    fn a_run_that_ends_with_items_left_and_starts_again_soon_keeps_its_pace() {
+        let jobs = Jobs::new(EventBus::default());
+        jobs.start("matching", "Matching", 10, &[]);
+        started_ago(&jobs, "matching", 20);
+        jobs.step("matching", None, 9);
+        jobs.finish("matching", "incomplete");
+        // The next item's run: 2 done of 10 in about 20 s, 8 left.
+        jobs.start("matching", "Matching", 8, &[]);
+        let job = &jobs.list().jobs[0];
+        assert_eq!((job.done, job.left), (2, 8));
+        assert!(
+            (75..=85).contains(&job.eta_seconds.unwrap()),
+            "{:?}",
+            job.eta_seconds
+        );
+
+        // After a run that ended done, the next one starts from nothing.
+        jobs.finish("matching", "done");
+        jobs.start("matching", "Matching", 5, &[]);
+        assert_eq!(
+            (jobs.list().jobs[0].done, jobs.list().jobs[0].eta_seconds),
+            (0, None)
+        );
+
+        // A break longer than the pace is kept for: from nothing too.
+        jobs.finish("matching", "incomplete");
+        jobs.inner
+            .lock()
+            .unwrap()
+            .paces
+            .get_mut("matching")
+            .unwrap()
+            .ended = Instant::now() - PACE_KEPT;
+        jobs.start("matching", "Matching", 5, &[]);
+        assert_eq!(jobs.list().jobs[0].eta_seconds, None);
+    }
+
+    #[test]
+    fn a_job_of_one_item_has_a_time_left_from_how_far_along_it_is() {
+        let jobs = Jobs::new(EventBus::default());
+        jobs.start("download", "Downloading", 1, &[]);
+        started_ago(&jobs, "download", 30);
+        jobs.step_part("download", Some("1 of 4 GB".into()), 1, 0.25);
+        let job = &jobs.list().jobs[0];
+        assert_eq!((job.done, job.left), (0, 1));
+        assert!(
+            (88..=92).contains(&job.eta_seconds.unwrap()),
+            "{:?}",
+            job.eta_seconds
+        );
     }
 
     #[test]
