@@ -285,9 +285,10 @@ const SCRIPTS = {
   'notification-channels': golden1,
   'server-channels': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'fresh'), MEDIA: c.fixture.media }), before: (c) => mkdirSync(join(c.out, 'fresh'), { recursive: true }) },
   // Its server reaches nothing on the internet (a proxy that refuses): titles have only what their files say.
+  // New titles are told after 2 quiet seconds instead of 10 minutes.
   'new-titles': {
     servers: ['owner'],
-    serverEnv: () => ({ HTTPS_PROXY: 'http://127.0.0.1:9' }),
+    serverEnv: () => ({ HTTPS_PROXY: 'http://127.0.0.1:9', LITHIUM_NOTIFY_QUIET_SECS: '2' }),
     env: (c) => ({ FOLDER: join(c.out, 'media'), MEDIA: c.fixture.media }),
   },
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },

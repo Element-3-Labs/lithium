@@ -143,8 +143,16 @@ async fn requests_available(state: &AppState) -> sqlx::Result<()> {
             told.item = Some(item);
             told.pictures = vec![item];
             send(state, told).await;
-            // Its public twin for the server's channels, once per title, without who asked.
-            if announced.insert(item) {
+            // Its public twin for the server's channels, once per title, without who asked; not
+            // for a title its library's coming new-titles notice announces.
+            let coming: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM items i JOIN new_titles_pending w ON w.library_id = i.library_id
+                 WHERE i.id = ? AND i.id > w.after_item)",
+            )
+            .bind(item)
+            .fetch_one(&state.db)
+            .await?;
+            if !coming && announced.insert(item) {
                 let mut public = notice(
                     "request.available",
                     Audience::Server,
@@ -289,34 +297,43 @@ const EPISODES_ONE_BY_ONE: i64 = 200;
 /// New titles wait this long at most for their details (genres, age rating) before being told.
 const DETAILS_WAIT_MINUTES: i64 = 30;
 
-/// A scan finished: requests now available are told; its new titles wait for their details.
+/// A library that keeps receiving has what came so far told after this long.
+const LONGEST_WAIT_HOURS: i64 = 6;
+
+/// A scan finished: its new titles wait for their details and for the library to go quiet;
+/// requests now available are told.
 async fn scanned(state: &AppState, data: &Value) -> sqlx::Result<()> {
+    if let (Some(library), Some(after)) = (data["library_id"].as_i64(), data["after_item"].as_i64())
+    {
+        // Before the requests: a title its library will announce isn't also told "Now available".
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO new_titles_pending (library_id, after_item, first, since, last) VALUES (?, ?, ?, {NOW}, {NOW})
+             ON CONFLICT (library_id) DO UPDATE SET after_item = min(after_item, excluded.after_item),
+               first = first OR excluded.first, last = excluded.last"
+        )))
+        .bind(library)
+        .bind(after)
+        .bind(data["first"].as_bool().unwrap_or(false))
+        .execute(&state.db)
+        .await?;
+    }
     requests_available(state).await?;
-    let (Some(library), Some(after)) = (data["library_id"].as_i64(), data["after_item"].as_i64())
-    else {
-        return Ok(());
-    };
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO new_titles_pending (library_id, after_item, first, since) VALUES (?, ?, ?, {NOW})
-         ON CONFLICT (library_id) DO UPDATE SET after_item = min(after_item, excluded.after_item),
-           first = first OR excluded.first"
-    )))
-    .bind(library)
-    .bind(after)
-    .bind(data["first"].as_bool().unwrap_or(false))
-    .execute(&state.db)
-    .await?;
     flush_new(state).await
 }
 
-/// Tells the new titles whose details are in (or that waited long enough): a library's first scan
-/// in one line, else what's new, then new episodes. Several scans waiting together are told once.
+/// Tells the new titles of libraries gone quiet whose details are in (or that waited long
+/// enough): a library's first scan in one line, else what's new, then new episodes. Several scans
+/// waiting together are told once.
 pub async fn flush_new(state: &AppState) -> sqlx::Result<()> {
+    // A show downloaded in parts waits for its last part, and is told once.
+    let quiet = state.notify.quiet.as_secs();
     let waiting: Vec<(i64, i64, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT w.library_id, w.after_item, w.first FROM new_titles_pending w
-         WHERE w.first OR w.since < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{DETAILS_WAIT_MINUTES} minutes')
-            OR NOT EXISTS (SELECT 1 FROM items i WHERE i.library_id = w.library_id AND i.id > w.after_item
-                 AND i.kind IN ('movie', 'show', 'album') AND i.metadata_status = 'pending')"
+         WHERE w.first OR w.since < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{LONGEST_WAIT_HOURS} hours')
+            OR (coalesce(w.last, w.since) <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{quiet} seconds')
+              AND (w.since < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{DETAILS_WAIT_MINUTES} minutes')
+                OR NOT EXISTS (SELECT 1 FROM items i WHERE i.library_id = w.library_id AND i.id > w.after_item
+                     AND i.kind IN ('movie', 'show', 'album') AND i.metadata_status = 'pending')))"
     )))
     .fetch_all(&state.db)
     .await?;
@@ -555,7 +572,9 @@ async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> 
         )
     };
     let new = format!(
-        "new AS (SELECT {} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2 AND e.id <= ?3)",
+        // A new show's or season's episodes are part of its own line in "N new in …".
+        "new AS (SELECT {} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2 AND e.id <= ?3
+                   AND e.parent_id <= ?2)",
         show_of("e")
     );
     let sql = format!(
@@ -793,7 +812,12 @@ pub fn spawn(state: AppState) {
     });
     let flusher = state.clone();
     tokio::spawn(async move {
-        let mut every = tokio::time::interval(Duration::from_secs(60));
+        let mut every = tokio::time::interval(
+            flusher
+                .notify
+                .quiet
+                .clamp(Duration::from_secs(1), Duration::from_secs(60)),
+        );
         loop {
             every.tick().await;
             logged("new titles", flush_new(&flusher).await);

@@ -34,7 +34,7 @@ The switch at the top turns them all off without losing your choices.
 
 Each list is your own: it holds only titles you may see, so a kids profile never hears about a film above its age limit.
 
-Lithium waits for new titles' details (their genres and age rating) before it tells anyone, for up to 30 minutes. Several scans of a library in that time make one notification. New music comes by album, like "Discovery (Daft Punk)". A library's first scan sends one line, like "Movies is ready: 2,000 titles", instead of listing them all, and a title already announced in the last 30 days, say after its files moved, isn't announced again.
+Lithium tells new titles once nothing new has come into their library for 10 minutes, so a show downloaded in several parts makes one notification, not one per part. It also waits for their details (their genres and age rating), for up to 30 minutes, and never more than 6 hours in all. A new show's or season's episodes are part of its line, not a separate "new episodes" notification, and the server's channels don't get **Request available** for a title they're about to hear is new. New music comes by album, like "Discovery (Daft Punk)". A library's first scan sends one line, like "Movies is ready: 2,000 titles", instead of listing them all, and a title already announced in the last 30 days, say after its files moved, isn't announced again.
 
 ## Where they go
 

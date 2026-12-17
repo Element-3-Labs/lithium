@@ -1,7 +1,7 @@
 // What people are told about new titles, and how it looks where it lands: stand-in Discord, ntfy and webhook
 // keep what the server really sends. A new film arrives on Discord and ntfy with 🍿 and its own poster, three
 // at once with a row of posters, and the webhook gets the same words without a picture; music and shows have
-// their own emoji. Then, under "New titles", Clips is left out, Horror is skipped (from the keyboard) and new
+// their own emoji, and a show downloaded in two parts is told once. Then, under "New titles", Clips is left out, Horror is skipped (from the keyboard) and new
 // seasons don't count: only the rest is told. A Discord that refuses pictures still gets the text; one that's
 // down says so on its card.
 // Usage: BASE_URL=http://localhost:18803 MEDIA=<the fixture media> FOLDER=<an empty folder> OUT_DIR=… node tests/e2e/new-titles.mjs
@@ -186,6 +186,18 @@ try {
   cpSync(clip, join(folder, 'Home videos/First clip.mp4'))
   await library('Home videos', 'other')
   await told('🆕 Home videos is ready\n1 title')
+
+  step('a show downloaded in two parts is told once')
+  const ahead = got.discord.length
+  episode('Mystery Lane', 1)
+  await scan('Series')
+  episode('Mystery Lane', 2)
+  await scan('Series')
+  await told('📺 1 new in Series\nMystery Lane')
+  // Past the quiet window and a flush or two: nothing more about it.
+  await new Promise((r) => setTimeout(r, 6000))
+  const lane = got.discord.slice(ahead).map((m) => m.text)
+  if (lane.length !== 1) fail(`told: ${JSON.stringify(lane)}, not one message for Mystery Lane`)
 
   step('New titles: Home videos left out, Horror skipped from the keyboard, new seasons don’t count')
   await page.reload()

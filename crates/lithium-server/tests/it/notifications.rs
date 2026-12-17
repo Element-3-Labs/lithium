@@ -67,6 +67,7 @@ async fn setup() -> (
         update_feed: format!("{url}/latest.json"),
         retry_after: Duration::ZERO,
         local_ok: true,
+        quiet: Duration::ZERO,
         ..Notifier::default()
     });
     state.whatsapp = WhatsApp::fake(data.path(), state.events.clone());
@@ -1010,7 +1011,7 @@ async fn server_channels_carry_what_they_chose_once() {
     )
     .await;
     assert_eq!(
-        told(&got, 12).await,
+        told(&got, 11).await,
         [
             "/admins download.done Downloaded",
             "/lee episode.new 2 new episodes",
@@ -1021,7 +1022,7 @@ async fn server_channels_carry_what_they_chose_once() {
             "/owner episode.new 2 new episodes",
             "/owner library.new 1 new in My shows",
             "/server episode.new 2 new episodes",
-            "/server episode.new New episode",
+            // Andor is new: its episode is part of "1 new in My shows".
             "/server library.new 1 new in My shows",
             "/server request.available Now available",
         ]
@@ -1585,4 +1586,125 @@ async fn a_persons_channels_stay_off_the_servers_network() {
     )
     .await;
     assert_eq!(tested["error"], "No app open on this device");
+}
+
+#[tokio::test]
+async fn a_title_arriving_in_parts_is_told_once() {
+    let (mut state, app, owner, url, got, _data) = setup().await;
+    // A real wait for quiet, short enough for a test.
+    state.notify = Arc::new(Notifier {
+        telegram_api: url.clone(),
+        ntfy_server: url.clone(),
+        update_feed: format!("{url}/latest.json"),
+        retry_after: Duration::ZERO,
+        local_ok: true,
+        quiet: Duration::from_secs(2),
+        ..Notifier::default()
+    });
+    let shows =
+        create_library(&app, &owner, "shows", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    let lee = two_people(&state, &app, &owner, &url, shows).await;
+    server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/server") }),
+    )
+    .await;
+    // A show already there, and Lee's accepted request for a new one.
+    let severance = item(&state, shows, None, "show", "Severance", json!({})).await;
+    let s1 = item(
+        &state,
+        shows,
+        Some(severance),
+        "season",
+        "Season 1",
+        json!({}),
+    )
+    .await;
+    let before = item(&state, shows, Some(s1), "episode", "Pilot", json!({})).await;
+    sqlx::query(
+        "INSERT INTO requests (user_id, kind, provider, provider_id, title, status, created_at)
+         VALUES (?, 'show', 'tmdb', '77', 'Mystery Lane', 'accepted', '2026-01-01T00:00:00Z')",
+    )
+    .bind(lee)
+    .execute(&state.db)
+    .await
+    .unwrap();
+
+    // Two downloads, a scan each: the show with its first season, then its second season.
+    let lane = item(
+        &state,
+        shows,
+        None,
+        "show",
+        "Mystery Lane",
+        json!({ "tmdb": "77" }),
+    )
+    .await;
+    let one = item(&state, shows, Some(lane), "season", "Season 1", json!({})).await;
+    for title in ["The Gate", "The Well"] {
+        item(&state, shows, Some(one), "episode", title, json!({})).await;
+    }
+    scan_finished(&state, shows, before, false).await;
+    let two = item(&state, shows, Some(lane), "season", "Season 2", json!({})).await;
+    item(&state, shows, Some(two), "episode", "The Return", json!({})).await;
+    // And a new episode of the show already there.
+    item(&state, shows, Some(s1), "episode", "Half Loop", json!({})).await;
+    scan_finished(&state, shows, two - 1, false).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Only Lee's own "Request available" so far: the rest waits for the library to go quiet.
+    assert_eq!(
+        told(&got, 1).await,
+        ["/lee request.available Request available"]
+    );
+
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    notify::sources::flush_new(&state).await.unwrap();
+    assert_eq!(
+        told(&got, 5).await,
+        [
+            "/lee library.new 1 new in My shows",
+            "/lee request.available Request available",
+            "/owner library.new 1 new in My shows",
+            // Severance's: nobody follows it, so only the server's channels hear of it.
+            "/server episode.new New episode",
+            "/server library.new 1 new in My shows",
+        ]
+    );
+    let server: Vec<String> = got
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(p, ..)| p == "/server")
+        .map(|(.., b)| b.clone())
+        .collect();
+    assert!(
+        server
+            .iter()
+            .any(|b| b.contains("\"body\":\"Mystery Lane\"")),
+        "{server:?}"
+    );
+    assert!(
+        server.iter().any(|b| b.contains("\"body\":\"Severance\"")),
+        "{server:?}"
+    );
+
+    // A part arriving after that is told on its own.
+    got.lock().unwrap().clear();
+    let three = item(&state, shows, Some(lane), "season", "Season 3", json!({})).await;
+    item(&state, shows, Some(three), "episode", "The End", json!({})).await;
+    scan_finished(&state, shows, three - 1, false).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    notify::sources::flush_new(&state).await.unwrap();
+    let again = told(&got, 3).await;
+    assert!(
+        again.contains(&"/server library.new 1 new in My shows".to_owned()),
+        "{again:?}"
+    );
+    assert!(
+        again.iter().all(|t| !t.contains("episode.new")),
+        "{again:?}"
+    );
 }
