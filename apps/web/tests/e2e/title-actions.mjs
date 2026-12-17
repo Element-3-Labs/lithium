@@ -197,6 +197,18 @@ async function run(name) {
   await page.locator('main header').getByText('E2E-15', { exact: true }).waitFor({ state: 'detached' })
 
   step('a rating saved while the page reloads stays, though the older answer comes last')
+  // One reload, asked for by an event of this script's own; the server's are kept back meanwhile.
+  let quiet = true
+  let tell
+  await page.routeWebSocket(/\/api\/v1\/events/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((message) => (quiet && String(message).includes('"metadata.updated"') ? undefined : ws.send(message)))
+    tell = (event) => ws.send(JSON.stringify(event))
+  })
+  const { library_id } = await call(page, 'GET', `/items/${movie.id}`)
+  await page.reload()
+  await button('More actions').waitFor()
+  await page.waitForLoadState('networkidle')
   const itemUrl = new RegExp(`/api/v1/items/${movie.id}$`)
   let release
   const released = new Promise((resolve) => (release = resolve))
@@ -211,11 +223,8 @@ async function run(name) {
     await released
     await route.fulfill({ response })
   })
-  // Back on a page left a moment ago: it shows what it had, and reloads once.
-  await page.locator('aside, nav').getByRole('link', { name: 'Home', exact: true }).first().click()
-  await page.waitForURL((url) => url.pathname === '/')
-  await page.goBack()
-  await oldAnswer
+  tell({ type: 'metadata.updated', data: { library_id } })
+  await Promise.race([oldAnswer, page.waitForTimeout(30000).then(() => Promise.reject(new Error('the page didn’t reload')))])
   await page.waitForTimeout(500)
   await pick(page, 'Change rating…')
   await rating.getByLabel('Rating').fill('E2E-16')
@@ -228,6 +237,7 @@ async function run(name) {
   await page.waitForTimeout(1000)
   if (!(await page.locator('main header').getByText('E2E-16', { exact: true }).isVisible())) throw new Error('an older answer hid the new rating')
   await page.unroute(itemUrl)
+  quiet = false
   await call(page, 'DELETE', `/items/${movie.id}/rating`)
 
   step('a movie in progress: Resume plays from there, From the start is in Play’s menu')
