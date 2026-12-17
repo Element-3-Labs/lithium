@@ -304,8 +304,12 @@ try {
   await denCard.getByText('61 titles here').waitFor()
 
   step('Den unlinks: both ways end')
-  den.on('dialog', (d) => void d.accept())
+  // The app asks in its own dialog: the desktop app shows no browser boxes.
+  den.on('dialog', (d) => void d.dismiss())
   await card.getByRole('button', { name: 'Unlink' }).click()
+  const asked = den.getByRole('alertdialog', { name: /^Unlink / })
+  await asked.getByRole('button', { name: 'Unlink', exact: true }).focus()
+  await den.keyboard.press('Enter')
   await card.waitFor({ state: 'detached', timeout: 30_000 })
   await alex.reload()
   await denCard.getByText(/Its admin removed the link/).waitFor()

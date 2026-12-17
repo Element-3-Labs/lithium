@@ -7,6 +7,16 @@ import Choice from '@/components/Choice'
 import ParentalLimits from '@/components/ParentalLimits'
 import SettingsLayout from '@/components/SettingsLayout'
 import UserAvatar from '@/components/UserAvatar'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { isOwnServer, localSecret } from '@/lib/desktop'
@@ -164,6 +174,7 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
   const [password, setPassword, kept] = usePassword()
   // Removing deletes their history everywhere: that alone asks for the holder's password.
   const [removing, setRemoving] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const pinOk = pin === undefined || pin === '' || /^\d{4,8}$/.test(pin)
 
@@ -179,9 +190,11 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
       setBusy(false)
     }
   }
-  async function remove() {
+  function remove() {
     if (!password) return setRemoving(true)
-    if (!confirm(`Remove ${member.display_name}? Their history, playlists and settings are deleted on every server.`)) return
+    setAsking(true)
+  }
+  async function confirmRemove() {
     setBusy(true)
     try {
       await removeProfile(member.uid, password)
@@ -267,11 +280,25 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
           Cancel
         </Button>
         {!isNew && (
-          <Button type="button" variant="ghost" className="ml-auto" disabled={busy} onClick={() => void remove()}>
+          <Button type="button" variant="ghost" className="ml-auto" disabled={busy} onClick={remove}>
             <Trash2 /> Remove {member.display_name}
           </Button>
         )}
       </div>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {member.display_name}?</AlertDialogTitle>
+            <AlertDialogDescription>Their history, playlists and settings are deleted on every server.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep {member.display_name}</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void confirmRemove()}>
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </form>
   )
 }
