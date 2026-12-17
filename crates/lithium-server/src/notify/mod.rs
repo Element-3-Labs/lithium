@@ -383,6 +383,9 @@ pub struct Notifier {
     pub retry_after: Duration,
     /// Every channel may write to local addresses (tests, whose receivers are local).
     pub local_ok: bool,
+    /// New titles are told once their library has had none for this long: 10 minutes, or
+    /// `LITHIUM_NOTIFY_QUIET_SECS` (test servers).
+    pub quiet: Duration,
 }
 
 impl Default for Notifier {
@@ -401,6 +404,10 @@ impl Default for Notifier {
                     .into(),
             retry_after: Duration::from_secs(30),
             local_ok: false,
+            quiet: std::env::var("LITHIUM_NOTIFY_QUIET_SECS")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .map_or(Duration::from_secs(10 * 60), Duration::from_secs),
         }
     }
 }

@@ -205,7 +205,7 @@ export const catalog: Group[] = [
       { title: 'Sign in with a code', text: 'Link a TV with a QR code or a 6-digit code, or approve it from a nearby app.' },
       { title: 'Remote access without ports', text: 'Your apps reach your server from anywhere, directly and encrypted, with no router setup, thanks to iroh (iroh.computer).', href: '/features/sharing/' },
       { title: 'Notifications where you are', text: 'Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, WhatsApp, email, a webhook or this device, each person choosing.', href: '/features/apps/' },
-      { title: 'Notifications with posters', text: 'New titles arrive with their poster, or a row of posters, and an emoji for each kind.', href: '/docs/notifications/#what-a-notification-looks-like' },
+      { title: 'Notifications with posters', text: 'New titles arrive with their poster, or a row of posters, and an emoji for each kind: one notification per title, however many downloads it took.', href: '/docs/notifications/#what-a-notification-looks-like' },
       { title: 'Only what you care about', text: 'Pick the libraries, skip genres, and choose what counts as new: movies, shows, seasons, albums.', href: '/docs/notifications/#new-titles' },
       { title: 'Server channels', text: 'The server posts to channels of its own, like a public Telegram channel or a WhatsApp group of new titles.', href: '/docs/notifications/' },
     ],
