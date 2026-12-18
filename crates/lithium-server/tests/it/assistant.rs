@@ -834,11 +834,25 @@ async fn an_admins_assistant_runs_the_server_and_waits_for_apply() {
     let (_, sam) = create_user(&app, &owner, "sam", "user").await;
     let base = acting_stub().await;
     let model = json!({ "name": "Local", "kind": "openai_compatible", "endpoint": format!("{base}/v1"), "model": "m" });
-    let created = call(&app, Method::POST, "/api/v1/models", Some(&owner), Some(model)).await;
+    let created = call(
+        &app,
+        Method::POST,
+        "/api/v1/models",
+        Some(&owner),
+        Some(model),
+    )
+    .await;
     let model_id = json(created).await["id"].as_i64().unwrap();
     let settings = |groups: Value| json!({ "enabled": true, "default_model": model_id, "admin_groups": groups });
     // Every group, by default.
-    let put = call(&app, Method::PUT, "/api/v1/assistant/settings", Some(&owner), Some(json!({ "enabled": true, "default_model": model_id }))).await;
+    let put = call(
+        &app,
+        Method::PUT,
+        "/api/v1/assistant/settings",
+        Some(&owner),
+        Some(json!({ "enabled": true, "default_model": model_id })),
+    )
+    .await;
     assert_eq!(json(put).await["admin_groups"].as_array().unwrap().len(), 8);
     sql(
         &state,
@@ -859,7 +873,19 @@ async fn an_admins_assistant_runs_the_server_and_waits_for_apply() {
     let ask = |token: String, text: &str| {
         let app = app.clone();
         let body = json!({ "messages": [{ "role": "user", "text": text }] });
-        async move { json(call(&app, Method::POST, "/api/v1/assistant", Some(&token), Some(body)).await).await }
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::POST,
+                    "/api/v1/assistant",
+                    Some(&token),
+                    Some(body),
+                )
+                .await,
+            )
+            .await
+        }
     };
 
     // A pause runs at once, as the admin.
@@ -871,8 +897,18 @@ async fn an_admins_assistant_runs_the_server_and_waits_for_apply() {
     let delete = ask(owner.clone(), "delete download 1").await;
     let card = &delete["actions"][0];
     assert_eq!(
-        (card["kind"].as_str(), card["method"].as_str(), card["path"].as_str(), card["label"].as_str()),
-        (Some("apply"), Some("DELETE"), Some("/downloads/1"), Some("Delete Dune")),
+        (
+            card["kind"].as_str(),
+            card["method"].as_str(),
+            card["path"].as_str(),
+            card["label"].as_str()
+        ),
+        (
+            Some("apply"),
+            Some("DELETE"),
+            Some("/downloads/1"),
+            Some("Delete Dune")
+        ),
         "{delete}"
     );
     assert!(delete["reply"].as_str().unwrap().contains("Apply"));
@@ -881,39 +917,112 @@ async fn an_admins_assistant_runs_the_server_and_waits_for_apply() {
         let app = app.clone();
         let token = token.to_owned();
         let body = json!({ "method": method, "path": path });
-        async move { call(&app, Method::POST, "/api/v1/assistant/apply", Some(&token), Some(body)).await.status() }
+        async move {
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/assistant/apply",
+                Some(&token),
+                Some(body),
+            )
+            .await
+            .status()
+        }
     };
     // Someone who isn't an admin can't apply it.
-    assert_eq!(apply(&sam, "DELETE", "/downloads/1").await, StatusCode::FORBIDDEN);
-    assert_eq!(apply(&owner, "DELETE", "/downloads/1").await, StatusCode::OK);
+    assert_eq!(
+        apply(&sam, "DELETE", "/downloads/1").await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        apply(&owner, "DELETE", "/downloads/1").await,
+        StatusCode::OK
+    );
     assert_eq!(state_of(1).await, None);
 
     // Tokens are never made, through the tools or through Apply.
     let token = ask(owner.clone(), "make a token").await;
-    assert!(token["reply"].as_str().unwrap().contains("never"), "{token}");
-    assert_eq!(apply(&owner, "POST", "/me/tokens").await, StatusCode::FORBIDDEN);
-    assert_eq!(apply(&owner, "POST", "/assistant/apply").await, StatusCode::FORBIDDEN);
+    assert!(
+        token["reply"].as_str().unwrap().contains("never"),
+        "{token}"
+    );
+    assert_eq!(
+        apply(&owner, "POST", "/me/tokens").await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        apply(&owner, "POST", "/assistant/apply").await,
+        StatusCode::FORBIDDEN
+    );
 
     // Downloads turned off: refused, said, and Apply refuses it too.
-    let groups: Vec<&str> = vec!["requests", "wanted", "upkeep", "download_settings", "indexers_subtitles", "users", "libraries_server"];
-    let off = call(&app, Method::PUT, "/api/v1/assistant/settings", Some(&owner), Some(settings(json!(groups)))).await;
+    let groups: Vec<&str> = vec![
+        "requests",
+        "wanted",
+        "upkeep",
+        "download_settings",
+        "indexers_subtitles",
+        "users",
+        "libraries_server",
+    ];
+    let off = call(
+        &app,
+        Method::PUT,
+        "/api/v1/assistant/settings",
+        Some(&owner),
+        Some(settings(json!(groups))),
+    )
+    .await;
     assert_eq!(off.status(), StatusCode::OK);
-    let got = json(call(&app, Method::GET, "/api/v1/assistant/settings", Some(&owner), None).await).await;
+    let got = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/assistant/settings",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
     assert_eq!(got["admin_groups"], json!(groups));
     let refused = ask(owner.clone(), "pause download 2").await;
-    assert!(refused["reply"].as_str().unwrap().contains("turned off"), "{refused}");
+    assert!(
+        refused["reply"].as_str().unwrap().contains("turned off"),
+        "{refused}"
+    );
     assert_eq!(state_of(2).await.as_deref(), Some("downloading"));
-    assert_eq!(apply(&owner, "POST", "/downloads/2/pause").await, StatusCode::FORBIDDEN);
+    assert_eq!(
+        apply(&owner, "POST", "/downloads/2/pause").await,
+        StatusCode::FORBIDDEN
+    );
 
     // Someone who isn't an admin gets no server tools.
     let sams = ask(sam.clone(), "pause download 2").await;
     assert_eq!(sams["reply"], "no tools");
 
     // A read-only token can't change anything through its assistant.
-    call(&app, Method::PUT, "/api/v1/assistant/settings", Some(&owner), Some(settings(json!(["downloads"])))).await;
-    let made = call(&app, Method::POST, "/api/v1/me/tokens", Some(&owner), Some(json!({ "name": "reader", "scope": "read" }))).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/assistant/settings",
+        Some(&owner),
+        Some(settings(json!(["downloads"]))),
+    )
+    .await;
+    let made = call(
+        &app,
+        Method::POST,
+        "/api/v1/me/tokens",
+        Some(&owner),
+        Some(json!({ "name": "reader", "scope": "read" })),
+    )
+    .await;
     let reader = json(made).await["secret"].as_str().unwrap().to_owned();
     let read_only = ask(reader, "pause download 2").await;
-    assert!(read_only["reply"].as_str().unwrap().contains("scope"), "{read_only}");
+    assert!(
+        read_only["reply"].as_str().unwrap().contains("scope"),
+        "{read_only}"
+    );
     assert_eq!(state_of(2).await.as_deref(), Some("downloading"));
 }

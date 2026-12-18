@@ -65,6 +65,7 @@ Everything Read allows, plus these writes. Paths are relative to `/api/v1`. `*` 
 | `DELETE` | `/requests/*` | Withdrawing a request |
 | `POST` | `/requests/*/seen` | Hiding a request from "Now available" |
 | `POST` | `/apps/*/command` | [Commanding an open app](/docs/mcp/#driving-open-apps) |
+| `POST` | `/assistant/apply` | [Applying a change the assistant prepared](/docs/mcp/#the-assistant-runs-your-server) (admins; the change itself needs the token's scope) |
 
 ### Manage
 

@@ -313,8 +313,7 @@ mod tests {
 
     #[test]
     fn every_write_of_the_api_is_in_a_group_or_never_on_purpose() {
-        let doc: serde_json::Value =
-            serde_json::from_str(&crate::api::openapi_document()).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&crate::api::openapi_document()).unwrap();
         let mut unplaced = Vec::new();
         for (path, item) in doc["paths"].as_object().unwrap() {
             let relative = path.strip_prefix(crate::api::PREFIX).unwrap_or(path);
@@ -353,8 +352,16 @@ mod tests {
             (post.clone(), "/requests/2/accept", Decision::Run),
             (post.clone(), "/libraries/1/scan", Decision::Run),
             (post.clone(), "/playlists", Decision::Run),
-            (Method::DELETE, "/downloads/4?delete_files=true", Decision::Confirm),
-            (post.clone(), "/downloads/remove-finished", Decision::Confirm),
+            (
+                Method::DELETE,
+                "/downloads/4?delete_files=true",
+                Decision::Confirm,
+            ),
+            (
+                post.clone(),
+                "/downloads/remove-finished",
+                Decision::Confirm,
+            ),
             (Method::PUT, "/settings/downloads", Decision::Confirm),
             (post.clone(), "/settings/downloads/preview", Decision::Run),
             (Method::PATCH, "/users/3", Decision::Confirm),

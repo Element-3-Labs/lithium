@@ -6260,7 +6260,7 @@ export interface components {
         /** @description A button under an answer: nothing happens until the person presses it. */
         AssistantAction: {
             /** @description An `apply`'s JSON body. */
-            body?: Record<string, never> | null;
+            body?: unknown;
             item_ids?: number[];
             kind: components["schemas"]["ActionKind"];
             label: string;
@@ -6285,7 +6285,7 @@ export interface components {
         };
         /** @description A change an admin's assistant prepared (an `apply` action's `method`, `path` and `body`). */
         AssistantApply: {
-            body?: Record<string, never> | null;
+            body?: unknown;
             /** @description `POST`, `PUT`, `PATCH` or `DELETE`. */
             method: string;
             /** @description The API path (under `/api/v1`), with its query. */

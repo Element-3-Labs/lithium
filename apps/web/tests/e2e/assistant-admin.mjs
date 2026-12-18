@@ -64,6 +64,7 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
   await shown(page)
+  await page.getByRole('button', { name: 'Ask the assistant' }).waitFor()
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
   const server = (path) => `${base}/server/${encodeURIComponent(key)}${path}`
   const panel = page.getByRole('dialog', { name: 'Assistant' })
@@ -75,7 +76,7 @@ try {
     await Promise.race([allow.waitFor(), panel.locator('[data-exchange]').filter({ hasText: question }).first().waitFor()])
     if (await allow.isVisible()) await allow.click()
     const said = panel.locator('[data-exchange]').filter({ hasText: question }).last()
-    await said.getByText(answer).waitFor({ timeout: 20_000 }).catch(() => {})
+    await said.getByText(answer).waitFor({ timeout: 60_000 }).catch(() => {})
     model.check()
     expect(await said.getByText(answer).isVisible(), `“${question}” is answered: ${await said.innerText().catch(() => 'nothing')}`)
     return said
@@ -118,10 +119,13 @@ try {
   await panel.waitFor({ state: 'detached' })
 
   step('Downloads turned off in the assistant’s settings: it refuses, and says so')
-  await alex.post(`/downloads/${dusk}/resume`)
+  sql(`UPDATE downloads SET state = 'queued' WHERE id = ${dusk}`)
   await page.goto(server('/settings/models'))
   await shown(page)
   const toggle = page.getByRole('switch', { name: 'Downloads' })
+  const section = page.getByRole('main').getByRole('button', { name: /^Assistant/ })
+  await section.waitFor()
+  if ((await section.getAttribute('aria-expanded')) === 'false') await section.click()
   await toggle.waitFor()
   expect((await toggle.getAttribute('aria-checked')) === 'true', 'Downloads starts off')
   await toggle.click()

@@ -23069,10 +23069,6 @@
         ],
         "properties": {
           "body": {
-            "type": [
-              "object",
-              "null"
-            ],
             "description": "An `apply`'s JSON body."
           },
           "item_ids": {
@@ -23174,12 +23170,7 @@
           "path"
         ],
         "properties": {
-          "body": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
+          "body": {},
           "method": {
             "type": "string",
             "description": "`POST`, `PUT`, `PATCH` or `DELETE`."

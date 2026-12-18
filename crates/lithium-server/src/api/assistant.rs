@@ -378,7 +378,6 @@ pub struct AssistantAction {
     /// An `apply`'s API method (`POST`, `PUT`, `PATCH` or `DELETE`); its `path` is the API path.
     pub method: Option<String>,
     /// An `apply`'s JSON body.
-    #[schema(value_type = Option<Object>)]
     pub body: Option<Value>,
 }
 
@@ -584,7 +583,11 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
              `summary` in their language (\"Delete the download Dune\"), and say in your reply that \
              it waits for Apply. Say what you did. Never guess ids: read them first.\n\
              Allowed here: {}.{}",
-            if allowed.is_empty() { "nothing".to_owned() } else { allowed.join(", ") },
+            if allowed.is_empty() {
+                "nothing".to_owned()
+            } else {
+                allowed.join(", ")
+            },
             if off.is_empty() {
                 String::new()
             } else {
@@ -1197,9 +1200,11 @@ impl Tools<'_> {
                     method: Some(method.to_string()),
                     body,
                 });
-                Ok("Not done yet: this change waits for the person to press Apply on its card \
+                Ok(
+                    "Not done yet: this change waits for the person to press Apply on its card \
                     under your answer. Say in your reply what it will do."
-                    .into())
+                        .into(),
+                )
             }
             Decision::Refuse(why) => Err(why),
         }
@@ -1498,7 +1503,6 @@ pub struct AssistantApply {
     pub method: String,
     /// The API path (under `/api/v1`), with its query.
     pub path: String,
-    #[schema(value_type = Option<Object>)]
     pub body: Option<Value>,
 }
 
@@ -1532,7 +1536,10 @@ pub async fn apply(
             ));
         }
     };
-    let path = body.path.strip_prefix(crate::api::PREFIX).unwrap_or(&body.path);
+    let path = body
+        .path
+        .strip_prefix(crate::api::PREFIX)
+        .unwrap_or(&body.path);
     let route = path.split('?').next().unwrap_or(path);
     // One API path: no way out of /api/v1.
     if !route.starts_with('/')
@@ -1543,7 +1550,9 @@ pub async fn apply(
         return Err(ApiError::BadRequest("not an API path".into()));
     }
     if crate::auth::reads(&method, route) {
-        return Err(ApiError::BadRequest("nothing to apply: it only reads".into()));
+        return Err(ApiError::BadRequest(
+            "nothing to apply: it only reads".into(),
+        ));
     }
     if let Decision::Refuse(why) = decide(&method, path, &admin_groups(&state).await?) {
         return Err(ApiError::Rejected(StatusCode::FORBIDDEN, why));
@@ -1712,7 +1721,9 @@ mod tests {
         assert_eq!(names(false).last().map(String::as_str), Some("answer"));
         // An admin's assistant gets the MCP tools, each once; others don't.
         let admin = names(true);
-        assert!(admin.contains(&"api_call".to_owned()) && admin.contains(&"list_downloads".to_owned()));
+        assert!(
+            admin.contains(&"api_call".to_owned()) && admin.contains(&"list_downloads".to_owned())
+        );
         assert!(!names(false).contains(&"api_call".to_owned()));
         assert_eq!(admin.iter().filter(|n| *n == "search").count(), 1);
         assert_eq!(admin.last().map(String::as_str), Some("answer"));
