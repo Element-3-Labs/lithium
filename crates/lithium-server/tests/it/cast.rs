@@ -240,7 +240,8 @@ async fn a_cast_movie_plays_reports_and_obeys_as_its_caster() {
         let db = state.db.clone();
         async move {
             sqlx::query_scalar::<_, f64>(
-                "SELECT position FROM user_item_state WHERE user_id = ? AND item_id = ?",
+                // The play history: a few seconds is a look, which keeps no resume position.
+                "SELECT last_position FROM plays WHERE user_id = ? AND item_id = ? ORDER BY id DESC LIMIT 1",
             )
             .bind(user)
             .bind(item)

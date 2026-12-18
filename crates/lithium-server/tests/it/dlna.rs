@@ -164,7 +164,9 @@ fn actions(tv: &Arc<Mutex<Tv>>) -> Vec<String> {
 
 async fn progress(state: &AppState, user: &str, item: i64) -> Option<f64> {
     sqlx::query_scalar(
-        "SELECT s.position FROM user_item_state s JOIN users u ON u.id = s.user_id WHERE u.username = ? AND s.item_id = ?",
+        // The play history: a few seconds is a look, which keeps no resume position.
+        "SELECT p.last_position FROM plays p JOIN users u ON u.id = p.user_id WHERE u.username = ? AND p.item_id = ?
+         ORDER BY p.id DESC LIMIT 1",
     )
     .bind(user)
     .bind(item)
