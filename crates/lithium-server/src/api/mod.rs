@@ -5,6 +5,7 @@ mod activity_log;
 pub mod apps;
 mod artwork;
 pub(crate) mod assistant;
+pub(crate) mod assistant_admin;
 pub(crate) mod avatars;
 mod backups;
 mod calendar;
@@ -405,6 +406,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(assistant::get_mine, assistant::update_mine))
         .routes(routes!(assistant::get_settings, assistant::update_settings))
         .routes(routes!(assistant::ask))
+        .routes(routes!(assistant::apply))
         .routes(routes!(assistant::recap))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(edits::edit))
@@ -777,6 +779,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /server/warnings/ack",
     "POST /server/whatsapp/link",
     "POST /settings/downloads/preview",
+    "POST /assistant/apply",
     "POST /settings/scan-hook",
     "POST /settings/server/verify",
     "POST /users",

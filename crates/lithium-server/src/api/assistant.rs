@@ -7,6 +7,7 @@
 //! used for them. Recaps ("Previously on…") are written once per person, episode and language.
 
 use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::http::{HeaderMap, Method, StatusCode};
@@ -17,6 +18,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::ai::{self, ToolCall, ToolDef, Turn};
+use crate::api::assistant_admin::{AssistantGroup, Decision, decide};
 use crate::api::items::{Item, visible_item};
 use crate::auth::{Admin, CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson};
@@ -29,6 +31,8 @@ pub struct ApiRouter(pub Router);
 
 /// Tool rounds before the model must answer, and the time the whole answer may take.
 const MAX_STEPS: usize = 8;
+/// An admin's assistant acts on the server: acting on several things takes more rounds.
+const MAX_STEPS_ADMIN: usize = 16;
 const MAX_TIME: Duration = Duration::from_secs(120);
 /// What a tool's answer may hold: the model reads it whole.
 const MAX_RESULT: usize = 16_000;
@@ -172,6 +176,24 @@ pub struct AssistantSettings {
     pub enabled: bool,
     /// One of the server's models; none: only people who chose a model have the assistant.
     pub default_model: Option<i64>,
+    /// What an admin's assistant may change on the server (default: every group). Deleting,
+    /// settings and users always wait for the admin's Apply.
+    #[serde(default = "all_groups")]
+    pub admin_groups: Vec<AssistantGroup>,
+}
+
+fn all_groups() -> Vec<AssistantGroup> {
+    AssistantGroup::ALL.to_vec()
+}
+
+/// The groups an admin's assistant may change, as a JSON list; none set: all of them.
+const SETTING_ADMIN_GROUPS: &str = "assistant_admin_groups";
+
+async fn admin_groups(state: &AppState) -> Result<Vec<AssistantGroup>, ApiError> {
+    Ok(setting(&state.db, SETTING_ADMIN_GROUPS)
+        .await?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_else(all_groups))
 }
 
 /// The assistant's settings (admins).
@@ -184,6 +206,7 @@ pub async fn get_settings(
     Ok(Json(AssistantSettings {
         enabled: enabled(&state).await?,
         default_model: default_model(&state).await?,
+        admin_groups: admin_groups(&state).await?,
     }))
 }
 
@@ -215,6 +238,14 @@ pub async fn update_settings(
     .await?;
     let id = body.default_model.map(|id| id.to_string());
     set_setting(&state.db, SETTING_ASSISTANT_MODEL, id.as_deref()).await?;
+    let mut body = body;
+    // In the switches' order, once each.
+    body.admin_groups = AssistantGroup::ALL
+        .into_iter()
+        .filter(|g| body.admin_groups.contains(g))
+        .collect();
+    let groups = serde_json::to_string(&body.admin_groups).map_err(anyhow::Error::from)?;
+    set_setting(&state.db, SETTING_ADMIN_GROUPS, Some(&groups)).await?;
     Ok(Json(body))
 }
 
@@ -326,6 +357,9 @@ pub enum ActionKind {
     Rematch,
     /// Open a page (`path`).
     Open,
+    /// Make a change an admin's assistant prepared (`method`, `path`, `body`; `label` says what it
+    /// does): it runs only when pressed, through `POST /assistant/apply`. Never from the model.
+    Apply,
 }
 
 /// A button under an answer: nothing happens until the person presses it.
@@ -341,6 +375,11 @@ pub struct AssistantAction {
     pub provider_id: Option<String>,
     pub library_id: Option<i64>,
     pub path: Option<String>,
+    /// An `apply`'s API method (`POST`, `PUT`, `PATCH` or `DELETE`); its `path` is the API path.
+    pub method: Option<String>,
+    /// An `apply`'s JSON body.
+    #[schema(value_type = Option<Object>)]
+    pub body: Option<Value>,
 }
 
 /// A row of titles in an answer.
@@ -382,11 +421,18 @@ pub async fn ask(
         .ok_or(ApiError::Unauthorized)?
         .to_owned();
     let (model_id, model) = model_for(&state, &current).await?;
+    let admin = is_admin(&current);
     let tools = Tools {
         state: &state,
         current: &current,
         inner: &inner,
         token: &token,
+        allowed: if admin {
+            admin_groups(&state).await?
+        } else {
+            Vec::new()
+        },
+        pending: Mutex::new(Vec::new()),
     };
     let system = system_prompt(&tools, &body).await?;
     let mut turns: Vec<Turn> = body
@@ -403,7 +449,8 @@ pub async fn ask(
             },
         })
         .collect();
-    let defs = tool_defs(is_admin(&current));
+    let defs = tool_defs(admin);
+    let max_steps = if admin { MAX_STEPS_ADMIN } else { MAX_STEPS };
     let answer_only: Vec<ToolDef> = defs
         .iter()
         .filter(|d| d.name == "answer")
@@ -413,9 +460,9 @@ pub async fn ask(
     let started = Instant::now();
     // Every title the tools showed the model: what a reply names becomes tiles.
     let mut found = Vec::new();
-    for step in 0..=MAX_STEPS {
+    for step in 0..=max_steps {
         // Out of steps or time: it answers with what it found.
-        let last_step = step == MAX_STEPS || started.elapsed() > MAX_TIME;
+        let last_step = step == max_steps || started.elapsed() > MAX_TIME;
         let offered = if last_step { &answer_only } else { &defs };
         let (reply, usage) = ai::chat(client, &model, &system, &turns, offered)
             .await
@@ -519,10 +566,36 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
         ));
     }
     let admin = if is_admin(tools.current) {
-        " This person is an admin: `server_problems` reads the server's errors, and `match_candidates` \
-         finds what a wrongly matched title should be (propose a `rematch`)."
+        let allowed: Vec<&str> = tools.allowed.iter().map(|g| g.name()).collect();
+        let off: Vec<&str> = AssistantGroup::ALL
+            .iter()
+            .filter(|g| !tools.allowed.contains(g))
+            .map(|g| g.name())
+            .collect();
+        format!(
+            " This person is an admin: `server_problems` reads the server's errors, and `match_candidates` \
+             finds what a wrongly matched title should be (propose a `rematch`).\n\
+             As their admin's assistant you also run the server for them when they ask: the tools \
+             list_downloads, add_download, list_requests, request_title, follow_title, list_wanted, \
+             scan_library, list_libraries, server_status, the app_* tools, and `api_call` for anything \
+             else (find the operation and its body with `api_operations` first; read before you change). \
+             Do what they ask, one call per thing to change. Deleting, settings and users wait for \
+             their Apply on a card under your answer (the tool says so): give each such call a short \
+             `summary` in their language (\"Delete the download Dune\"), and say in your reply that \
+             it waits for Apply. Say what you did. Never guess ids: read them first.\n\
+             Allowed here: {}.{}",
+            if allowed.is_empty() { "nothing".to_owned() } else { allowed.join(", ") },
+            if off.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " Turned off by an admin (say so if asked): {}.",
+                    off.join(", ")
+                )
+            }
+        )
     } else {
-        ""
+        String::new()
     };
     Ok(format!(
         "You are the assistant of Lithium, a media server with libraries of movies, shows, music and radio. \
@@ -537,14 +610,19 @@ async fn system_prompt(tools: &Tools<'_>, body: &AssistantRequest) -> Result<Str
          For the best rated, use `find_titles` with sort `rating` and read their `scores`: titles without \
          scores have no rating yet, so say so rather than calling them the best. \
          For a title the server doesn't have, use `find_to_request` and propose a `request` action.\n\
-         You never change anything yourself: you propose actions as buttons the person presses \
-         (play, shuffle, queue, radio, save_playlist, request, follow, rematch, open).\n\
+         For what plays, playlists and requests, you propose actions as buttons the person presses \
+         (play, shuffle, queue, radio, save_playlist, request, follow, rematch, open){changes}.\n\
          Finish by calling `answer` exactly once: a short reply, sections of item ids to show as tiles \
          (most relevant first, up to 12 each), and the actions. Titles always go in sections, never in \
          the reply: the reply is one or two sentences of plain text, without lists or markdown.\n\
          Their libraries: {libraries}\n{context}",
         name = user.display_name,
         context = context.join("\n"),
+        changes = if is_admin(tools.current) {
+            ""
+        } else {
+            ": you never change anything yourself"
+        },
     ))
 }
 
@@ -820,6 +898,12 @@ fn tool_defs(admin: bool) -> Vec<ToolDef> {
             json!({ "id": id("Item id"), "query": text("Other words to search for") }),
             &["id"],
         ));
+        // The MCP tools agents use, acting as this admin; those already here keep their own form.
+        for tool in admin_tools() {
+            if !defs.iter().any(|d| d.name == tool.name) {
+                defs.push(tool);
+            }
+        }
     }
     let actions = json!({
         "type": "array",
@@ -850,13 +934,38 @@ fn tool_defs(admin: bool) -> Vec<ToolDef> {
     defs
 }
 
+/// The MCP tools (see `mcp`), for an admin's assistant: each with a `summary` the person sees on
+/// the card of a change that waits for their Apply.
+fn admin_tools() -> Vec<ToolDef> {
+    crate::mcp::tools()
+        .into_iter()
+        .filter_map(|tool| {
+            let mut schema = tool["inputSchema"].clone();
+            schema["properties"]["summary"] = json!({ "type": "string",
+                "description": "For a change: what it does, in a few words of the person's language (shown on its card)" });
+            Some(ToolDef {
+                name: tool["name"].as_str()?.to_owned(),
+                description: tool["description"].as_str()?.to_owned(),
+                schema,
+            })
+        })
+        .collect()
+}
+
 /// What tools need: the person, their token for the API, the API itself.
 struct Tools<'a> {
     state: &'a AppState,
     current: &'a CurrentUser,
     inner: &'a Router,
     token: &'a str,
+    /// What an admin's assistant may change (empty for everyone else).
+    allowed: Vec<AssistantGroup>,
+    /// Changes waiting for the person's Apply: shown as cards under the answer.
+    pending: Mutex<Vec<AssistantAction>>,
 }
+
+/// The most changes one answer may leave waiting for Apply.
+const MAX_PENDING: usize = 10;
 
 fn arg_i64(args: &Value, key: &str) -> Result<i64, String> {
     args[key]
@@ -1039,7 +1148,60 @@ impl Tools<'_> {
                 ))
                 .await
             }
+            other if admin && crate::mcp::tools().iter().any(|t| t["name"] == other) => {
+                self.act(other, args).await
+            }
             other => Err(format!("unknown tool {other}")),
+        }
+    }
+
+    /// An MCP tool's call for an admin: reads and allowed changes run as them now; deleting,
+    /// settings and users wait for their Apply; the rest is refused (see `assistant_admin`).
+    async fn act(&self, name: &str, args: &Value) -> Result<String, String> {
+        let args = args.as_object().cloned().unwrap_or_default();
+        if name == "api_operations" {
+            return Ok(crate::mcp::operations(
+                args.get("tag").and_then(Value::as_str),
+            ));
+        }
+        let (method, path, body) = crate::mcp::request_for(name, &args)?;
+        match decide(&method, &path, &self.allowed) {
+            Decision::Run => self.api(method, &path, body).await,
+            Decision::Confirm => {
+                let label: String = args
+                    .get("summary")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| format!("{method} {path}"))
+                    .chars()
+                    .take(120)
+                    .collect();
+                let mut pending = self.pending.lock().expect("not poisoned");
+                if pending.len() >= MAX_PENDING {
+                    return Err(
+                        "too many changes wait for Apply already: answer, and do the rest after"
+                            .into(),
+                    );
+                }
+                pending.push(AssistantAction {
+                    kind: ActionKind::Apply,
+                    label,
+                    item_ids: Vec::new(),
+                    name: None,
+                    media: None,
+                    provider_id: None,
+                    library_id: None,
+                    path: Some(path),
+                    method: Some(method.to_string()),
+                    body,
+                });
+                Ok("Not done yet: this change waits for the person to press Apply on its card \
+                    under your answer. Say in your reply what it will do."
+                    .into())
+            }
+            Decision::Refuse(why) => Err(why),
         }
     }
 
@@ -1183,9 +1345,14 @@ impl Tools<'_> {
             let Ok(mut action) = serde_json::from_value::<AssistantAction>(action.clone()) else {
                 continue;
             };
-            if matches!(action.kind, ActionKind::Follow | ActionKind::Rematch) && !admin {
+            // An `apply` comes only from a change the tools prepared, never from the model.
+            if action.kind == ActionKind::Apply
+                || (matches!(action.kind, ActionKind::Follow | ActionKind::Rematch) && !admin)
+            {
                 continue;
             }
+            action.method = None;
+            action.body = None;
             if let Some(path) = &action.path
                 && (!path.starts_with('/') || path.starts_with("//") || path.contains('\\'))
             {
@@ -1223,6 +1390,8 @@ impl Tools<'_> {
                 actions.push(action);
             }
         }
+        // The changes waiting for Apply, in the order they were prepared.
+        actions.extend(self.pending.lock().expect("not poisoned").drain(..));
         let mut reply = args["reply"].as_str().unwrap_or_default().to_owned();
         // Titles the reply lists without tiles: shown as tiles, in the order it names them.
         if sections.is_empty() {
@@ -1318,6 +1487,74 @@ pub struct Recap {
     /// The next episode to watch, the recap covering what comes before it.
     pub next_id: Option<i64>,
     pub recap: String,
+}
+
+// ---- Applying a prepared change ----
+
+/// A change an admin's assistant prepared (an `apply` action's `method`, `path` and `body`).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AssistantApply {
+    /// `POST`, `PUT`, `PATCH` or `DELETE`.
+    pub method: String,
+    /// The API path (under `/api/v1`), with its query.
+    pub path: String,
+    #[schema(value_type = Option<Object>)]
+    pub body: Option<Value>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AssistantApplied {
+    /// What the API answered (shortened).
+    pub result: String,
+}
+
+/// Makes a change the assistant prepared, once the admin pressed Apply: checked again against
+/// what the assistant may change here, then run as the caller (their token's scope applies).
+#[utoipa::path(post, path = "/assistant/apply", operation_id = "apply_assistant_change", tag = "settings",
+    request_body = AssistantApply,
+    responses((status = 200, body = AssistantApplied), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem)))]
+pub async fn apply(
+    State(state): State<AppState>,
+    Extension(ApiRouter(inner)): Extension<ApiRouter>,
+    headers: HeaderMap,
+    _: Admin,
+    ApiJson(body): ApiJson<AssistantApply>,
+) -> Result<Json<AssistantApplied>, ApiError> {
+    let method = match body.method.to_ascii_uppercase().as_str() {
+        "POST" => Method::POST,
+        "PUT" => Method::PUT,
+        "PATCH" => Method::PATCH,
+        "DELETE" => Method::DELETE,
+        _ => {
+            return Err(ApiError::BadRequest(
+                "method must be POST, PUT, PATCH or DELETE".into(),
+            ));
+        }
+    };
+    let path = body.path.strip_prefix(crate::api::PREFIX).unwrap_or(&body.path);
+    let route = path.split('?').next().unwrap_or(path);
+    // One API path: no way out of /api/v1.
+    if !route.starts_with('/')
+        || path.contains("..")
+        || path.contains("//")
+        || path.contains(['#', '\\'])
+    {
+        return Err(ApiError::BadRequest("not an API path".into()));
+    }
+    if crate::auth::reads(&method, route) {
+        return Err(ApiError::BadRequest("nothing to apply: it only reads".into()));
+    }
+    if let Decision::Refuse(why) = decide(&method, path, &admin_groups(&state).await?) {
+        return Err(ApiError::Rejected(StatusCode::FORBIDDEN, why));
+    }
+    let token = crate::auth::request_token(&headers).ok_or(ApiError::Unauthorized)?;
+    let result = crate::mcp::run(&inner, token, method, path, body.body)
+        .await
+        .map_err(ApiError::BadRequest)?;
+    Ok(Json(AssistantApplied {
+        result: clip_to(result, 4000),
+    }))
 }
 
 /// "Previously on…": what happened in a show up to where the person is, without spoilers
@@ -1473,5 +1710,11 @@ mod tests {
         assert!(!names(false).contains(&"server_problems".to_owned()));
         assert!(names(true).contains(&"match_candidates".to_owned()));
         assert_eq!(names(false).last().map(String::as_str), Some("answer"));
+        // An admin's assistant gets the MCP tools, each once; others don't.
+        let admin = names(true);
+        assert!(admin.contains(&"api_call".to_owned()) && admin.contains(&"list_downloads".to_owned()));
+        assert!(!names(false).contains(&"api_call".to_owned()));
+        assert_eq!(admin.iter().filter(|n| *n == "search").count(), 1);
+        assert_eq!(admin.last().map(String::as_str), Some("answer"));
     }
 }

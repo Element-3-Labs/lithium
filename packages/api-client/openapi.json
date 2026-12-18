@@ -399,6 +399,59 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/assistant/apply": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Makes a change the assistant prepared, once the admin pressed Apply: checked again against\nwhat the assistant may change here, then run as the caller (their token's scope applies).",
+        "operationId": "apply_assistant_change",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantApply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantApplied"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "control",
+        "x-admin": true
+      }
+    },
     "/api/v1/assistant/recap": {
       "post": {
         "tags": [
@@ -21595,7 +21648,8 @@
           "request",
           "follow",
           "rematch",
-          "open"
+          "open",
+          "apply"
         ]
       },
       "Activity": {
@@ -22706,6 +22760,13 @@
           "label"
         ],
         "properties": {
+          "body": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "An `apply`'s JSON body."
+          },
           "item_ids": {
             "type": "array",
             "items": {
@@ -22732,6 +22793,13 @@
               "null"
             ],
             "description": "`movie`, `show` or `album`, for requests and the wanted list."
+          },
+          "method": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `apply`'s API method (`POST`, `PUT`, `PATCH` or `DELETE`); its `path` is the API path."
           },
           "name": {
             "type": [
@@ -22778,6 +22846,42 @@
           }
         }
       },
+      "AssistantApplied": {
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "type": "string",
+            "description": "What the API answered (shortened)."
+          }
+        }
+      },
+      "AssistantApply": {
+        "type": "object",
+        "description": "A change an admin's assistant prepared (an `apply` action's `method`, `path` and `body`).",
+        "required": [
+          "method",
+          "path"
+        ],
+        "properties": {
+          "body": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "description": "`POST`, `PUT`, `PATCH` or `DELETE`."
+          },
+          "path": {
+            "type": "string",
+            "description": "The API path (under `/api/v1`), with its query."
+          }
+        }
+      },
       "AssistantContext": {
         "type": "object",
         "description": "Where the person is, so \"this\", \"who's that actor\" and \"we\" make sense.",
@@ -22820,6 +22924,20 @@
             "description": "Profiles of the person's account watching together (their uids)."
           }
         }
+      },
+      "AssistantGroup": {
+        "type": "string",
+        "description": "The changes an admin lets the assistant make, one switch each.",
+        "enum": [
+          "downloads",
+          "requests",
+          "wanted",
+          "upkeep",
+          "download_settings",
+          "indexers_subtitles",
+          "users",
+          "libraries_server"
+        ]
       },
       "AssistantMessage": {
         "type": "object",
@@ -22921,6 +23039,13 @@
           "enabled"
         ],
         "properties": {
+          "admin_groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantGroup"
+            },
+            "description": "What an admin's assistant may change on the server (default: every group). Deleting,\nsettings and users always wait for the admin's Apply."
+          },
           "default_model": {
             "type": [
               "integer",

@@ -143,6 +143,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assistant/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Makes a change the assistant prepared, once the admin pressed Apply: checked again against
+         *     what the assistant may change here, then run as the caller (their token's scope applies).
+         */
+        post: operations["apply_assistant_change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assistant/recap": {
         parameters: {
             query?: never;
@@ -5769,7 +5789,7 @@ export interface components {
          * @description What a button does.
          * @enum {string}
          */
-        ActionKind: "play" | "shuffle" | "queue" | "radio" | "save_playlist" | "request" | "follow" | "rematch" | "open";
+        ActionKind: "play" | "shuffle" | "queue" | "radio" | "save_playlist" | "request" | "follow" | "rematch" | "open" | "apply";
         Activity: {
             /** @description Every day of the period, oldest first, including days without plays. */
             days: components["schemas"]["Day"][];
@@ -6131,6 +6151,8 @@ export interface components {
         ArtworkStorage: "cache" | "media" | "none";
         /** @description A button under an answer: nothing happens until the person presses it. */
         AssistantAction: {
+            /** @description An `apply`'s JSON body. */
+            body?: Record<string, never> | null;
             item_ids?: number[];
             kind: components["schemas"]["ActionKind"];
             label: string;
@@ -6138,6 +6160,8 @@ export interface components {
             library_id?: number | null;
             /** @description `movie`, `show` or `album`, for requests and the wanted list. */
             media?: string | null;
+            /** @description An `apply`'s API method (`POST`, `PUT`, `PATCH` or `DELETE`); its `path` is the API path. */
+            method?: string | null;
             name?: string | null;
             path?: string | null;
             provider_id?: string | null;
@@ -6146,6 +6170,18 @@ export interface components {
             actions: components["schemas"]["AssistantAction"][];
             reply: string;
             sections: components["schemas"]["AssistantSection"][];
+        };
+        AssistantApplied: {
+            /** @description What the API answered (shortened). */
+            result: string;
+        };
+        /** @description A change an admin's assistant prepared (an `apply` action's `method`, `path` and `body`). */
+        AssistantApply: {
+            body?: Record<string, never> | null;
+            /** @description `POST`, `PUT`, `PATCH` or `DELETE`. */
+            method: string;
+            /** @description The API path (under `/api/v1`), with its query. */
+            path: string;
         };
         /** @description Where the person is, so "this", "who's that actor" and "we" make sense. */
         AssistantContext: {
@@ -6166,6 +6202,11 @@ export interface components {
             /** @description Profiles of the person's account watching together (their uids). */
             watching_with?: string[];
         };
+        /**
+         * @description The changes an admin lets the assistant make, one switch each.
+         * @enum {string}
+         */
+        AssistantGroup: "downloads" | "requests" | "wanted" | "upkeep" | "download_settings" | "indexers_subtitles" | "users" | "libraries_server";
         AssistantMessage: {
             role: components["schemas"]["Speaker"];
             text: string;
@@ -6196,6 +6237,11 @@ export interface components {
         };
         /** @description The assistant for everyone: on or off, and the model that answers people who chose none. */
         AssistantSettings: {
+            /**
+             * @description What an admin's assistant may change on the server (default: every group). Deleting,
+             *     settings and users always wait for the admin's Apply.
+             */
+            admin_groups?: components["schemas"]["AssistantGroup"][];
             /**
              * Format: int64
              * @description One of the server's models; none: only people who chose a model have the assistant.
@@ -11978,6 +12024,45 @@ export interface operations {
             };
             /** @description The model didn't answer */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    apply_assistant_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantApply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantApplied"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

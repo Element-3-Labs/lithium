@@ -96,7 +96,7 @@ fn rpc_error(id: Value, code: i64, message: &str) -> Response {
 }
 
 /// `{name, description, inputSchema}` for each tool.
-fn tools() -> Vec<Value> {
+pub(crate) fn tools() -> Vec<Value> {
     let id = |what: &str| json!({ "type": "integer", "description": what });
     let text = |what: &str| json!({ "type": "string", "description": what });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
@@ -267,7 +267,7 @@ fn tools() -> Vec<Value> {
 }
 
 /// The API request a tool makes: method, path under `/api/v1` with its query, JSON body.
-type Call = (Method, String, Option<Value>);
+pub(crate) type Call = (Method, String, Option<Value>);
 
 fn int(args: &Map<String, Value>, key: &str) -> Result<i64, String> {
     args.get(key)
@@ -306,7 +306,7 @@ pub(crate) fn query(pairs: &[(&str, Option<&Value>)]) -> String {
     }
 }
 
-fn request_for(name: &str, args: &Map<String, Value>) -> Result<Call, String> {
+pub(crate) fn request_for(name: &str, args: &Map<String, Value>) -> Result<Call, String> {
     let get = |path: String| Ok((Method::GET, path, None));
     let app = |args: &Map<String, Value>, command: Value| -> Result<Call, String> {
         Ok((
@@ -506,7 +506,7 @@ pub(crate) async fn run(
 }
 
 /// One line per API operation: `METHOD path — summary`.
-fn operations(tag: Option<&str>) -> String {
+pub(crate) fn operations(tag: Option<&str>) -> String {
     let doc: Value = serde_json::from_str(&crate::api::openapi_document()).unwrap_or_default();
     let mut lines = Vec::new();
     for (path, ops) in doc["paths"].as_object().into_iter().flatten() {

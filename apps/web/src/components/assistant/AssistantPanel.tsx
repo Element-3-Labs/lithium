@@ -1,4 +1,4 @@
-import { actionLabel, type AssistantAnswer } from '@lithium/core'
+import { actionLabel, type AssistantAction, type AssistantAnswer, applyChange, changeDetails, isChange } from '@lithium/core'
 import { Mic, RotateCcw, SendHorizontal, Sparkles, Square, X } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router'
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { useDragToClose } from '@/hooks/useSwipe'
 import { ask, assistantInfo, assistantOpen, cancelAsking, conversation, newConversation, runAction, thinking } from '@/lib/assistant'
 import { useNav } from '@/lib/nav'
-import { activeKey } from '@/lib/servers'
+import { activeKey, api } from '@/lib/servers'
 import { keyboardOrRemote } from '@/lib/shortcuts'
 import { isTv, onTv } from '@/lib/tv'
 import { canDictate, dictate, NOTHING_MS, SILENCE_MS } from '@/lib/voice'
@@ -215,6 +215,8 @@ const conversationServer = () => conversation.get().server || activeKey() || ''
 
 function Answer({ answer, onAct }: { answer: AssistantAnswer; onAct: (action: AssistantAnswer['actions'][number]) => void }) {
   const server = conversationServer()
+  const buttons = answer.actions.filter((a) => !isChange(a))
+  const changes = answer.actions.filter(isChange)
   return (
     <div className="flex flex-col gap-4">
       {answer.reply && <p className="whitespace-pre-line text-foreground">{answer.reply}</p>}
@@ -230,15 +232,70 @@ function Answer({ answer, onAct }: { answer: AssistantAnswer; onAct: (action: As
           </div>
         </section>
       ))}
-      {answer.actions.length > 0 && (
+      {buttons.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {answer.actions.map((action, i) => (
+          {buttons.map((action, i) => (
             <Button key={i} variant={i === 0 ? 'default' : 'secondary'} size="sm" onClick={() => onAct(action)}>
               {actionLabel(action)}
             </Button>
           ))}
         </div>
       )}
+      {changes.map((action, i) => (
+        <ChangeCard key={i} action={action} server={server} />
+      ))}
     </div>
+  )
+}
+
+type ChangeState = { step: 'waiting' | 'applying' | 'applied' | 'cancelled' } | { step: 'failed'; error: string }
+
+/**
+ * A change an admin's assistant prepared (deleting, settings, users): what it does and what it
+ * sends, made only when Apply is pressed.
+ */
+// shortcut: the card's outcome lives in the card; reopened, the panel offers Apply again (the server refuses what's gone). Keep it in the exchange if that confuses.
+function ChangeCard({ action, server }: { action: AssistantAction; server: string }) {
+  const [state, setState] = useState<ChangeState>({ step: 'waiting' })
+  const [first, ...fields] = changeDetails(action)
+  async function apply() {
+    setState({ step: 'applying' })
+    try {
+      await applyChange(api(server), action)
+      setState({ step: 'applied' })
+    } catch (e) {
+      setState({ step: 'failed', error: (e as Error).message })
+    }
+  }
+  const open = state.step === 'waiting' || state.step === 'applying' || state.step === 'failed'
+  return (
+    <section aria-label={actionLabel(action)} data-change className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-4">
+      <div className="flex flex-col gap-1">
+        <p className="font-medium text-foreground">{actionLabel(action)}</p>
+        <p className="text-sm text-muted-foreground">Waits for you: nothing changes until you press Apply.</p>
+      </div>
+      <dl className="flex flex-col gap-0.5 font-mono text-xs break-all text-muted-foreground">
+        <dt className="sr-only">Sends</dt>
+        <dd className="text-foreground">{first}</dd>
+        {fields.map((line, i) => (
+          <dd key={i}>{line}</dd>
+        ))}
+      </dl>
+      {state.step === 'failed' && <p className="text-sm text-destructive">{state.error}</p>}
+      {open ? (
+        <div className="flex gap-2">
+          <Button size="sm" disabled={state.step === 'applying'} onClick={() => void apply()}>
+            {state.step === 'applying' ? 'Applying…' : state.step === 'failed' ? 'Try again' : 'Apply'}
+          </Button>
+          <Button size="sm" variant="secondary" disabled={state.step === 'applying'} onClick={() => setState({ step: 'cancelled' })}>
+            Cancel
+          </Button>
+        </div>
+      ) : (
+        <p role="status" className={cn('text-sm', state.step === 'applied' ? 'text-success' : 'text-muted-foreground')}>
+          {state.step === 'applied' ? 'Applied.' : 'Cancelled: nothing changed.'}
+        </p>
+      )}
+    </section>
   )
 }

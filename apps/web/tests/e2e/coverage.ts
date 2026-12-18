@@ -169,6 +169,7 @@ export const coverage: Record<string, Coverage> = {
   'Picks for the household': ['assistant-answers'],
   'Requests in words': ['assistant-answers'],
   'Server problems explained': ['assistant-answers'],
+  'Runs your server for you': ['assistant-admin'],
   'Fix mismatched titles': ['assistant-answers'],
   'Your own AI models': ['assistant', 'models'],
   'Asks before it sends': ['assistant'],

@@ -778,3 +778,142 @@ async fn an_admin_decides_who_may_use_the_servers_models() {
     // Admins keep them whatever the setting says.
     assert_eq!(mine(owner).await["effective"], model_id);
 }
+
+/// A stand-in model for an admin's assistant: the first message says what to do
+/// ("pause download 1", "delete download 1", "make a token"); it makes that one API call with
+/// `api_call`, then answers with the tool's result as its reply. Without `api_call`: "no tools".
+async fn acting_stub() -> String {
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |axum::Json(body): axum::Json<Value>| async move {
+            let messages = body["messages"].as_array().unwrap();
+            let tools: Vec<&str> = body["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|t| t["function"]["name"].as_str())
+                .collect();
+            let first = messages[1]["content"].as_str().unwrap_or_default().to_owned();
+            let last = messages.last().unwrap();
+            let reply = |args: Value| {
+                axum::Json(json!({ "choices": [{ "finish_reason": "tool_calls", "message": { "content": null,
+                    "tool_calls": [{ "id": format!("c{}", messages.len()), "type": "function",
+                        "function": { "name": args["tool"], "arguments": args["args"].to_string() } }] } }] }))
+            };
+            if !tools.contains(&"api_call") {
+                return reply(json!({ "tool": "answer", "args": { "reply": "no tools" } }));
+            }
+            if last["role"] != "user" {
+                let said = last["content"].as_str().unwrap_or_default();
+                return reply(json!({ "tool": "answer", "args": { "reply": said } }));
+            }
+            let words: Vec<&str> = first.split_whitespace().collect();
+            let args = match words.as_slice() {
+                ["pause", "download", id] => {
+                    json!({ "method": "POST", "path": format!("/downloads/{id}/pause") })
+                }
+                ["delete", "download", id] => {
+                    json!({ "method": "DELETE", "path": format!("/downloads/{id}"), "summary": "Delete Dune" })
+                }
+                _ => json!({ "method": "POST", "path": "/me/tokens", "body": { "name": "mine", "scope": "full" } }),
+            };
+            reply(json!({ "tool": "api_call", "args": args }))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+#[tokio::test]
+async fn an_admins_assistant_runs_the_server_and_waits_for_apply() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (_, sam) = create_user(&app, &owner, "sam", "user").await;
+    let base = acting_stub().await;
+    let model = json!({ "name": "Local", "kind": "openai_compatible", "endpoint": format!("{base}/v1"), "model": "m" });
+    let created = call(&app, Method::POST, "/api/v1/models", Some(&owner), Some(model)).await;
+    let model_id = json(created).await["id"].as_i64().unwrap();
+    let settings = |groups: Value| json!({ "enabled": true, "default_model": model_id, "admin_groups": groups });
+    // Every group, by default.
+    let put = call(&app, Method::PUT, "/api/v1/assistant/settings", Some(&owner), Some(json!({ "enabled": true, "default_model": model_id }))).await;
+    assert_eq!(json(put).await["admin_groups"].as_array().unwrap().len(), 8);
+    sql(
+        &state,
+        "INSERT INTO downloads (id, info_hash, name, source, state, added_at) VALUES
+           (1, 'aa', 'Dune', 'magnet:', 'downloading', 'x'), (2, 'bb', 'Heat', 'magnet:', 'downloading', 'x')",
+    )
+    .await;
+    let state_of = |id: i64| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT state FROM downloads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&db)
+                .await
+                .unwrap()
+        }
+    };
+    let ask = |token: String, text: &str| {
+        let app = app.clone();
+        let body = json!({ "messages": [{ "role": "user", "text": text }] });
+        async move { json(call(&app, Method::POST, "/api/v1/assistant", Some(&token), Some(body)).await).await }
+    };
+
+    // A pause runs at once, as the admin.
+    let paused = ask(owner.clone(), "pause download 1").await;
+    assert!(paused["actions"].as_array().unwrap().is_empty(), "{paused}");
+    assert_eq!(state_of(1).await.as_deref(), Some("paused"));
+
+    // A delete waits for Apply: a card with the exact call, and nothing deleted yet.
+    let delete = ask(owner.clone(), "delete download 1").await;
+    let card = &delete["actions"][0];
+    assert_eq!(
+        (card["kind"].as_str(), card["method"].as_str(), card["path"].as_str(), card["label"].as_str()),
+        (Some("apply"), Some("DELETE"), Some("/downloads/1"), Some("Delete Dune")),
+        "{delete}"
+    );
+    assert!(delete["reply"].as_str().unwrap().contains("Apply"));
+    assert_eq!(state_of(1).await.as_deref(), Some("paused"));
+    let apply = |token: &str, method: &str, path: &str| {
+        let app = app.clone();
+        let token = token.to_owned();
+        let body = json!({ "method": method, "path": path });
+        async move { call(&app, Method::POST, "/api/v1/assistant/apply", Some(&token), Some(body)).await.status() }
+    };
+    // Someone who isn't an admin can't apply it.
+    assert_eq!(apply(&sam, "DELETE", "/downloads/1").await, StatusCode::FORBIDDEN);
+    assert_eq!(apply(&owner, "DELETE", "/downloads/1").await, StatusCode::OK);
+    assert_eq!(state_of(1).await, None);
+
+    // Tokens are never made, through the tools or through Apply.
+    let token = ask(owner.clone(), "make a token").await;
+    assert!(token["reply"].as_str().unwrap().contains("never"), "{token}");
+    assert_eq!(apply(&owner, "POST", "/me/tokens").await, StatusCode::FORBIDDEN);
+    assert_eq!(apply(&owner, "POST", "/assistant/apply").await, StatusCode::FORBIDDEN);
+
+    // Downloads turned off: refused, said, and Apply refuses it too.
+    let groups: Vec<&str> = vec!["requests", "wanted", "upkeep", "download_settings", "indexers_subtitles", "users", "libraries_server"];
+    let off = call(&app, Method::PUT, "/api/v1/assistant/settings", Some(&owner), Some(settings(json!(groups)))).await;
+    assert_eq!(off.status(), StatusCode::OK);
+    let got = json(call(&app, Method::GET, "/api/v1/assistant/settings", Some(&owner), None).await).await;
+    assert_eq!(got["admin_groups"], json!(groups));
+    let refused = ask(owner.clone(), "pause download 2").await;
+    assert!(refused["reply"].as_str().unwrap().contains("turned off"), "{refused}");
+    assert_eq!(state_of(2).await.as_deref(), Some("downloading"));
+    assert_eq!(apply(&owner, "POST", "/downloads/2/pause").await, StatusCode::FORBIDDEN);
+
+    // Someone who isn't an admin gets no server tools.
+    let sams = ask(sam.clone(), "pause download 2").await;
+    assert_eq!(sams["reply"], "no tools");
+
+    // A read-only token can't change anything through its assistant.
+    call(&app, Method::PUT, "/api/v1/assistant/settings", Some(&owner), Some(settings(json!(["downloads"])))).await;
+    let made = call(&app, Method::POST, "/api/v1/me/tokens", Some(&owner), Some(json!({ "name": "reader", "scope": "read" }))).await;
+    let reader = json(made).await["secret"].as_str().unwrap().to_owned();
+    let read_only = ask(reader, "pause download 2").await;
+    assert!(read_only["reply"].as_str().unwrap().contains("scope"), "{read_only}");
+    assert_eq!(state_of(2).await.as_deref(), Some("downloading"));
+}

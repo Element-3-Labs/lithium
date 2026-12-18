@@ -116,5 +116,9 @@ export async function runAction(api: ApiClient, key: string, action: AssistantAc
       if (!action.path) return
       assistantOpen.set(false)
       router.push(action.path as Href)
+      return
+    case 'apply':
+      // A prepared change is a card in the panel, applied there.
+      return
   }
 }

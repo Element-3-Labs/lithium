@@ -213,6 +213,8 @@ const CONTROL_WRITES: &[&str] = &[
     "DELETE /requests/*",
     "POST /requests/*/seen",
     "POST /apps/*/command",
+    // The assistant's confirmed change: the call it makes is checked again with the same token.
+    "POST /assistant/apply",
 ];
 
 /// Writes a `manage` token may make besides [`CONTROL_WRITES`].
@@ -262,7 +264,17 @@ impl Scope {
     }
 }
 
-fn any_rule(rules: &[&str], method: &axum::http::Method, path: &str) -> bool {
+/// Whether `method` on `path` only reads (a GET, or one of the POSTs that only read).
+pub(crate) fn reads(method: &axum::http::Method, path: &str) -> bool {
+    Scope::Read.allows(method, path)
+}
+
+/// Whether `method` on `path` is one of a person's everyday actions (what a `control` token may do).
+pub(crate) fn everyday(method: &axum::http::Method, path: &str) -> bool {
+    any_rule(CONTROL_WRITES, method, path)
+}
+
+pub(crate) fn any_rule(rules: &[&str], method: &axum::http::Method, path: &str) -> bool {
     rules.iter().any(|rule| {
         let (m, pattern) = rule.split_once(' ').expect("METHOD path");
         (m == "*" || m == method.as_str()) && path_matches(pattern, path)

@@ -12,6 +12,7 @@ sections:
       - '"Previously on…" before you go back to a show, with no spoilers past your episode'
       - Subtitles translated into your language when a film has none
       - Admins ask why a download failed, or for a title's right match
+      - Admins ask it to run the server, downloads, requests, the wanted list, settings and users, and confirm deleting, settings and users with Apply
       - A ring turns around the button while it thinks; hide the button if you prefer
   - heading: Your models, your choice
     body: An admin connects the models Lithium may ask, from Claude and OpenAI to Gemini, Mistral, OpenRouter or a model on your own network with Ollama or LM Studio, or downloads one that the server runs itself, and chooses the one everyone gets. Each person can pick another, or add their own with their own key, used only for them. You decide who may use the server's models, and the others bring their own. Lithium shows what each model has cost.

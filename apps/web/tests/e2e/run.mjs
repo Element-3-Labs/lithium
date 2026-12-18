@@ -91,6 +91,7 @@ const SCRIPTS = {
   // Its own film stays as it's named: TMDB is out of reach.
   'recap-translate': { servers: ['golden'], serverEnv: () => ({ LITHIUM_TMDB_URL: 'http://127.0.0.1:9' }) },
   // Its server reads a stand-in TMDB, served by the script.
+  'assistant-admin': { servers: ['golden'] },
   'assistant-answers': { servers: ['golden'], serverEnv: () => ({ LITHIUM_TMDB_URL: process.env.E2E_TMDB_URL }), env: () => ({ TMDB_URL: process.env.E2E_TMDB_URL }) },
   'ai-matches': golden1,
   android: { skip: 'needs an Android device or emulator' },

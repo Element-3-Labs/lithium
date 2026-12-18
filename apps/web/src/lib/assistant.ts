@@ -166,6 +166,9 @@ export async function runAction(action: AssistantAction, items: Schemas['Item'][
     case 'open':
       if (action.path) navigate(action.path)
       return
+    case 'apply':
+      // A prepared change is a card in the panel, applied there.
+      return
   }
 }
 

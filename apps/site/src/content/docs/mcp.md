@@ -114,6 +114,16 @@ To drive them by hand from your Mac, see [Raycast](/docs/raycast/).
 - When an agent commands an app, the app shows a notice saying so, with a **Stop** button. Stop turns agent control off on that device.
 - Each device has a **Let agents control this app** switch in **Settings → Devices**. It's on by default. When it's off, the app still appears in `list_apps` (its report says `agents: false`), but it refuses agents' commands. Your own other apps can still control it (see [Casting and remote control](/docs/casting/)).
 
+## The assistant runs your server
+
+The assistant in the apps uses these same tools for the owner and admins. Ask it "pause everything from that tracker", "approve Anna's requests" or "give Tom access to Kids", and it does it, as you.
+
+- **Runs at once:** pausing, resuming, prioritizing and grabbing downloads, approving and declining requests, the wanted list, scans, metadata refreshes and fixing matches.
+- **Waits for Apply:** anything that deletes, and every change to settings and users. A card under the answer says what will change and exactly what is sent. Nothing happens until you press **Apply**; **Cancel** drops it.
+- **Never:** tokens, sign-ins, link codes, AI models, the assistant's own settings, restores, updates and your own account.
+
+In **Server settings → AI models → Assistant**, a switch per group says what it may touch: Downloads, Requests, Wanted list, Library upkeep, Download settings, Indexers & subtitles, Users & access, and Libraries & server. All are on at first. Turned off, the assistant says so and changes nothing there. People who aren't admins keep an assistant that only proposes buttons. An assistant asked through a token stays within that token's scope.
+
 ## Security
 
 - **Give each agent its own token**, named after where it runs. Revoke it when you stop using it.

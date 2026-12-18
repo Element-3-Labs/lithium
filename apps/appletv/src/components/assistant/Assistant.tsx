@@ -1,7 +1,7 @@
-import { actionLabel, type AssistantAnswer } from '@lithium/core'
+import { actionLabel, type AssistantAction, type AssistantAnswer, applyChange, changeDetails, isChange } from '@lithium/core'
 import { motion } from '@lithium/tokens'
 import { Mic, RotateCcw, Sparkles } from 'lucide-react-native'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { usePathname } from 'expo-router'
 import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import Animated, { cancelAnimation, Easing, FadeIn, FadeOut, SlideInRight, SlideOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
@@ -122,13 +122,18 @@ export function AssistantPanel() {
                         </ScrollView>
                       </View>
                     ))}
-                    {exchange.answer.actions.length > 0 && (
+                    {exchange.answer.actions.some((a) => !isChange(a)) && (
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-                        {exchange.answer.actions.map((action, a) => (
-                          <Button key={a} small primary={a === 0} label={actionLabel(action)} onPress={() => act(exchange.answer!, action)} />
-                        ))}
+                        {exchange.answer.actions
+                          .filter((a) => !isChange(a))
+                          .map((action, a) => (
+                            <Button key={a} small primary={a === 0} label={actionLabel(action)} onPress={() => act(exchange.answer!, action)} />
+                          ))}
                       </View>
                     )}
+                    {exchange.answer.actions.filter(isChange).map((action, a) => (
+                      <ChangeCard key={a} action={action} />
+                    ))}
                   </View>
                 )}
               </View>
@@ -138,5 +143,55 @@ export function AssistantPanel() {
         </TVFocusGuideView>
       </Animated.View>
     </Animated.View>
+  )
+}
+
+type ChangeState = { step: 'waiting' | 'applying' | 'applied' | 'cancelled' } | { step: 'failed'; error: string }
+
+/**
+ * A change an admin's assistant prepared (web ChangeCard): what it does and what it sends, made
+ * only when Apply is pressed.
+ */
+// shortcut: the card's outcome lives in the card; reopened, the panel offers Apply again (the server refuses what's gone).
+function ChangeCard({ action }: { action: AssistantAction }) {
+  const { api } = useSession()
+  const [state, setState] = useState<ChangeState>({ step: 'waiting' })
+  const [first, ...fields] = changeDetails(action)
+  async function apply() {
+    setState({ step: 'applying' })
+    try {
+      await applyChange(api, action)
+      setState({ step: 'applied' })
+    } catch (e) {
+      setState({ step: 'failed', error: (e as Error).message })
+    }
+  }
+  const open = state.step === 'waiting' || state.step === 'applying' || state.step === 'failed'
+  return (
+    <View accessibilityLabel={actionLabel(action)} style={{ gap: space[3], borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: space[4] }}>
+      <View style={{ gap: space[1] }}>
+        <Text style={[type.body, { fontWeight: '600', color: colors.foreground }]}>{actionLabel(action)}</Text>
+        <Text style={[type.bodySm, { color: colors.muted }]}>Waits for you: nothing changes until you press Apply.</Text>
+      </View>
+      <View style={{ gap: space[1] }}>
+        <Text style={[type.bodySm, { color: colors.foreground }]}>{first}</Text>
+        {fields.map((line, i) => (
+          <Text key={i} style={[type.bodySm, { color: colors.muted }]}>
+            {line}
+          </Text>
+        ))}
+      </View>
+      {state.step === 'failed' ? <Text style={[type.bodySm, { color: colors.danger }]}>{state.error}</Text> : null}
+      {open ? (
+        <View style={{ flexDirection: 'row', gap: space[2] }}>
+          <Button small primary disabled={state.step === 'applying'} label={state.step === 'applying' ? 'Applying…' : state.step === 'failed' ? 'Try again' : 'Apply'} onPress={() => void apply()} />
+          <Button small disabled={state.step === 'applying'} label="Cancel" onPress={() => setState({ step: 'cancelled' })} />
+        </View>
+      ) : (
+        <Text accessibilityLiveRegion="polite" style={[type.bodySm, { color: state.step === 'applied' ? colors.success : colors.muted }]}>
+          {state.step === 'applied' ? 'Applied.' : 'Cancelled: nothing changed.'}
+        </Text>
+      )}
+    </View>
   )
 }

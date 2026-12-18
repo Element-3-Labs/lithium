@@ -251,6 +251,7 @@ export const catalog: Group[] = [
       { title: 'Ask about what’s on', text: '“What is this show about?”, “more like this”: the assistant knows the page you’re on and what’s playing.', href: '/features/agents/' },
       { title: 'Picks for the household', text: '“Something we can all watch”: it reads what each profile of your account likes.', href: '/features/agents/' },
       { title: 'Requests in words', text: '“Get me the new Dune”: it finds the title and offers Request, for you to press.', href: '/features/agents/' },
+      { title: 'Runs your server for you', text: 'Admins ask “pause everything from that tracker” or “give Tom access to Kids”: the assistant does it, and deleting, settings and users wait for your Apply. You choose what it may touch.', href: '/features/agents/' },
       { title: 'Server problems explained', text: 'Admins ask “why did that download fail?”: it reads the server’s jobs, logs and failures and says it plainly.', href: '/features/agents/' },
       { title: 'Fix mismatched titles', text: 'Admins ask for the right match: it looks the title up and offers Fix the match.', href: '/features/agents/' },
       { title: 'Your own AI models', text: 'Admins connect Claude, OpenAI, Gemini, Mistral, a model on your network or one the server runs; each person can add their own and pick which one answers, and you choose who may use the server’s.', href: '/features/agents/' },
