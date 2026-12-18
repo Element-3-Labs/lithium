@@ -1122,6 +1122,7 @@ async fn feed_of(title: &'static str, link: String) -> String {
 
 #[tokio::test]
 async fn a_streamed_movie_plays_from_the_next_release_when_the_kept_one_is_gone() {
+    crate::common::keep_progress_of_short_films();
     const NAME: &str = "Test.Movie.2024.1080p.WEB-DL.x264-LITH";
     let seed_dir = tempfile::tempdir().unwrap();
     let video = seed_dir.path().join("sample.mp4");
