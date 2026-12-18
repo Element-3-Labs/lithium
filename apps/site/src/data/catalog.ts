@@ -160,6 +160,13 @@ export const catalog: Group[] = [
     features: [
       { title: 'A download client, built in', text: 'A queue with progress, speed, peers and seeds, and the indexer each download came from; details, files and trackers for each one.', href: '/features/downloads/' },
       { title: 'Sharing rules per tracker', text: 'Each indexer can keep its own share ratio and time, either or both, its own upload limit, and whether its finished downloads leave the list.', href: '/features/downloads/' },
+      { title: 'Find another release', text: 'A stalled or failed download for a wanted title gives way to the next best release in one step; the one removed is never grabbed again.', href: '/features/downloads/' },
+      { title: 'Ask for peers, copy the magnet', text: 'Nudge a download to look for peers now, or copy its magnet link with its trackers.', href: '/features/downloads/' },
+      { title: 'Start now, top or bottom of the queue', text: 'Run a waiting download now, past how many run at once, or move downloads to the top or the bottom of the line.', href: '/features/downloads/' },
+      { title: 'Speed and sharing per download', text: 'Give one download its own download and upload limits and its own sharing goal, or stop sharing it now.', href: '/features/downloads/' },
+      { title: 'Filter by indexer or library', text: 'Show one indexer’s downloads, or one library’s, or those added by hand, with a line that adds up their size, speed and when they’ll all be in.', href: '/features/downloads/' },
+      { title: 'A library for several at once', text: 'Pick downloads that aren’t in a library yet and place them one after the other, each with its title found for you.', href: '/features/downloads/' },
+      { title: 'Downloads from the keyboard', text: 'P pauses or resumes, Delete removes, ⌘/Ctrl+A picks everything shown and / searches; the page opens as you left it.', href: '/features/downloads/' },
       { title: 'Weekly speed schedule', text: 'Paint the week hour by hour: full speed, limited or paused.', href: '/features/downloads/' },
       { title: 'Act on several downloads', text: 'Tick downloads, or ⌘/Ctrl-click them, to pause, resume, check, remove or delete them with their files all at once.', href: '/features/downloads/' },
       { title: 'Drop a torrent anywhere', text: 'Drop or upload a .torrent, or paste a magnet link, and choose the library it goes to.', href: '/features/downloads/' },

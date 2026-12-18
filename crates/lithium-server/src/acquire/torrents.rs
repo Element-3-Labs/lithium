@@ -290,6 +290,15 @@ pub struct Download {
     pub streaming_allowed: bool,
     /// Done sharing and in a library: its files were deleted from the downloads folder.
     pub files_removed: bool,
+    /// It runs now, past the queue's limit, without taking a slot.
+    pub start_now: bool,
+    /// Its own caps in KB/s; none: only the global limits (and its indexer's upload cap).
+    pub download_limit: Option<i64>,
+    pub upload_limit: Option<i64>,
+    /// Its own sharing goal (ratio 0: none; minutes 0: none); both none: its indexer's, else the
+    /// Downloads settings'.
+    pub seed_ratio: Option<f64>,
+    pub seed_minutes: Option<i64>,
 }
 
 /// What a finished download seeds towards: a share ratio and/or a time (0: none).
@@ -302,7 +311,22 @@ pub struct SeedGoal {
     pub seeded_minutes: i64,
 }
 
+/// The rules above the Downloads settings: a download's own goal when it has one (either limit is
+/// enough), else its indexer's, with whether both of the indexer's limits are needed.
+pub fn goal_rules(
+    own: (Option<f64>, Option<i64>),
+    indexer: (Option<f64>, Option<i64>),
+    indexer_both: bool,
+) -> ((Option<f64>, Option<i64>), bool) {
+    if own != (None, None) {
+        (own, false)
+    } else {
+        (indexer, indexer_both)
+    }
+}
+
 /// The goal from the global settings and an indexer's own rules (see [`seeding_done`]).
+/// `indexer` is the layer above the settings: see [`goal_rules`].
 pub fn seed_goal(
     (global_ratio, global_minutes): (f64, i64),
     indexer: (Option<f64>, Option<i64>),
@@ -361,6 +385,16 @@ struct Row {
     stalled_minutes: Option<i64>,
     #[sqlx(default)]
     streaming_forbidden: bool,
+    #[sqlx(default)]
+    start_now: bool,
+    #[sqlx(default)]
+    own_download_limit: Option<i64>,
+    #[sqlx(default)]
+    own_upload_limit: Option<i64>,
+    #[sqlx(default)]
+    own_seed_ratio: Option<f64>,
+    #[sqlx(default)]
+    own_seed_minutes: Option<i64>,
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
@@ -658,20 +692,24 @@ impl Engine {
         });
     }
 
-    /// The upload cap of a download's indexer, as the engine's per-torrent limits.
+    /// A download's own caps and its indexer's upload cap, as the engine's per-torrent limits.
     async fn own_limits(&self, id: i64) -> Result<librqbit::limits::LimitsConfig> {
-        let kbps: Option<i64> = sqlx::query_scalar(
-            "SELECT i.upload_limit FROM downloads d JOIN indexers i ON i.id = d.indexer_id WHERE d.id = ?",
+        let caps: Option<(Option<i64>, Option<i64>, Option<i64>)> = sqlx::query_as(
+            "SELECT d.download_limit, d.upload_limit, (SELECT upload_limit FROM indexers WHERE id = d.indexer_id)
+             FROM downloads d WHERE d.id = ?",
         )
         .bind(id)
         .fetch_optional(&self.db)
-        .await?
-        .flatten();
-        Ok(librqbit::limits::LimitsConfig {
-            upload_bps: kbps.and_then(|k| {
+        .await?;
+        let (down, up, indexer_up) = caps.unwrap_or_default();
+        let bps = |kbps: Option<i64>| {
+            kbps.and_then(|k| {
                 std::num::NonZeroU32::new(u32::try_from(k).unwrap_or(u32::MAX).saturating_mul(1024))
-            }),
-            download_bps: None,
+            })
+        };
+        Ok(librqbit::limits::LimitsConfig {
+            upload_bps: bps(lower_cap(up, indexer_up)),
+            download_bps: bps(down),
         })
     }
 
@@ -1135,7 +1173,10 @@ impl Engine {
                 CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) AS seeded_minutes,
                 coalesce(queue_position, id) AS queue_order,
                 CAST((julianday('now') - julianday(stalled_since)) * 1440 AS INTEGER) AS stalled_minutes,
-                coalesce((SELECT NOT allow_streaming FROM indexers WHERE id = downloads.indexer_id), 0) AS streaming_forbidden
+                coalesce((SELECT NOT allow_streaming FROM indexers WHERE id = downloads.indexer_id), 0) AS streaming_forbidden,
+                downloads.start_now, downloads.download_limit AS own_download_limit,
+                downloads.upload_limit AS own_upload_limit, downloads.seed_ratio AS own_seed_ratio,
+                downloads.seed_minutes AS own_seed_minutes
              FROM downloads ORDER BY id DESC"
         )))
         .fetch_all(&self.db)
@@ -1187,10 +1228,15 @@ impl Engine {
                 let speed = |mbps: f64| (mbps * 1_048_576.0) as i64;
                 // While it seeds: what towards.
                 let goal = (row.state == "seeding").then(|| {
-                    seed_goal(
-                        (settings.seed_ratio, settings.seed_minutes),
+                    let (rules, both) = goal_rules(
+                        (row.own_seed_ratio, row.own_seed_minutes),
                         (row.indexer_seed_ratio, row.indexer_seed_minutes),
                         row.indexer_seed_both,
+                    );
+                    seed_goal(
+                        (settings.seed_ratio, settings.seed_minutes),
+                        rules,
+                        both,
                         row.seeded_minutes.unwrap_or(0),
                     )
                 });
@@ -1201,6 +1247,8 @@ impl Engine {
                     release_title: row.release_title,
                     indexer_id: row.indexer_id,
                     indexer_name: row.indexer_name,
+                    // Read before `state` moves: a finished download no longer needs it.
+                    start_now: row.start_now && row.state != "completed",
                     state: row.state,
                     error: stats.as_ref().and_then(|s| s.error.clone()).or(row.error),
                     size: (total > 0).then_some(total).or(row.size),
@@ -1244,6 +1292,10 @@ impl Engine {
                     stalled_minutes: row.stalled_minutes.filter(|&m| m >= STALLED_MINUTES),
                     streaming_allowed: !row.streaming_forbidden,
                     files_removed: row.files_removed_at.is_some(),
+                    download_limit: row.own_download_limit,
+                    upload_limit: row.own_upload_limit,
+                    seed_ratio: row.own_seed_ratio,
+                    seed_minutes: row.own_seed_minutes,
                 }
             })
             .collect())
@@ -1455,16 +1507,21 @@ impl Engine {
     /// Runs the first `max_active` unfinished downloads in queue order; the others wait (paused in
     /// the engine). A download paused by hand stays paused and takes no slot.
     async fn enforce_queue(&self, session: &Arc<Session>, slots: Option<i64>) -> Result<()> {
-        let rows: Vec<(i64, String, String)> = sqlx::query_as(
-            "SELECT id, info_hash, state FROM downloads
+        let rows: Vec<(i64, String, String, bool)> = sqlx::query_as(
+            "SELECT id, info_hash, state, start_now FROM downloads
              WHERE state IN ('queued', 'downloading', 'waiting') AND completed_at IS NULL
                AND coalesce(purpose, '') != 'stream'
              ORDER BY coalesce(queue_position, id), id",
         )
         .fetch_all(&self.db)
         .await?;
-        for (place, (id, hash, state)) in rows.into_iter().enumerate() {
-            let run = slots.is_none_or(|n| (place as i64) < n);
+        // Those started now run and take no slot.
+        let mut used = 0;
+        for (id, hash, state, start_now) in rows {
+            let run = start_now || slots.is_none_or(|n| used < n);
+            if !start_now {
+                used += 1;
+            }
             let Some(handle) = TorrentIdOrHash::try_from(hash.as_str())
                 .ok()
                 .and_then(|k| session.get(k))
@@ -1519,11 +1576,109 @@ impl Engine {
         {
             session.pause(&handle).await?;
         }
-        sqlx::query("UPDATE downloads SET state = 'paused' WHERE id = ?")
+        sqlx::query("UPDATE downloads SET state = 'paused', start_now = 0 WHERE id = ?")
             .bind(id)
             .execute(&self.db)
             .await?;
         Ok(true)
+    }
+
+    /// Runs unfinished download `id` now, past the queue's limit. `None`: no such download;
+    /// `Some(false)`: it's finished or failed.
+    pub async fn start_now(self: &Arc<Self>, id: i64) -> Result<Option<bool>> {
+        let row: Option<(String, Option<String>)> =
+            sqlx::query_as("SELECT state, completed_at FROM downloads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?;
+        let Some((state, completed)) = row else {
+            return Ok(None);
+        };
+        if completed.is_some() || state == "failed" {
+            return Ok(Some(false));
+        }
+        sqlx::query("UPDATE downloads SET start_now = 1 WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        self.resume_download(id).await?;
+        Ok(Some(true))
+    }
+
+    /// Ends download `id`'s sharing now, as a reached goal does. `None`: no such download;
+    /// `Some(false)`: it isn't sharing.
+    pub async fn stop_sharing(self: &Arc<Self>, id: i64) -> Result<Option<bool>> {
+        let state: Option<String> = sqlx::query_scalar("SELECT state FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?;
+        match state.as_deref() {
+            None => return Ok(None),
+            Some("seeding") => {}
+            Some(_) => return Ok(Some(false)),
+        }
+        if let Some((session, handle)) = self.handle(id).await?
+            && handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Live(_)))
+        {
+            session.pause(&handle).await?;
+        }
+        sqlx::query("UPDATE downloads SET state = 'completed' WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        self.events
+            .publish("download.shared", serde_json::json!({ "id": id }));
+        Ok(Some(true))
+    }
+
+    /// Sets download `id`'s own caps in KB/s (none: no cap of its own); a running one is added
+    /// again with them (its files are checked first). False: no such download.
+    pub async fn set_limits(
+        self: &Arc<Self>,
+        id: i64,
+        download: Option<i64>,
+        upload: Option<i64>,
+    ) -> Result<bool> {
+        let changed = sqlx::query(
+            "UPDATE downloads SET download_limit = ?1, upload_limit = ?2 WHERE id = ?3",
+        )
+        .bind(download.filter(|&k| k > 0))
+        .bind(upload.filter(|&k| k > 0))
+        .bind(id)
+        .execute(&self.db)
+        .await?
+        .rows_affected();
+        if changed == 0 {
+            return Ok(false);
+        }
+        let state: String = sqlx::query_scalar("SELECT state FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_one(&self.db)
+            .await?;
+        if !matches!(state.as_str(), "completed" | "failed") {
+            self.recheck(id).await?;
+        }
+        Ok(true)
+    }
+
+    /// Sets download `id`'s own sharing goal (both none: its indexer's, else the settings').
+    /// False: no such download.
+    pub async fn set_sharing(
+        &self,
+        id: i64,
+        ratio: Option<f64>,
+        minutes: Option<i64>,
+    ) -> Result<bool> {
+        Ok(
+            sqlx::query("UPDATE downloads SET seed_ratio = ?1, seed_minutes = ?2 WHERE id = ?3")
+                .bind(ratio)
+                .bind(minutes)
+                .bind(id)
+                .execute(&self.db)
+                .await?
+                .rows_affected()
+                > 0,
+        )
     }
 
     /// Adds `files` to what download `id` fetches; the others stay skipped. Every file: `None`.
@@ -1571,6 +1726,32 @@ impl Engine {
                 .fetch_optional(&self.db)
                 .await?,
         )
+    }
+
+    /// Makes running download `id` announce itself to its trackers and the DHT again. `None`: no
+    /// such download; `Some(false)`: it isn't running (paused, waiting, failed).
+    pub async fn announce(self: &Arc<Self>, id: i64) -> Result<Option<bool>> {
+        let state: Option<String> = sqlx::query_scalar("SELECT state FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?;
+        let Some(state) = state else {
+            return Ok(None);
+        };
+        if !matches!(state.as_str(), "downloading" | "seeding") {
+            return Ok(Some(false));
+        }
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(Some(false));
+        };
+        if !handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Live(_))) {
+            return Ok(Some(false));
+        }
+        // shortcut: librqbit 9.1 has no reannounce call; pausing and resuming restarts the
+        // torrent's tracker and DHT announces. A real one needs an upstream API.
+        session.pause(&handle).await?;
+        session.unpause(&handle).await?;
+        Ok(Some(true))
     }
 
     pub async fn resume_download(self: &Arc<Self>, id: i64) -> Result<bool> {
@@ -1897,15 +2078,16 @@ impl Engine {
                 }
                 None => None,
             };
-            let (own_ratio, own_minutes, both) = rules.unwrap_or((None, None, true));
+            let (indexer_ratio, indexer_minutes, indexer_both) =
+                rules.unwrap_or((None, None, true));
+            let own: (Option<f64>, Option<i64>) =
+                sqlx::query_as("SELECT seed_ratio, seed_minutes FROM downloads WHERE id = ?")
+                    .bind(row.id)
+                    .fetch_one(&self.db)
+                    .await?;
+            let (rules, both) = goal_rules(own, (indexer_ratio, indexer_minutes), indexer_both);
             let global = (settings.seed_ratio, settings.seed_minutes);
-            if seeding_done(
-                ratio,
-                seeded_minutes,
-                global,
-                (own_ratio, own_minutes),
-                both,
-            ) {
+            if seeding_done(ratio, seeded_minutes, global, rules, both) {
                 session.pause(&handle).await?;
                 sqlx::query("UPDATE downloads SET state = 'completed' WHERE id = ?")
                     .bind(row.id)
@@ -2136,6 +2318,15 @@ pub fn seeding_done(
     (need_ratio > 0.0 || need_minutes > 0) && ratio >= need_ratio && minutes >= need_minutes
 }
 
+/// The upload cap that applies: the lower of a download's own and its indexer's (none or 0: no cap).
+pub fn lower_cap(own: Option<i64>, indexer: Option<i64>) -> Option<i64> {
+    [own, indexer]
+        .into_iter()
+        .flatten()
+        .filter(|&k| k > 0)
+        .min()
+}
+
 /// Whether a network interface with this name exists.
 fn interface_exists(name: &str) -> bool {
     // shortcut: checks the name only; a full kill switch would also watch the interface go down while running.
@@ -2171,7 +2362,31 @@ fn urlencoding_decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{schedule_change, schedule_mode, seeding_done, valid_schedule};
+    use super::{
+        goal_rules, lower_cap, schedule_change, schedule_mode, seeding_done, valid_schedule,
+    };
+
+    #[test]
+    fn a_downloads_own_goal_comes_before_its_indexers() {
+        let indexer = (Some(2.0), Some(600));
+        assert_eq!(goal_rules((None, None), indexer, true), (indexer, true));
+        assert_eq!(
+            goal_rules((Some(1.0), None), indexer, true),
+            ((Some(1.0), None), false)
+        );
+        // Own ratio 1 is reached at 1.2, though the indexer wanted 2 and 600 minutes.
+        let (rules, both) = goal_rules((Some(1.0), None), indexer, true);
+        assert!(seeding_done(1.2, 5, (0.0, 0), rules, both));
+        assert!(!seeding_done(1.2, 5, (0.0, 0), indexer, true));
+    }
+
+    #[test]
+    fn the_lower_upload_cap_applies() {
+        assert_eq!(lower_cap(Some(500), Some(200)), Some(200));
+        assert_eq!(lower_cap(Some(100), None), Some(100));
+        assert_eq!(lower_cap(None, Some(0)), None);
+        assert_eq!(lower_cap(Some(0), Some(300)), Some(300));
+    }
 
     #[test]
     fn weekly_schedule() {

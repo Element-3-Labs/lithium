@@ -11,6 +11,13 @@ sections:
       - Select several to pause, resume, check, remove or delete them at once
       - Keep sharing until a ratio or a time you choose, then stop
       - Each tracker can have its own sharing rules and upload limit
+      - A stalled download gives way to another release in one step, and Stalled shows them all
+      - Ask a download for peers now, or copy its magnet link
+      - Start a waiting download now, or move it to the top or bottom of the queue
+      - Each download can have its own speed limits and sharing goal, or stop sharing now
+      - Filter by indexer or library, and see what the list adds up to and when it'll all be in
+      - Choose a library for several downloads in one go
+      - Keyboard shortcuts to pause, remove, pick and search, and the page opens as you left it
       - Port status explained in plain words, and an optional VPN network interface
     shot: downloads
     alt: The Downloads page with a list of torrents, their progress and speed

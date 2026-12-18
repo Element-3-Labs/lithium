@@ -2078,6 +2078,54 @@
         "x-admin": true
       }
     },
+    "/api/v1/downloads/{id}/announce": {
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Makes a running download ask its trackers and the DHT for peers now.",
+        "operationId": "announce_download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Announced"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
     "/api/v1/downloads/{id}/destination": {
       "get": {
         "tags": [
@@ -2419,6 +2467,64 @@
         "x-admin": true
       }
     },
+    "/api/v1/downloads/{id}/limits": {
+      "put": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Sets a download's own speed caps. A running download is added again with them: its files\nare checked first.",
+        "operationId": "set_download_limits",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadLimits"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Set"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
     "/api/v1/downloads/{id}/pause": {
       "post": {
         "tags": [
@@ -2638,6 +2744,54 @@
         "x-admin": true
       }
     },
+    "/api/v1/downloads/{id}/replace": {
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Removes a download grabbed for a wanted title, with its files, and searches that title again:\nthe release removed is never grabbed again for it, so the next best one is taken.",
+        "operationId": "replace_download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed; the title is searched again"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
     "/api/v1/downloads/{id}/resume": {
       "post": {
         "tags": [
@@ -2660,6 +2814,160 @@
         "responses": {
           "204": {
             "description": "Resumed"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/downloads/{id}/sharing": {
+      "put": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Sets a download's own sharing goal.",
+        "operationId": "set_download_sharing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadSharing"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Set"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/downloads/{id}/start-now": {
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Runs an unfinished download now, past the queue's limit, without taking a slot.",
+        "operationId": "start_download_now",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Running"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/downloads/{id}/stop-sharing": {
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Ends a download's sharing now, as a reached goal does.",
+        "operationId": "stop_download_sharing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done sharing"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "404": {
             "description": "",
@@ -26241,7 +26549,8 @@
           "episodes",
           "playable",
           "streaming_allowed",
-          "files_removed"
+          "files_removed",
+          "start_now"
         ],
         "properties": {
           "added_at": {
@@ -26252,6 +26561,14 @@
               "string",
               "null"
             ]
+          },
+          "download_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its own caps in KB/s; none: only the global limits (and its indexer's upload cap)."
           },
           "download_speed": {
             "type": "integer",
@@ -26405,6 +26722,21 @@
               }
             ]
           },
+          "seed_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "seed_ratio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Its own sharing goal (ratio 0: none; minutes 0: none); both none: its indexer's, else the\nDownloads settings'."
+          },
           "seeds": {
             "type": "integer",
             "format": "int64"
@@ -26424,6 +26756,10 @@
             "format": "int64",
             "description": "How long it has found no peer, once that's 30 minutes or more."
           },
+          "start_now": {
+            "type": "boolean",
+            "description": "It runs now, past the queue's limit, without taking a slot."
+          },
           "state": {
             "type": "string",
             "description": "queued, downloading, seeding, paused, completed or failed."
@@ -26431,6 +26767,13 @@
           "streaming_allowed": {
             "type": "boolean",
             "description": "Its indexer lets it play while it downloads (see `Indexer::allow_streaming`)."
+          },
+          "upload_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "upload_speed": {
             "type": "integer",
@@ -26538,6 +26881,28 @@
           "wanted": {
             "type": "boolean",
             "description": "Fetched (unticked files are skipped)."
+          }
+        }
+      },
+      "DownloadLimits": {
+        "type": "object",
+        "description": "A download's own speed caps.",
+        "properties": {
+          "download_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "KB/s, 0 to 1 000 000; null or 0: no cap of its own."
+          },
+          "upload_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "KB/s, 0 to 1 000 000; null or 0: no cap of its own (its indexer's still applies)."
           }
         }
       },
@@ -26711,6 +27076,28 @@
               "null"
             ],
             "description": ".torrent files saved here are added on their own (no library), then renamed `.added`."
+          }
+        }
+      },
+      "DownloadSharing": {
+        "type": "object",
+        "description": "A download's own sharing goal.",
+        "properties": {
+          "seed_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Minutes, 0 to 525 600 (0: no time)."
+          },
+          "seed_ratio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Share ratio, 0 to 100 (0: no ratio); null with `seed_minutes` null: its indexer's goal,\nelse the Downloads settings'."
           }
         }
       },

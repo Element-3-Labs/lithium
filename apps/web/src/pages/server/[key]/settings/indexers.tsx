@@ -23,6 +23,7 @@ import { useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { initialValues, type SettingValues, settingsBody } from '@/lib/indexerSites'
 import { MEDIA_TYPES, mediaLabel } from '@/lib/indexerMedia'
+import { type Sharing, SHARING, sharingGoal, sharingOf } from '@/lib/sharing'
 import { cn } from '@/lib/utils'
 import Choice from '@/components/Choice'
 
@@ -31,21 +32,6 @@ type Indexer = Schemas['Indexer']
 const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', sharing: 'global' as Sharing, seed_ratio: '', seed_hours: '', seed_both: true, remove_when_done: '', upload_limit: '', searches_per_hour: '60', allow_streaming: true, default_language: '', languages: [] as string[], media: [] as string[] })
 
 /** The Downloads settings' sharing choices (ratio, minutes; 0 is no limit), and "same as" them. */
-const SHARING = [
-  { id: 'global', label: 'Same as Downloads settings' },
-  { id: 'once', label: 'Until shared once', ratio: 1, minutes: 0 },
-  { id: 'day', label: 'For a day', ratio: 0, minutes: 1440 },
-  { id: 'always', label: 'Always', ratio: 0, minutes: 0 },
-  { id: 'custom', label: 'Custom' },
-] as const
-type Sharing = (typeof SHARING)[number]['id']
-
-function sharingOf(indexer: Indexer): Sharing {
-  if (indexer.seed_ratio == null && indexer.seed_minutes == null) return 'global'
-  const preset = SHARING.find((s) => 'ratio' in s && s.ratio === indexer.seed_ratio && s.minutes === indexer.seed_minutes)
-  return preset?.id ?? 'custom'
-}
-
 const searchTypes = (indexer: Indexer) =>
   [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
 
@@ -141,16 +127,8 @@ export default function Page() {
   async function save() {
     setError('')
     const optional = (value: string) => value || undefined
-    const preset = SHARING.find((s) => s.id === form.sharing)
     const seeding = {
-      ...(form.sharing === 'global'
-        ? { seed_ratio: null, seed_minutes: null }
-        : preset && 'ratio' in preset
-          ? { seed_ratio: preset.ratio, seed_minutes: preset.minutes }
-          : {
-              seed_ratio: form.seed_ratio === '' ? null : Number(form.seed_ratio),
-              seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
-            }),
+      ...sharingGoal(form.sharing, form.seed_ratio, form.seed_hours),
       seed_both: form.seed_both,
       remove_when_done: form.remove_when_done === '' ? null : form.remove_when_done === 'yes',
       upload_limit: form.upload_limit === '' ? null : Math.round(Number(form.upload_limit)),
