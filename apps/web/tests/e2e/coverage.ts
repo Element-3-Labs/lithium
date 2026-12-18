@@ -97,6 +97,8 @@ export const coverage: Record<string, Coverage> = {
   'Grab the best match': ['grab'],
   'Languages per source': ['wanted-episodes', 'streaming'],
   'Streaming allowed, per source': ['streaming'],
+  'Media types per source': ['indexer-media', 'library-indexers'],
+  'Sources per library': ['library-indexers', 'streaming'],
   'Wanted, on your schedule': ['wanted-episodes'],
   'Monitored switch': ['title-actions', 'wanted-add', 'select-many'],
   'Bring your Plex and *arr data': ['plex-sync', 'arr-import'],

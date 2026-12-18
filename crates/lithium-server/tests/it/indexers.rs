@@ -228,6 +228,74 @@ async fn search_fans_out_merges_and_survives_a_dead_indexer() {
 }
 
 #[tokio::test]
+async fn indexers_are_searched_only_for_their_media_types() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let base = mock(Log::default()).await;
+    let (status, music) = add(&app, &owner, json!({ "name": "A", "kind": "torznab", "url": format!("{base}/a"), "api_key": "secret", "media": ["album"] })).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(music["media"], json!(["album"]));
+    let (_, all) = add(
+        &app,
+        &owner,
+        json!({ "name": "B", "kind": "torznab", "url": format!("{base}/b"), "api_key": "secret" }),
+    )
+    .await;
+    assert_eq!(all["media"], json!([]), "every type by default");
+
+    let hashes = |releases: serde_json::Value| -> Vec<String> {
+        releases
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["info_hash"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let search = |uri: &'static str| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move { json(call(&app, Method::GET, uri, Some(&owner), None).await).await }
+    };
+    // A movie search skips A (its own release is bbb); text with no type searches both.
+    assert_eq!(
+        hashes(search("/api/v1/releases/search?kind=movie&q=The%20Matrix").await),
+        ["aaa", "ccc"]
+    );
+    assert_eq!(
+        hashes(search("/api/v1/releases/search?q=The%20Matrix").await),
+        ["aaa", "bbb", "ccc"]
+    );
+
+    let uri = format!("/api/v1/indexers/{}", music["id"]);
+    let bad = call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(&owner),
+        Some(json!({ "media": ["books"] })),
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    let changed = json(
+        call(
+            &app,
+            Method::PATCH,
+            &uri,
+            Some(&owner),
+            Some(json!({ "media": ["show", "movie"] })),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(changed["media"], json!(["movie", "show"]));
+    assert_eq!(
+        hashes(search("/api/v1/releases/search?kind=movie&q=The%20Matrix").await),
+        ["aaa", "bbb", "ccc"]
+    );
+}
+
+#[tokio::test]
 async fn quality_profiles_and_decisions_in_search() {
     let (state, _dir) = common::state().await;
     let app = build_router(state, None);

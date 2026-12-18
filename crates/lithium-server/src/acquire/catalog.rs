@@ -502,6 +502,7 @@ pub async fn from_releases(
         return Ok(0);
     }
     let key = metadata::provider_settings(&state.db).await?.tmdb_key;
+    let media = crate::api::indexers::media_types(&state.db).await?;
     let mut seen = HashSet::new();
     let mut added = 0;
     for release in releases {
@@ -518,15 +519,23 @@ pub async fn from_releases(
         } else {
             0
         };
-        // The libraries that take this release: its kind, and its indexer among theirs. Each
-        // library looks a name up once.
+        // The libraries that take this release: its kind, and its indexer among theirs and used
+        // for that kind. Each library looks a name up once.
+        let media_kind = if kind == LibraryKind::Movies {
+            "movie"
+        } else {
+            "show"
+        };
         let takers: Vec<i64> = libraries
             .iter()
             .filter(|(_, k, ids)| {
                 *k == kind
-                    && ids
-                        .as_ref()
-                        .is_none_or(|ids| ids.0.contains(&release.indexer_id))
+                    && crate::api::indexers::takes(
+                        &media,
+                        ids.as_ref().map(|ids| ids.0.as_slice()),
+                        release.indexer_id,
+                        media_kind,
+                    )
             })
             .map(|(id, ..)| *id)
             .filter(|id| seen.insert((*id, name.clone(), year)))

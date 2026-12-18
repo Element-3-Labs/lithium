@@ -40,6 +40,8 @@ sections:
     points:
       - Add, change or remove your sources of site definitions at any time; the sites you added stay
       - Each source says whether its releases may be streamed without keeping them
+      - Each source can be kept to movies, shows or music
+      - Each library chooses the sources it downloads from
       - Choose how often the wanted list is checked
       - Titles leave the wanted list once they're in at the quality you want, and a show once it has ended
   - heading: Coming from Plex, Jellyfin or the *arrs

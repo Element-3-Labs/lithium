@@ -1456,7 +1456,7 @@ async fn a_streaming_library_searches_only_its_indexers() {
     }
     let (a, b) = (ids[0], ids[1]);
 
-    // The choice: all by default, a list, an unknown id refused, folder libraries refused.
+    // The choice: all by default, a list, an unknown id refused; folder libraries choose too.
     let movies = |name: &str, only: Value| json!({ "name": name, "kind": "movies", "source": "indexers", "catalog_lists": false, "indexer_ids": only });
     let (status, everywhere) = create(&app, &owner, movies("Everywhere", Value::Null)).await;
     assert_eq!(status, StatusCode::CREATED);
@@ -1466,8 +1466,9 @@ async fn a_streaming_library_searches_only_its_indexers() {
     let (status, _) = create(&app, &owner, movies("Nowhere", json!([999]))).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let folder = tempfile::tempdir().unwrap();
-    let (status, _) = create(&app, &owner, json!({ "name": "Files", "kind": "movies", "folders": [folder.path()], "indexer_ids": [a] })).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, files) = create(&app, &owner, json!({ "name": "Files", "kind": "movies", "folders": [folder.path()], "indexer_ids": [a] })).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(files["indexer_ids"], json!([a]));
     let uri = format!("/api/v1/libraries/{}", everywhere["id"]);
     let r = call(
         &app,
