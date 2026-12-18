@@ -2020,7 +2020,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Saves the playback position. Past 90% of the duration the item becomes watched. */
+        /**
+         * Saves the playback position. A movie, episode or video keeps it past 5% and 2 minutes (before,
+         *     it starts over); from its credits (or 90% of the duration) the item becomes watched.
+         */
         put: operations["progress"];
         post?: never;
         delete?: never;
@@ -6994,7 +6997,7 @@ export interface components {
             folders?: string[];
             /** @description An icon name from the clients' set; none: the kind's icon. */
             icon?: string | null;
-            /** @description Streaming libraries: the indexers searched for their titles; none: every enabled one. */
+            /** @description The indexers searched for its titles (not radio); none: every enabled one. */
             indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
             /** @description Streaming libraries: the audio languages offered (ISO 639-2); none: any. */
@@ -7865,6 +7868,8 @@ export interface components {
             last_error?: string | null;
             /** @description Sites: the links the site answers on (the first is used unless `sitelink` is set). */
             links: string[];
+            /** @description The media types it is searched for: `movie`, `show`, `album`; empty: all. */
+            media: string[];
             name: string;
             password_set: boolean;
             /** Format: int64 */
@@ -7929,6 +7934,8 @@ export interface components {
             kind?: null | components["schemas"]["IndexerKind"];
             /** @description The only languages kept from it; an empty list: any. */
             languages?: string[] | null;
+            /** @description The media types it is searched for (`movie`, `show`, `album`); an empty list: all. */
+            media?: string[] | null;
             name?: string | null;
             /** @description Write-only; an empty string removes it. */
             password?: string | null;
@@ -8406,7 +8413,7 @@ export interface components {
             icon?: string | null;
             /** Format: int64 */
             id: number;
-            /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
+            /** @description The indexers searched for its titles; null: every enabled one. */
             indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
             /**
@@ -11330,7 +11337,7 @@ export interface components {
             folders?: string[] | null;
             /** @description An icon name from the clients' set; null goes back to the kind's icon. */
             icon?: string | null;
-            /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
+            /** @description The indexers searched for its titles (not radio); null: every enabled one. */
             indexer_ids?: number[] | null;
             /** @description Streaming libraries: the audio languages offered (ISO 639-2); an empty list: any. */
             languages?: string[] | null;

@@ -7014,7 +7014,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "Saves the playback position. Past 90% of the duration the item becomes watched.",
+        "summary": "Saves the playback position. A movie, episode or video keeps it past 5% and 2 minutes (before,\nit starts over); from its credits (or 90% of the duration) the item becomes watched.",
         "operationId": "progress",
         "parameters": [
           {
@@ -25387,7 +25387,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Streaming libraries: the indexers searched for their titles; none: every enabled one."
+            "description": "The indexers searched for its titles (not radio); none: every enabled one."
           },
           "kind": {
             "$ref": "#/components/schemas/LibraryKind"
@@ -27739,6 +27739,7 @@
           "searches_per_hour",
           "allow_streaming",
           "languages",
+          "media",
           "settings",
           "secrets_set",
           "setting_fields",
@@ -27814,6 +27815,13 @@
               "type": "string"
             },
             "description": "Sites: the links the site answers on (the first is used unless `sitelink` is set)."
+          },
+          "media": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The media types it is searched for: `movie`, `show`, `album`; empty: all."
           },
           "name": {
             "type": "string"
@@ -27979,6 +27987,16 @@
               "type": "string"
             },
             "description": "The only languages kept from it; an empty list: any."
+          },
+          "media": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The media types it is searched for (`movie`, `show`, `album`); an empty list: all."
           },
           "name": {
             "type": [
@@ -29227,7 +29245,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Streaming libraries: the indexers searched for their titles; null: every enabled one."
+            "description": "The indexers searched for its titles; null: every enabled one."
           },
           "kind": {
             "$ref": "#/components/schemas/LibraryKind"
@@ -37569,7 +37587,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "Streaming libraries: the indexers searched for their titles; null: every enabled one."
+            "description": "The indexers searched for its titles (not radio); null: every enabled one."
           },
           "languages": {
             "type": [

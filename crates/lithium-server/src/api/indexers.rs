@@ -60,6 +60,9 @@ pub struct Indexer {
     /// The only languages kept from it; empty: any. MULTi releases always are.
     #[schema(value_type = Vec<String>)]
     pub languages: DbJson<Vec<String>>,
+    /// The media types it is searched for: `movie`, `show`, `album`; empty: all.
+    #[schema(value_type = Vec<String>)]
+    pub media: DbJson<Vec<String>>,
     /// When the server's own searches resume (after a rest or a spent budget); none: now.
     #[sqlx(skip)]
     pub resumes_at: Option<String>,
@@ -85,7 +88,7 @@ pub struct Indexer {
 const COLUMNS: &str =
     "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
     cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, seed_both, remove_when_done, upload_limit, categories, enabled, priority, caps, last_error,
-    last_checked_at, searches_per_hour, allow_streaming, default_language, languages, definition_id, settings, definition";
+    last_checked_at, searches_per_hour, allow_streaming, default_language, languages, media, definition_id, settings, definition";
 
 /// Fills in when each indexer's background searches resume, and leaves sites' secrets out.
 async fn with_resume(
@@ -174,6 +177,8 @@ pub struct IndexerInput {
     pub default_language: Option<String>,
     /// The only languages kept from it; an empty list: any.
     pub languages: Option<Vec<String>>,
+    /// The media types it is searched for (`movie`, `show`, `album`); an empty list: all.
+    pub media: Option<Vec<String>>,
     /// Sites: the catalog definition to add (with `kind: "cardigann"`).
     pub definition_id: Option<String>,
     /// Sites: values for the definition's settings, by name (`sitelink`: another of its links).
@@ -338,7 +343,67 @@ async fn save_languages(state: &AppState, id: i64, input: &IndexerInput) -> Resu
     Ok(changed > 0)
 }
 
+/// The media types an indexer may be limited to.
+const MEDIA: [&str; 3] = ["movie", "show", "album"];
+
+/// Whether an indexer used for `media` (empty: all) is searched for `kind` (none: free text).
+pub fn serves(media: &[String], kind: Option<&str>) -> bool {
+    media.is_empty() || kind.is_none_or(|k| media.iter().any(|m| m == k))
+}
+
+/// Each indexer's media types (empty: all), to match releases found with no type (feeds).
+pub async fn media_types(
+    db: &sqlx::SqlitePool,
+) -> Result<std::collections::HashMap<i64, Vec<String>>, sqlx::Error> {
+    let rows: Vec<(i64, DbJson<Vec<String>>)> = sqlx::query_as("SELECT id, media FROM indexers")
+        .fetch_all(db)
+        .await?;
+    Ok(rows.into_iter().map(|(id, media)| (id, media.0)).collect())
+}
+
+/// Whether a release from `indexer` may go to a library of indexers `only` (none: all), for
+/// `kind`: the library takes that indexer, and the indexer is used for that type.
+pub fn takes(
+    media: &std::collections::HashMap<i64, Vec<String>>,
+    only: Option<&[i64]>,
+    indexer: i64,
+    kind: &str,
+) -> bool {
+    only.is_none_or(|ids| ids.contains(&indexer))
+        && serves(
+            media.get(&indexer).map_or(&[][..], Vec::as_slice),
+            Some(kind),
+        )
+}
+
+/// Stores the media types given (already validated).
+async fn save_media(state: &AppState, id: i64, input: &IndexerInput) -> Result<(), ApiError> {
+    let Some(media) = &input.media else {
+        return Ok(());
+    };
+    let media: Vec<&str> = MEDIA
+        .into_iter()
+        .filter(|m| media.iter().any(|x| x == m))
+        .collect();
+    sqlx::query("UPDATE indexers SET media = ? WHERE id = ?")
+        .bind(serde_json::to_string(&media).map_err(anyhow::Error::from)?)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
 fn validate(input: &IndexerInput) -> Result<(), ApiError> {
+    if let Some(bad) = input
+        .media
+        .iter()
+        .flatten()
+        .find(|m| !MEDIA.contains(&m.as_str()))
+    {
+        return Err(ApiError::BadRequest(format!(
+            "unknown media type {bad:?}: use movie, show or album"
+        )));
+    }
     if let Some(languages) = &input.languages {
         crate::library::language_codes(languages)?;
     }
@@ -539,6 +604,7 @@ pub async fn create(
     .fetch_one(&state.db)
     .await?;
     save_languages(&state, id, &input).await?;
+    save_media(&state, id, &input).await?;
     save_sharing(&state, id, &input).await?;
     // Ids are reused: a new indexer doesn't inherit a removed one's rest.
     state.budgets.forget(id);
@@ -598,6 +664,7 @@ async fn create_site(
     .fetch_one(&state.db)
     .await?;
     save_languages(state, id, input).await?;
+    save_media(state, id, input).await?;
     save_sharing(state, id, input).await?;
     state.budgets.forget(id);
     site::Site::sign_out(id);
@@ -688,6 +755,7 @@ pub async fn update(
     .bind(input.allow_streaming)
     .execute(&state.db)
     .await?;
+    save_media(&state, id, &input).await?;
     // A new upload cap: its running downloads are added again with it.
     if save_sharing(&state, id, &input).await? {
         state.torrents.spawn_reapply_caps(Some(id));
@@ -796,10 +864,11 @@ pub async fn search_all(
         settings: DbJson<serde_json::Map<String, serde_json::Value>>,
         default_language: Option<String>,
         languages: DbJson<Vec<String>>,
+        media: DbJson<Vec<String>>,
     }
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority,
-                searches_per_hour, definition, settings, default_language, languages
+                searches_per_hour, definition, settings, default_language, languages, media
          FROM indexers WHERE enabled AND (allow_streaming OR NOT ?) ORDER BY priority, id",
     )
     .bind(streaming)
@@ -809,6 +878,8 @@ pub async fn search_all(
     let rows = rows
         .into_iter()
         .filter(|row| only.is_none_or(|ids| ids.contains(&row.id)))
+        // Only those used for this media type.
+        .filter(|row| serves(&row.media.0, query.kind.as_deref()))
         // An indexer keeping only other languages has nothing wanted.
         .filter(|row| {
             query.languages.is_empty()
@@ -1292,4 +1363,18 @@ pub async fn refresh_catalog(
     }
     source::refresh_in_background(&state);
     Ok(StatusCode::ACCEPTED)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::serves;
+
+    #[test]
+    fn media_types_limit_typed_searches_only() {
+        let music = vec!["album".to_owned()];
+        assert!(serves(&[], Some("movie")));
+        assert!(serves(&music, Some("album")));
+        assert!(!serves(&music, Some("movie")));
+        assert!(serves(&music, None));
+    }
 }

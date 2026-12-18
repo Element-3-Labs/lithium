@@ -22,12 +22,13 @@ import { useTitle } from '@/lib/head'
 import { useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { initialValues, type SettingValues, settingsBody } from '@/lib/indexerSites'
+import { MEDIA_TYPES, mediaLabel } from '@/lib/indexerMedia'
 import { cn } from '@/lib/utils'
 import Choice from '@/components/Choice'
 
 type Indexer = Schemas['Indexer']
 // Number fields hold the input's text; '' means "not set".
-const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', sharing: 'global' as Sharing, seed_ratio: '', seed_hours: '', seed_both: true, remove_when_done: '', upload_limit: '', searches_per_hour: '60', allow_streaming: true, default_language: '', languages: [] as string[] })
+const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', sharing: 'global' as Sharing, seed_ratio: '', seed_hours: '', seed_both: true, remove_when_done: '', upload_limit: '', searches_per_hour: '60', allow_streaming: true, default_language: '', languages: [] as string[], media: [] as string[] })
 
 /** The Downloads settings' sharing choices (ratio, minutes; 0 is no limit), and "same as" them. */
 const SHARING = [
@@ -128,6 +129,7 @@ export default function Page() {
       allow_streaming: indexer.allow_streaming,
       default_language: indexer.default_language ?? '',
       languages: indexer.languages,
+      media: indexer.media,
     })
     setSiteValues(initialValues(indexer.setting_fields, indexer.settings))
     setEditing(indexer)
@@ -156,6 +158,7 @@ export default function Page() {
       allow_streaming: form.allow_streaming,
       default_language: form.default_language,
       languages: form.languages,
+      media: form.media,
     }
     try {
       const site = editing?.kind === 'cardigann'
@@ -287,6 +290,7 @@ export default function Page() {
                   <p className={cn('truncate text-sm', indexer.last_error ? 'text-danger' : 'text-muted-foreground')}>
                     {indexer.last_error ?? (searchTypes(indexer) ? `Searches ${searchTypes(indexer)}` : 'Not checked yet')}
                   </p>
+                  {indexer.media.length > 0 && <p className="text-sm text-muted-foreground">Used for {mediaLabel(indexer.media)}</p>}
                   {indexer.resumes_at && (
                     <p className="text-sm text-muted-foreground">
                       Resting: searches by the server resume at {new Date(indexer.resumes_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Your own searches still go through.
@@ -390,6 +394,25 @@ export default function Page() {
                   <p className="text-sm text-muted-foreground">Releases whose name gives no language. On a French tracker, choose French.</p>
                 </div>
               )}
+              <fieldset className="flex flex-col gap-2">
+                <legend className="mb-2 text-sm font-medium">
+                  Use for <span className="font-normal text-muted-foreground">(none checked: everything)</span>
+                </legend>
+                <div className="flex flex-wrap gap-x-5 gap-y-1">
+                  {MEDIA_TYPES.map((type) => (
+                    <label key={type.id} className="flex cursor-pointer items-center gap-2 py-1 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={form.media.includes(type.id)}
+                        onChange={(e) => set({ media: e.target.checked ? [...form.media, type.id] : form.media.filter((m) => m !== type.id) })}
+                        className="size-4 accent-[var(--primary)]"
+                      />
+                      {type.label}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-sm text-muted-foreground">Searches for other types skip it.</p>
+              </fieldset>
               {form.kind !== 'newznab' && (
                 <LanguageChecks
                   legend={<>Only keep releases in <span className="font-normal text-muted-foreground">(none checked keeps all; MULTi releases always count)</span></>}

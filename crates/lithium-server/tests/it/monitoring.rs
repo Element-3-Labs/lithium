@@ -779,6 +779,84 @@ async fn recent_releases_are_matched_to_wanted_movies() {
 }
 
 #[tokio::test]
+async fn wanted_titles_use_their_librarys_indexers_for_their_type() {
+    let f = fixture(true).await;
+    let (_, indexers) = f.send(Method::GET, "/api/v1/indexers", None).await;
+    let t = indexers[0]["id"].clone();
+    let (status, other) = f
+        .send(
+            Method::POST,
+            "/api/v1/indexers",
+            Some(json!({ "name": "U", "kind": "torznab", "url": "http://127.0.0.1:9/x" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let library = format!("/api/v1/libraries/{}", f.movies);
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "indexer_ids": [other["id"]] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "indexer_ids": [999] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // The library keeps to U: T's releases are neither searched nor taken from its feed.
+    let (_, entry) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603" }))
+        .await;
+    assert_eq!(entry["status"], "missing");
+    assert_eq!(
+        lithium_server::acquire::monitor::rss(&f.state)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(f.downloads().await.is_empty());
+
+    // Every indexer again, but T is used for music only.
+    f.send(
+        Method::PATCH,
+        &library,
+        Some(json!({ "indexer_ids": null })),
+    )
+    .await;
+    let indexer = format!("/api/v1/indexers/{t}");
+    f.send(Method::PATCH, &indexer, Some(json!({ "media": ["album"] })))
+        .await;
+    assert_eq!(
+        lithium_server::acquire::monitor::rss(&f.state)
+            .await
+            .unwrap(),
+        0
+    );
+    assert!(f.downloads().await.is_empty());
+
+    // T for movies too: its feed's release is grabbed.
+    f.send(
+        Method::PATCH,
+        &indexer,
+        Some(json!({ "media": ["movie", "album"] })),
+    )
+    .await;
+    assert_eq!(
+        lithium_server::acquire::monitor::rss(&f.state)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(f.downloads().await[0]["info_hash"], hash('e'));
+}
+
+#[tokio::test]
 async fn adding_is_checked_and_admin_only() {
     let f = fixture(false).await;
     let movie = json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603" });

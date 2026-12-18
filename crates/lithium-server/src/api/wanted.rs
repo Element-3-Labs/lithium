@@ -884,7 +884,7 @@ pub async fn releases(
         &state,
         &search,
         crate::acquire::budget::Origin::Direct,
-        None,
+        wanted.only(),
         false,
     )
     .await?

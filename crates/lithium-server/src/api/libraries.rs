@@ -26,7 +26,7 @@ pub struct CreateLibrary {
     pub catalog_lists: Option<bool>,
     /// Streaming libraries: add titles found on the indexers' RSS feeds (default on).
     pub catalog_rss: Option<bool>,
-    /// Streaming libraries: the indexers searched for their titles; none: every enabled one.
+    /// The indexers searched for its titles (not radio); none: every enabled one.
     pub indexer_ids: Option<Vec<i64>>,
     /// Streaming libraries: the audio languages offered (ISO 639-2); none: any.
     pub languages: Option<Vec<String>>,
@@ -69,9 +69,6 @@ async fn check_streaming(state: &AppState, body: &CreateLibrary) -> Result<(), A
             "a streaming library has no folders".into(),
         ));
     }
-    if let Some(ids) = &body.indexer_ids {
-        check_indexer_ids(state, ids).await?;
-    }
     let indexers: i64 =
         sqlx::query_scalar("SELECT count(*) FROM indexers WHERE enabled AND allow_streaming")
             .fetch_one(&state.db)
@@ -93,7 +90,7 @@ pub struct UpdateLibrary {
     pub catalog_lists: Option<bool>,
     /// Streaming libraries: add titles found on the indexers' RSS feeds.
     pub catalog_rss: Option<bool>,
-    /// Streaming libraries: the indexers searched for their titles; null: every enabled one.
+    /// The indexers searched for its titles (not radio); null: every enabled one.
     #[serde(default, deserialize_with = "present_ids")]
     #[schema(value_type = Option<Vec<i64>>)]
     pub indexer_ids: Option<Option<Vec<i64>>>,
@@ -200,10 +197,13 @@ pub async fn create(
         library::validate_icon(icon)?;
     }
     let streaming = body.source == LibrarySource::Indexers;
-    if !streaming && body.indexer_ids.is_some() {
-        return Err(ApiError::BadRequest(
-            "only streaming libraries choose indexers".into(),
-        ));
+    if let Some(ids) = &body.indexer_ids {
+        if body.kind == LibraryKind::Radio {
+            return Err(ApiError::BadRequest(
+                "radio libraries don't choose indexers".into(),
+            ));
+        }
+        check_indexer_ids(&state, ids).await?;
     }
     if !streaming && body.languages.is_some() {
         return Err(ApiError::BadRequest(
@@ -305,9 +305,9 @@ pub async fn update(
 ) -> Result<Json<Library>, ApiError> {
     let existing = library::visible_library(&state, &current, id).await?;
     if let Some(ids) = &body.indexer_ids {
-        if existing.source != LibrarySource::Indexers {
+        if existing.kind == LibraryKind::Radio {
             return Err(ApiError::BadRequest(
-                "only streaming libraries choose indexers".into(),
+                "radio libraries don't choose indexers".into(),
             ));
         }
         if let Some(ids) = ids {

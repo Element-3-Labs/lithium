@@ -73,12 +73,21 @@ pub struct Wanted {
     pub artist: Option<String>,
     /// The entry's profile, else the library's, else the first one.
     pub profile_id: Option<i64>,
+    /// Its library's indexers; none: every one.
+    pub indexer_ids: Option<DbJson<Vec<i64>>>,
+}
+
+impl Wanted {
+    /// The indexers its searches may use; none: every one.
+    pub fn only(&self) -> Option<&[i64]> {
+        self.indexer_ids.as_ref().map(|ids| ids.0.as_slice())
+    }
 }
 
 pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.provider_id, w.title, w.year,
     w.external_ids, w.poster_url, w.quality_profile_id, w.monitor, w.added_at, w.refreshed_at,
     w.cinema_date, w.digital_date, w.physical_date, w.release_date, w.artist,
-    coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id";
+    coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id, l.indexer_ids";
 pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
 
 pub async fn find(db: &SqlitePool, id: i64) -> Result<Option<Wanted>> {
@@ -444,8 +453,14 @@ pub fn search_query(wanted: &Wanted) -> SearchQuery {
     }
 }
 
-async fn search(state: &AppState, query: SearchQuery, origin: Origin) -> Result<Vec<Release>> {
-    crate::api::indexers::search_all(state, &query, origin, None, false)
+/// Searches the indexers `only` (none: all).
+async fn search(
+    state: &AppState,
+    query: SearchQuery,
+    origin: Origin,
+    only: Option<&[i64]>,
+) -> Result<Vec<Release>> {
+    crate::api::indexers::search_all(state, &query, origin, only, false)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
 }
@@ -467,7 +482,7 @@ pub async fn search_entry(
         if !target.searchable(&wanted.kind, &today) {
             return Ok(grabbed);
         }
-        let releases = search(state, search_query(wanted), origin).await?;
+        let releases = search(state, search_query(wanted), origin, wanted.only()).await?;
         let releases = releases
             .into_iter()
             .filter(|r| names(&r.info, wanted) && release_target(&r.info, &wanted.kind).is_some())
@@ -508,7 +523,7 @@ pub async fn search_entry(
         // A pack only replaces episodes that are all missing, so upgrades go episode by episode.
         let all_missing = season_all_missing(&state.db, wanted, season, &today).await?;
         if episodes.len() >= PACK_FROM && all_missing {
-            let packs = search(state, query(season, None), origin)
+            let packs = search(state, query(season, None), origin, wanted.only())
                 .await?
                 .into_iter()
                 .filter(|r| {
@@ -535,7 +550,7 @@ pub async fn search_entry(
         }
         for t in episodes {
             let episode = t.episode.unwrap_or(0);
-            let releases = search(state, query(season, Some(episode)), origin)
+            let releases = search(state, query(season, Some(episode)), origin, wanted.only())
                 .await?
                 .into_iter()
                 .filter(|r| {
@@ -580,10 +595,11 @@ async fn season_all_missing(
 /// Checks the indexers' recent releases against every monitored entry.
 pub async fn rss(state: &AppState) -> Result<usize> {
     refresh_stale(state).await;
-    let releases = search(state, SearchQuery::default(), Origin::Automatic).await?;
+    let releases = search(state, SearchQuery::default(), Origin::Automatic, None).await?;
     if releases.is_empty() {
         return Ok(0);
     }
+    let media = crate::api::indexers::media_types(&state.db).await?;
     let entries: Vec<Wanted> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE w.monitor != 'none'"
     )))
@@ -597,7 +613,11 @@ pub async fn rss(state: &AppState) -> Result<usize> {
         };
         // Releases naming this entry, grouped by what they would be grabbed for.
         let mut groups: BTreeMap<Option<(i64, Vec<i64>)>, Vec<Release>> = BTreeMap::new();
-        for release in &releases {
+        // Only from its library's indexers, used for its type.
+        let from = releases.iter().filter(|r| {
+            crate::api::indexers::takes(&media, wanted.only(), r.indexer_id, &wanted.kind)
+        });
+        for release in from {
             if names(&release.info, &wanted)
                 && let Some(target) = release_target(&release.info, &wanted.kind)
             {
@@ -1051,6 +1071,7 @@ mod tests {
             release_date: None,
             artist: None,
             profile_id: None,
+            indexer_ids: None,
         }
     }
 

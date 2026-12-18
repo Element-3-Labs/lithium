@@ -13,6 +13,7 @@ import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import Choice from '@/components/Choice'
 import LanguageChecks from '@/components/LanguageChecks'
+import LibraryIndexers from '@/components/LibraryIndexers'
 
 type Library = Schemas['Library']
 
@@ -23,7 +24,7 @@ function initial(library: Library | undefined) {
     source: library?.source ?? ('folders' as Schemas['LibrarySource']),
     catalogLists: library?.catalog_lists ?? true,
     catalogRss: library?.catalog_rss ?? true,
-    /** Streaming: the indexers searched; null: every enabled one. */
+    /** The indexers its titles are searched on; null: every enabled one. */
     onlyIndexers: (library?.indexer_ids ?? null) as number[] | null,
     languages: library?.languages ?? ([] as string[]),
     /** The admin read the streaming notice (each new streaming library). */
@@ -119,6 +120,8 @@ export default function LibraryDialog({
   const noFolders = streaming || radio
   // Streaming libraries have no folders: no downloads into them, no files written next to media.
   const downloads = (kind === 'movies' || kind === 'shows') && !streaming
+  // Folder libraries whose titles can be wanted, and so searched on the indexers.
+  const searched = (downloads || kind === 'music') && !streaming
 
   async function save(event: FormEvent) {
     event.preventDefault()
@@ -159,6 +162,7 @@ export default function LibraryDialog({
                 allow_downloads: form.allowDownloads,
                 icon: form.icon,
                 check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null,
+                ...(searched && indexers.length ? { indexer_ids: form.onlyIndexers } : {}),
                 // Libraries use the server's naming: saving clears naming a library had of its own.
                 ...(downloads ? (kind === 'movies' ? { movie_template: null } : { episode_template: null }) : {}),
               },
@@ -224,54 +228,7 @@ export default function LibraryDialog({
                   <span className="block text-sm text-muted-foreground">Releases on their feeds add the movie or show they’re for.</span>
                 </span>
               </label>
-              <fieldset className="flex flex-col gap-3">
-                <legend className="mb-1 font-medium">Indexers</legend>
-                <label className="flex cursor-pointer items-center gap-3">
-                  <input type="radio" name="library-indexers" checked={form.onlyIndexers === null} onChange={() => set({ onlyIndexers: null })} className="size-4 accent-[var(--primary)]" />
-                  <span>
-                    All indexers
-                    <span className="block text-sm text-muted-foreground">Those that allow streaming, including the ones you add later.</span>
-                  </span>
-                </label>
-                <label className="flex cursor-pointer items-center gap-3">
-                  <input
-                    type="radio"
-                    name="library-indexers"
-                    checked={form.onlyIndexers !== null}
-                    onChange={() => set({ onlyIndexers: indexers.filter((i) => i.enabled && i.allow_streaming).map((i) => i.id) })}
-                    className="size-4 accent-[var(--primary)]"
-                  />
-                  Only these
-                </label>
-                {form.onlyIndexers !== null && (
-                  <div className="ml-7 flex flex-col gap-2">
-                    {indexers.map((i) => (
-                      <label key={i.id} className="flex cursor-pointer items-center gap-3 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={form.onlyIndexers?.includes(i.id) ?? false}
-                          disabled={!i.allow_streaming && !form.onlyIndexers?.includes(i.id)}
-                          onChange={(e) =>
-                            set({ onlyIndexers: e.target.checked ? [...(form.onlyIndexers ?? []), i.id] : (form.onlyIndexers ?? []).filter((id) => id !== i.id) })
-                          }
-                          className="size-4 accent-[var(--primary)]"
-                        />
-                        {i.name}
-                        <span className="text-muted-foreground">
-                          {i.kind === 'cardigann' ? 'Site' : 'Feed'}
-                          {i.enabled ? '' : ' (off)'}
-                          {i.allow_streaming ? '' : ' (doesn’t allow streaming)'}
-                        </span>
-                      </label>
-                    ))}
-                    {!form.onlyIndexers?.some((id) => indexers.some((i) => i.id === id && i.enabled && i.allow_streaming)) && (
-                      <p className="text-sm text-warning" role="status">
-                        This library has no indexer to search: its titles wait until you choose one.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </fieldset>
+              <LibraryIndexers indexers={indexers} value={form.onlyIndexers} onChange={(onlyIndexers) => set({ onlyIndexers })} kind={kind} streaming />
               <LanguageChecks
                 legend={<>Languages offered <span className="font-normal text-muted-foreground">(none checked offers any; each person picks among them)</span></>}
                 value={form.languages}
@@ -348,6 +305,11 @@ export default function LibraryDialog({
                 </span>
               </label>
             </fieldset>
+          )}
+          {library && searched && indexers.length > 0 && (
+            <div className="mt-6 border-t pt-6">
+              <LibraryIndexers indexers={indexers} value={form.onlyIndexers} onChange={(onlyIndexers) => set({ onlyIndexers })} kind={kind} streaming={false} />
+            </div>
           )}
           {library && !noFolders && (
             <div className="mt-6 flex flex-col gap-2">
