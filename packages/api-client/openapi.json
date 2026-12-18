@@ -26199,6 +26199,13 @@
             ],
             "format": "int64"
           },
+          "indexer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The indexer it was grabbed from; none when added by hand or its indexer was removed."
+          },
           "info_hash": {
             "type": "string"
           },

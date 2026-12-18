@@ -133,7 +133,7 @@ export default function Downloads() {
     // Every word must appear in its name, release, title or library.
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     const matches = (d: Schemas['Download']) => {
-      const text = [d.name, d.release_title, d.wanted_title, d.library_name].join(' ').toLowerCase()
+      const text = [d.name, d.release_title, d.wanted_title, d.library_name, d.indexer_name].join(' ').toLowerCase()
       return words.every((w) => text.includes(w))
     }
     return downloads.filter((d) => shows(d) && matches(d)).sort(SORTS[sort]!.compare)
@@ -525,6 +525,7 @@ export default function Downloads() {
                         {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
                       </span>
                       {d.stalled_minutes != null && <span className="text-warning">No peers for {formatRuntime(d.stalled_minutes)}</span>}
+                      {d.indexer_name && <span>From {d.indexer_name}</span>}
                       <DownloadStats d={d} />
                       {!d.wanted_id && !d.imported_at ? (
                         // No library chosen: a choice to make, not a failure (an old import error is ignored).

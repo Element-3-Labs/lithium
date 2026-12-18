@@ -240,6 +240,8 @@ pub struct Download {
     pub name: String,
     pub release_title: Option<String>,
     pub indexer_id: Option<i64>,
+    /// The indexer it was grabbed from; none when added by hand or its indexer was removed.
+    pub indexer_name: Option<String>,
     /// queued, downloading, seeding, paused, completed or failed.
     pub state: String,
     pub error: Option<String>,
@@ -347,6 +349,8 @@ struct Row {
     wanted_title: Option<String>,
     #[sqlx(default)]
     poster_url: Option<String>,
+    #[sqlx(default)]
+    indexer_name: Option<String>,
     #[sqlx(default)]
     indexer_seed_ratio: Option<f64>,
     #[sqlx(default)]
@@ -1065,6 +1069,7 @@ impl Engine {
                           WHERE f.download_id = downloads.id LIMIT 1)) AS library_name,
                 (SELECT w.title FROM wanted w WHERE w.id = downloads.wanted_id) AS wanted_title,
                 (SELECT w.poster_url FROM wanted w WHERE w.id = downloads.wanted_id) AS poster_url,
+                (SELECT name FROM indexers WHERE id = downloads.indexer_id) AS indexer_name,
                 (SELECT seed_ratio FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_ratio,
                 (SELECT seed_minutes FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_minutes,
                 CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) AS seeded_minutes,
@@ -1134,6 +1139,7 @@ impl Engine {
                     name: row.name,
                     release_title: row.release_title,
                     indexer_id: row.indexer_id,
+                    indexer_name: row.indexer_name,
                     state: row.state,
                     error: stats.as_ref().and_then(|s| s.error.clone()).or(row.error),
                     size: (total > 0).then_some(total).or(row.size),

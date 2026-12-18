@@ -1,6 +1,7 @@
 // Grab says what happened: "Adding…", then "Added" and a toast with a way to Downloads; a refusal
 // shows its reason and leaves Grab as it was. On a wanted title: a release already in Downloads
 // can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
+// Downloads names the tracker each download came from.
 // The search, the wanted title and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
@@ -61,7 +62,7 @@ async function run(name) {
 
   step('a wanted title being downloaded: its numbers instead of "Downloading"')
   const entry = { id: 77, kind: 'movie', title: 'Dune', year: 2021, status: 'downloading', monitor: 'all', library_id: 1, missing: 0, episodes: [], external_ids: {}, provider_id: 'tmdb:1', added_at: '2026-12-01T00:00:00Z' }
-  const download = { id: 5, wanted_id: 77, name: 'Dune.2021.1080p', state: 'downloading', progress: 0.42, download_speed: 2e6, upload_speed: 1e5, eta_seconds: 600, peers: 9, seeds: 4, episodes: [], size: 4e9, downloaded: 1.7e9, uploaded: 0, ratio: 0, added_at: '2026-12-05T00:00:00Z' }
+  const download = { id: 5, wanted_id: 77, name: 'Dune.2021.1080p', state: 'downloading', progress: 0.42, download_speed: 2e6, upload_speed: 1e5, eta_seconds: 600, peers: 9, seeds: 4, indexer_id: 1, indexer_name: 'Example Tracker', episodes: [], size: 4e9, downloaded: 1.7e9, uploaded: 0, ratio: 0, added_at: '2026-12-05T00:00:00Z' }
   await page.route(/\/api\/v1\/wanted\/77$/, (route) => route.fulfill({ json: entry }))
   await page.route(/\/api\/v1\/downloads$/, (route) => route.fulfill({ json: { downloads: [download] } }))
   let found = []
@@ -70,6 +71,18 @@ async function run(name) {
     route.fulfill({ json: { grabbed: found } })
   })
   await page.route(/\/api\/v1\/wanted\/77\/releases/, (route) => route.fulfill({ json: [{ ...release('c', 'Dune.2021.1080p'), in_downloads: true }, release('d', 'Dune.2021.2160p')] }))
+  step('Downloads names the tracker it came from, and the filter finds it')
+  // The page needs the whole answer (port, free space…): the server's, with the download in it.
+  const full = async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), downloads: [download] } })
+  await page.route(/\/api\/v1\/downloads$/, full)
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/downloads`)
+  await page.getByText('From Example Tracker').waitFor()
+  await page.getByLabel('Search downloads').fill('example tracker')
+  await page.getByText('Dune.2021.1080p').waitFor()
+  await page.getByLabel('Search downloads').fill('other tracker')
+  await page.getByText('No download matches').waitFor()
+  await page.unroute(/\/api\/v1\/downloads$/, full)
+
   await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted/77`)
   await page.getByText('42%').waitFor()
   await page.getByText('9 peers · 4 seeds').waitFor()

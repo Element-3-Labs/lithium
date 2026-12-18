@@ -169,6 +169,24 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
         StatusCode::CONFLICT
     );
 
+    // Added by hand: no indexer named. Grabbed from one: its name.
+    assert!(list(&app, &owner).await["downloads"][0]["indexer_name"].is_null());
+    sqlx::query(
+        "INSERT INTO indexers (name, kind, url, created_at) VALUES ('Example Tracker', 'torznab', 'http://127.0.0.1:9', '2026-01-01T00:00:00Z')",
+    )
+    .execute(&state.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE downloads SET indexer_id = (SELECT id FROM indexers WHERE name = 'Example Tracker') WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        list(&app, &owner).await["downloads"][0]["indexer_name"],
+        "Example Tracker"
+    );
+
     // It downloads from the local peer.
     let mut done = false;
     for _ in 0..300 {

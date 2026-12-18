@@ -5,7 +5,7 @@ order: 6
 builtOn: [librqbit, igdNext, reqwest, quickXml, tokio, sqlite, sqlx, rust]
 sections:
   - heading: A full client, nothing to install
-    body: Every download in one list, with its progress, speed, peers and seeds. Open one for its files, trackers and history. Search, sort, and filter what isn't in a library yet.
+    body: Every download in one list, with its progress, speed, peers and seeds, and the indexer it came from. Open one for its files, trackers and history. Search, sort, and filter what isn't in a library yet.
     points:
       - Pause, resume and set how many run at once
       - Keep sharing until a ratio or a time you choose, then stop

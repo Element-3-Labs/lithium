@@ -7274,6 +7274,8 @@ export interface components {
             imported_at?: string | null;
             /** Format: int64 */
             indexer_id?: number | null;
+            /** @description The indexer it was grabbed from; none when added by hand or its indexer was removed. */
+            indexer_name?: string | null;
             info_hash: string;
             /**
              * Format: int64
