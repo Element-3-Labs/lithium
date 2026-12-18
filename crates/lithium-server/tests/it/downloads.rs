@@ -209,6 +209,13 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
         .path()
         .join("Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
     assert_eq!(std::fs::read(&file).unwrap(), content);
+    // Its indexer caps uploads: the download is added again with the cap, and still seeds.
+    sqlx::query("UPDATE indexers SET upload_limit = 100 WHERE name = 'Example Tracker'")
+        .execute(&state.db)
+        .await
+        .unwrap();
+    state.torrents.reapply_caps(None).await.unwrap();
+    state.torrents.tick().await.unwrap();
     let view = list(&app, &owner).await;
     assert_eq!(view["downloads"][0]["progress"], 1.0);
     assert!(view["downloads"][0]["completed_at"].is_string());
@@ -1409,15 +1416,50 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
             .map(|d| d["id"].as_i64().unwrap())
             .collect::<Vec<_>>()
     };
+    // An indexer may decide for its own: one says they leave, another that they stay.
+    sqlx::query(
+        "INSERT INTO indexers (id, name, kind, url, created_at, remove_when_done) VALUES
+           (90, 'Leaves', 'torznab', 'http://127.0.0.1:9', '2026-01-01T00:00:00Z', 1),
+           (91, 'Stays', 'torznab', 'http://127.0.0.1:9', '2026-01-01T00:00:00Z', 0)",
+    )
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let from = |hash: &'static str, indexer: i64| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at, indexer_id)
+                 VALUES (?, ?, 'magnet:?x', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z', ?)
+                 RETURNING id",
+            )
+            .bind(hash)
+            .bind(hash)
+            .bind(indexer)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let leaves = from("eeee", 90).await;
+    let stays = from("ffff", 91).await;
     state.torrents.automate().await.unwrap();
     assert!(ids().await.contains(&done), "kept while off");
+    assert!(!ids().await.contains(&leaves), "its indexer says it leaves");
+    assert!(ids().await.contains(&stays));
     assert_eq!(
         put(json!({ "remove_when_done": true })).await,
         StatusCode::OK
     );
     state.torrents.automate().await.unwrap();
     assert!(!ids().await.contains(&done));
-    assert_eq!(ids().await.len(), 1, "the unfinished one stays");
+    assert!(ids().await.contains(&stays), "its indexer keeps it");
+    assert_eq!(ids().await.len(), 2, "the unfinished one stays");
+    sqlx::query("DELETE FROM downloads WHERE id = ?")
+        .bind(stays)
+        .execute(&state.db)
+        .await
+        .unwrap();
 
     // The weekly schedule: an hour marked limited turns "Limit speed" on, full speed turns it
     // off, and no transfer holds every download.

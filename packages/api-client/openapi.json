@@ -27618,6 +27618,7 @@
           "api_key_set",
           "password_set",
           "cookie_set",
+          "seed_both",
           "categories",
           "enabled",
           "priority",
@@ -27711,6 +27712,13 @@
             "type": "integer",
             "format": "int64"
           },
+          "remove_when_done": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Its finished downloads leave the list once imported and done sharing; none uses the\nDownloads settings."
+          },
           "resumes_at": {
             "type": [
               "string",
@@ -27730,13 +27738,17 @@
             },
             "description": "Sites: the secret settings that hold a value."
           },
+          "seed_both": {
+            "type": "boolean",
+            "description": "Both the ratio and the time are needed before sharing stops (private trackers' minimums);\notherwise either is enough."
+          },
           "seed_minutes": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
-            "description": "Minimum seeding time in minutes; none uses the global setting."
+            "description": "Seeding time in minutes (0: no limit); none uses the global setting."
           },
           "seed_ratio": {
             "type": [
@@ -27744,7 +27756,7 @@
               "null"
             ],
             "format": "double",
-            "description": "Minimum share ratio for downloads from this indexer; none uses the global setting."
+            "description": "Share ratio for downloads from this indexer (0: no limit); none uses the global setting."
           },
           "setting_fields": {
             "type": "array",
@@ -27760,6 +27772,14 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "upload_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Upload cap for its downloads in KB/s, on top of the global limits; none or 0: no cap."
           },
           "url": {
             "type": "string"
@@ -27867,6 +27887,13 @@
             ],
             "format": "int64"
           },
+          "remove_when_done": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Its finished downloads leave the list; null uses the Downloads settings."
+          },
           "searches_per_hour": {
             "type": [
               "integer",
@@ -27874,6 +27901,13 @@
             ],
             "format": "int64",
             "description": "Searches the server may make on its own per rolling hour, 1 to 1000 (default 60)."
+          },
+          "seed_both": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Both the ratio and the time are needed (default), or either is enough."
           },
           "seed_minutes": {
             "type": [
@@ -27901,6 +27935,14 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "upload_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Upload cap in KB/s (0 to 1000000); null or 0: no cap."
           },
           "url": {
             "type": [

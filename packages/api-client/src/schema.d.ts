@@ -7834,6 +7834,11 @@ export interface components {
             password_set: boolean;
             /** Format: int64 */
             priority: number;
+            /**
+             * @description Its finished downloads leave the list once imported and done sharing; none uses the
+             *     Downloads settings.
+             */
+            remove_when_done?: boolean | null;
             /** @description When the server's own searches resume (after a rest or a spent budget); none: now. */
             resumes_at?: string | null;
             /**
@@ -7844,13 +7849,18 @@ export interface components {
             /** @description Sites: the secret settings that hold a value. */
             secrets_set: string[];
             /**
+             * @description Both the ratio and the time are needed before sharing stops (private trackers' minimums);
+             *     otherwise either is enough.
+             */
+            seed_both: boolean;
+            /**
              * Format: int64
-             * @description Minimum seeding time in minutes; none uses the global setting.
+             * @description Seeding time in minutes (0: no limit); none uses the global setting.
              */
             seed_minutes?: number | null;
             /**
              * Format: double
-             * @description Minimum share ratio for downloads from this indexer; none uses the global setting.
+             * @description Share ratio for downloads from this indexer (0: no limit); none uses the global setting.
              */
             seed_ratio?: number | null;
             /** @description Sites: the settings their definition asks for. */
@@ -7859,6 +7869,11 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * Format: int64
+             * @description Upload cap for its downloads in KB/s, on top of the global limits; none or 0: no cap.
+             */
+            upload_limit?: number | null;
             url: string;
             /** @description HTTP Basic auth user; the password is never returned. */
             username?: string | null;
@@ -7884,11 +7899,15 @@ export interface components {
             password?: string | null;
             /** Format: int64 */
             priority?: number | null;
+            /** @description Its finished downloads leave the list; null uses the Downloads settings. */
+            remove_when_done?: boolean | null;
             /**
              * Format: int64
              * @description Searches the server may make on its own per rolling hour, 1 to 1000 (default 60).
              */
             searches_per_hour?: number | null;
+            /** @description Both the ratio and the time are needed (default), or either is enough. */
+            seed_both?: boolean | null;
             /**
              * Format: int64
              * @description Minimum seeding minutes; null uses the global setting.
@@ -7906,6 +7925,11 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Format: int64
+             * @description Upload cap in KB/s (0 to 1000000); null or 0: no cap.
+             */
+            upload_limit?: number | null;
             /** @description Torznab/Newznab URL, e.g. a Prowlarr or Jackett feed. */
             url?: string | null;
             /** @description HTTP Basic auth; an empty username removes both. */

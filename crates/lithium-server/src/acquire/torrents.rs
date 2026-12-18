@@ -304,21 +304,14 @@ pub struct SeedGoal {
 pub fn seed_goal(
     (global_ratio, global_minutes): (f64, i64),
     indexer: (Option<f64>, Option<i64>),
+    indexer_both: bool,
     seeded_minutes: i64,
 ) -> SeedGoal {
-    let both = indexer != (None, None);
+    let own = indexer != (None, None);
     SeedGoal {
-        ratio: if both {
-            indexer.0.unwrap_or(global_ratio)
-        } else {
-            global_ratio
-        },
-        minutes: if both {
-            indexer.1.unwrap_or(global_minutes)
-        } else {
-            global_minutes
-        },
-        both,
+        ratio: indexer.0.unwrap_or(global_ratio),
+        minutes: indexer.1.unwrap_or(global_minutes),
+        both: own && indexer_both,
         seeded_minutes,
     }
 }
@@ -355,6 +348,8 @@ struct Row {
     indexer_seed_ratio: Option<f64>,
     #[sqlx(default)]
     indexer_seed_minutes: Option<i64>,
+    #[sqlx(default)]
+    indexer_seed_both: bool,
     #[sqlx(default)]
     seeded_minutes: Option<i64>,
     #[sqlx(default)]
@@ -642,7 +637,57 @@ impl Engine {
         drop(slot);
         self.start_monitor();
         self.start_port_forwarding();
+        // The engine doesn't save torrents' own upload caps: add the capped ones again.
+        self.spawn_reapply_caps(None);
         Ok(session)
+    }
+
+    /// Runs [`Engine::reapply_caps`] in the background.
+    pub fn spawn_reapply_caps(self: &Arc<Self>, indexer: Option<i64>) {
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            if let Err(e) = this.reapply_caps(indexer).await {
+                tracing::warn!(
+                    error = format!("{e:#}"),
+                    "indexers' upload caps not applied"
+                );
+            }
+        });
+    }
+
+    /// The upload cap of a download's indexer, as the engine's per-torrent limits.
+    async fn own_limits(&self, id: i64) -> Result<librqbit::limits::LimitsConfig> {
+        let kbps: Option<i64> = sqlx::query_scalar(
+            "SELECT i.upload_limit FROM downloads d JOIN indexers i ON i.id = d.indexer_id WHERE d.id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?
+        .flatten();
+        Ok(librqbit::limits::LimitsConfig {
+            upload_bps: kbps.and_then(|k| {
+                std::num::NonZeroU32::new(u32::try_from(k).unwrap_or(u32::MAX).saturating_mul(1024))
+            }),
+            download_bps: None,
+        })
+    }
+
+    /// Adds again the downloads not done yet of `indexer` (or, with none, of every indexer with an
+    /// upload cap), so the engine runs them with their indexer's current cap. Their files are
+    /// checked again first.
+    pub async fn reapply_caps(self: &Arc<Self>, indexer: Option<i64>) -> Result<()> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT d.id FROM downloads d JOIN indexers i ON i.id = d.indexer_id
+             WHERE d.state NOT IN ('completed', 'failed')
+               AND CASE WHEN ?1 IS NULL THEN coalesce(i.upload_limit, 0) > 0 ELSE i.id = ?1 END",
+        )
+        .bind(indexer)
+        .fetch_all(&self.db)
+        .await?;
+        for id in ids {
+            self.recheck(id).await?;
+        }
+        Ok(())
     }
 
     /// Stops the session; the next use starts it again with the current settings.
@@ -878,6 +923,7 @@ impl Engine {
                 overwrite: true,
                 initial_peers: (!self.options.initial_peers.is_empty()).then(|| self.options.initial_peers.clone()),
                 preferred_id: engine_id(&hash),
+                ratelimits: self.own_limits(id).await?,
                 ..Default::default()
             };
             match session.add_torrent(add, Some(options)).await? {
@@ -1072,6 +1118,7 @@ impl Engine {
                 (SELECT name FROM indexers WHERE id = downloads.indexer_id) AS indexer_name,
                 (SELECT seed_ratio FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_ratio,
                 (SELECT seed_minutes FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_minutes,
+                coalesce((SELECT seed_both FROM indexers WHERE id = downloads.indexer_id), 1) AS indexer_seed_both,
                 CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) AS seeded_minutes,
                 coalesce(queue_position, id) AS queue_order,
                 CAST((julianday('now') - julianday(stalled_since)) * 1440 AS INTEGER) AS stalled_minutes,
@@ -1130,6 +1177,7 @@ impl Engine {
                     seed_goal(
                         (settings.seed_ratio, settings.seed_minutes),
                         (row.indexer_seed_ratio, row.indexer_seed_minutes),
+                        row.indexer_seed_both,
                         row.seeded_minutes.unwrap_or(0),
                     )
                 });
@@ -1299,6 +1347,7 @@ impl Engine {
                     initial_peers: (!self.options.initial_peers.is_empty())
                         .then(|| self.options.initial_peers.clone()),
                     preferred_id: engine_id(&handle.info_hash().as_string()),
+                    ratelimits: self.own_limits(id).await?,
                     ..Default::default()
                 }),
             )
@@ -1635,17 +1684,26 @@ impl Engine {
             .fetch_one(&self.db)
             .await?;
             // shortcut: read per download each tick; a cache would need invalidation on indexer edits.
-            let rules: Option<(Option<f64>, Option<i64>)> = match row.indexer_id {
+            let rules: Option<(Option<f64>, Option<i64>, bool)> = match row.indexer_id {
                 Some(id) => {
-                    sqlx::query_as("SELECT seed_ratio, seed_minutes FROM indexers WHERE id = ?")
-                        .bind(id)
-                        .fetch_optional(&self.db)
-                        .await?
+                    sqlx::query_as(
+                        "SELECT seed_ratio, seed_minutes, seed_both FROM indexers WHERE id = ?",
+                    )
+                    .bind(id)
+                    .fetch_optional(&self.db)
+                    .await?
                 }
                 None => None,
             };
+            let (own_ratio, own_minutes, both) = rules.unwrap_or((None, None, true));
             let global = (settings.seed_ratio, settings.seed_minutes);
-            if seeding_done(ratio, seeded_minutes, global, rules.unwrap_or_default()) {
+            if seeding_done(
+                ratio,
+                seeded_minutes,
+                global,
+                (own_ratio, own_minutes),
+                both,
+            ) {
                 session.pause(&handle).await?;
                 sqlx::query("UPDATE downloads SET state = 'completed' WHERE id = ?")
                     .bind(row.id)
@@ -1765,20 +1823,21 @@ impl Engine {
     pub async fn automate(self: &Arc<Self>) -> Result<()> {
         let _turn = self.automating.lock().await;
         let settings = settings(&self.db, &self.data_dir).await?;
-        if settings.remove_when_done {
-            let done: Vec<i64> = sqlx::query_scalar(
-                "SELECT id FROM downloads WHERE state = 'completed' AND imported_at IS NOT NULL
-                   AND coalesce(purpose, '') != 'stream'",
-            )
-            .fetch_all(&self.db)
-            .await?;
-            for &id in &done {
-                self.remove(id, false).await?;
-            }
-            if !done.is_empty() {
-                self.events
-                    .publish("download.progress", serde_json::json!({}));
-            }
+        // Each indexer may decide for its own downloads; the others follow the Downloads settings.
+        let done: Vec<i64> = sqlx::query_scalar(
+            "SELECT d.id FROM downloads d LEFT JOIN indexers i ON i.id = d.indexer_id
+             WHERE d.state = 'completed' AND d.imported_at IS NOT NULL
+               AND coalesce(d.purpose, '') != 'stream' AND coalesce(i.remove_when_done, ?)",
+        )
+        .bind(settings.remove_when_done)
+        .fetch_all(&self.db)
+        .await?;
+        for &id in &done {
+            self.remove(id, false).await?;
+        }
+        if !done.is_empty() {
+            self.events
+                .publish("download.progress", serde_json::json!({}));
         }
         if let Some(folder) = settings.watch_folder {
             self.watch(std::path::Path::new(&folder)).await?;
@@ -1853,19 +1912,21 @@ impl Engine {
 
 /// Whether a finished download may stop seeding. Globally, reaching either limit is enough (0 is no
 /// limit). An indexer with its own rules (private trackers) needs every non-zero limit met; its
-/// missing values come from the global settings. With no limit at all, it seeds on.
+/// missing values come from the global settings. An indexer set to "either" stops at its first
+/// limit met, like the global settings. With no limit at all, it seeds on.
 pub fn seeding_done(
     ratio: f64,
     minutes: i64,
     (global_ratio, global_minutes): (f64, i64),
     indexer: (Option<f64>, Option<i64>),
+    indexer_both: bool,
 ) -> bool {
-    if indexer == (None, None) {
-        return (global_ratio > 0.0 && ratio >= global_ratio)
-            || (global_minutes > 0 && minutes >= global_minutes);
-    }
     let need_ratio = indexer.0.unwrap_or(global_ratio);
     let need_minutes = indexer.1.unwrap_or(global_minutes);
+    if indexer == (None, None) || !indexer_both {
+        return (need_ratio > 0.0 && ratio >= need_ratio)
+            || (need_minutes > 0 && minutes >= need_minutes);
+    }
     (need_ratio > 0.0 || need_minutes > 0) && ratio >= need_ratio && minutes >= need_minutes
 }
 
@@ -1939,20 +2000,48 @@ mod tests {
     fn seeding_rules() {
         let global = (1.0, 0);
         // Globally, either limit is enough; 0 is no limit.
-        assert!(seeding_done(1.0, 5, global, (None, None)));
-        assert!(!seeding_done(0.5, 9999, global, (None, None)));
-        assert!(!seeding_done(50.0, 9999, (0.0, 0), (None, None)));
-        assert!(seeding_done(0.1, 60, (2.0, 60), (None, None)));
+        assert!(seeding_done(1.0, 5, global, (None, None), true));
+        assert!(!seeding_done(0.5, 9999, global, (None, None), true));
+        assert!(!seeding_done(50.0, 9999, (0.0, 0), (None, None), true));
+        assert!(seeding_done(0.1, 60, (2.0, 60), (None, None), true));
         // A private tracker asking for ratio 1 and 72 h: both are needed.
         let private = (Some(1.0), Some(72 * 60));
-        assert!(!seeding_done(2.0, 60, global, private));
-        assert!(!seeding_done(0.5, 80 * 60, global, private));
-        assert!(seeding_done(1.0, 72 * 60, global, private));
+        assert!(!seeding_done(2.0, 60, global, private, true));
+        assert!(!seeding_done(0.5, 80 * 60, global, private, true));
+        assert!(seeding_done(1.0, 72 * 60, global, private, true));
         // Only a time is set: the global ratio still has to be met too.
-        assert!(!seeding_done(0.2, 72 * 60, global, (None, Some(72 * 60))));
-        assert!(seeding_done(1.0, 72 * 60, global, (None, Some(72 * 60))));
+        assert!(!seeding_done(
+            0.2,
+            72 * 60,
+            global,
+            (None, Some(72 * 60)),
+            true
+        ));
+        assert!(seeding_done(
+            1.0,
+            72 * 60,
+            global,
+            (None, Some(72 * 60)),
+            true
+        ));
         // Nothing required anywhere: seed on.
-        assert!(!seeding_done(9.0, 9999, (0.0, 0), (Some(0.0), None)));
+        assert!(!seeding_done(9.0, 9999, (0.0, 0), (Some(0.0), None), true));
+        // A tracker set to either: its first limit met is enough.
+        let either = (Some(1.0), Some(24 * 60));
+        assert!(seeding_done(1.0, 60, global, either, false));
+        assert!(seeding_done(0.1, 24 * 60, global, either, false));
+        assert!(!seeding_done(0.5, 60, global, either, false));
+        // Always (0 and 0) seeds on either way; Until shared once stops at ratio 1 either way.
+        assert!(!seeding_done(
+            9.0,
+            9999,
+            global,
+            (Some(0.0), Some(0)),
+            false
+        ));
+        assert!(!seeding_done(9.0, 9999, global, (Some(0.0), Some(0)), true));
+        assert!(seeding_done(1.0, 1, global, (Some(1.0), Some(0)), true));
+        assert!(seeding_done(1.0, 1, global, (Some(1.0), Some(0)), false));
     }
 
     #[test]

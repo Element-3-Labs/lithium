@@ -29,10 +29,18 @@ pub struct Indexer {
     pub username: Option<String>,
     pub password_set: bool,
     pub cookie_set: bool,
-    /// Minimum share ratio for downloads from this indexer; none uses the global setting.
+    /// Share ratio for downloads from this indexer (0: no limit); none uses the global setting.
     pub seed_ratio: Option<f64>,
-    /// Minimum seeding time in minutes; none uses the global setting.
+    /// Seeding time in minutes (0: no limit); none uses the global setting.
     pub seed_minutes: Option<i64>,
+    /// Both the ratio and the time are needed before sharing stops (private trackers' minimums);
+    /// otherwise either is enough.
+    pub seed_both: bool,
+    /// Its finished downloads leave the list once imported and done sharing; none uses the
+    /// Downloads settings.
+    pub remove_when_done: Option<bool>,
+    /// Upload cap for its downloads in KB/s, on top of the global limits; none or 0: no cap.
+    pub upload_limit: Option<i64>,
     #[schema(value_type = Vec<i64>)]
     pub categories: DbJson<Vec<i64>>,
     pub enabled: bool,
@@ -76,7 +84,7 @@ pub struct Indexer {
 
 const COLUMNS: &str =
     "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
-    cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, categories, enabled, priority, caps, last_error,
+    cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, seed_both, remove_when_done, upload_limit, categories, enabled, priority, caps, last_error,
     last_checked_at, searches_per_hour, allow_streaming, default_language, languages, definition_id, settings, definition";
 
 /// Fills in when each indexer's background searches resume, and leaves sites' secrets out.
@@ -145,6 +153,16 @@ pub struct IndexerInput {
     #[serde(default, deserialize_with = "present_i64")]
     #[schema(value_type = Option<i64>)]
     pub seed_minutes: Option<Option<i64>>,
+    /// Both the ratio and the time are needed (default), or either is enough.
+    pub seed_both: Option<bool>,
+    /// Its finished downloads leave the list; null uses the Downloads settings.
+    #[serde(default, deserialize_with = "present_bool")]
+    #[schema(value_type = Option<bool>)]
+    pub remove_when_done: Option<Option<bool>>,
+    /// Upload cap in KB/s (0 to 1000000); null or 0: no cap.
+    #[serde(default, deserialize_with = "present_i64")]
+    #[schema(value_type = Option<i64>)]
+    pub upload_limit: Option<Option<i64>>,
     pub categories: Option<Vec<i64>>,
     pub enabled: Option<bool>,
     pub priority: Option<i64>,
@@ -260,6 +278,34 @@ fn present_i64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i
     Option::<i64>::deserialize(d).map(Some)
 }
 
+fn present_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<bool>>, D::Error> {
+    Option::<bool>::deserialize(d).map(Some)
+}
+
+/// Stores the sharing fields given (already validated); returns whether the upload cap changed.
+async fn save_sharing(state: &AppState, id: i64, input: &IndexerInput) -> Result<bool, ApiError> {
+    let before: Option<i64> = sqlx::query_scalar("SELECT upload_limit FROM indexers WHERE id = ?")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
+    sqlx::query(
+        "UPDATE indexers SET seed_both = coalesce(?1, seed_both),
+            remove_when_done = CASE WHEN ?2 THEN ?3 ELSE remove_when_done END,
+            upload_limit = CASE WHEN ?4 THEN ?5 ELSE upload_limit END
+         WHERE id = ?6",
+    )
+    .bind(input.seed_both)
+    .bind(input.remove_when_done.is_some())
+    .bind(input.remove_when_done.flatten())
+    .bind(input.upload_limit.is_some())
+    .bind(input.upload_limit.flatten().filter(|&k| k > 0))
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    let after = input.upload_limit.map_or(before, |l| l.filter(|&k| k > 0));
+    Ok(after != before)
+}
+
 /// Stores the languages given (already validated); returns whether they changed.
 async fn save_languages(state: &AppState, id: i64, input: &IndexerInput) -> Result<bool, ApiError> {
     if input.default_language.is_none() && input.languages.is_none() {
@@ -313,6 +359,13 @@ fn validate(input: &IndexerInput) -> Result<(), ApiError> {
     {
         return Err(ApiError::BadRequest(
             "seed_minutes must be 0 to 525600 (a year)".into(),
+        ));
+    }
+    if let Some(Some(kbps)) = input.upload_limit
+        && !(0..=1_000_000).contains(&kbps)
+    {
+        return Err(ApiError::BadRequest(
+            "upload_limit must be 0 to 1000000 KB/s".into(),
         ));
     }
     for (name, value) in [
@@ -486,6 +539,7 @@ pub async fn create(
     .fetch_one(&state.db)
     .await?;
     save_languages(&state, id, &input).await?;
+    save_sharing(&state, id, &input).await?;
     // Ids are reused: a new indexer doesn't inherit a removed one's rest.
     state.budgets.forget(id);
     check(&state, id).await?;
@@ -544,6 +598,7 @@ async fn create_site(
     .fetch_one(&state.db)
     .await?;
     save_languages(state, id, input).await?;
+    save_sharing(state, id, input).await?;
     state.budgets.forget(id);
     site::Site::sign_out(id);
     check(state, id).await?;
@@ -633,6 +688,10 @@ pub async fn update(
     .bind(input.allow_streaming)
     .execute(&state.db)
     .await?;
+    // A new upload cap: its running downloads are added again with it.
+    if save_sharing(&state, id, &input).await? {
+        state.torrents.spawn_reapply_caps(Some(id));
+    }
     // Other languages: streaming titles are checked again soon, as the releases kept change.
     if save_languages(&state, id, &input).await? {
         sqlx::query(sqlx::AssertSqlSafe(format!(

@@ -193,6 +193,7 @@ const SCRIPTS = {
   genres: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   // An indexer, so Settings → Indexers offers its search (the script stubs what it finds).
   grab: { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
+  'indexer-sharing': { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
   home: golden1,
   'indexer-catalog': golden1,
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },

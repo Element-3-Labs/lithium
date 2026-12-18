@@ -9,6 +9,7 @@ sections:
     points:
       - Pause, resume and set how many run at once
       - Keep sharing until a ratio or a time you choose, then stop
+      - Each tracker can have its own sharing rules and upload limit
       - Port status explained in plain words, and an optional VPN network interface
     shot: downloads
     alt: The Downloads page with a list of torrents, their progress and speed

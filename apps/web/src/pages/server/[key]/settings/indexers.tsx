@@ -27,7 +27,23 @@ import Choice from '@/components/Choice'
 
 type Indexer = Schemas['Indexer']
 // Number fields hold the input's text; '' means "not set".
-const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '', searches_per_hour: '60', allow_streaming: true, default_language: '', languages: [] as string[] })
+const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', sharing: 'global' as Sharing, seed_ratio: '', seed_hours: '', seed_both: true, remove_when_done: '', upload_limit: '', searches_per_hour: '60', allow_streaming: true, default_language: '', languages: [] as string[] })
+
+/** The Downloads settings' sharing choices (ratio, minutes; 0 is no limit), and "same as" them. */
+const SHARING = [
+  { id: 'global', label: 'Same as Downloads settings' },
+  { id: 'once', label: 'Until shared once', ratio: 1, minutes: 0 },
+  { id: 'day', label: 'For a day', ratio: 0, minutes: 1440 },
+  { id: 'always', label: 'Always', ratio: 0, minutes: 0 },
+  { id: 'custom', label: 'Custom' },
+] as const
+type Sharing = (typeof SHARING)[number]['id']
+
+function sharingOf(indexer: Indexer): Sharing {
+  if (indexer.seed_ratio == null && indexer.seed_minutes == null) return 'global'
+  const preset = SHARING.find((s) => 'ratio' in s && s.ratio === indexer.seed_ratio && s.minutes === indexer.seed_minutes)
+  return preset?.id ?? 'custom'
+}
 
 const searchTypes = (indexer: Indexer) =>
   [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
@@ -102,8 +118,12 @@ export default function Page() {
       kind: indexer.kind,
       url: indexer.url,
       username: indexer.username ?? '',
+      sharing: sharingOf(indexer),
       seed_ratio: indexer.seed_ratio == null ? '' : String(indexer.seed_ratio),
       seed_hours: indexer.seed_minutes == null ? '' : String(Math.round(indexer.seed_minutes / 60)),
+      seed_both: indexer.seed_both,
+      remove_when_done: indexer.remove_when_done == null ? '' : indexer.remove_when_done ? 'yes' : 'no',
+      upload_limit: indexer.upload_limit ? String(indexer.upload_limit) : '',
       searches_per_hour: String(indexer.searches_per_hour),
       allow_streaming: indexer.allow_streaming,
       default_language: indexer.default_language ?? '',
@@ -119,9 +139,19 @@ export default function Page() {
   async function save() {
     setError('')
     const optional = (value: string) => value || undefined
+    const preset = SHARING.find((s) => s.id === form.sharing)
     const seeding = {
-      seed_ratio: form.seed_ratio === '' ? null : Number(form.seed_ratio),
-      seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
+      ...(form.sharing === 'global'
+        ? { seed_ratio: null, seed_minutes: null }
+        : preset && 'ratio' in preset
+          ? { seed_ratio: preset.ratio, seed_minutes: preset.minutes }
+          : {
+              seed_ratio: form.seed_ratio === '' ? null : Number(form.seed_ratio),
+              seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
+            }),
+      seed_both: form.seed_both,
+      remove_when_done: form.remove_when_done === '' ? null : form.remove_when_done === 'yes',
+      upload_limit: form.upload_limit === '' ? null : Math.round(Number(form.upload_limit)),
       ...(form.searches_per_hour !== '' && { searches_per_hour: Math.round(Number(form.searches_per_hour)) }),
       allow_streaming: form.allow_streaming,
       default_language: form.default_language,
@@ -367,9 +397,9 @@ export default function Page() {
                   onChange={(languages) => set({ languages })}
                 />
               )}
+              {editing?.kind !== 'cardigann' && (
               <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
-                <legend className="px-1 text-sm font-medium">{editing?.kind === 'cardigann' ? 'Sharing' : 'Private tracker'}</legend>
-                {editing?.kind !== 'cardigann' && (
+                <legend className="px-1 text-sm font-medium">Private tracker</legend>
                 <>
                 <p className="text-sm text-muted-foreground">
                   Only for feeds that need more than an API key. Sites with a sign-in page are best added as sites. Those with picture captchas go through Prowlarr or Jackett: add their feed here.
@@ -420,41 +450,101 @@ export default function Page() {
                   <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
                 </div>
                 </>
-                )}
+              </fieldset>
+              )}
+              <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
+                <legend className="px-1 text-sm font-medium">Sharing</legend>
                 <div className="flex flex-col gap-3">
-                  <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
-                  <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                    <label className="flex items-center gap-2">
-                      shared{' '}
-                      <Input
-                        value={form.seed_ratio}
-                        onChange={(e) => set({ seed_ratio: e.target.value })}
-                        type="number"
-                        min="0"
-                        max="100"
-                        step="0.1"
-                        placeholder="—"
-                        className="h-10 w-24"
-                        aria-label="Minimum share ratio"
-                      />{' '}
-                      times its size
-                    </label>
-                    <label className="flex items-center gap-2">
-                      and for{' '}
-                      <Input
-                        value={form.seed_hours}
-                        onChange={(e) => set({ seed_hours: e.target.value })}
-                        type="number"
-                        min="0"
-                        max="8760"
-                        placeholder="—"
-                        className="h-10 w-24"
-                        aria-label="Minimum seeding hours"
-                      />{' '}
-                      hours
-                    </label>
+                  <p id="indexer-sharing" className="text-sm font-medium">Keep sharing its downloads after they finish</p>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="indexer-sharing">
+                    {SHARING.map((s) => (
+                      <label key={s.id} className={pill}>
+                        <input type="radio" name="indexer-sharing" value={s.id} checked={form.sharing === s.id} onChange={() => set({ sharing: s.id })} className="sr-only" />
+                        {s.label}
+                      </label>
+                    ))}
                   </div>
-                  <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
+                  {form.sharing === 'custom' && (
+                    <>
+                      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                        <label className="flex items-center gap-2">
+                          Until shared{' '}
+                          <Input
+                            value={form.seed_ratio}
+                            onChange={(e) => set({ seed_ratio: e.target.value })}
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.1"
+                            placeholder="—"
+                            className="h-10 w-24"
+                            aria-label="Share ratio"
+                          />{' '}
+                          times its size
+                        </label>
+                        <label className="flex items-center gap-2">
+                          {form.seed_both ? 'and' : 'or'} for{' '}
+                          <Input
+                            value={form.seed_hours}
+                            onChange={(e) => set({ seed_hours: e.target.value })}
+                            type="number"
+                            min="0"
+                            max="8760"
+                            placeholder="—"
+                            className="h-10 w-24"
+                            aria-label="Seeding hours"
+                          />{' '}
+                          hours
+                        </label>
+                      </div>
+                      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="When sharing stops">
+                        {[
+                          { both: true, label: 'Both are needed' },
+                          { both: false, label: 'Either is enough' },
+                        ].map((o) => (
+                          <label key={o.label} className={pill}>
+                            <input type="radio" name="indexer-seed-both" checked={form.seed_both === o.both} onChange={() => set({ seed_both: o.both })} className="sr-only" />
+                            {o.label}
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-sm text-muted-foreground">0 means no limit; empty uses the Downloads settings. Private trackers usually ask for both.</p>
+                    </>
+                  )}
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="indexer-remove">Finished downloads</Label>
+                    <Choice
+                      id="indexer-remove"
+                      aria-label="Finished downloads"
+                      value={form.remove_when_done}
+                      onChange={(remove_when_done) => set({ remove_when_done })}
+                      options={[
+                        { value: '', label: 'Same as Downloads settings' },
+                        { value: 'yes', label: 'Leave the list' },
+                        { value: 'no', label: 'Stay in the list' },
+                      ]}
+                    />
+                    <p className="text-sm text-muted-foreground">Once in a library and done sharing. Their files stay.</p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="indexer-upload">Upload limit</Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id="indexer-upload"
+                        value={form.upload_limit}
+                        onChange={(e) => set({ upload_limit: e.target.value })}
+                        type="number"
+                        min="0"
+                        max="1000000"
+                        placeholder="None"
+                        className="h-11 w-32"
+                      />
+                      <span className="text-sm text-muted-foreground">KB/s</span>
+                    </div>
+                    <p className="text-sm text-muted-foreground">For its downloads, on top of the Downloads settings’ limits. A change restarts its downloads: their files are checked first.</p>
+                  </div>
                 </div>
               </fieldset>
               <div className="flex flex-col gap-2 px-1">

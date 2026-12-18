@@ -71,6 +71,16 @@ When it's off:
 - [streaming libraries](/docs/streaming-libraries/) don't search this indexer, and titles they found on it look again elsewhere;
 - a download from it can't play until it has finished downloading.
 
+## Sharing
+
+Each indexer can have its own sharing rules for its downloads. Until you change them, they follow the Downloads settings.
+
+- **Keep sharing its downloads after they finish**: Same as Downloads settings, Until shared once, For a day, Always, or Custom. Custom sets a share ratio and a number of hours (0 is no limit), and whether **both are needed** before sharing stops or **either is enough**. Private trackers usually ask for both.
+- **Finished downloads**: once they're in a library and done sharing, they leave the list or stay in it. Their files stay either way.
+- **Upload limit**: a cap in KB/s for its downloads, on top of the Downloads settings' limits. When you change it, and after the server restarts, Lithium starts that indexer's unfinished and seeding downloads again with the cap. It checks their files first, which takes a moment for large ones.
+
+Each download shows the indexer it came from on the Downloads page.
+
 ## Try a search
 
 At the bottom of the page, **Try a search** searches every enabled indexer at once. Pick a profile next to it to see which results it would accept and why the others are refused. You can grab a result from there too.

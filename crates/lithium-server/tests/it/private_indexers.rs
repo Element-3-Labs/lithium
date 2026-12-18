@@ -245,6 +245,50 @@ async fn private_indexers_use_credentials_and_a_challenge_solver() {
     assert!(updated["seed_ratio"].is_null(), "{updated}");
     assert_eq!(updated["seed_minutes"], 4320);
     assert_eq!(updated["password_set"], false, "no user, no password");
+
+    // Its own sharing: either limit, leaving the list, an upload cap; null goes back to the
+    // Downloads settings, and a cap out of range is refused.
+    assert_eq!(updated["seed_both"], true, "existing rules need both");
+    assert!(updated["remove_when_done"].is_null() && updated["upload_limit"].is_null());
+    let (_, shared) = send(
+        &app,
+        &token,
+        Method::PATCH,
+        &uri,
+        Some(json!({ "seed_both": false, "remove_when_done": true, "upload_limit": 100 })),
+    )
+    .await;
+    assert_eq!(shared["seed_both"], false, "{shared}");
+    assert_eq!(shared["remove_when_done"], true);
+    assert_eq!(shared["upload_limit"], 100);
+    let (_, kept) = send(
+        &app,
+        &token,
+        Method::PATCH,
+        &uri,
+        Some(json!({ "name": "Renamed" })),
+    )
+    .await;
+    assert_eq!(kept["upload_limit"], 100, "untouched when not sent");
+    let (_, cleared) = send(
+        &app,
+        &token,
+        Method::PATCH,
+        &uri,
+        Some(json!({ "remove_when_done": null, "upload_limit": 0 })),
+    )
+    .await;
+    assert!(cleared["remove_when_done"].is_null(), "{cleared}");
+    assert!(cleared["upload_limit"].is_null(), "0 is no cap");
+    let (status, _) = send(
+        &app,
+        &token,
+        Method::PATCH,
+        &uri,
+        Some(json!({ "upload_limit": -5 })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = send(
         &app,
         &token,

@@ -190,7 +190,7 @@ export default function Page() {
                 </label>
               </div>
             )}
-            <p className={help}>{!preset ? '0 means no limit. ' : ''}Sharing back is what keeps torrents alive. Private trackers often ask for more.</p>
+            <p className={help}>{!preset ? '0 means no limit. ' : ''}Sharing back is what keeps torrents alive. Private trackers often ask for more: each indexer can have its own sharing, in Indexers.</p>
           </div>
 
           <label className="flex cursor-pointer items-start gap-3">
