@@ -1,13 +1,16 @@
 import { plural, unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, Clock, Ellipsis, Eye, EyeOff, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, Play, RefreshCw, RotateCcw, Wrench, X } from 'lucide-react'
+import { ArrowDownToLine, Check, Clock, Ellipsis, Eye, EyeOff, FolderInput, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, Play, RefreshCw, RotateCcw, Wrench, X } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import FixMatchDialog from '@/components/FixMatchDialog'
+import { askMove } from '@/components/MoveDialog'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAboveBars } from '@/lib/aboveBars'
 import { assistantButton, assistantReady } from '@/lib/assistant'
+import { libraries } from '@/lib/libraries'
 import { monitorChanges, setMonitored } from '@/lib/monitoring'
+import { moveTargets } from '@/lib/moveTitles'
 import { keepOffline, offlinePrefs, offlineSupported } from '@/lib/offline/actions'
 import { askPlaylist, builtinEntry, builtins, type BuiltinKind, loadBuiltins, loadPlaylists } from '@/lib/playlists'
 import { addToQueue, type Entry, playableOf, playNext, playNow } from '@/lib/queue'
@@ -67,6 +70,7 @@ const BUTTONS: Record<SelectionAction, { label: string; icon: LucideIcon }> = {
   offline: { label: 'Keep offline', icon: ArrowDownToLine },
   refresh: { label: 'Refresh metadata', icon: RefreshCw },
   fix: { label: 'Fix match…', icon: Wrench },
+  move: { label: 'Move to library…', icon: FolderInput },
 }
 
 /**
@@ -81,7 +85,12 @@ export default function SelectionBar({ selection }: { selection: Selection }) {
   watchStates.use()
   const [fixing, setFixing] = useState<{ list: Picked[]; at: number } | null>(null)
   const { picked } = selection
-  const actions = selectionActions(picked, { isAdmin: (key) => isAdminOf(servers.find((s) => s.key === key)), offline: offlineSupported() })
+  const libraryList = libraries.list.use()
+  const actions = selectionActions(picked, {
+    isAdmin: (key) => isAdminOf(servers.find((s) => s.key === key)),
+    offline: offlineSupported(),
+    canMove: (list) => moveTargets(libraryList, list[0]!.server, list.map((p) => p.item)).length > 0,
+  })
   if (!selection.selecting && !fixing) return null
 
   async function act(action: SelectionAction) {
@@ -137,6 +146,9 @@ export default function SelectionBar({ selection }: { selection: Selection }) {
         return selection.stop()
       case 'fix':
         setFixing({ list, at: 0 })
+        return selection.stop()
+      case 'move':
+        askMove(list[0]!.server, list.map((p) => p.item))
         return selection.stop()
     }
   }

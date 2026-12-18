@@ -133,6 +133,7 @@ export const catalog: Group[] = [
       { title: 'Your own artwork and NFO', text: 'Lithium uses the artwork and NFO files you already have, without touching your folders.' },
       { title: 'Import media', text: 'Add files from your computer to a library, matched online or described by hand with a poster, and filed cleanly on the disk.', href: '/features/library/' },
       { title: 'Rename and organize', text: 'Preview, apply and undo a tidy folder layout, with naming templates.', href: '/features/library/' },
+      { title: 'Move between libraries', text: 'Admins move a film, a show or an album to another library of its kind, files and all; it stays watched and in your playlists.', href: '/features/library/' },
       { title: 'Library icons', text: 'About 35 icons to tell your libraries apart at a glance.' },
       { title: 'Content ratings', text: 'Ratings from the providers, or set by hand, used by kids profiles.' },
     ],

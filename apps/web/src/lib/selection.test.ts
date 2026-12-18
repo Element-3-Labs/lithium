@@ -36,6 +36,15 @@ describe('selectionActions', () => {
     expect(selectionActions(films, admin)).toEqual(['playlist', 'favorites', 'later', 'watched', 'unwatched', 'monitor', 'unmonitor', 'refresh', 'fix'])
   })
 
+  it('offers Move to admins, on one server, when there is somewhere to move them', () => {
+    const films = [pick('movie'), pick('movie')]
+    const canMove = () => true
+    expect(selectionActions(films, { ...admin, canMove })).toContain('move')
+    expect(selectionActions(films, { ...admin, canMove: () => false })).not.toContain('move')
+    expect(selectionActions(films, { ...user, canMove })).not.toContain('move')
+    expect(selectionActions([pick('movie'), pick('movie', {}, 'b')], { ...admin, canMove })).not.toContain('move')
+  })
+
   it('keeps the admin’s actions from someone who doesn’t run the server', () => {
     const films = [pick('movie'), pick('movie')]
     expect(selectionActions(films, user)).toEqual(['playlist', 'favorites', 'later', 'watched'])

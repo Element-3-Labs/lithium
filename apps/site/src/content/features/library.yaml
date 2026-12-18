@@ -80,7 +80,8 @@ sections:
     alt: An album page with its track list and the music player
   - heading: Tidy folders, without effort
     body: When Lithium adds a file it can rename it and put it in the right folder, so your library stays neat even if you open it in another app. Preview every rename before it happens.
-    points: []
+    points:
+      - Move a film, a show or an album to another library, one or many at once; its files follow, and it stays watched and in your playlists
   - heading: Libraries on your NAS
     body: Point a library at a share on your NAS, with no mounting. The server signs in to it itself, tests the connection first, and sees changes made from other computers within seconds.
     points:

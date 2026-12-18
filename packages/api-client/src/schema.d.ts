@@ -1847,6 +1847,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Moves titles to another library of their kind: their files go to its folder under the same
+         *     path, names kept, and each title keeps its watched state, history and playlists. A title
+         *     whose place is taken there stays where it was, and says why.
+         */
+        post: operations["move_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/playable": {
         parameters: {
             query?: never;
@@ -9618,6 +9639,22 @@ export interface components {
             /** @description Their picture: the library artist's, else none. */
             poster_url?: string | null;
         };
+        MoveItems: {
+            /** @description One of the library's folders (its path); its first by default. */
+            folder?: string | null;
+            /** @description Movies, shows or albums, all of the target library's kind. */
+            items: number[];
+            /** Format: int64 */
+            library_id: number;
+        };
+        /** @description How a title went. */
+        Moved: {
+            /** @description Why it stayed where it was; None: moved. */
+            error?: string | null;
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
         MusicPage: {
             albums: components["schemas"]["CatalogAlbum"][];
             /**
@@ -17125,6 +17162,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+        };
+    };
+    move_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveItems"];
+            };
+        };
+        responses: {
+            /** @description How each title went */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Moved"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

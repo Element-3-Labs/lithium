@@ -98,7 +98,7 @@ export function useSelection<T>(list: T[], keyOf: (row: T) => string = pickedKey
   )
 }
 
-export type SelectionAction = 'play' | 'next' | 'queue' | 'playlist' | 'favorites' | 'later' | 'watched' | 'unwatched' | 'monitor' | 'unmonitor' | 'offline' | 'refresh' | 'fix'
+export type SelectionAction = 'play' | 'next' | 'queue' | 'playlist' | 'favorites' | 'later' | 'watched' | 'unwatched' | 'monitor' | 'unmonitor' | 'offline' | 'refresh' | 'fix' | 'move'
 
 const WATCHABLE = ['movie', 'show', 'season', 'episode', 'video']
 const OFFLINE_KINDS = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
@@ -107,7 +107,10 @@ const OFFLINE_KINDS = ['movie', 'episode', 'video', 'track', 'show', 'season', '
  * What can be done to all of `picked` at once, in the order the bar shows it: only actions that
  * fit every item, and the admin's only where the person runs every item's server.
  */
-export function selectionActions(picked: Picked[], { isAdmin, offline }: { isAdmin: (server: string) => boolean; offline: boolean }): SelectionAction[] {
+export function selectionActions(
+  picked: Picked[],
+  { isAdmin, offline, canMove = () => false }: { isAdmin: (server: string) => boolean; offline: boolean; canMove?: (picked: Picked[]) => boolean },
+): SelectionAction[] {
   if (!picked.length) return []
   const every = (test: (p: Picked) => boolean) => picked.every(test)
   const some = (test: (p: Picked) => boolean) => picked.some(test)
@@ -131,5 +134,6 @@ export function selectionActions(picked: Picked[], { isAdmin, offline }: { isAdm
   }
   if (offline && every((p) => p.item.can_download) && kinds(OFFLINE_KINDS)) actions.push('offline')
   if (admin && kinds(['movie', 'show'])) actions.push('refresh', 'fix')
+  if (admin && oneServer && canMove(picked)) actions.push('move')
   return actions
 }

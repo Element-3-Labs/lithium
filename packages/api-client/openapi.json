@@ -6479,6 +6479,72 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/items/move": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Moves titles to another library of their kind: their files go to its folder under the same\npath, names kept, and each title keeps its watched state, history and playlists. A title\nwhose place is taken there stays where it was, and says why.",
+        "operationId": "move_items",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveItems"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How each title went",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Moved"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/items/playable": {
       "post": {
         "tags": [
@@ -32811,6 +32877,58 @@
               "null"
             ],
             "description": "Their picture: the library artist's, else none."
+          }
+        }
+      },
+      "MoveItems": {
+        "type": "object",
+        "required": [
+          "items",
+          "library_id"
+        ],
+        "properties": {
+          "folder": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the library's folders (its path); its first by default."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Movies, shows or albums, all of the target library's kind."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Moved": {
+        "type": "object",
+        "description": "How a title went.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it stayed where it was; None: moved."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

@@ -31,6 +31,7 @@ import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
 import CopyToServerDialog from '@/components/CopyToServerDialog'
 import ImportDialog from '@/components/import/ImportDialog'
+import MoveDialog from '@/components/MoveDialog'
 import MediaInfoDialog from '@/components/MediaInfoDialog'
 import ShareLinkDialog from '@/components/ShareLinkDialog'
 import SidebarDialog from '@/components/settings/SidebarDialog'
@@ -237,6 +238,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <ShareLinkDialog />
       <CopyToServerDialog />
       {canImport() && <ImportDialog />}
+      <MoveDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />
       <LocalNetworkExplanation />

@@ -92,6 +92,7 @@ export const coverage: Record<string, Coverage> = {
   'Your own artwork and NFO': ['own-artwork'],
   'Import media': ['import-media'],
   'Rename and organize': ['organize'],
+  'Move between libraries': ['move-library'],
   'Library icons': ['library-icons'],
   'Content ratings': ['title-actions', 'smoke'],
   'Wanted list': ['wanted-add', 'grab'],

@@ -1636,6 +1636,87 @@ pub async fn refresh(
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct MoveItems {
+    /// Movies, shows or albums, all of the target library's kind.
+    pub items: Vec<i64>,
+    pub library_id: i64,
+    /// One of the library's folders (its path); its first by default.
+    pub folder: Option<String>,
+}
+
+/// Moves titles to another library of their kind: their files go to its folder under the same
+/// path, names kept, and each title keeps its watched state, history and playlists. A title
+/// whose place is taken there stays where it was, and says why.
+#[utoipa::path(
+    operation_id = "move_items",
+    post,
+    path = "/items/move",
+    tag = "items",
+    request_body = MoveItems,
+    responses(
+        (status = 200, description = "How each title went", body = Vec<library::move_title::Moved>),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn move_items(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<MoveItems>,
+) -> Result<Json<Vec<library::move_title::Moved>>, ApiError> {
+    if body.items.is_empty() || body.items.len() > 1000 {
+        return Err(ApiError::BadRequest(
+            "choose between 1 and 1000 titles".into(),
+        ));
+    }
+    let (kind, source): (String, String) =
+        sqlx::query_as("SELECT kind, source FROM libraries WHERE id = ?")
+            .bind(body.library_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    if source != "folders" {
+        return Err(ApiError::BadRequest(
+            "titles only move to a library of folders".into(),
+        ));
+    }
+    let folder: (i64, String) = sqlx::query_as(
+        "SELECT id, path FROM library_folders WHERE library_id = ?1 AND (?2 IS NULL OR path = ?2)
+         ORDER BY id LIMIT 1",
+    )
+    .bind(body.library_id)
+    .bind(&body.folder)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or_else(|| ApiError::BadRequest("that folder isn't one of the library's".into()))?;
+    for id in &body.items {
+        let (item_kind, parent): (String, Option<i64>) =
+            sqlx::query_as("SELECT kind, parent_id FROM items WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await?
+                .ok_or(ApiError::NotFound)?;
+        let movable = library::move_title::library_kind_of(&item_kind) == Some(kind.as_str())
+            && (item_kind == "album" || parent.is_none());
+        if !movable {
+            return Err(ApiError::BadRequest(
+                "only movies, shows and albums move, each to a library of its kind".into(),
+            ));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    let items: Vec<i64> = body
+        .items
+        .into_iter()
+        .filter(|id| seen.insert(*id))
+        .collect();
+    Ok(Json(
+        library::move_title::move_titles(&state, &items, body.library_id, folder).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct MatchRequest {
     /// TMDB id (movies), TVmaze id (shows) or MusicBrainz id (artists, albums).
     pub provider_id: String,

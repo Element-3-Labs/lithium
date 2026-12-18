@@ -40,6 +40,7 @@ mod media_downloads;
 mod metadata;
 mod models;
 mod monitoring;
+mod move_titles;
 mod notifications;
 mod oauth;
 mod offline;

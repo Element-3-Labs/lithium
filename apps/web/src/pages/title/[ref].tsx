@@ -6,7 +6,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, SOUND_KINDS, titleFacts, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListChecks, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, FolderInput, Gauge, HardDriveDownload, Heart, Info, Layers, ListChecks, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -24,6 +24,7 @@ import { soundActions } from '@/lib/sonic'
 import { copyActions, ItemMenuButton, type MenuAction, PlayMenuButton, playlistActions, queueActions } from '@/components/ItemMenu'
 import { playMenu } from '@/lib/playMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
+import { askMove } from '@/components/MoveDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import { CopyToServerButton } from '@/components/CopyToServerDialog'
@@ -33,6 +34,7 @@ import KeepCopyDialog from '@/components/KeepCopyDialog'
 import MediaPlayer from '@/components/MediaPlayer'
 import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
 import { useLibraries } from '@/lib/libraries'
+import { moveTargets } from '@/lib/moveTitles'
 import AddToCollectionDialog from '@/components/collections/AddToCollectionDialog'
 import PartOf from '@/components/collections/PartOf'
 import { canDownload, download } from '@/lib/mediaDownloads'
@@ -357,6 +359,7 @@ export default function Page() {
           : []),
         ...(isAdmin && !['station', 'mix'].includes(item.kind) ? [{ label: 'Edit info…', icon: Pencil, onSelect: () => setEditing(true), group: !matchable }] : []),
         ...(isAdmin && collectable ? [{ label: 'Add to collection…', icon: Layers, onSelect: () => setCollecting(true), group: true }] : []),
+        ...(isAdmin && moveTargets(allLibraries, server, [item]).length ? [{ label: 'Move to library…', icon: FolderInput, onSelect: () => askMove(server, [item]), group: !collectable }] : []),
         ...(isAdmin && !item.stream && item.id > 0 && ['movie', 'show', 'season', 'episode'].includes(item.kind)
           ? [
               { label: 'Optimize for phones', icon: Gauge, onSelect: () => void optimize('phone'), group: true },

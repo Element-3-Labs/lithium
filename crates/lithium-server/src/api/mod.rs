@@ -376,6 +376,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::library_playable))
         .routes(routes!(items::image))
         .routes(routes!(items::refresh))
+        .routes(routes!(items::move_items))
         .routes(routes!(items::match_item))
         .routes(routes!(items::candidates))
         .routes(routes!(items::confirm_match))
@@ -786,6 +787,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /items/{id}/copy",
     "POST /items/{id}/keep",
     "POST /items/{id}/metadata/confirm",
+    "POST /items/move",
     "POST /items/{id}/metadata/refresh",
     "POST /libraries",
     "POST /libraries/{id}/collections",

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { SOUND_KINDS, unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, Eye, EyeOff, HardDriveDownload, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, Eye, EyeOff, FolderInput, HardDriveDownload, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
@@ -11,9 +11,11 @@ import { cn } from '@/lib/utils'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { askCopy } from '@/components/CopyToServerDialog'
+import { askMove } from '@/components/MoveDialog'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { linkActions } from '@/components/ShareLinkDialog'
 import { libraries } from '@/lib/libraries'
+import { moveTargets } from '@/lib/moveTitles'
 import { useLongPress } from '@/lib/longPress'
 import { canDownload, download } from '@/lib/mediaDownloads'
 import { useNav } from '@/lib/nav'
@@ -210,6 +212,8 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   const libraryPath = `/libraries/${server}/${item.library_id}`
   const library = libraries.list.get().find((l) => l.server === server && l.id === item.library_id)
   const toLibrary: MenuAction[] = here === libraryPath ? [] : [{ label: `Go to ${library?.name ?? 'library'}`, icon: LibraryIcon, onSelect: () => navigate(libraryPath) }]
+  /** Move to library… (admins): a movie, show or album, to another library of its kind. */
+  const move: MenuAction[] = admin && moveTargets(libraries.list.get(), server, [item]).length ? [{ label: 'Move to library…', icon: FolderInput, onSelect: () => askMove(server, [item]), group: true }] : []
   async function setWatched(watched: boolean) {
     const path = { params: { path: { id: item.id } } }
     try {
@@ -253,6 +257,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       ...monitor,
       info,
       ...linkActions(server, `/title/s-${server}-${item.id}`, item.title),
+      ...move,
     ]
   }
   if (isMusic(item.kind)) return []
@@ -274,6 +279,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   actions.push(info)
   actions.push(...linkActions(server, `/title/s-${server}-${item.id}`, item.title))
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
+  actions.push(...move.map((a) => ({ ...a, group: !(admin && (item.kind === 'movie' || item.kind === 'show')) })))
   return actions
 }
 

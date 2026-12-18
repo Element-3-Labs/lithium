@@ -5,6 +5,7 @@ pub mod genres;
 pub mod local;
 pub mod lyrics;
 pub mod merge;
+pub mod move_title;
 pub mod organize;
 pub mod parse;
 pub mod pictures;
