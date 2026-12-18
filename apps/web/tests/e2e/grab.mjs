@@ -2,7 +2,7 @@
 // shows its reason and leaves Grab as it was. On a wanted title: a release already in Downloads
 // can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
 // Downloads names the tracker each download came from, marks one whose files left the downloads folder,
-// and lists the files no download owns for review.
+// lists the files no download owns for review, and acts on several downloads picked at once.
 // The search, the wanted title and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
@@ -129,6 +129,83 @@ async function run(name) {
   await page.getByText(/1 file \(.+\) in the downloads folder belong to no download/).waitFor()
   await page.unroute(/\/api\/v1\/downloads\/leftovers$/)
   await page.unroute(/\/api\/v1\/downloads$/, real)
+
+  step('select several downloads: the bar offers what fits them, each action says how it went')
+  const many = [
+    { ...download, id: 11, wanted_id: null, name: 'Heat.1995.1080p', state: 'downloading' },
+    { ...download, id: 12, wanted_id: null, name: 'Ronin.1998.1080p', state: 'paused', download_speed: 0, upload_speed: 0, eta_seconds: null },
+    { ...cleaned, id: 13, name: 'Collateral.2004.1080p' },
+  ]
+  const calls = []
+  const withMany = async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), downloads: many } })
+  await page.route(/\/api\/v1\/downloads$/, withMany)
+  await page.route(/\/api\/v1\/downloads\/1[1-3](\/(pause|resume|recheck))?(\?.*)?$/, (route) => {
+    const url = new URL(route.request().url())
+    calls.push(`${route.request().method()} ${url.pathname.replace('/api/v1/downloads/', '')}${url.search}`)
+    // Ronin won't resume: the bar says so.
+    if (url.pathname.endsWith('12/resume')) return route.fulfill({ status: 500, json: { title: 'Internal Server Error', status: 500, detail: 'the engine is stopped' } })
+    route.fulfill({ status: 204 })
+  })
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/downloads`)
+  await page.getByText('Ronin.1998.1080p').waitFor()
+  // One download's own buttons: Pause calls its endpoint; a Resume that fails says why.
+  await page.getByRole('button', { name: 'Pause Heat.1995.1080p' }).click()
+  await page.getByRole('button', { name: 'Resume Ronin.1998.1080p' }).click()
+  await page.getByText(/Ronin\.1998\.1080p: the engine is stopped/i).waitFor()
+  if (JSON.stringify(calls) !== JSON.stringify(['POST 11/pause', 'POST 12/resume'])) throw new Error(`the row buttons called ${JSON.stringify(calls)}`)
+  calls.length = 0
+  const bar = page.getByRole('toolbar', { name: 'Selected downloads' })
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await bar.getByText('Pick downloads').waitFor()
+  await page.getByRole('checkbox', { name: 'Select Heat.1995.1080p' }).click()
+  await page.getByRole('checkbox', { name: 'Select Collateral.2004.1080p' }).click({ modifiers: ['Shift'] })
+  await bar.getByText('3 selected').waitFor()
+  for (const label of ['Pause', 'Resume', 'Check files again', 'Remove from list', 'Delete with files']) await bar.getByRole('button', { name: label }).waitFor()
+  await page.screenshot({ path: `${out}/downloads-select-${name}.png` })
+  await bar.getByRole('button', { name: 'Pause' }).click()
+  await page.getByText('Paused 1 download').waitFor()
+  if (await bar.count()) throw new Error('selecting goes on after an action')
+  if (JSON.stringify(calls) !== JSON.stringify(['POST 11/pause'])) throw new Error(`pause called ${JSON.stringify(calls)}`)
+
+  // ⌘/Ctrl-click a row starts selecting; the keyboard ticks the next one.
+  calls.length = 0
+  await page.getByText('Ronin.1998.1080p', { exact: true }).click({ modifiers: ['ControlOrMeta'] })
+  await bar.getByText('1 selected').waitFor()
+  await bar.getByRole('button', { name: 'Resume' }).click()
+  await page.getByText('0 of 1 resumed').waitFor()
+  await page.getByText(/the engine is stopped/i).first().waitFor()
+
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Select Heat.1995.1080p' }).focus()
+  await page.keyboard.press('Space')
+  await page.getByRole('checkbox', { name: 'Select Ronin.1998.1080p' }).focus()
+  await page.keyboard.press('Space')
+  await bar.getByText('2 selected').waitFor()
+  // A download whose files are gone has nothing to resume or check.
+  await page.getByRole('checkbox', { name: 'Select Collateral.2004.1080p' }).click()
+  await bar.getByText('3 selected').waitFor()
+  await bar.getByRole('button', { name: 'Delete with files' }).click()
+  const confirm = page.getByRole('alertdialog')
+  await confirm.getByText(/Delete 3 downloads \(.+\)\?/).waitFor()
+  await confirm.getByRole('button', { name: 'Delete with files' }).click()
+  await page.getByText('Deleted 3 downloads').waitFor()
+  const deleted = calls.filter((c) => c.startsWith('DELETE')).sort()
+  if (JSON.stringify(deleted) !== JSON.stringify(['DELETE 11?delete_files=true', 'DELETE 12?delete_files=true', 'DELETE 13?delete_files=true'])) throw new Error(`delete called ${JSON.stringify(calls)}`)
+
+  // Escape ends selecting; Remove from list keeps the files.
+  await page.getByRole('button', { name: 'Select', exact: true }).click()
+  await bar.waitFor()
+  await page.keyboard.press('Escape')
+  await bar.waitFor({ state: 'detached' })
+  if (!page.url().endsWith('/downloads')) throw new Error(`Escape left the page for ${page.url()}`)
+  calls.length = 0
+  await page.getByText('Heat.1995.1080p', { exact: true }).click({ modifiers: ['ControlOrMeta'] })
+  await bar.getByRole('button', { name: 'Remove from list' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove from list' }).click()
+  await page.getByText('Removed 1 download').waitFor()
+  if (JSON.stringify(calls) !== JSON.stringify(['DELETE 11?delete_files=false'])) throw new Error(`remove called ${JSON.stringify(calls)}`)
+  await page.unroute(/\/api\/v1\/downloads\/1[1-3](\/(pause|resume|recheck))?(\?.*)?$/)
+  await page.unroute(/\/api\/v1\/downloads$/, withMany)
 
   await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted/77`)
   await page.getByText('42%').waitFor()

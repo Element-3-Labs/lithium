@@ -79,37 +79,9 @@ export default function SelectionBar({ selection }: { selection: Selection }) {
   builtins.use()
   monitorChanges.use()
   watchStates.use()
-  // At the bottom of the window, on the assistant's row (its button bottom right: the bar ends before it).
-  const assistant = assistantButton.use() && assistantReady()
-  const above = useAboveBars()
   const [fixing, setFixing] = useState<{ list: Picked[]; at: number } | null>(null)
   const { picked } = selection
   const actions = selectionActions(picked, { isAdmin: (key) => isAdminOf(servers.find((s) => s.key === key)), offline: offlineSupported() })
-  // One line always: the actions that fit keep their labels, the rest are under More. Their
-  // widths come from a hidden copy of the row.
-  const strip = useRef<HTMLDivElement>(null)
-  const measure = useRef<HTMLDivElement>(null)
-  const [fits, setFits] = useState(actions.length)
-  const offered = actions.join()
-  useLayoutEffect(() => {
-    const room = strip.current
-    const row = measure.current
-    if (!room || !row) return
-    const fit = () => {
-      const widths = [...row.children].map((b) => (b as HTMLElement).offsetWidth + 4)
-      const more = widths.pop() ?? 0
-      const all = widths.reduce((sum, w) => sum + w, 0)
-      if (all <= room.clientWidth) return setFits(widths.length)
-      let used = more
-      let n = 0
-      while (n < widths.length && used + widths[n]! <= room.clientWidth) used += widths[n++]!
-      setFits(n)
-    }
-    fit()
-    const watch = new ResizeObserver(fit)
-    watch.observe(room)
-    return () => watch.disconnect()
-  }, [offered, selection.selecting])
   if (!selection.selecting && !fixing) return null
 
   async function act(action: SelectionAction) {
@@ -174,79 +146,7 @@ export default function SelectionBar({ selection }: { selection: Selection }) {
 
   return (
     <>
-      {/* Room at the end of the page, so the bar never covers its last row. */}
-      {selection.selecting && <div className="h-20" aria-hidden />}
-      {selection.selecting && (
-        // Across the page's column (right of the sidebar, as wide as the page), whatever its length.
-        <div className={cn('pointer-events-none fixed inset-x-0 z-30 lg:left-[14.5rem]', above)}>
-          <div className={cn('mx-auto max-w-[1600px] px-5 sm:px-10 lg:px-14', assistant && 'pr-20 sm:pr-24 lg:pr-24')}>
-            <div
-              role="toolbar"
-              aria-label="Selected items"
-              className="pointer-events-auto flex min-h-14 items-center gap-1 overflow-hidden rounded-xl bg-surface-raised/95 p-2 shadow-lg ring-1 ring-border backdrop-blur"
-            >
-              <p role="status" className="shrink-0 px-2 font-medium whitespace-nowrap tabular-nums">
-                {picked.length ? `${picked.length} selected` : 'Pick items'}
-              </p>
-              <Button variant="ghost" size="sm" className="shrink-0" onClick={selection.all}>
-                Select all
-              </Button>
-              {picked.length > 0 && (
-                <Button variant="ghost" size="sm" className="shrink-0" onClick={selection.clear}>
-                  Clear
-                </Button>
-              )}
-              <span className="mx-1 h-6 w-px shrink-0 bg-border" aria-hidden />
-              <div ref={strip} className="relative flex min-w-0 flex-1 items-center gap-1">
-                {/* The row as it would be with every label, to measure (never seen nor focused). */}
-                <div ref={measure} aria-hidden inert className="invisible absolute flex gap-1">
-                  {actions.map((action) => {
-                    const { label, icon: Icon } = BUTTONS[action]
-                    return (
-                      <Button key={action} variant="ghost" size="sm" tabIndex={-1}>
-                        <Icon /> {label}
-                      </Button>
-                    )
-                  })}
-                  <Button variant="ghost" size="sm" tabIndex={-1}>
-                    <Ellipsis /> More
-                  </Button>
-                </div>
-                {actions.slice(0, fits).map((action) => {
-                  const { label, icon: Icon } = BUTTONS[action]
-                  return (
-                    <Button key={action} variant="ghost" size="sm" className="shrink-0" onClick={() => void act(action)}>
-                      <Icon aria-hidden /> {label}
-                    </Button>
-                  )
-                })}
-                {fits < actions.length && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" className="shrink-0">
-                        <Ellipsis aria-hidden /> More
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent side="top" align="start">
-                      {actions.slice(fits).map((action) => {
-                        const { label, icon: Icon } = BUTTONS[action]
-                        return (
-                          <DropdownMenuItem key={action} onSelect={() => void act(action)}>
-                            <Icon aria-hidden /> {label}
-                          </DropdownMenuItem>
-                        )
-                      })}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
-              <Button variant="ghost" size="sm" className="shrink-0" onClick={selection.stop}>
-                <X aria-hidden /> Done
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {selection.selecting && <SelectionFrame selection={selection} buttons={actions.map((action) => ({ id: action, ...BUTTONS[action], run: () => void act(action) }))} />}
       {fix && fixing && (
         <FixMatchDialog
           // A new dialog for each title: its search starts from it.
@@ -259,6 +159,120 @@ export default function SelectionBar({ selection }: { selection: Selection }) {
           onMatched={nextFix}
         />
       )}
+    </>
+  )
+}
+
+/** An action of a selection bar. */
+export type SelectionButton = { id: string; label: string; icon: LucideIcon; run: () => void }
+
+/**
+ * The bar under a list while selecting: how many are picked, Select all and Clear, the `buttons`
+ * (those that don't fit on one line under More) and Done.
+ */
+export function SelectionFrame({
+  selection,
+  buttons,
+  label = 'Selected items',
+  empty = 'Pick items',
+}: {
+  selection: { selecting: boolean; picked: unknown[]; all: () => void; clear: () => void; stop: () => void }
+  buttons: SelectionButton[]
+  label?: string
+  empty?: string
+}) {
+  // At the bottom of the window, on the assistant's row (its button bottom right: the bar ends before it).
+  const assistant = assistantButton.use() && assistantReady()
+  const above = useAboveBars()
+  // One line always: the actions that fit keep their labels, the rest are under More. Their
+  // widths come from a hidden copy of the row.
+  const strip = useRef<HTMLDivElement>(null)
+  const measure = useRef<HTMLDivElement>(null)
+  const [fits, setFits] = useState(buttons.length)
+  const offered = buttons.map((b) => b.id).join()
+  useLayoutEffect(() => {
+    const room = strip.current
+    const row = measure.current
+    if (!room || !row) return
+    const fit = () => {
+      const widths = [...row.children].map((b) => (b as HTMLElement).offsetWidth + 4)
+      const more = widths.pop() ?? 0
+      const all = widths.reduce((sum, w) => sum + w, 0)
+      if (all <= room.clientWidth) return setFits(widths.length)
+      let used = more
+      let n = 0
+      while (n < widths.length && used + widths[n]! <= room.clientWidth) used += widths[n++]!
+      setFits(n)
+    }
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(room)
+    return () => watch.disconnect()
+  }, [offered, selection.selecting])
+  return (
+    <>
+      {/* Room at the end of the page, so the bar never covers its last row. */}
+      <div className="h-20" aria-hidden />
+      {/* Across the page's column (right of the sidebar, as wide as the page), whatever its length. */}
+        <div className={cn('pointer-events-none fixed inset-x-0 z-30 lg:left-[14.5rem]', above)}>
+          <div className={cn('mx-auto max-w-[1600px] px-5 sm:px-10 lg:px-14', assistant && 'pr-20 sm:pr-24 lg:pr-24')}>
+            <div
+              role="toolbar"
+              aria-label={label}
+              className="pointer-events-auto flex min-h-14 items-center gap-1 overflow-hidden rounded-xl bg-surface-raised/95 p-2 shadow-lg ring-1 ring-border backdrop-blur"
+            >
+              <p role="status" className="shrink-0 px-2 font-medium whitespace-nowrap tabular-nums">
+                {selection.picked.length ? `${selection.picked.length} selected` : empty}
+              </p>
+              <Button variant="ghost" size="sm" className="shrink-0" onClick={selection.all}>
+                Select all
+              </Button>
+              {selection.picked.length > 0 && (
+                <Button variant="ghost" size="sm" className="shrink-0" onClick={selection.clear}>
+                  Clear
+                </Button>
+              )}
+              <span className="mx-1 h-6 w-px shrink-0 bg-border" aria-hidden />
+              <div ref={strip} className="relative flex min-w-0 flex-1 items-center gap-1">
+                {/* The row as it would be with every label, to measure (never seen nor focused). */}
+                <div ref={measure} aria-hidden inert className="invisible absolute flex gap-1">
+                  {buttons.map(({ id, label, icon: Icon }) => (
+                    <Button key={id} variant="ghost" size="sm" tabIndex={-1}>
+                      <Icon /> {label}
+                    </Button>
+                  ))}
+                  <Button variant="ghost" size="sm" tabIndex={-1}>
+                    <Ellipsis /> More
+                  </Button>
+                </div>
+                {buttons.slice(0, fits).map(({ id, label, icon: Icon, run }) => (
+                  <Button key={id} variant="ghost" size="sm" className="shrink-0" onClick={run}>
+                    <Icon aria-hidden /> {label}
+                  </Button>
+                ))}
+                {fits < buttons.length && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" className="shrink-0">
+                        <Ellipsis aria-hidden /> More
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent side="top" align="start">
+                      {buttons.slice(fits).map(({ id, label, icon: Icon, run }) => (
+                        <DropdownMenuItem key={id} onSelect={run}>
+                          <Icon aria-hidden /> {label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+              <Button variant="ghost" size="sm" className="shrink-0" onClick={selection.stop}>
+                <X aria-hidden /> Done
+              </Button>
+            </div>
+          </div>
+        </div>
     </>
   )
 }
