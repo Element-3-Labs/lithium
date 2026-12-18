@@ -375,7 +375,7 @@ async fn watched_applies_to_children_and_counts_unwatched() {
 
 async fn report(f: &Fixture, item: &Value, position: f64) {
     let uri = format!("/api/v1/items/{}/progress", item["id"]);
-    let body = json!({ "position": position, "duration": 100.0 });
+    let body = json!({ "position": position, "duration": 6000.0 });
     assert_eq!(
         call(&f.app, Method::PUT, &uri, Some(&f.token), Some(body))
             .await
@@ -392,10 +392,10 @@ async fn continue_watching_lists_started_items() {
     }
     let library = f.library("movies").await;
     let movies = f.top(library).await;
-    report(&f, &movies[0], 30.0).await; // Alien
+    report(&f, &movies[0], 1800.0).await; // Alien
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    report(&f, &movies[1], 40.0).await; // Heat, more recent
-    report(&f, &movies[2], 95.0).await; // Up, finished
+    report(&f, &movies[1], 2400.0).await; // Heat, more recent
+    report(&f, &movies[2], 5700.0).await; // Up, finished
 
     let list = f.get_as(&f.token, "/api/v1/me/continue").await;
     let titles: Vec<&str> = list
@@ -408,6 +408,77 @@ async fn continue_watching_lists_started_items() {
 
     let (_, kid) = create_user(&f.app, &f.token, "kid", "user").await;
     assert_eq!(f.get_as(&kid, "/api/v1/me/continue").await, json!([]));
+}
+
+#[tokio::test]
+async fn a_look_leaves_no_resume_and_the_credits_mark_it_watched() {
+    let f = fixture().await;
+    for movie in ["Heat (1995)", "Alien (1979)"] {
+        f.write(&format!("{movie}.mkv"), b"x");
+    }
+    let library = f.library("movies").await;
+    let movies = f.top(library).await;
+    let (alien, heat) = (&movies[0], &movies[1]);
+    let send = async |item: &Value, body: Value| {
+        let uri = format!("/api/v1/items/{}/progress", item["id"]);
+        let response = call(&f.app, Method::PUT, &uri, Some(&f.token), Some(body)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        json(response).await
+    };
+    let at = async |item: &Value, position: f64| {
+        send(item, json!({ "position": position, "duration": 6000.0 })).await
+    };
+    let plays = async |item: &Value| -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM plays WHERE item_id = ?")
+            .bind(item["id"].as_i64())
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap()
+    };
+
+    // 10 seconds, then 100 (under 5% of 100 minutes): it starts over, but was played.
+    assert_eq!(at(heat, 10.0).await["position"], 0.0);
+    assert_eq!(at(heat, 100.0).await["position"], 0.0);
+    assert_eq!(plays(heat).await, 1);
+    assert_eq!(f.get_as(&f.token, "/api/v1/me/continue").await, json!([]));
+    // Past 5 minutes it resumes.
+    assert_eq!(at(heat, 400.0).await["position"], 400.0);
+    assert_eq!(
+        f.get_as(&f.token, "/api/v1/me/continue").await[0]["title"],
+        "Heat"
+    );
+    // A short film resumes from 2 minutes.
+    let short = send(heat, json!({ "position": 130.0, "duration": 1200.0 })).await;
+    assert_eq!(short["position"], 130.0);
+
+    // Its credits start at 5400: stopping as they roll marks it watched.
+    let credits = "UPDATE media_files SET credits_start = ? WHERE item_id = ?";
+    for (start, item) in [(5400.0, heat), (1000.0, alien)] {
+        sqlx::query(credits)
+            .bind(start)
+            .bind(item["id"].as_i64())
+            .execute(&f.state.db)
+            .await
+            .unwrap();
+    }
+    let watched = at(heat, 5450.0).await;
+    assert_eq!(
+        (watched["watched"].as_bool(), watched["position"].as_f64()),
+        (Some(true), Some(0.0))
+    );
+    // Credits found at a sixth of the film are a misdetection: 90% still applies.
+    assert_eq!(at(alien, 1100.0).await["watched"], false);
+    assert_eq!(at(alien, 5450.0).await["watched"], true);
+
+    // Played offline: the same rules.
+    sqlx::query("DELETE FROM user_item_state")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let offline = |position: f64| json!({ "position": position, "duration": 6000.0, "played_at": "2026-01-01T10:00:00Z", "played_seconds": position });
+    assert_eq!(send(alien, offline(60.0)).await["position"], 0.0);
+    assert_eq!(send(alien, offline(600.0)).await["position"], 600.0);
+    assert_eq!(send(heat, offline(5450.0)).await["watched"], true);
 }
 
 #[tokio::test]

@@ -98,6 +98,8 @@ const SCRIPTS = {
   appletv: {
     servers: ['golden'],
     skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : !hasAppium() ? 'needs Appium with the XCUITest driver' : undefined,
+    // Its film is a minute long: it resumes from any second, as a long one would past 2 minutes.
+    serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }),
     env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, OUT: c.out, APPLETV_APP: appletvApp }),
   },
   // Side by side: the web in TV mode and the Apple TV app (needs the same as appletv, and Chrome).
@@ -105,6 +107,8 @@ const SCRIPTS = {
     servers: ['golden'],
     app: true,
     skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : !hasAppium() ? 'needs Appium with the XCUITest driver' : undefined,
+    // Its film is a minute long: it resumes from any second, as a long one would past 2 minutes.
+    serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }),
     env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, OUT: c.out, APPLETV_APP: appletvApp }),
   },
   appmode: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
@@ -258,6 +262,8 @@ const SCRIPTS = {
   // Alex's server (golden) and Den, a friend's (blank) with Dusk and 60 more films, and their posters, in its "Films", and an album in its "Tunes". Sam sees Movies here.
   'linked-servers': {
     servers: ['golden', 'owner'],
+    // Its films are seconds long: they resume from any second, as long ones would past 2 minutes.
+    serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }),
     env: (c) => ({ HOME_URL: c.urls[0], FRIEND_URL: c.urls[1] }),
     // What it downloads lands in the media every script shares: gone again at the end.
     after: (c) => {
@@ -294,7 +300,8 @@ const SCRIPTS = {
   'select-many': golden1,
   matches: golden1,
   models: golden1,
-  multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }), before: async (c) => {
+  // Its episodes are seconds long: they resume from any second, as long ones would past 2 minutes.
+  multiserver: { servers: ['golden', 'first-episode'], serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }), env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }), before: async (c) => {
       // Named here: by default a server takes the machine's name.
       await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
       await (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' })
@@ -345,7 +352,8 @@ const SCRIPTS = {
   'playback-direct': benchServer,
   'playback-converted': benchServer,
   'playback-audio': benchServer,
-  'playback-offline': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
+  // Its film is 6 minutes long: it resumes from any second, as a long one would past 2 minutes.
+  'playback-offline': { ...benchServer, serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }), app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
