@@ -2,7 +2,9 @@
 //! Lithium's update key) at launch, every hour, and when the person asks ("Check for updates"). Automatic: the update downloads in the
 //! background, then installs once nothing plays or converts: the server stops gracefully, the
 //! app is replaced and relaunched, and it starts the server again. Otherwise the window and the
-//! tray offer "Install and restart". `LITHIUM_UPDATE_FEED` points a dev build at a test feed.
+//! tray offer "Install and restart". An admin's "Update server" on About asks through the server
+//! (`update_requested`, read every minute): the app then installs at once, automatic mode or not.
+//! `LITHIUM_UPDATE_FEED` points a dev build at a test feed.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -55,6 +57,7 @@ pub fn spawn(app: AppHandle) {
     if feed().is_err() {
         return;
     }
+    let asked = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
             if let Err(e) = find(&app).await {
@@ -67,6 +70,27 @@ pub fn spawn(app: AppHandle) {
             let _ = tokio::time::timeout(EVERY, app.state::<Updates>().wake.notified()).await;
         }
     });
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(IDLE_CHECK).await;
+            let requested = asked
+                .state::<Server>()
+                .busy()
+                .await
+                .is_some_and(|b| b.update_requested);
+            if requested && let Err(e) = install_requested(&asked).await {
+                eprintln!("requested update failed: {e}");
+            }
+        }
+    });
+}
+
+/// The update an admin asked for from About: found, then installed now.
+async fn install_requested(app: &AppHandle) -> Result<(), String> {
+    if find(app).await?.is_none() {
+        return Err("no update found".into());
+    }
+    install(app).await
 }
 
 /// "Check for updates": the newer version, now waiting to be installed, or None when the app is
@@ -167,17 +191,15 @@ mod tests {
     #[test]
     fn installs_only_when_nobody_watches_or_converts() {
         assert!(idle(None));
-        assert!(idle(Some(Busy {
-            streams: 0,
-            transcodes: 0
-        })));
-        assert!(!idle(Some(Busy {
-            streams: 1,
-            transcodes: 0
-        })));
-        assert!(!idle(Some(Busy {
-            streams: 0,
-            transcodes: 2
-        })));
+        let busy = |streams, transcodes| {
+            Some(Busy {
+                streams,
+                transcodes,
+                update_requested: false,
+            })
+        };
+        assert!(idle(busy(0, 0)));
+        assert!(!idle(busy(1, 0)));
+        assert!(!idle(busy(0, 2)));
     }
 }

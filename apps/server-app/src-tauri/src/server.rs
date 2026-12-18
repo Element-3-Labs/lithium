@@ -57,6 +57,9 @@ pub struct Snapshot {
 pub struct Busy {
     pub streams: i64,
     pub transcodes: usize,
+    /// An admin asked for the update from About (servers before 0.9.3 don't say).
+    #[serde(default)]
+    pub update_requested: bool,
 }
 
 pub struct Server {

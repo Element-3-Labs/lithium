@@ -22,6 +22,7 @@ COPY ${TARGETARCH}${TARGETVARIANT}/ /opt/lithium/
 
 # The data folder (database, keys, caches) is the volume; libraries are mounted where you like.
 ENV LITHIUM_DATA_DIR=/data \
+    LITHIUM_INSTALL=docker \
     LITHIUM_HOST=0.0.0.0
 VOLUME /data
 EXPOSE 8730

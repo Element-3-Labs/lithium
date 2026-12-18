@@ -27,6 +27,7 @@ sections:
     body: The desktop apps for macOS, Windows and Linux find new versions and install them on their own. There's nothing to check and nothing to download by hand.
     points:
       - A progress bar while an update downloads and installs
+      - Servers update from the About page in one click, for admins, with only releases Lithium signed
   - heading: A mini player in your menu bar
     body: The desktop app puts a small player in your menu bar on a Mac, or the tray on Windows and Linux. See what's playing, skip, and manage the queue without opening the window. Close the window and the music keeps going.
     points:

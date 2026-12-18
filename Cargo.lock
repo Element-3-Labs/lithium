@@ -3846,6 +3846,7 @@ dependencies = [
  "lofty",
  "md-5",
  "mdns-sd",
+ "minisign-verify",
  "notify",
  "percent-encoding",
  "quick-xml 0.41.0",
@@ -3863,6 +3864,7 @@ dependencies = [
  "socket2",
  "sqlx",
  "sysinfo",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4142,6 +4144,12 @@ checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
 dependencies = [
  "serde",
 ]
+
+[[package]]
+name = "minisign-verify"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "beec7eed7f5c4e28fcd0d431e33deda1cc005573e05cf652d00039e7a8877075"
 
 [[package]]
 name = "miniz_oxide"

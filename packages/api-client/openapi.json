@@ -18133,6 +18133,80 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/server/update": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Checks Lithium's releases for a newer server.",
+        "operationId": "check_server_update",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUpdate"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Installs the newest release: this server swaps in its signed archive and starts again on it,\nor asks the Lithium Server app to update. A desktop app's server or a container refuses (`409`).",
+        "operationId": "start_server_update",
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStarted"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/server/warnings": {
       "get": {
         "tags": [
@@ -34545,6 +34619,31 @@
           }
         }
       },
+      "ServerUpdate": {
+        "type": "object",
+        "description": "The server's version and the newer release, if any, with how this server updates.",
+        "required": [
+          "version",
+          "how"
+        ],
+        "properties": {
+          "how": {
+            "type": "string",
+            "description": "`self` (it installs the release itself), `server-app` (the Lithium Server app installs it),\n`desktop` (it updates with the desktop app), `docker` (pull the new image) or `manual`."
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The newest release when it's newer; none: up to date."
+          },
+          "version": {
+            "type": "string",
+            "description": "The running version."
+          }
+        }
+      },
       "Session": {
         "type": "object",
         "description": "A new device session.",
@@ -37520,6 +37619,24 @@
               "null"
             ],
             "description": "At most 280 characters; an empty string removes it."
+          }
+        }
+      },
+      "UpdateStarted": {
+        "type": "object",
+        "description": "What `POST /server/update` started.",
+        "required": [
+          "state",
+          "version"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "`restarting` (installed, the server starts again on it) or `requested` (the Lithium Server app installs it)."
+          },
+          "version": {
+            "type": "string",
+            "description": "The version being installed."
           }
         }
       },

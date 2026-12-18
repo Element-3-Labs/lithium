@@ -195,7 +195,7 @@ export const catalog: Group[] = [
       { title: 'Top Shelf on Apple TV', text: 'Your newest movies and shows above Lithium’s icon on the Apple TV’s Home Screen, to open or play in one click.', href: '/features/apps/' },
       { title: 'Desktop app', text: 'macOS, Windows and Linux; it can run your server too.', href: '/features/apps/' },
       { title: 'iPhone, iPad and Android', text: 'Phone and tablet apps around the same app, with a light tap felt on every control. Build them yourself for now.', href: '/features/apps/' },
-      { title: 'Updates itself', text: 'The desktop apps install new versions on their own, with a progress bar while they do.', href: '/features/apps/' },
+      { title: 'Updates itself', text: 'The desktop apps install new versions on their own, with a progress bar while they do; admins update a server from About in one click.', href: '/features/apps/' },
       { title: 'Tray mini player', text: 'What’s playing and the queue in your menu bar; the music keeps going when the window closes.', href: '/features/apps/' },
       { title: 'Tell us from the app', text: 'Request a feature or declare an issue from the app, posted as a GitHub issue you can follow if you like.', href: '/features/apps/' },
       { title: 'About this app', text: 'The app’s version, commit and build, and each server’s version, to check an update landed or report a bug.', href: '/features/apps/' },

@@ -4855,6 +4855,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Checks Lithium's releases for a newer server. */
+        get: operations["check_server_update"];
+        put?: never;
+        /**
+         * Installs the newest release: this server swaps in its signed archive and starts again on it,
+         *     or asks the Lithium Server app to update. A desktop app's server or a container refuses (`409`).
+         */
+        post: operations["start_server_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/warnings": {
         parameters: {
             query?: never;
@@ -10280,6 +10301,18 @@ export interface components {
             /** @description Shown to people while they can't reach this server (clients keep a copy). */
             unavailable_message?: string | null;
         };
+        /** @description The server's version and the newer release, if any, with how this server updates. */
+        ServerUpdate: {
+            /**
+             * @description `self` (it installs the release itself), `server-app` (the Lithium Server app installs it),
+             *     `desktop` (it updates with the desktop app), `docker` (pull the new image) or `manual`.
+             */
+            how: string;
+            /** @description The newest release when it's newer; none: up to date. */
+            latest?: string | null;
+            /** @description The running version. */
+            version: string;
+        };
         /** @description A new device session. */
         Session: {
             /** @description Device token. Send it as `Authorization: Bearer <token>`. */
@@ -11290,6 +11323,13 @@ export interface components {
             public_name?: string | null;
             /** @description At most 280 characters; an empty string removes it. */
             unavailable_message?: string | null;
+        };
+        /** @description What `POST /server/update` started. */
+        UpdateStarted: {
+            /** @description `restarting` (installed, the server starts again on it) or `requested` (the Lithium Server app installs it). */
+            state: string;
+            /** @description The version being installed. */
+            version: string;
         };
         UpdateSubtitleSettings: {
             /** @description An empty string removes it. */
@@ -24351,6 +24391,68 @@ export interface operations {
             };
             /** @description Not enough free space */
             507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_server_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUpdate"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_server_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpdateStarted"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

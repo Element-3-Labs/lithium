@@ -113,7 +113,7 @@ async fn only_the_app_with_its_secret_gets_in_and_can_stop_the_server() {
             .unwrap();
         assert_eq!(
             busy,
-            serde_json::json!({"streams": 0, "transcodes": 0, "downloads": 0})
+            serde_json::json!({"streams": 0, "transcodes": 0, "downloads": 0, "update_requested": false})
         );
 
         let stop = client

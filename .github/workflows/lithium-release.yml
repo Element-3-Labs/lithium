@@ -330,6 +330,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "v${{ inputs.version }}" archives/lithium-server-* --clobber
+      # A server updates itself from About only with an archive signed by Lithium's update key (the
+      # apps' key; api/server_update.rs checks it): every platform's archive, macOS' included.
+      - name: Sign every server archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          mkdir -p signed
+          gh release download "v${{ inputs.version }}" --pattern 'lithium-server-*.tar.gz' --dir signed --clobber
+          for f in signed/*.tar.gz; do npx --yes @tauri-apps/cli@2.13.0 signer sign "$f"; done
+          gh release upload "v${{ inputs.version }}" signed/*.sig --clobber
       - name: The image's context (one folder per platform)
         run: |
           mkdir -p context

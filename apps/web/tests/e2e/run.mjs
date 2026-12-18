@@ -7,7 +7,7 @@
 //              unless E2E_UI_READY is set
 //   BROWSERS   chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
 import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, sweepMedia, waitIdle } from './fixture.mjs'
@@ -55,8 +55,36 @@ const hasAppium = () => {
     return false
   }
 }
+/**
+ * server-update's release, under E2E_HOME: a "newer" server's archive (its program starts this
+ * build again), signed with a key made here as CI signs with Lithium's; the install folder the
+ * server replaces; and the variables pointing the server at them (the script serves the release).
+ */
+const updateDir = join(home, 'server-update')
+function updateRelease() {
+  const version = '99.0.0'
+  const triple = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(/host: (\S+)/)[1]
+  const name = `lithium-server-${version}-${triple}`
+  rmSync(updateDir, { recursive: true, force: true })
+  for (const d of [join('pack', name), 'install', join('release', `v${version}`)]) mkdirSync(join(updateDir, d), { recursive: true })
+  writeFileSync(join(updateDir, 'install', 'lithium-server'), 'the old program')
+  writeFileSync(join(updateDir, 'pack', name, 'lithium-server'), `#!/bin/sh\nexec "${bin}" "$@"\n`, { mode: 0o755 })
+  const archive = join(updateDir, 'release', `v${version}`, `${name}.tar.gz`)
+  execFileSync('tar', ['-czf', archive, '-C', join(updateDir, 'pack'), name])
+  const signer = (...args) => execFileSync('pnpm', ['--filter', 'desktop', 'exec', 'tauri', 'signer', ...args], { cwd: repo, stdio: 'ignore' })
+  signer('generate', '--ci', '-p', 'e2e', '-w', join(updateDir, 'key'))
+  signer('sign', '-f', join(updateDir, 'key'), '-p', 'e2e', archive)
+  writeFileSync(join(updateDir, 'latest.json'), JSON.stringify({ version }))
+  return { LITHIUM_RELEASES_URL: standIn, LITHIUM_UPDATE_KEY: readFileSync(join(updateDir, 'key.pub'), 'utf8').trim(), LITHIUM_INSTALL_DIR: join(updateDir, 'install') }
+}
 const base = (ctx) => ({ BASE_URL: ctx.urls[0], LITHIUM_URL: ctx.urls[0], BROWSERS: browsers, BROWSER: one, OUT_DIR: ctx.out, DB: join(ctx.dirs[0], 'lithium.db') })
 const SCRIPTS = {
+  'server-update': {
+    servers: ['golden'],
+    serverEnv: updateRelease,
+    env: () => ({ RELEASES_PORT: new URL(standIn).port, UPDATE_DIR: updateDir }),
+    after: () => rmSync(updateDir, { recursive: true, force: true }),
+  },
   'activity-log': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   agents: golden1,
   assistant: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie), ALBUM: String(c.fixture.album) }) },

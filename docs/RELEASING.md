@@ -93,7 +93,9 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    `latest.json`, the desktop app's update feed, and `server-app.json`, the Lithium Server app's,
    written by `scripts/updater-json.mjs` from the bundles' signatures) → website deployed with
    links to it. Installed desktop apps see the update at their next start and offer to install
-   it; Lithium Server apps install it on their own when nobody is watching.
+   it; Lithium Server apps install it on their own when nobody is watching. Every server archive is
+   signed (`.sig`, with the same update key), so a server from the archive can update itself from
+   About (`crates/lithium-server/src/api/server_update.rs`).
 4. **App Review demo server**: once the release is published, and before sending an iPhone or
    Apple TV build to App Review, put the demo server on the same version. Reviewers sign in to
    it (address and review account in App Store Connect → the version → App Review Information),

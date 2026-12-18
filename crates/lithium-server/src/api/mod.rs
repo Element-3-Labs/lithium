@@ -52,6 +52,7 @@ mod scrobblers;
 mod search;
 mod server_about;
 mod server_settings;
+pub mod server_update;
 pub(crate) mod session;
 mod settings;
 pub(crate) mod shares;
@@ -353,6 +354,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stats::history))
         .routes(routes!(system::system))
         .routes(routes!(server_about::about))
+        .routes(routes!(server_update::check, server_update::start))
         .routes(routes!(items::list))
         .routes(routes!(items::genres))
         .routes(routes!(items::index))
@@ -672,6 +674,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server/channels",
     "GET /server/email",
     "GET /server/logs",
+    "GET /server/update",
     "GET /server/warnings",
     "GET /server/whatsapp",
     "GET /server/whatsapp/groups",
@@ -754,6 +757,7 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /models/catalog",
     "POST /models/{id}/test",
     "POST /monitored-artists",
+    "POST /server/update",
     "POST /network-shares",
     "POST /network-shares/test",
     "POST /network-shares/{id}/check",

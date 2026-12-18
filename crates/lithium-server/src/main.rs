@@ -30,12 +30,19 @@ async fn main() -> ExitCode {
             }
         };
     }
+    // Before an update moves the running program aside.
+    let _ = lithium_server::api::server_update::install_dir();
     if let Err(e) = lithium_server::init_logging(&config) {
         eprintln!("lithium-server: {e:#}");
         return ExitCode::FAILURE;
     }
     match lithium_server::run(config).await {
-        Ok(lithium_server::Exit::Stopped) => ExitCode::SUCCESS,
+        Ok(lithium_server::Exit::Stopped) => {
+            match lithium_server::api::server_update::installed_program() {
+                Some(program) => start_again(&program),
+                None => ExitCode::SUCCESS,
+            }
+        }
         Ok(lithium_server::Exit::Restart) => {
             // The Lithium Server app, the desktop app and systemd (RestartForceExitStatus) start it
             // again on this code; by hand, someone has to.
@@ -46,5 +53,26 @@ async fn main() -> ExitCode {
             tracing::error!("{e:#}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Starts the updated program in this process's place, with the same arguments (same PID, so a
+/// service manager keeps watching it).
+fn start_again(program: &std::path::Path) -> ExitCode {
+    tracing::info!("starting the updated server");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let e = std::process::Command::new(program)
+            .args(std::env::args_os().skip(1))
+            .exec();
+        tracing::error!("the updated server didn't start: {e}");
+        ExitCode::FAILURE
+    }
+    #[cfg(not(unix))]
+    {
+        // shortcut: no exec on Windows (no self-update there either, see server_update::how).
+        let _ = program;
+        ExitCode::from(lithium_server::RESTART_CODE)
     }
 }

@@ -57,6 +57,7 @@ mod scan_hooks;
 mod scrobble;
 mod search;
 mod server_settings;
+mod server_update;
 mod sidebar;
 mod smb;
 mod startup;

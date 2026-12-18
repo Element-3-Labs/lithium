@@ -1,12 +1,14 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { Download, Heart, RotateCw, Share2 } from 'lucide-react'
+import { Download, Heart, RotateCw, Server, Share2 } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/head'
 import { shell } from '@/lib/connection'
 import { checkDesktopUpdate, desktopUpdate, installDesktopUpdate, isDesktop, type DesktopUpdate } from '@/lib/desktop'
 import { feedbackPlatform, serverDiagnostics } from '@/lib/feedback'
-import { useServers } from '@/lib/servers'
+import { api, isAdminOf, type ServerEntry, useServers } from '@/lib/servers'
 import { openShare } from '@/lib/shareLithium'
 import { isNewer, latestVersion } from '@/lib/latestRelease'
 import { canShare, canSponsor, openSponsor } from '@/lib/sponsor'
@@ -19,6 +21,8 @@ export default function Page() {
   useTitle('About · Lithium')
   const servers = useServers().filter((s) => s.user)
   const [versions, setVersions] = useState<Record<string, string>>({})
+  /** Bumped when a server was updated, to read the versions again. */
+  const [updated, setUpdated] = useState(0)
   const keys = servers.map((s) => s.key).join()
   useEffect(() => {
     let current = true
@@ -32,7 +36,7 @@ export default function Page() {
       setVersions(found)
     })
     return () => void (current = false)
-  }, [keys])
+  }, [keys, updated])
 
   const built = new Date(__APP_BUILT__)
   const app: [string, string][] = [
@@ -102,6 +106,9 @@ export default function Page() {
               </div>
             ))}
           </dl>
+          {servers.filter(isAdminOf).map((s) => (
+            <ServerUpdates key={s.key} server={s} named={servers.length > 1} onUpdated={() => setUpdated((n) => n + 1)} />
+          ))}
         </section>
       )}
     </div>
@@ -152,6 +159,99 @@ function Updates() {
             {' '}
             <a href={`https://lithium.stream/changelog/#v${update.version}`} target="_blank" rel="noopener" className="text-primary underline underline-offset-2">
               What’s new in {update.version}
+            </a>
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
+
+type ServerCheck =
+  | { state: 'idle' | 'checking' }
+  | { state: 'found'; found: Schemas['ServerUpdate'] }
+  | { state: 'updating'; version: string; by: 'self' | 'app' }
+  | { state: 'updated'; version: string; running: string }
+  | { state: 'failed'; message: string }
+
+/** How long a server may take to come back on its new version (the Server app checks every minute). */
+const UPDATE_WAIT = 5 * 60 * 1000
+
+/**
+ * A server's updates, for its owners and admins: "Check for updates", then "Update server" where
+ * the server (or the Lithium Server app running it) installs the release itself; otherwise how it updates.
+ */
+function ServerUpdates({ server, named, onUpdated }: { server: ServerEntry; named: boolean; onUpdated: () => void }) {
+  const [check, setCheck] = useState<ServerCheck>({ state: 'idle' })
+  const name = named ? server.name || 'This server' : 'The server'
+  const client = api(server.key)
+  const failed = (e: unknown) => setCheck({ state: 'failed', message: e instanceof Error ? e.message : String(e) })
+
+  async function find() {
+    setCheck({ state: 'checking' })
+    try {
+      setCheck({ state: 'found', found: await unwrap(client.GET('/api/v1/server/update')) })
+    } catch (e) {
+      failed(e)
+    }
+  }
+
+  async function update() {
+    try {
+      const boot = (await unwrap(client.GET('/api/v1/health'))).boot
+      const started = await unwrap(client.POST('/api/v1/server/update'))
+      setCheck({ state: 'updating', version: started.version, by: started.state === 'requested' ? 'app' : 'self' })
+      // Back once it answers from a new process.
+      const until = Date.now() + UPDATE_WAIT
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 2000))
+        const health = await unwrap(client.GET('/api/v1/health')).catch(() => null)
+        if (health && health.boot !== boot) {
+          setCheck({ state: 'updated', version: started.version, running: health.version })
+          onUpdated()
+          return
+        }
+      }
+      failed(new Error(`${name} didn’t come back on ${started.version} yet. Check it’s running.`))
+    } catch (e) {
+      failed(e)
+    }
+  }
+
+  const found = check.state === 'found' ? check.found : null
+  const latest = found?.latest
+  const how: Record<string, string> = {
+    desktop: ' It updates with the Lithium app on that computer.',
+    docker: ' It runs in Docker: pull the new image and recreate the container.',
+    manual: ' Download it from Lithium’s releases.',
+  }
+  const status =
+    check.state === 'checking' ? 'Checking for updates…'
+    : check.state === 'failed' ? `Couldn’t update: ${check.message}`
+    : check.state === 'updating' ? (check.by === 'app' ? `The Lithium Server app is installing ${check.version}; ${name.toLowerCase()} starts again in a moment…` : `Installing ${check.version}; ${name.toLowerCase()} starts again in a moment…`)
+    : check.state === 'updated' ? (check.running === check.version ? `${name} is updated to ${check.version}.` : `${name} started again on ${check.running}, not ${check.version}: check its log.`)
+    : found && !latest ? `${name} is up to date (${found.version}).`
+    : found && latest ? `Lithium ${latest} is available for ${name.toLowerCase()} (${found.version} now).${how[found.how] ?? ''}`
+    : null
+  const canInstall = !!latest && (found?.how === 'self' || found?.how === 'server-app')
+  const working = check.state === 'checking' || check.state === 'updating'
+  return (
+    <div role="group" aria-label={`${server.name || 'Server'} updates`} className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+      <Button variant="secondary" disabled={working} onClick={() => void find()}>
+        <RotateCw className={cn(check.state === 'checking' && 'motion-safe:animate-spin')} /> Check for server updates
+      </Button>
+      {canInstall && (
+        <Button onClick={() => void update()}>
+          <Server /> Update server
+        </Button>
+      )}
+      <p role="status" className={cn('text-sm text-muted-foreground', check.state === 'failed' && 'text-danger')}>
+        {status}
+        {latest && check.state === 'found' && (
+          <>
+            {' '}
+            <a href={`https://lithium.stream/changelog/#v${latest}`} target="_blank" rel="noopener" className="text-primary underline underline-offset-2">
+              What’s new in {latest}
             </a>
           </>
         )}
