@@ -155,6 +155,7 @@ async fn post(
 
 #[tokio::test]
 async fn a_cast_movie_plays_reports_and_obeys_as_its_caster() {
+    crate::common::keep_progress_of_short_films();
     use axum::http::StatusCode;
 
     let media = tempfile::tempdir().unwrap();

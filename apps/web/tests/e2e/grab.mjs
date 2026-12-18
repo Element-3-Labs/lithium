@@ -160,7 +160,14 @@ async function run(name) {
   await page.getByRole('checkbox', { name: 'Select Heat.1995.1080p' }).click()
   await page.getByRole('checkbox', { name: 'Select Collateral.2004.1080p' }).click({ modifiers: ['Shift'] })
   await bar.getByText('3 selected').waitFor()
-  for (const label of ['Pause', 'Resume', 'Check files again', 'Remove from list', 'Delete with files']) await bar.getByRole('button', { name: label }).waitFor()
+  // Every action is offered: on the bar, or under More when the line is full.
+  const offered = new Set(await bar.getByRole('button').allInnerTexts().then((t) => t.map((x) => x.trim())))
+  if (offered.has('More')) {
+    await bar.getByRole('button', { name: 'More' }).click()
+    for (const t of await page.getByRole('menuitem').allInnerTexts()) offered.add(t.trim())
+    await page.keyboard.press('Escape')
+  }
+  for (const label of ['Pause', 'Resume', 'Check files again', 'Remove from list', 'Delete with files']) if (!offered.has(label)) throw new Error(`the bar doesn't offer ${label}: ${[...offered]}`)
   await page.screenshot({ path: `${out}/downloads-select-${name}.png` })
   await bar.getByRole('button', { name: 'Pause' }).click()
   await page.getByText('Paused 1 download').waitFor()
@@ -184,7 +191,12 @@ async function run(name) {
   // A download whose files are gone has nothing to resume or check.
   await page.getByRole('checkbox', { name: 'Select Collateral.2004.1080p' }).click()
   await bar.getByText('3 selected').waitFor()
-  await bar.getByRole('button', { name: 'Delete with files' }).click()
+  // On the bar, or under More when the line is full.
+  if (await bar.getByRole('button', { name: 'Delete with files' }).count()) await bar.getByRole('button', { name: 'Delete with files' }).click()
+  else {
+    await bar.getByRole('button', { name: 'More' }).click()
+    await page.getByRole('menuitem', { name: 'Delete with files' }).click()
+  }
   const confirm = page.getByRole('alertdialog')
   await confirm.getByText(/Delete 3 downloads \(.+\)\?/).waitFor()
   await confirm.getByRole('button', { name: 'Delete with files' }).click()

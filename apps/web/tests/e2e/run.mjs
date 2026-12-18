@@ -388,6 +388,10 @@ const SCRIPTS = {
   'release-to-library': torrentServers,
   remote: golden1,
   'remove-completed': golden1,
+  'downloads-fix': golden1,
+  'downloads-queue': golden1,
+  'downloads-organize': golden1,
+  'downloads-keys': golden1,
   requests: golden1,
   'server-down': golden1,
   // Its server sends plays to the stand-in listening services (never the real ones).

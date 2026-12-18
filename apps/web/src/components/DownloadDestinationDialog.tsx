@@ -1,4 +1,4 @@
-// Props: `open` + `onOpenChange` (Vue `v-model:open`), `name`, `skipLabel`, `confirmLabel?`; `onChoose(destination | null)` (Vue `@choose`).
+// Props: `open` + `onOpenChange` (Vue `v-model:open`), `name`, `skipLabel`, `confirmLabel?`, `step?` ("2 of 3"); `onChoose(destination | null)` (Vue `@choose`).
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { Disc3, Film, Tv } from 'lucide-react'
@@ -55,6 +55,7 @@ export default function DownloadDestinationDialog({
   name,
   skipLabel,
   confirmLabel,
+  step,
   onChoose,
 }: {
   open: boolean
@@ -62,6 +63,8 @@ export default function DownloadDestinationDialog({
   name: string
   skipLabel: string
   confirmLabel?: string
+  /** Where it is in a series of downloads placed in turn: "2 of 3". */
+  step?: string
   onChoose: (destination: Schemas['Destination'] | null) => void
 }) {
   const key = useServerKey()
@@ -171,7 +174,7 @@ export default function DownloadDestinationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="text-xl">Add to a library</DialogTitle>
+          <DialogTitle className="text-xl">Add to a library{step && <span className="font-normal text-muted-foreground"> · {step}</span>}</DialogTitle>
           <DialogDescription className="break-all">{name}</DialogDescription>
         </DialogHeader>
 

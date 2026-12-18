@@ -213,6 +213,7 @@ async fn renderers_are_found_and_leave() {
 
 #[tokio::test]
 async fn a_cast_tv_plays_reports_and_obeys_for_its_caster() {
+    crate::common::keep_progress_of_short_films();
     let media = tempfile::tempdir().unwrap();
     if !crate::transcode::sample_mkv(&media.path().join("Test Pattern (2024).mkv")) {
         return;

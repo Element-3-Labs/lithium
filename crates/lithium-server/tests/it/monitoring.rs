@@ -857,6 +857,65 @@ async fn wanted_titles_use_their_librarys_indexers_for_their_type() {
 }
 
 #[tokio::test]
+async fn a_download_is_replaced_by_the_next_best_release() {
+    let f = fixture(true).await;
+    let (_, entry) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603" }))
+        .await;
+    let first = f.downloads().await;
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0]["info_hash"], hash('b'));
+
+    // Replaced: the 1080p Blu-ray goes with its files, and the 720p is grabbed in its place.
+    let uri = format!("/api/v1/downloads/{}/replace", first[0]["id"]);
+    let (status, _) = f.send(Method::POST, &uri, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    f.state.monitor.wait_idle().await;
+    let next = f.downloads().await;
+    assert_eq!(next.len(), 1, "{next:?}");
+    assert_eq!(next[0]["info_hash"], hash('a'));
+    assert_eq!(next[0]["wanted_id"], entry["id"]);
+
+    // A download added by hand has no title to search again.
+    sqlx::query("UPDATE downloads SET wanted_id = NULL")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/downloads/{}/replace", next[0]["id"]);
+    assert_eq!(
+        f.send(Method::POST, &uri, None).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        f.send(Method::POST, "/api/v1/downloads/999/replace", None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Asking for peers: refused once paused, and for no download.
+    let id = &next[0]["id"];
+    f.send(Method::POST, &format!("/api/v1/downloads/{id}/pause"), None)
+        .await;
+    assert_eq!(
+        f.send(
+            Method::POST,
+            &format!("/api/v1/downloads/{id}/announce"),
+            None
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        f.send(Method::POST, "/api/v1/downloads/999/announce", None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
 async fn adding_is_checked_and_admin_only() {
     let f = fixture(false).await;
     let movie = json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603" });

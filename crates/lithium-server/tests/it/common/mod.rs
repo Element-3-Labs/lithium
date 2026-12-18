@@ -9,6 +9,13 @@ use tower::ServiceExt;
 
 pub const PASSWORD: &str = "correct horse battery";
 
+/// Progress is kept from the first second, for tests whose films last seconds (a real server keeps
+/// it past 2 minutes). Each test is its own process, so this one alone sees it.
+pub fn keep_progress_of_short_films() {
+    // SAFETY: called first in the test, before the server starts and while no other thread reads the environment.
+    unsafe { std::env::set_var("LITHIUM_RESUME_SECONDS", "0") };
+}
+
 /// App state backed by a fresh temp data directory (kept alive by the returned guard).
 /// Metadata providers point at a closed local port, so tests never reach the internet.
 pub async fn state() -> (AppState, TempDir) {
