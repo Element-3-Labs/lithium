@@ -1162,7 +1162,7 @@ async fn ratings_come_from_tmdb_and_manual_ones_stick() {
 
     // Resetting fetches the provider's again.
     let reset = json(call(&f.app, Method::DELETE, &uri, Some(&f.token), None).await).await;
-    assert!(reset["rating_source"].is_null());
+    assert!(reset["rating_source"].is_null(), "{reset}");
     f.state.metadata.wait_idle().await;
     assert_eq!(f.top(movies).await[0]["content_rating"], "R");
 

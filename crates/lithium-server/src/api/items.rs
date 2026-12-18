@@ -1858,8 +1858,10 @@ pub async fn reset_rating(
     .bind(id)
     .execute(&state.db)
     .await?;
+    // Read before the refresh starts: a quick one would answer with the provider's rating already.
+    let reset = visible_item(&state, &current, id).await?;
     state.metadata.request();
-    Ok(Json(visible_item(&state, &current, id).await?))
+    Ok(Json(reset))
 }
 
 #[cfg(test)]
