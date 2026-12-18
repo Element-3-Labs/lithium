@@ -219,6 +219,30 @@ pub struct MonitoredArtist {
     pub monitor: String,
     pub added_at: String,
     pub checked_at: Option<String>,
+    /// The artist in the library, when there: their page.
+    pub item_id: Option<i64>,
+    /// Their picture: the library artist's, else none.
+    pub poster_url: Option<String>,
+}
+
+/// The library artist of `library` (an SQL expression) named `name` or with MusicBrainz id
+/// `mbid`, the id first: `(id, poster URL)` SQL expressions.
+pub(crate) fn library_artist(library: &str, name: &str, mbid: &str) -> (String, String) {
+    let pick = |value: &str| {
+        format!(
+            "(SELECT {value} FROM items la WHERE la.library_id = {library} AND la.parent_id IS NULL AND la.kind = 'artist'
+               AND (la.provider_id = {mbid} OR lower(la.title) = lower({name}))
+             ORDER BY la.provider_id IS {mbid} DESC, la.id LIMIT 1)"
+        )
+    };
+    (pick("la.id"), pick(&crate::api::items::poster_url("la")))
+}
+
+fn monitored_columns() -> String {
+    let (id, poster) = library_artist("m.library_id", "m.name", "m.mbid");
+    format!(
+        "m.id, m.name, m.mbid, m.library_id, m.monitor, m.added_at, m.checked_at, {id} AS item_id, {poster} AS poster_url FROM monitored_artists m"
+    )
 }
 
 /// The artists followed for new albums.
@@ -229,9 +253,12 @@ pub async fn artists(
     _: Admin,
 ) -> Result<Json<Vec<MonitoredArtist>>, ApiError> {
     Ok(Json(
-        sqlx::query_as("SELECT id, name, mbid, library_id, monitor, added_at, checked_at FROM monitored_artists ORDER BY name COLLATE NOCASE")
-            .fetch_all(&state.db)
-            .await?,
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "SELECT {} ORDER BY m.name COLLATE NOCASE",
+            monitored_columns()
+        )))
+        .fetch_all(&state.db)
+        .await?,
     ))
 }
 
@@ -291,10 +318,13 @@ pub async fn add_artist(
             artist.title
         )));
     }
-    let added = sqlx::query_as("SELECT id, name, mbid, library_id, monitor, added_at, checked_at FROM monitored_artists WHERE mbid = ?")
-        .bind(&body.mbid)
-        .fetch_one(&state.db)
-        .await?;
+    let added = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {} WHERE m.mbid = ?",
+        monitored_columns()
+    )))
+    .bind(&body.mbid)
+    .fetch_one(&state.db)
+    .await?;
     Ok((StatusCode::CREATED, Json(added)))
 }
 

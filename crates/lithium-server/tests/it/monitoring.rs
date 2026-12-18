@@ -2132,6 +2132,21 @@ async fn monitored_turns_on_and_off_on_a_movie_and_follows_an_artist() {
     let (_, listed) = f.send(Method::GET, "/api/v1/monitored-artists", None).await;
     assert_eq!(listed[0]["name"], "Sia");
     assert!(listed[0]["checked_at"].is_string(), "checked: {listed}");
+    // The artist in the library comes along: their page and picture, on the artist and their album.
+    assert_eq!(listed[0]["item_id"], artist, "{listed}");
+    assert!(
+        listed[0]["poster_url"]
+            .as_str()
+            .is_some_and(|u| u.starts_with(&format!("/api/v1/items/{artist}/"))),
+        "{listed}"
+    );
+    let (_, wanted) = f.send(Method::GET, "/api/v1/wanted?kind=album", None).await;
+    assert_eq!(
+        (&wanted[0]["artist"], &wanted[0]["artist_item_id"]),
+        (&json!("Sia"), &json!(artist)),
+        "{wanted}"
+    );
+    assert!(wanted[0]["artist_poster_url"].is_string(), "{wanted}");
     let (status, _) = f
         .send(
             Method::DELETE,
@@ -2191,6 +2206,11 @@ async fn an_artist_found_on_musicbrainz_is_followed_from_wanted() {
     assert_eq!(
         (&artist["name"], &artist["monitor"]),
         (&json!("Sia"), &json!("all"))
+    );
+    // Not in the library: no page, no picture.
+    assert_eq!(
+        (&artist["item_id"], &artist["poster_url"]),
+        (&Value::Null, &Value::Null)
     );
     f.state.monitor.wait_idle().await;
     let albums: Vec<(String, i64)> = sqlx::query_as(

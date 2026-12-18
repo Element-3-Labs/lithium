@@ -1,6 +1,8 @@
 // Wanted: Alex adds a movie and a show to his wanted list from TMDB and TVmaze, and follows an
-// artist from their page, whose new albums then join Wanted. Each shows on the Wanted page. Then he
-// follows an artist who isn't in his library (Justice), found on MusicBrainz from Add an artist.
+// artist from their page, whose new albums then join Wanted. Each shows on the Wanted page, music as
+// one artist tile each (opened, their wanted albums and their monitoring). He adds an album by an
+// artist of his library (its picture and page come along), then follows an artist who isn't in his
+// library (Justice), found on MusicBrainz from Add an artist.
 // Usage: BASE_URL=http://localhost:18802 ARTIST=… MUSICBRAINZ_PORT=<the server's MusicBrainz> OUT_DIR=… node tests/e2e/wanted-add.mjs
 // The server has a TMDB key, an `alex` owner, Movies, TV Shows and Music libraries, and the artist ARTIST
 // (Daft Punk) matched to MusicBrainz. TMDB and TVmaze are live; MusicBrainz is a stand-in served
@@ -16,14 +18,20 @@ const out = process.env.OUT_DIR ?? '.impeccable/review'
 mkdirSync(out, { recursive: true })
 const step = (text) => console.log(`• ${text}`)
 
-// MusicBrainz: Justice, found by name and by id; no albums for anyone (the artists' checks find none).
+// MusicBrainz: Justice, found by name and by id; one album, Homework by Daft Punk, found by its title.
+// The artists' checks find no albums.
 const JUSTICE = { id: 'e2e-justice', name: 'Justice', score: 100, disambiguation: 'French electronic duo', 'life-span': { begin: '2003' } }
+const HOMEWORK = { id: 'e2e-homework', title: 'Homework', score: 100, 'first-release-date': '1997-01-20', 'artist-credit': [{ name: 'Daft Punk', joinphrase: '' }] }
 const musicbrainz = createServer((request, response) => {
   const url = new URL(request.url, 'http://musicbrainz')
   const answer = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
   if (url.pathname === '/artist') return answer(200, { artists: (url.searchParams.get('query') ?? '').includes('Justice') ? [JUSTICE] : [] })
   if (url.pathname === `/artist/${JUSTICE.id}`) return answer(200, JUSTICE)
-  if (url.pathname === '/release-group') return answer(200, { 'release-groups': [] })
+  if (url.pathname === '/release-group') {
+    const query = url.searchParams.get('query') ?? ''
+    return answer(200, { 'release-groups': query.includes('Homework') && !query.includes('arid:') ? [HOMEWORK] : [] })
+  }
+  if (url.pathname === `/release-group/${HOMEWORK.id}`) return answer(200, HOMEWORK)
   answer(404, {})
 })
 await new Promise((ok) => musicbrainz.listen(Number(process.env.MUSICBRAINZ_PORT), '127.0.0.1', ok))
@@ -77,24 +85,47 @@ try {
   await monitored.click()
   await page.getByRole('switch', { name: 'Monitored', checked: true }).waitFor()
 
-  step('the Wanted page lists all three')
+  step('the Wanted page lists all three, the artist as a tile')
   await page.goto(`${wanted}?kind=movie`)
   await page.getByRole('main').getByText('The Matrix').first().waitFor()
   await page.goto(`${wanted}?kind=show`)
   await page.getByRole('main').getByText('The Wire').first().waitFor()
   await page.goto(`${wanted}?kind=album`)
-  const followed = page.getByRole('region', { name: 'Monitored artists' })
-  await followed.getByText('Daft Punk').waitFor()
+  const artists = page.getByRole('list', { name: 'Artists' })
+  await artists.getByRole('link', { name: /^Daft Punk\b/ }).waitFor()
   await page.screenshot({ path: `${out}/wanted-add-artists.png` })
 
-  step('unfollowed from the Wanted page, the artist page says so')
-  await followed.getByRole('button', { name: 'Stop monitoring Daft Punk' }).click()
-  await followed.waitFor({ state: 'detached' })
+  step('opened, the artist says they are monitored; stopped there, the artist page says so')
+  await artists.getByRole('link', { name: /^Daft Punk\b/ }).click()
+  const view = page.getByRole('region', { name: 'Daft Punk' })
+  await view.getByText(/^Monitored:/).waitFor()
+  await view.getByRole('button', { name: 'Stop monitoring' }).click()
+  // No albums wanted and no longer monitored: back to the artists.
+  await view.waitFor({ state: 'detached' })
   await page.goto(`${base}/title/s-${key}-${artist}`)
   await page.getByRole('switch', { name: 'Monitored', checked: false }).waitFor()
 
-  step('Add an artist on the Music tab: Justice, from MusicBrainz, new albums only')
+  step('an album by an artist of the library: its tile has their picture, its name their page')
+  await page.goto(wanted)
+  await add('Music', /Add an album/, 'album', 'Homework', 'Homework')
   await page.goto(`${wanted}?kind=album`)
+  const tile = artists.getByRole('link', { name: /^Daft Punk\b.*1 album wanted/ })
+  await tile.waitFor()
+  const src = await tile.locator('img').getAttribute('src')
+  // The library's picture (theirs, or their newest album's), not the wanted album's cover.
+  if (!src?.includes('/api/v1/items/')) throw new Error(`the artist tile's picture isn't from the library: ${src}`)
+  await tile.click()
+  const daft = page.getByRole('region', { name: 'Daft Punk' })
+  await daft.getByText(/^Not monitored/).waitFor()
+  await daft.getByRole('link', { name: /^Homework\b/ }).waitFor()
+  await page.screenshot({ path: `${out}/wanted-add-artist-albums.png` })
+  await daft.getByRole('heading').getByRole('link', { name: 'Daft Punk' }).click()
+  await page.waitForURL(new RegExp(`/title/s-.*-${artist}$`))
+  await page.goBack()
+  await page.getByRole('link', { name: 'All artists' }).click()
+  await artists.waitFor()
+
+  step('Add an artist on the Music tab: Justice, from MusicBrainz, new albums only')
   await page.getByRole('main').getByRole('button', { name: 'Add an artist' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('textbox', { name: 'Artist name' }).fill('Justice')
@@ -104,18 +135,19 @@ try {
   await page.screenshot({ path: `${out}/wanted-add-artist-dialog.png` })
   await dialog.getByRole('button', { name: 'Add artist', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })
-  const listed = page.getByRole('region', { name: 'Monitored artists' })
-  await listed.getByRole('button', { name: 'Stop monitoring Justice' }).waitFor()
+  await artists.getByRole('link', { name: /^Justice\b.*New albums/ }).waitFor()
   await page.screenshot({ path: `${out}/wanted-add-artist.png` })
 
-  step('searched again, Justice is already monitored; stopped, the list empties')
+  step('searched again, Justice is already monitored; stopped from their tile, it goes')
   await page.getByRole('main').getByRole('button', { name: 'Add an artist' }).first().click()
   await dialog.getByRole('textbox', { name: 'Artist name' }).fill('Justice')
   await dialog.getByRole('button', { name: 'Search' }).click()
   await dialog.getByRole('button', { name: /^Justice\b.*Already monitored/ }).first().waitFor({ timeout: 30_000 })
   await page.keyboard.press('Escape')
-  await listed.getByRole('button', { name: 'Stop monitoring Justice' }).click()
-  await listed.waitFor({ state: 'detached' })
+  await artists.getByRole('link', { name: /^Justice\b/ }).click()
+  await page.getByRole('region', { name: 'Justice' }).getByRole('button', { name: 'Stop monitoring' }).click()
+  await artists.getByRole('link', { name: /^Justice\b/ }).waitFor({ state: 'detached' })
+  await artists.getByRole('link', { name: /^Daft Punk\b/ }).waitFor()
 
   if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
   console.log('wanted-add: ok')
