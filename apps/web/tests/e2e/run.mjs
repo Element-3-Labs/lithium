@@ -87,6 +87,7 @@ const SCRIPTS = {
   },
   'activity-log': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   agents: golden1,
+  'mcp-sign-in': golden1,
   assistant: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie), ALBUM: String(c.fixture.album) }) },
   // Its own film stays as it's named: TMDB is out of reach.
   'recap-translate': { servers: ['golden'], serverEnv: () => ({ LITHIUM_TMDB_URL: 'http://127.0.0.1:9' }) },

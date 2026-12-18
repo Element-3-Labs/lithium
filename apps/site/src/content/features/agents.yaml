@@ -23,8 +23,9 @@ sections:
       - Models the server runs itself, from a list sized to its memory, one tap to download, nothing to install
       - The assistant runs with your permissions, never more
   - heading: Ask an agent
-    body: Lithium speaks MCP, the protocol AI agents use to work with apps. Connect Claude or another agent with one command, and it can search your libraries, build playlists, ask for a movie and check your downloads. It can even drive the Lithium app on the TV you're watching.
+    body: "Lithium speaks MCP, the protocol AI agents use to work with apps. Connect Claude Code, Codex, Claude, Cursor or VS Code with your server's address: your browser opens, you sign in, choose the profile it acts as and what it may do, and it's connected. It can search your libraries, build playlists, ask for a movie and check your downloads. It can even drive the Lithium app on the TV you're watching."
     points:
+      - 'No token to copy: you sign in to your server in the browser'
       - '"Play Sintel on the living-room TV": it finds the screen and plays it'
       - The app shows when an agent is using it, with a Stop button
       - A switch per device, if a screen should never be driven

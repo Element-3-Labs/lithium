@@ -3332,7 +3332,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in person's API tokens (never the tokens themselves). */
+        /** The signed-in person's API tokens, and their profiles' (never the tokens themselves). */
         get: operations["list_api_tokens"];
         put?: never;
         /** Makes an API token; the response carries it once. */
@@ -3755,6 +3755,57 @@ export interface paths {
         get: operations["network_share_folders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agent a sign-in is for. */
+        get: operations["get_agent_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/requests/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Connects the agent: it gets a one-time code for a token acting as the chosen person. */
+        post: operations["approve_agent_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/requests/{id}/deny": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuses the agent: it's told the person said no. */
+        post: operations["deny_agent_request"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6029,6 +6080,17 @@ export interface components {
             stats: components["schemas"]["SystemStats"];
             storage: components["schemas"]["Storage"];
         };
+        /** @description Where to send the browser back to the agent. */
+        AgentRedirect: {
+            redirect: string;
+        };
+        /** @description An agent asking to connect, as the consent page shows it. */
+        AgentRequest: {
+            /** @description The name the agent gave itself, like "Claude Code". */
+            client_name: string;
+            /** @description Where the person is sent back: the host, or the app's scheme (`cursor`). */
+            return_to: string;
+        };
         /**
          * @description The service a model runs on: it sets the protocol, the default address and whether a key is
          *     needed.
@@ -6130,6 +6192,8 @@ export interface components {
             id: number;
             last_used_at: string;
             name: string;
+            /** @description The profile it acts as; null: the account holder. */
+            profile?: string | null;
             scope: components["schemas"]["Scope"];
         };
         AppAction: {
@@ -6254,6 +6318,19 @@ export interface components {
         ApplyRequest: {
             /** @description New places for library folders missing on this machine. */
             remaps?: components["schemas"]["FolderRemap"][];
+        };
+        ApproveAgent: {
+            /**
+             * Format: int32
+             * @description Days until it stops working (1 to 3650); null: never.
+             */
+            expires_days?: number | null;
+            /**
+             * Format: int64
+             * @description Who it acts as: one of the caller's profiles; null: the caller.
+             */
+            profile_id?: number | null;
+            scope: components["schemas"]["Scope"];
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
@@ -21740,6 +21817,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_agent_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The sign-in's id, from the consent page's address */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRequest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    approve_agent_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The sign-in's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveAgent"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRedirect"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    deny_agent_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The sign-in's id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRedirect"];
                 };
             };
             403: {

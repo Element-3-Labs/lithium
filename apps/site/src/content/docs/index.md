@@ -42,5 +42,5 @@ Everything the apps do goes through the same **REST API**. You can use it too:
 
 - [REST API](/docs/api/): authentication, errors, paging and live events, then every endpoint by feature, generated from the server itself.
 - [API tokens & scopes](/docs/tokens/): give a script or an agent exactly the access it needs.
-- [Agents & MCP](/docs/mcp/): connect Claude or another AI agent, and let it drive your open apps.
+- [Agents & MCP](/docs/mcp/): connect Claude Code, Codex, Claude, Cursor or VS Code with your server's address and a browser sign-in, and let it drive your open apps.
 - [Home Assistant](/docs/home-assistant/): your open apps and speakers as media players, with your music to play from Home Assistant.

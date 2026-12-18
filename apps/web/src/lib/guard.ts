@@ -27,8 +27,14 @@ export function guard(path: string, search: string, state: GuardState): string |
   if (path === '/setup') return state.signedIn ? null : '/login'
   // Invite links work signed in or out; the code is the authorization.
   if (path.startsWith('/join/')) return null
-  // Signing in to another server (`/login?server=…`) is allowed while signed in elsewhere.
-  if (path === '/login') return state.signedIn && !new URLSearchParams(search).has('server') ? '/' : null
+  // Signing in to another server (`/login?server=…`) is allowed while signed in elsewhere. Signed in,
+  // the sign-in page goes where it was asked to (`next`), as the page itself does once signed in.
+  if (path === '/login') {
+    const query = new URLSearchParams(search)
+    if (!state.signedIn || query.has('server')) return null
+    const next = query.get('next')
+    return next?.startsWith('/') && !next.startsWith('//') ? next : '/'
+  }
   if (!state.signedIn) {
     if (PUBLIC.has(path)) return null
     // An app keeps its servers when signed out of them all: back in from there.

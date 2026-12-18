@@ -182,6 +182,7 @@ export const coverage: Record<string, Coverage> = {
   'Asks before it sends': ['assistant'],
   'AI models on your own server': ['local-models'],
   'AI agents over MCP': ['agents'],
+  'Connect an agent with sign-in': ['mcp-sign-in'],
   'Agents drive your apps': ['agents'],
   'Tokens with limits': ['agents'],
   'Agents fill your queue': ['agents'],
