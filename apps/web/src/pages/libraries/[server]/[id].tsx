@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, AudioLines, Play, Plus, Search, Shuffle } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, AudioLines, ListChecks, Play, Plus, Search, Shuffle } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { usePinch } from '@/hooks/useTrackpad'
 import { nextTileScale, tileScale } from '@/lib/tileScale'
@@ -11,6 +11,7 @@ import LibraryCollections from '@/components/collections/LibraryCollections'
 import JumpBar from '@/components/JumpBar'
 import LibraryLanguages from '@/components/LibraryLanguages'
 import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
+import SelectionBar from '@/components/SelectionBar'
 import MadeForYou from '@/components/radio/MadeForYou'
 import StationDialog from '@/components/radio/StationDialog'
 import StationTile from '@/components/radio/StationTile'
@@ -28,6 +29,7 @@ import { unreachable } from '@/lib/offline/progress'
 import { playableOf, playNow, startRadio, toEntries } from '@/lib/queue'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { useKeep, useSaved } from '@/lib/pageMemory'
+import { SelectionContext, useSelection } from '@/lib/selection'
 import { api } from '@/lib/servers'
 import { useAdministered } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -86,6 +88,7 @@ export default function Page() {
   /** Radio: the station dialog, to add stations or make a radio (`null`, on `tab`), or edit a station or a radio. */
   const [stationDialog, setStationDialog] = useState<{ station: Schemas['Item'] | null; tab?: 'radio' } | null>(null)
   const shownItems = items.filter((item): item is Schemas['Item'] => !!item)
+  const selection = useSelection(shownItems.map((item) => ({ server, item })))
   const stations = shownItems.filter((item) => item.kind === 'station')
   const mixes = shownItems.length - stations.length
   /** Plays a station, the loaded stations around it (next and previous move between them), or a radio. */
@@ -399,6 +402,11 @@ export default function Page() {
               </SelectContent>
             </Select>
           )}
+        {!radio && total > 0 && (
+          <Button variant="secondary" className="h-11" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
+            <ListChecks /> {selection.selecting ? 'Done' : 'Select'}
+          </Button>
+        )}
         <label className="relative w-full sm:w-64">
           <span className="sr-only">Search {library?.name}</span>
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -410,6 +418,7 @@ export default function Page() {
       {radio && <MadeForYou server={server} library={id} admin={admin} onSaved={() => void load()} onFeature={feature} />}
       {library && ['movies', 'shows', 'other'].includes(library.kind) && !query && !filtered && <LibraryCollections server={server} library={id} kind={library.kind} admin={admin} />}
       {/* Clips (16:9 frames) get tiles half again as wide as posters. */}
+      <SelectionContext.Provider value={radio ? null : selection}>
       <div
         ref={grid}
         style={{ '--tile': scale } as CSSProperties}
@@ -442,6 +451,8 @@ export default function Page() {
         )}
         {loading && !items.length && Array.from({ length: 12 }, (_, n) => <PosterTileSkeleton key={`loading-${n}`} shape={music ? 'aspect-square' : 'aspect-[2/3]'} />)}
       </div>
+      </SelectionContext.Provider>
+      <SelectionBar selection={selection} />
       <JumpBar marks={marks(index, view.sort, view.order)} current={current} onJump={jump} />
       {stationDialog && (
         <StationDialog

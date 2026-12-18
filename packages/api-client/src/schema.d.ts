@@ -8009,6 +8009,11 @@ export interface components {
              */
             min_age?: number | null;
             mix_rules?: null | components["schemas"]["MixRules"];
+            /**
+             * @description Movies, shows, albums and artists, for owners and admins: whether it is monitored (a
+             *     title's wanted entry searched, an artist followed for new albums). Null otherwise.
+             */
+            monitored?: boolean | null;
             overview?: string | null;
             /** Format: int64 */
             parent_id?: number | null;

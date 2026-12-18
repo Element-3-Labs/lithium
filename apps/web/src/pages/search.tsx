@@ -1,5 +1,5 @@
 import { plural, unwrap } from '@lithium/core'
-import { Search } from 'lucide-react'
+import { ListChecks, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import DiscoverTile from '@/components/DiscoverTile'
@@ -7,6 +7,8 @@ import { useMaxAge } from '@/components/DiscoverGrid'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import LoadMore from '@/components/LoadMore'
 import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
+import SelectionBar from '@/components/SelectionBar'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
@@ -15,6 +17,7 @@ import { searchTitles } from '@/lib/discover/search'
 import { useTitle } from '@/lib/head'
 import { useLibraries } from '@/lib/libraries'
 import { searchSections } from '@/lib/searchSections'
+import { SelectionContext, useSelection } from '@/lib/selection'
 import { api, useServers } from '@/lib/servers'
 import { mergeTitles, type Source, titleRef } from '@/lib/titles'
 
@@ -57,6 +60,12 @@ export default function Page() {
   const results = sources && mergeTitles(sources)
   const isStream = (s: Source) => libraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
   const sections = results && searchSections(results, isStream, found ?? [])
+  // The tiles of this server's titles, in the order shown: what can be selected.
+  const ownTile = (group: Source[]) => group.find((s) => !isStream(s)) ?? group[0]!
+  const selection = useSelection([
+    ...(sections?.own.map(ownTile) ?? []),
+    ...(sections?.more.flatMap((tile) => ('title' in tile ? [] : [tile.group[0]!])) ?? []),
+  ])
 
   useEffect(() => {
     const timer = setTimeout(() => setSearched(query.trim()), 300)
@@ -102,8 +111,10 @@ export default function Page() {
       <FocusBackdrop item={featured} server={featuredServer} image={featuredImage} />
       <header className="flex flex-col gap-6">
         <h1 className="text-3xl font-semibold tracking-tight">Search</h1>
+        <div className="flex flex-wrap items-center gap-3">
         <form
           role="search"
+          className="w-full max-w-xl"
           onSubmit={(event) => {
             event.preventDefault()
             setSearched(query.trim())
@@ -115,7 +126,14 @@ export default function Page() {
             <Input value={query} onChange={(event) => setQuery(event.target.value)} type="search" placeholder="Movies, shows, artists…" autoFocus enterKeyHint="search" className="h-11 pl-10" />
           </label>
         </form>
+        {!!sections && (sections.own.length > 0 || sections.more.some((tile) => !('title' in tile))) && (
+          <Button variant="secondary" className="h-11" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
+            <ListChecks /> {selection.selecting ? 'Done' : 'Select'}
+          </Button>
+        )}
+        </div>
       </header>
+      <SelectionContext.Provider value={selection}>
 
       {allFailed ? (
         <p className="text-danger" role="alert">
@@ -143,7 +161,7 @@ export default function Page() {
               <div className={grid}>
                 {sections.own.map((group) => {
                   // The person's own copy stands for the title; a stream is one more source.
-                  const { server, item } = group.find((s) => !isStream(s)) ?? group[0]!
+                  const { server, item } = ownTile(group)
                   const caption = [item.year, group.length > 1 ? plural(group.length, 'source') : null].filter(Boolean).join(' · ')
                   return <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={caption || undefined} onFeature={feature} />
                 })}
@@ -172,6 +190,8 @@ export default function Page() {
           {!searched && <p className="text-muted-foreground">Search {signedIn.length > 1 ? 'all your servers' : 'your server'}, then titles you could add or stream.</p>}
         </>
       )}
+      </SelectionContext.Provider>
+      <SelectionBar selection={selection} />
     </div>
   )
 }

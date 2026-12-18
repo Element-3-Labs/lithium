@@ -2120,6 +2120,99 @@ async fn monitored_turns_on_and_off_on_a_movie_and_follows_an_artist() {
 }
 
 #[tokio::test]
+async fn items_say_whether_they_are_monitored_to_admins_only() {
+    let f = fixture(true).await;
+    let watched = library_item(
+        &f,
+        f.movies,
+        "movie",
+        "The Matrix",
+        json!({ "tmdb": "603" }),
+    )
+    .await;
+    let other = library_item(&f, f.movies, "movie", "Heat", json!({ "tmdb": "949" })).await;
+    let artist = library_item(
+        &f,
+        f.music,
+        "artist",
+        "Sia",
+        json!({ "musicbrainz": "a-sia" }),
+    )
+    .await;
+    for id in [watched, artist] {
+        let (status, now) = f
+            .send(
+                Method::PUT,
+                &format!("/api/v1/items/{id}/monitoring"),
+                Some(json!({ "monitored": true })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{now}");
+    }
+    let monitored = |items: &Value, id: i64| {
+        items["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == id)
+            .map(|i| i["monitored"].clone())
+            .unwrap()
+    };
+    let (_, movies) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", f.movies),
+            None,
+        )
+        .await;
+    assert_eq!(monitored(&movies, watched), true, "{movies}");
+    assert_eq!(monitored(&movies, other), false);
+    let (_, music) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", f.music),
+            None,
+        )
+        .await;
+    assert_eq!(monitored(&music, artist), true);
+    let (_, one) = f
+        .send(Method::GET, &format!("/api/v1/items/{watched}"), None)
+        .await;
+    assert_eq!(one["monitored"], true);
+
+    // Unmonitored, it says so.
+    f.send(
+        Method::PUT,
+        &format!("/api/v1/items/{watched}/monitoring"),
+        Some(json!({ "monitored": false })),
+    )
+    .await;
+    let (_, movies) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", f.movies),
+            None,
+        )
+        .await;
+    assert_eq!(monitored(&movies, watched), false);
+
+    // Someone who isn't an admin isn't told.
+    let (_, user) = create_user(&f.app, &f.token, "sam", "user").await;
+    let one = json(
+        call(
+            &f.app,
+            Method::GET,
+            &format!("/api/v1/items/{artist}"),
+            Some(&user),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(one["monitored"].is_null(), "{one}");
+}
+
+#[tokio::test]
 async fn discover_reads_tmdb_with_the_servers_key() {
     let f = fixture(true).await;
     let status = json(

@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
-import { memo, type ReactNode } from 'react'
+import { memo, type ReactNode, useContext } from 'react'
 import { episodeCode, plural, rtCaption } from '@lithium/core'
-import { Clapperboard, Film, Music, Radio, Tv } from 'lucide-react'
+import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react'
 import { useFeatureEvents } from '@/hooks/useFeatureEvents'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
@@ -16,6 +16,7 @@ import { servers } from '@/lib/servers'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Link } from '@/lib/nav'
 import StationTile from '@/components/radio/StationTile'
+import { SelectionContext } from '@/lib/selection'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
 import { useWatchState } from '@/lib/watchState'
@@ -98,6 +99,11 @@ function MediaTile({
   const down = !useReachable(server) && !offline
   const serverName = servers.use().find((s) => s.key === server)?.name
   const featureEvents = useFeatureEvents(onFeature && ((on) => onFeature(on ? item : null, server)))
+  // In a list that selects: while selecting, pressing it ticks it (Shift: a range); ⌘/Ctrl-click starts.
+  const selection = useContext(SelectionContext)
+  const selecting = !!selection?.selecting
+  const picked = { server, item: loaded }
+  const selected = selecting && selection!.has(picked)
 
   return (
     // The shape, for rows that size tiles to one height (Row).
@@ -110,11 +116,21 @@ function MediaTile({
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       {...featureEvents}
+      {...(selecting && { role: 'checkbox', 'aria-checked': selected })}
+      onClick={(event) => {
+        if (!selection || (!selecting && !event.metaKey && !event.ctrlKey)) return
+        event.preventDefault()
+        if (!selecting) selection.start()
+        selection.toggle(picked, event.shiftKey)
+      }}
+      // A check box ticks with Space too (a link only clicks on Enter).
+      onKeyDown={selecting ? (event) => event.key === ' ' && (event.preventDefault(), selection!.toggle(picked, event.shiftKey)) : undefined}
     >
       <div
         className={cn(
           'relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid',
           shape,
+          selected && 'outline-3 outline-offset-3 outline-primary outline-solid',
         )}
       >
         {poster ? (
@@ -128,6 +144,17 @@ function MediaTile({
           </div>
         )}
         {down && <UnplugMark label={downText(serverName)} />}
+        {selecting && (
+          <span
+            aria-hidden
+            className={cn(
+              'absolute top-2 left-2 grid size-7 place-items-center rounded-full ring-2 ring-white/90 shadow-md',
+              selected ? 'bg-primary text-primary-foreground' : 'bg-black/50',
+            )}
+          >
+            {selected && <Check className="size-4" strokeWidth={3} />}
+          </span>
+        )}
         {!marks ? null : item.watched ? (
           <WatchedMark />
         ) : item.unwatched_count ? (

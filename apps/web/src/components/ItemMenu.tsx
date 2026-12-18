@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { SOUND_KINDS, unwrap } from '@lithium/core'
-import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, HardDriveDownload, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, ChevronDown, Clock, Disc3, Download, Ellipsis, Eye, EyeOff, HardDriveDownload, Heart, Info, Library as LibraryIcon, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
 import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
@@ -21,6 +21,7 @@ import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, pla
 import { isAdminOf, servers, useServers, api } from '@/lib/servers'
 import { noteWatchState } from '@/lib/watchState'
 import { soundActions } from '@/lib/sonic'
+import { monitorChanges, monitoredNow, setMonitored } from '@/lib/monitoring'
 
 type Item = Schemas['Item']
 
@@ -156,8 +157,9 @@ export function playlistActions(item: Pick<Item, 'id' | 'kind' | 'title'>, serve
  */
 export function useItemActions(item: Item, server: string, ref: string): MenuAction[] {
   const navigate = useNav()
-  // Favorites and Later labels follow what's in them.
+  // Favorites and Later labels follow what's in them, Monitor what was just changed.
   builtins.use()
+  monitorChanges.use()
   const admin = isAdminOf(useServers().find((s) => s.key === server))
   // "Go to" names the library once the list is in, and isn't offered on the library's own page.
   libraries.list.use()
@@ -215,6 +217,22 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       toast.error((e as Error).message)
     }
   }
+  /** Monitor or Unmonitor (admins): a title's missing parts and better quality searched, an artist's new albums wanted. */
+  const monitored = admin ? monitoredNow(server, item) : null
+  const monitor: MenuAction[] =
+    monitored === null
+      ? []
+      : [
+          {
+            label: monitored ? 'Unmonitor' : 'Monitor',
+            icon: monitored ? EyeOff : Eye,
+            group: true,
+            onSelect: () =>
+              void setMonitored(server, item.id, !monitored)
+                .then((now) => toast.success(now ? `Monitoring ${item.title}` : `${item.title} is no longer monitored`))
+                .catch((e: Error) => toast.error(e.message)),
+          },
+        ]
   const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
   /** Mark watched until watched; Mark unwatched once watched or started (the resume position goes too). Never on music. */
   const watchedActions = (group = false): MenuAction[] => [
@@ -231,6 +249,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       ...[...(up?.onSelect ? [{ ...up, onSelect: up.onSelect }] : []), ...(item.kind === 'track' ? grandparent('Go to artist', MicVocal) : []), ...toLibrary].map((a, i) => ({ ...a, group: i === 0 })),
       ...playlistActions(item, server),
       ...save,
+      ...monitor,
       info,
     ]
   }
@@ -249,6 +268,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   actions.push(...goTo.map((a, i) => ({ ...a, group: i === 0 })))
   actions.push(...playlistActions(item, server))
   actions.push(...save)
+  actions.push(...monitor)
   actions.push(info)
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
   return actions

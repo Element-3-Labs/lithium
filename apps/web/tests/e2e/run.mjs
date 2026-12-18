@@ -262,6 +262,7 @@ const SCRIPTS = {
     },
   },
   library: golden1,
+  'select-many': golden1,
   matches: golden1,
   models: golden1,
   multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }), before: async (c) => {

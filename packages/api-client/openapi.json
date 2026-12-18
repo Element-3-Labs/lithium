@@ -28122,6 +28122,13 @@
               }
             ]
           },
+          "monitored": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Movies, shows, albums and artists, for owners and admins: whether it is monitored (a\ntitle's wanted entry searched, an artist followed for new albums). Null otherwise."
+          },
           "overview": {
             "type": [
               "string",

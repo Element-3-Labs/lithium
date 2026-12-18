@@ -79,6 +79,10 @@ pub struct Item {
     /// Whether it, or something in it, can be downloaded to this server from a linked one (admins:
     /// `GET /items/{id}/copy` says what).
     pub can_copy: bool,
+    /// Movies, shows, albums and artists, for owners and admins: whether it is monitored (a
+    /// title's wanted entry searched, an artist followed for new albums). Null otherwise.
+    #[sqlx(default)]
+    pub monitored: Option<bool>,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -589,7 +593,7 @@ fn item_columns() -> String {
     CASE WHEN i.kind = 'station' THEN (SELECT st.directory_id FROM stations st WHERE st.item_id = i.id) END AS directory_id,
     CASE WHEN i.kind = 'mix' THEN (SELECT m.rules FROM mixes m WHERE m.item_id = i.id) END AS mix_rules, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
     {track_gain} AS track_gain, {album_gain} AS album_gain,
-    {CAN_DOWNLOAD} AS can_download, {can_copy} AS can_copy,
+    {CAN_DOWNLOAD} AS can_download, {can_copy} AS can_copy, {MONITORED} AS monitored,
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count,
     CASE WHEN i.kind IN ('show', 'season') THEN {PLAYED} ELSE s.last_played_at END AS last_played_at,
@@ -603,6 +607,19 @@ fn item_columns() -> String {
         unwatched_under!(),
     )
 }
+
+/// Whether item `i` is monitored, for an owner or admin bound as `?1`: as `GET /items/{id}/monitoring`
+/// says (a show without a TVmaze id isn't, until it's monitored and gets one).
+const MONITORED: &str = "CASE WHEN i.kind IN ('movie', 'show', 'album', 'artist')
+        AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND u.role IN ('owner', 'admin'))
+    THEN CASE i.kind
+        WHEN 'artist' THEN EXISTS (SELECT 1 FROM monitored_artists m
+            WHERE m.mbid = json_extract(i.external_ids, '$.musicbrainz'))
+        ELSE EXISTS (SELECT 1 FROM wanted w WHERE w.kind = i.kind AND w.monitor != 'none'
+            AND w.provider = CASE i.kind WHEN 'movie' THEN 'tmdb' WHEN 'album' THEN 'musicbrainz' ELSE 'tvmaze' END
+            AND w.provider_id = json_extract(i.external_ids, CASE i.kind WHEN 'movie' THEN '$.tmdb'
+                WHEN 'album' THEN '$.musicbrainz' ELSE '$.tvmaze' END))
+    END END";
 
 /// Column `field` of `i` in the person's language (`tr`), unless an admin edited it by hand.
 fn translated(field: &str) -> String {
