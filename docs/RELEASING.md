@@ -94,6 +94,21 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    written by `scripts/updater-json.mjs` from the bundles' signatures) → website deployed with
    links to it. Installed desktop apps see the update at their next start and offer to install
    it; Lithium Server apps install it on their own when nobody is watching.
+4. **App Review demo server**: once the release is published, and before sending an iPhone or
+   Apple TV build to App Review, put the demo server on the same version. Reviewers sign in to
+   it (address and review account in App Store Connect → the version → App Review Information),
+   and an app newer than its server shows them errors. It's the VPS `76.13.156.94`, user `root`, key
+   `~/.ssh/lithium-demo`. The systemd service `lithium-demo` runs `/opt/lithium/current`, a
+   link into `/opt/lithium/releases/`:
+   ```sh
+   cd /opt/lithium/releases && curl -fsSLO https://github.com/Element-3-Labs/lithium/releases/download/v<version>/lithium-server-<version>-x86_64-unknown-linux-gnu.tar.gz
+   tar xzf lithium-server-<version>-*.tar.gz && rm lithium-server-<version>-*.tar.gz && chown -R lithium:lithium .
+   systemctl stop lithium-demo && rm -rf /opt/lithium/data-backup && cp -a /opt/lithium/data /opt/lithium/data-backup
+   ln -sfn /opt/lithium/releases/lithium-server-<version>-x86_64-unknown-linux-gnu /opt/lithium/current && systemctl start lithium-demo
+   ```
+   Then check: `http://76.13.156.94:8730/api/v1/health` gives the new version, and the review
+   account signs in and sees the Films and Music libraries. To go back, point `current` at the
+   old release and copy `data-backup` back.
 
 A push to `env/production` without a new version runs the tests and every e2e script, then
 deploys the website; the apps aren't rebuilt. **Only the website changed?** Skip all that:
