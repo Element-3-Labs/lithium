@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatRuntime, formatSpeed, copyStatus, plural, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, ListChecks, ListX, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, ListChecks, ListX, Magnet, Pause, Play, Plus, RadioTower, RefreshCw, Replace, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CopyBar, CopyControls } from '@/components/CopyToServerDialog'
@@ -37,6 +37,7 @@ import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { seedLeft } from '@/lib/seedGoal'
 import { useSelection } from '@/lib/selection'
+import { magnetLink } from '@/lib/downloads'
 import { droppedTorrents } from '@/lib/torrentDrop'
 import { cn } from '@/lib/utils'
 
@@ -66,6 +67,7 @@ const FILTERS: { id: string; label: string; test: (d: Schemas['Download']) => bo
   { id: 'paused', label: 'Paused', test: inState('paused') },
   { id: 'done', label: 'Done', test: inState('completed') },
   { id: 'failed', label: 'Failed', test: inState('failed') },
+  { id: 'stalled', label: 'Stalled', test: (d) => d.stalled_minutes != null },
   // Imported downloads whose title left the wanted list (nothing left to get) are placed.
   { id: 'unplaced', label: 'Not in a library', test: (d) => !d.wanted_id && !d.imported_at },
 ]
@@ -81,6 +83,9 @@ const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b
 const PAUSABLE = ['downloading', 'seeding', 'queued', 'waiting']
 const RESUMABLE = ['paused', 'completed']
 const canResume = (d: Schemas['Download']) => RESUMABLE.includes(d.state) && !d.files_removed
+/** Grabbed for a wanted title and not in a library yet: another release can take its place. */
+const canReplace = (d: Schemas['Download']) => !!d.wanted_id && !d.imported_at
+const canAnnounce = (d: Schemas['Download']) => ['downloading', 'seeding'].includes(d.state)
 const canRecheck = (d: Schemas['Download']) => !d.files_removed && d.state !== 'queued'
 const canPlay = (d: Schemas['Download']) => !d.files_removed && !['failed', 'queued', 'waiting'].includes(d.state)
 /** Why a download can't play now, if it can't. */
@@ -149,6 +154,8 @@ export default function Downloads() {
   const picked = selection.picked.flatMap((p) => downloads.find((d) => d.id === p.id) ?? [])
   /** Removing the picked downloads asks first: with their files or not. */
   const [removingPicked, setRemovingPicked] = useState<{ files: boolean } | null>(null)
+  /** Downloads about to be replaced by another release (after a yes). */
+  const [replacing, setReplacing] = useState<Schemas['Download'][] | null>(null)
 
   async function load() {
     const [torrents, linked] = await Promise.all([unwrap(api().GET('/api/v1/downloads')), unwrap(api().GET('/api/v1/linked-copies'))])
@@ -291,6 +298,20 @@ export default function Downloads() {
   const path = (d: Schemas['Download']) => ({ params: { path: { id: d.id } } })
   const recheck = (d: Schemas['Download']) => run(() => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))))
   const move = (d: Schemas['Download'], by: number) => run(() => unwrap(api().PUT('/api/v1/downloads/{id}/position', { ...path(d), body: { position: Math.max(0, (d.queue_position ?? 0) + by) } })))
+  const announce = (d: Schemas['Download']) =>
+    run(async () => {
+      await unwrap(api().POST('/api/v1/downloads/{id}/announce', path(d)))
+      toast.success(`${d.release_title ?? d.name} is asking for peers`)
+    })
+  async function copyMagnet(d: Schemas['Download']) {
+    try {
+      const { trackers } = await unwrap(api().GET('/api/v1/downloads/{id}/details', path(d)))
+      await navigator.clipboard.writeText(magnetLink(d.info_hash, d.name, trackers))
+      toast.success('Magnet link copied')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
   const limitSpeed = (on: boolean) => run(() => unwrap(api().PUT('/api/v1/settings/downloads', { body: { speed_limited: on } })))
   const completed = downloads.filter((d) => d.completed_at)
   const stillSeeding = completed.filter((d) => d.state === 'seeding').length
@@ -332,7 +353,14 @@ export default function Downloads() {
     picked.some(canRecheck) && { id: 'recheck', label: 'Check files again', icon: RefreshCw, run: () => void each(picked.filter(canRecheck), (d) => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))), 'checking') },
     picked.length > 0 && { id: 'remove', label: 'Remove from list', icon: ListX, run: () => setRemovingPicked({ files: false }) },
     picked.length > 0 && { id: 'delete', label: 'Delete with files', icon: Trash2, run: () => setRemovingPicked({ files: true }) },
+    // Less used: under More when the line is full.
+    picked.some(canAnnounce) && { id: 'announce', label: 'Ask for peers', icon: RadioTower, run: () => void each(picked.filter(canAnnounce), (d) => unwrap(api().POST('/api/v1/downloads/{id}/announce', path(d))), 'announced') },
+    picked.some(canReplace) && { id: 'replace', label: 'Find another release', icon: Replace, run: () => setReplacing(picked.filter(canReplace)) },
   ].filter((b) => !!b)
+  async function replace(list: Schemas['Download'][]) {
+    setReplacing(null)
+    await each(list, (d) => unwrap(api().POST('/api/v1/downloads/{id}/replace', path(d))), 'replaced')
+  }
   async function removePicked(files: boolean) {
     setRemovingPicked(null)
     await each(picked, (d) => unwrap(api().DELETE('/api/v1/downloads/{id}', { params: { path: { id: d.id }, query: { delete_files: files } } })), files ? 'deleted' : 'removed')
@@ -347,7 +375,10 @@ export default function Downloads() {
       d.queue_position != null && { label: 'Move up', icon: ChevronUp, disabled: d.queue_position === 0, run: () => move(d, -1) },
       d.queue_position != null && { label: 'Move down', icon: ChevronDown, disabled: d.queue_position >= unfinished - 1, run: () => move(d, 1) },
       !d.files_removed && { label: 'Check files again', icon: RefreshCw, disabled: !canRecheck(d), run: () => recheck(d) },
+      canAnnounce(d) && { label: 'Ask for peers', icon: RadioTower, run: () => announce(d) },
+      !d.files_removed && { label: 'Copy magnet link', icon: Magnet, run: () => copyMagnet(d) },
       !d.imported_at && { label: d.wanted_id ? 'Change library…' : 'Choose a library…', icon: Library, run: () => setPlacing(d) },
+      canReplace(d) && { label: 'Find another release…', icon: Replace, run: () => setReplacing([d]) },
       { label: 'Remove…', icon: Trash2, destructive: true, run: () => setRemoving(d) },
     ].filter((a) => !!a)
     return actions.map((a) => (
@@ -709,6 +740,23 @@ export default function Downloads() {
             <AlertDialogCancel>Keep them</AlertDialogCancel>
             <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void removeFinished()}>
               Remove completed
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!replacing} onOpenChange={(v) => !v && setReplacing(null)}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{replacing?.length === 1 ? `Find another release for ${replacing[0]!.wanted_title ?? replacing[0]!.name}?` : `Find other releases for ${plural(replacing?.length ?? 0, 'download')}?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {replacing?.length === 1 ? 'This download stops, and its files in the downloads folder are deleted.' : 'They stop, and their files in the downloads folder are deleted.'} Lithium never grabs {replacing?.length === 1 ? 'this release' : 'those releases'} again for {replacing?.length === 1 ? 'this title' : 'these titles'}, and searches your indexers for the next best now.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep {replacing?.length === 1 ? 'it' : 'them'}</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void replace(replacing ?? [])}>
+              Find another release
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

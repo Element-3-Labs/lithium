@@ -2078,6 +2078,54 @@
         "x-admin": true
       }
     },
+    "/api/v1/downloads/{id}/announce": {
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Makes a running download ask its trackers and the DHT for peers now.",
+        "operationId": "announce_download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Announced"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
     "/api/v1/downloads/{id}/destination": {
       "get": {
         "tags": [
@@ -2622,6 +2670,54 @@
         "responses": {
           "204": {
             "description": "Rechecking"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
+    "/api/v1/downloads/{id}/replace": {
+      "post": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Removes a download grabbed for a wanted title, with its files, and searches that title again:\nthe release removed is never grabbed again for it, so the next best one is taken.",
+        "operationId": "replace_download",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Download id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed; the title is searched again"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "404": {
             "description": "",

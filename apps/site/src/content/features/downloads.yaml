@@ -11,6 +11,8 @@ sections:
       - Select several to pause, resume, check, remove or delete them at once
       - Keep sharing until a ratio or a time you choose, then stop
       - Each tracker can have its own sharing rules and upload limit
+      - A stalled download gives way to another release in one step, and Stalled shows them all
+      - Ask a download for peers now, or copy its magnet link
       - Port status explained in plain words, and an optional VPN network interface
     shot: downloads
     alt: The Downloads page with a list of torrents, their progress and speed

@@ -896,6 +896,50 @@ pub async fn resume(
     }
 }
 
+/// Removes a download grabbed for a wanted title, with its files, and searches that title again:
+/// the release removed is never grabbed again for it, so the next best one is taken.
+#[utoipa::path(operation_id = "replace_download", post, path = "/downloads/{id}/replace", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 204, description = "Removed; the title is searched again"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn replace(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    let wanted: Option<Option<i64>> = sqlx::query_scalar(
+        "SELECT wanted_id FROM downloads WHERE id = ? AND coalesce(purpose, '') != 'stream'",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let wanted = wanted.ok_or(ApiError::NotFound)?.ok_or_else(|| {
+        ApiError::BadRequest("only a download grabbed for a wanted title can be replaced".into())
+    })?;
+    state.torrents.remove(id, true).await?;
+    state
+        .monitor
+        .request(&state, crate::acquire::monitor::Job::Entry(wanted));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Makes a running download ask its trackers and the DHT for peers now.
+#[utoipa::path(operation_id = "announce_download", post, path = "/downloads/{id}/announce", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 204, description = "Announced"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn announce(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    match state.torrents.announce(id).await? {
+        None => Err(ApiError::NotFound),
+        Some(false) => Err(ApiError::BadRequest(
+            "only a running download can ask for peers".into(),
+        )),
+        Some(true) => Ok(StatusCode::NO_CONTENT),
+    }
+}
+
 /// Removes a download; its files stay unless `delete_files` is set.
 #[utoipa::path(operation_id = "remove_download", delete, path = "/downloads/{id}", tag = "acquisition",
     params(("id" = i64, Path, description = "Download id"), RemoveQuery),

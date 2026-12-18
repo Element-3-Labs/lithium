@@ -1573,6 +1573,32 @@ impl Engine {
         )
     }
 
+    /// Makes running download `id` announce itself to its trackers and the DHT again. `None`: no
+    /// such download; `Some(false)`: it isn't running (paused, waiting, failed).
+    pub async fn announce(self: &Arc<Self>, id: i64) -> Result<Option<bool>> {
+        let state: Option<String> = sqlx::query_scalar("SELECT state FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?;
+        let Some(state) = state else {
+            return Ok(None);
+        };
+        if !matches!(state.as_str(), "downloading" | "seeding") {
+            return Ok(Some(false));
+        }
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(Some(false));
+        };
+        if !handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Live(_))) {
+            return Ok(Some(false));
+        }
+        // shortcut: librqbit 9.1 has no reannounce call; pausing and resuming restarts the
+        // torrent's tracker and DHT announces. A real one needs an upstream API.
+        session.pause(&handle).await?;
+        session.unpause(&handle).await?;
+        Ok(Some(true))
+    }
+
     pub async fn resume_download(self: &Arc<Self>, id: i64) -> Result<bool> {
         let Some((session, handle)) = self.handle(id).await? else {
             return Ok(false);

@@ -209,6 +209,16 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
         .path()
         .join("Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
     assert_eq!(std::fs::read(&file).unwrap(), content);
+    // Asking for peers: it announces again and keeps seeding.
+    let announce = format!("/api/v1/downloads/{id}/announce");
+    assert_eq!(
+        call(&app, Method::POST, &announce, Some(&owner), None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    state.torrents.tick().await.unwrap();
+    assert_eq!(list(&app, &owner).await["downloads"][0]["state"], "seeding");
     // Its indexer caps uploads: the download is added again with the cap, and still seeds.
     sqlx::query("UPDATE indexers SET upload_limit = 100 WHERE name = 'Example Tracker'")
         .execute(&state.db)

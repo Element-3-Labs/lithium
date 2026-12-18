@@ -97,6 +97,8 @@ export const coverage: Record<string, Coverage> = {
   'Grab the best match': ['grab'],
   'Languages per source': ['wanted-episodes', 'streaming'],
   'Streaming allowed, per source': ['streaming'],
+  'Find another release': ['downloads-fix'],
+  'Ask for peers, copy the magnet': ['downloads-fix'],
   'Media types per source': ['indexer-media', 'library-indexers'],
   'Sources per library': ['library-indexers', 'streaming'],
   'Wanted, on your schedule': ['wanted-episodes'],
