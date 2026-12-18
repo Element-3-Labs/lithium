@@ -328,6 +328,8 @@ const SCRIPTS = {
     serverEnv: () => ({ HTTPS_PROXY: 'http://127.0.0.1:9', LITHIUM_NOTIFY_QUIET_SECS: '2' }),
     env: (c) => ({ FOLDER: join(c.out, 'media'), MEDIA: c.fixture.media }),
   },
+  // Its shows and songs are made from the fixture's clip and ffmpeg, in an empty folder.
+  'one-of-each': { servers: ['owner'], serverEnv: () => ({ HTTPS_PROXY: 'http://127.0.0.1:9' }), env: (c) => ({ FOLDER: join(c.out, 'media'), MEDIA: c.fixture.media }) },
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'now-playing': golden1,
   'now-playing-gestures': golden1,

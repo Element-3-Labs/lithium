@@ -278,6 +278,9 @@ async fn mb_artist(State(mock): State<Mock>, Query(q): Q) -> Response {
     let artists = if q.get("query").is_some_and(|s| s == "artist:\"Daft Punk\"") {
         json!([{ "id": "mb-daft", "name": "Daft Punk", "score": 100, "disambiguation": "French duo",
             "life-span": { "begin": "1993" } }])
+    } else if q.get("query").is_some_and(|s| s == "artist:\"Pink\"") {
+        // A search hit on a word of the name, not the artist tagged.
+        json!([{ "id": "mb-floyd", "name": "Pink Floyd", "sort-name": "Pink Floyd", "score": 100 }])
     } else {
         json!([])
     };
@@ -746,6 +749,21 @@ async fn music_without_any_picture_gets_a_drawn_cover() {
         .unwrap();
     let svg = String::from_utf8(body.to_vec()).unwrap();
     assert!(svg.contains(">Lost &amp; Tapes<"), "{svg}");
+}
+
+#[tokio::test]
+async fn an_artist_is_not_matched_to_another_name() {
+    let f = fixture().await;
+    let (id, _media) = f
+        .library("music", &["Pink/Funhouse/01 - So What.mp3"])
+        .await;
+    let artist = &f.top(id).await[0];
+    assert_eq!(artist["title"], "Pink");
+    assert_ne!(
+        artist["metadata_status"], "matched",
+        "Pink isn't Pink Floyd"
+    );
+    assert_eq!(artist["external_ids"], json!({}));
 }
 
 #[tokio::test]

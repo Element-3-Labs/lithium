@@ -113,6 +113,7 @@ export const catalog: Group[] = [
     features: [
       { title: 'Folders and network shares', text: 'Add folders on this computer or SMB shares from your NAS, with a connection test.', href: '/features/library/' },
       { title: 'Automatic matching', text: 'TMDB, TVmaze and MusicBrainz, with scores from IMDb, Rotten Tomatoes and Metacritic.', href: '/features/library/' },
+      { title: 'One show, one artist', text: 'A show is its folder, however its files are named, and an artist is one however the tags write them (accents, “The”, “feat.”). Duplicates already there merge, watch state and all.', href: '/features/library/' },
       { title: 'Scores for the whole library', text: 'IMDb, Rotten Tomatoes and Metacritic filled in with a free OMDb key, a little each day, kept fresh.', href: '/features/library/' },
       { title: 'Sort by the score you trust', text: 'Rate a library by one source, sort by Rotten Tomatoes, or keep only fresh titles.', href: '/features/library/' },
       { title: 'Rating icons', text: 'Scores shown as small icons or as names, your choice.', href: '/features/library/' },

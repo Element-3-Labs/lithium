@@ -27,8 +27,17 @@ static EPISODE_SXE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)(?:^|[^a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})").unwrap());
 static EPISODE_NXN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|[^0-9])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)").unwrap());
-static SEASON_FOLDER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(?:season[ ._-]*\d+|s\d{1,2}|specials)$").unwrap());
+/// "Season 2", "S02", "Specials", and "Saison 2", "Staffel 2", "Temporada 2"… after a show's name
+/// or not ("Le laboratoire de Dexter Saison3").
+static SEASON_FOLDER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:(?:.*[ ._-])?(?:season|saison|staffel|temporada|stagione|seizoen|sezon|säsong|sæson|sesong|kausi)[ ._-]*\d+|s\d{1,2}|specials)$",
+    )
+    .unwrap()
+});
+/// Words that start a featured artist: "Daft Punk feat. Romanthony".
+static FEATURING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\s+[(\[]?(?:feat|ft|featuring)(?:\.|\s)").unwrap());
 /// "02 - Title", "E02", "Episode 2": an episode number leading a file name inside a season folder.
 static EPISODE_LEADING: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:e|ep|episode)?[ ._-]*(\d{1,3})(?:$|[ ._-])").unwrap());
@@ -149,10 +158,14 @@ pub fn parse_episode(rel: &Path) -> Option<Episode> {
             let season = if specials {
                 0
             } else {
-                folder
-                    .trim_start_matches(|c: char| !c.is_ascii_digit())
-                    .parse()
-                    .ok()?
+                let digits = folder.len()
+                    - folder
+                        .chars()
+                        .rev()
+                        .take_while(char::is_ascii_digit)
+                        .map(char::len_utf8)
+                        .sum::<usize>();
+                folder[digits..].parse().ok()?
             };
             (0, season, caps[1].parse().ok()?)
         }
@@ -160,15 +173,26 @@ pub fn parse_episode(rel: &Path) -> Option<Episode> {
     let season = if specials { 0 } else { season };
 
     let from_name = trim_title(&name[..start]);
-    let show = if !from_name.is_empty() {
-        from_name
-    } else {
-        let folder = if season_folder.is_some() {
-            folders.get(1)
-        } else {
-            folders.first()
-        };
-        trim_title(&clean(folder?))
+    // In a season folder, the folder above is the show, however its files are named:
+    // "Bluey/Season 1/Bluey.S01E01.mkv" and "Bluey/Season 3/Bluey.2018.S03E01.mkv" are one show.
+    let show_folder = match season_folder {
+        Some(_) => folders.get(1),
+        None => folders.first(),
+    }
+    .map(|f| trim_title(&clean(f)))
+    .filter(|f| !f.is_empty() && !SEASON_FOLDER.is_match(f));
+    let show = match show_folder {
+        Some(folder) if season_folder.is_some() => folder,
+        // Files right in a show's folder: the folder when the files are named after it, year or not.
+        Some(folder)
+            if from_name.is_empty()
+                || normalize(&title_and_year(&from_name).title) == normalize(&folder)
+                || normalize(&from_name) == normalize(&folder) =>
+        {
+            folder
+        }
+        _ if !from_name.is_empty() => from_name,
+        _ => return None,
     };
     (!show.is_empty()).then_some(Episode {
         show,
@@ -213,6 +237,41 @@ pub fn sort_title(title: &str) -> String {
         }
     }
     lower
+}
+
+/// A show's name split into its title and a year at its end: "Fargo (2014)" is "Fargo", 2014.
+pub fn show_title(show: &str) -> Movie {
+    title_and_year(show)
+}
+
+/// An artist's identity key: one artist however the tags write them, so "Céline Dion" and
+/// "Celine Dion", "The Fugees" and "Fugees", or "Jessie J ft. Brandy" and "Jessie J" are one.
+pub fn artist_key(name: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    let main = FEATURING.find(name).map_or(name, |m| &name[..m.start()]);
+    let key = normalize(
+        &main
+            .nfd()
+            .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+            .collect::<String>(),
+    );
+    match key.strip_prefix("the ") {
+        Some(rest) if !rest.is_empty() => rest.to_owned(),
+        _ => key,
+    }
+}
+
+/// Whether an artist key from a tag, `tagged`, names the artist keyed `name`: first, as in
+/// "pentatonix lang lang", or in another word order, as in "ronson mark".
+pub fn names_artist(tagged: &str, name: &str) -> bool {
+    let words = |s: &str| s.split(' ').map(str::to_owned).collect::<Vec<_>>();
+    let (tagged, name) = (words(tagged), words(name));
+    let sorted = |mut v: Vec<String>| {
+        v.sort();
+        v
+    };
+    !name.is_empty()
+        && (tagged.starts_with(&name) || sorted(tagged.clone()) == sorted(name.clone()))
 }
 
 /// Identity key: lowercase alphanumerics separated by single spaces.
@@ -459,6 +518,29 @@ mod tests {
             // A show named with a number is still its own folder.
             ("24/S02E01.mkv", ep("24", 2, 1)),
             ("S01E04.mkv", None),
+            // The season folder's show, whatever the files say.
+            (
+                "Bluey/Season 3/Bluey.2018.S03E01.MULTi.1080p.WEB.H264-FW.mkv",
+                ep("Bluey", 3, 1),
+            ),
+            (
+                "Bluey/Season 1/Bluey.S01.E01.VFF.1080p.WEBRIP.H264.mp4",
+                ep("Bluey", 1, 1),
+            ),
+            (
+                "Le laboratoire de Dexter/Le laboratoire de dexter/Le laboratoire de Dexter Saison3/3x01 - Nickel Chrome.avi",
+                ep("Le laboratoire de dexter", 3, 1),
+            ),
+            (
+                "Kaamelott/Saison 2/05 - Le Sort perdu.mkv",
+                ep("Kaamelott", 2, 5),
+            ),
+            ("Dark/Staffel 1/Dark.S01E02.mkv", ep("Dark", 1, 2)),
+            // Right in the show's folder: named after it, with a year or not.
+            ("Bluey/Bluey.2018.S03E01.mkv", ep("Bluey", 3, 1)),
+            // A folder of several shows keeps each file's own show.
+            ("Misc/Fargo.S01E01.mkv", ep("Fargo", 1, 1)),
+            ("Doctor.Who.2005.S01E01.mkv", ep("Doctor Who 2005", 1, 1)),
         ];
         for (path, expected) in cases {
             assert_eq!(parse_episode(&p(path)), expected, "{path}");
@@ -531,5 +613,34 @@ mod tests {
         assert_eq!(sort_title("Theory"), "theory");
         assert_eq!(normalize("The Office (US)"), "the office us");
         assert_eq!(normalize("Amélie: Part 2!"), "amélie part 2");
+        assert_eq!(show_title("Fargo (2014)"), movie("Fargo", Some(2014)));
+        assert_eq!(show_title("Bluey"), movie("Bluey", None));
+        assert_eq!(show_title("1923"), movie("1923", None));
+        for (name, key) in [
+            ("Céline Dion", "celine dion"),
+            ("Celine Dion", "celine dion"),
+            ("The Fugees", "fugees"),
+            ("Fugees", "fugees"),
+            ("Jessie J ft. Brandy", "jessie j"),
+            ("Linkin Park feat. Jay-Z", "linkin park"),
+            ("Daft Punk (feat. Romanthony)", "daft punk"),
+            ("No Doubt Featuring Busy Signal", "no doubt"),
+            ("The The", "the"),
+            ("Simon & Garfunkel", "simon garfunkel"),
+            ("Fifty Fifty", "fifty fifty"),
+        ] {
+            assert_eq!(artist_key(name), key, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_tag_names_its_artist_first_or_reordered() {
+        assert!(names_artist("pentatonix lang lang", "pentatonix"));
+        assert!(names_artist("ronson mark", "mark ronson"));
+        assert!(names_artist("jessie j", "jessie j"));
+        assert!(!names_artist("the weeknd ariana grande", "ariana grande"));
+        assert!(!names_artist("pink", "pink floyd"));
+        assert!(!names_artist("artista desconhecido", "oasis"));
+        assert!(!names_artist("pinkerton", "pink"));
     }
 }

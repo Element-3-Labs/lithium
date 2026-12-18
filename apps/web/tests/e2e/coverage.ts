@@ -72,6 +72,7 @@ export const coverage: Record<string, Coverage> = {
   'Pinned playlists': ['playlists', 'sidebar'],
   'Folders and network shares': ['smoke', 'first-launch', 'shares'],
   'Automatic matching': ['smoke', 'search-people'],
+  'One show, one artist': ['one-of-each'],
   'Scores for the whole library': ['scores'],
   'Sort by the score you trust': ['scores'],
   'Rating icons': ['your-settings'],

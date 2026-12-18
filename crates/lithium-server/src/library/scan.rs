@@ -798,6 +798,10 @@ impl Scanner {
             }
         }
         remove_orphans(&mut tx, library_id).await?;
+        let merged = super::merge::regroup(&mut tx, library_id).await?;
+        if merged > 0 {
+            info!(library_id, merged, "merged duplicate shows or artists");
+        }
         for (folder_id, dirs) in &walked_dirs {
             store_dirs(&mut tx, *folder_id, dirs).await?;
         }
@@ -1403,13 +1407,18 @@ fn chain(kind: LibraryKind, file: &Found) -> Option<Vec<Node>> {
                 format!("Season {}", ep.season)
             };
             Some(vec![
-                node(
-                    ItemKind::Show,
-                    ep.show.clone(),
-                    parse::normalize(&ep.show),
-                    None,
-                    None,
-                ),
+                {
+                    // "Fargo (2014)" is Fargo, from 2014; the key keeps the year, so two shows of
+                    // one name in their own folders stay two.
+                    let named = parse::show_title(&ep.show);
+                    node(
+                        ItemKind::Show,
+                        named.title,
+                        parse::normalize(&ep.show),
+                        named.year,
+                        None,
+                    )
+                },
                 node(
                     ItemKind::Season,
                     season_title,
@@ -1446,7 +1455,7 @@ fn music_chain(rel: &Path, tags: Tags, path: &Path) -> Vec<Node> {
     vec![
         Node {
             kind: ItemKind::Artist,
-            key: parse::normalize(&track.artist),
+            key: parse::artist_key(&track.artist),
             title: track.artist,
             year: None,
             index: None,

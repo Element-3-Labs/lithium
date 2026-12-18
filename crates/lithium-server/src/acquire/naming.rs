@@ -435,9 +435,12 @@ pub fn recognized(path: &str, naming: &Naming, kind: &str) -> bool {
             && (movie.year.is_none() || movie.year == naming.year);
     }
     parse::parse_episode(path).is_some_and(|e| {
+        let show = parse::show_title(&e.show);
         Some(e.season) == naming.season
             && naming.episodes.first() == Some(&e.episode)
-            && parse::normalize(&e.show) == parse::normalize(&naming.title)
+            && (parse::normalize(&show.title) == parse::normalize(&naming.title)
+                || parse::normalize(&e.show) == parse::normalize(&naming.title))
+            && (show.year.is_none() || show.year == naming.year)
     })
 }
 

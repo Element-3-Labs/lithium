@@ -20,6 +20,10 @@ struct ArtistSearch {
 struct Artist {
     id: String,
     name: String,
+    #[serde(rename = "sort-name")]
+    sort_name: Option<String>,
+    #[serde(default)]
+    aliases: Vec<Named>,
     score: Option<i64>,
     disambiguation: Option<String>,
     #[serde(rename = "life-span")]
@@ -163,6 +167,34 @@ pub async fn artist_candidates(http: &Http, name: &str) -> Result<Vec<Matched>> 
             }
         })
         .collect())
+}
+
+/// The artists a scan's tag names, as [`trusted`] results: an artist whose name, sort name or
+/// an alias the tag gives first ("Pentatonix & Lang Lang") or reordered ("Ronson, Mark"). A
+/// search hit on another word ("Pink" for Pink Floyd, "Artista desconhecido" for Oasis) isn't.
+pub async fn tagged_artist(http: &Http, tag: &str) -> Result<Vec<Matched>> {
+    use crate::library::parse::{artist_key, names_artist};
+    let query = format!("artist:{}", quote(tag));
+    let search: ArtistSearch = get(http, "/artist", &[("query", &query), ("limit", "10")])
+        .await?
+        .unwrap_or_default();
+    let tagged = artist_key(tag);
+    Ok(trusted(
+        search
+            .artists
+            .into_iter()
+            .filter(|a| {
+                std::iter::once(&a.name)
+                    .chain(&a.sort_name)
+                    .chain(a.aliases.iter().map(|n| &n.name))
+                    .any(|name| names_artist(&tagged, &artist_key(name)))
+            })
+            .map(|a| Matched {
+                popularity: a.score.unwrap_or(100) as f64,
+                ..artist_match(a)
+            })
+            .collect(),
+    ))
 }
 
 /// Albums (release groups) by title, restricted to the artist's MusicBrainz id when known.

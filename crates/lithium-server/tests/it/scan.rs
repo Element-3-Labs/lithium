@@ -622,3 +622,189 @@ async fn targeted_scans_index_only_their_folders() {
     let season = f.children(&lost).await.remove(0);
     assert_eq!(f.children(&season).await.len(), 2);
 }
+
+#[tokio::test]
+async fn a_show_named_two_ways_is_one_show_and_older_duplicates_merge() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    touch(
+        media.path(),
+        "Bluey/Season 1/Bluey.S01.E01.VFF.1080p.WEBRIP.H264.mp4",
+    );
+    touch(
+        media.path(),
+        "Bluey/Season 3/Bluey.2018.S03E01.MULTi.1080p.WEB.H264-FW.mkv",
+    );
+    touch(
+        media.path(),
+        "Dexter/Dexter/Dexter Saison1/1x01 - Pilote.avi",
+    );
+    touch(
+        media.path(),
+        "Dexter/Dexter/Dexter Saison3/3x01 - Nickel Chrome.avi",
+    );
+    let id = f.library("shows", &[media.path()]).await;
+    let shows = f.top(id).await;
+    assert_eq!(
+        titles(&shows),
+        ["Bluey", "Dexter"],
+        "a new scan makes one of each"
+    );
+    assert_eq!(
+        titles(&f.children(&shows[1]).await),
+        ["Season 1", "Season 3"]
+    );
+
+    // A library scanned before this: Bluey's season 3 under "Bluey 2018", watched, rated and in a playlist.
+    let db = &f.state.db;
+    let bluey = shows[0]["id"].as_i64().unwrap();
+    let season3: i64 =
+        sqlx::query_scalar("SELECT id FROM items WHERE parent_id = ? AND match_key = '3'")
+            .bind(bluey)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    let old: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, metadata_status)
+         VALUES (?, 'show', 'Bluey', 'bluey', 'bluey 2018', '2020-01-01T00:00:00Z', 'pending') RETURNING id",
+    )
+    .bind(id)
+    .fetch_one(db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE items SET parent_id = ? WHERE id = ?")
+        .bind(old)
+        .bind(season3)
+        .execute(db)
+        .await
+        .unwrap();
+    let episode: i64 = sqlx::query_scalar("SELECT id FROM items WHERE parent_id = ?")
+        .bind(season3)
+        .fetch_one(db)
+        .await
+        .unwrap();
+    let mark = call(
+        &f.app,
+        Method::PUT,
+        &format!("/api/v1/items/{episode}/watched"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert!(mark.status().is_success());
+    sqlx::query(
+        "INSERT INTO user_ratings (user_id, item_id, rating, rated_at)
+         SELECT id, ?, 8, '2026-01-01T00:00:00Z' FROM users",
+    )
+    .bind(old)
+    .execute(db)
+    .await
+    .unwrap();
+    assert_eq!(titles(&f.top(id).await), ["Bluey", "Bluey", "Dexter"]);
+
+    let report = f.state.scanner.scan(id).await.unwrap();
+    assert_eq!(report.added, 0);
+    let shows = f.top(id).await;
+    assert_eq!(
+        titles(&shows),
+        ["Bluey", "Dexter"],
+        "the duplicate is merged"
+    );
+    let bluey = &shows[0];
+    assert_eq!(titles(&f.children(bluey).await), ["Season 1", "Season 3"]);
+    assert_eq!(
+        bluey["unwatched_count"], 1,
+        "the watched episode stays watched"
+    );
+    let rated: i64 = sqlx::query_scalar("SELECT count(*) FROM user_ratings WHERE item_id = ?")
+        .bind(bluey["id"].as_i64())
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert_eq!(rated, 1, "the rating follows");
+    let added: String = sqlx::query_scalar("SELECT added_at FROM items WHERE id = ?")
+        .bind(bluey["id"].as_i64())
+        .fetch_one(db)
+        .await
+        .unwrap();
+    assert!(added.starts_with("2020"), "the earliest added date stays");
+}
+
+#[tokio::test]
+async fn an_artist_tagged_with_a_guest_joins_the_artist() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    touch(
+        media.path(),
+        "Celine Dion/Falling into You/01 - It's All Coming Back.mp3",
+    );
+    touch(
+        media.path(),
+        "Céline Dion/D'eux/01 - Pour que tu m'aimes encore.mp3",
+    );
+    touch(media.path(), "The Fugees/The Score/01 - Ready or Not.mp3");
+    touch(
+        media.path(),
+        "Fugees/Blunted on Reality/01 - Nappy Heads.mp3",
+    );
+    let id = f.library("music", &[media.path()]).await;
+    let artists = f.top(id).await;
+    assert_eq!(
+        artists.len(),
+        2,
+        "accents and a leading The don't split an artist: {:?}",
+        titles(&artists)
+    );
+
+    // Artists a scan keeps apart by their tags, matched to the same MusicBrainz artist.
+    for (folder, title, mbid) in [
+        ("Pentatonix", "Pentatonix", "mb-ptx"),
+        ("Pentatonix & Lang Lang", "Pentatonix", "mb-ptx"),
+        ("Ronson, Mark", "Mark Ronson", "mb-ronson"),
+        ("Mark Ronson", "Mark Ronson", "mb-ronson"),
+        ("Pink Floyd", "Pink Floyd", "mb-floyd"),
+        // A wrong match keeps its own row.
+        ("Pink", "Pink Floyd", "mb-floyd"),
+    ] {
+        touch(
+            media.path(),
+            &format!("{folder}/{folder} album/01 - Song.mp3"),
+        );
+        f.state.scanner.scan(id).await.unwrap();
+        sqlx::query(
+            "UPDATE items SET title = ?, metadata_status = 'matched', external_ids = json_object('musicbrainz', ?)
+              WHERE kind = 'artist' AND match_key = ?",
+        )
+        .bind(title)
+        .bind(mbid)
+        .bind(lithium_server::library::parse::artist_key(folder))
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    }
+    f.state.scanner.scan(id).await.unwrap();
+    let mut names = titles(&f.top(id).await);
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "Céline Dion",
+            "Mark Ronson",
+            "Pentatonix",
+            "Pink Floyd",
+            "Pink Floyd",
+            "The Fugees"
+        ]
+    );
+    let pentatonix = f
+        .top(id)
+        .await
+        .into_iter()
+        .find(|a| a["title"] == "Pentatonix")
+        .unwrap();
+    assert_eq!(
+        f.children(&pentatonix).await.len(),
+        2,
+        "its albums move with it"
+    );
+}

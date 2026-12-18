@@ -8,6 +8,7 @@ sections:
     body: Create a library for each kind of media and add one or more folders to it, on this computer, on a NAS or on a network share. Lithium watches them and picks up new files on its own.
     points:
       - Recognizes titles, years, seasons, episodes and albums from file names
+      - One show per show folder and one artist however the tags spell them, with duplicates merged on their own
       - Posters, backdrops, cast, ratings and track lists from TMDB, TVmaze and MusicBrainz
       - Fix a wrong match in two clicks, or set your own artwork
       - Edit any title's info by hand, locked so refreshes keep it, with your own tags

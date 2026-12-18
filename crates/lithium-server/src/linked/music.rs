@@ -107,7 +107,7 @@ async fn place_album(
     let artist = match find_artist(tx, target, &from.artist).await? {
         Some(id) => id,
         None => {
-            let key = parse::normalize(&from.artist.title);
+            let key = parse::artist_key(&from.artist.title);
             make(tx, target, None, "artist", &from.artist, &key).await?
         }
     };
@@ -169,7 +169,7 @@ async fn find_artist(
          ORDER BY coalesce(json_extract(external_ids, '$.musicbrainz') = ?3, 0) DESC, id LIMIT 1",
     )
     .bind(target)
-    .bind(parse::normalize(&artist.title))
+    .bind(parse::artist_key(&artist.title))
     .bind(artist.external_ids.get("musicbrainz"))
     .fetch_optional(&mut **tx)
     .await?)

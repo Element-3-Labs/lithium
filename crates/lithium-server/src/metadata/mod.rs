@@ -1576,9 +1576,7 @@ impl Agent {
                 wanted.year = year.or(item.year);
                 tvmaze::search_shows(&self.http, &query).await?
             }
-            ItemKind::Artist => {
-                musicbrainz::trusted(musicbrainz::artist_candidates(&self.http, &item.title).await?)
-            }
+            ItemKind::Artist => musicbrainz::tagged_artist(&self.http, &item.title).await?,
             ItemKind::Album => {
                 let artist: Option<(String, Option<String>)> =
                     sqlx::query_as("SELECT title, provider_id FROM items WHERE id = ?")
@@ -1797,6 +1795,25 @@ impl Agent {
         .execute(&self.db)
         .await?;
         debug!(item_id, title = matched.title, "metadata matched");
+        // An artist tagged with a guest ("Pentatonix & Lang Lang") joins the artist it matched.
+        let library: Option<i64> = sqlx::query_scalar(
+            "SELECT library_id FROM items WHERE id = ? AND kind = 'artist' AND parent_id IS NULL",
+        )
+        .bind(item_id)
+        .fetch_optional(&self.db)
+        .await?;
+        if let Some(library) = library {
+            let mut tx = crate::db::begin_write(&self.db).await?;
+            crate::library::merge::same_artists(&mut tx, library).await?;
+            tx.commit().await?;
+        }
+        if !sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM items WHERE id = ?)")
+            .bind(item_id)
+            .fetch_one(&self.db)
+            .await?
+        {
+            return Ok(());
+        }
         self.queue_nfo(item_id).await
     }
 
