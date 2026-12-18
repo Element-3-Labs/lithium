@@ -162,6 +162,10 @@ pub async fn import(state: &AppState, download_id: i64) -> Result<()> {
     .bind(download_id)
     .execute(&state.db)
     .await?;
+    if error.is_none() {
+        // Before its wanted entry can be finished and gone.
+        crate::notify::sources::downloaded(state, download_id).await?;
+    }
     let wanted_id: Option<i64> = sqlx::query_scalar("SELECT wanted_id FROM downloads WHERE id = ?")
         .bind(download_id)
         .fetch_optional(&state.db)

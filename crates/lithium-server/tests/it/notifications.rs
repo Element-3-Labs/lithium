@@ -658,6 +658,39 @@ async fn requests_tell_who_asked_and_admins() {
     );
 }
 
+/// A download for a wanted movie (`season` None), else for episodes of a wanted show.
+async fn wanted_download(
+    state: &AppState,
+    library: i64,
+    title: &str,
+    season: Option<(i64, &str)>,
+) -> i64 {
+    let kind = if season.is_some() { "show" } else { "movie" };
+    let wanted: i64 = sqlx::query_scalar(
+        "INSERT INTO wanted (library_id, kind, provider, provider_id, title, added_at)
+         VALUES (?, ?, 'tmdb', ?, ?, '2026-01-01T00:00:00Z')
+         ON CONFLICT (kind, provider, provider_id) DO UPDATE SET title = excluded.title RETURNING id",
+    )
+    .bind(library)
+    .bind(kind)
+    .bind(title)
+    .bind(title)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query_scalar(
+        "INSERT INTO downloads (info_hash, name, source, added_at, wanted_id, season, episodes)
+         VALUES (hex(randomblob(20)), ?, 'magnet:?xt=urn:btih:x', '2026-01-01T00:00:00Z', ?, ?, ?) RETURNING id",
+    )
+    .bind(format!("{title}.mkv"))
+    .bind(wanted)
+    .bind(season.map(|(s, _)| s))
+    .bind(season.map(|(_, e)| e))
+    .fetch_one(&state.db)
+    .await
+    .unwrap()
+}
+
 #[tokio::test]
 async fn scans_and_downloads_tell_who_they_concern() {
     let (state, app, owner, url, got, _data) = setup().await;
@@ -729,12 +762,9 @@ async fn scans_and_downloads_tell_who_they_concern() {
         &json!({ "type": "library.scan", "data": { "library_id": hidden, "state": "failed", "error": "folder gone" } }),
     )
     .await;
-    let download: i64 = sqlx::query_scalar(
-        "INSERT INTO downloads (info_hash, name, source, added_at) VALUES ('x', 'Dune.2021.mkv', 'magnet:?xt=urn:btih:x', '2026-01-01T00:00:00Z') RETURNING id",
-    )
-    .fetch_one(&state.db)
-    .await
-    .unwrap();
+    let download = wanted_download(&state, shows, "Dune", None).await;
+    // The import records what it brought, then says it's done.
+    notify::sources::downloaded(&state, download).await.unwrap();
     for (kind, error) in [
         ("download.imported", Value::Null),
         ("download.stalled", Value::Null),
@@ -999,12 +1029,9 @@ async fn server_channels_carry_what_they_chose_once() {
         &json!({ "type": "metadata.updated", "data": { "library_id": shows } }),
     )
     .await;
-    let download: i64 = sqlx::query_scalar(
-        "INSERT INTO downloads (info_hash, name, source, added_at) VALUES ('x', 'Dune.2021.mkv', 'magnet:?xt=urn:btih:x', '2026-01-01T00:00:00Z') RETURNING id",
-    )
-    .fetch_one(&state.db)
-    .await
-    .unwrap();
+    let download = wanted_download(&state, shows, "Dune", None).await;
+    // The import records what it brought, then says it's done.
+    notify::sources::downloaded(&state, download).await.unwrap();
     notify::sources::on_event(
         &state,
         &json!({ "type": "download.imported", "data": { "id": download } }),
@@ -1706,5 +1733,63 @@ async fn a_title_arriving_in_parts_is_told_once() {
     assert!(
         again.iter().all(|t| !t.contains("episode.new")),
         "{again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_shows_downloads_are_told_together_naming_their_episodes() {
+    let (mut state, app, owner, url, got, _data) = setup().await;
+    state.notify = Arc::new(Notifier {
+        retry_after: Duration::ZERO,
+        local_ok: true,
+        quiet: Duration::from_secs(2),
+        ..Notifier::default()
+    });
+    let shows =
+        create_library(&app, &owner, "shows", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    two_people(&state, &app, &owner, &url, shows).await;
+    let imported = async |download: i64| {
+        notify::sources::downloaded(&state, download).await.unwrap();
+        notify::sources::on_event(
+            &state,
+            &json!({ "type": "download.imported", "data": { "id": download } }),
+        )
+        .await;
+    };
+
+    // Three episodes, one of them imported twice, and a movie: the movie is told at once.
+    let mut wire = Vec::new();
+    for episodes in ["[1]", "[2]", "[3]", "[2]"] {
+        wire.push(wanted_download(&state, shows, "The Wire", Some((1, episodes))).await);
+    }
+    sql(&state, "INSERT INTO wanted_episodes (wanted_id, season, episode, title) SELECT id, 1, 5, 'The Pager' FROM wanted WHERE title = 'The Wire'").await;
+    for download in &wire {
+        imported(*download).await;
+    }
+    imported(wanted_download(&state, shows, "Dune", None).await).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(worded(&got, 1).await, ["/owner Downloaded: Dune"]);
+
+    // Quiet: the show's episodes in one notice.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    notify::sources::flush_downloads(&state).await.unwrap();
+    assert_eq!(
+        worded(&got, 2).await,
+        [
+            "/owner Downloaded: Dune",
+            "/owner Downloaded: The Wire, S1 E1–E3"
+        ]
+    );
+
+    // One episode later: told on its own, with its title. Lee, not an admin, never hears of them.
+    got.lock().unwrap().clear();
+    imported(wanted_download(&state, shows, "The Wire", Some((1, "[5]"))).await).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    notify::sources::flush_downloads(&state).await.unwrap();
+    assert_eq!(
+        worded(&got, 1).await,
+        ["/owner Downloaded: The Wire, S1 E5: The Pager"]
     );
 }

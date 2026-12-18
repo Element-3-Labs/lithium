@@ -260,7 +260,123 @@ async fn library_name(state: &AppState, id: Option<i64>) -> String {
         .unwrap_or_else(|| "A library".into())
 }
 
+/// A download was imported: what it brought (its title, and the season and episodes with their
+/// titles) waits to be told, read now while its wanted entry is still there.
+pub async fn downloaded(state: &AppState, download_id: i64) -> sqlx::Result<()> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT OR IGNORE INTO downloads_told_pending (wanted_id, title, season, episode, name, at)
+         SELECT w.id, w.title, d.season, e.value,
+                (SELECT we.title FROM wanted_episodes we WHERE we.wanted_id = w.id
+                   AND we.season = d.season AND we.episode = e.value), {NOW}
+         FROM downloads d JOIN wanted w ON w.id = d.wanted_id
+         LEFT JOIN json_each(CASE WHEN json_valid(d.episodes) THEN d.episodes ELSE '[]' END) e
+         WHERE d.id = ?"
+    )))
+    .bind(download_id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
+/// A download waiting to be told: its title, season, episode and the episode's title.
+type Pending = (String, Option<i64>, Option<i64>, Option<String>);
+
+/// Tells what downloads brought in: a movie at once, a show's episodes together once none of
+/// its downloads has come in for the quiet window, or at most 6 hours after the first.
+pub async fn flush_downloads(state: &AppState) -> sqlx::Result<()> {
+    let quiet = state.notify.quiet.as_secs();
+    let ready: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT wanted_id FROM downloads_told_pending GROUP BY wanted_id
+         HAVING count(season) = 0
+            OR max(at) <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{quiet} seconds')
+            OR min(at) < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{LONGEST_WAIT_HOURS} hours')"
+    )))
+    .fetch_all(&state.db)
+    .await?;
+    for wanted in ready {
+        // Taken once, even with two flushes at the same time.
+        let parts: Vec<Pending> = sqlx::query_as(
+            "DELETE FROM downloads_told_pending WHERE wanted_id = ?
+             RETURNING title, season, episode, name",
+        )
+        .bind(wanted)
+        .fetch_all(&state.db)
+        .await?;
+        let Some((title, ..)) = parts.first() else {
+            continue;
+        };
+        let parts: Vec<_> = parts
+            .iter()
+            .map(|(_, season, episode, name)| (*season, *episode, name.clone()))
+            .collect();
+        let body = downloaded_line(title, &parts);
+        send(
+            state,
+            notice("download.done", Audience::Admins, "Downloaded", body),
+        )
+        .await;
+    }
+    Ok(())
+}
+
+/// "The Wire", "The Wire, S1 E2: The Detail", "The Wire, S1 E1–E3, E5, Season 2".
+fn downloaded_line(title: &str, parts: &[(Option<i64>, Option<i64>, Option<String>)]) -> String {
+    if let [(Some(season), Some(episode), name)] = parts {
+        return match name {
+            Some(name) => format!("{title}, S{season} E{episode}: {name}"),
+            None => format!("{title}, S{season} E{episode}"),
+        };
+    }
+    // Season -> its episodes; None: the whole season.
+    let mut seasons: BTreeMap<i64, Option<Vec<i64>>> = BTreeMap::new();
+    for (season, episode, _) in parts {
+        let Some(season) = season else { continue };
+        let got = seasons.entry(*season).or_insert_with(|| Some(Vec::new()));
+        match (got.as_mut(), episode) {
+            (Some(episodes), Some(episode)) => episodes.push(*episode),
+            (_, None) => *got = None,
+            (None, Some(_)) => {}
+        }
+    }
+    if seasons.is_empty() {
+        return title.to_owned();
+    }
+    let said: Vec<String> = seasons
+        .into_iter()
+        .map(|(season, episodes)| match episodes {
+            None => format!("Season {season}"),
+            Some(mut episodes) => {
+                episodes.sort_unstable();
+                episodes.dedup();
+                let mut runs: Vec<(i64, i64)> = Vec::new();
+                for e in episodes {
+                    match runs.last_mut() {
+                        Some((_, last)) if *last + 1 == e => *last = e,
+                        _ => runs.push((e, e)),
+                    }
+                }
+                let runs: Vec<String> = runs
+                    .into_iter()
+                    .map(|(a, b)| {
+                        if a == b {
+                            format!("E{a}")
+                        } else {
+                            format!("E{a}–E{b}")
+                        }
+                    })
+                    .collect();
+                format!("S{season} {}", runs.join(", "))
+            }
+        })
+        .collect();
+    format!("{title}, {}", said.join(", "))
+}
+
 async fn download(state: &AppState, kind: &str, data: &Value) -> sqlx::Result<()> {
+    if kind == "download.imported" && data["error"].is_null() {
+        // What it brought was recorded by the import (see `downloaded`).
+        return flush_downloads(state).await;
+    }
     let name: Option<String> = sqlx::query_scalar(
         "SELECT coalesce(w.title, d.release_title, d.name) FROM downloads d
          LEFT JOIN wanted w ON w.id = d.wanted_id WHERE d.id = ?",
@@ -270,9 +386,6 @@ async fn download(state: &AppState, kind: &str, data: &Value) -> sqlx::Result<()
     .await?;
     let Some(name) = name else { return Ok(()) };
     let told = match (kind, data["error"].as_str()) {
-        ("download.imported", None) => {
-            notice("download.done", Audience::Admins, "Downloaded", name)
-        }
         ("download.imported", Some(error)) => notice(
             "download.failed",
             Audience::Admins,
@@ -821,6 +934,7 @@ pub fn spawn(state: AppState) {
         loop {
             every.tick().await;
             logged("new titles", flush_new(&flusher).await);
+            logged("downloads", flush_downloads(&flusher).await);
         }
     });
     tokio::spawn(async move {
@@ -853,6 +967,32 @@ mod tests {
         assert!(low(1000, 49));
         assert!(!low(1000, 50));
         assert!(!low(0, 0));
+    }
+
+    #[test]
+    fn downloads_name_their_episodes() {
+        let e = |season, episode, name: Option<&str>| (season, episode, name.map(String::from));
+        assert_eq!(downloaded_line("Dune", &[e(None, None, None)]), "Dune");
+        assert_eq!(
+            downloaded_line("The Wire", &[e(Some(1), Some(2), Some("The Detail"))]),
+            "The Wire, S1 E2: The Detail"
+        );
+        assert_eq!(
+            downloaded_line("The Wire", &[e(Some(1), Some(2), None)]),
+            "The Wire, S1 E2"
+        );
+        let many = [
+            e(Some(1), Some(3), None),
+            e(Some(1), Some(1), Some("The Target")),
+            e(Some(1), Some(2), None),
+            e(Some(1), Some(5), None),
+            e(Some(2), None, None),
+            e(Some(2), Some(4), None),
+        ];
+        assert_eq!(
+            downloaded_line("The Wire", &many),
+            "The Wire, S1 E1–E3, E5, Season 2"
+        );
     }
 
     #[test]
