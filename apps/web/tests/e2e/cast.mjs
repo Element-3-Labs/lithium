@@ -2,8 +2,10 @@
 // Usage: BASE_URL=http://localhost:18850 ITEM=1 FRIEND_TOKEN=… BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/cast.mjs
 // The server has a ~60 s movie (item ITEM) with a subtitle track, and two local accounts, `alex` and `sam`
 // ("a long password"); FRIEND_TOKEN (optional) signs in a friend's (remote) account.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { resumeAt } from './lib/resume.mjs'
 import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18850'
@@ -45,7 +47,7 @@ try {
   await tv.mouse.click(700, 10)
 
   step('Alex was at 0:20; "Play on…" in the title’s Play menu lists the TV')
-  await phone.evaluate((id) => fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 20, duration: 60 }) }), item)
+  resumeAt(item, 20, 60)
   await phone.goto(`${base}/items/${item}`)
   // The keyboard alone: holding OK on Play opens its menu, Play on… the picker; OK on the screen plays there.
   const play = phone.locator('main').getByRole('button', { name: /^Resume\b/ })
@@ -102,19 +104,18 @@ try {
   await phone.getByRole('option').filter({ hasNotText: 'No subtitles' }).first().click()
   await video(tv, () => [...(document.querySelector('video')?.textTracks ?? [])].some((t) => t.mode === 'showing'))
 
-  step('stop: the TV closes, the bar goes, and Alex’s progress is where the TV stopped')
+  step('stop: the TV closes, the bar goes, and Alex’s play ends where the TV stopped')
   await bar.getByRole('button', { name: 'Stop playing on Living room' }).click()
   await tv.getByRole('dialog', { name: /^Playing / }).waitFor({ state: 'detached' })
   await bar.waitFor({ state: 'detached' })
-  const position = await phone.evaluate(async (id) => {
-    for (let i = 0; i < 20; i++) {
-      const detail = await (await fetch(`/api/v1/items/${id}`)).json()
-      if (detail.position > 40) return detail.position
-      await new Promise((r) => setTimeout(r, 250))
-    }
-    return null
-  }, item)
-  if (position === null) throw new Error('the caster’s progress was not saved')
+  // The clip is a minute long, under the 2 minutes a title needs to resume: the play, in Alex's history, says where.
+  const stoppedAt = () => Number(execFileSync('sqlite3', ['-cmd', '.timeout 5000', process.env.DB, `SELECT coalesce(max(last_position), 0) FROM plays WHERE item_id = ${Number(item)}`]).toString())
+  let position = stoppedAt()
+  for (let i = 0; position <= 40 && i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 250))
+    position = stoppedAt()
+  }
+  if (position <= 40) throw new Error(`the caster’s play ends at ${position} s, not where the TV stopped`)
 
   if (process.env.FRIEND_TOKEN) {
     step('a friend’s account sees no screens')

@@ -6,6 +6,7 @@
 // its owner is `alex` ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { resumeAt } from './lib/resume.mjs'
 import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
@@ -45,7 +46,7 @@ try {
   }
 
   step('holding Enter on Play opens its menu: From the start, Play with…, Play on…, no copies to choose')
-  await page.evaluate((id) => fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 5, duration: 10 }) }), movie)
+  resumeAt(movie, 5, 10)
   await page.goto(`${base}/items/${movie}`)
   await shown(page)
   await playButton.focus()

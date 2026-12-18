@@ -96,7 +96,8 @@ try {
   await playsPast(page, 4)
   await page.keyboard.press('Escape')
   await page.locator('[role=dialog] video').waitFor({ state: 'detached' })
-  await until('the place in Night Sky is kept', async () => (await api.get(`/items/${night.id}`)).position > 2)
+  // Seconds of it: played, not finished (too short a look to resume from).
+  await until('Night Sky’s play is recorded', async () => !!(await api.get(`/items/${night.id}`)).last_played_at)
   await lists('Later', [heat.title, night.title, pattern.title, pilot.title])
 
   step('Heat, played to its end from Later, leaves it by itself, and is still a favorite')

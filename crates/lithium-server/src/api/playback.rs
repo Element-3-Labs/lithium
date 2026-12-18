@@ -11,8 +11,47 @@ use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::library::ItemKind;
 
-/// Share of the duration after which an item counts as watched.
+/// Share of the duration after which an item counts as watched, when its credits aren't known.
 pub(crate) const WATCHED_RATIO: f64 = 0.9;
+/// A movie, episode or video resumes (and is in Continue watching) only past this share of it…
+const RESUME_RATIO: f64 = 0.05;
+/// …and past this many seconds: a few seconds' look leaves no trace.
+const RESUME_SECONDS: f64 = 120.0;
+/// Credits found earlier than this share of the duration are taken for a misdetection.
+const CREDITS_RATIO: f64 = 0.7;
+
+/// Where item `id` (of `duration` seconds) starts to resume, and where it counts as watched: its
+/// credits when a file of it has them (late enough), else 90%. Songs resume from anywhere.
+async fn bars(state: &AppState, id: i64, duration: f64) -> sqlx::Result<(f64, f64)> {
+    let (kind, credits): (String, Option<f64>) = sqlx::query_as(
+        "SELECT i.kind, (SELECT min(f.credits_start) FROM media_files f WHERE f.item_id = i.id
+                AND f.credits_start BETWEEN ?2 * ?3 AND ?2)
+         FROM items i WHERE i.id = ?1",
+    )
+    .bind(id)
+    .bind(duration)
+    .bind(CREDITS_RATIO)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(bars_of(&kind, duration, credits))
+}
+
+/// `bars` from the item's kind and credits.
+fn bars_of(kind: &str, duration: f64, credits: Option<f64>) -> (f64, f64) {
+    // Test servers whose films are seconds long (the Apple TV app's e2e) set their own bar.
+    static RESUME_FROM: std::sync::OnceLock<Option<f64>> = std::sync::OnceLock::new();
+    let set = *RESUME_FROM.get_or_init(|| {
+        std::env::var("LITHIUM_RESUME_SECONDS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+    });
+    let resume = match (kind, set) {
+        ("track", _) => 0.0,
+        (_, Some(seconds)) => seconds,
+        _ => RESUME_SECONDS.max(duration * RESUME_RATIO),
+    };
+    (resume, credits.unwrap_or(duration * WATCHED_RATIO))
+}
 const CONTINUE_LIMIT: i64 = 20;
 const PLAYABLE: &str = "('movie', 'episode', 'track', 'video')";
 
@@ -36,7 +75,8 @@ pub struct Progress {
     pub played_seconds: Option<f64>,
 }
 
-/// Saves the playback position. Past 90% of the duration the item becomes watched.
+/// Saves the playback position. A movie, episode or video keeps it past 5% and 2 minutes (before,
+/// it starts over); from its credits (or 90% of the duration) the item becomes watched.
 #[utoipa::path(
     put,
     path = "/items/{id}/progress",
@@ -86,7 +126,10 @@ pub(crate) async fn record_progress(
         ));
     }
     let user = &current.user;
-    let finished = position >= duration * WATCHED_RATIO;
+    let (resume, watched_at) = bars(state, id, duration).await?;
+    let finished = position >= watched_at;
+    // Under the bar it starts over next time; the play below still counts.
+    let kept = if position >= resume { position } else { 0.0 };
     let sql = if finished {
         format!(
             "INSERT INTO user_item_state (user_id, item_id, position, duration, watched, play_count, last_played_at)
@@ -104,7 +147,7 @@ pub(crate) async fn record_progress(
     sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(user.id)
         .bind(id)
-        .bind(position)
+        .bind(kept)
         .bind(duration)
         .execute(&state.db)
         .await?;
@@ -146,7 +189,9 @@ pub(crate) async fn record_offline(
     } else {
         0.0
     };
-    let finished = position >= duration * WATCHED_RATIO;
+    let (resume, watched_at) = bars(state, id, duration).await?;
+    let finished = position >= watched_at;
+    let kept = if position >= resume { position } else { 0.0 };
     // Newer than what's saved: it sets the position; older: only the history and watched.
     let newer = "(user_item_state.last_played_at IS NULL OR user_item_state.last_played_at <= ?5)";
     let sql = if finished {
@@ -169,7 +214,7 @@ pub(crate) async fn record_offline(
     sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(user.id)
         .bind(id)
-        .bind(position)
+        .bind(kept)
         .bind(duration)
         .bind(&at)
         .execute(&state.db)
@@ -365,7 +410,17 @@ pub async fn continue_watching(
 
 #[cfg(test)]
 mod tests {
-    use super::advance;
+    use super::{advance, bars_of};
+
+    #[test]
+    fn a_title_resumes_past_5_percent_and_2_minutes_and_is_watched_at_its_credits() {
+        // A 100-minute movie: resumes from 5 minutes (5%), watched at 90% without credits.
+        assert_eq!(bars_of("movie", 6000.0, None), (300.0, 5400.0));
+        // A 22-minute episode: 5% is 66 s, so 2 minutes; watched where its credits start.
+        assert_eq!(bars_of("episode", 1320.0, Some(1250.0)), (120.0, 1250.0));
+        // Songs resume from anywhere.
+        assert_eq!(bars_of("track", 200.0, None).0, 0.0);
+    }
 
     #[test]
     fn watched_time_follows_the_position_within_the_time_that_passed() {

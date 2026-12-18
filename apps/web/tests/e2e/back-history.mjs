@@ -9,6 +9,7 @@
 // The server is the golden fixture: an `alex` owner, Music (Daft Punk, Discovery) and TV Shows (Breaking Bad, season 1).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { resumeAt } from './lib/resume.mjs'
 import { shown as pageShown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
@@ -88,15 +89,15 @@ async function run(name, viewport) {
     const show = (await get(`/libraries/${tv.id}/items?limit=100`)).items.find((i) => i.title === 'Breaking Bad')
     const [first] = await get(`/items/${show.id}/children`)
     const two = (await get(`/items/${first.id}/children`)).find((e) => e.index_number === 2)
-    await fetch(`/api/v1/items/${two.id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 20, duration: 60 }) })
-    return first.id
+    return { first: first.id, two: two.id }
   })
+  resumeAt(season.two, 20, 60)
   await page.reload()
   await pageShown(page)
   const episode = top().locator('[data-media]').filter({ hasText: 'S01E02' }).first()
   await episode.waitFor()
   const to = await episode.getAttribute('href')
-  if (!to?.endsWith(`-${season}`)) throw new Error(`the episode's tile links to ${to}, not its season (${season})`)
+  if (!to?.endsWith(`-${season.first}`)) throw new Error(`the episode's tile links to ${to}, not its season (${season.first})`)
   await open(episode)
   await top().getByRole('button', { name: /^Resume S1 · E2 from/ }).waitFor({ timeout: 10000 })
 

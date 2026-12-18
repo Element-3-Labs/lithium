@@ -141,7 +141,8 @@ try {
   await play(sam, inLibrary['Night Sky'], async () => {
     await sam.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) > 1, null, { timeout: 30_000 })
     await sam.evaluate(() => (document.querySelector('video').currentTime = 20))
-    for (let i = 0; i < 100 && !((await sams.get(`/items/${inLibrary['Night Sky'].id}`)).position > 5); i++) await sam.waitForTimeout(250)
+    // Played (a short film keeps no resume, but the play counts).
+    for (let i = 0; i < 100 && !(await sams.get(`/items/${inLibrary['Night Sky'].id}`)).last_played_at; i++) await sam.waitForTimeout(250)
   })
   rows = await discover(sam, 'movie', 'Trending this week')
   expect(rows.filter((r) => r.startsWith('Because')).join() === 'Because you watched Night Sky', `after Night Sky, Sam’s rows are: ${rows.join(', ')}`)

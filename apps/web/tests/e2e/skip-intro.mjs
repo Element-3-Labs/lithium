@@ -6,6 +6,7 @@
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
+import { resumeAt as keepAt } from './lib/resume.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18880'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -46,8 +47,8 @@ try {
   const key = encodeURIComponent((await (await fetch(`${base}/api/v1/health`)).json()).public_key)
   const time = () => page.evaluate(() => document.querySelector('video')?.currentTime ?? 0)
   const resumeAt = async (episode, position) => {
-    const put = await fetch(`${base}/api/v1/items/${episode.id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ position, duration: 140 }) })
-    if (!put.ok) throw new Error(`progress: ${put.status}`)
+    // Written directly: 22 s of a 140 s episode is under the 2 minutes a title needs to resume.
+    keepAt(episode.id, position, 140)
     await page.goto(`${base}/title/s-${key}-${episode.id}`)
     await shown(page)
     await page.getByRole('main').getByRole('button', { name: /^Resume from/ }).first().click()

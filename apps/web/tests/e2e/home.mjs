@@ -1,6 +1,8 @@
-// Home rows: Top watched with badges, Recently added, Home settings, activity sharing, and Rediscover's own page.
+// Home rows: Top watched with badges, Recently added, Continue watching (only what was really started, left once
+// the credits roll), Home settings, activity sharing, and Rediscover's own page.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/home.mjs
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
@@ -104,6 +106,31 @@ async function run(name) {
   if (uneven.length) throw new Error(`rows with artwork of different heights: ${JSON.stringify(uneven)}`)
   if (await row('Top watched').getByRole('progressbar').count()) throw new Error('progress bar in Top watched')
   await row('Movies').getByRole('link', { name: /^Show all/ }).waitFor()
+
+  step('Continue watching: a 10-second look leaves no trace, 2½ minutes do, and the credits end it')
+  const film = await page.evaluate(async () => {
+    const found = await (await fetch('/api/v1/search?q=Heat')).json()
+    return (found.items ?? found).find((i) => i.title === 'Heat' && i.kind === 'movie').id
+  })
+  const report = (position) =>
+    page.evaluate(
+      async ([id, position]) => (await fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position, duration: 600 }) })).json(),
+      [film, position],
+    )
+  const heat = row('Continue watching').getByRole('link', { name: /^Heat/ })
+  if ((await report(10)).position !== 0) throw new Error('10 seconds kept a resume position')
+  await page.reload()
+  await row('Top watched').waitFor()
+  if (await heat.count()) throw new Error('Heat is in Continue watching after 10 seconds')
+  await report(150)
+  await page.reload()
+  await heat.first().waitFor()
+  // Its credits start at 8:20 (as the markers job would find): stopping at 8:40 counts as watched.
+  execFileSync('sqlite3', ['-cmd', '.timeout 5000', process.env.DB, `UPDATE media_files SET credits_start = 500 WHERE item_id = ${film}`])
+  if (!(await report(520)).watched) throw new Error('stopping in the credits didn’t mark Heat watched')
+  await page.reload()
+  await row('Top watched').waitFor()
+  if (await heat.count()) throw new Error('Heat stayed in Continue watching once watched')
 
   step('Home settings (top right): Top watched off and 10 per row survive a reload')
   await page.getByRole('button', { name: 'Home settings' }).click()

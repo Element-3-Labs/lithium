@@ -227,7 +227,7 @@ async fn recent_next_and_rediscover() {
     assert_eq!(next[0]["show"]["title"], "Cartoon");
     assert_eq!(next[0]["episode"]["index_number"], 3);
     assert_eq!(next[0]["season"], 1);
-    progress(&s.app, &s.owner, id(db, &episode(3)).await, 50.0).await;
+    progress(&s.app, &s.owner, id(db, &episode(3)).await, 150.0).await;
     assert_eq!(home(&s.app, &s.owner).await["next"], json!([]));
 
     // Rediscover: well-rated and never started.

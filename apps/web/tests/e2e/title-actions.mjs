@@ -9,6 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
+import { resumeAt } from './lib/resume.mjs'
 import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
@@ -241,7 +242,7 @@ async function run(name) {
   await call(page, 'DELETE', `/items/${movie.id}/rating`)
 
   step('a movie in progress: Resume plays from there, From the start is in Play’s menu')
-  await call(page, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
+  resumeAt(movie.id, 5, 10)
   await page.reload()
   await button('Resume from 0:05').click()
   const player = page.getByRole('dialog', { name: /^Playing / })
@@ -257,6 +258,8 @@ async function run(name) {
   await page.keyboard.press('Escape')
 
   step('a started movie’s tile menu: Mark unwatched forgets where it was')
+  // Playing a few seconds of the 10-second film above left no resume: started again, as after a longer play.
+  resumeAt(movie.id, 5, 10)
   await page.goto(`${base}/`)
   const continuing = page.getByRole('region', { name: 'Continue watching' })
   const tile = continuing.locator('a[data-media]', { hasText: 'Night Sky' })
@@ -276,7 +279,7 @@ async function run(name) {
   await tile.waitFor({ state: 'detached' })
 
   step('a started clip’s tile menu has them too')
-  await call(page, 'PUT', `/items/${clip.id}/progress`, { position: 3, duration: 10 })
+  resumeAt(clip.id, 3, 10)
   const key = (await call(page, 'GET', '/health')).public_key
   await page.goto(`${base}/libraries/${encodeURIComponent(key)}/${sql(`SELECT library_id FROM items WHERE id = ${clip.id}`)}`)
   const clipTile = page.locator('a[data-media]', { hasText: 'Sunset clip' }).first()
@@ -347,7 +350,7 @@ async function run(name) {
   step('a phone: a small cover beside the title, Resume and the ⋯ on one line across the width, the rest in its menu')
   const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   await signIn(phone)
-  await call(phone, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
+  resumeAt(movie.id, 5, 10)
   await phone.goto(movie.url)
   const title = phone.getByRole('heading', { level: 1, name: 'Night Sky' })
   await title.waitFor()

@@ -1,6 +1,7 @@
 // End-to-end smoke test against a running lithium-server with a blank data directory and this UI build.
 // Usage: LITHIUM_URL=http://localhost:18800 MEDIA_DIR=/folder/holding/{TV Shows,Music,Movies} OUT_DIR=.impeccable/review node tests/e2e/smoke.mjs
 // Uses the locally installed Google Chrome (no browser download).
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
@@ -160,7 +161,7 @@ await page.screenshot({ path: `${out}/person.png` })
 await page.goBack()
 await page.getByRole('heading', { name: 'Breaking Bad', level: 1 }).waitFor()
 
-step('season → episode → play, progress is saved')
+step('season → episode → play: 8 seconds are a play, too short a look for Continue watching')
 await page.getByRole('link', { name: /Season 1/ }).first().click()
 await page.getByRole('heading', { name: 'Episodes' }).waitFor()
 await page.screenshot({ path: `${out}/item-season.png` })
@@ -179,8 +180,11 @@ await page.evaluate(() => {
 await page.waitForTimeout(800)
 await page.screenshot({ path: `${out}/player.png` })
 await page.getByRole('button', { name: 'Close player' }).click()
+const plays = () => Number(execFileSync('sqlite3', ['-cmd', '.timeout 5000', process.env.DB, 'SELECT count(*) FROM plays']).toString())
+for (let i = 0; i < 20 && !plays(); i++) await page.waitForTimeout(250)
+if (!plays()) throw new Error('the play was not saved')
 const continueList = await page.evaluate(async () => (await fetch('/api/v1/me/continue')).json())
-if (!continueList.length) throw new Error('progress was not saved to continue watching')
+if (continueList.length) throw new Error(`8 seconds put ${continueList.map((i) => i.title).join(', ')} in Continue watching`)
 
 // shortcut: the fixture's Night Sky is an MP4 (AAC, an English subtitle not marked forced), so the subtitle is
 // picked by hand; an MKV with Dolby Digital 5.1 and a forced track in fixture.mjs would test both again.
@@ -224,9 +228,10 @@ await page.waitForFunction(() => {
 }, null, { timeout: 30_000 })
 await page.getByRole('button', { name: 'Close player' }).click()
 
-step('home shows continue watching')
+// Under a minute of the film: too short a look for Continue watching (home.mjs walks that row).
+step('home shows what was added')
 await page.goto(`${base}/`)
-await page.getByRole('heading', { name: 'Continue watching' }).waitFor()
+await page.getByRole('heading', { name: 'Recently added' }).waitFor()
 await page.screenshot({ path: `${out}/home.png` })
 
 step('add a person')
