@@ -14,13 +14,13 @@ export const pickedKey = (p: Picked) => `${p.server}:${p.item.id}`
 /** The item with the watched mark and resume position last known here (lists keep what they loaded). */
 export const watchNow = (p: Picked) => ({ ...p.item, ...watchStates.get()[pickedKey(p)] })
 
-/** Several items of a list picked at once, to act on all of them (the bar under the list). */
-export type Selection = {
+/** Several rows of a list picked at once, to act on all of them (the bar under the list). */
+export type Selection<T = Picked> = {
   selecting: boolean
-  picked: Picked[]
-  has: (p: Picked) => boolean
+  picked: T[]
+  has: (p: T) => boolean
   /** Ticks or unticks `p`; `range` ticks everything from the last one ticked to it (Shift). */
-  toggle: (p: Picked, range?: boolean) => void
+  toggle: (p: T, range?: boolean) => void
   start: () => void
   stop: () => void
   all: () => void
@@ -30,10 +30,12 @@ export type Selection = {
 /** The list's selection, for its tiles (`PosterTile`) and its bar (`SelectionBar`). */
 export const SelectionContext = createContext<Selection | null>(null)
 
-/** Selecting in `list` (the items shown, in order). Escape ends it. */
-export function useSelection(list: Picked[]): Selection {
+/** Selecting in `list` (the rows shown, in order; `keyOf` tells them apart). Escape ends it. */
+export function useSelection(list: Picked[]): Selection
+export function useSelection<T>(list: T[], keyOf: (row: T) => string): Selection<T>
+export function useSelection<T>(list: T[], keyOf: (row: T) => string = pickedKey as unknown as (row: T) => string): Selection<T> {
   const [selecting, setSelecting] = useState(false)
-  const [picked, setPicked] = useState<Map<string, Picked>>(new Map())
+  const [picked, setPicked] = useState<Map<string, T>>(new Map())
   const anchor = useRef<string | null>(null)
   const order = useRef(list)
   order.current = list
@@ -48,40 +50,45 @@ export function useSelection(list: Picked[]): Selection {
     if (!selecting) return
     const onKey = (event: KeyboardEvent) => {
       // A dialog or menu open over the list closes first.
-      if (event.key === 'Escape' && !document.querySelector('[role="dialog"], [role="menu"], [role="alertdialog"]')) stop()
+      if (event.key !== 'Escape' || document.querySelector('[role="dialog"], [role="menu"], [role="alertdialog"]')) return
+      // Handled: Escape doesn't also go back a page (lib/tv).
+      event.preventDefault()
+      stop()
     }
     // Capture: before a menu's own Escape closes it (and the check above stops seeing it).
     addEventListener('keydown', onKey, true)
     return () => removeEventListener('keydown', onKey, true)
   }, [selecting, stop])
 
-  const toggle = useCallback((p: Picked, range = false) => {
-    const key = pickedKey(p)
+  const key = useRef(keyOf)
+  key.current = keyOf
+  const toggle = useCallback((p: T, range = false) => {
+    const k = key.current(p)
     // Read now: the updater runs later, once the anchor has moved to `key`.
     const last = anchor.current
     setPicked((current) => {
       const next = new Map(current)
-      const keys = order.current.map(pickedKey)
+      const keys = order.current.map(key.current)
       const from = last ? keys.indexOf(last) : -1
-      const to = keys.indexOf(key)
+      const to = keys.indexOf(k)
       if (range && from >= 0 && to >= 0) {
-        for (const q of order.current.slice(Math.min(from, to), Math.max(from, to) + 1)) next.set(pickedKey(q), q)
-      } else if (next.has(key)) next.delete(key)
-      else next.set(key, p)
+        for (const q of order.current.slice(Math.min(from, to), Math.max(from, to) + 1)) next.set(key.current(q), q)
+      } else if (next.has(k)) next.delete(k)
+      else next.set(k, p)
       return next
     })
-    anchor.current = key
+    anchor.current = k
   }, [])
 
   return useMemo(
     () => ({
       selecting,
       picked: [...picked.values()],
-      has: (p: Picked) => picked.has(pickedKey(p)),
+      has: (p: T) => picked.has(key.current(p)),
       toggle,
       start: () => setSelecting(true),
       stop,
-      all: () => setPicked(new Map(order.current.map((p) => [pickedKey(p), p]))),
+      all: () => setPicked(new Map(order.current.map((p) => [key.current(p), p]))),
       clear: () => {
         setPicked(new Map())
         anchor.current = null

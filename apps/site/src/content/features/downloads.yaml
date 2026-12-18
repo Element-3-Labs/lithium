@@ -8,6 +8,7 @@ sections:
     body: Every download in one list, with its progress, speed, peers and seeds, and the indexer it came from. Open one for its files, trackers and history. Search, sort, and filter what isn't in a library yet.
     points:
       - Pause, resume and set how many run at once
+      - Select several to pause, resume, check, remove or delete them at once
       - Keep sharing until a ratio or a time you choose, then stop
       - Each tracker can have its own sharing rules and upload limit
       - Port status explained in plain words, and an optional VPN network interface

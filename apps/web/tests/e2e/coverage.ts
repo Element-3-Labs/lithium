@@ -103,6 +103,7 @@ export const coverage: Record<string, Coverage> = {
   'A download client, built in': ['torrent-client', 'grab'],
   'Sharing rules per tracker': ['indexer-sharing'],
   'A clean downloads folder': ['grab'],
+  'Act on several downloads': ['grab'],
   'Weekly speed schedule': ['download-rules'],
   'Drop a torrent anywhere': ['torrent-client'],
   'Watch folder': ['download-rules'],

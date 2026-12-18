@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatBytes, formatEta, formatRuntime, formatSpeed, copyStatus, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { formatBytes, formatEta, formatRuntime, formatSpeed, copyStatus, plural, unwrap } from '@lithium/core'
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, ListChecks, ListX, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CopyBar, CopyControls } from '@/components/CopyToServerDialog'
@@ -10,6 +10,7 @@ import DownloadLeftovers from '@/components/DownloadLeftovers'
 import DownloadPlan, { usePlan } from '@/components/DownloadPlan'
 import DownloadStats from '@/components/DownloadStats'
 import MediaPlayer from '@/components/MediaPlayer'
+import { type SelectionButton, SelectionFrame } from '@/components/SelectionBar'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +36,7 @@ import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { seedLeft } from '@/lib/seedGoal'
+import { useSelection } from '@/lib/selection'
 import { droppedTorrents } from '@/lib/torrentDrop'
 import { cn } from '@/lib/utils'
 
@@ -78,6 +80,8 @@ const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b
 
 const PAUSABLE = ['downloading', 'seeding', 'queued', 'waiting']
 const RESUMABLE = ['paused', 'completed']
+const canResume = (d: Schemas['Download']) => RESUMABLE.includes(d.state) && !d.files_removed
+const canRecheck = (d: Schemas['Download']) => !d.files_removed && d.state !== 'queued'
 const canPlay = (d: Schemas['Download']) => !d.files_removed && !['failed', 'queued', 'waiting'].includes(d.state)
 /** Why a download can't play now, if it can't. */
 const noPlay = (d: Schemas['Download']) =>
@@ -140,6 +144,11 @@ export default function Downloads() {
     return downloads.filter((d) => shows(d) && matches(d)).sort(SORTS[sort]!.compare)
   }, [downloads, shows, sort, query])
   const unfinished = downloads.filter((d) => d.queue_position != null).length
+  const selection = useSelection(shown, (d) => String(d.id))
+  /** The picked downloads as they are now (the list reloads as they change). */
+  const picked = selection.picked.flatMap((p) => downloads.find((d) => d.id === p.id) ?? [])
+  /** Removing the picked downloads asks first: with their files or not. */
+  const [removingPicked, setRemovingPicked] = useState<{ files: boolean } | null>(null)
 
   async function load() {
     const [torrents, linked] = await Promise.all([unwrap(api().GET('/api/v1/downloads')), unwrap(api().GET('/api/v1/linked-copies'))])
@@ -241,10 +250,15 @@ export default function Downloads() {
     }
   }
 
+  /** Pauses or resumes one download; a failure says why, and the list shows what came of it. */
   async function act(download: Schemas['Download'], action: 'pause' | 'resume') {
     const path = { params: { path: { id: download.id } } }
-    await unwrap(action === 'pause' ? api().POST('/api/v1/downloads/{id}/pause', path) : api().POST('/api/v1/downloads/{id}/resume', path))
-    await load()
+    try {
+      await unwrap(action === 'pause' ? api().POST('/api/v1/downloads/{id}/pause', path) : api().POST('/api/v1/downloads/{id}/resume', path))
+    } catch (e) {
+      toast.error(`${download.release_title ?? download.name}: ${(e as Error).message}`)
+    }
+    await load().catch(() => {})
   }
 
   async function play(download: Schemas['Download']) {
@@ -265,14 +279,14 @@ export default function Downloads() {
     setPlaying({ id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index, audio: file.audio, poster: download.poster_url })
   }
 
-  /** Runs an action, then shows the list as it is; a failure says why. */
+  /** Runs an action, then shows the list as it is, even after a failure (which says why). */
   async function run(action: () => Promise<unknown>) {
     try {
       await action()
-      await load()
     } catch (e) {
       toast.error((e as Error).message)
     }
+    await load().catch(() => {})
   }
   const path = (d: Schemas['Download']) => ({ params: { path: { id: d.id } } })
   const recheck = (d: Schemas['Download']) => run(() => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))))
@@ -286,15 +300,53 @@ export default function Downloads() {
       toast.success(removed ? `Removed ${removed} completed ${removed === 1 ? 'download' : 'downloads'}; their files stay.` : 'Nothing has completed.')
     })
 
+  /**
+   * Runs `request` on each of `list`, a few at a time, then says how it went ("Paused 4 downloads",
+   * or "3 of 4 paused" and why the others weren't) and ends selecting.
+   */
+  async function each(list: Schemas['Download'][], request: (d: Schemas['Download']) => Promise<unknown>, done: string) {
+    const failed: string[] = []
+    let next = 0
+    await Promise.all(
+      Array.from({ length: Math.min(4, list.length) }, async () => {
+        while (next < list.length) {
+          const d = list[next++]!
+          try {
+            await request(d)
+          } catch (e) {
+            failed.push(`${d.release_title ?? d.name}: ${(e as Error).message}`)
+          }
+        }
+      }),
+    )
+    if (!failed.length) toast.success(`${done[0]!.toUpperCase()}${done.slice(1)} ${plural(list.length, 'download')}`)
+    else toast.error(`${list.length - failed.length} of ${list.length} ${done}`, { description: failed.slice(0, 3).join('\n') + (failed.length > 3 ? '\n…' : '') })
+    selection.stop()
+    await load().catch(() => {})
+  }
+  const pickedSize = picked.reduce((sum, d) => sum + (d.size ?? 0), 0)
+  /** What the bar offers for the picked downloads: only what applies to at least one. */
+  const bulk: SelectionButton[] = [
+    picked.some((d) => PAUSABLE.includes(d.state)) && { id: 'pause', label: 'Pause', icon: Pause, run: () => void each(picked.filter((d) => PAUSABLE.includes(d.state)), (d) => unwrap(api().POST('/api/v1/downloads/{id}/pause', path(d))), 'paused') },
+    picked.some(canResume) && { id: 'resume', label: 'Resume', icon: Play, run: () => void each(picked.filter(canResume), (d) => unwrap(api().POST('/api/v1/downloads/{id}/resume', path(d))), 'resumed') },
+    picked.some(canRecheck) && { id: 'recheck', label: 'Check files again', icon: RefreshCw, run: () => void each(picked.filter(canRecheck), (d) => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))), 'checking') },
+    picked.length > 0 && { id: 'remove', label: 'Remove from list', icon: ListX, run: () => setRemovingPicked({ files: false }) },
+    picked.length > 0 && { id: 'delete', label: 'Delete with files', icon: Trash2, run: () => setRemovingPicked({ files: true }) },
+  ].filter((b) => !!b)
+  async function removePicked(files: boolean) {
+    setRemovingPicked(null)
+    await each(picked, (d) => unwrap(api().DELETE('/api/v1/downloads/{id}', { params: { path: { id: d.id }, query: { delete_files: files } } })), files ? 'deleted' : 'removed')
+  }
+
   /** A download's actions, for its ⋯ menu and its right-click menu. */
   function menu(d: Schemas['Download'], Item: MenuItem, Separator: ComponentType) {
     const actions = [
       canPlay(d) && { label: 'Play', icon: TvMinimalPlay, disabled: !!noPlay(d), run: () => play(d) },
       PAUSABLE.includes(d.state) && { label: 'Pause', icon: Pause, run: () => act(d, 'pause') },
-      RESUMABLE.includes(d.state) && !d.files_removed && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
+      canResume(d) && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
       d.queue_position != null && { label: 'Move up', icon: ChevronUp, disabled: d.queue_position === 0, run: () => move(d, -1) },
       d.queue_position != null && { label: 'Move down', icon: ChevronDown, disabled: d.queue_position >= unfinished - 1, run: () => move(d, 1) },
-      !d.files_removed && { label: 'Check files again', icon: RefreshCw, disabled: d.state === 'queued', run: () => recheck(d) },
+      !d.files_removed && { label: 'Check files again', icon: RefreshCw, disabled: !canRecheck(d), run: () => recheck(d) },
       !d.imported_at && { label: d.wanted_id ? 'Change library…' : 'Choose a library…', icon: Library, run: () => setPlacing(d) },
       { label: 'Remove…', icon: Trash2, destructive: true, run: () => setRemoving(d) },
     ].filter((a) => !!a)
@@ -449,6 +501,9 @@ export default function Downloads() {
               ))}
             </SelectContent>
           </Select>
+          <Button variant="secondary" className="h-9" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
+            <ListChecks /> {selection.selecting ? 'Done' : 'Select'}
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="secondary" className="h-9">
@@ -484,10 +539,38 @@ export default function Downloads() {
         <p className="text-muted-foreground">{query.trim() ? `No download matches “${query.trim()}”.` : 'No download here.'}</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {shown.map((d) => (
+          {shown.map((d) => {
+            const selected = selection.selecting && selection.has(d)
+            return (
             <ContextMenu key={d.id}>
               <ContextMenuTrigger asChild>
-                <li className="relative flex items-center gap-4 overflow-hidden rounded-xl bg-surface px-5 py-3.5">
+                <li
+                  className={cn('relative flex items-center gap-4 overflow-hidden rounded-xl bg-surface px-5 py-3.5', selection.selecting && 'cursor-pointer', selected && 'ring-2 ring-primary ring-inset')}
+                  // ⌘/Ctrl-click starts selecting; while selecting, a click on the row (not on one of its buttons) ticks it.
+                  onClick={(event) => {
+                    if ((event.target as HTMLElement).closest('button, a, input, [role="menuitem"]')) return
+                    if (!selection.selecting && !event.metaKey && !event.ctrlKey) return
+                    if (!selection.selecting) selection.start()
+                    selection.toggle(d, event.shiftKey)
+                  }}
+                >
+                  {selection.selecting && (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={selected}
+                      aria-label={`Select ${d.release_title ?? d.name}`}
+                      className={cn(
+                        'grid size-7 shrink-0 place-items-center rounded-full ring-2 transition-colors outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid',
+                        selected ? 'bg-primary text-primary-foreground ring-primary' : 'ring-muted-foreground/60 hover:ring-foreground',
+                      )}
+                      onClick={(event) => selection.toggle(d, event.shiftKey)}
+                      // Shift-Space ticks a range, as Shift-click does.
+                      onKeyDown={(event) => event.key === ' ' && event.shiftKey && (event.preventDefault(), selection.toggle(d, true))}
+                    >
+                      {selected && <Check className="size-4" strokeWidth={3} aria-hidden />}
+                    </button>
+                  )}
                   <Cover url={d.poster_url} />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     {/* Phones: the name on its own line, the actions under it. */}
@@ -575,9 +658,11 @@ export default function Downloads() {
               </ContextMenuTrigger>
               <ContextMenuContent>{menu(d, ContextMenuItem, ContextMenuSeparator)}</ContextMenuContent>
             </ContextMenu>
-          ))}
+            )
+          })}
         </ul>
       )}
+      {selection.selecting && <SelectionFrame selection={selection} buttons={bulk} label="Selected downloads" empty="Pick downloads" />}
 
       <Dialog open={!!choosing} onOpenChange={(v) => !v && setChoosing(null)}>
         <DialogContent className="max-h-[80dvh] overflow-y-auto p-8 sm:max-w-xl">
@@ -624,6 +709,28 @@ export default function Downloads() {
             <AlertDialogCancel>Keep them</AlertDialogCancel>
             <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void removeFinished()}>
               Remove completed
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!removingPicked} onOpenChange={(v) => !v && setRemovingPicked(null)}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {removingPicked?.files ? 'Delete' : 'Remove'} {plural(picked.length, 'download')}
+              {removingPicked?.files && pickedSize > 0 ? ` (${formatBytes(pickedSize)})` : ''}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {removingPicked?.files
+                ? 'They stop downloading and sharing, and their files in the downloads folder are deleted. What’s already in your libraries stays.'
+                : 'They stop downloading and sharing, and leave Downloads. Their files stay.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void removePicked(!!removingPicked?.files)}>
+              {removingPicked?.files ? 'Delete with files' : 'Remove from list'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -158,6 +158,7 @@ export const catalog: Group[] = [
       { title: 'A download client, built in', text: 'A queue with progress, speed, peers and seeds, and the indexer each download came from; details, files and trackers for each one.', href: '/features/downloads/' },
       { title: 'Sharing rules per tracker', text: 'Each indexer can keep its own share ratio and time, either or both, its own upload limit, and whether its finished downloads leave the list.', href: '/features/downloads/' },
       { title: 'Weekly speed schedule', text: 'Paint the week hour by hour: full speed, limited or paused.', href: '/features/downloads/' },
+      { title: 'Act on several downloads', text: 'Tick downloads, or ⌘/Ctrl-click them, to pause, resume, check, remove or delete them with their files all at once.', href: '/features/downloads/' },
       { title: 'Drop a torrent anywhere', text: 'Drop or upload a .torrent, or paste a magnet link, and choose the library it goes to.', href: '/features/downloads/' },
       { title: 'Watch folder', text: 'New .torrent files in a folder you choose start on their own.', href: '/features/downloads/' },
       { title: 'A clean downloads folder', text: 'Once a download is done sharing and in a library, its files leave the downloads folder; leftovers from removed downloads are cleaned or listed for review.', href: '/features/downloads/' },
