@@ -96,6 +96,12 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    it; Lithium Server apps install it on their own when nobody is watching. Every server archive is
    signed (`.sig`, with the same update key), so a server from the archive can update itself from
    About (`crates/lithium-server/src/api/server_update.rs`).
+   After the website is deployed, **search engines are told the pages changed**: the deploy's
+   last step sends every page of the sitemap to IndexNow (`apps/site/scripts/indexnow.mjs`;
+   Bing, Yandex, Seznam, Naver). Google doesn't take IndexNow: it reads
+   `https://lithium.stream/sitemap-index.xml`, registered in Google Search Console. Check the
+   step's line in the run ("IndexNow: N pages sent, answer 200"). A failure doesn't stop the
+   release: run `node apps/site/scripts/indexnow.mjs apps/site/dist` after a local `pnpm --filter site build`.
 4. **App Review demo server**: once the release is published, and before sending an iPhone or
    Apple TV build to App Review, put the demo server on the same version. Reviewers sign in to
    it (address and review account in App Store Connect → the version → App Review Information),

@@ -58,3 +58,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm exec wrangler pages deploy dist --project-name lithium-site --branch main
+      # Search engines that take IndexNow (Bing, Yandex…) recrawl the pages; Google reads the
+      # sitemap from Search Console. A failure here shows on the run but doesn't undo the deploy.
+      - name: Tell search engines the pages changed
+        continue-on-error: true
+        working-directory: apps/site
+        run: node scripts/indexnow.mjs dist
