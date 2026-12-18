@@ -16,6 +16,12 @@ An API token lets a script or an agent use Lithium as you, without your password
 
 The same page lists your tokens with their scope, when each was last used and when it expires.
 
+## Tokens from signing in
+
+An agent you [connect with sign-in](/docs/mcp/#connect-an-agent) gets a token too, without you copying it. On your server's **Connect … to Lithium** page you choose who it acts as (you or one of your profiles), its scope and when it expires. It then appears in the same list, under the agent's name ("Claude Code"). A connection made for a profile says so ("As Robin"), and you revoke it there like your own. A profile can't connect agents itself: the account holder does it for them.
+
+When such a token expires or is revoked, the agent asks you to sign in again.
+
 Tokens are made and revoked only from a signed-in app, never with another token. A leaked token can't make more of itself.
 
 ## Scopes

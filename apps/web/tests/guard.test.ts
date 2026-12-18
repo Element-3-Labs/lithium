@@ -18,6 +18,9 @@ describe('guard', () => {
   })
   it('lets signed-in people sign in to another server only', () => {
     expect(guard('/login', '', user)).toBe('/')
+    // Signed in, the sign-in page goes on to the page it was opened for, never off-site.
+    expect(guard('/login', '?next=%2Fconnect-agent%3Frequest%3Dabc', user)).toBe('/connect-agent?request=abc')
+    expect(guard('/login', '?next=%2F%2Fevil.example', user)).toBe('/')
     expect(guard('/login', '?server=claudy', user)).toBeNull()
   })
   it('keeps a server’s administration for its admins', () => {

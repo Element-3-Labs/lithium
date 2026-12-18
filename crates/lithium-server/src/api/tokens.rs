@@ -20,6 +20,8 @@ pub struct ApiToken {
     pub last_used_at: String,
     /// When it stops working; null: never.
     pub expires_at: Option<String>,
+    /// The profile it acts as; null: the account holder.
+    pub profile: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -40,7 +42,7 @@ pub struct CreatedApiToken {
 }
 
 /// Tokens are made and revoked from a signed-in device, never with another token.
-fn from_device(current: &CurrentUser) -> Result<(), ApiError> {
+pub(crate) fn from_device(current: &CurrentUser) -> Result<(), ApiError> {
     match current.scope {
         None => Ok(()),
         Some(_) => Err(ApiError::Rejected(
@@ -50,7 +52,7 @@ fn from_device(current: &CurrentUser) -> Result<(), ApiError> {
     }
 }
 
-/// The signed-in person's API tokens (never the tokens themselves).
+/// The signed-in person's API tokens, and their profiles' (never the tokens themselves).
 #[utoipa::path(operation_id = "list_api_tokens", get, path = "/me/tokens", tag = "me", responses((status = 200, body = Vec<ApiToken>)))]
 pub async fn list(
     State(state): State<AppState>,
@@ -58,8 +60,11 @@ pub async fn list(
 ) -> Result<Json<Vec<ApiToken>>, ApiError> {
     Ok(Json(
         sqlx::query_as(
-            "SELECT id, name, scope, created_at, last_used_at, expires_at FROM sessions
-             WHERE user_id = ? AND kind = 'api' ORDER BY created_at DESC",
+            "SELECT s.id, s.name, s.scope, s.created_at, s.last_used_at, s.expires_at,
+                    CASE WHEN s.user_id = ?1 THEN NULL ELSE u.display_name END AS profile
+             FROM sessions s JOIN users u ON u.id = s.user_id
+             WHERE s.kind = 'api' AND (s.user_id = ?1 OR u.profile_of = ?1)
+             ORDER BY s.created_at DESC",
         )
         .bind(current.user.id)
         .fetch_all(&state.db)
@@ -107,7 +112,7 @@ pub async fn create(
     )
     .await?;
     let token = sqlx::query_as(
-        "SELECT id, name, scope, created_at, last_used_at, expires_at FROM sessions WHERE id = ?",
+        "SELECT id, name, scope, created_at, last_used_at, expires_at, NULL AS profile FROM sessions WHERE id = ?",
     )
     .bind(id)
     .fetch_one(&state.db)
@@ -125,11 +130,15 @@ pub async fn revoke(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     from_device(&current)?;
-    let result = sqlx::query("DELETE FROM sessions WHERE id = ? AND user_id = ? AND kind = 'api'")
-        .bind(id)
-        .bind(current.user.id)
-        .execute(&state.db)
-        .await?;
+    // The holder's own tokens and those of their profiles (agents connected for a profile).
+    let result = sqlx::query(
+        "DELETE FROM sessions WHERE id = ?1 AND kind = 'api'
+           AND user_id IN (SELECT id FROM users WHERE id = ?2 OR profile_of = ?2)",
+    )
+    .bind(id)
+    .bind(current.user.id)
+    .execute(&state.db)
+    .await?;
     if result.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }

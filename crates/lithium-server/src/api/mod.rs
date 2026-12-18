@@ -68,7 +68,7 @@ mod sync;
 mod system;
 mod tmdb;
 mod together;
-mod tokens;
+pub(crate) mod tokens;
 mod tracking;
 mod trailers;
 mod users;
@@ -259,6 +259,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::revoke_device))
         .routes(routes!(tokens::list, tokens::create))
         .routes(routes!(tokens::revoke))
+        .routes(routes!(crate::oauth::request))
+        .routes(routes!(crate::oauth::approve))
+        .routes(routes!(crate::oauth::deny))
         .routes(routes!(subsonic::get, subsonic::create, subsonic::delete))
         .routes(routes!(scrobblers::get))
         .routes(routes!(scrobblers::start_lastfm))
@@ -857,10 +860,12 @@ pub fn router(state: AppState) -> Router<AppState> {
     let router = router.merge(crate::subsonic::routes());
     // The Jellyfin API for music apps: each call carries the token its sign-in gave.
     let router = router.merge(crate::jellyfin::routes());
-    router.route(
+    // Agents sign in through the browser (OAuth); a call without a token is told where.
+    router.merge(crate::oauth::routes()).route(
         "/mcp",
         axum::routing::post(move |headers, body| crate::mcp::handle(inner.clone(), headers, body))
-            .route_layer(middleware::from_fn_with_state(state, require_auth)),
+            .route_layer(middleware::from_fn_with_state(state, require_auth))
+            .layer(middleware::from_fn(crate::oauth::challenge)),
     )
 }
 

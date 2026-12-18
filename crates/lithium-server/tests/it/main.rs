@@ -40,6 +40,7 @@ mod metadata;
 mod models;
 mod monitoring;
 mod notifications;
+mod oauth;
 mod offline;
 mod optimized;
 mod organize;

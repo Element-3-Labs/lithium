@@ -12142,7 +12142,7 @@
         "tags": [
           "me"
         ],
-        "summary": "The signed-in person's API tokens (never the tokens themselves).",
+        "summary": "The signed-in person's API tokens, and their profiles' (never the tokens themselves).",
         "operationId": "list_api_tokens",
         "responses": {
           "200": {
@@ -13837,6 +13837,185 @@
         },
         "x-scope": "read",
         "x-admin": true
+      }
+    },
+    "/api/v1/oauth/requests/{id}": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The agent a sign-in is for.",
+        "operationId": "get_agent_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The sign-in's id, from the consent page's address",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/oauth/requests/{id}/approve": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Connects the agent: it gets a one-time code for a token acting as the chosen person.",
+        "operationId": "approve_agent_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The sign-in's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveAgent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/oauth/requests/{id}/deny": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Refuses the agent: it's told the person said no.",
+        "operationId": "deny_agent_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The sign-in's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRedirect"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/offline/items/{id}": {
@@ -22295,6 +22474,36 @@
           }
         }
       },
+      "AgentRedirect": {
+        "type": "object",
+        "description": "Where to send the browser back to the agent.",
+        "required": [
+          "redirect"
+        ],
+        "properties": {
+          "redirect": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentRequest": {
+        "type": "object",
+        "description": "An agent asking to connect, as the consent page shows it.",
+        "required": [
+          "client_name",
+          "return_to"
+        ],
+        "properties": {
+          "client_name": {
+            "type": "string",
+            "description": "The name the agent gave itself, like \"Claude Code\"."
+          },
+          "return_to": {
+            "type": "string",
+            "description": "Where the person is sent back: the host, or the app's scheme (`cursor`)."
+          }
+        }
+      },
       "AiKind": {
         "type": "string",
         "description": "The service a model runs on: it sets the protocol, the default address and whether a key is\nneeded.",
@@ -22550,6 +22759,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "profile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The profile it acts as; null: the account holder."
           },
           "scope": {
             "$ref": "#/components/schemas/Scope"
@@ -22995,6 +23211,34 @@
               "$ref": "#/components/schemas/FolderRemap"
             },
             "description": "New places for library folders missing on this machine."
+          }
+        }
+      },
+      "ApproveAgent": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "expires_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days until it stops working (1 to 3650); null: never.",
+            "minimum": 0
+          },
+          "profile_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Who it acts as: one of the caller's profiles; null: the caller."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
           }
         }
       },

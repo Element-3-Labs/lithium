@@ -264,6 +264,7 @@ export const catalog: Group[] = [
       { title: 'Asks before it sends', text: 'Before your first question goes to an AI model outside your server, the app says who gets it and asks. Change your mind at any time.', href: '/features/agents/' },
       { title: 'AI models on your own server', text: 'Download a model from a list sized to your server’s memory, and Lithium runs it itself: nothing to install, nothing leaves home, nothing to pay.', href: '/features/agents/' },
       { title: 'AI agents over MCP', text: 'Connect Claude or another agent: it searches, builds playlists, asks for titles and checks downloads.', href: '/features/agents/' },
+      { title: 'Connect an agent with sign-in', text: 'Give Claude Code, Codex, Claude, Cursor or VS Code your server’s address, sign in in your browser, and choose the profile and what it may do.', href: '/features/agents/' },
       { title: 'Agents drive your apps', text: '“Play Sintel on the TV”: an agent can command the Lithium apps you have open, with a Stop button on screen.', href: '/features/agents/' },
       { title: 'Tokens with limits', text: 'Read, Control, Manage or Full, for 30 days, a year or for good; revoke any at once.', href: '/features/agents/' },
       { title: 'Agents fill your queue', text: 'An agent can add songs to the queue of an app you have open.', href: '/features/agents/' },
