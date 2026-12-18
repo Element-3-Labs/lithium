@@ -348,7 +348,11 @@ const SCRIPTS = {
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
-  'wanted-add': { servers: ['golden'], env: (c) => ({ ARTIST: String(c.fixture.artist) }) },
+  'wanted-add': {
+    servers: ['golden'],
+    serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn }),
+    env: (c) => ({ ARTIST: String(c.fixture.artist), MUSICBRAINZ_PORT: new URL(standIn).port }),
+  },
   // Its server downloads from, and runs models with, the stand-in Hugging Face and llama-server.
   'local-models': {
     servers: ['golden'],

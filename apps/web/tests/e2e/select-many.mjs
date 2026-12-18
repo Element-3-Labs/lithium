@@ -122,15 +122,23 @@ try {
   }
   await oneLine('wide')
   await page.screenshot({ path: `${out}/select-many-bar-wide.png` })
+  // The bar's buttons once it has fitted itself to the window (the hidden measuring row doesn't count).
+  const buttons = async (ok, why) => {
+    for (let i = 0; i < 50; i++, await page.waitForTimeout(100)) if (ok(await bar.getByRole('button').count())) return
+    fail(why)
+  }
+  const wide = await bar.getByRole('button').count()
   await page.setViewportSize({ width: 900, height: 1000 })
+  // Narrower: fewer buttons keep their labels (wait for the bar to fit again before opening More).
+  await buttons((n) => n < wide, 'the bar kept every label at 900px')
   await bar.getByRole('button', { name: 'More', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Fix match…' }).waitFor()
   await page.screenshot({ path: `${out}/select-many-bar-narrow.png` })
   await page.keyboard.press('Escape')
   await oneLine('narrow')
   await page.setViewportSize({ width: 1440, height: 1000 })
-  // Wide again: the labels come back.
-  await bar.getByRole('button', { name: 'Mark watched', exact: true }).waitFor()
+  // Wide again: the labels come back (how many fit depends on the fonts: as many as before).
+  await buttons((n) => n === wide, 'the labels did not come back at 1440px')
 
   step('Mark watched marks all three')
   await press('Mark watched')

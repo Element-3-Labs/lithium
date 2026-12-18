@@ -1,10 +1,12 @@
 // Wanted: Alex adds a movie and a show to his wanted list from TMDB and TVmaze, and follows an
 // artist from their page, whose new albums then join Wanted. Each shows on the Wanted page. Then he
 // follows an artist who isn't in his library (Justice), found on MusicBrainz from Add an artist.
-// Usage: BASE_URL=http://localhost:18802 ARTIST=… OUT_DIR=… node tests/e2e/wanted-add.mjs
+// Usage: BASE_URL=http://localhost:18802 ARTIST=… MUSICBRAINZ_PORT=<the server's MusicBrainz> OUT_DIR=… node tests/e2e/wanted-add.mjs
 // The server has a TMDB key, an `alex` owner, Movies, TV Shows and Music libraries, and the artist ARTIST
-// (Daft Punk) matched to MusicBrainz. TMDB, TVmaze and MusicBrainz are live. Chrome only.
+// (Daft Punk) matched to MusicBrainz. TMDB and TVmaze are live; MusicBrainz is a stand-in served
+// here (the live one refuses busy CI runners). Chrome only.
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
 
@@ -13,6 +15,18 @@ const artist = process.env.ARTIST
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 mkdirSync(out, { recursive: true })
 const step = (text) => console.log(`• ${text}`)
+
+// MusicBrainz: Justice, found by name and by id; no albums for anyone (the artists' checks find none).
+const JUSTICE = { id: 'e2e-justice', name: 'Justice', score: 100, disambiguation: 'French electronic duo', 'life-span': { begin: '2003' } }
+const musicbrainz = createServer((request, response) => {
+  const url = new URL(request.url, 'http://musicbrainz')
+  const answer = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (url.pathname === '/artist') return answer(200, { artists: (url.searchParams.get('query') ?? '').includes('Justice') ? [JUSTICE] : [] })
+  if (url.pathname === `/artist/${JUSTICE.id}`) return answer(200, JUSTICE)
+  if (url.pathname === '/release-group') return answer(200, { 'release-groups': [] })
+  answer(404, {})
+})
+await new Promise((ok) => musicbrainz.listen(Number(process.env.MUSICBRAINZ_PORT), '127.0.0.1', ok))
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -107,4 +121,5 @@ try {
   console.log('wanted-add: ok')
 } finally {
   await browser.close()
+  musicbrainz.close()
 }
