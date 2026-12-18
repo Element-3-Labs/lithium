@@ -354,7 +354,7 @@ export default function Page() {
           id="coming"
           title="Coming this week"
           more={
-            <span className="flex items-center gap-5">
+            <span className="flex flex-wrap items-center gap-x-5 gap-y-1">
               {maxAge === null && (
                 <button
                   type="button"
