@@ -1,4 +1,5 @@
-// "Check for updates" in the desktop app, with Tauri's bridge stubbed: the app checks when it opens,
+// "Check for updates" in the desktop app, with Tauri's bridge stubbed: a newer version found when the app
+// opens is offered in a note, on screen; the app checks when it opens,
 // Settings › Devices shows its version and checks on demand (up to date, a newer version offered in
 // a note, a failed check), About checks too and offers the update in a note and with its own
 // Install and restart button, and the tray's "Check for Updates…" checks and answers in a note.
@@ -51,6 +52,29 @@ page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => m.type() === 'error' && !/Access to fetch at 'https:\/\/|net::ERR_|Failed to load resource/.test(m.text()) && errors.push(m.text()))
 const step = (name) => console.log(`• ${name}`)
 const app = process.env.APP_URL ?? 'http://localhost:4173'
+
+/** The update note, on screen (in the viewport, not covered) with its Install and restart button. */
+async function noteShown(version) {
+  const note = page.locator('[data-sonner-toast]').filter({ hasText: `Lithium ${version} is available` })
+  await note.getByRole('button', { name: 'Install and restart' }).waitFor()
+  // Past its slide-in.
+  await page.waitForTimeout(1000)
+  const box = await note.boundingBox()
+  const view = page.viewportSize()
+  if (!box || box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > view.height) throw new Error(`the update note is off screen: ${JSON.stringify(box)}`)
+  const top = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-sonner-toast]') != null, { x: box.x + box.width / 2, y: box.y + box.height / 2 })
+  if (!top) throw new Error('the update note is covered')
+  return note
+}
+
+step('a newer version found when the app opens is offered in a note, top right')
+await page.addInitScript(() => (window.__answer = sessionStorage.getItem('answer') ? JSON.parse(sessionStorage.getItem('answer')) : null))
+await page.goto(`${app}/`)
+await page.evaluate(() => sessionStorage.setItem('answer', JSON.stringify({ version: '0.6.0', notes: null })))
+await page.reload()
+await page.waitForFunction(() => window.__checks >= 1, null, { timeout: 15_000 })
+await noteShown('0.6.0')
+await page.evaluate(() => sessionStorage.removeItem('answer'))
 
 step('the app checks for updates when it opens, quietly when up to date')
 await page.goto(`${app}/`)
