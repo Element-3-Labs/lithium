@@ -82,6 +82,16 @@ const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
     ],
   },
   {
+    group: 'Downloads',
+    items: [
+      { keys: [['P']], does: 'Pause or resume the download with focus, or the picked ones', only: (d) => !d.tv },
+      { keys: [['Delete'], ['Mod', 'Backspace']], does: 'Remove the download with focus, or the picked ones', only: (d) => !d.tv },
+      { keys: [['Mod', 'A']], does: 'Pick every download shown', only: (d) => !d.tv },
+      { keys: [['/']], does: 'Search downloads', only: (d) => !d.tv },
+      { keys: [['Back']], does: 'Stop picking', only: (d) => !d.tv },
+    ],
+  },
+  {
     group: 'Video player',
     items: [
       { keys: [['Space'], ['K']], does: 'Play or pause', action: 'toggle' },
@@ -112,6 +122,8 @@ function label(key: string, d: Device): string | null {
     Space: ['Play/Pause', 'Space', 'Space'],
     Arrows: ['D-pad', 'Arrow keys', 'Arrow keys'],
     Backspace: [null, 'Delete', 'Backspace'],
+    // The key that deletes forward (fn-Delete on a Mac laptop).
+    Delete: [null, '⌦', 'Delete'],
     Menu: [null, null, 'Menu'],
     F10: [null, 'F10', 'F10'],
   }

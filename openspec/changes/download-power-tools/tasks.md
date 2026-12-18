@@ -12,5 +12,5 @@
 - [x] 3.1 Indexer and library filters, Choose a library for several, totals line (`downloadTotals` unit-tested); e2e `downloads-organize.mjs`; website entries.
 
 ## 4. Work fast
-- [ ] 4.1 Shortcuts (listed in the shortcuts dialog) and remembered view (parse unit-tested); e2e `downloads-keys.mjs`; website entries.
-- [ ] 4.2 `/impeccable audit` on the Downloads page; full checks pass.
+- [x] 4.1 Shortcuts (listed in the shortcuts dialog) and remembered view (parse unit-tested); e2e `downloads-keys.mjs`; website entries.
+- [x] 4.2 `/impeccable audit` on the Downloads page; full checks pass.

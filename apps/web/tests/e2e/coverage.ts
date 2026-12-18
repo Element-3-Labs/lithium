@@ -103,6 +103,7 @@ export const coverage: Record<string, Coverage> = {
   'Speed and sharing per download': ['downloads-queue'],
   'Filter by indexer or library': ['downloads-organize'],
   'A library for several at once': ['downloads-organize'],
+  'Downloads from the keyboard': ['downloads-keys'],
   'Media types per source': ['indexer-media', 'library-indexers'],
   'Sources per library': ['library-indexers', 'streaming'],
   'Wanted, on your schedule': ['wanted-episodes'],

@@ -39,6 +39,8 @@ import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { seedLeft } from '@/lib/seedGoal'
 import { useSelection } from '@/lib/selection'
 import { downloadTotals, magnetLink } from '@/lib/downloads'
+import { loadDownloadView, saveDownloadView } from '@/lib/downloadView'
+import { isTv } from '@/lib/tv'
 import { droppedTorrents } from '@/lib/torrentDrop'
 import { cn } from '@/lib/utils'
 
@@ -142,12 +144,16 @@ export default function Downloads() {
   /** What's playing, and the videos to pick from when a download has several. */
   const [playing, setPlaying] = useState<{ id: number; title: string; file: number; audio: boolean; poster?: string | null } | null>(null)
   const [choosing, setChoosing] = useState<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
-  const [filter, setFilter] = useState('all')
-  const [sort, setSort] = useState('added')
-  const [query, setQuery] = useState('')
+  // As last shown on this server.
+  const [saved] = useState(() => loadDownloadView(key, { filters: FILTERS.map((f) => f.id), sorts: Object.keys(SORTS) }))
+  const [filter, setFilter] = useState(saved.filter)
+  const [sort, setSort] = useState(saved.sort)
+  const [query, setQuery] = useState(saved.query)
+  const search = useRef<HTMLInputElement>(null)
   /** Indexer and library filters: 'all', a name, or NONE (added by hand; not in a library). */
-  const [indexer, setIndexer] = useState('all')
-  const [library, setLibrary] = useState('all')
+  const [indexer, setIndexer] = useState(saved.indexer)
+  const [library, setLibrary] = useState(saved.library)
+  useEffect(() => saveDownloadView(key, { filter, sort, indexer, library, query }), [key, filter, sort, indexer, library, query])
   const [addOpen, setAddOpen] = useState(false)
   const downloads = view?.downloads ?? []
   const count = (test: (d: Schemas['Download']) => boolean) => downloads.filter(test).length
@@ -164,6 +170,12 @@ export default function Downloads() {
   }, [downloads, shows, sort, query, indexer, library])
   const indexers = [...new Set(downloads.flatMap((d) => d.indexer_name ?? []))].sort()
   const libraries = [...new Set(downloads.flatMap((d) => d.library_name ?? []))].sort()
+  // A remembered indexer or library with no download left: every one, rather than an empty list.
+  useEffect(() => {
+    if (!view) return
+    if (indexer !== 'all' && indexer !== NONE && !downloads.some((d) => d.indexer_name === indexer)) setIndexer('all')
+    if (library !== 'all' && library !== NONE && !downloads.some((d) => d.library_name === library)) setLibrary('all')
+  }, [view])
   const unfinished = downloads.filter((d) => d.queue_position != null).length
   const selection = useSelection(shown, (d) => String(d.id))
   /** The picked downloads as they are now (the list reloads as they change). */
@@ -402,6 +414,42 @@ export default function Downloads() {
     await each(picked, (d) => unwrap(api().DELETE('/api/v1/downloads/{id}', { params: { path: { id: d.id }, query: { delete_files: files } } })), files ? 'deleted' : 'removed')
   }
 
+  /** Keyboard shortcuts (lib/shortcuts.ts, "Downloads"); the latest state, read by one listener. */
+  const onKey = useRef<(event: KeyboardEvent) => void>(undefined)
+  onKey.current = (event) => {
+    const target = event.target as HTMLElement
+    if (event.defaultPrevented || isTv() || target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return
+    const mod = event.metaKey || event.ctrlKey
+    const id = Number((document.activeElement as HTMLElement | null)?.closest?.('[data-download]')?.getAttribute('data-download'))
+    const focused = downloads.find((d) => d.id === id)
+    const targets = selection.selecting && picked.length ? picked : focused ? [focused] : []
+    const handled = () => event.preventDefault()
+    if (event.key === '/' && !mod) {
+      handled()
+      search.current?.focus()
+    } else if (event.key.toLowerCase() === 'a' && mod && !event.shiftKey && !event.altKey && shown.length) {
+      handled()
+      selection.start()
+      selection.all()
+    } else if (event.key.toLowerCase() === 'p' && !mod && !event.altKey && targets.length) {
+      handled()
+      // Pauses what runs; when nothing runs, resumes.
+      const pausing = targets.filter((d) => PAUSABLE.includes(d.state))
+      if (targets.length === 1 && !selection.selecting) void act(targets[0]!, pausing.length ? 'pause' : 'resume')
+      else if (pausing.length) void each(pausing, (d) => unwrap(api().POST('/api/v1/downloads/{id}/pause', path(d))), 'paused')
+      else void each(targets.filter(canResume), (d) => unwrap(api().POST('/api/v1/downloads/{id}/resume', path(d))), 'resumed')
+    } else if ((event.key === 'Delete' || (event.key === 'Backspace' && mod)) && targets.length) {
+      handled()
+      if (selection.selecting && picked.length) setRemovingPicked({ files: false })
+      else setRemoving(targets[0]!)
+    }
+  }
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => onKey.current?.(event)
+    addEventListener('keydown', listen)
+    return () => removeEventListener('keydown', listen)
+  }, [])
+
   /** A download's actions, for its ⋯ menu and its right-click menu. */
   function menu(d: Schemas['Download'], Item: MenuItem, Separator: ComponentType) {
     const actions = [
@@ -543,7 +591,8 @@ export default function Downloads() {
 
       {!!downloads.length && (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex flex-1 flex-wrap gap-1" role="radiogroup" aria-label="Show">
+          {/* Its own line: the controls beside it would squeeze the chips into a column. */}
+          <div className="flex basis-full flex-wrap gap-1" role="radiogroup" aria-label="Show">
             {FILTERS.filter((f) => f.id === 'all' || f.id === filter || count(f.test)).map((f) => (
               <button
                 key={f.id}
@@ -559,7 +608,7 @@ export default function Downloads() {
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search downloads" aria-label="Search downloads" spellCheck={false} className="h-9 w-56 pl-9" />
+            <Input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search downloads" aria-label="Search downloads" spellCheck={false} className="h-9 w-56 pl-9" />
           </div>
           <Select value={sort} onValueChange={setSort}>
             <SelectTrigger className="h-9 w-40" aria-label="Sort by">
@@ -625,6 +674,7 @@ export default function Downloads() {
             <ContextMenu key={d.id}>
               <ContextMenuTrigger asChild>
                 <li
+                  data-download={d.id}
                   className={cn('relative flex items-center gap-4 overflow-hidden rounded-xl bg-surface px-5 py-3.5', selection.selecting && 'cursor-pointer', selected && 'ring-2 ring-primary ring-inset')}
                   // ⌘/Ctrl-click starts selecting; while selecting, a click on the row (not on one of its buttons) ticks it.
                   onClick={(event) => {
@@ -892,10 +942,12 @@ function Totals({ list, picked }: { list: Schemas['Download'][]; picked: boolean
   const at = t.seconds != null && t.seconds < 7 * 86400 ? new Date(Date.now() + t.seconds * 1000) : null
   const when = at && (at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : at.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))
   return (
-    <p className="-mt-6 text-sm text-muted-foreground tabular-nums" aria-live="polite">
+    // Not live: its speeds change every few seconds.
+    <p className="-mt-6 text-sm text-muted-foreground tabular-nums">
       {plural(t.count, 'download')}
       {picked ? ' picked' : ' shown'}
-      {t.size > 0 && ` · ${formatBytes(t.size)}`} · ↓ {formatSpeed(t.down) || '0 B/s'} ↑ {formatSpeed(t.up) || '0 B/s'}
+      {t.size > 0 && ` · ${formatBytes(t.size)}`} · <ArrowDown className="inline size-3.5 align-[-2px]" aria-label="Download speed" /> {formatSpeed(t.down) || '0 B/s'}{' '}
+      <ArrowUp className="inline size-3.5 align-[-2px]" aria-label="Upload speed" /> {formatSpeed(t.up) || '0 B/s'}
       {when && ` · all in around ${when}`}
     </p>
   )

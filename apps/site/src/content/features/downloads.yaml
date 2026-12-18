@@ -17,6 +17,7 @@ sections:
       - Each download can have its own speed limits and sharing goal, or stop sharing now
       - Filter by indexer or library, and see what the list adds up to and when it'll all be in
       - Choose a library for several downloads in one go
+      - Keyboard shortcuts to pause, remove, pick and search, and the page opens as you left it
       - Port status explained in plain words, and an optional VPN network interface
     shot: downloads
     alt: The Downloads page with a list of torrents, their progress and speed

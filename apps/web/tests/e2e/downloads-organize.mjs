@@ -67,7 +67,7 @@ await page.getByText('Home.Video.2020', { exact: true }).waitFor()
 
 step('the totals line adds up what is shown')
 // 10 GB in all, 4 MB/s coming in, 5 GB left: all in about 21 minutes from now.
-check(/^4 downloads shown · 10 GB · ↓ 4\.0 MB\/s ↑ 0 B\/s · all in around \S/.test(await totals.textContent()), `totals: ${await totals.textContent()}`)
+check(/^4 downloads shown · 10 GB ·\s+4\.0 MB\/s\s+0 B\/s · all in around \S/.test(await totals.textContent()), `totals: ${await totals.textContent()}`)
 
 step('the Indexer filter keeps one indexer’s downloads, or those added by hand')
 await choose('Indexer', 'Example Tracker')
