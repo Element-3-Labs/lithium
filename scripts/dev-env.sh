@@ -23,6 +23,7 @@ SECRETS=( # restored readable by you only
   "~/.tauri/lithium-updater.key.password"
   "~/.appstoreconnect"
   "~/.lithium-demo-credentials"
+  "~/.ssh/lithium-demo" # the App Review demo server (docs/RELEASING.md)
   "~/.android/debug.keystore"
   "~/.android/adbkey"
 )

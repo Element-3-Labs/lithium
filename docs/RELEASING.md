@@ -111,6 +111,11 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    Then check: `http://76.13.156.94:8730/api/v1/health` gives the new version, and the review
    account signs in and sees the Films and Music libraries. To go back, point `current` at the
    old release and copy `data-backup` back.
+   The review notes ask reviewers to try Delete my account with a second account,
+   `appreview-delete`, so `appreview` survives. A reviewer may have deleted it: if it no longer
+   signs in, create it again (`POST /api/v1/users` as the owner, then
+   `PUT /api/v1/users/{id}/libraries` with the Films and Music libraries). Its password, the
+   owner's and `appreview`'s are in `~/.lithium-demo-credentials` (kept out of git; never paste them).
 
 A push to `env/production` without a new version runs the tests and every e2e script, then
 deploys the website; the apps aren't rebuilt. **Only the website changed?** Skip all that:
