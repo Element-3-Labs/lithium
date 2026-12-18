@@ -7266,6 +7266,8 @@ export interface components {
             error?: string | null;
             /** Format: int64 */
             eta_seconds?: number | null;
+            /** @description Done sharing and in a library: its files were deleted from the downloads folder. */
+            files_removed: boolean;
             /** Format: int64 */
             id: number;
             /** @description Why the import failed; `POST /downloads/{id}/import` tries again. */

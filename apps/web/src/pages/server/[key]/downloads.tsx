@@ -77,7 +77,7 @@ const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b
 
 const PAUSABLE = ['downloading', 'seeding', 'queued', 'waiting']
 const RESUMABLE = ['paused', 'completed']
-const canPlay = (d: Schemas['Download']) => !['failed', 'queued', 'waiting'].includes(d.state)
+const canPlay = (d: Schemas['Download']) => !d.files_removed && !['failed', 'queued', 'waiting'].includes(d.state)
 /** Why a download can't play now, if it can't. */
 const noPlay = (d: Schemas['Download']) =>
   !d.playable ? 'Nothing to play in this download' : !d.streaming_allowed && !d.completed_at ? 'This indexer doesn’t allow streaming: play it once it has downloaded' : undefined
@@ -290,10 +290,10 @@ export default function Downloads() {
     const actions = [
       canPlay(d) && { label: 'Play', icon: TvMinimalPlay, disabled: !!noPlay(d), run: () => play(d) },
       PAUSABLE.includes(d.state) && { label: 'Pause', icon: Pause, run: () => act(d, 'pause') },
-      RESUMABLE.includes(d.state) && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
+      RESUMABLE.includes(d.state) && !d.files_removed && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
       d.queue_position != null && { label: 'Move up', icon: ChevronUp, disabled: d.queue_position === 0, run: () => move(d, -1) },
       d.queue_position != null && { label: 'Move down', icon: ChevronDown, disabled: d.queue_position >= unfinished - 1, run: () => move(d, 1) },
-      { label: 'Check files again', icon: RefreshCw, disabled: d.state === 'queued', run: () => recheck(d) },
+      !d.files_removed && { label: 'Check files again', icon: RefreshCw, disabled: d.state === 'queued', run: () => recheck(d) },
       !d.imported_at && { label: d.wanted_id ? 'Change library…' : 'Choose a library…', icon: Library, run: () => setPlacing(d) },
       { label: 'Remove…', icon: Trash2, destructive: true, run: () => setRemoving(d) },
     ].filter((a) => !!a)
@@ -501,7 +501,7 @@ export default function Downloads() {
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Pause ${d.name}`} onClick={() => void act(d, 'pause')}>
                           <Pause />
                         </Button>
-                      ) : RESUMABLE.includes(d.state) ? (
+                      ) : RESUMABLE.includes(d.state) && !d.files_removed ? (
                         <Button variant="ghost" size="icon" className="size-8" aria-label={`Resume ${d.name}`} onClick={() => void act(d, 'resume')}>
                           <Play />
                         </Button>
@@ -548,7 +548,10 @@ export default function Downloads() {
                           </Button>
                         </span>
                       ) : d.imported_at ? (
-                        <span className="text-success">Added to {destination(d) || 'your library'}</span>
+                        <span className="text-success">
+                          Added to {destination(d) || 'your library'}
+                          {d.files_removed && <span className="text-muted-foreground"> · done sharing, removed from the downloads folder</span>}
+                        </span>
                       ) : (
                         <span>
                           {d.completed_at ? 'Adding to' : 'Goes to'} <PlannedFolder d={d} />

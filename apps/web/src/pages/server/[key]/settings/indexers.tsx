@@ -526,7 +526,7 @@ export default function Page() {
                         { value: 'no', label: 'Stay in the list' },
                       ]}
                     />
-                    <p className="text-sm text-muted-foreground">Once in a library and done sharing. Their files stay.</p>
+                    <p className="text-sm text-muted-foreground">Once in a library and done sharing. Their files are in the library.</p>
                   </div>
                   <div className="flex flex-col gap-2">
                     <Label htmlFor="indexer-upload">Upload limit</Label>

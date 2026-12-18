@@ -26132,7 +26132,8 @@
           "added_at",
           "episodes",
           "playable",
-          "streaming_allowed"
+          "streaming_allowed",
+          "files_removed"
         ],
         "properties": {
           "added_at": {
@@ -26173,6 +26174,10 @@
               "null"
             ],
             "format": "int64"
+          },
+          "files_removed": {
+            "type": "boolean",
+            "description": "Done sharing and in a library: its files were deleted from the downloads folder."
           },
           "id": {
             "type": "integer",

@@ -862,6 +862,8 @@ pub enum Job {
     Rss,
     /// Import a finished download into its library.
     Import(i64),
+    /// Delete a download's copy in the downloads folder, once done sharing and in a library.
+    RemoveCopy(i64),
     /// Add the new albums of monitored artists not checked for a day.
     Artists,
 }
@@ -935,7 +937,14 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
                 }
             }
         }
-        Job::Import(id) => super::import::import(state, id).await?,
+        Job::Import(id) => {
+            super::import::import(state, id).await?;
+            // Sharing may have ended before it was in the library.
+            super::import::remove_download_copy(state, id).await?;
+        }
+        Job::RemoveCopy(id) => {
+            super::import::remove_download_copy(state, id).await?;
+        }
         Job::Artists => {
             let added = super::artists::check(state).await?;
             if added > 0 {
@@ -946,6 +955,10 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
             // Imports missed while the server was down, or whose event was dropped.
             for id in super::import::pending(&state.db).await? {
                 super::import::import(state, id).await?;
+            }
+            // Copies whose event was missed (a restart, a failed check).
+            for id in super::import::shared(&state.db).await? {
+                super::import::remove_download_copy(state, id).await?;
             }
             let grabbed = rss(state).await?;
             if grabbed > 0 {
@@ -968,10 +981,16 @@ pub fn spawn(state: AppState) {
                     let Ok(event) = serde_json::from_str::<serde_json::Value>(&message) else {
                         continue;
                     };
+                    let id = event["data"]["id"].as_i64();
                     if event["type"] == "download.completed"
-                        && let Some(id) = event["data"]["id"].as_i64()
+                        && let Some(id) = id
                     {
                         listener.monitor.request(&listener, Job::Import(id));
+                    }
+                    if event["type"] == "download.shared"
+                        && let Some(id) = id
+                    {
+                        listener.monitor.request(&listener, Job::RemoveCopy(id));
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,

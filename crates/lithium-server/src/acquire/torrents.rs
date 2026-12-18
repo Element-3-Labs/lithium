@@ -288,6 +288,8 @@ pub struct Download {
     pub stalled_minutes: Option<i64>,
     /// Its indexer lets it play while it downloads (see `Indexer::allow_streaming`).
     pub streaming_allowed: bool,
+    /// Done sharing and in a library: its files were deleted from the downloads folder.
+    pub files_removed: bool,
 }
 
 /// What a finished download seeds towards: a share ratio and/or a time (0: none).
@@ -335,6 +337,7 @@ struct Row {
     imported_at: Option<String>,
     import_error: Option<String>,
     library_id: Option<i64>,
+    files_removed_at: Option<String>,
     /// Only in the list query.
     #[sqlx(default)]
     library_name: Option<String>,
@@ -361,7 +364,7 @@ struct Row {
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
-    wanted_id, season, episodes, imported_at, import_error, library_id";
+    wanted_id, season, episodes, imported_at, import_error, library_id, files_removed_at";
 
 /// What to add: a magnet link or the bytes of a .torrent file, with where it came from.
 pub struct NewDownload {
@@ -1230,6 +1233,7 @@ impl Engine {
                     playable,
                     stalled_minutes: row.stalled_minutes.filter(|&m| m >= STALLED_MINUTES),
                     streaming_allowed: !row.streaming_forbidden,
+                    files_removed: row.files_removed_at.is_some(),
                 }
             })
             .collect())
@@ -1537,6 +1541,42 @@ impl Engine {
         Ok(true)
     }
 
+    /// Deletes a finished download's files from the downloads folder, keeping it listed. Never when
+    /// one of them is one of `library_files` (a downloads folder inside a library). False when it
+    /// isn't in the engine.
+    pub async fn delete_files(self: &Arc<Self>, id: i64, library_files: &[String]) -> Result<bool> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(false);
+        };
+        let folder = handle.output_folder().to_path_buf();
+        let ours: Vec<PathBuf> = handle.with_metadata(|m| {
+            m.file_infos
+                .iter()
+                .map(|f| folder.join(&f.relative_filename))
+                .collect()
+        })?;
+        let same = |a: &std::path::Path, b: &std::path::Path| {
+            a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+        };
+        if ours.iter().any(|p| {
+            library_files
+                .iter()
+                .any(|l| same(p, std::path::Path::new(l)))
+        }) {
+            return Ok(false);
+        }
+        session.delete(handle.id().into(), true).await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE downloads SET files_removed_at = {NOW} WHERE id = ?"
+        )))
+        .bind(id)
+        .execute(&self.db)
+        .await?;
+        self.events
+            .publish("download.progress", serde_json::json!({}));
+        Ok(true)
+    }
+
     /// Removes a download, and its files when asked.
     pub async fn remove(self: &Arc<Self>, id: i64, delete_files: bool) -> Result<bool> {
         let hash: Option<String> =
@@ -1709,6 +1749,9 @@ impl Engine {
                     .bind(row.id)
                     .execute(&self.db)
                     .await?;
+                // Its copy in the downloads folder can go once the library has the files.
+                self.events
+                    .publish("download.shared", serde_json::json!({ "id": row.id }));
             }
         }
         self.note_stalls().await?;
@@ -1824,9 +1867,10 @@ impl Engine {
         let _turn = self.automating.lock().await;
         let settings = settings(&self.db, &self.data_dir).await?;
         // Each indexer may decide for its own downloads; the others follow the Downloads settings.
+        // Only once their copy in the downloads folder is gone, so none is left there unlisted.
         let done: Vec<i64> = sqlx::query_scalar(
             "SELECT d.id FROM downloads d LEFT JOIN indexers i ON i.id = d.indexer_id
-             WHERE d.state = 'completed' AND d.imported_at IS NOT NULL
+             WHERE d.state = 'completed' AND d.imported_at IS NOT NULL AND d.files_removed_at IS NOT NULL
                AND coalesce(d.purpose, '') != 'stream' AND coalesce(i.remove_when_done, ?)",
         )
         .bind(settings.remove_when_done)

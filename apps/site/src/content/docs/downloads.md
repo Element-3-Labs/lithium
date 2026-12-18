@@ -42,6 +42,8 @@ A download with a library shows "Goes to" with the library and folder, and **Cha
 
 When a download finishes, Lithium adds it to the library on its own and the row says "Added to". The files are linked or copied, so the original stays in place and seeding goes on. Lithium never overwrites a file already there.
 
+The downloads folder only keeps what's still downloading or sharing. Once a download is done sharing and in a library, Lithium deletes its files from the downloads folder: the library has its own (the same file when both are on one drive, a copy otherwise). It does so only when every file it added to the library is still there. The row stays, marked "done sharing, removed from the downloads folder". A download that shares **Always**, or that isn't in a library yet, keeps its files.
+
 Downloads are always renamed with Lithium's naming patterns, the same for every library. You can change them in **Download settings → File names**.
 
 If an import fails, the row says "Not added to" with the reason, and offers **Try again** or **Choose a library…**.

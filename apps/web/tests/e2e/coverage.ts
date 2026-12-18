@@ -102,6 +102,7 @@ export const coverage: Record<string, Coverage> = {
   'Bring your Jellyfin and Navidrome music': ['music-imports'],
   'A download client, built in': ['torrent-client', 'grab'],
   'Sharing rules per tracker': ['indexer-sharing'],
+  'A clean downloads folder': ['grab'],
   'Weekly speed schedule': ['download-rules'],
   'Drop a torrent anywhere': ['torrent-client'],
   'Watch folder': ['download-rules'],

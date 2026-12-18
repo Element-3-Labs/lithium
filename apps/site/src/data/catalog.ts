@@ -160,6 +160,7 @@ export const catalog: Group[] = [
       { title: 'Weekly speed schedule', text: 'Paint the week hour by hour: full speed, limited or paused.', href: '/features/downloads/' },
       { title: 'Drop a torrent anywhere', text: 'Drop or upload a .torrent, or paste a magnet link, and choose the library it goes to.', href: '/features/downloads/' },
       { title: 'Watch folder', text: 'New .torrent files in a folder you choose start on their own.', href: '/features/downloads/' },
+      { title: 'A clean downloads folder', text: 'Once a download is done sharing and in a library, its files leave the downloads folder; only what still downloads or shares stays.', href: '/features/downloads/' },
       { title: 'Low-disk guard', text: 'Downloads pause before your disk drops under the free space you ask for.', href: '/features/downloads/' },
       { title: 'Alerts', text: 'A notification when a download stalls or fails; finished ones can leave the list.', href: '/features/downloads/' },
       { title: 'Sharing limits', text: 'Keep seeding to a ratio or a time, then stop; how many run at once is yours to set.', href: '/features/downloads/' },

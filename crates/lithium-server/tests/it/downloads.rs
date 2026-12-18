@@ -381,6 +381,95 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
 }
 
 #[tokio::test]
+async fn done_sharing_leaves_only_the_library_copy() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_seeder, peer, torrent, content) = seeder(seed_dir.path()).await;
+    let base = torrent_server(torrent).await;
+    let (app, state, _data, downloads) = app_with_engine(peer).await;
+    let owner = setup_owner(&app).await;
+    let body = json!({ "link": format!("{base}/t.torrent"), "release_title": "Test.Movie.2024.1080p.WEB-DL.x264-LITH" });
+    let added = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/downloads",
+            Some(&owner),
+            Some(body),
+        )
+        .await,
+    )
+    .await;
+    let id = added["id"].as_i64().unwrap();
+    for _ in 0..300 {
+        state.torrents.tick().await.unwrap();
+        if list(&app, &owner).await["downloads"][0]["state"] == "seeding" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let file = downloads
+        .path()
+        .join("Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
+    assert_eq!(std::fs::read(&file).unwrap(), content);
+    let remove_copy = || lithium_server::acquire::import::remove_download_copy(&state, id);
+
+    // Still sharing: kept.
+    let library = tempfile::tempdir().unwrap();
+    let in_library = library.path().join("Test Movie (2024).mkv");
+    let library_id: i64 = sqlx::query_scalar(
+        "INSERT INTO libraries (name, kind, created_at) VALUES ('Movies', 'movies', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO imported_files (path, library_id, download_id, size, mtime, imported_at) VALUES (?, ?, ?, 1, 1, '2026-01-01T00:00:00Z')",
+    )
+    .bind(in_library.to_string_lossy())
+    .bind(library_id)
+    .bind(id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE downloads SET imported_at = '2026-01-01T00:00:00Z' WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert!(!remove_copy().await.unwrap(), "still sharing");
+
+    // Done sharing, but its library file is gone: kept, it's the only copy.
+    sqlx::query("UPDATE downloads SET state = 'completed' WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert!(!remove_copy().await.unwrap(), "the library lacks it");
+    assert!(file.exists());
+
+    // In the library: the downloads folder's copy goes, the library's stays, and it stays listed.
+    std::fs::copy(&file, &in_library).unwrap();
+    assert!(remove_copy().await.unwrap());
+    assert!(!file.exists(), "its copy in the downloads folder is gone");
+    assert_eq!(std::fs::read(&in_library).unwrap(), content);
+    let listed = list(&app, &owner).await;
+    assert_eq!(listed["downloads"][0]["files_removed"], true, "{listed}");
+    assert_eq!(listed["downloads"][0]["state"], "completed");
+    assert!(!remove_copy().await.unwrap(), "only once");
+    // Nothing to resume: it isn't fetched again.
+    call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/downloads/{id}/resume"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    state.torrents.tick().await.unwrap();
+    assert!(!file.exists(), "not downloaded again");
+}
+
+#[tokio::test]
 async fn refuses_usenet_bad_links_and_missing_interfaces() {
     let (app, state, _data, _downloads) =
         app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
@@ -1401,8 +1490,8 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
 
     // Done (seeded and in a library): removed once asked to, files kept.
     let done = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at)
-         VALUES ('dddd', 'Done', 'magnet:?x', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z')
+        "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at, files_removed_at)
+         VALUES ('dddd', 'Done', 'magnet:?x', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T02:00:00Z')
          RETURNING id",
     )
     .fetch_one(&state.db)
@@ -1429,8 +1518,8 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
         let db = state.db.clone();
         async move {
             sqlx::query_scalar::<_, i64>(
-                "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at, indexer_id)
-                 VALUES (?, ?, 'magnet:?x', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z', ?)
+                "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at, indexer_id, files_removed_at)
+                 VALUES (?, ?, 'magnet:?x', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z', ?, '2026-01-01T02:00:00Z')
                  RETURNING id",
             )
             .bind(hash)

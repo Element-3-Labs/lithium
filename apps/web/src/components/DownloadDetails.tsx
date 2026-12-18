@@ -51,7 +51,9 @@ export default function DownloadDetails({ download }: { download: Schemas['Downl
             <section className="flex flex-col gap-2">
               <h3 className="font-medium">Files</h3>
               {!details.files.length ? (
-                <p className="text-muted-foreground">Not known yet: the download is still looking for its details.</p>
+                <p className="text-muted-foreground">
+                  {download.files_removed ? 'Done sharing: its files left the downloads folder. They’re in the library.' : 'Not known yet: the download is still looking for its details.'}
+                </p>
               ) : (
                 <ul className="flex flex-col gap-1">
                   {details.files.map((f) => (

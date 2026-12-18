@@ -190,14 +190,14 @@ export default function Page() {
                 </label>
               </div>
             )}
-            <p className={help}>{!preset ? '0 means no limit. ' : ''}Sharing back is what keeps torrents alive. Private trackers often ask for more: each indexer can have its own sharing, in Indexers.</p>
+            <p className={help}>{!preset ? '0 means no limit. ' : ''}Sharing back is what keeps torrents alive. Private trackers often ask for more: each indexer can have its own sharing, in Indexers. Once a download is done sharing and in a library, its files leave the downloads folder.</p>
           </div>
 
           <label className="flex cursor-pointer items-start gap-3">
             <Switch checked={form.remove_when_done} onCheckedChange={(on) => set({ remove_when_done: on })} className="mt-0.5" />
             <span>
               <span className={heading}>Remove finished downloads</span>
-              <span className={cn(help, 'block')}>Once a download is in a library and done sharing, it leaves the list. Its files stay.</span>
+              <span className={cn(help, 'block')}>Once a download is in a library and done sharing, it leaves the list. Its files are in the library.</span>
             </span>
           </label>
 

@@ -1,7 +1,7 @@
 // Grab says what happened: "Adding…", then "Added" and a toast with a way to Downloads; a refusal
 // shows its reason and leaves Grab as it was. On a wanted title: a release already in Downloads
 // can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
-// Downloads names the tracker each download came from.
+// Downloads names the tracker each download came from, and marks one whose files left the downloads folder.
 // The search, the wanted title and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
@@ -81,7 +81,23 @@ async function run(name) {
   await page.getByText('Dune.2021.1080p').waitFor()
   await page.getByLabel('Search downloads').fill('other tracker')
   await page.getByText('No download matches').waitFor()
+
+  step('a download done sharing has left the downloads folder: marked, nothing to play, resume or check')
+  const cleaned = { ...download, id: 6, name: 'Arrival.2016.1080p', state: 'completed', progress: 1, completed_at: '2026-12-06T00:00:00Z', imported_at: '2026-12-06T00:00:00Z', library_name: 'Movies', files_removed: true, playable: true, eta_seconds: null, download_speed: 0, upload_speed: 0 }
   await page.unroute(/\/api\/v1\/downloads$/, full)
+  const withCleaned = async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), downloads: [cleaned] } })
+  await page.route(/\/api\/v1\/downloads$/, withCleaned)
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/downloads`)
+  await page.getByText('done sharing, removed from the downloads folder').waitFor()
+  if (await page.getByRole('button', { name: 'Play Arrival.2016.1080p' }).count()) throw new Error('a removed download offers Play')
+  if (await page.getByRole('button', { name: 'Resume Arrival.2016.1080p' }).count()) throw new Error('a removed download offers Resume')
+  await page.getByRole('button', { name: 'More for Arrival.2016.1080p' }).click()
+  await page.getByRole('menuitem', { name: 'Remove…' }).waitFor()
+  for (const name of ['Resume', 'Check files again', 'Play']) {
+    if (await page.getByRole('menuitem', { name }).count()) throw new Error(`a removed download's menu offers ${name}`)
+  }
+  await page.keyboard.press('Escape')
+  await page.unroute(/\/api\/v1\/downloads$/, withCleaned)
 
   await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted/77`)
   await page.getByText('42%').waitFor()

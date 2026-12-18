@@ -34,6 +34,40 @@ pub async fn pending(db: &SqlitePool) -> Result<Vec<i64>> {
     .await?)
 }
 
+/// Downloads done sharing and in a library whose copy in the downloads folder is still there.
+pub async fn shared(db: &SqlitePool) -> Result<Vec<i64>> {
+    Ok(sqlx::query_scalar(
+        "SELECT id FROM downloads WHERE state = 'completed' AND imported_at IS NOT NULL
+         AND import_error IS NULL AND files_removed_at IS NULL AND coalesce(purpose, '') != 'stream'
+         ORDER BY id",
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// Deletes a download's copy in the downloads folder once it's done sharing and in a library,
+/// which keeps its own (a hard link or a copy). Only when every file imported from it is still
+/// there. Returns whether it was deleted.
+pub async fn remove_download_copy(state: &AppState, download_id: i64) -> Result<bool> {
+    if !shared(&state.db).await?.contains(&download_id) {
+        return Ok(false);
+    }
+    let paths: Vec<String> =
+        sqlx::query_scalar("SELECT path FROM imported_files WHERE download_id = ?")
+            .bind(download_id)
+            .fetch_all(&state.db)
+            .await?;
+    if paths.is_empty() {
+        return Ok(false);
+    }
+    for path in &paths {
+        if !state.shares.exists(path).await {
+            return Ok(false);
+        }
+    }
+    state.torrents.delete_files(download_id, &paths).await
+}
+
 /// Imports a download and records the outcome on it. A download with no destination isn't imported
 /// (nothing is recorded: it waits for one), nor is a stream (a streaming library's cache) until
 /// someone keeps a copy of it.
