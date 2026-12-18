@@ -39,6 +39,7 @@ sections:
       - Keeps the free space you ask for
       - The downloads folder only holds what's still downloading or sharing
       - Alerts when a download stalls or fails
+      - A download that’s in names its episodes, one notification per show, like “The Wire, S1 E1–E3”
   - heading: Part of the whole
     body: The same client gets what you follow on your wanted list, from the sources you set up. A film can start playing before it has finished downloading.
     points: []

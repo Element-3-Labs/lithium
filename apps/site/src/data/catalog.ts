@@ -162,7 +162,7 @@ export const catalog: Group[] = [
       { title: 'Watch folder', text: 'New .torrent files in a folder you choose start on their own.', href: '/features/downloads/' },
       { title: 'A clean downloads folder', text: 'Once a download is done sharing and in a library, its files leave the downloads folder; leftovers from removed downloads are cleaned or listed for review.', href: '/features/downloads/' },
       { title: 'Low-disk guard', text: 'Downloads pause before your disk drops under the free space you ask for.', href: '/features/downloads/' },
-      { title: 'Alerts', text: 'A notification when a download stalls or fails; finished ones can leave the list.', href: '/features/downloads/' },
+      { title: 'Alerts', text: 'A notification when a download is in, naming the episodes, one per show, or when one stalls or fails; finished ones can leave the list.', href: '/features/downloads/' },
       { title: 'Sharing limits', text: 'Keep seeding to a ratio or a time, then stop; how many run at once is yours to set.', href: '/features/downloads/' },
       { title: 'Port and VPN', text: 'Port status explained in plain words, and downloads bound to a VPN network interface if you want.', href: '/features/downloads/' },
       { title: 'Watch while it downloads', text: 'Start a film before its download is done.', href: '/movies/' },

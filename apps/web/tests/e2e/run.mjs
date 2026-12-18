@@ -422,7 +422,7 @@ const SCRIPTS = {
   // A minute of the checks' schedule lasts a second.
   'wanted-episodes': {
     ...torrentServers,
-    serverEnv: () => ({ ...torrentServers.serverEnv(), LITHIUM_MONITOR_MINUTE_SECONDS: '1' }),
+    serverEnv: () => ({ ...torrentServers.serverEnv(), LITHIUM_MONITOR_MINUTE_SECONDS: '1', LITHIUM_NOTIFY_QUIET_SECS: '10' }),
     env: (c) => ({ ...torrentServers.env(c), SERIES: join(c.out, 'films') }),
   },
   // B is stopped and started again by the script (its data folder and the UI to serve).

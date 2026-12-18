@@ -2,11 +2,13 @@
 // next scheduled check (every 5 minutes, or every day) downloads that one alone and files it under its name.
 // All, only new and none set every episode, and any one can still be switched. A source keeping French only
 // shows no English release, and a release without a language counts as what that source's are. Once every
-// episode asked for is in, the show leaves Wanted.
+// episode asked for is in, the show leaves Wanted, and Alex's webhook gets one "Downloaded" naming both episodes.
 // Usage: BASE_URL=… SEEDER_URL=… SERIES=<an empty folder> OUT_DIR=… node tests/e2e/wanted-episodes.mjs
 // The servers are as in release-to-library.mjs, with a minute of the schedule lasting a second
-// (LITHIUM_MONITOR_MINUTE_SECONDS=1). The episodes' names come from TVmaze.
+// (LITHIUM_MONITOR_MINUTE_SECONDS=1), and notices waiting 10 seconds of quiet (LITHIUM_NOTIFY_QUIET_SECS=10).
+// The episodes' names come from TVmaze.
 import { readFileSync, readdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { session } from './fixture.mjs'
@@ -26,7 +28,19 @@ const episodes = [1, 2, 3].map((n) => net.torrent(film(join(out, 'made', `The.Wi
 const source = await seeder(process.env.SEEDER_URL, net)
 await source.seed(...episodes)
 
+// A stand-in webhook: the notices Alex gets.
+const notices = []
+const hook = createServer(async (req, res) => {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  notices.push(JSON.parse(Buffer.concat(chunks)))
+  res.end('{}')
+})
+await new Promise((ok) => hook.listen(0, '127.0.0.1', ok))
+
 const api = await session(base)
+await api.post('/me/channels', { kind: 'webhook', secret: `http://127.0.0.1:${hook.address().port}/` })
+await api.put('/me/notifications', { on: true, kinds: { 'download.done': true } })
 await api.post('/libraries', { name: 'Series', kind: 'shows', folders: [series] })
 await api.post('/indexers', { name: 'Local feed', kind: 'torznab', url: net.feed })
 const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
@@ -119,17 +133,29 @@ try {
     await pick('Language of untagged releases', 'The original (English)')
   })
 
-  step('every 5 minutes: the next check downloads the checked episode, and only that one')
+  step('a second episode checked: E03')
+  await page.goto(entry)
+  await get(3).click()
+  await episode(3).getByText('Missing').waitFor()
+
+  step('every 5 minutes: the next check downloads the checked episodes, and only those')
   const before = checks()
   if (before > 1) fail(`the source was asked ${before} times while set to every day`)
   net.releases = episodes.map((e) => net.release(e))
   await every('Every 5 minutes')
-  await until('the episode is in the library', () => files().length, 60_000)
-  if (files().join() !== 'The Wire/Season 01/E02 The Detail.mp4') fail(`the library holds ${files().join(', ')}`)
+  await until('the episodes are in the library', () => files().length === 2, 60_000)
+  if (files().join() !== 'The Wire/Season 01/E02 The Detail.mp4,The Wire/Season 01/E03 The Buys.mp4') fail(`the library holds ${files().join(', ')}`)
   if (!readFileSync(join(series, files()[0])).equals(readFileSync(episodes[1].path))) fail('the episode differs from the one seeded')
   const checked = checks()
   await until('two more checks', () => checks() >= checked + 2)
-  if ((await downloaded()).join() !== episodes[1].name) fail(`it downloaded ${await downloaded()}`)
+  if ((await downloaded()).join() !== [episodes[1].name, episodes[2].name].sort().join()) fail(`it downloaded ${await downloaded()}`)
+
+  step('one "Downloaded" for both, naming them')
+  const done = () => notices.filter((n) => n.key === 'download.done')
+  await until('the Downloaded notice', () => done().length, 60_000)
+  // Past the quiet window again: nothing more came.
+  await new Promise((r) => setTimeout(r, 12_000))
+  if (JSON.stringify(done().map((n) => `${n.title}: ${n.body}`)) !== '["Downloaded: The Wire, S1 E2–E3"]') fail(`told: ${JSON.stringify(done())}`)
 
   step('that was all it wanted: the show leaves Wanted')
   await page.goto(server('/wanted?kind=show'))
@@ -143,4 +169,5 @@ try {
 } finally {
   await browser.close()
   net.close()
+  hook.close()
 }
