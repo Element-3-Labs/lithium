@@ -74,7 +74,7 @@ pub struct Library {
     /// Streaming libraries: titles come from the providers' lists, and from the indexers' RSS feeds.
     pub catalog_lists: bool,
     pub catalog_rss: bool,
-    /// Streaming libraries: the indexers searched for their titles; null: every enabled one.
+    /// The indexers searched for its titles; null: every enabled one.
     pub indexer_ids: Option<Vec<i64>>,
     /// Streaming libraries: the audio languages offered (ISO 639-2), each person picking among
     /// them; empty: any.
