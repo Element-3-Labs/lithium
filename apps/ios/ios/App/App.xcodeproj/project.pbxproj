@@ -312,7 +312,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.9.2;
+				MARKETING_VERSION = 0.9.3;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = computer.lithium.app;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = App/CarPlay.entitlements;
@@ -336,7 +336,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.9.2;
+				MARKETING_VERSION = 0.9.3;
 				PRODUCT_BUNDLE_IDENTIFIER = computer.lithium.app;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = App/CarPlay.entitlements;
 				PRODUCT_NAME = "$(TARGET_NAME)";

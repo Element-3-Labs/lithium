@@ -2,6 +2,21 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.3 — 2026-12-18
+
+### Server
+- **Update your server from About:** owners and admins get **Check for server updates**, and **Update server** when a newer Lithium is out. A server installed from Lithium's download puts in the new version itself, only if Lithium signed it, keeps the old files aside and starts again; the Lithium Server app installs it within a minute. A server inside the desktop app updates with the app, and a Docker server tells you to pull the new image. One-click updates work from this version on.
+
+### Library
+- **Select several items and act on them all:** a **Select** button on library pages, search results, an artist's albums and a show's seasons (or Ctrl/Cmd-click a tile, Shift for a range). The bar offers what fits every item: play, queue, playlists, Favorites, Later, watched marks, Monitor, Keep offline, Refresh metadata and Fix match.
+- **Monitor from an item's menu:** admins get Monitor / Unmonitor in the menu of a movie, show, album or artist, on the web and Apple TV.
+
+### Wanted
+- **Add an artist:** on Wanted's Music tab, follow an artist or a band you don't have yet, found on MusicBrainz: all their albums, or only new ones from now on.
+
+### Fixed
+- Resetting a title's age rating shows it reset at once, before the provider's rating comes back.
+
 ## 0.9.2 — 2026-12-18
 
 ### Home
