@@ -494,6 +494,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(downloads::pause_all))
         .routes(routes!(downloads::resume_all))
         .routes(routes!(downloads::remove_finished))
+        .routes(routes!(downloads::leftovers, downloads::delete_leftovers))
         .routes(routes!(downloads::play))
         .routes(routes!(downloads::pause))
         .routes(routes!(downloads::resume))
@@ -713,6 +714,8 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /downloads",
     "POST /downloads/pause-all",
     "POST /downloads/remove-finished",
+    "GET /downloads/leftovers",
+    "DELETE /downloads/leftovers",
     "POST /downloads/resume-all",
     "POST /downloads/torrent",
     "POST /downloads/torrent/inspect",

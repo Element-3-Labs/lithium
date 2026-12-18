@@ -44,6 +44,8 @@ When a download finishes, Lithium adds it to the library on its own and the row 
 
 The downloads folder only keeps what's still downloading or sharing. Once a download is done sharing and in a library, Lithium deletes its files from the downloads folder: the library has its own (the same file when both are on one drive, a copy otherwise). It does so only when every file it added to the library is still there. The row stays, marked "done sharing, removed from the downloads folder". A download that shares **Always**, or that isn't in a library yet, keeps its files.
 
+Files that no download owns, left by downloads removed while keeping their files, are cleaned too. Those that are in a library (the same file, or an identical copy) are deleted on their own. Lithium can't tell what the others are, so the Downloads page lists them: **Review…** shows each one with its size, all checked, and **Delete** removes the ones you kept checked. Lithium's own folders and anything inside a library folder are never touched.
+
 Downloads are always renamed with Lithium's naming patterns, the same for every library. You can change them in **Download settings → File names**.
 
 If an import fails, the row says "Not added to" with the reason, and offers **Try again** or **Choose a library…**.

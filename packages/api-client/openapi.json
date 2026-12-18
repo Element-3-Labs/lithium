@@ -1705,6 +1705,80 @@
         "x-admin": true
       }
     },
+    "/api/v1/downloads/leftovers": {
+      "get": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "The leftovers in the downloads folder: files no download owns, not in a library (those are\ndeleted on their own). Empty while the torrent engine isn't running.",
+        "operationId": "download_leftovers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leftovers"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "delete": {
+        "tags": [
+          "acquisition"
+        ],
+        "summary": "Deletes those of the paths given that are leftovers, then the folders they leave empty.",
+        "operationId": "delete_download_leftovers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteLeftovers"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedLeftovers"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "manage",
+        "x-admin": true
+      }
+    },
     "/api/v1/downloads/pause-all": {
       "post": {
         "tags": [
@@ -25665,6 +25739,40 @@
           }
         }
       },
+      "DeleteLeftovers": {
+        "type": "object",
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths below the downloads folder, as listed; any other is ignored."
+          }
+        }
+      },
+      "DeletedLeftovers": {
+        "type": "object",
+        "required": [
+          "deleted",
+          "freed"
+        ],
+        "properties": {
+          "deleted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "freed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes freed.",
+            "minimum": 0
+          }
+        }
+      },
       "DeliveryTest": {
         "type": "object",
         "required": [
@@ -28963,6 +29071,39 @@
           }
         },
         "additionalProperties": false
+      },
+      "Leftover": {
+        "type": "object",
+        "required": [
+          "path",
+          "size"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Below the downloads folder."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "Leftovers": {
+        "type": "object",
+        "description": "Files in the downloads folder that belong to no download and to no library.",
+        "required": [
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Leftover"
+            }
+          }
+        }
       },
       "LetterboxdImport": {
         "type": "object",

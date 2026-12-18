@@ -1577,6 +1577,120 @@ impl Engine {
         Ok(true)
     }
 
+    /// Files in the downloads folder no download owns: left by downloads removed while keeping
+    /// their files. A download owns its torrent's files, or, when it isn't in the engine (queued,
+    /// failed), everything under its name. None while the engine isn't running.
+    pub async fn leftovers(self: &Arc<Self>) -> Result<Option<Vec<(PathBuf, u64)>>> {
+        let Some(session) = self.session.lock().await.clone() else {
+            return Ok(None);
+        };
+        let settings = settings(&self.db, &self.data_dir).await?;
+        let folder = PathBuf::from(&settings.folder);
+        let owned: std::collections::HashSet<PathBuf> = session.with_torrents(|torrents| {
+            torrents
+                .flat_map(|(_, t)| {
+                    let base = t.output_folder().to_path_buf();
+                    t.with_metadata(|m| {
+                        m.file_infos
+                            .iter()
+                            .map(|f| base.join(&f.relative_filename))
+                            .collect::<Vec<_>>()
+                    })
+                    .unwrap_or_default()
+                })
+                .collect()
+        });
+        let names: std::collections::HashSet<String> =
+            sqlx::query_scalar("SELECT name FROM downloads WHERE files_removed_at IS NULL")
+                .fetch_all(&self.db)
+                .await?
+                .into_iter()
+                .collect();
+        // Never inside a library folder, nor one of its files: a library may sit in the downloads folder.
+        let mut kept: Vec<PathBuf> = sqlx::query_scalar::<_, String>(
+            "SELECT path FROM library_folders UNION SELECT path FROM imported_files",
+        )
+        .fetch_all(&self.db)
+        .await?
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+        kept.extend(settings.watch_folder.map(PathBuf::from));
+        Ok(Some(
+            tokio::task::spawn_blocking(move || {
+                let mut found = Vec::new();
+                let mut pending = vec![folder.clone()];
+                while let Some(dir) = pending.pop() {
+                    if kept.iter().any(|k| dir.starts_with(k)) {
+                        continue;
+                    }
+                    let Ok(entries) = std::fs::read_dir(&dir) else {
+                        continue;
+                    };
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        let Ok(kind) = entry.file_type() else {
+                            continue;
+                        };
+                        let named = path
+                            .strip_prefix(&folder)
+                            .ok()
+                            .and_then(|p| p.components().next())
+                            .is_some_and(|c| names.contains(&*c.as_os_str().to_string_lossy()));
+                        // Hidden ones are Lithium's own (`.linked`, copies arriving from linked
+                        // servers) or the system's. Links are never followed nor deleted.
+                        let hidden = entry.file_name().to_string_lossy().starts_with('.');
+                        if named || hidden || kind.is_symlink() || kept.contains(&path) {
+                            continue;
+                        }
+                        if kind.is_dir() {
+                            pending.push(path);
+                        } else if kind.is_file() && !owned.contains(&path) {
+                            let size = entry.metadata().map_or(0, |m| m.len());
+                            found.push((path, size));
+                        }
+                    }
+                }
+                found.sort();
+                found
+            })
+            .await?,
+        ))
+    }
+
+    /// Deletes those of `paths` that are leftovers (see [`Engine::leftovers`]), then the folders
+    /// they leave empty. Returns how many files and bytes.
+    pub async fn delete_leftovers(self: &Arc<Self>, paths: &[PathBuf]) -> Result<(usize, u64)> {
+        let Some(leftovers) = self.leftovers().await? else {
+            return Ok((0, 0));
+        };
+        let folder = PathBuf::from(settings(&self.db, &self.data_dir).await?.folder);
+        let wanted: std::collections::HashSet<&PathBuf> = paths.iter().collect();
+        let doomed: Vec<(PathBuf, u64)> = leftovers
+            .into_iter()
+            .filter(|(p, _)| wanted.contains(p))
+            .collect();
+        Ok(tokio::task::spawn_blocking(move || {
+            let (mut count, mut bytes) = (0, 0);
+            for (path, size) in doomed {
+                if std::fs::remove_file(&path).is_ok() {
+                    count += 1;
+                    bytes += size;
+                    let mut dir = path.parent();
+                    while let Some(d) = dir.filter(|d| d.starts_with(&folder) && *d != folder) {
+                        // Fails, and stops, at the first folder that isn't empty.
+                        if std::fs::remove_dir(d).is_err() {
+                            break;
+                        }
+                        dir = d.parent();
+                    }
+                }
+            }
+            (count, bytes)
+        })
+        .await?)
+    }
+
     /// Removes a download, and its files when asked.
     pub async fn remove(self: &Arc<Self>, id: i64, delete_files: bool) -> Result<bool> {
         let hash: Option<String> =

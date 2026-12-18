@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { CopyBar, CopyControls } from '@/components/CopyToServerDialog'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import DownloadDetails from '@/components/DownloadDetails'
+import DownloadLeftovers from '@/components/DownloadLeftovers'
 import DownloadPlan, { usePlan } from '@/components/DownloadPlan'
 import DownloadStats from '@/components/DownloadStats'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -470,6 +471,8 @@ export default function Downloads() {
           )}
         </div>
       )}
+
+      {view && <DownloadLeftovers changes={downloads.length} />}
 
       {!view ? (
         <div className="flex flex-col gap-3">

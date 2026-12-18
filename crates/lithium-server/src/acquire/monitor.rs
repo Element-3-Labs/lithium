@@ -960,6 +960,11 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
             for id in super::import::shared(&state.db).await? {
                 super::import::remove_download_copy(state, id).await?;
             }
+            // Files of downloads removed earlier that are in a library.
+            let cleaned = super::import::clean_leftovers(state).await?;
+            if cleaned > 0 {
+                info!(cleaned, "leftover files deleted from the downloads folder");
+            }
             let grabbed = rss(state).await?;
             if grabbed > 0 {
                 info!(grabbed, "RSS grabs");

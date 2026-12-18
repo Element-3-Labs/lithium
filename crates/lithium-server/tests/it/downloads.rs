@@ -470,6 +470,133 @@ async fn done_sharing_leaves_only_the_library_copy() {
 }
 
 #[tokio::test]
+async fn leftovers_in_a_library_go_the_others_wait_for_a_person() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_seeder, peer, torrent, _content) = seeder(seed_dir.path()).await;
+    let base = torrent_server(torrent).await;
+    let (app, state, _data, downloads) = app_with_engine(peer).await;
+    let owner = setup_owner(&app).await;
+    let body = json!({ "link": format!("{base}/t.torrent") });
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/downloads",
+        Some(&owner),
+        Some(body),
+    )
+    .await;
+    for _ in 0..300 {
+        state.torrents.tick().await.unwrap();
+        if list(&app, &owner).await["downloads"][0]["state"] == "seeding" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let root = downloads.path();
+    let put = |rel: &str, text: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    // A download removed earlier, keeping its files, whose movie is in a library (a copy).
+    let old = put("Old.Movie.2020/Old.Movie.2020.mkv", "the old movie");
+    let library = tempfile::tempdir().unwrap();
+    let in_library = library.path().join("Old Movie (2020).mkv");
+    std::fs::write(&in_library, "the old movie").unwrap();
+    let library_id: i64 = sqlx::query_scalar(
+        "INSERT INTO libraries (name, kind, created_at) VALUES ('Movies', 'movies', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO imported_files (path, library_id, download_id, size, mtime, imported_at) VALUES (?, ?, 77, 13, 1, '2026-01-01T00:00:00Z')",
+    )
+    .bind(in_library.to_string_lossy())
+    .bind(library_id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    // Something nobody knows; Lithium's own staging; a listed download not in the engine.
+    let unknown = put("Unknown.bin", "who knows");
+    let staging = put(".linked/5/Clip.mkv", "arriving");
+    let failed = put("Failed.Thing/a.mkv", "partial");
+    sqlx::query(
+        "INSERT INTO downloads (info_hash, name, source, state, added_at) VALUES ('ffff', 'Failed.Thing', 'magnet:?x', 'failed', '2026-01-01T00:00:00Z')",
+    )
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let seeding = root.join("Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
+    assert!(seeding.exists());
+
+    // Listed for a person: only the unknown file (the library's copy goes on its own).
+    let listed = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/downloads/leftovers",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        listed["files"],
+        json!([{ "path": "Unknown.bin", "size": 9 }]),
+        "{listed}"
+    );
+
+    // The periodic check deletes the one in a library, and its folder left empty.
+    assert_eq!(
+        lithium_server::acquire::import::clean_leftovers(&state)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(!old.exists() && !root.join("Old.Movie.2020").exists());
+    assert_eq!(
+        std::fs::read_to_string(&in_library).unwrap(),
+        "the old movie"
+    );
+
+    // Only leftovers are deleted: not a download's file, nor Lithium's, nor outside the folder.
+    let delete = |paths: serde_json::Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::DELETE,
+                    "/api/v1/downloads/leftovers",
+                    Some(&owner),
+                    Some(json!({ "paths": paths })),
+                )
+                .await,
+            )
+            .await
+        }
+    };
+    let outside = root.parent().unwrap().join("outside.txt");
+    std::fs::write(&outside, "mine").unwrap();
+    let none = delete(json!([
+        "Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv",
+        ".linked/5/Clip.mkv",
+        "Failed.Thing/a.mkv",
+        "../outside.txt"
+    ]))
+    .await;
+    assert_eq!(none["deleted"], 0, "{none}");
+    assert!(seeding.exists() && staging.exists() && failed.exists() && outside.exists());
+    let done = delete(json!(["Unknown.bin"])).await;
+    assert_eq!(done, json!({ "deleted": 1, "freed": 9 }));
+    assert!(!unknown.exists());
+    std::fs::remove_file(outside).unwrap();
+}
+
+#[tokio::test]
 async fn refuses_usenet_bad_links_and_missing_interfaces() {
     let (app, state, _data, _downloads) =
         app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;

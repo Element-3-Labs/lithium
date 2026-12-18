@@ -524,6 +524,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/leftovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The leftovers in the downloads folder: files no download owns, not in a library (those are
+         *     deleted on their own). Empty while the torrent engine isn't running.
+         */
+        get: operations["download_leftovers"];
+        put?: never;
+        post?: never;
+        /** Deletes those of the paths given that are leftovers, then the folders they leave empty. */
+        delete: operations["delete_download_leftovers"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/pause-all": {
         parameters: {
             query?: never;
@@ -7094,6 +7115,18 @@ export interface components {
         DeleteAccount: {
             password: string;
         };
+        DeleteLeftovers: {
+            /** @description Paths below the downloads folder, as listed; any other is ignored. */
+            paths: string[];
+        };
+        DeletedLeftovers: {
+            deleted: number;
+            /**
+             * Format: int64
+             * @description Bytes freed.
+             */
+            freed: number;
+        };
         DeliveryTest: {
             error?: string | null;
             ok: boolean;
@@ -8313,6 +8346,16 @@ export interface components {
         };
         LeaveTogether: {
             as?: null | components["schemas"]["Guest"];
+        };
+        Leftover: {
+            /** @description Below the downloads folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+        };
+        /** @description Files in the downloads folder that belong to no download and to no library. */
+        Leftovers: {
+            files: components["schemas"]["Leftover"][];
         };
         LetterboxdImport: {
             /**
@@ -12871,6 +12914,64 @@ export interface operations {
             };
             /** @description The engine can't run */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_leftovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leftovers"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_download_leftovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteLeftovers"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedLeftovers"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,7 +1,8 @@
 // Grab says what happened: "Adding…", then "Added" and a toast with a way to Downloads; a refusal
 // shows its reason and leaves Grab as it was. On a wanted title: a release already in Downloads
 // can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
-// Downloads names the tracker each download came from, and marks one whose files left the downloads folder.
+// Downloads names the tracker each download came from, marks one whose files left the downloads folder,
+// and lists the files no download owns for review.
 // The search, the wanted title and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
@@ -98,6 +99,36 @@ async function run(name) {
   }
   await page.keyboard.press('Escape')
   await page.unroute(/\/api\/v1\/downloads$/, withCleaned)
+
+  step('files no download owns: a notice, reviewed one by one, only the checked ones deleted')
+  let leftovers = [{ path: 'Old.Movie.2019/Old.Movie.2019.mkv', size: 4e9 }, { path: 'Keep.Me.iso', size: 7e8 }]
+  let deletedPaths = null
+  await page.route(/\/api\/v1\/downloads\/leftovers$/, async (route) => {
+    if (route.request().method() === 'DELETE') {
+      deletedPaths = route.request().postDataJSON().paths
+      leftovers = leftovers.filter((f) => !deletedPaths.includes(f.path))
+      return route.fulfill({ json: { deleted: deletedPaths.length, freed: 4e9 } })
+    }
+    route.fulfill({ json: { files: leftovers } })
+  })
+  // The list from the server itself (an earlier stub gives only part of it).
+  const real = (route) => route.continue()
+  await page.route(/\/api\/v1\/downloads$/, real)
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/downloads`)
+  await page.getByText(/2 files \(.+\) in the downloads folder belong to no download/).waitFor()
+  await page.getByRole('button', { name: 'Review…' }).click()
+  const review = page.getByRole('dialog', { name: 'Files no download owns' })
+  await review.getByText('2 of 2 files checked').waitFor()
+  await review.getByRole('checkbox', { name: /Keep\.Me\.iso/ }).focus()
+  await page.keyboard.press('Space')
+  await review.getByText('1 of 2 files checked').waitFor()
+  await page.screenshot({ path: `${out}/download-leftovers-${name}.png` })
+  await review.getByRole('button', { name: /^Delete 1 file/ }).click()
+  await page.getByText(/Deleted 1 file, .+ freed/).waitFor()
+  if (JSON.stringify(deletedPaths) !== JSON.stringify(['Old.Movie.2019/Old.Movie.2019.mkv'])) throw new Error(`deleted ${JSON.stringify(deletedPaths)}`)
+  await page.getByText(/1 file \(.+\) in the downloads folder belong to no download/).waitFor()
+  await page.unroute(/\/api\/v1\/downloads\/leftovers$/)
+  await page.unroute(/\/api\/v1\/downloads$/, real)
 
   await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted/77`)
   await page.getByText('42%').waitFor()

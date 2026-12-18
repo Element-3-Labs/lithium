@@ -797,6 +797,73 @@ pub async fn remove_finished(
     }))
 }
 
+/// Files in the downloads folder that belong to no download and to no library.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Leftovers {
+    pub files: Vec<Leftover>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Leftover {
+    /// Below the downloads folder.
+    pub path: String,
+    pub size: u64,
+}
+
+/// The leftovers in the downloads folder: files no download owns, not in a library (those are
+/// deleted on their own). Empty while the torrent engine isn't running.
+#[utoipa::path(operation_id = "download_leftovers", get, path = "/downloads/leftovers", tag = "acquisition",
+    responses((status = 200, body = Leftovers), (status = 403, body = crate::error::Problem)))]
+pub async fn leftovers(
+    State(state): State<AppState>,
+    _: Admin,
+) -> Result<Json<Leftovers>, ApiError> {
+    let folder = torrents::settings(&state.db, &state.data_dir).await?.folder;
+    let (_, others) = crate::acquire::import::leftovers(&state).await?;
+    let files = others
+        .into_iter()
+        .filter_map(|(path, size)| {
+            let path = path
+                .strip_prefix(&folder)
+                .ok()?
+                .to_string_lossy()
+                .into_owned();
+            Some(Leftover { path, size })
+        })
+        .collect();
+    Ok(Json(Leftovers { files }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DeleteLeftovers {
+    /// Paths below the downloads folder, as listed; any other is ignored.
+    pub paths: Vec<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeletedLeftovers {
+    pub deleted: usize,
+    /// Bytes freed.
+    pub freed: u64,
+}
+
+/// Deletes those of the paths given that are leftovers, then the folders they leave empty.
+#[utoipa::path(operation_id = "delete_download_leftovers", delete, path = "/downloads/leftovers", tag = "acquisition",
+    request_body = DeleteLeftovers,
+    responses((status = 200, body = DeletedLeftovers), (status = 403, body = crate::error::Problem)))]
+pub async fn delete_leftovers(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<DeleteLeftovers>,
+) -> Result<Json<DeletedLeftovers>, ApiError> {
+    let folder =
+        std::path::PathBuf::from(torrents::settings(&state.db, &state.data_dir).await?.folder);
+    // Only what the scan finds is deleted: `..` or a download's own file match nothing.
+    let paths: Vec<std::path::PathBuf> = body.paths.iter().map(|p| folder.join(p)).collect();
+    let (deleted, freed) = state.torrents.delete_leftovers(&paths).await?;
+    Ok(Json(DeletedLeftovers { deleted, freed }))
+}
+
 /// Pauses a download.
 #[utoipa::path(operation_id = "pause_download", post, path = "/downloads/{id}/pause", tag = "acquisition",
     params(("id" = i64, Path, description = "Download id")),

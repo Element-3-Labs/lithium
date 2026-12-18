@@ -68,6 +68,77 @@ pub async fn remove_download_copy(state: &AppState, download_id: i64) -> Result<
     state.torrents.delete_files(download_id, &paths).await
 }
 
+/// The leftovers in the downloads folder (see `Engine::leftovers`): first those that are a file
+/// Lithium imported into a library (the same file, or the same bytes on a local disk), then the
+/// others.
+pub async fn leftovers(state: &AppState) -> Result<(Vec<(PathBuf, u64)>, Vec<(PathBuf, u64)>)> {
+    let Some(all) = state.torrents.leftovers().await? else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let imported: Vec<(String, i64)> = sqlx::query_as("SELECT path, size FROM imported_files")
+        .fetch_all(&state.db)
+        .await?;
+    let mut by_size: std::collections::HashMap<u64, Vec<PathBuf>> = Default::default();
+    for (path, size) in imported {
+        by_size
+            .entry(size.max(0) as u64)
+            .or_default()
+            .push(PathBuf::from(path));
+    }
+    // shortcut: library files on network shares aren't compared (it would read them over the
+    // network); their leftovers go to the review list.
+    Ok(tokio::task::spawn_blocking(move || {
+        all.into_iter().partition(|(path, size)| {
+            by_size
+                .get(size)
+                .is_some_and(|candidates| candidates.iter().any(|c| same_file(path, c)))
+        })
+    })
+    .await?)
+}
+
+/// Deletes the leftovers that are in a library. Returns how many.
+pub async fn clean_leftovers(state: &AppState) -> Result<usize> {
+    let (in_library, _) = leftovers(state).await?;
+    let paths: Vec<PathBuf> = in_library.into_iter().map(|(p, _)| p).collect();
+    Ok(state.torrents.delete_leftovers(&paths).await?.0)
+}
+
+/// Whether `a` and `b` (two paths) hold the same file: one file under two names (a hard link),
+/// or the same bytes.
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::io::Read;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else {
+        return false;
+    };
+    if a == b || ma.len() != mb.len() || !mb.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if ma.dev() == mb.dev() && ma.ino() == mb.ino() {
+            return true;
+        }
+    }
+    let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else {
+        return false;
+    };
+    let (mut ba, mut bb) = (vec![0u8; 1 << 20], vec![0u8; 1 << 20]);
+    loop {
+        let Ok(na) = fa.read(&mut ba) else {
+            return false;
+        };
+        // Same size: `b` ends there too.
+        if na == 0 {
+            return true;
+        }
+        if fb.read_exact(&mut bb[..na]).is_err() || ba[..na] != bb[..na] {
+            return false;
+        }
+    }
+}
+
 /// Imports a download and records the outcome on it. A download with no destination isn't imported
 /// (nothing is recorded: it waits for one), nor is a stream (a streaming library's cache) until
 /// someone keeps a copy of it.
