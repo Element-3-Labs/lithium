@@ -38,7 +38,7 @@ import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { seedLeft } from '@/lib/seedGoal'
 import { useSelection } from '@/lib/selection'
-import { magnetLink } from '@/lib/downloads'
+import { downloadTotals, magnetLink } from '@/lib/downloads'
 import { droppedTorrents } from '@/lib/torrentDrop'
 import { cn } from '@/lib/utils'
 
@@ -130,14 +130,24 @@ export default function Downloads() {
   /** "Remove completed" asks first: their files go, and seeding ones stop before their seed goal. */
   const [clearing, setClearing] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
-  /** The download whose library is being chosen. */
-  const [placing, setPlacing] = useState<Schemas['Download'] | null>(null)
+  /** The downloads whose library is being chosen, one after the other. */
+  const [placingList, setPlacingList] = useState<Schemas['Download'][]>([])
+  const placing = placingList[0] ?? null
+  const [placingCount, setPlacingCount] = useState(0)
+  const setPlacing = (d: Schemas['Download'] | null) => placeEach(d ? [d] : [])
+  function placeEach(list: Schemas['Download'][]) {
+    setPlacingList(list)
+    setPlacingCount(list.length)
+  }
   /** What's playing, and the videos to pick from when a download has several. */
   const [playing, setPlaying] = useState<{ id: number; title: string; file: number; audio: boolean; poster?: string | null } | null>(null)
   const [choosing, setChoosing] = useState<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('added')
   const [query, setQuery] = useState('')
+  /** Indexer and library filters: 'all', a name, or NONE (added by hand; not in a library). */
+  const [indexer, setIndexer] = useState('all')
+  const [library, setLibrary] = useState('all')
   const [addOpen, setAddOpen] = useState(false)
   const downloads = view?.downloads ?? []
   const count = (test: (d: Schemas['Download']) => boolean) => downloads.filter(test).length
@@ -149,8 +159,11 @@ export default function Downloads() {
       const text = [d.name, d.release_title, d.wanted_title, d.library_name, d.indexer_name].join(' ').toLowerCase()
       return words.every((w) => text.includes(w))
     }
-    return downloads.filter((d) => shows(d) && matches(d)).sort(SORTS[sort]!.compare)
-  }, [downloads, shows, sort, query])
+    const fits = (chosen: string, name?: string | null) => chosen === 'all' || (chosen === NONE ? !name : name === chosen)
+    return downloads.filter((d) => shows(d) && matches(d) && fits(indexer, d.indexer_name) && fits(library, d.library_name)).sort(SORTS[sort]!.compare)
+  }, [downloads, shows, sort, query, indexer, library])
+  const indexers = [...new Set(downloads.flatMap((d) => d.indexer_name ?? []))].sort()
+  const libraries = [...new Set(downloads.flatMap((d) => d.library_name ?? []))].sort()
   const unfinished = downloads.filter((d) => d.queue_position != null).length
   const selection = useSelection(shown, (d) => String(d.id))
   /** The picked downloads as they are now (the list reloads as they change). */
@@ -250,9 +263,10 @@ export default function Downloads() {
     }
   }
 
+  /** Places the download asked about (null: not now), then asks about the next one. */
   async function place(chosen: Schemas['Destination'] | null) {
     const download = placing
-    setPlacing(null)
+    setPlacingList((list) => list.slice(1))
     if (!download || !chosen) return
     try {
       const updated = await unwrap(api().PUT('/api/v1/downloads/{id}/destination', { params: { path: { id: download.id } }, body: chosen }))
@@ -365,6 +379,7 @@ export default function Downloads() {
     // Less used: under More when the line is full.
     picked.some((d) => d.queue_position != null) && { id: 'top', label: 'Move to top', icon: ArrowUpToLine, run: () => void moveToTop(picked.filter((d) => d.queue_position != null)) },
     picked.some((d) => d.state === 'seeding') && { id: 'stop-sharing', label: 'Stop sharing', icon: CircleStop, run: () => void each(picked.filter((d) => d.state === 'seeding'), stopSharing, 'stopped sharing') },
+    picked.some((d) => !d.imported_at) && { id: 'place', label: 'Choose a library…', icon: Library, run: () => (placeEach(picked.filter((d) => !d.imported_at)), selection.stop()) },
     picked.some(canAnnounce) && { id: 'announce', label: 'Ask for peers', icon: RadioTower, run: () => void each(picked.filter(canAnnounce), (d) => unwrap(api().POST('/api/v1/downloads/{id}/announce', path(d))), 'announced') },
     picked.some(canReplace) && { id: 'replace', label: 'Find another release', icon: Replace, run: () => setReplacing(picked.filter(canReplace)) },
   ].filter((b) => !!b)
@@ -558,6 +573,12 @@ export default function Downloads() {
               ))}
             </SelectContent>
           </Select>
+          {indexers.length > 0 && (
+            <Choose label="Indexer" value={indexer} onChange={setIndexer} all="Every indexer" none="Added by hand" options={indexers} />
+          )}
+          {libraries.length > 0 && (
+            <Choose label="Library" value={library} onChange={setLibrary} all="Every library" none="Not in a library" options={libraries} />
+          )}
           <Button variant="secondary" className="h-9" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
             <ListChecks /> {selection.selecting ? 'Done' : 'Select'}
           </Button>
@@ -583,6 +604,8 @@ export default function Downloads() {
           )}
         </div>
       )}
+
+      {!!shown.length && <Totals list={selection.selecting && picked.length ? picked : shown} picked={selection.selecting && picked.length > 0} />}
 
       {view && <DownloadLeftovers changes={downloads.length} />}
 
@@ -749,7 +772,15 @@ export default function Downloads() {
         confirmLabel="Download"
         onChoose={(d) => void start(d)}
       />
-      <DownloadDestinationDialog open={!!placing} onOpenChange={(v) => !v && setPlacing(null)} name={placing?.release_title ?? placing?.name ?? ''} skipLabel="Not now" onChoose={(d) => void place(d)} />
+      <DownloadDestinationDialog
+        key={placing?.id}
+        open={!!placing}
+        onOpenChange={(v) => !v && placeEach([])}
+        name={placing?.release_title ?? placing?.name ?? ''}
+        step={placingCount > 1 ? `${placingCount - placingList.length + 1} of ${placingCount}` : undefined}
+        skipLabel={placingList.length > 1 ? 'Skip this one' : 'Not now'}
+        onChoose={(d) => void place(d)}
+      />
 
       <DownloadSpeedSharing download={tuning} onClose={() => setTuning(null)} onSaved={() => void load().catch(() => {})} />
 
@@ -830,6 +861,43 @@ export default function Downloads() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+const NONE = '__none'
+
+/** A filter by indexer or library: every one, a name, or none. */
+function Choose({ label, value, onChange, all, none, options }: { label: string; value: string; onChange: (v: string) => void; all: string; none: string; options: string[] }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger className="h-9 w-44" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">{all}</SelectItem>
+        {options.map((o) => (
+          <SelectItem key={o} value={o}>
+            {o}
+          </SelectItem>
+        ))}
+        <SelectItem value={NONE}>{none}</SelectItem>
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** "3 downloads · 12 GB · ↓ 4 MB/s ↑ 1 MB/s · all in around 23:40", for what's shown or picked. */
+function Totals({ list, picked }: { list: Schemas['Download'][]; picked: boolean }) {
+  const t = downloadTotals(list)
+  const at = t.seconds != null && t.seconds < 7 * 86400 ? new Date(Date.now() + t.seconds * 1000) : null
+  const when = at && (at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : at.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))
+  return (
+    <p className="-mt-6 text-sm text-muted-foreground tabular-nums" aria-live="polite">
+      {plural(t.count, 'download')}
+      {picked ? ' picked' : ' shown'}
+      {t.size > 0 && ` · ${formatBytes(t.size)}`} · ↓ {formatSpeed(t.down) || '0 B/s'} ↑ {formatSpeed(t.up) || '0 B/s'}
+      {when && ` · all in around ${when}`}
+    </p>
   )
 }
 

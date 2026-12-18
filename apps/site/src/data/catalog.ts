@@ -164,6 +164,8 @@ export const catalog: Group[] = [
       { title: 'Ask for peers, copy the magnet', text: 'Nudge a download to look for peers now, or copy its magnet link with its trackers.', href: '/features/downloads/' },
       { title: 'Start now, top or bottom of the queue', text: 'Run a waiting download now, past how many run at once, or move downloads to the top or the bottom of the line.', href: '/features/downloads/' },
       { title: 'Speed and sharing per download', text: 'Give one download its own download and upload limits and its own sharing goal, or stop sharing it now.', href: '/features/downloads/' },
+      { title: 'Filter by indexer or library', text: 'Show one indexer’s downloads, or one library’s, or those added by hand, with a line that adds up their size, speed and when they’ll all be in.', href: '/features/downloads/' },
+      { title: 'A library for several at once', text: 'Pick downloads that aren’t in a library yet and place them one after the other, each with its title found for you.', href: '/features/downloads/' },
       { title: 'Weekly speed schedule', text: 'Paint the week hour by hour: full speed, limited or paused.', href: '/features/downloads/' },
       { title: 'Act on several downloads', text: 'Tick downloads, or ⌘/Ctrl-click them, to pause, resume, check, remove or delete them with their files all at once.', href: '/features/downloads/' },
       { title: 'Drop a torrent anywhere', text: 'Drop or upload a .torrent, or paste a magnet link, and choose the library it goes to.', href: '/features/downloads/' },

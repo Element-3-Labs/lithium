@@ -15,6 +15,8 @@ sections:
       - Ask a download for peers now, or copy its magnet link
       - Start a waiting download now, or move it to the top or bottom of the queue
       - Each download can have its own speed limits and sharing goal, or stop sharing now
+      - Filter by indexer or library, and see what the list adds up to and when it'll all be in
+      - Choose a library for several downloads in one go
       - Port status explained in plain words, and an optional VPN network interface
     shot: downloads
     alt: The Downloads page with a list of torrents, their progress and speed
