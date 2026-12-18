@@ -785,7 +785,7 @@ pub struct Removed {
     pub removed: usize,
 }
 
-/// Removes every download that finished; their files stay.
+/// Removes every download that finished, with its files in the downloads folder; libraries keep theirs.
 #[utoipa::path(operation_id = "remove_finished_downloads", post, path = "/downloads/remove-finished", tag = "acquisition",
     responses((status = 200, body = Removed)))]
 pub async fn remove_finished(

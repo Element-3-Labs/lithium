@@ -381,6 +381,99 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
 }
 
 #[tokio::test]
+async fn removing_finished_downloads_deletes_their_files_but_never_a_librarys() {
+    for library_in_downloads in [false, true] {
+        let seed_dir = tempfile::tempdir().unwrap();
+        let (_seeder, peer, torrent, content) = seeder(seed_dir.path()).await;
+        let base = torrent_server(torrent).await;
+        let (app, state, _data, downloads) = app_with_engine(peer).await;
+        let owner = setup_owner(&app).await;
+        let body = json!({ "link": format!("{base}/t.torrent"), "release_title": "Test.Movie.2024.1080p.WEB-DL.x264-LITH" });
+        let added = call(
+            &app,
+            Method::POST,
+            "/api/v1/downloads",
+            Some(&owner),
+            Some(body),
+        )
+        .await;
+        assert_eq!(added.status(), StatusCode::CREATED);
+        for _ in 0..300 {
+            state.torrents.tick().await.unwrap();
+            if list(&app, &owner).await["downloads"][0]["state"] == "seeding" {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let file = downloads
+            .path()
+            .join("Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
+        assert_eq!(std::fs::read(&file).unwrap(), content);
+        if library_in_downloads {
+            // A library reads its films right from the downloads folder: this file is its own.
+            let library: i64 = sqlx::query_scalar(
+                "INSERT INTO libraries (name, kind, created_at) VALUES ('Movies', 'movies', '2026-01-01T00:00:00Z') RETURNING id",
+            )
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+            let folder: i64 = sqlx::query_scalar(
+                "INSERT INTO library_folders (library_id, path) VALUES (?, ?) RETURNING id",
+            )
+            .bind(library)
+            .bind(downloads.path().to_string_lossy())
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+            let item: i64 = sqlx::query_scalar(
+                "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at)
+                 VALUES (?, 'movie', 'Test Movie', 'test movie', 'test movie|2024', '2026-01-01T00:00:00Z') RETURNING id",
+            )
+            .bind(library)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO media_files (item_id, library_id, folder_id, path, size, modified_at, added_at)
+                 VALUES (?, ?, ?, ?, 1, 1, '2026-01-01T00:00:00Z')",
+            )
+            .bind(item)
+            .bind(library)
+            .bind(folder)
+            .bind(file.to_string_lossy())
+            .execute(&state.db)
+            .await
+            .unwrap();
+        }
+
+        let removed = json(
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/downloads/remove-finished",
+                Some(&owner),
+                None,
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(removed["removed"], 1);
+        assert!(
+            list(&app, &owner).await["downloads"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "it leaves the list"
+        );
+        assert_eq!(
+            file.exists(),
+            library_in_downloads,
+            "deleted from the downloads folder, unless a library holds it"
+        );
+    }
+}
+
+#[tokio::test]
 async fn done_sharing_leaves_only_the_library_copy() {
     let seed_dir = tempfile::tempdir().unwrap();
     let (_seeder, peer, torrent, content) = seeder(seed_dir.path()).await;
@@ -1463,6 +1556,50 @@ async fn runs_only_so_many_downloads_at_once_in_queue_order() {
     .await
     .status();
     assert_eq!(status, StatusCode::NO_CONTENT);
+    settles_at([("waiting", Some(1)), ("downloading", None)]).await;
+
+    // Pause all pauses both, the one waiting its turn too (already paused in the engine); Resume all
+    // brings back the queue as it was.
+    let post = |uri: &'static str| {
+        let (app, owner) = (&app, &owner);
+        async move {
+            call(app, Method::POST, uri, Some(owner), None)
+                .await
+                .status()
+        }
+    };
+    assert_eq!(
+        post("/api/v1/downloads/pause-all").await,
+        StatusCode::NO_CONTENT
+    );
+    let states = || async {
+        let view = list(&app, &owner).await;
+        ids.iter()
+            .map(|id| {
+                view["downloads"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|d| d["id"] == *id)
+                    .unwrap()["state"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(states().await, ["paused", "paused"]);
+    state.torrents.tick().await.unwrap();
+    assert_eq!(states().await, ["paused", "paused"], "they stay paused");
+    assert_eq!(
+        post("/api/v1/downloads/pause-all").await,
+        StatusCode::NO_CONTENT,
+        "again: nothing to do"
+    );
+    assert_eq!(
+        post("/api/v1/downloads/resume-all").await,
+        StatusCode::NO_CONTENT
+    );
     settles_at([("waiting", Some(1)), ("downloading", None)]).await;
 
     // No limit: both run.

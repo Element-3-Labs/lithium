@@ -571,7 +571,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Removes every download that finished; their files stay. */
+        /** Removes every download that finished, with its files in the downloads folder; libraries keep theirs. */
         post: operations["remove_finished_downloads"];
         delete?: never;
         options?: never;
@@ -2020,7 +2020,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Saves the playback position. Past 90% of the duration the item becomes watched. */
+        /**
+         * Saves the playback position. A movie, episode or video keeps it past 5% and 2 minutes (before,
+         *     it starts over); from its credits (or 90% of the duration) the item becomes watched.
+         */
         put: operations["progress"];
         post?: never;
         delete?: never;

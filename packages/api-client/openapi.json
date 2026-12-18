@@ -1800,7 +1800,7 @@
         "tags": [
           "acquisition"
         ],
-        "summary": "Removes every download that finished; their files stay.",
+        "summary": "Removes every download that finished, with its files in the downloads folder; libraries keep theirs.",
         "operationId": "remove_finished_downloads",
         "responses": {
           "200": {
@@ -7014,7 +7014,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "Saves the playback position. Past 90% of the duration the item becomes watched.",
+        "summary": "Saves the playback position. A movie, episode or video keeps it past 5% and 2 minutes (before,\nit starts over); from its credits (or 90% of the duration) the item becomes watched.",
         "operationId": "progress",
         "parameters": [
           {

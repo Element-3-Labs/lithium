@@ -115,7 +115,7 @@ export default function Downloads() {
   const asking = adding[0]
   const dropped = droppedTorrents.use()
   const [removing, setRemoving] = useState<Schemas['Download'] | null>(null)
-  /** "Remove completed" asks first: seeding ones stop before their seed goal. */
+  /** "Remove completed" asks first: their files go, and seeding ones stop before their seed goal. */
   const [clearing, setClearing] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
   /** The download whose library is being chosen. */
@@ -283,7 +283,7 @@ export default function Downloads() {
   const removeFinished = () =>
     run(async () => {
       const { removed } = await unwrap(api().POST('/api/v1/downloads/remove-finished'))
-      toast.success(removed ? `Removed ${removed} completed ${removed === 1 ? 'download' : 'downloads'}; their files stay.` : 'Nothing has completed.')
+      toast.success(removed ? `Removed ${removed} completed ${removed === 1 ? 'download' : 'downloads'} and ${removed === 1 ? 'its' : 'their'} files in the downloads folder. Your libraries keep theirs.` : 'Nothing has completed.')
     })
 
   /** A download's actions, for its ⋯ menu and its right-click menu. */
@@ -617,7 +617,7 @@ export default function Downloads() {
             <AlertDialogTitle>Remove {completed.length === 1 ? 'the completed download' : `all ${completed.length} completed downloads`}?</AlertDialogTitle>
             <AlertDialogDescription>
               {stillSeeding ? `${stillSeeding} still ${stillSeeding === 1 ? 'shares' : 'share'}: ${stillSeeding === 1 ? 'it stops' : 'they stop'} now, even if the seed goal (ratio or time) isn’t reached yet. ` : ''}
-              They leave Downloads; their files, and what’s in your libraries, stay.
+              They leave Downloads, and their files are deleted from the downloads folder. What’s in your libraries stays.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

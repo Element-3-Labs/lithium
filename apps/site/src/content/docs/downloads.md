@@ -54,7 +54,7 @@ If an import fails, the row says "Not added to" with the reason, and offers **Tr
 
 **Remove…**, in a download's menu, stops it downloading and sharing. Check **Also delete the downloaded files** to free the space. What's already in your library stays.
 
-**Remove completed** clears every finished download from the list. If some still seed, Lithium warns you first: they stop now, even before their seed goal. Their files, and your libraries, stay. To do this on its own, turn on **Remove finished downloads** in **Download settings**: a download then leaves the list once it's in a library and done sharing.
+**Remove completed** clears every finished download from the list and deletes its files from the downloads folder. If some still seed, Lithium warns you first: they stop now, even before their seed goal. Your libraries keep their copies, and a file a library holds right in the downloads folder is never deleted. To do this on its own, turn on **Remove finished downloads** in **Download settings**: a download then leaves the list once it's in a library and done sharing.
 
 ## Limit speed
 

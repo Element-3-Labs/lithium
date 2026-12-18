@@ -939,6 +939,16 @@ impl Engine {
                         .bind(id)
                         .execute(&self.db)
                         .await?;
+                    // Paused by hand while its details were on their way.
+                    let paused: bool = sqlx::query_scalar(
+                        "SELECT EXISTS (SELECT 1 FROM downloads WHERE id = ? AND state = 'paused')",
+                    )
+                    .bind(id)
+                    .fetch_one(&self.db)
+                    .await?;
+                    if paused && !stream && !handle.is_paused() {
+                        session.pause(&handle).await?;
+                    }
                     Ok(())
                 }
                 AddTorrentResponse::ListOnly(_) => bail!("the engine only listed the torrent"),
@@ -1366,10 +1376,15 @@ impl Engine {
         )
         .fetch_all(&self.db)
         .await?;
+        // One the engine refuses doesn't keep the others running.
+        let mut failed = None;
         for id in ids {
-            self.pause(id).await?;
+            if let Err(e) = self.pause(id).await {
+                tracing::warn!(id, error = %e, "download not paused");
+                failed = Some(e);
+            }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
     /// Resumes every paused download (streams aside).
@@ -1379,20 +1394,34 @@ impl Engine {
         )
         .fetch_all(&self.db)
         .await?;
+        let mut failed = None;
         for id in ids {
-            self.resume_download(id).await?;
+            if let Err(e) = self.resume_download(id).await {
+                tracing::warn!(id, error = %e, "download not resumed");
+                failed = Some(e);
+            }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
-    /// Removes the downloads that finished, keeping their files. Returns how many.
+    /// Removes the downloads that finished, and their files in the downloads folder: never a file
+    /// a library holds (a library inside the downloads folder), which stays with its download's
+    /// other files. Libraries keep their own copies. Returns how many.
     pub async fn remove_finished(self: &Arc<Self>) -> Result<usize> {
         let ids: Vec<i64> = sqlx::query_scalar(
             "SELECT id FROM downloads WHERE completed_at IS NOT NULL AND coalesce(purpose, '') != 'stream'",
         )
         .fetch_all(&self.db)
         .await?;
+        let folder = settings(&self.db, &self.data_dir).await?.folder;
+        let in_libraries: Vec<String> = sqlx::query_scalar(
+            "SELECT path FROM media_files WHERE substr(path, 1, length(?1)) = ?1",
+        )
+        .bind(&folder)
+        .fetch_all(&self.db)
+        .await?;
         for &id in &ids {
+            self.delete_files(id, &in_libraries).await?;
             self.remove(id, false).await?;
         }
         Ok(ids.len())
@@ -1468,11 +1497,28 @@ impl Engine {
         Ok(())
     }
 
+    /// Pauses download `id`. One waiting its turn is already paused in the engine, and one still
+    /// fetching its details isn't in it yet (it's paused once added): both are only marked paused.
     pub async fn pause(self: &Arc<Self>, id: i64) -> Result<bool> {
-        let Some((session, handle)) = self.handle(id).await? else {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM downloads WHERE id = ?)")
+                .bind(id)
+                .fetch_one(&self.db)
+                .await?;
+        if !exists {
             return Ok(false);
-        };
-        session.pause(&handle).await?;
+        }
+        if let Some((session, handle)) = self.handle(id).await?
+            && handle.with_state(|s| {
+                matches!(
+                    s,
+                    librqbit::ManagedTorrentState::Live(_)
+                        | librqbit::ManagedTorrentState::Initializing(_)
+                )
+            })
+        {
+            session.pause(&handle).await?;
+        }
         sqlx::query("UPDATE downloads SET state = 'paused' WHERE id = ?")
             .bind(id)
             .execute(&self.db)
@@ -1531,7 +1577,9 @@ impl Engine {
         let Some((session, handle)) = self.handle(id).await? else {
             return Ok(false);
         };
-        session.unpause(&handle).await?;
+        if !handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Live(_))) {
+            session.unpause(&handle).await?;
+        }
         let finished = handle.stats().finished;
         sqlx::query("UPDATE downloads SET state = ? WHERE id = ?")
             .bind(if finished { "seeding" } else { "downloading" })

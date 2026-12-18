@@ -1,5 +1,5 @@
 // Downloads: "Remove completed" asks first, warns that the ones still seeding stop before their
-// seed goal, and removes them all (their files stay). The downloads and the removal are stubbed.
+// seed goal, and removes them all with their files in the downloads folder (libraries keep theirs). The downloads and the removal are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/remove-completed.mjs
 // The server has an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
@@ -50,6 +50,7 @@ async function run(name) {
   await page.getByRole('button', { name: 'Remove completed' }).click()
   const dialog = page.getByRole('alertdialog', { name: 'Remove all 2 completed downloads?' })
   await dialog.getByText(/1 still shares: it stops now, even if the seed goal \(ratio or time\) isn’t reached yet/).waitFor()
+  await dialog.getByText(/their files are deleted from the downloads folder\. What’s in your libraries stays\./).waitFor()
   await page.screenshot({ path: `${out}/remove-completed-${name}.png` })
   await dialog.getByRole('button', { name: 'Keep them' }).click()
   if (removals) throw new Error('Keep them removed downloads')
@@ -57,7 +58,7 @@ async function run(name) {
   step('confirmed: removed, and the button goes with them')
   await page.getByRole('button', { name: 'Remove completed' }).click()
   await dialog.getByRole('button', { name: 'Remove completed' }).click()
-  await page.getByText('Removed 2 completed downloads; their files stay.').waitFor()
+  await page.getByText('Removed 2 completed downloads and their files in the downloads folder. Your libraries keep theirs.').waitFor()
   await page.getByRole('button', { name: 'Remove completed' }).waitFor({ state: 'detached' })
   if (removals !== 1) throw new Error(`removed ${removals} times`)
 
