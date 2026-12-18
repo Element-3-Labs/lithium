@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatRuntime, formatSpeed, copyStatus, plural, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, ListChecks, ListX, Magnet, Pause, Play, Plus, RadioTower, RefreshCw, Replace, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { ArrowDown, ArrowDownToLine, ArrowUp, ArrowUpToLine, Check, ChevronDown, ChevronUp, CircleStop, Gauge, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, ListChecks, ListX, Magnet, Pause, Play, Plus, RadioTower, RefreshCw, Replace, Router, Search, Sprout, Zap, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CopyBar, CopyControls } from '@/components/CopyToServerDialog'
@@ -8,6 +8,7 @@ import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import DownloadDetails from '@/components/DownloadDetails'
 import DownloadLeftovers from '@/components/DownloadLeftovers'
 import DownloadPlan, { usePlan } from '@/components/DownloadPlan'
+import DownloadSpeedSharing from '@/components/DownloadSpeedSharing'
 import DownloadStats from '@/components/DownloadStats'
 import MediaPlayer from '@/components/MediaPlayer'
 import { type SelectionButton, SelectionFrame } from '@/components/SelectionBar'
@@ -85,6 +86,8 @@ const RESUMABLE = ['paused', 'completed']
 const canResume = (d: Schemas['Download']) => RESUMABLE.includes(d.state) && !d.files_removed
 /** Grabbed for a wanted title and not in a library yet: another release can take its place. */
 const canReplace = (d: Schemas['Download']) => !!d.wanted_id && !d.imported_at
+/** Waiting for a place in line, or paused: it can run now, past the limit. */
+const canStartNow = (d: Schemas['Download']) => ['waiting', 'paused'].includes(d.state) && !d.completed_at && !d.files_removed
 const canAnnounce = (d: Schemas['Download']) => ['downloading', 'seeding'].includes(d.state)
 const canRecheck = (d: Schemas['Download']) => !d.files_removed && d.state !== 'queued'
 const canPlay = (d: Schemas['Download']) => !d.files_removed && !['failed', 'queued', 'waiting'].includes(d.state)
@@ -156,6 +159,8 @@ export default function Downloads() {
   const [removingPicked, setRemovingPicked] = useState<{ files: boolean } | null>(null)
   /** Downloads about to be replaced by another release (after a yes). */
   const [replacing, setReplacing] = useState<Schemas['Download'][] | null>(null)
+  /** The download whose speed and sharing are being set. */
+  const [tuning, setTuning] = useState<Schemas['Download'] | null>(null)
 
   async function load() {
     const [torrents, linked] = await Promise.all([unwrap(api().GET('/api/v1/downloads')), unwrap(api().GET('/api/v1/linked-copies'))])
@@ -297,7 +302,10 @@ export default function Downloads() {
   }
   const path = (d: Schemas['Download']) => ({ params: { path: { id: d.id } } })
   const recheck = (d: Schemas['Download']) => run(() => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))))
-  const move = (d: Schemas['Download'], by: number) => run(() => unwrap(api().PUT('/api/v1/downloads/{id}/position', { ...path(d), body: { position: Math.max(0, (d.queue_position ?? 0) + by) } })))
+  const moveTo = (d: Schemas['Download'], position: number) => unwrap(api().PUT('/api/v1/downloads/{id}/position', { ...path(d), body: { position } }))
+  const move = (d: Schemas['Download'], by: number) => run(() => moveTo(d, Math.max(0, (d.queue_position ?? 0) + by)))
+  const startNow = (d: Schemas['Download']) => unwrap(api().POST('/api/v1/downloads/{id}/start-now', path(d)))
+  const stopSharing = (d: Schemas['Download']) => unwrap(api().POST('/api/v1/downloads/{id}/stop-sharing', path(d)))
   const announce = (d: Schemas['Download']) =>
     run(async () => {
       await unwrap(api().POST('/api/v1/downloads/{id}/announce', path(d)))
@@ -349,14 +357,27 @@ export default function Downloads() {
   /** What the bar offers for the picked downloads: only what applies to at least one. */
   const bulk: SelectionButton[] = [
     picked.some((d) => PAUSABLE.includes(d.state)) && { id: 'pause', label: 'Pause', icon: Pause, run: () => void each(picked.filter((d) => PAUSABLE.includes(d.state)), (d) => unwrap(api().POST('/api/v1/downloads/{id}/pause', path(d))), 'paused') },
+    picked.some(canStartNow) && { id: 'start-now', label: 'Start now', icon: Zap, run: () => void each(picked.filter(canStartNow), startNow, 'started') },
     picked.some(canResume) && { id: 'resume', label: 'Resume', icon: Play, run: () => void each(picked.filter(canResume), (d) => unwrap(api().POST('/api/v1/downloads/{id}/resume', path(d))), 'resumed') },
     picked.some(canRecheck) && { id: 'recheck', label: 'Check files again', icon: RefreshCw, run: () => void each(picked.filter(canRecheck), (d) => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))), 'checking') },
     picked.length > 0 && { id: 'remove', label: 'Remove from list', icon: ListX, run: () => setRemovingPicked({ files: false }) },
     picked.length > 0 && { id: 'delete', label: 'Delete with files', icon: Trash2, run: () => setRemovingPicked({ files: true }) },
     // Less used: under More when the line is full.
+    picked.some((d) => d.queue_position != null) && { id: 'top', label: 'Move to top', icon: ArrowUpToLine, run: () => void moveToTop(picked.filter((d) => d.queue_position != null)) },
+    picked.some((d) => d.state === 'seeding') && { id: 'stop-sharing', label: 'Stop sharing', icon: CircleStop, run: () => void each(picked.filter((d) => d.state === 'seeding'), stopSharing, 'stopped sharing') },
     picked.some(canAnnounce) && { id: 'announce', label: 'Ask for peers', icon: RadioTower, run: () => void each(picked.filter(canAnnounce), (d) => unwrap(api().POST('/api/v1/downloads/{id}/announce', path(d))), 'announced') },
     picked.some(canReplace) && { id: 'replace', label: 'Find another release', icon: Replace, run: () => setReplacing(picked.filter(canReplace)) },
   ].filter((b) => !!b)
+  /** Puts `list` first in line, in the order they were picked. */
+  async function moveToTop(list: Schemas['Download'][]) {
+    // One at a time, last first: each lands at the top, so the first picked ends first.
+    const failed: string[] = []
+    for (const d of [...list].reverse()) await moveTo(d, 0).catch((e: Error) => failed.push(`${d.release_title ?? d.name}: ${e.message}`))
+    if (failed.length) toast.error(`${list.length - failed.length} of ${list.length} moved to the top`, { description: failed.slice(0, 3).join('\n') })
+    else toast.success(`Moved ${plural(list.length, 'download')} to the top`)
+    selection.stop()
+    await load().catch(() => {})
+  }
   async function replace(list: Schemas['Download'][]) {
     setReplacing(null)
     await each(list, (d) => unwrap(api().POST('/api/v1/downloads/{id}/replace', path(d))), 'replaced')
@@ -370,11 +391,16 @@ export default function Downloads() {
   function menu(d: Schemas['Download'], Item: MenuItem, Separator: ComponentType) {
     const actions = [
       canPlay(d) && { label: 'Play', icon: TvMinimalPlay, disabled: !!noPlay(d), run: () => play(d) },
+      canStartNow(d) && { label: 'Start now', icon: Zap, run: () => run(() => startNow(d)) },
       PAUSABLE.includes(d.state) && { label: 'Pause', icon: Pause, run: () => act(d, 'pause') },
       canResume(d) && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
+      d.queue_position != null && { label: 'Move to top', icon: ArrowUpToLine, disabled: d.queue_position === 0, run: () => run(() => moveTo(d, 0)) },
       d.queue_position != null && { label: 'Move up', icon: ChevronUp, disabled: d.queue_position === 0, run: () => move(d, -1) },
       d.queue_position != null && { label: 'Move down', icon: ChevronDown, disabled: d.queue_position >= unfinished - 1, run: () => move(d, 1) },
+      d.queue_position != null && { label: 'Move to bottom', icon: ArrowDownToLine, disabled: d.queue_position >= unfinished - 1, run: () => run(() => moveTo(d, unfinished - 1)) },
       !d.files_removed && { label: 'Check files again', icon: RefreshCw, disabled: !canRecheck(d), run: () => recheck(d) },
+      !d.files_removed && d.state !== 'failed' && { label: 'Speed and sharing…', icon: Gauge, run: () => setTuning(d) },
+      d.state === 'seeding' && { label: 'Stop sharing', icon: CircleStop, run: () => run(() => stopSharing(d)) },
       canAnnounce(d) && { label: 'Ask for peers', icon: RadioTower, run: () => announce(d) },
       !d.files_removed && { label: 'Copy magnet link', icon: Magnet, run: () => copyMagnet(d) },
       !d.imported_at && { label: d.wanted_id ? 'Change library…' : 'Choose a library…', icon: Library, run: () => setPlacing(d) },
@@ -637,7 +663,7 @@ export default function Downloads() {
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 text-sm text-muted-foreground tabular-nums">
                       <span className={cn(d.state === 'failed' && 'text-danger')}>
                         {stateLabel[d.state] ?? d.state}
-                        {d.state === 'waiting' && d.queue_place != null && ` · ${ordinal(d.queue_place)} in line`}
+                        {d.start_now ? ' · started now' : d.state === 'waiting' && d.queue_place != null && ` · ${ordinal(d.queue_place)} in line`}
                         {d.state === 'failed' && d.error && ` · ${d.error}`}
                         {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
                       </span>
@@ -724,6 +750,8 @@ export default function Downloads() {
         onChoose={(d) => void start(d)}
       />
       <DownloadDestinationDialog open={!!placing} onOpenChange={(v) => !v && setPlacing(null)} name={placing?.release_title ?? placing?.name ?? ''} skipLabel="Not now" onChoose={(d) => void place(d)} />
+
+      <DownloadSpeedSharing download={tuning} onClose={() => setTuning(null)} onSaved={() => void load().catch(() => {})} />
 
       {playing && <MediaPlayer key={`${playing.id}-${playing.file}`} download={playing} meta={{ title: playing.title, poster: playing.poster }} onClose={() => setPlaying(null)} />}
 

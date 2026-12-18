@@ -13,6 +13,8 @@ sections:
       - Each tracker can have its own sharing rules and upload limit
       - A stalled download gives way to another release in one step, and Stalled shows them all
       - Ask a download for peers now, or copy its magnet link
+      - Start a waiting download now, or move it to the top or bottom of the queue
+      - Each download can have its own speed limits and sharing goal, or stop sharing now
       - Port status explained in plain words, and an optional VPN network interface
     shot: downloads
     alt: The Downloads page with a list of torrents, their progress and speed

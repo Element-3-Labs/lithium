@@ -99,6 +99,8 @@ export const coverage: Record<string, Coverage> = {
   'Streaming allowed, per source': ['streaming'],
   'Find another release': ['downloads-fix'],
   'Ask for peers, copy the magnet': ['downloads-fix'],
+  'Start now, top or bottom of the queue': ['downloads-queue'],
+  'Speed and sharing per download': ['downloads-queue'],
   'Media types per source': ['indexer-media', 'library-indexers'],
   'Sources per library': ['library-indexers', 'streaming'],
   'Wanted, on your schedule': ['wanted-episodes'],

@@ -88,6 +88,27 @@ else {
 await page.getByText('Announced 2 downloads').waitFor()
 check(JSON.stringify([...calls].sort()) === '["announce 2","announce 3"]', `announce called ${calls}`)
 
+step('Ask for peers from a download\'s menu')
+calls.length = 0
+await page.getByRole('button', { name: 'More for Ronin.1998.1080p' }).click()
+await page.getByRole('menuitem', { name: 'Ask for peers' }).click()
+await page.getByText('Ronin.1998.1080p is asking for peers').waitFor()
+check(JSON.stringify(calls) === '["announce 2"]', `menu announce called ${calls}`)
+
+step('a selection: Find another release takes only the downloads it applies to')
+calls.length = 0
+await page.getByRole('button', { name: 'Select', exact: true }).click()
+await page.getByRole('checkbox', { name: 'Select Ronin.1998.1080p' }).click()
+await page.getByRole('checkbox', { name: 'Select Home.Video.2020' }).click()
+if (await bar.getByRole('button', { name: 'Find another release' }).count()) await bar.getByRole('button', { name: 'Find another release' }).click()
+else {
+  await bar.getByRole('button', { name: 'More' }).click()
+  await page.getByRole('menuitem', { name: 'Find another release' }).click()
+}
+await page.getByRole('alertdialog', { name: 'Find another release for Ronin?' }).getByRole('button', { name: 'Find another release' }).click()
+await page.getByText('Replaced 1 download').waitFor()
+check(JSON.stringify(calls) === '["replace 2"]', `bulk replace called ${calls}`)
+
 step('Copy magnet link puts the hash, the name and the trackers on the clipboard')
 await page.getByRole('button', { name: 'More for Home.Video.2020' }).click()
 await page.getByRole('menuitem', { name: 'Copy magnet link' }).click()

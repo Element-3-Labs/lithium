@@ -499,6 +499,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(downloads::pause))
         .routes(routes!(downloads::replace))
         .routes(routes!(downloads::announce))
+        .routes(routes!(downloads::start_now))
+        .routes(routes!(downloads::stop_sharing))
+        .routes(routes!(downloads::set_limits))
+        .routes(routes!(downloads::set_sharing))
         .routes(routes!(downloads::resume))
         .routes(routes!(downloads::get_settings, downloads::update_settings))
         .routes(routes!(downloads::preview_templates))
@@ -728,6 +732,8 @@ const ADMIN_ONLY: &[&str] = &[
     "POST /downloads/{id}/recheck",
     "POST /downloads/{id}/replace",
     "POST /downloads/{id}/resume",
+    "POST /downloads/{id}/start-now",
+    "POST /downloads/{id}/stop-sharing",
     "POST /indexers",
     "POST /indexers/catalog/refresh",
     "POST /indexers/sources",
@@ -791,7 +797,9 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /collections/{id}/items/{item}",
     "PUT /downloads/{id}/destination",
     "PUT /downloads/{id}/files",
+    "PUT /downloads/{id}/limits",
     "PUT /downloads/{id}/position",
+    "PUT /downloads/{id}/sharing",
     "PUT /integrations/{id}/people",
     "PUT /items/{id}/metadata/match",
     "PUT /items/{id}/monitoring",

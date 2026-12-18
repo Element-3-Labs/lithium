@@ -131,6 +131,19 @@ pub(crate) async fn app_with_engine(
     (build_router(state.clone(), None), state, data, downloads)
 }
 
+/// `POST /downloads/{id}/{action}`'s status.
+async fn post_id(app: &Router, token: &str, action: &str, id: i64) -> StatusCode {
+    call(
+        app,
+        Method::POST,
+        &format!("/api/v1/downloads/{id}/{action}"),
+        Some(token),
+        None,
+    )
+    .await
+    .status()
+}
+
 async fn list(app: &Router, token: &str) -> serde_json::Value {
     json(call(app, Method::GET, "/api/v1/downloads", Some(token), None).await).await
 }
@@ -1610,6 +1623,113 @@ async fn runs_only_so_many_downloads_at_once_in_queue_order() {
         post("/api/v1/downloads/resume-all").await,
         StatusCode::NO_CONTENT
     );
+    settles_at([("waiting", Some(1)), ("downloading", None)]).await;
+
+    // Started now: the one waiting runs too, past the limit, and says so; paused, it's back in line.
+    let start_now = format!("/api/v1/downloads/{}/start-now", ids[0]);
+    assert_eq!(
+        call(&app, Method::POST, &start_now, Some(&owner), None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    settles_at([("downloading", None), ("downloading", None)]).await;
+    let first = |view: serde_json::Value| {
+        view["downloads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["id"] == ids[0])
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(first(list(&app, &owner).await)["start_now"], true);
+    assert_eq!(
+        post_id(&app, &owner, "pause", ids[0]).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(first(list(&app, &owner).await)["start_now"], false);
+    assert_eq!(
+        post_id(&app, &owner, "resume", ids[0]).await,
+        StatusCode::NO_CONTENT
+    );
+    settles_at([("waiting", Some(1)), ("downloading", None)]).await;
+    assert_eq!(
+        post_id(&app, &owner, "start-now", 999).await,
+        StatusCode::NOT_FOUND
+    );
+
+    // Its own caps and sharing goal: checked, kept, and listed. It isn't sharing yet: nothing to stop.
+    let put = |what: &'static str, body: serde_json::Value| {
+        let (app, owner, id) = (&app, &owner, ids[1]);
+        async move {
+            call(
+                app,
+                Method::PUT,
+                &format!("/api/v1/downloads/{id}/{what}"),
+                Some(owner),
+                Some(body),
+            )
+            .await
+            .status()
+        }
+    };
+    assert_eq!(
+        put(
+            "limits",
+            json!({ "download_limit": 500, "upload_limit": -5 })
+        )
+        .await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        put(
+            "limits",
+            json!({ "download_limit": 500, "upload_limit": 50 })
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        put(
+            "sharing",
+            json!({ "seed_ratio": 101, "seed_minutes": null })
+        )
+        .await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        put("sharing", json!({ "seed_ratio": 1.5, "seed_minutes": 0 })).await,
+        StatusCode::NO_CONTENT
+    );
+    let second = list(&app, &owner).await["downloads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == ids[1])
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (&second["download_limit"], &second["upload_limit"]),
+        (&json!(500), &json!(50))
+    );
+    assert_eq!(
+        (&second["seed_ratio"], &second["seed_minutes"]),
+        (&json!(1.5), &json!(0))
+    );
+    assert_eq!(
+        post_id(&app, &owner, "stop-sharing", ids[1]).await,
+        StatusCode::BAD_REQUEST
+    );
+    let unknown = call(
+        &app,
+        Method::PUT,
+        "/api/v1/downloads/999/limits",
+        Some(&owner),
+        Some(json!({ "download_limit": 1 })),
+    )
+    .await;
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
     settles_at([("waiting", Some(1)), ("downloading", None)]).await;
 
     // No limit: both run.

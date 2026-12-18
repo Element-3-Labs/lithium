@@ -940,6 +940,121 @@ pub async fn announce(
     }
 }
 
+/// Runs an unfinished download now, past the queue's limit, without taking a slot.
+#[utoipa::path(operation_id = "start_download_now", post, path = "/downloads/{id}/start-now", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 204, description = "Running"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn start_now(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    match state.torrents.start_now(id).await? {
+        None => Err(ApiError::NotFound),
+        Some(false) => Err(ApiError::BadRequest("it has finished downloading".into())),
+        Some(true) => Ok(StatusCode::NO_CONTENT),
+    }
+}
+
+/// Ends a download's sharing now, as a reached goal does.
+#[utoipa::path(operation_id = "stop_download_sharing", post, path = "/downloads/{id}/stop-sharing", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 204, description = "Done sharing"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn stop_sharing(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    match state.torrents.stop_sharing(id).await? {
+        None => Err(ApiError::NotFound),
+        Some(false) => Err(ApiError::BadRequest("it isn't sharing".into())),
+        Some(true) => Ok(StatusCode::NO_CONTENT),
+    }
+}
+
+/// A download's own speed caps.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DownloadLimits {
+    /// KB/s, 0 to 1 000 000; null or 0: no cap of its own.
+    pub download_limit: Option<i64>,
+    /// KB/s, 0 to 1 000 000; null or 0: no cap of its own (its indexer's still applies).
+    pub upload_limit: Option<i64>,
+}
+
+/// Sets a download's own speed caps. A running download is added again with them: its files
+/// are checked first.
+#[utoipa::path(operation_id = "set_download_limits", put, path = "/downloads/{id}/limits", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")), request_body = DownloadLimits,
+    responses((status = 204, description = "Set"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn set_limits(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<DownloadLimits>,
+) -> Result<StatusCode, ApiError> {
+    for (name, value) in [
+        ("download_limit", body.download_limit),
+        ("upload_limit", body.upload_limit),
+    ] {
+        if value.is_some_and(|k| !(0..=1_000_000).contains(&k)) {
+            return Err(ApiError::BadRequest(format!(
+                "{name} must be 0 to 1000000 KB/s"
+            )));
+        }
+    }
+    if state
+        .torrents
+        .set_limits(id, body.download_limit, body.upload_limit)
+        .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+/// A download's own sharing goal.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DownloadSharing {
+    /// Share ratio, 0 to 100 (0: no ratio); null with `seed_minutes` null: its indexer's goal,
+    /// else the Downloads settings'.
+    pub seed_ratio: Option<f64>,
+    /// Minutes, 0 to 525 600 (0: no time).
+    pub seed_minutes: Option<i64>,
+}
+
+/// Sets a download's own sharing goal.
+#[utoipa::path(operation_id = "set_download_sharing", put, path = "/downloads/{id}/sharing", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")), request_body = DownloadSharing,
+    responses((status = 204, description = "Set"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn set_sharing(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<DownloadSharing>,
+) -> Result<StatusCode, ApiError> {
+    if body.seed_ratio.is_some_and(|r| !(0.0..=100.0).contains(&r)) {
+        return Err(ApiError::BadRequest("seed_ratio must be 0 to 100".into()));
+    }
+    if body
+        .seed_minutes
+        .is_some_and(|m| !(0..=525_600).contains(&m))
+    {
+        return Err(ApiError::BadRequest(
+            "seed_minutes must be 0 to 525600".into(),
+        ));
+    }
+    if state
+        .torrents
+        .set_sharing(id, body.seed_ratio, body.seed_minutes)
+        .await?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
 /// Removes a download; its files stay unless `delete_files` is set.
 #[utoipa::path(operation_id = "remove_download", delete, path = "/downloads/{id}", tag = "acquisition",
     params(("id" = i64, Path, description = "Download id"), RemoveQuery),

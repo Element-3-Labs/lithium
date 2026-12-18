@@ -749,6 +749,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/{id}/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets a download's own speed caps. A running download is added again with them: its files
+         *     are checked first.
+         */
+        put: operations["set_download_limits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{id}/pause": {
         parameters: {
             query?: never;
@@ -851,6 +871,57 @@ export interface paths {
         put?: never;
         /** Resumes a download (or its seeding). */
         post: operations["resume_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets a download's own sharing goal. */
+        put: operations["set_download_sharing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/start-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Runs an unfinished download now, past the queue's limit, without taking a slot. */
+        post: operations["start_download_now"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/stop-sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ends a download's sharing now, as a reached goal does. */
+        post: operations["stop_download_sharing"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7329,6 +7400,11 @@ export interface components {
             completed_at?: string | null;
             /**
              * Format: int64
+             * @description Its own caps in KB/s; none: only the global limits (and its indexer's upload cap).
+             */
+            download_limit?: number | null;
+            /**
+             * Format: int64
              * @description Bytes per second.
              */
             download_speed: number;
@@ -7391,6 +7467,14 @@ export interface components {
             season?: number | null;
             seed_goal?: null | components["schemas"]["SeedGoal"];
             /** Format: int64 */
+            seed_minutes?: number | null;
+            /**
+             * Format: double
+             * @description Its own sharing goal (ratio 0: none; minutes 0: none); both none: its indexer's, else the
+             *     Downloads settings'.
+             */
+            seed_ratio?: number | null;
+            /** Format: int64 */
             seeds: number;
             /** Format: int64 */
             size?: number | null;
@@ -7399,10 +7483,14 @@ export interface components {
              * @description How long it has found no peer, once that's 30 minutes or more.
              */
             stalled_minutes?: number | null;
+            /** @description It runs now, past the queue's limit, without taking a slot. */
+            start_now: boolean;
             /** @description queued, downloading, seeding, paused, completed or failed. */
             state: string;
             /** @description Its indexer lets it play while it downloads (see `Indexer::allow_streaming`). */
             streaming_allowed: boolean;
+            /** Format: int64 */
+            upload_limit?: number | null;
             /** Format: int64 */
             upload_speed: number;
             /** Format: int64 */
@@ -7441,6 +7529,19 @@ export interface components {
             size: number;
             /** @description Fetched (unticked files are skipped). */
             wanted: boolean;
+        };
+        /** @description A download's own speed caps. */
+        DownloadLimits: {
+            /**
+             * Format: int64
+             * @description KB/s, 0 to 1 000 000; null or 0: no cap of its own.
+             */
+            download_limit?: number | null;
+            /**
+             * Format: int64
+             * @description KB/s, 0 to 1 000 000; null or 0: no cap of its own (its indexer's still applies).
+             */
+            upload_limit?: number | null;
         };
         /** @description A download, ready to open. */
         DownloadLink: {
@@ -7534,6 +7635,20 @@ export interface components {
             upload_limit: number;
             /** @description .torrent files saved here are added on their own (no library), then renamed `.added`. */
             watch_folder?: string | null;
+        };
+        /** @description A download's own sharing goal. */
+        DownloadSharing: {
+            /**
+             * Format: int64
+             * @description Minutes, 0 to 525 600 (0: no time).
+             */
+            seed_minutes?: number | null;
+            /**
+             * Format: double
+             * @description Share ratio, 0 to 100 (0: no ratio); null with `seed_minutes` null: its indexer's goal,
+             *     else the Downloads settings'.
+             */
+            seed_ratio?: number | null;
         };
         DownloadSubtitle: {
             forced?: boolean;
@@ -13523,6 +13638,47 @@ export interface operations {
             };
         };
     };
+    set_download_limits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadLimits"];
+            };
+        };
+        responses: {
+            /** @description Set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     pause_download: {
         parameters: {
             query?: never;
@@ -13740,6 +13896,121 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_download_sharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadSharing"];
+            };
+        };
+        responses: {
+            /** @description Set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_download_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Running */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    stop_download_sharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done sharing */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
             404: {
                 headers: {
