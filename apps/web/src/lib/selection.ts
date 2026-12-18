@@ -50,8 +50,9 @@ export function useSelection(list: Picked[]): Selection {
       // A dialog or menu open over the list closes first.
       if (event.key === 'Escape' && !document.querySelector('[role="dialog"], [role="menu"], [role="alertdialog"]')) stop()
     }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    // Capture: before a menu's own Escape closes it (and the check above stops seeing it).
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
   }, [selecting, stop])
 
   const toggle = useCallback((p: Picked, range = false) => {

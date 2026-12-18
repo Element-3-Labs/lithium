@@ -1,9 +1,7 @@
 import { Sparkles } from 'lucide-react'
 import { useEffect } from 'react'
 import { assistantButton, assistantInfo, assistantOpen, assistantReady, loadAssistant, thinking } from '@/lib/assistant'
-import { casting } from '@/lib/cast'
-import { queue } from '@/lib/queue'
-import { controlling } from '@/lib/remote'
+import { useAboveBars } from '@/lib/aboveBars'
 import { servers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -16,11 +14,7 @@ export default function AssistantButton() {
   assistantInfo.use()
   const busy = thinking.use()
   const open = assistantOpen.use()
-  // Every store read on every render (a short-circuit would skip hooks and break React's hook order).
-  const music = queue.use()
-  const cast = casting.use()
-  const held = controlling.use()
-  const bar = !!music || !!cast || !!held
+  const above = useAboveBars()
   const signedIn = servers.use()
   useEffect(() => void loadAssistant(), [signedIn])
   if (!shown || !assistantReady()) return null
@@ -34,7 +28,7 @@ export default function AssistantButton() {
       onClick={() => assistantOpen.set(!open)}
       className={cn(
         'fixed right-4 z-40 grid size-14 cursor-pointer place-items-center rounded-full bg-surface-raised text-foreground shadow-lg ring-1 ring-border transition-[bottom,transform] duration-300 outline-none hover:scale-105 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid sm:right-6',
-        bar ? 'bottom-[calc(var(--dock)+var(--dock-pad)+5.5rem)] floating:bottom-[calc(var(--dock)+var(--dock-pad)+7rem)]' : 'bottom-[calc(var(--dock)+var(--dock-pad)+1rem)]',
+        above,
       )}
     >
       <Sparkles className="size-6 text-primary" aria-hidden />
