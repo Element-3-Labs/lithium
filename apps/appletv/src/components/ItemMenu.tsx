@@ -1,7 +1,7 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
 import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, SOUND_KINDS, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
-import { Check, Clock, Disc3, Ellipsis, Heart, LibraryBig, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
+import { Check, Clock, Disc3, Ellipsis, Eye, EyeOff, Heart, LibraryBig, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
 import { Fragment, useRef, useState } from 'react'
 import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
@@ -175,6 +175,27 @@ const RADIO_SEEDS = SOUND_KINDS
  * What can be done with a library item from a tile (web `itemActions`): queue music and videos, start a radio; play,
  * resume, mark watched, go up for films and shows. No downloads or match fixing on a TV.
  */
+/** Monitoring changed here since items were loaded, by `server:id` (the web's `monitorChanges`). */
+const monitorChanges = createStore<Record<string, boolean>>({})
+
+/**
+ * Monitor or Unmonitor a movie, show, album or artist: the server says whether it is only to its
+ * admins (`monitored`), so no one else gets it.
+ */
+function monitorActions(api: ApiClient, item: Item, key: string): MenuAction[] {
+  const monitored = monitorChanges.get()[`${key}:${item.id}`] ?? item.monitored
+  if (monitored == null) return []
+  const change = () =>
+    void unwrap(api.PUT('/api/v1/items/{id}/monitoring', { params: { path: { id: item.id } }, body: { monitored: !monitored } })).then(
+      (now) => {
+        monitorChanges.set({ ...monitorChanges.get(), [`${key}:${item.id}`]: now.monitored })
+        notice.set(now.monitored ? `Monitoring ${item.title}` : `${item.title} is no longer monitored`)
+      },
+      (e: Error) => failed(e),
+    )
+  return [{ label: monitored ? 'Unmonitor' : 'Monitor', icon: monitored ? EyeOff : Eye, onSelect: change, group: true }]
+}
+
 export function itemActions(api: ApiClient, item: Item, key: string, ref: string, onChanged?: () => void): MenuAction[] {
   const up = (id: number | null | undefined) => (id == null ? undefined : () => openTitle(`s-${key}-${id}`))
   /** Two levels up (a track's artist, an episode's show): its parent's parent, read when chosen. */
@@ -221,6 +242,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
       ...go,
       ...playlistActions(api, key, item),
       ...copyActions(key, item),
+      ...monitorActions(api, item, key),
       mediaInfoAction(key, item.id),
     ]
   }
@@ -240,6 +262,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   actions.push(...go.map((g, i) => ({ ...g, group: i === 0 })))
   actions.push(...playlistActions(api, key, item))
   actions.push(...copyActions(key, item))
+  actions.push(...monitorActions(api, item, key))
   actions.push(mediaInfoAction(key, item.id))
   return actions
 }

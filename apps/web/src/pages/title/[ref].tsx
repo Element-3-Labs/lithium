@@ -6,12 +6,14 @@ import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, bestCopy, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, needsRecap, pickEpisode, SOUND_KINDS, titleFacts, unwrap, versionLabel, watchedLabel } from '@lithium/core'
-import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, Gauge, HardDriveDownload, Heart, Info, Layers, ListChecks, ListEnd, ListPlus, MicVocal, Pencil, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, SlidersHorizontal, TriangleAlert, UsersRound, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
 import AlbumGrid from '@/components/title/AlbumGrid'
+import SelectionBar from '@/components/SelectionBar'
+import { SelectionContext, useSelection } from '@/lib/selection'
 import SeasonList from '@/components/title/SeasonList'
 import TileBadge from '@/components/TileBadge'
 import EditMetadataDialog from '@/components/title/EditMetadataDialog'
@@ -280,6 +282,9 @@ export default function Page() {
   const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind) && item.metadata_status !== 'linked'
   const facts = item ? titleFacts(item, children.length) : []
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
+  // An artist's albums, a show's seasons: tiles that can be selected (an album's songs and a season's episodes are rows).
+  const tiles = children.length > 0 && item?.kind !== 'album' && item?.kind !== 'season'
+  const selection = useSelection(tiles ? children.map((child) => child.sources[0]!) : [])
   /** An album's tracks, each on the album's server when it has a copy there. */
   /** An album's artist: under its title, and for the queue's "Artist · Album" line. */
   const [artist, setArtist] = useState<string | null>(saved?.artist ?? null)
@@ -777,9 +782,16 @@ export default function Page() {
 
       {(children.length > 0 || childrenComing > 0) && (
         <section aria-labelledby="children" aria-busy={children.length === 0 || undefined}>
-          <h2 id="children" className="mb-6 text-2xl font-semibold tracking-tight">
-            {childrenHeading}
-          </h2>
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="children" className="text-2xl font-semibold tracking-tight">
+              {childrenHeading}
+            </h2>
+            {tiles && (
+              <Button variant="secondary" size="sm" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
+                <ListChecks /> {selection.selecting ? 'Done' : 'Select'}
+              </Button>
+            )}
+          </div>
           {children.length === 0 ? (
             <ChildrenSkeleton kind={item.kind} count={childrenComing} />
           ) : item.kind === 'album' ? (
@@ -835,12 +847,15 @@ export default function Page() {
               ]}
             />
           ) : (
+            <SelectionContext.Provider value={selection}>
             <AlbumGrid>
               {children.map((child) => {
                 const link = childLink(child)
                 return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} onFeature={feature} />
               })}
             </AlbumGrid>
+            <SelectionBar selection={selection} />
+            </SelectionContext.Provider>
           )}
         </section>
       )}

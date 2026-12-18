@@ -48,6 +48,7 @@ sections:
       - People pages to find everything else an actor appears in
       - Descriptions in each person's language
       - Media info in every menu, down to each file's video, audio and subtitle streams
+      - Select several titles, albums or seasons, then play, add to a playlist, mark watched, monitor or fix them all at once
     shot: title
     alt: A movie's page with its poster, summary and cast
   - heading: Scores you can trust

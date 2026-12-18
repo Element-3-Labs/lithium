@@ -2,6 +2,7 @@ import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
+import { setMonitored } from '@/lib/monitoring'
 import { api } from '@/lib/servers'
 
 /** "Monitored" on a matched movie, show or artist, for its server's admins: new episodes and better quality are searched; an artist's new albums join Wanted. */
@@ -21,7 +22,7 @@ export default function MonitorSwitch({ server, id, kind }: { server: string; id
   async function change(monitored: boolean) {
     setOn(monitored)
     try {
-      setOn((await unwrap(api(server).PUT('/api/v1/items/{id}/monitoring', { ...path, body: { monitored } }))).monitored)
+      setOn(await setMonitored(server, id, monitored))
     } catch (e) {
       setOn(!monitored)
       toast.error((e as Error).message)

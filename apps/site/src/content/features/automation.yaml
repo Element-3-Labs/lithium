@@ -46,7 +46,7 @@ sections:
     points:
       - A one-time import, then Lithium takes over
       - Import again and only what's new comes over
-      - A Monitored switch on every movie, show, album and artist
+      - A Monitored switch on every movie, show, album and artist, and Monitor in its menu
       - Followed artists get their new albums
     diagram: ImportSuggest
     alt: Titles imported from Radarr, each with a suggested library and the reason
