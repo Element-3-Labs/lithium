@@ -8989,12 +8989,19 @@ export interface components {
             checked_at?: string | null;
             /** Format: int64 */
             id: number;
+            /**
+             * Format: int64
+             * @description The artist in the library, when there: their page.
+             */
+            item_id?: number | null;
             /** Format: int64 */
             library_id: number;
             mbid: string;
             /** @description `all` (every album of theirs) or `future` (released since they were added). */
             monitor: string;
             name: string;
+            /** @description Their picture: the library artist's, else none. */
+            poster_url?: string | null;
         };
         MusicPage: {
             albums: components["schemas"]["CatalogAlbum"][];
@@ -11570,6 +11577,13 @@ export interface components {
             added_at: string;
             /** @description Albums: the artist. */
             artist?: string | null;
+            /**
+             * Format: int64
+             * @description Albums: their artist in the library, when there (their page).
+             */
+            artist_item_id?: number | null;
+            /** @description Albums: the library artist's picture, when the artist is there. */
+            artist_poster_url?: string | null;
             /** @description Movies' release dates (YYYY-MM-DD). */
             cinema_date?: string | null;
             digital_date?: string | null;

@@ -75,6 +75,10 @@ pub struct WantedEntry {
     pub cinema_date: Option<String>,
     pub digital_date: Option<String>,
     pub physical_date: Option<String>,
+    /// Albums: their artist in the library, when there (their page).
+    pub artist_item_id: Option<i64>,
+    /// Albums: the library artist's picture, when the artist is there.
+    pub artist_poster_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -185,6 +189,17 @@ async fn entry(
     let today: String = sqlx::query_scalar("SELECT date('now')")
         .fetch_one(&state.db)
         .await?;
+    let (artist_item_id, artist_poster_url) = match &wanted.artist {
+        Some(name) if wanted.kind == "album" => {
+            let (id, poster) = crate::api::monitoring::library_artist("?1", "?2", "NULL");
+            sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {id}, {poster}")))
+                .bind(wanted.library_id)
+                .bind(name)
+                .fetch_one(&state.db)
+                .await?
+        }
+        _ => (None, None),
+    };
     let (status, quality, missing) = if wanted.kind != "show" {
         let single = &targets[0];
         (
@@ -229,6 +244,8 @@ async fn entry(
         cinema_date: wanted.cinema_date,
         digital_date: wanted.digital_date,
         physical_date: wanted.physical_date,
+        artist_item_id,
+        artist_poster_url,
     })
 }
 

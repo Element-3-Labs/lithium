@@ -30792,6 +30792,14 @@
             "type": "integer",
             "format": "int64"
           },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The artist in the library, when there: their page."
+          },
           "library_id": {
             "type": "integer",
             "format": "int64"
@@ -30805,6 +30813,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "poster_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Their picture: the library artist's, else none."
           }
         }
       },
@@ -38333,6 +38348,21 @@
               "null"
             ],
             "description": "Albums: the artist."
+          },
+          "artist_item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Albums: their artist in the library, when there (their page)."
+          },
+          "artist_poster_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Albums: the library artist's picture, when the artist is there."
           },
           "cinema_date": {
             "type": [
