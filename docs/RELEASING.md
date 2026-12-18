@@ -112,10 +112,14 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    account signs in and sees the Films and Music libraries. To go back, point `current` at the
    old release and copy `data-backup` back.
    The review notes ask reviewers to try Delete my account with a second account,
-   `appreview-delete`, so `appreview` survives. A reviewer may have deleted it: if it no longer
-   signs in, create it again (`POST /api/v1/users` as the owner, then
-   `PUT /api/v1/users/{id}/libraries` with the Films and Music libraries). Its password, the
-   owner's and `appreview`'s are in `~/.lithium-demo-credentials` (kept out of git; never paste them).
+   `appreview-delete`. On the server, the `lithium-demo-accounts` timer runs
+   [scripts/demo/keep-review-accounts.py](../scripts/demo/keep-review-accounts.py) every minute
+   (installed as `/usr/local/bin/lithium-demo-accounts`): a deleted review account is created
+   again with its password and the libraries, and a changed password is set back, so the reviewer
+   signs in again within a minute or two. After changing the script, copy it there again. Its
+   config, `/etc/lithium-demo/accounts.json` (root only), holds the owner's and both review
+   accounts' passwords, as `~/.lithium-demo-credentials` does here (kept out of git; never paste
+   them). Its log: `journalctl -u lithium-demo-accounts`.
 
 A push to `env/production` without a new version runs the tests and every e2e script, then
 deploys the website; the apps aren't rebuilt. **Only the website changed?** Skip all that:
