@@ -29,6 +29,8 @@ Each wanted movie and episode SHALL report `missing`, `downloading`, `available`
 - the quality of its file compared to the profile's cutoff;
 - linked downloads that have not failed and are not yet imported.
 
+A target whose status is `downloading` SHALL also say where its download is, as a stage: `queued` (waiting for a slot or its first peers), `downloading` (with its progress), `paused`, `stalled` (no peer for 30 minutes or more), `importing` (finished, being added to its library) or `import_failed` (finished, adding it failed, with the error), with the library it goes to. A show's entry SHALL carry one aired, monitored episode's download, a failed import first. The Wanted pages SHALL show these in words, never "Downloading" for a finished download, and a failed import SHALL show its error with a way to try again.
+
 #### Scenario: Below cutoff
 - **WHEN** the library has the movie in 720p and the profile's cutoff is 1080p
 - **THEN** the movie is `upgradable`
@@ -37,13 +39,21 @@ Each wanted movie and episode SHALL report `missing`, `downloading`, `available`
 - **WHEN** a linked download finished and was imported
 - **THEN** the target's status comes from the library file, no longer from the download
 
+#### Scenario: Finished, not yet imported
+- **WHEN** a linked download finished and its import hasn't run yet
+- **THEN** the movie stays `downloading`, its stage is `importing`, and its tile reads "Downloaded, adding to" its library
+
+#### Scenario: Import failed
+- **WHEN** a linked download finished and its import failed
+- **THEN** the movie stays `downloading` (it isn't grabbed again), its stage is `import_failed` with the error, its tile reads "Couldn’t add to" its library, and its page shows the error with Try again
+
 ### Requirement: Automatic search and grab
 Lithium SHALL search for wanted targets:
 - when they are added, unless the admin turns it off;
 - on demand;
 - every 15 minutes from indexers' recent-release feeds.
 
-It SHALL grab the highest-scoring accepted torrent release whose title matches the target. It SHALL never grab a release whose info hash was already downloaded or tried, and never search a target that has an active download. Season packs SHALL be grabbed only when every aired, monitored episode of the season is missing.
+It SHALL grab the highest-scoring accepted torrent release whose title matches the target. It SHALL never grab a release that is in Downloads, whose download finished, or that was replaced with Find another release, and never search a target that has an active download. A release whose download was removed by hand before it finished SHALL be grabbable again. Season packs SHALL be grabbed only when every aired, monitored episode of the season is missing.
 
 #### Scenario: Grab on add
 - **WHEN** a movie is added and an indexer has an accepted release for it
@@ -52,6 +62,14 @@ It SHALL grab the highest-scoring accepted torrent release whose title matches t
 #### Scenario: Rejected releases only
 - **WHEN** every found release is rejected by the profile
 - **THEN** nothing is grabbed and the movie stays `missing`
+
+#### Scenario: Removed before it finished
+- **WHEN** the owner removes a wanted title's download before it finished and searches again
+- **THEN** the same release can be grabbed again
+
+#### Scenario: Finished or replaced
+- **WHEN** a release's download finished, or was replaced with Find another release, and the title is searched again
+- **THEN** that release is not grabbed
 
 ### Requirement: Manual search
 Admins SHALL list the releases for a movie or an episode with each decision and its reasons, and grab any of them. The download SHALL be linked to that target.
@@ -118,3 +136,25 @@ Searches for a wanted title, automatic or on demand, SHALL query only its librar
 #### Scenario: Default
 - **WHEN** a library has no indexer list
 - **THEN** its searches use every enabled indexer used for its media type
+
+### Requirement: Scores on a wanted title
+A wanted movie or show's page SHALL show its scores under its title, as a Discover title page does: TMDB's, then IMDb, Rotten Tomatoes and Metacritic from the server's OMDb key (`GET /api/v1/scores`, by the title's IMDb id). Without an OMDb key it SHALL show TMDB's alone, with no prompt; with no score at all it SHALL show nothing. Wanted albums SHALL show no scores.
+
+#### Scenario: A wanted movie with every source
+- **WHEN** an admin opens a wanted movie that TMDB and OMDb both score
+- **THEN** its page shows TMDB, IMDb, Rotten Tomatoes and Metacritic chips under the title
+
+#### Scenario: No OMDb key
+- **WHEN** the server has no OMDb key
+- **THEN** the wanted movie shows its TMDB score alone
+
+### Requirement: Wait for a better release
+When a profile sets hours to wait and the best accepted release for a target is below the cutoff, automatic searches SHALL grab nothing until that many hours after the first such release appeared. A release at the cutoff SHALL be grabbed at once, and a person's Search now SHALL never wait. The releases list SHALL say how long is left.
+
+#### Scenario: Waiting, then grabbed
+- **WHEN** the profile waits 2 hours and only a 720p release below the cutoff is found
+- **THEN** the automatic search grabs nothing, and a search after the 2 hours grabs it
+
+#### Scenario: Search now
+- **WHEN** a person presses Search now during the wait
+- **THEN** the best accepted release is grabbed
