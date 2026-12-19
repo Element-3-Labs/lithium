@@ -2,6 +2,15 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.5 — 2026-12-19
+
+### Server
+- **Anonymous usage count:** once a day, your server tells lithium.stream its version, its system and how many TVs, phones, computers and browsers used it, so we know how many Lithium servers run. Nothing identifies the server or the people who use it, and the apps send nothing. See exactly what's sent, or turn it off, in Server settings → **Usage count**.
+
+### Fixed
+- **Windows and sheets on phones** stay clear of the status bar and the home indicator, so their close button can always be reached.
+- **A finished download names the library its files are in**, even when the scan put them in another library than planned.
+
 ## 0.9.4 — 2026-12-19
 
 ### Assistant and agents
