@@ -10,7 +10,7 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg is required" >&2; exit 1; }
 
 video() { # $1: path
   mkdir -p "$(dirname "$1")"
-  [ -f "$1" ] || ffmpeg -loglevel error -f lavfi -i testsrc=duration=2:size=320x240:rate=24 \
+  [ -f "$1" ] || ffmpeg -nostdin -loglevel error -f lavfi -i testsrc=duration=2:size=320x240:rate=24 \
     -f lavfi -i sine=frequency=440:duration=2 -c:v libx264 -c:a aac -shortest "$1"
 }
 
@@ -19,10 +19,10 @@ track() { # $1: artist $2: album $3: year $4: number [$5: title $6: seconds]
   mkdir -p "$(dirname "$f")"
   if [ -n "${5:-}" ]; then
     # Its real title and length (silence: only the player's times show), for captures of the player.
-    [ -f "$f" ] || ffmpeg -loglevel error -f lavfi -i "anullsrc=r=44100:cl=stereo" -t "$6" -metadata title="$5" \
+    [ -f "$f" ] || ffmpeg -nostdin -loglevel error -f lavfi -i "anullsrc=r=44100:cl=stereo" -t "$6" -metadata title="$5" \
       -metadata artist="$1" -metadata album_artist="$1" -metadata album="$2" -metadata date="$3" -metadata track="$4" "$f"
   else
-    [ -f "$f" ] || ffmpeg -loglevel error -f lavfi -i "sine=frequency=$((220 + $4 * 40)):duration=2" \
+    [ -f "$f" ] || ffmpeg -nostdin -loglevel error -f lavfi -i "sine=frequency=$((220 + $4 * 40)):duration=2" \
       -metadata artist="$1" -metadata album_artist="$1" -metadata album="$2" -metadata date="$3" -metadata track="$4" "$f"
   fi
 }
