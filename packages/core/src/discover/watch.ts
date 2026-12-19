@@ -19,13 +19,20 @@ export async function regionPlatforms(): Promise<Platform[]> {
   return mainPlatforms(lists.flat(), region)
 }
 
+/**
+ * Stores that rent and sell, and JustWatch's own channels: TMDB lists them among the services, but a
+ * title never streams there by subscription.
+ * shortcut: matched by name, as TMDB doesn't say a service's kind; a new store's name may need adding.
+ */
+const STORES = /\bstore\b|^justwatch|^amazon video$|^google play|^youtube$|^microsoft store|^vudu|^fandango/i
+
 /** The first services by their priority in `region`, each once (movies and shows list most twice). */
 export function mainPlatforms(providers: Provider[], region: string): Platform[] {
   const rank = (p: Provider) => p.display_priorities?.[region] ?? p.display_priority ?? Number.MAX_SAFE_INTEGER
   const seen = new Set<number>()
   return [...providers]
     .sort((a, b) => rank(a) - rank(b))
-    .filter((p) => !seen.has(p.provider_id) && !!seen.add(p.provider_id))
+    .filter((p) => !STORES.test(p.provider_name) && !seen.has(p.provider_id) && !!seen.add(p.provider_id))
     .slice(0, SHOWN)
     .map((p) => ({ id: p.provider_id, name: p.provider_name, logo: p.logo_path ? image(p.logo_path)!.replace('/original', '/w92') : null }))
 }

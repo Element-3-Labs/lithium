@@ -50,7 +50,7 @@ describe('platforms', () => {
 
   it('keeps the region\'s first services, each once', () => {
     const p = (id: number, name: string, ch: number, priority = 99) => ({ provider_id: id, provider_name: name, logo_path: `/${id}.png`, display_priority: priority, display_priorities: { CH: ch } })
-    const platforms = mainPlatforms([p(9, 'Prime Video', 2), p(8, 'Netflix', 1), p(8, 'Netflix', 1), p(337, 'Disney Plus', 3), { provider_id: 1, provider_name: 'Elsewhere', display_priority: 0 }], 'CH')
+    const platforms = mainPlatforms([p(9, 'Prime Video', 2), p(8, 'Netflix', 1), p(8, 'Netflix', 1), p(337, 'Disney Plus', 3), p(2, 'Apple TV Store', 0), p(10, 'Amazon Video', 0), p(3, 'JustWatch TV Free', 0), { provider_id: 1, provider_name: 'Elsewhere', display_priority: 0 }], 'CH')
     expect(platforms.map((x) => x.name)).toEqual(['Elsewhere', 'Netflix', 'Prime Video', 'Disney Plus'])
     expect(platforms[1]!.logo).toBe('https://image.tmdb.org/t/p/w92/8.png')
   })

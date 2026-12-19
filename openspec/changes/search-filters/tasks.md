@@ -11,7 +11,7 @@
 
 ## 3. Apple TV
 
-- [ ] 3.1 The same filters and rows on Apple TV's Search. Verify: unit tests; simulator screenshots.
+- [x] 3.1 The same filters and rows on Apple TV's Search. Verify: unit tests; simulator screenshots.
 
 ## 4. Website and e2e
 
