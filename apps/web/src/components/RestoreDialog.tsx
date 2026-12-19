@@ -145,7 +145,7 @@ export default function RestoreDialog({ name, setup, onClose }: { name?: string;
 
   return (
     <Dialog open onOpenChange={(open) => !open && step !== 'restarting' && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto p-8 sm:max-w-xl">
+      <DialogContent className="p-8 sm:max-w-xl">
         {step === 'choose' && (
           <form className="flex flex-col gap-5" onSubmit={(e) => void choose(e)}>
             <DialogHeader>

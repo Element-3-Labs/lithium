@@ -38,7 +38,7 @@ export default function RecapButton({ server, item, title, size = 'lg', classNam
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
-          className="max-h-[85dvh] overflow-y-auto sm:max-w-xl"
+          className="sm:max-w-xl"
           onCloseAutoFocus={(e) => {
             e.preventDefault()
             button.current?.focus()

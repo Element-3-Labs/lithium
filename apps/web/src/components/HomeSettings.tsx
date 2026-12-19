@@ -23,7 +23,7 @@ export default function HomeSettings({ open, onOpenChange }: { open: boolean; on
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto p-8 sm:max-w-lg">
+      <DialogContent className="p-8 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl">Home settings</DialogTitle>
           <DialogDescription>Choose what Home shows. It follows you on every device.</DialogDescription>

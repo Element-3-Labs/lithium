@@ -186,7 +186,7 @@ export default function LibraryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+      <DialogContent className="p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{library ? `Edit ${library.name}` : 'Add a library'}</DialogTitle>
           <DialogDescription>{library ? 'Change its name or the folders it reads.' : 'Pick what kind of media it holds and where it comes from.'}</DialogDescription>

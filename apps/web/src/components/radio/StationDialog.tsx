@@ -224,7 +224,7 @@ export default function StationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+      <DialogContent className="p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{station ? `Edit ${station.title}` : mix ? `Edit ${mix.title}` : 'Add stations'}</DialogTitle>
           <DialogDescription>

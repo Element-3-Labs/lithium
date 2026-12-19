@@ -152,6 +152,11 @@
   @media (max-width: 47.99rem) { :root:not(.tv) { --dock: calc(3.75rem + env(safe-area-inset-bottom)); --dock-pad: 0px; } }
   /* A floating tab bar stands 0.75rem off the bottom edge: what sits above it moves up as much. */
   @media (max-width: 47.99rem) { :root.floating:not(.tv) { --dock: calc(4.5rem + env(safe-area-inset-bottom)); } }
+  /*
+   * Modals keep clear of a phone's status bar and home indicator, with room around them to tap
+   * outside or reach the close button: --modal-top/--modal-bottom are the gaps at each edge.
+   */
+  :root { --modal-top: calc(1.5rem + env(safe-area-inset-top)); --modal-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
   /* 10-foot scale for TV (?tv=1). */
   html.tv { font-size: 150%; }
   @media (prefers-reduced-motion: reduce) {

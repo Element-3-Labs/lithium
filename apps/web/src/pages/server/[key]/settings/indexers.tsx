@@ -294,7 +294,7 @@ export default function Page() {
       )}
 
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+        <DialogContent className="p-8 sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle className="text-xl">{editing ? `Edit ${editing.name}` : 'Add a feed'}</DialogTitle>
             <DialogDescription>{editing ? 'Saving tests it again.' : 'A Torznab or Newznab feed, for example from Prowlarr or Jackett.'}</DialogDescription>

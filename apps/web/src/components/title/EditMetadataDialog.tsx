@@ -111,7 +111,7 @@ export default function EditMetadataDialog({ server, item, open, onOpenChange, o
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto p-8 sm:max-w-2xl">
+      <DialogContent className="p-8 sm:max-w-2xl">
         <form
           className="flex flex-col gap-5"
           onSubmit={(event) => {

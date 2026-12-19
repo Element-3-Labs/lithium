@@ -160,7 +160,7 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-lg">
+      <DialogContent className="p-8 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl">{user ? `Edit ${user.display_name}` : 'Add a person'}</DialogTitle>
           <DialogDescription>

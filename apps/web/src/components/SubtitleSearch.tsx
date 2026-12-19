@@ -73,7 +73,7 @@ export default function SubtitleSearch({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto p-8 sm:max-w-2xl">
+      <DialogContent className="p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Find subtitles</DialogTitle>
           <DialogDescription>From OpenSubtitles. They're kept on the server, and your media folders aren't changed.</DialogDescription>

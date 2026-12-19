@@ -46,7 +46,7 @@ export default function MediaInfoDialog() {
   const sections = loaded ? mediaInfoSections(loaded.item, loaded.files) : []
   return (
     <Dialog open={!!which} onOpenChange={(open) => !open && shown.set(null)}>
-      <DialogContent className="flex max-h-[85dvh] flex-col p-8 sm:max-w-xl">
+      <DialogContent className="flex flex-col p-8 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{loaded?.item.title ?? 'Media info'}</DialogTitle>
           <DialogDescription>Media info</DialogDescription>

@@ -147,7 +147,7 @@ export default function FixMatchDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-5 p-8 sm:max-w-2xl" 
+      <DialogContent className="flex flex-col gap-5 p-8 sm:max-w-2xl" 
         onOpenAutoFocus={(event) => {
           // The title field, ready to type over, rather than the dialog's first button.
           event.preventDefault()

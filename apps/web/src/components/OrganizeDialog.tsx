@@ -122,7 +122,7 @@ export default function OrganizeDialog({ library, open, onOpenChange }: { librar
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-5 p-8 sm:max-w-3xl">
+      <DialogContent className="flex flex-col gap-5 p-8 sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{isUndo ? `Put back files in ${library.name}` : `Organize ${library.name}`}</DialogTitle>
           <DialogDescription>

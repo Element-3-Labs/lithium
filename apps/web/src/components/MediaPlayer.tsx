@@ -1646,7 +1646,7 @@ export default function MediaPlayer(props: Props) {
       )}
 
       {error ? (
-        <div className="absolute inset-x-0 top-0 z-10 flex px-6 pt-5">
+        <div className="absolute inset-x-0 top-0 z-10 flex px-6 pt-[calc(1.25rem+env(safe-area-inset-top))]">
           <Button variant="ghost" size="icon-lg" aria-label="Close player" onClick={close}>
             <X className="size-6" />
           </Button>

@@ -113,7 +113,7 @@ export default function WantedAddDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+      <DialogContent className="p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{chosen ? `Add ${chosen.title}` : `Add ${article} ${noun}`}</DialogTitle>
           <DialogDescription>

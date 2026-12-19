@@ -26,7 +26,7 @@ export default function ShortcutsDialog() {
   return (
     <Dialog open={!!open} onOpenChange={(o) => !o && shortcutsOpen.set(null)}>
       <DialogContent
-        className="flex max-h-[85dvh] flex-col p-8 sm:max-w-2xl"
+        className="flex flex-col p-8 sm:max-w-2xl"
         onCloseAutoFocus={(e) => {
           const target = opener.current
           if (target instanceof HTMLElement && target.isConnected) {

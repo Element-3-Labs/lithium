@@ -172,7 +172,7 @@ export default function DownloadDestinationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+      <DialogContent className="p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">Add to a library{step && <span className="font-normal text-muted-foreground"> · {step}</span>}</DialogTitle>
           <DialogDescription className="break-all">{name}</DialogDescription>
