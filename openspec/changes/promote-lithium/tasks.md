@@ -29,7 +29,7 @@
 
 ## 5. GitHub page
 
-- [ ] 5.1 README: the reviewed GIF from 3.1 at the top in place of the Home screenshot, with alt text. Verify: the GitHub page shows it (and the file is under 5 MB).
+- [x] 5.1 README: the reviewed GIF from 3.1 at the top in place of the Home screenshot, with alt text. Verify: the GitHub page shows it (and the file is under 5 MB).
 - [ ] 5.2 A 1280×640 social preview from `og-image.mjs` (`assets/social-preview.jpg`); the owner uploads it in the repository settings (GitHub has no API for it). Verify: the link preview of the repository shows it.
 - [ ] 5.3 Pick 5 small, self-contained open issues and label them `good first issue` (create issues from `TODO.md` if fewer exist), each with what to change and where. Verify: `gh issue list --label "good first issue"`.
 

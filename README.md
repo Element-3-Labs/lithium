@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="apps/site/src/assets/screenshots/home.jpg" alt="Lithium's Home screen with rows of films and albums" width="900">
+  <img src="assets/lithium.gif" alt="Lithium: the Movies library, the film Sintel's page, then Sintel playing" width="800">
 </p>
 
 Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and a torrent client. It is one system with one set of users:
