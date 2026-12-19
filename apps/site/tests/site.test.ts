@@ -6,6 +6,9 @@ import { curlHtml, type Document, example, features, referenced, rows, textHtml,
 import { NAMES, detectPlatform, fillHtml, normalizeServer, values } from '../src/lib/docsVars'
 import { releaseAsset } from '../src/lib/releaseAsset'
 import { projectGroups, projects } from '../src/data/builtOn'
+import { alternatives } from '../src/data/alternatives'
+import { rows as compareRows } from '../src/data/compare'
+import { appData } from '../src/lib/appData'
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
@@ -319,5 +322,55 @@ describe('open-source credits', () => {
   it('names the projects behind a page there', () => {
     expect(readFileSync('dist/features/downloads/index.html', 'utf8')).toContain('href="https://github.com/ikatson/rqbit"')
     expect(readFileSync('dist/docs/playback/index.html', 'utf8')).toMatch(/Built on open source[\s\S]*FFmpeg/)
+  })
+})
+
+describe('alternatives pages', () => {
+  const ld = (html: string) => [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((m) => JSON.parse(m[1]!))
+
+  it('only use the Compare page\'s rows', () => {
+    const ids = new Set(compareRows.map((r) => r.id))
+    for (const a of alternatives) for (const id of a.rows) expect(ids.has(id), `${a.slug}: ${id}`).toBe(true)
+  })
+
+  it('name the tool, link Download and Compare, and make no unmeasured claim', () => {
+    for (const a of alternatives) {
+      const html = readFileSync(`dist/alternatives/${a.slug}/index.html`, 'utf8')
+      expect(html).toContain(`<title>${a.title} · Lithium</title>`)
+      expect(html).toMatch(new RegExp(`<h1[^>]*>${a.title}</h1>`))
+      expect(html).toContain('href="/download/"')
+      expect(html).toContain('href="/compare/"')
+      const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'))
+      const text = main.replace(/<[^>]+>/g, ' ')
+      expect(text, a.slug).not.toMatch(/\b(faster|better|best|fastest|popular|users love|millions)\b/i)
+      expect(ld(html).some((d) => d['@type'] === 'SoftwareApplication'), a.slug).toBe(true)
+    }
+  })
+
+  it('are linked from Compare, the sitemap and the search', () => {
+    const compare = readFileSync('dist/compare/index.html', 'utf8')
+    const sitemap = readFileSync('dist/sitemap-0.xml', 'utf8')
+    const search = readFileSync('dist/search.json', 'utf8')
+    for (const a of alternatives) {
+      expect(compare).toContain(`href="/alternatives/${a.slug}/"`)
+      expect(sitemap).toContain(`https://lithium.stream/alternatives/${a.slug}/`)
+      expect(search).toContain(`/alternatives/${a.slug}/`)
+    }
+  })
+
+  it('home and Download describe the app with its version and download page', () => {
+    for (const page of ['dist/index.html', 'dist/download/index.html']) {
+      const app = ld(readFileSync(page, 'utf8')).find((d) => d['@type'] === 'SoftwareApplication')
+      expect(app, page).toBeTruthy()
+      expect(app.downloadUrl).toBe('https://lithium.stream/download/')
+      expect(app.softwareVersion).toMatch(/^\d+\.\d+\.\d+/)
+    }
+    expect(ld(readFileSync('dist/features/index.html', 'utf8'))).toEqual([])
+  })
+
+  it('leave the version out when there is none', () => {
+    const d = appData({ url: 'u', description: 'd', image: 'i', site: 'https://lithium.stream' })
+    expect(d).not.toHaveProperty('softwareVersion')
+    expect(appData({ url: 'u', description: 'd', image: 'i', site: 'https://lithium.stream', version: '1.0.0' }).softwareVersion).toBe('1.0.0')
   })
 })

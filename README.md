@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="apps/site/src/assets/screenshots/home.jpg" alt="Lithium's Home screen with rows of films and albums" width="900">
+  <img src="assets/lithium.gif" alt="Lithium: the Movies library, the film Sintel's page, then Sintel playing" width="800">
 </p>
 
 Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and a torrent client. It is one system with one set of users:
@@ -78,6 +78,8 @@ Then open `http://<that machine>:8730` in a browser. A short setup creates your 
 | Config file | `--config` | `LITHIUM_CONFIG` | none |
 
 `./lithium-server --help` lists every option.
+
+**Docker:** `ghcr.io/element-3-labs/lithium` (x64, arm64, 32-bit Arm). **On a NAS:** ready-made setups for Unraid, TrueNAS SCALE and CasaOS are in [packaging/](packaging/), with how to use each in the [install guide](https://lithium.stream/docs/install/#on-a-nas).
 
 The server's **Overview** page (bottom, *About this server*) shows the data folder in use, what fills it, the config file read, FFmpeg and the address apps reach.
 

@@ -33,7 +33,7 @@ jobs:
         with:
           filters: |
             rust: ['crates/**', 'Cargo.*', 'rust-toolchain.toml', 'packages/api-client/**', '.github/**']
-            web: ['apps/web/**', 'apps/appletv/**', 'apps/ios/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
+            web: ['apps/web/**', 'apps/appletv/**', 'apps/ios/**', 'packages/**', 'scripts/**', 'CHANGELOG.md', 'package.json', 'pnpm-lock.yaml', '.github/**']
             home-assistant: ['integrations/home-assistant/**', '.github/**']
             site: ['apps/site/**', 'package.json', 'pnpm-lock.yaml', '.github/**', 'packages/api-client/openapi.json', 'crates/lithium-server/src/config.rs', 'crates/lithium-server/src/auth.rs', 'crates/lithium-server/src/mcp.rs']
 
@@ -88,6 +88,8 @@ jobs:
       - run: pnpm --filter web build
       - run: pnpm --filter appletv typecheck
       - run: pnpm --filter appletv test
+      - name: The release scripts' tests (announcements, update feed)
+        run: node --test scripts/*.test.mjs
 
   site:
     needs: changes

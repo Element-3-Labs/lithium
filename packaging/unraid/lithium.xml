@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Lithium</Name>
+  <Repository>ghcr.io/element-3-labs/lithium:latest</Repository>
+  <Registry>https://github.com/Element-3-Labs/lithium/pkgs/container/lithium</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Element-3-Labs/lithium/issues</Support>
+  <Project>https://lithium.stream</Project>
+  <Overview>Lithium: your movies, shows and music in one free app. A media server with apps for every screen, that also follows new episodes, films and albums and downloads them with its built-in engine. Open source under the Apache License 2.0. Source: https://github.com/Element-3-Labs/lithium</Overview>
+  <Category>MediaServer:Video MediaServer:Music MediaApp:Video Downloaders:</Category>
+  <WebUI>http://[IP]:[PORT:8730]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Element-3-Labs/lithium/main/packaging/unraid/lithium.xml</TemplateURL>
+  <Icon>https://raw.githubusercontent.com/Element-3-Labs/lithium/main/assets/lithium-logo.png</Icon>
+  <!-- shortcut: root, because Docker creates a missing appdata folder as root and the image's user (1000)
+       couldn't write it; an entrypoint taking PUID/PGID would let it run as nobody:users (99:100). -->
+  <ExtraParams>--user 0:0</ExtraParams>
+  <Config Name="Web UI" Target="8730" Default="8730" Mode="tcp" Description="The port of the web app and of the Lithium apps' connection." Type="Port" Display="always" Required="true" Mask="false">8730</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/lithium" Mode="rw" Description="The database, keys and caches. Back it up." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/lithium</Config>
+  <Config Name="Media" Target="/media" Default="/mnt/user/media" Mode="rw" Description="Your movies, shows and music. Add the folders under /media as libraries in the web app." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/media</Config>
+</Container>

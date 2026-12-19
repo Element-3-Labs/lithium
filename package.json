@@ -23,5 +23,8 @@
     "patchedDependencies": {
       "react-native-tvos": "patches/react-native-tvos.patch"
     }
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
   }
 }

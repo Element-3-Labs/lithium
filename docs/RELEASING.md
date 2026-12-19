@@ -47,6 +47,10 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | The Apple account, an app-specific password, the team id: for notarization | Signed but not notarized: macOS still warns (the server archives' programs aren't signed either) |
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **Cloudflare Pages: Edit** | The website isn't deployed (the step fails) |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id (dashboard sidebar) | Same |
+| `BLUESKY_HANDLE` | Lithium's Bluesky handle (`lithium-stream.bsky.social`) | The release isn't posted on Bluesky (the job says so; the release is fine) |
+| `BLUESKY_APP_PASSWORD` | An app password of that account (Settings → Privacy and security → App passwords), never its own password | Same |
+| `MASTODON_URL` | The account's server, e.g. `https://mastodon.social` | The release isn't posted on Mastodon |
+| `MASTODON_TOKEN` | A token from Preferences → Development → New application, with `write:statuses` only | Same |
 
 And one variable (**Variables** tab; public, not a secret):
 
@@ -58,6 +62,11 @@ The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`pl
 **Keep the private key and its password safe, outside the repository**: losing them means installed
 apps can't update any more (a new key needs a manual reinstall), and leaking them lets someone
 sign an update.
+
+The `announce` job posts each new release to Bluesky and Mastodon after the website shows it: the
+version, its headlines from `CHANGELOG.md` and the link to its changelog (`scripts/announce.mjs`;
+`ANNOUNCE_DRY_RUN=1 node scripts/announce.mjs <version>` prints the posts). A failed post is in the
+run's summary and never fails the release; a re-run doesn't post twice.
 
 The Docker image needs no secret (the workflow's own token pushes it). **Once, after the first
 release:** GitHub makes the package `lithium` private; make it public in the organization's
@@ -102,6 +111,13 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    `https://lithium.stream/sitemap-index.xml`, registered in Google Search Console. Check the
    step's line in the run ("IndexNow: N pages sent, answer 200"). A failure doesn't stop the
    release: run `node apps/site/scripts/indexnow.mjs apps/site/dist` after a local `pnpm --filter site build`.
+   **The release is announced** on Bluesky and Mastodon (the `announce` job, above), and **its
+   screenshots and clip are captured** on its own server with the demo media (the `media` job:
+   `apps/site/scripts/screenshots.mjs` then `release-clip.mjs`). They're kept 30 days on the run as
+   `lithium-<version>-captures`: download them, check every title in them against
+   `apps/site/src/content/legal/credits.md`, then copy the pictures to keep into
+   `apps/site/src/assets/screenshots/` (and `lithium.gif` into `assets/` for the README) and commit.
+   Nothing is committed or posted by the job itself.
 4. **App Review demo server**: once the release is published, and before sending an iPhone or
    Apple TV build to App Review, put the demo server on the same version. Reviewers sign in to
    it (address and review account in App Store Connect → the version → App Review Information),

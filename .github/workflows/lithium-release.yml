@@ -196,6 +196,25 @@ jobs:
           cat server-app.json
           gh release upload "v${{ inputs.version }}" server-app.json --clobber
 
+  # The install files that name a version (Homebrew cask, winget, Flathub), filled with this
+  # release's checksums and attached to it (packaging/README.md). A channel whose files this
+  # release lacks is skipped, said in the log.
+  packaging:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Fill and upload the install files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${{ inputs.version }}" --pattern 'Lithium_*.dmg' --pattern 'Lithium_*.deb' --pattern 'Lithium_*.msi' --dir assets
+          node scripts/packaging.mjs "${{ inputs.version }}" assets packaging-out
+          gh release upload "v${{ inputs.version }}" packaging-out/* --clobber
+
   # What every server archive built apart needs: the web UI, and Lithium's FFmpeg for its
   # platform (checked against the pins).
   prepare:

@@ -1,0 +1,30 @@
+cask "lithium" do
+  arch arm: "aarch64", intel: "x64"
+
+  version "{{version}}"
+  sha256 arm:   "{{sha256 Lithium_{{version}}_aarch64.dmg}}",
+         intel: "{{sha256 Lithium_{{version}}_x64.dmg}}"
+
+  url "https://github.com/Element-3-Labs/lithium/releases/download/v#{version}/Lithium_#{version}_#{arch}.dmg",
+      verified: "github.com/Element-3-Labs/lithium/"
+  name "Lithium"
+  desc "Media server and player for movies, shows and music"
+  homepage "https://lithium.stream/"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  auto_updates true
+  depends_on macos: ">= :monterey"
+
+  app "Lithium.app"
+
+  zap trash: [
+    "~/Library/Application Support/computer.lithium.desktop",
+    "~/Library/Caches/computer.lithium.desktop",
+    "~/Library/Preferences/computer.lithium.desktop.plist",
+    "~/Library/WebKit/computer.lithium.desktop",
+  ]
+end

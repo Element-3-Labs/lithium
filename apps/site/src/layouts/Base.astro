@@ -9,14 +9,17 @@ import ShareDialog from '../components/ShareDialog.astro'
 import Icon from '../components/Icon.astro'
 import { devices, docs, media, product, repoUrl } from '../data/site'
 import { releaseNotes, version } from '../data/version'
+import { appData } from '../lib/appData'
 
 interface Props {
   title: string
   description: string
   /** Keeps the page out of search results (the 404). */
   noindex?: boolean
+  /** Describes Lithium as an app to search engines (home and Download have it on their own). */
+  app?: boolean
 }
-const { title, description, noindex } = Astro.props
+const { title, description, noindex, app } = Astro.props
 const path = Astro.url.pathname
 const url = new URL(path, Astro.site).href
 // The link-preview card, made by scripts/og-image.mjs.
@@ -57,19 +60,8 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
     <meta property="og:image:alt" content={ogAlt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image:alt" content={ogAlt} />
-    {path === '/' && (
-      <script type="application/ld+json" set:html={JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'SoftwareApplication',
-        name: 'Lithium',
-        url,
-        description,
-        applicationCategory: 'MultimediaApplication',
-        operatingSystem: 'macOS, Windows, Linux, Android, Android TV, Fire TV, tvOS, Tizen, webOS, Xbox',
-        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-        license: 'https://www.apache.org/licenses/LICENSE-2.0',
-        image: ogImage,
-      })} />
+    {(app || path === '/' || path === '/download/') && (
+      <script type="application/ld+json" set:html={JSON.stringify(appData({ url, description, image: ogImage, site: Astro.site!, version }))} />
     )}
   </head>
   <body class="relative flex min-h-dvh flex-col bg-background">
