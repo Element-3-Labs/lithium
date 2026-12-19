@@ -7,7 +7,9 @@ import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsSection from '@/components/settings/SettingsSection'
+import SaveButton from '@/components/SaveButton'
 import { Button } from '@/components/ui/button'
+import { useSaving } from '@/hooks/useSaving'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -85,6 +87,7 @@ export default function Page() {
   const [ladder, setLadder] = useState<Schemas['QualityLevel'][]>([])
   const [editing, setEditing] = useState<Profile | 'new' | null>(null)
   const [error, setError] = useState('')
+  const saving = useSaving()
   const [form, setForm] = useState<Form>({
     name: '',
     qualities: [],
@@ -167,8 +170,8 @@ export default function Page() {
       groups_blocked: words(form.groups_blocked),
     }
     try {
-      if (editing === 'new') await unwrap(api().POST('/api/v1/quality-profiles', { body }))
-      else if (editing) await unwrap(api().PUT('/api/v1/quality-profiles/{id}', { params: { path: { id: editing.id } }, body }))
+      if (editing === 'new') await saving.track(unwrap(api().POST('/api/v1/quality-profiles', { body })))
+      else if (editing) await saving.track(unwrap(api().PUT('/api/v1/quality-profiles/{id}', { params: { path: { id: editing.id } }, body })))
       setEditing(null)
       await load()
     } catch (e) {
@@ -407,7 +410,7 @@ export default function Page() {
             </p>
           )}
           <div className="flex gap-2">
-            <Button type="submit">Save profile</Button>
+            <SaveButton state={saving.state}>Save profile</SaveButton>
             <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
               Cancel
             </Button>

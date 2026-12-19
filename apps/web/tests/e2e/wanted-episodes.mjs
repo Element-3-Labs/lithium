@@ -87,7 +87,7 @@ try {
 
   step('all episodes, only new ones (the show is over: none), then none: each sets the list')
   await pick('Episodes to get', 'All episodes')
-  await episode(3).getByText('Missing').waitFor()
+  await episode(3).getByText('Looking for a release').waitFor()
   if (!(await get(1).isChecked())) fail('S01E01 isn’t asked for with All episodes')
   await pick('Episodes to get', 'Only new episodes')
   await episode(3).getByText('Not wanted').waitFor()
@@ -97,7 +97,7 @@ try {
   step('one episode checked, from the keyboard: it’s looked for, the others aren’t')
   await get(2).focus()
   await page.keyboard.press('Space')
-  await episode(2).getByText('Missing').waitFor()
+  await episode(2).getByText('Looking for a release').waitFor()
   await page.getByRole('combobox', { name: 'Episodes to get' }).getByText('Only those checked').waitFor()
   await page.screenshot({ path: `${out}/episodes.png` })
 
@@ -136,7 +136,7 @@ try {
   step('a second episode checked: E03')
   await page.goto(entry)
   await get(3).click()
-  await episode(3).getByText('Missing').waitFor()
+  await episode(3).getByText('Looking for a release').waitFor()
 
   step('every 5 minutes: the next check downloads the checked episodes, and only those')
   const before = checks()
