@@ -2,6 +2,31 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.6 — 2026-12-19
+
+### Downloads
+- **Release rules, much finer:**
+  - a minimum and maximum size for a movie, an episode (a season pack is judged per episode) and an album, each optional;
+  - a **confidence score** on every release found: how sure Lithium is that it's the right title (title and year, size against the runtime, the season and episode). Automatic grabs need a minimum confidence, 70 by default;
+  - wait a few hours for a better release, skip releases older than a number of days;
+  - required words, preferred and blocked release groups, blocked codecs and HDR formats;
+  - an indexer's priority breaks ties between equal releases.
+
+  A release is grabbed on its own only when every rule passes, and the releases list says which one doesn't.
+
+### Wanted
+- **Clear statuses:** "Looking for a release", "Downloading 42%", "Stalled at 42%, no peers", "Downloaded, adding to Films", "Couldn't add to Films" (with **Retry**) or "In Films". A finished download not yet in its library no longer reads "Downloading".
+- **Ratings** from IMDb, Rotten Tomatoes, Metacritic and TMDB on each wanted title.
+
+### Search
+- **Filter by kind, decade and streaming service**, and find albums and songs by their own titles. A song plays from the results. On Apple TV too.
+
+### Settings
+- **Save buttons say "Saving…" then "Saved"**, everywhere in the settings.
+
+### Fixed
+- **A download removed before it finished can be found again** by Wanted. Only a finished or replaced release is never grabbed again.
+
 ## 0.9.5 — 2026-12-19
 
 ### Server
