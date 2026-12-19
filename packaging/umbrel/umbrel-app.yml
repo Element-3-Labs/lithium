@@ -1,0 +1,27 @@
+manifestVersion: 1
+id: lithium
+category: media
+name: Lithium
+version: "latest"
+tagline: Your movies, shows and music, one free app
+icon: https://raw.githubusercontent.com/Element-3-Labs/lithium/main/assets/lithium-logo.png
+description: >-
+  Lithium is a media server with apps for every screen: desktop, phones, TVs and the browser.
+  It organizes your movies, shows and music with posters and details, resumes where you stopped on
+  any device, and also follows new episodes, films and albums and downloads them with its built-in
+  engine.
+
+  Open source under the Apache License 2.0.
+developer: Element 3 Labs
+website: https://lithium.stream
+dependencies: []
+repo: https://github.com/Element-3-Labs/lithium
+support: https://github.com/Element-3-Labs/lithium/issues
+port: 8730
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+releaseNotes: See https://lithium.stream/changelog/
+submitter: Element 3 Labs
+submission: ""

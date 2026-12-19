@@ -1,0 +1,16 @@
+version: "3.7"
+
+services:
+  app_proxy:
+    environment:
+      APP_HOST: lithium_server_1
+      APP_PORT: 8730
+
+  server:
+    # The store's pull request pins the version and its digest (image:<version>@sha256:…).
+    image: ghcr.io/element-3-labs/lithium:latest
+    user: "1000:1000"
+    restart: on-failure
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+      - ${UMBREL_ROOT}/data/storage/downloads:/media

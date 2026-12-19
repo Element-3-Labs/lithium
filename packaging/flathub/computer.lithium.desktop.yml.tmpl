@@ -1,0 +1,39 @@
+# Lithium's desktop app as a Flatpak, from the release's .deb.
+# shortcut: Flathub prefers apps built from source; this repackages the released .deb. A source build
+# (Rust, Node and the Tauri CLI offline in flatpak-builder) is the follow-up if Flathub asks for it.
+# Not built yet: run flatpak-builder on Linux before sending it (the app must find its web UI and server
+# under /app/lib/Lithium and /app/bin: check it starts, plays and runs its server).
+app-id: computer.lithium.desktop
+runtime: org.gnome.Platform
+runtime-version: "48"
+sdk: org.gnome.Sdk
+command: lithium-desktop
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Libraries, downloads and the server's data live where the person chooses.
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+modules:
+  - name: lithium
+    buildsystem: simple
+    sources:
+      - type: file
+        url: https://github.com/Element-3-Labs/lithium/releases/download/v{{version}}/Lithium_{{version}}_amd64.deb
+        sha256: {{sha256 Lithium_{{version}}_amd64.deb}}
+        dest-filename: lithium.deb
+    build-commands:
+      - ar x lithium.deb
+      - tar -xf data.tar.* -C .
+      - cp -a usr/. /app/
+      # Flatpak names the desktop entry and the icons after the app id.
+      - mv /app/share/applications/Lithium.desktop /app/share/applications/computer.lithium.desktop.desktop
+      - desktop-file-edit --set-icon=computer.lithium.desktop /app/share/applications/computer.lithium.desktop.desktop
+      - for f in /app/share/icons/hicolor/*/apps/lithium-desktop.png; do mv "$f" "$(dirname "$f")/computer.lithium.desktop.png"; done

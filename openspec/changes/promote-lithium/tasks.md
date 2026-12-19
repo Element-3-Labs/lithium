@@ -21,10 +21,10 @@
 
 ## 4. Install channels
 
-- [ ] 4.1 Container apps in `packaging/`: Unraid template (`unraid/lithium.xml`), CasaOS (`casaos/docker-compose.yml`), Umbrel (`umbrel/umbrel-app.yml` and `docker-compose.yml`), TrueNAS (`truenas/`): image `ghcr.io/element-3-labs/lithium:latest`, port 8730, `/data` and `/media`, license, website and repository. Verify: `node --test scripts/packaging.test.mjs` parses each and checks the fields; the compose file starts the server locally (`docker compose up`, first-run page answers, then `down`).
-- [ ] 4.2 Versioned templates (Homebrew cask, winget manifests, Flathub manifest) and `scripts/packaging.mjs <version> <assets-dir> <out-dir>` filling version, URLs and SHA-256. Verify: the test renders them from a fixture folder and checks each checksum and that the YAML/Ruby fields are filled.
-- [ ] 4.3 In `lithium-release.yml`, after the archives are uploaded: download the desktop files, run `packaging.mjs`, upload the rendered files to the draft release. Verify: `actionlint`; the next release holds them. Commit `feat(packaging): install files for NAS app stores, Homebrew, winget and Flathub`.
-- [ ] 4.4 Add an "Install from your NAS's app store, Homebrew or winget" section to `apps/site/src/content/docs/install.md` and the README, naming only channels that are live. Verify: `pnpm --filter site test`.
+- [x] 4.1 Container apps in `packaging/`: Unraid template (`unraid/lithium.xml`), CasaOS (`casaos/docker-compose.yml`), Umbrel (`umbrel/umbrel-app.yml` and `docker-compose.yml`), TrueNAS (`truenas/`): image `ghcr.io/element-3-labs/lithium:latest`, port 8730, `/data` and `/media`, license, website and repository. Verify: `node --test scripts/packaging.test.mjs` parses each and checks the fields; the compose file starts the server locally (`docker compose up`, first-run page answers, then `down`).
+- [x] 4.2 Versioned templates (Homebrew cask, winget manifests, Flathub manifest) and `scripts/packaging.mjs <version> <assets-dir> <out-dir>` filling version, URLs and SHA-256. Verify: the test renders them from a fixture folder and checks each checksum and that the YAML/Ruby fields are filled.
+- [x] 4.3 In `lithium-release.yml`, after the archives are uploaded: download the desktop files, run `packaging.mjs`, upload the rendered files to the draft release. Verify: `actionlint`; the next release holds them. Commit `feat(packaging): install files for NAS app stores, Homebrew, winget and Flathub`.
+- [x] 4.4 Add an "Install from your NAS's app store, Homebrew or winget" section to `apps/site/src/content/docs/install.md` and the README, naming only channels that are live. Verify: `pnpm --filter site test`.
 - [ ] 4.5 For each outside store (Unraid Community Apps, CasaOS, Umbrel, TrueNAS apps, a Homebrew tap, winget-pkgs, Flathub): ask the owner, then open its PR. Verify: each PR's link listed here.
 
 ## 5. GitHub page

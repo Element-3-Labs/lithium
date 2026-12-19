@@ -79,6 +79,8 @@ Then open `http://<that machine>:8730` in a browser. A short setup creates your 
 
 `./lithium-server --help` lists every option.
 
+**Docker:** `ghcr.io/element-3-labs/lithium` (x64, arm64, 32-bit Arm). **On a NAS:** ready-made setups for Unraid, TrueNAS SCALE and CasaOS are in [packaging/](packaging/), with how to use each in the [install guide](https://lithium.stream/docs/install/#on-a-nas).
+
 The server's **Overview** page (bottom, *About this server*) shows the data folder in use, what fills it, the config file read, FFmpeg and the address apps reach.
 
 ## Develop

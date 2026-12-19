@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: Element3Labs.Lithium
+PackageVersion: {{version}}
+InstallerType: wix
+Scope: user
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/Element-3-Labs/lithium/releases/download/v{{version}}/Lithium_{{version}}_x64_en-US.msi
+    InstallerSha256: {{sha256 Lithium_{{version}}_x64_en-US.msi}}
+ManifestType: installer
+ManifestVersion: 1.9.0

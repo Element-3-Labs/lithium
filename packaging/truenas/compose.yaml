@@ -1,0 +1,15 @@
+# Lithium on TrueNAS SCALE: Apps → Discover Apps → ⋮ → Install via YAML, then paste this.
+# Change /mnt/tank/media to your media dataset.
+services:
+  lithium:
+    image: ghcr.io/element-3-labs/lithium:latest
+    restart: unless-stopped
+    # Runs as user 1000, who owns the data volume. If your media dataset is only for TrueNAS's
+    # apps user, give user 1000 read (and write, to file downloads) access in its permissions.
+    ports:
+      - "8730:8730"
+    volumes:
+      - lithium-data:/data
+      - /mnt/tank/media:/media
+volumes:
+  lithium-data:

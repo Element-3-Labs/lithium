@@ -152,6 +152,17 @@ volumes:
 - **Updating:** `docker pull ghcr.io/element-3-labs/lithium:latest`, then recreate the container. The data folder stays. Each version has its own tag too, like `:<version>`, to stay on one.
 - **Settings:** any setting from [Configuration](/docs/configuration/) as an environment variable, like `-e LITHIUM_LOG=debug`.
 
+### On a NAS
+
+Ready-made setups for NAS systems, using the image above with the port, a data folder and a media folder already set:
+
+- **Unraid:** in **Docker → Add Container**, set **Template** to the address of [`packaging/unraid/lithium.xml`](https://raw.githubusercontent.com/Element-3-Labs/lithium/main/packaging/unraid/lithium.xml) (or save it in `/boot/config/plugins/dockerMan/templates-user/`). Its data goes to `/mnt/user/appdata/lithium`, and `/mnt/user/media` is `/media`.
+- **TrueNAS SCALE:** **Apps → Discover Apps → ⋮ → Install via YAML**, and paste [`packaging/truenas/compose.yaml`](https://github.com/Element-3-Labs/lithium/blob/main/packaging/truenas/compose.yaml), with your media dataset in place of `/mnt/tank/media`.
+- **CasaOS and ZimaOS:** **App Store → Custom Install → Import**, and paste [`packaging/casaos/docker-compose.yml`](https://github.com/Element-3-Labs/lithium/blob/main/packaging/casaos/docker-compose.yml). Its data goes to `/DATA/AppData/lithium`, and `/DATA/Media` is `/media`.
+- **Synology, QNAP and others with Docker or Container Station:** the Compose file above.
+
+Then open `http://<your NAS>:8730` and add the folders under `/media` as libraries.
+
 ## The data folder
 
 Unless you choose another with `--data-dir`, the server keeps everything here:
