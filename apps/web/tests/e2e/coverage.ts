@@ -88,7 +88,7 @@ export const coverage: Record<string, Coverage> = {
   'Rename and organize': ['organize'],
   'Library icons': ['library-icons'],
   'Content ratings': ['title-actions', 'smoke'],
-  'Wanted list': ['wanted-add'],
+  'Wanted list': ['wanted-add', 'grab'],
   'Episode monitoring': ['wanted-episodes'],
   'Quality profiles': ['release-to-library'],
   'Decisions explained': ['release-to-library'],
