@@ -16,8 +16,8 @@
 
 ## 3. Release media
 
-- [ ] 3.1 `apps/site/scripts/release-media.mjs`: reuse `screenshots.mjs`'s setup (pull the shared part into a module both import), capture the five site screenshots, record a ≤ 20 s clip through Home → a title → playback, and make an MP4 and a README GIF with FFmpeg. No splash, banners or job pills. Verify: run it locally on a demo server from a release build (one at a time with the other sessions), and look at every capture.
-- [ ] 3.2 `media` job in `lithium-production.yml` after `publish` (`continue-on-error: true`): the release's Linux server archive, `demo-media.sh`, the script, `actions/upload-artifact` for 30 days, with the `TMDB_KEY` secret. Document the review step (check `credits.md`, then commit the pictures) in `docs/RELEASING.md`. Verify: `actionlint`, and a `workflow_dispatch` run on a branch gives the artifact. Commit `feat(release): capture each release's screenshots and clip for review`.
+- [x] 3.1 `apps/site/scripts/release-media.mjs`: reuse `screenshots.mjs`'s setup (pull the shared part into a module both import), capture the five site screenshots, record a ≤ 20 s clip through Home → a title → playback, and make an MP4 and a README GIF with FFmpeg. No splash, banners or job pills. Verify: run it locally on a demo server from a release build (one at a time with the other sessions), and look at every capture.
+- [x] 3.2 `media` job in `lithium-production.yml` after `publish` (`continue-on-error: true`): the release's Linux server archive, `demo-media.sh`, the script, `actions/upload-artifact` for 30 days, with the `TMDB_KEY` secret. Document the review step (check `credits.md`, then commit the pictures) in `docs/RELEASING.md`. Verify: `actionlint`, and a `workflow_dispatch` run on a branch gives the artifact. Commit `feat(release): capture each release's screenshots and clip for review`.
 
 ## 4. Install channels
 

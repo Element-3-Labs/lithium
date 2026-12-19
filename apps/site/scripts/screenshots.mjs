@@ -3,7 +3,7 @@
 // 2. Start a release server on its own port with an empty data dir, e.g.
 //    target/release/lithium-server --data-dir <scratch>/data --port 18900 --ui-dir apps/web/dist
 // 3. BASE_URL=http://localhost:18900 MEDIA_DIR=<media-dir> TMDB_API_KEY=… node scripts/screenshots.mjs
-// Writes JPEGs to src/assets/screenshots/. Review every capture: only credited works may appear.
+// Writes JPEGs to src/assets/screenshots/ (or OUT_DIR). Review every capture: only credited works may appear.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,7 +14,8 @@ const base = process.env.BASE_URL ?? 'http://localhost:18900'
 const media = process.env.MEDIA_DIR
 const tmdb = process.env.TMDB_API_KEY
 if (!media) throw new Error('MEDIA_DIR is required (TMDB_API_KEY too on a new demo server)')
-const out = new URL('../src/assets/screenshots/', import.meta.url).pathname
+// OUT_DIR: somewhere else, e.g. a release's captures to review (scripts/release-clip.mjs, lithium-production.yml).
+const out = process.env.OUT_DIR ? `${process.env.OUT_DIR.replace(/\/$/, '')}/` : new URL('../src/assets/screenshots/', import.meta.url).pathname
 mkdirSync(out, { recursive: true })
 const user = { username: 'demo', display_name: 'Alex', password: 'a long demo password' }
 

@@ -143,3 +143,51 @@ jobs:
           MASTODON_URL: ${{ secrets.MASTODON_URL }}
           MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
         run: node scripts/announce.mjs "${{ needs.version.outputs.version }}"
+
+  media:
+    needs: [version, publish]
+    # The release's screenshots and clip, captured on its own server, kept on this run for a person to
+    # review (only credited works may appear): never committed or posted from here, never fails the release.
+    if: always() && needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter site
+      - name: FFmpeg with x264, for the demo media and the clip
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: The release's server, with the demo media
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "lithium-server-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          tar -xzf "lithium-server-$VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          bash apps/site/scripts/demo-media.sh "$RUNNER_TEMP/media"
+          mkdir -p "$RUNNER_TEMP/data"
+          "./lithium-server-$VERSION-x86_64-unknown-linux-gnu/lithium-server" --data-dir "$RUNNER_TEMP/data" --port 18900 > "$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://localhost:18900/api/v1/health > /dev/null && break; sleep 1; done
+      - name: Screenshots and clip
+        working-directory: apps/site
+        env:
+          BASE_URL: http://localhost:18900
+          MEDIA_DIR: ${{ runner.temp }}/media
+          OUT_DIR: ${{ runner.temp }}/captures
+          TMDB_API_KEY: ${{ secrets.TMDB_KEY }}
+        run: |
+          node scripts/screenshots.mjs
+          node scripts/release-clip.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-${{ env.VERSION }}-captures
+          path: ${{ runner.temp }}/captures
+          retention-days: 30
+      - name: What to do with them
+        run: echo "Captures for $VERSION are on this run (lithium-$VERSION-captures). Check every title against apps/site/src/content/legal/credits.md, then commit the ones to keep (docs/RELEASING.md)." >> "$GITHUB_STEP_SUMMARY"

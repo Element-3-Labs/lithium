@@ -111,6 +111,13 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    `https://lithium.stream/sitemap-index.xml`, registered in Google Search Console. Check the
    step's line in the run ("IndexNow: N pages sent, answer 200"). A failure doesn't stop the
    release: run `node apps/site/scripts/indexnow.mjs apps/site/dist` after a local `pnpm --filter site build`.
+   **The release is announced** on Bluesky and Mastodon (the `announce` job, above), and **its
+   screenshots and clip are captured** on its own server with the demo media (the `media` job:
+   `apps/site/scripts/screenshots.mjs` then `release-clip.mjs`). They're kept 30 days on the run as
+   `lithium-<version>-captures`: download them, check every title in them against
+   `apps/site/src/content/legal/credits.md`, then copy the pictures to keep into
+   `apps/site/src/assets/screenshots/` (and `lithium.gif` into `assets/` for the README) and commit.
+   Nothing is committed or posted by the job itself.
 4. **App Review demo server**: once the release is published, and before sending an iPhone or
    Apple TV build to App Review, put the demo server on the same version. Reviewers sign in to
    it (address and review account in App Store Connect → the version → App Review Information),

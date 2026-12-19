@@ -7,7 +7,7 @@ Keeps Lithium's screenshots and demo clip as current as the app, by capturing th
 ## ADDED Requirements
 
 ### Requirement: Capture a release's screens
-For each release, the production workflow SHALL start that release's server with the demo media, capture the website's screenshots (Home, a title page, the player, the music library, the wanted list) and a short clip (at most 20 seconds) of moving through Home, a title and playback, and attach them to the workflow run. Captures SHALL show no splash screen, warning banners or job pills. The step SHALL NOT fail or hold the release.
+For each release, the production workflow SHALL start that release's server with the demo media, capture the website's screenshots (Home, a title page, the player, the music library, the wanted list) and a short clip (at most 20 seconds) of moving through the Movies library, a title and playback, and attach them to the workflow run. Captures SHALL show no splash screen, warning banners or job pills. The step SHALL NOT fail or hold the release.
 
 #### Scenario: A release
 - **WHEN** a release is published
