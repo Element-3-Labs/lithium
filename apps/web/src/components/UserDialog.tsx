@@ -3,6 +3,7 @@ import { limitsBody, limitsDraft, unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
 import AvatarPicker from '@/components/AvatarPicker'
 import ParentalLimits from '@/components/ParentalLimits'
+import SaveButton from '@/components/SaveButton'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -351,9 +352,9 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="user-form" disabled={saving}>
+          <SaveButton form="user-form" state={saving ? 'saving' : 'idle'}>
             {user ? 'Save' : 'Add person'}
-          </Button>
+          </SaveButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import SaveButton from '@/components/SaveButton'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
@@ -77,9 +78,7 @@ export default function AccessDialog({ library, open, onOpenChange }: { library:
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={saving} onClick={() => void save()}>
-            Save
-          </Button>
+          <SaveButton type="button" state={saving ? 'saving' : 'idle'} onClick={() => void save()} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

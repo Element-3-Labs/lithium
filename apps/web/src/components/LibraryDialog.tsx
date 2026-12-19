@@ -3,6 +3,7 @@ import { unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import ArtworkFields from '@/components/ArtworkFields'
 import LibraryFields from '@/components/LibraryFields'
+import SaveButton from '@/components/SaveButton'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -370,9 +371,9 @@ export default function LibraryDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="library-form" disabled={saving || (streaming && !library && !form.noticeRead)}>
+          <SaveButton form="library-form" state={saving ? 'saving' : 'idle'} disabled={streaming && !library && !form.noticeRead}>
             {library ? 'Save' : 'Add library'}
-          </Button>
+          </SaveButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>
