@@ -2049,3 +2049,75 @@ async fn marks_stalled_downloads_and_plays_music() {
     state.torrents.tick().await.unwrap();
     assert!(stalled().await.is_null());
 }
+
+#[tokio::test]
+async fn a_finished_download_names_the_library_its_files_are_in() {
+    let (app, state, _data, _downloads) =
+        app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
+    let owner = setup_owner(&app).await;
+    let library = |name: &'static str, kind: &'static str| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO libraries (name, kind, created_at) VALUES (?, ?, '2026-01-01T00:00:00Z') RETURNING id",
+            )
+            .bind(name)
+            .bind(kind)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let (kids, films) = (
+        library("Kids", "shows").await,
+        library("Films", "movies").await,
+    );
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at)
+         VALUES ('eeee', 'Some.Movie.1995', 'magnet:?x', 'seeding', '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', '2026-01-01T00:02:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let path = "/Volumes/Media/Movies/Some Movie (1995)/Some Movie (1995).mkv";
+    // The import recorded another library than the one the file is in.
+    sqlx::query(
+        "INSERT INTO imported_files (path, library_id, download_id, size, mtime, imported_at) VALUES (?, ?, ?, 1, 1, '2026-01-01T00:02:00Z')",
+    )
+    .bind(path)
+    .bind(kids)
+    .bind(id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let name = || async { list(&app, &owner).await["downloads"][0]["library_name"].clone() };
+    assert_eq!(name().await, "Kids", "not scanned yet: the planned library");
+
+    let folder: i64 = sqlx::query_scalar(
+        "INSERT INTO library_folders (library_id, path) VALUES (?, '/Volumes/Media/Movies') RETURNING id",
+    )
+    .bind(films)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let item: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'Some Movie', 'Some Movie', 'movie:some movie', '2026-01-01T00:00:00Z', '{}') RETURNING id",
+    )
+    .bind(films)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO media_files (item_id, library_id, folder_id, path, size, modified_at, added_at)
+         VALUES (?, ?, ?, ?, 1, 0, '2026-01-01T00:03:00Z')",
+    )
+    .bind(item)
+    .bind(films)
+    .bind(folder)
+    .bind(path)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(name().await, "Films", "the library the file is in");
+}
