@@ -1,0 +1,68 @@
+---
+import Icon from '../../components/Icon.astro'
+import Base from '../../layouts/Base.astro'
+import { alternatives, restOf, rowsOf } from '../../data/alternatives'
+
+export function getStaticPaths() {
+  return alternatives.map((a) => ({ params: { slug: a.slug }, props: { a } }))
+}
+
+const { a } = Astro.props
+const others = alternatives.filter((o) => o.slug !== a.slug)
+---
+<Base title={a.title} description={a.description} app>
+  <header class="wrap pt-16 pb-12 text-center">
+    <h1 class="mx-auto max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl">{a.title}</h1>
+    <p class="mx-auto mt-6 max-w-[60ch] text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">{a.intro}</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a href="/download/" class="btn btn-primary btn-lg"><Icon name="download" class="size-5" />Download Lithium</a>
+      <a href="/compare/" class="btn btn-secondary btn-lg">Compare with every tool</a>
+    </div>
+  </header>
+
+  <section class="wrap grid items-start gap-4 md:grid-cols-2" aria-label="What Lithium does">
+    <div class="panel ring-1 ring-primary/50">
+      <h2 class="text-2xl font-semibold tracking-tight">{a.heading}</h2>
+      <ul class="mt-6 space-y-3">
+        {rowsOf(a).map((r) => (
+          <li class="flex items-start gap-3">
+            <span class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Icon name="check" class="size-3.5" /></span>{r.job}
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="panel">
+      <h2 class="text-2xl font-semibold tracking-tight">And in the same app</h2>
+      <ul class="mt-6 space-y-3">
+        {restOf(a).map((r) => (
+          <li class="flex items-start gap-3">
+            <span class="grid size-6 shrink-0 place-items-center rounded-full bg-surface-raised"><Icon name="check" class="size-3.5" /></span>{r.job}
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap pt-20" aria-labelledby="why">
+    <h2 id="why" class="text-3xl font-semibold tracking-tight sm:text-4xl">Good to know</h2>
+    <ul class="mt-8 grid gap-4 md:grid-cols-3">
+      {a.points.map((p) => (
+        <li class="panel">
+          <h3 class="text-lg font-semibold">{p.title}</h3>
+          <p class="mt-1.5 leading-relaxed text-pretty text-muted-foreground">{p.text}</p>
+          <a href={p.href} class="mt-3 inline-flex items-center gap-1.5 text-sm text-primary hover:underline">Read more<span class="sr-only">: {p.title}</span><Icon name="arrow" class="size-3.5" /></a>
+        </li>
+      ))}
+    </ul>
+    <p class="mt-4 text-sm text-muted-foreground">Product names belong to their owners. Lithium isn’t affiliated with any of them.</p>
+  </section>
+
+  <section class="wrap pt-20 pb-4" aria-labelledby="more">
+    <h2 id="more" class="text-2xl font-semibold tracking-tight">Other comparisons</h2>
+    <ul class="mt-6 grid gap-3 sm:grid-cols-2">
+      {others.map((o) => (
+        <li><a href={`/alternatives/${o.slug}/`} class="panel flex h-full items-center justify-between gap-4 hover:bg-surface-raised">{o.title}<Icon name="arrow" class="size-4 shrink-0 text-muted-foreground" /></a></li>
+      ))}
+    </ul>
+  </section>
+</Base>
