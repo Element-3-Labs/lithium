@@ -47,6 +47,10 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | The Apple account, an app-specific password, the team id: for notarization | Signed but not notarized: macOS still warns (the server archives' programs aren't signed either) |
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **Cloudflare Pages: Edit** | The website isn't deployed (the step fails) |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id (dashboard sidebar) | Same |
+| `BLUESKY_HANDLE` | Lithium's Bluesky handle (`lithium-stream.bsky.social`) | The release isn't posted on Bluesky (the job says so; the release is fine) |
+| `BLUESKY_APP_PASSWORD` | An app password of that account (Settings → Privacy and security → App passwords), never its own password | Same |
+| `MASTODON_URL` | The account's server, e.g. `https://mastodon.social` | The release isn't posted on Mastodon |
+| `MASTODON_TOKEN` | A token from Preferences → Development → New application, with `write:statuses` only | Same |
 
 And one variable (**Variables** tab; public, not a secret):
 
@@ -58,6 +62,11 @@ The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`pl
 **Keep the private key and its password safe, outside the repository**: losing them means installed
 apps can't update any more (a new key needs a manual reinstall), and leaking them lets someone
 sign an update.
+
+The `announce` job posts each new release to Bluesky and Mastodon after the website shows it: the
+version, its headlines from `CHANGELOG.md` and the link to its changelog (`scripts/announce.mjs`;
+`ANNOUNCE_DRY_RUN=1 node scripts/announce.mjs <version>` prints the posts). A failed post is in the
+run's summary and never fails the release; a re-run doesn't post twice.
 
 The Docker image needs no secret (the workflow's own token pushes it). **Once, after the first
 release:** GitHub makes the package `lithium` private; make it public in the organization's

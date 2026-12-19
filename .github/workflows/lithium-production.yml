@@ -123,3 +123,23 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
     secrets: inherit
+
+  announce:
+    needs: [version, site]
+    # A new release, once the website shows its changelog. Posting never fails the release.
+    if: always() && needs.version.outputs.new == 'true' && needs.site.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Post v${{ needs.version.outputs.version }} to Bluesky and Mastodon
+        env:
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          MASTODON_URL: ${{ secrets.MASTODON_URL }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+        run: node scripts/announce.mjs "${{ needs.version.outputs.version }}"
