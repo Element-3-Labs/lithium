@@ -4,6 +4,7 @@ import { ChartColumn, CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import SaveButton from '@/components/SaveButton'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
@@ -12,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { type Saving, useSaving } from '@/hooks/useSaving'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -51,6 +53,10 @@ export default function Page() {
   const [usage, setUsage] = useState<Schemas['UsageCount'] | null>(null)
   const [seeUsage, setSeeUsage] = useState(false)
   const status = statusOf(settings)
+  const nameSaving = useSaving()
+  const messageSaving = useSaving()
+  const relaySaving = useSaving()
+  const publicNameSaving = useSaving()
 
   function apply(next: Schemas['ServerSettings']) {
     setSettings(next)
@@ -69,20 +75,22 @@ export default function Page() {
     })
   }, [])
 
-  async function saveRemote(body: Schemas['UpdateRemote'], message: string) {
+  async function saveRemote(body: Schemas['UpdateRemote'], saving?: Saving) {
     setRemoteError('')
     try {
-      setRemote(await unwrap(api().PUT('/api/v1/settings/remote', { body })))
+      const request = unwrap(api().PUT('/api/v1/settings/remote', { body }))
+      setRemote(await (saving?.track(request) ?? request))
     } catch (e) {
       setRemoteError((e as Error).message)
     }
   }
 
-  async function save(body: Schemas['UpdateServerSettings'], done: string) {
+  async function save(body: Schemas['UpdateServerSettings'], saving?: Saving) {
     setBusy(true)
     setError('')
     try {
-      apply(await unwrap(api().PUT('/api/v1/settings/server', { body })))
+      const request = unwrap(api().PUT('/api/v1/settings/server', { body }))
+      apply(await (saving?.track(request) ?? request))
       // The admin's own Download buttons follow the switch at once.
       if (body.downloads !== undefined) session.user.set(await unwrap(api().GET('/api/v1/me')))
     } catch (e) {
@@ -126,16 +134,14 @@ export default function Page() {
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          void save({ name }, 'Server renamed.')
+          void save({ name }, nameSaving)
         }}
       >
         <Label htmlFor="server-name">Server name</Label>
         <p className="text-sm text-muted-foreground">Shown in apps and on invites, like “Den” or “Our movies”.</p>
         <div className="flex gap-3">
           <Input id="server-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} className="h-11" />
-          <Button type="submit" variant="secondary" className="h-11" disabled={busy || name.trim() === settings?.name}>
-            Save
-          </Button>
+          <SaveButton state={nameSaving.state} variant="secondary" className="h-11" disabled={busy || name.trim() === settings?.name} />
         </div>
       </form>
       </SettingsSection>
@@ -144,7 +150,7 @@ export default function Page() {
         className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
-          void save({ unavailable_message: message }, 'Message saved.')
+          void save({ unavailable_message: message }, messageSaving)
         }}
       >
         <Label htmlFor="unavailable-message">Message when the server isn’t answering</Label>
@@ -154,9 +160,7 @@ export default function Page() {
           <span className="text-sm text-muted-foreground tabular-nums">
             {message.length} / 280
           </span>
-          <Button type="submit" variant="secondary" disabled={busy || message.trim() === (settings?.unavailable_message ?? '')}>
-            Save
-          </Button>
+          <SaveButton state={messageSaving.state} variant="secondary" disabled={busy || message.trim() === (settings?.unavailable_message ?? '')} />
         </div>
       </form>
       </SettingsSection>
@@ -168,7 +172,7 @@ export default function Page() {
               checked={settings.downloads}
               className="mt-0.5"
               disabled={busy}
-              onCheckedChange={(on) => void save({ downloads: on }, on ? 'People can download media.' : 'Downloads are off.')}
+              onCheckedChange={(on) => void save({ downloads: on })}
             />
             <span>
               <span className="font-medium">Allow people to download media</span>
@@ -191,7 +195,7 @@ export default function Page() {
             <Switch
               checked={remote.enabled}
               className="mt-0.5"
-              onCheckedChange={(on) => void saveRemote({ enabled: on }, on ? 'Remote access is on.' : 'Remote access is off.')}
+              onCheckedChange={(on) => void saveRemote({ enabled: on })}
             />
             <span>
               <span className="font-medium">Reach this server from anywhere</span>
@@ -222,7 +226,7 @@ export default function Page() {
             className="flex flex-col gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              void saveRemote({ relay }, relay ? 'Relay saved.' : 'Back to the public relays.')
+              void saveRemote({ relay }, relaySaving)
             }}
           >
             <Label htmlFor="remote-relay">
@@ -230,9 +234,7 @@ export default function Page() {
             </Label>
             <div className="flex gap-3">
               <Input id="remote-relay" value={relay} onChange={(e) => setRelay(e.target.value)} onBlur={(e) => setRelay(withScheme(e.target.value))} placeholder="https://relay.example.com" spellCheck={false} className="h-11" />
-              <Button type="submit" variant="secondary" className="h-11">
-                Save
-              </Button>
+              <SaveButton state={relaySaving.state} variant="secondary" className="h-11" />
             </div>
             <p className="text-sm text-muted-foreground">
               Leave empty to use the free public relays of{' '}
@@ -260,7 +262,7 @@ export default function Page() {
               className="flex flex-col gap-3 border-t border-border pt-5"
               onSubmit={(e) => {
                 e.preventDefault()
-                void save({ public_name: publicName }, publicName ? 'Public name saved.' : 'Public name removed.')
+                void save({ public_name: publicName }, publicNameSaving)
               }}
             >
               <Label htmlFor="public-name">
@@ -280,9 +282,7 @@ export default function Page() {
                   autoCapitalize="off"
                   className="h-11"
                 />
-                <Button type="submit" variant="secondary" className="h-11" disabled={busy || publicName.trim() === (settings?.public_name ?? '')}>
-                  Save
-                </Button>
+                <SaveButton state={publicNameSaving.state} variant="secondary" className="h-11" disabled={busy || publicName.trim() === (settings?.public_name ?? '')} />
               </div>
             </form>
 

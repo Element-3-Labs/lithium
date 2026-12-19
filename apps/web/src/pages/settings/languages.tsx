@@ -4,11 +4,12 @@ import { Languages } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import SettingsSection from '@/components/settings/SettingsSection'
-import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { localeChoices } from '@/lib/language'
@@ -30,6 +31,7 @@ export default function Page() {
   const { user } = useSession()
   const spoken = localeChoices.find((c) => c.value === user?.spoken_language)?.label
   const [languages, setLanguages] = useState({ spoken_language: '', content_language: '', audio_language: '', subtitle_mode: 'forced' as Schemas['SubtitleMode'], subtitle_language: '' })
+  const saving = useSaving()
 
   useEffect(() => {
     if (!user) return
@@ -38,8 +40,7 @@ export default function Page() {
 
   async function save() {
     try {
-      session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { ...languages } })))
-      toast.success('Saved')
+      session.user.set(await saving.track(unwrap(api().PATCH('/api/v1/me', { body: { ...languages } }))))
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -114,9 +115,7 @@ export default function Page() {
                 />
               </div>
             )}
-            <Button type="submit" variant="secondary" className="self-start">
-              Save languages
-            </Button>
+            <SaveButton state={saving.state} variant="secondary" className="self-start">Save languages</SaveButton>
           </form>
         </SettingsSection>
       </CardGrid>

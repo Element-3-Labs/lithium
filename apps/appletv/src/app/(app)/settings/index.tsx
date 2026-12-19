@@ -6,7 +6,9 @@ import { Text, View } from 'react-native'
 import { QrLink } from '@/components/QrLink'
 import { Alert, CardGrid, Muted, perServer, SettingsCard, SettingsLayout, SwitchRow, ToneButton } from '@/components/settings/Settings'
 import { Avatar } from '@/components/Sidebar'
+import { SaveButton } from '@/components/SaveButton'
 import { Button, Dialog, Field } from '@/components/ui'
+import { useSaving } from '@/lib/useSaving'
 import { notice } from '@/lib/queue'
 import { useServers, useSession } from '@/lib/session'
 import { colors, px, space, type } from '@/theme'
@@ -26,6 +28,9 @@ function Screen() {
   const askPin = useLocalSearchParams<{ pin?: string }>().pin !== undefined
   const [pin, setPin] = useState(askPin ? { ...blankPin, open: true } : blankPin)
   const [errors, setErrors] = useState({ profile: '', password: '', pin: '' })
+  const profileSaving = useSaving()
+  const passwordSaving = useSaving()
+  const pinSaving = useSaving()
 
   useEffect(() => {
     if (user) setProfile({ display_name: user.display_name, email: user.email ?? '' })
@@ -36,7 +41,7 @@ function Screen() {
   async function saveProfile() {
     setErrors((e) => ({ ...e, profile: '' }))
     try {
-      setUser(await unwrap(api.PATCH('/api/v1/me', { body: { display_name: profile.display_name, email: isLocal ? profile.email : undefined } })))
+      setUser(await profileSaving.track(unwrap(api.PATCH('/api/v1/me', { body: { display_name: profile.display_name, email: isLocal ? profile.email : undefined } }))))
     } catch (e) {
       setErrors((x) => ({ ...x, profile: (e as Error).message }))
     }
@@ -46,7 +51,7 @@ function Screen() {
     setErrors((e) => ({ ...e, password: '' }))
     if (passwords.new_password.length < 8) return setErrors((x) => ({ ...x, password: 'Use at least 8 characters.' }))
     try {
-      await unwrap(api.PUT('/api/v1/me/password', { body: passwords }))
+      await passwordSaving.track(unwrap(api.PUT('/api/v1/me/password', { body: passwords })))
       setPasswords({ current_password: '', new_password: '' })
     } catch (e) {
       setErrors((x) => ({ ...x, password: (e as ApiError).status === 403 ? 'Your current password isn’t right.' : (e as Error).message }))
@@ -58,7 +63,7 @@ function Screen() {
     if (!remove && !/^\d{4,8}$/.test(pin.pin)) return setErrors((x) => ({ ...x, pin: '4 to 8 digits.' }))
     try {
       if (remove) await unwrap(api.DELETE('/api/v1/me/pin', { body: { password: pin.password } }))
-      else await unwrap(api.PUT('/api/v1/me/pin', { body: { pin: pin.pin, password: pin.password } }))
+      else await pinSaving.track(unwrap(api.PUT('/api/v1/me/pin', { body: { pin: pin.pin, password: pin.password } })))
       setPin(blankPin)
       await reload()
     } catch (e) {
@@ -124,7 +129,7 @@ function Screen() {
               </View>
             )}
             <Alert>{errors.profile}</Alert>
-            <Button label="Save" disabled={!profile.display_name.trim()} onPress={() => void saveProfile()} />
+            <SaveButton state={profileSaving.state} disabled={!profile.display_name.trim()} onPress={() => void saveProfile()} />
           </View>
         </SettingsCard>
 
@@ -156,7 +161,7 @@ function Screen() {
                   <Field label="Your password" value={pin.password} onChangeText={(password) => setPin({ ...pin, password })} secureTextEntry textContentType="password" />
                   <Alert>{errors.pin}</Alert>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-                    <Button primary label="Save PIN" disabled={!pin.password} onPress={() => void savePin()} />
+                    <SaveButton state={pinSaving.state} primary label="Save PIN" disabled={!pin.password} onPress={() => void savePin()} />
                     {user?.has_pin && <ToneButton tone="danger" label="Remove PIN" disabled={!pin.password} onPress={() => void savePin(true)} />}
                     <Button ghost label="Cancel" onPress={() => setPin(blankPin)} />
                   </View>
@@ -172,7 +177,7 @@ function Screen() {
               <Field label="Current password" value={passwords.current_password} onChangeText={(current_password) => setPasswords({ ...passwords, current_password })} secureTextEntry textContentType="password" />
               <Field label="New password" value={passwords.new_password} onChangeText={(new_password) => setPasswords({ ...passwords, new_password })} secureTextEntry textContentType="newPassword" />
               <Alert>{errors.password}</Alert>
-              <Button primary label="Change password" disabled={!passwords.current_password || !passwords.new_password} onPress={() => void changePassword()} />
+              <SaveButton state={passwordSaving.state} primary label="Change password" disabled={!passwords.current_password || !passwords.new_password} onPress={() => void changePassword()} />
             </View>
           </SettingsCard>
         )}

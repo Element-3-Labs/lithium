@@ -4,10 +4,12 @@ import { Bell, Hash, Mail, MessageCircle, MessageSquare, Monitor, Send, Webhook 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import SecretField from '@/components/SecretField'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { useSaving } from '@/hooks/useSaving'
 import { type Form, type Kind, KINDS, kindOf, serverKindOf } from '@/lib/channels'
 import { api } from '@/lib/connection'
 
@@ -101,16 +103,14 @@ export function AddChannel({
 }) {
   const [kind, setKind] = useState<Kind | null>(null)
   const [form, setForm] = useState<Form>({})
-  const [busy, setBusy] = useState(false)
+  const saving = useSaving()
+  const busy = saving.state === 'saving'
 
   async function add(chosen: Kind, form: Form) {
-    setBusy(true)
     try {
-      await onAdd(chosen, form)
+      await saving.track(onAdd(chosen, form))
     } catch (e) {
       toast.error((e as Error).message)
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -158,9 +158,7 @@ export function AddChannel({
               <Button type="button" variant="ghost" onClick={() => setKind(null)}>
                 Back
               </Button>
-              <Button type="submit" disabled={busy}>
-                Add
-              </Button>
+              <SaveButton state={saving.state}>Add</SaveButton>
             </div>
           </form>
         )}

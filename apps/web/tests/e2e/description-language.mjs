@@ -45,7 +45,7 @@ try {
   await sam.page.getByLabel('Language of descriptions', { exact: true }).click()
   await sam.page.getByRole('option', { name: 'Français (France)', exact: true }).click()
   await sam.page.getByRole('button', { name: 'Save languages' }).click()
-  await sam.page.getByText('Saved').first().waitFor({ timeout: 5000 }).catch(() => fail('the language was not saved'))
+  await sam.page.getByRole('button', { name: 'Saved', exact: true }).waitFor({ timeout: 5000 }).catch(() => fail('the language was not saved'))
 
   step('the server fetches the French summary; Sam’s title page shows it')
   let french

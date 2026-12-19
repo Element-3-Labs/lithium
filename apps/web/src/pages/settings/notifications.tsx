@@ -4,12 +4,14 @@ import { Bell, ChevronDown, Filter, Monitor, Send, Settings2 } from 'lucide-reac
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import { CardGrid } from '@/components/SettingsCard'
 import { AddChannel, Fields, ICONS } from '@/components/settings/ChannelDialog'
 import NewTitleFilters, { useGenres } from '@/components/settings/NewTitleFilters'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { NotificationSettings, NotificationsSwitch } from '@/components/settings/DeviceControls'
 import SettingsSection from '@/components/settings/SettingsSection'
+import { useSaving } from '@/hooks/useSaving'
 import { isTv } from '@/lib/tv'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -189,14 +191,11 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
   const [testing, setTesting] = useState(false)
   const path = { params: { path: { id: channel.id } } }
 
-  async function patch(body: Schemas['ChannelChange']) {
-    try {
-      await unwrap(api().PATCH('/api/v1/me/channels/{id}', { ...path, body }))
-      await onChange()
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
+  const send = async (body: Schemas['ChannelChange']) => {
+    await unwrap(api().PATCH('/api/v1/me/channels/{id}', { ...path, body }))
+    await onChange()
   }
+  const patch = (body: Schemas['ChannelChange']) => send(body).catch((e: Error) => void toast.error(e.message))
 
   async function test() {
     setTesting(true)
@@ -272,7 +271,7 @@ function ChannelCard({ channel, kinds, newTitles, onChange }: { channel: Channel
               onChange={(filters) => void patch({ filters })}
             />
           </div>
-          <EditChannel channel={channel} onSave={patch} />
+          <EditChannel channel={channel} onSave={send} />
           <Button variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void remove()}>
             Remove {channel.name}
           </Button>
@@ -290,18 +289,21 @@ function EditChannel({ channel, onSave }: { channel: Channel; onSave: (body: Sch
     secret: '',
   })
   const [form, setForm] = useState<Form>(initial)
+  const saving = useSaving()
   if (!kind || kind.kind === 'device') return null
   async function submit(event: FormEvent) {
     event.preventDefault()
-    await onSave(channelChange(channel.kind, form))
-    setForm(initial())
+    try {
+      await saving.track(onSave(channelChange(channel.kind, form)))
+      setForm(initial())
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
   return (
     <form className="mt-4 flex flex-col gap-3 border-t pt-4" onSubmit={(e) => void submit(e)}>
       <Fields kind={kind.kind} form={form} setForm={setForm} saved={channel.secret_set} />
-      <Button type="submit" variant="secondary" size="sm" className="self-start">
-        Save
-      </Button>
+      <SaveButton state={saving.state} variant="secondary" size="sm" className="self-start" />
     </form>
   )
 }

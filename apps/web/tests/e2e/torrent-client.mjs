@@ -57,7 +57,7 @@ try {
     await page.locator('summary').filter({ hasText: card }).click()
     await change()
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await page.getByText('Download settings saved').waitFor()
+    await page.getByRole('button', { name: 'Saved', exact: true }).waitFor()
   }
 
   step('a file that isn’t a torrent, and a link that isn’t one: each says so')

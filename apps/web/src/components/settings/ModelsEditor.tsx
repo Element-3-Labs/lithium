@@ -3,6 +3,7 @@ import { ApiError, plural, unwrap, withScheme } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import SecretField from '@/components/SecretField'
 import { BrainCircuit, Pencil } from 'lucide-react'
 import SettingsSection from '@/components/settings/SettingsSection'
@@ -10,6 +11,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 
 type Model = Schemas['AiModel']
@@ -106,7 +108,7 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
   const [models, setModels] = useState<Model[] | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [tests, setTests] = useState<Record<number, Schemas['AiModelTest'] | 'testing'>>({})
-  const [saving, setSaving] = useState(false)
+  const saving = useSaving()
   /** The models the draft's service offers, looked up as its address and key are entered. */
   const [catalog, setCatalog] = useState<{ models: Schemas['Offered'][]; error: string | null; loading: boolean } | null>(null)
   /** Typing the model's id by hand instead of choosing it. */
@@ -140,7 +142,6 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
 
   async function save() {
     if (!draft) return
-    setSaving(true)
     const body = {
       name: draft.name,
       kind: draft.kind,
@@ -152,14 +153,11 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
       for_everyone: draft.for_everyone,
     }
     try {
-      if (draft.id == null) await unwrap(calls.create(body))
-      else await unwrap(calls.update(draft.id, body))
+      await saving.track(draft.id == null ? unwrap(calls.create(body)) : unwrap(calls.update(draft.id, body)))
       setDraft(null)
       load()
     } catch (e) {
       toast.error((e as Error).message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -344,9 +342,7 @@ export default function ModelsEditor({ mine = false, title = 'Models', onChange,
               </label>
             )}
             <div className="flex gap-2">
-              <Button type="submit" disabled={saving}>
-                {draft.id == null ? 'Add' : 'Save'}
-              </Button>
+              <SaveButton state={saving.state}>{draft.id == null ? 'Add' : 'Save'}</SaveButton>
               <Button type="button" variant="ghost" onClick={() => setDraft(null)}>
                 Cancel
               </Button>

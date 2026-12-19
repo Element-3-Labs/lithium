@@ -134,7 +134,7 @@ try {
     await page.getByRole('radio', { name: subtitles, exact: true }).check()
     if (language) await choose('Subtitle language', language)
     await page.getByRole('button', { name: 'Save languages' }).click()
-    await page.getByText('Saved', { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Saved', exact: true }).waitFor()
   }
 
   step('nothing chosen: the film is heard in its own language, without subtitles')

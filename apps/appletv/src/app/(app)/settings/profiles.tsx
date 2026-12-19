@@ -7,7 +7,9 @@ import { Text, View } from 'react-native'
 import ParentalLimits from '@/components/settings/ParentalLimits'
 import { Alert, Labelled, ListRow, Muted, SettingsLayout, SwitchRow, ToneButton } from '@/components/settings/Settings'
 import { Avatar } from '@/components/Sidebar'
+import { SaveButton } from '@/components/SaveButton'
 import { Button, Dialog, Field, Select, TextButton } from '@/components/ui'
+import { useSaving } from '@/lib/useSaving'
 import { useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
 import { family, libraryCount, type Member, type Profile, removeProfile, saveProfile, type Servers } from '@/lib/profiles'
@@ -113,6 +115,7 @@ function Editor({ member, libraries, servers, isNew, onDone }: { member: Member;
   const [removing, setRemoving] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
+  const saving = useSaving()
   const [error, setError] = useState('')
   const pinOk = pin === undefined || pin === '' || /^\d{4,8}$/.test(pin)
 
@@ -120,7 +123,7 @@ function Editor({ member, libraries, servers, isNew, onDone }: { member: Member;
     setBusy(true)
     setError('')
     try {
-      await saveProfile(servers, member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...limitsBody(limits), ...(pin !== undefined && { pin }) }, chosen)
+      await saving.track(saveProfile(servers, member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...limitsBody(limits), ...(pin !== undefined && { pin }) }, chosen))
       notice.set(isNew ? `${name.trim()} can now pick their profile.` : 'Saved.')
       onDone()
     } catch (e) {
@@ -174,7 +177,7 @@ function Editor({ member, libraries, servers, isNew, onDone }: { member: Member;
       {removing && <Field label={`Your password, to remove ${member.display_name}`} value={password} onChangeText={setPassword} secureTextEntry textContentType="password" hasTVPreferredFocus />}
       <Alert>{error}</Alert>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
-        <Button primary label={busy ? 'Saving…' : isNew ? 'Add' : 'Save'} disabled={busy || !name.trim() || !pinOk} onPress={() => void save()} />
+        <SaveButton state={saving.state} primary label={isNew ? 'Add' : 'Save'} disabled={busy || !name.trim() || !pinOk} onPress={() => void save()} />
         <Button ghost label="Cancel" onPress={onDone} />
         {!isNew && <Button ghost label={`Remove ${member.display_name}`} icon={<Trash2 size={px(16)} color={colors.foreground} />} disabled={busy} onPress={() => (password ? setConfirming(true) : setRemoving(true))} />}
       </View>

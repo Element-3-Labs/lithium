@@ -105,7 +105,7 @@ async function run(name) {
   await account.getByText(/Navidrome refused alex-nd.s username or password/).waitFor()
   await account.getByLabel('Password').fill('nd-secret')
   await account.getByRole('button', { name: 'Save' }).click()
-  await page.getByRole('form', { name: `Navidrome account of ${alex}` }).getByText('Saved').waitFor()
+  await page.getByRole('form', { name: `Navidrome account of ${alex}` }).getByText(`Saved: Navidrome password of ${alex}`).waitFor()
 
   step('Navidrome: Import')
   const navidromeImport = page.getByRole('button', { name: 'Import', exact: true }).nth(1)
