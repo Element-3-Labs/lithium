@@ -2,6 +2,33 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.4 — 2026-12-19
+
+### Assistant and agents
+- **The assistant runs your server (admins):** ask "pause everything from that tracker", "approve Anna's requests" or "give Tom access to Kids" and it does it, as you. Anything that deletes, and every change to settings and users, shows a card with the exact change and waits for **Apply**. In Server settings → AI models, a switch per group says what it may touch.
+- **Connect Claude Code, Codex, Claude Desktop, claude.ai, Cursor or VS Code with a sign-in:** give it your server's address, sign in in the browser, and choose who it acts as (you or a profile), what it may do and for how long. Settings → Agents & API shows each setup to copy, and each connection, to revoke.
+
+### Downloads
+- **Select several downloads** to pause, resume, check, remove or delete them at once.
+- **More tools:**
+  - start now, or move a download to the top or bottom of the queue;
+  - speed and sharing per download;
+  - find another release, ask for peers, copy the magnet;
+  - filter by indexer and library, choose a library for several at once, and see totals;
+  - keyboard shortcuts, and the view you left is kept.
+- **Each download names the indexer it came from**, and **sharing can be set per tracker**: ready choices or your own, leaving the list when done, an upload cap.
+- **The downloads folder stays clean:** it keeps only what still downloads or shares. **Remove completed** deletes their files there, never what's in your libraries, and leftover files can be cleaned up.
+- **Indexers by media type:** choose what each indexer is used for, and which indexers each library uses.
+
+### Library
+- **One show, one artist:** a show named two ways ("Bluey" and "Bluey (2018)", "Saison 1" folders) and an artist tagged two ways ("Céline Dion" and "Celine Dion", "The Fugees" and "Fugees", "feat." guests) are now one. Duplicates you already have merge at the next scan, with their watch history.
+- **Wanted music by artist:** each with their picture; open one for their albums and monitoring.
+- **Continue watching** keeps only what you really started, and an episode counts as watched at the credits.
+- **"Downloaded" notifications** name the episodes, one notice per show.
+
+### Fixed
+- **Pause** and **Pause all** work on every download, including those waiting their turn.
+
 ## 0.9.3 — 2026-12-18
 
 ### Server
