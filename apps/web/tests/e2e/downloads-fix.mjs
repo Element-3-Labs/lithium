@@ -105,8 +105,13 @@ else {
   await bar.getByRole('button', { name: 'More' }).click()
   await page.getByRole('menuitem', { name: 'Find another release' }).click()
 }
+// The menu's "Replaced 1 download" toast may still be up: wait for a new one.
+const replacedBefore = await page.getByText('Replaced 1 download').count()
 await page.getByRole('alertdialog', { name: 'Find another release for Ronin?' }).getByRole('button', { name: 'Find another release' }).click()
-await page.getByText('Replaced 1 download').waitFor()
+await page.waitForFunction(
+  (n) => [...document.querySelectorAll('[data-title]')].filter((e) => e.textContent === 'Replaced 1 download').length > n,
+  replacedBefore,
+)
 check(JSON.stringify(calls) === '["replace 2"]', `bulk replace called ${calls}`)
 
 step('Copy magnet link puts the hash, the name and the trackers on the clipboard')
