@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import AvatarPicker from '@/components/AvatarPicker'
+import SaveButton from '@/components/SaveButton'
 import DeleteAccount from '@/components/settings/DeleteAccount'
 import SignOutButton from '@/components/SignOutButton'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
@@ -10,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
@@ -32,6 +34,9 @@ export default function Page() {
   const askPin = useSearchParams()[0].has('pin')
   const [pin, setPin] = useState(askPin ? { ...blankPin, open: true } : blankPin)
   const [errors, setErrors] = useState({ profile: '', password: '', pin: '' })
+  const profileSaving = useSaving()
+  const passwordSaving = useSaving()
+  const pinSaving = useSaving()
 
   useEffect(() => {
     if (!user) return
@@ -45,7 +50,7 @@ export default function Page() {
   async function saveProfile() {
     setErrors((e) => ({ ...e, profile: '' }))
     try {
-      session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { display_name: profile.display_name, email: isLocal ? profile.email : undefined } })))
+      session.user.set(await profileSaving.track(unwrap(api().PATCH('/api/v1/me', { body: { display_name: profile.display_name, email: isLocal ? profile.email : undefined } }))))
     } catch (e) {
       setErrors((x) => ({ ...x, profile: (e as Error).message }))
     }
@@ -54,7 +59,7 @@ export default function Page() {
   async function changePassword() {
     setErrors((e) => ({ ...e, password: '' }))
     try {
-      await unwrap(api().PUT('/api/v1/me/password', { body: passwords }))
+      await passwordSaving.track(unwrap(api().PUT('/api/v1/me/password', { body: passwords })))
       setPasswords({ current_password: '', new_password: '' })
     } catch (e) {
       setErrors((x) => ({ ...x, password: (e as ApiError).status === 403 ? 'Your current password isn’t right.' : (e as Error).message }))
@@ -65,7 +70,7 @@ export default function Page() {
     setErrors((e) => ({ ...e, pin: '' }))
     try {
       if (remove) await unwrap(api().DELETE('/api/v1/me/pin', { body: { password: pin.password } }))
-      else await unwrap(api().PUT('/api/v1/me/pin', { body: { pin: pin.pin, password: pin.password } }))
+      else await pinSaving.track(unwrap(api().PUT('/api/v1/me/pin', { body: { pin: pin.pin, password: pin.password } })))
       setPin(blankPin)
       await reload()
     } catch (e) {
@@ -116,9 +121,7 @@ export default function Page() {
                 {errors.profile}
               </p>
             )}
-            <Button type="submit" variant="secondary" className="self-start">
-              Save
-            </Button>
+            <SaveButton state={profileSaving.state} variant="secondary" className="self-start" />
           </form>
         </SettingsCard>
 
@@ -220,7 +223,7 @@ export default function Page() {
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Button type="submit">Save PIN</Button>
+                    <SaveButton state={pinSaving.state}>Save PIN</SaveButton>
                     {user?.has_pin && (
                       <Button type="button" variant="ghost" className="text-danger hover:text-danger" disabled={!pin.password} onClick={() => void savePin(true)}>
                         Remove PIN
@@ -275,9 +278,7 @@ export default function Page() {
                   {errors.password}
                 </p>
               )}
-              <Button type="submit" className="self-start">
-                Change password
-              </Button>
+              <SaveButton state={passwordSaving.state} className="self-start">Change password</SaveButton>
             </form>
           </SettingsCard>
         )}

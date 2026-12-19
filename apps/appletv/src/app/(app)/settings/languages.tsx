@@ -5,7 +5,9 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { CardGrid, Labelled, perServer, SettingsCard, SettingsLayout } from '@/components/settings/Settings'
+import { SaveButton } from '@/components/SaveButton'
 import { Button, Select } from '@/components/ui'
+import { useSaving } from '@/lib/useSaving'
 import { useTheme } from '@/lib/artwork'
 import { notice } from '@/lib/queue'
 import { useSession } from '@/lib/session'
@@ -29,6 +31,7 @@ function Screen() {
   const spoken = localeChoices.find((c) => c.value === user?.spoken_language)?.label
   const [languages, setLanguages] = useState({ spoken_language: '', content_language: '', audio_language: '', subtitle_mode: 'forced' as Schemas['SubtitleMode'], subtitle_language: '' })
   const [error, setError] = useState('')
+  const saving = useSaving()
 
   useEffect(() => {
     if (!user) return
@@ -40,8 +43,7 @@ function Screen() {
     if (languages.subtitle_mode === 'always' && !languages.subtitle_language) return setError('Choose a language')
     setError('')
     try {
-      setUser(await unwrap(api.PATCH('/api/v1/me', { body: { ...languages } })))
-      notice.set('Saved')
+      setUser(await saving.track(unwrap(api.PATCH('/api/v1/me', { body: { ...languages } }))))
     } catch (e) {
       notice.set((e as Error).message)
     }
@@ -74,7 +76,7 @@ function Screen() {
               </Labelled>
             )}
             {error ? <Text accessibilityRole="alert" style={[type.bodySm, { color: colors.danger }]}>{error}</Text> : null}
-            <Button label="Save languages" onPress={() => void save()} />
+            <SaveButton state={saving.state} label="Save languages" onPress={() => void save()} />
           </View>
         </SettingsCard>
       </CardGrid>

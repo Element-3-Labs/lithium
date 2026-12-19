@@ -65,7 +65,7 @@ try {
     await page.locator('summary').filter({ hasText: 'Looking for releases' }).click()
     await pick('Check the indexers for wanted items', option)
     await page.getByRole('button', { name: 'Save', exact: true }).click()
-    await page.getByText('Download settings saved').waitFor()
+    await page.getByRole('button', { name: 'Saved', exact: true }).waitFor()
   }
   const get = (n) => page.getByRole('checkbox', { name: `Get S01E0${n}` })
   const episode = (n) => page.getByRole('listitem').filter({ has: get(n) })

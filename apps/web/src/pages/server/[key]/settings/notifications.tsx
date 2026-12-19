@@ -5,6 +5,7 @@ import { Bell, ChevronDown, MailCheck, Megaphone, MessageCircle, Server, Setting
 import { type FormEvent, useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
@@ -14,6 +15,7 @@ import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { useSaving } from '@/hooks/useSaving'
 import { type Form, channelChange, kindOf, label, newChannel, phoneNumber, SERVER_HINTS, SERVER_KINDS } from '@/lib/channels'
 import { api } from '@/lib/connection'
 import { cn } from '@/lib/utils'
@@ -36,6 +38,7 @@ export default function Page() {
   const [password, setPassword] = useState('')
   const [to, setTo] = useState('')
   const [busy, setBusy] = useState(false)
+  const saving = useSaving()
 
   const [emailReady, setEmailReady] = useState(false)
   const [whatsapp, setWhatsapp] = useState<Schemas['WhatsAppStatus'] | null>(null)
@@ -57,11 +60,10 @@ export default function Page() {
     setBusy(true)
     try {
       const body = { smtp: { ...smtp, host: smtp.host.trim(), from: smtp.from.trim(), user: smtp.user?.trim() || null }, password: password || undefined }
-      const saved = await unwrap(api().PUT('/api/v1/server/email', { body }))
+      const saved = await saving.track(unwrap(api().PUT('/api/v1/server/email', { body })))
       setPasswordSet(saved.password_set)
       setEmailReady(Boolean(saved.smtp))
       setPassword('')
-      toast.success('Saved. People can now add Email as a channel.')
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -133,9 +135,7 @@ export default function Page() {
             <Input id="smtp-port" type="number" min={1} max={65535} value={smtp.port} onChange={(e) => setSmtp({ ...smtp, port: Number(e.target.value) })} className="w-28" />
           </div>
         </div>
-        <Button type="submit" className="self-start" disabled={busy}>
-          Save
-        </Button>
+        <SaveButton state={saving.state} className="self-start" disabled={busy} />
       </form>
       </SettingsSection>
 
@@ -231,14 +231,11 @@ function ChannelCard({
   const [testing, setTesting] = useState(false)
   const path = { params: { path: { id: channel.id } } }
 
-  async function patch(body: Schemas['ServerChannelChange']) {
-    try {
-      await unwrap(api().PATCH('/api/v1/server/channels/{id}', { ...path, body }))
-      await onChange()
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
+  const send = async (body: Schemas['ServerChannelChange']) => {
+    await unwrap(api().PATCH('/api/v1/server/channels/{id}', { ...path, body }))
+    await onChange()
   }
+  const patch = (body: Schemas['ServerChannelChange']) => send(body).catch((e: Error) => void toast.error(e.message))
 
   async function test() {
     setTesting(true)
@@ -317,7 +314,7 @@ function ChannelCard({
             />
           </fieldset>
           <NewTitleFilters filters={channel.filters} genres={genres} name={channel.name} onChange={(filters) => void patch({ filters })} />
-          <EditChannel channel={channel} onSave={patch} />
+          <EditChannel channel={channel} onSave={send} />
           <Button variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void remove()}>
             Remove {channel.name}
           </Button>
@@ -335,18 +332,21 @@ function EditChannel({ channel, onSave }: { channel: ServerChannel; onSave: (bod
     secret: '',
   })
   const [form, setForm] = useState<Form>(initial)
+  const saving = useSaving()
   if (!kind) return null
   async function submit(event: FormEvent) {
     event.preventDefault()
-    await onSave(channelChange(channel.kind, form))
-    setForm(initial())
+    try {
+      await saving.track(onSave(channelChange(channel.kind, form)))
+      setForm(initial())
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
   return (
     <form className="flex flex-col gap-3 border-t pt-4" onSubmit={(e) => void submit(e)}>
       <Fields kind={kind.kind} form={form} setForm={setForm} saved={channel.secret_set} server />
-      <Button type="submit" variant="secondary" size="sm" className="self-start">
-        Save
-      </Button>
+      <SaveButton state={saving.state} variant="secondary" size="sm" className="self-start" />
     </form>
   )
 }

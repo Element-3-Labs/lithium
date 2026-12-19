@@ -69,7 +69,7 @@ try {
     await page.getByRole('button', { name: 'Save', exact: true }).focus()
     await page.keyboard.press('Enter')
   }
-  const saved = () => page.getByText('Download settings saved').waitFor()
+  const saved = () => page.getByRole('button', { name: 'Saved', exact: true }).waitFor()
   /** Nothing more of `torrent` comes in, over three of the engine's rounds (2 s each). */
   const holds = async (torrent) => {
     const before = (await state(torrent)).downloaded

@@ -91,7 +91,7 @@ try {
   await choose('Language you speak', /^English \((United States|US)\)$/)
   await page.getByRole('button', { name: 'Save languages' }).click()
   await page.waitForFunction(async () => true)
-  await page.getByText('Saved').first().waitFor({ timeout: 5000 }).catch(() => fail('the new language was not saved'))
+  await page.getByRole('button', { name: 'Saved', exact: true }).waitFor({ timeout: 5000 }).catch(() => fail('the new language was not saved'))
   await page.screenshot({ path: `${out}/languages-settings-${name}.png` })
   await command('Nothing after this one')
 

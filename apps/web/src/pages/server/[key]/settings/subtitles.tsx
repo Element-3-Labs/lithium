@@ -3,11 +3,13 @@ import { languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { Download, KeyRound, UserRound } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import SecretField from '@/components/SecretField'
+import SaveButton from '@/components/SaveButton'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { type Saving, useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 
@@ -29,10 +31,15 @@ export default function Page() {
     })
   }, [])
 
-  async function save(body: Schemas['UpdateSubtitleSettings'], message = 'Saved.') {
+  const keySaving = useSaving()
+  const accountSaving = useSaving()
+  const languagesSaving = useSaving()
+
+  async function save(body: Schemas['UpdateSubtitleSettings'], saving?: Saving) {
     setError('')
     try {
-      setSettings(await unwrap(api().PUT('/api/v1/settings/subtitles', { body })))
+      const request = unwrap(api().PUT('/api/v1/settings/subtitles', { body }))
+      setSettings(await (saving?.track(request) ?? request))
       setKey('')
       setAccount((a) => ({ ...a, password: '' }))
     } catch (e) {
@@ -40,16 +47,16 @@ export default function Page() {
     }
   }
 
-  const submit = (body: () => Schemas['UpdateSubtitleSettings'], message?: string) => (e: FormEvent) => {
+  const submit = (saving: Saving, body: () => Schemas['UpdateSubtitleSettings']) => (e: FormEvent) => {
     e.preventDefault()
-    void save(body(), message)
+    void save(body(), saving)
   }
 
   return (
     <ServerSettingsLayout title="Subtitles" description="Find subtitles on OpenSubtitles from the player, and get them automatically for new downloads." cards>
       <CardGrid>
       <SettingsSection icon={KeyRound} title="OpenSubtitles" status={!settings ? 'Loading…' : settings.api_key_set ? 'Key saved' : 'No key yet'} warning={!!settings && !settings.api_key_set} defaultOpen={!!settings && !settings.api_key_set}>
-      <form className="flex flex-col gap-4" onSubmit={submit(() => ({ api_key: key.trim() }))}>
+      <form className="flex flex-col gap-4" onSubmit={submit(keySaving, () => ({ api_key: key.trim() }))}>
         <p className="text-muted-foreground">
           {settings?.api_key_set ? (
             'Searching uses your OpenSubtitles API key.'
@@ -65,9 +72,7 @@ export default function Page() {
         </p>
         <div className="flex gap-3">
           <SecretField value={key} onChange={setKey} saved={!!settings?.api_key_set} what="OpenSubtitles API key" placeholder="Paste your key" className="flex-1" />
-          <Button type="submit" className="h-11" disabled={!key.trim()}>
-            Save key
-          </Button>
+          <SaveButton state={keySaving.state} className="h-11" disabled={!key.trim()}>Save key</SaveButton>
         </div>
         {settings?.api_key_set && (
           <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ api_key: '' })}>
@@ -78,7 +83,7 @@ export default function Page() {
       </SettingsSection>
 
       <SettingsSection icon={UserRound} title="Account" status={settings?.username ? `Signed in as ${settings.username}` : 'Optional'}>
-      <form className="flex flex-col gap-4" onSubmit={submit(() => ({ username: account.username.trim(), password: account.password || undefined }))}>
+      <form className="flex flex-col gap-4" onSubmit={submit(accountSaving, () => ({ username: account.username.trim(), password: account.password || undefined }))}>
         <p className="text-sm text-muted-foreground">
           Without an account, OpenSubtitles allows a few downloads a day. Your account raises that limit. The password stays on this server and is never shown again.
         </p>
@@ -99,12 +104,10 @@ export default function Page() {
             placeholder="Password"
             className="min-w-48 flex-1"
           />
-          <Button type="submit" variant="secondary" className="h-11">
-            Save account
-          </Button>
+          <SaveButton state={accountSaving.state} variant="secondary" className="h-11">Save account</SaveButton>
         </div>
         {settings?.username && (
-          <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ username: '' }, 'Account removed.')}>
+          <Button type="button" variant="ghost" className="self-start text-danger hover:text-danger" onClick={() => void save({ username: '' })}>
             Remove account
           </Button>
         )}
@@ -117,7 +120,7 @@ export default function Page() {
         status={settings?.languages.length ? settings.languages.map((c) => languageName(c) ?? c).join(', ') : 'Off'}
         warning={!settings?.api_key_set && languages.length > 0}
       >
-      <form className="flex flex-col gap-4" onSubmit={submit(() => ({ languages }), 'Saved. New downloads get these subtitles when they’re missing.')}>
+      <form className="flex flex-col gap-4" onSubmit={submit(languagesSaving, () => ({ languages }))}>
         <p className="text-sm text-muted-foreground">
           When a movie or episode arrives, Lithium downloads subtitles in these languages if the file doesn't have them. Only subtitles made for that exact file or title are taken.
         </p>
@@ -140,9 +143,7 @@ export default function Page() {
           ))}
         </fieldset>
         {!settings?.api_key_set && languages.length > 0 && <p className="text-sm text-warning">This needs the API key above.</p>}
-        <Button type="submit" variant="secondary" className="self-start">
-          Save languages
-        </Button>
+        <SaveButton state={languagesSaving.state} variant="secondary" className="self-start">Save languages</SaveButton>
       </form>
       </SettingsSection>
       </CardGrid>

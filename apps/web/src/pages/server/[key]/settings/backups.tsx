@@ -4,6 +4,7 @@ import { Archive, CalendarClock, DatabaseBackup, FolderOpen, KeyRound, ListCheck
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import FolderPicker from '@/components/FolderPicker'
 import RestoreDialog from '@/components/RestoreDialog'
 import SecretField from '@/components/SecretField'
@@ -23,6 +24,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { type Saving, useSaving } from '@/hooks/useSaving'
 import { type Parts, WEEKDAYS, backupDate, partBytes, scheduleText, whenText, whereText } from '@/lib/backups'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
@@ -98,6 +100,10 @@ function Backups() {
   const [secret, setSecret] = useState('')
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
+  const partsSaving = useSaving()
+  const placeSaving = useSaving()
+  const whenSaving = useSaving()
+  const passwordSaving = useSaving()
   const [removing, setRemoving] = useState<string | null>(null)
   const [restoring, setRestoring] = useState<{ name?: string } | null>(null)
 
@@ -159,16 +165,16 @@ function Backups() {
     }
   }
 
-  const save = (event?: FormEvent, extra: { password?: string } = {}) => {
+  const save = (event?: FormEvent, saving?: Saving, extra: { password?: string } = {}) => {
     event?.preventDefault()
     return run('save', async () => {
       const body = { settings: { ...draft, destination: trimmed(draft.destination) }, password: password || undefined, secret: secret || undefined, ...extra }
-      const saved = await unwrap(api().PUT('/api/v1/server/backups/settings', { body }))
+      const request = unwrap(api().PUT('/api/v1/server/backups/settings', { body }))
+      const saved = await (saving?.track(request) ?? request)
       setState(saved)
       setDraft(saved.settings)
       setPassword('')
       setSecret('')
-      toast.success('Saved')
       loadList()
     })
   }
@@ -243,7 +249,7 @@ function Backups() {
         </SettingsSection>
 
         <SettingsSection icon={ListChecks} title="What to back up" status={optional.length ? `Everything, with ${optional.map((p) => p.label.toLowerCase()).join(', ')}` : 'Everything but the optional parts'}>
-          <form className="flex flex-col gap-5" onSubmit={(e) => void save(e)}>
+          <form className="flex flex-col gap-5" onSubmit={(e) => void save(e, partsSaving)}>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">Always</span>
               <ul className="list-disc pl-5 text-sm text-muted-foreground">
@@ -267,9 +273,7 @@ function Backups() {
                 </label>
               )
             })}
-            <Button type="submit" className="self-start" disabled={!!busy}>
-              Save
-            </Button>
+            <SaveButton state={partsSaving.state} className="self-start" disabled={!!busy} />
           </form>
         </SettingsSection>
 
@@ -279,7 +283,7 @@ function Backups() {
           status={whereText(state.settings.destination, state.default_folder)}
           warning={sameDisk}
         >
-          <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
+          <form className="flex flex-col gap-4" onSubmit={(e) => void save(e, placeSaving)}>
             <div className="flex flex-col gap-2">
               <span className="text-sm font-medium">Kind</span>
               <Choice value={dest.kind} onChange={(kind) => setDest(kind === state.settings.destination.kind ? state.settings.destination : blank(kind as Destination['kind'], state.default_folder))} options={KINDS} aria-label="Kind" className="sm:max-w-md" />
@@ -343,9 +347,7 @@ function Backups() {
               </>
             )}
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={!!busy || !ready || (dest.kind === 'sftp' && !dest.host_key)}>
-                Save
-              </Button>
+              <SaveButton state={placeSaving.state} disabled={!!busy || !ready || (dest.kind === 'sftp' && !dest.host_key)} />
               <Button type="button" variant="secondary" onClick={() => void test()} disabled={!!busy || !ready}>
                 {busy === 'test' ? 'Testing…' : 'Test'}
               </Button>
@@ -359,7 +361,7 @@ function Backups() {
         </SettingsSection>
 
         <SettingsSection icon={CalendarClock} title="When" status={`${scheduleText(state.settings.schedule)}, keeps the last ${state.settings.keep}`}>
-          <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
+          <form className="flex flex-col gap-4" onSubmit={(e) => void save(e, whenSaving)}>
             <div className="flex flex-wrap gap-3">
               <Choice value={draft.schedule.every} onChange={(every) => set({ schedule: { ...draft.schedule, every: every as Settings['schedule']['every'] } })} options={EVERY} aria-label="How often" />
               {draft.schedule.every === 'weekly' && (
@@ -376,24 +378,20 @@ function Backups() {
               <Input id="backup-keep" type="number" min={1} max={1000} value={draft.keep} onChange={(e) => set({ keep: Number(e.target.value) })} required className="w-28" />
               <p className={help}>Older backups of this server are deleted after each new one.</p>
             </div>
-            <Button type="submit" className="self-start" disabled={!!busy}>
-              Save
-            </Button>
+            <SaveButton state={whenSaving.state} className="self-start" disabled={!!busy} />
           </form>
         </SettingsSection>
 
         <SettingsSection icon={KeyRound} title="Password" status={state.has_password ? 'Backups are encrypted' : 'Not encrypted'}>
-          <form className="flex flex-col gap-4" onSubmit={(e) => void save(e)}>
+          <form className="flex flex-col gap-4" onSubmit={(e) => void save(e, passwordSaving)}>
             <p className={help}>
               Encrypts new backups. Restoring one on another computer asks for this password: keep it somewhere safe, as nobody can open the backups without it. 7-Zip opens them too.
             </p>
             <SecretField id="backup-password" value={password} onChange={setPassword} saved={state.has_password} what="Backup password" className="max-w-md" autoComplete="new-password" />
             <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={!!busy || !password}>
-                Save
-              </Button>
+              <SaveButton state={passwordSaving.state} disabled={!!busy || !password} />
               {state.has_password && (
-                <Button type="button" variant="ghost" onClick={() => void save(undefined, { password: '' })} disabled={!!busy}>
+                <Button type="button" variant="ghost" onClick={() => void save(undefined, undefined, { password: '' })} disabled={!!busy}>
                   Stop encrypting
                 </Button>
               )}

@@ -4,6 +4,7 @@ import { Check, Copy, Server } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import SaveButton from '@/components/SaveButton'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +20,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { useSaving } from '@/hooks/useSaving'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -462,11 +464,12 @@ function MakeCode({ libraries, onDone }: { libraries: Libraries; onDone: () => v
 function Ours({ peer: { name, link, share }, libraries, onChange }: { peer: Peer; libraries: Libraries; onChange: () => void }) {
   const key = useServerKey()
   const [editing, setEditing] = useState<Terms | null>(null)
+  const saving = useSaving()
 
   async function save(event: FormEvent) {
     event.preventDefault()
     try {
-      await unwrap(api().PUT('/api/v1/server-links/{id}', { params: { path: { id: share!.id } }, body: editing! }))
+      await saving.track(unwrap(api().PUT('/api/v1/server-links/{id}', { params: { path: { id: share!.id } }, body: editing! })))
       setEditing(null)
       onChange()
     } catch (e) {
@@ -490,9 +493,7 @@ function Ours({ peer: { name, link, share }, libraries, onChange }: { peer: Peer
         <form className="flex flex-col gap-6" onSubmit={(e) => void save(e)}>
           <TermsFields terms={editing} set={setEditing} libraries={libraries} id={`link-${share.id}`} />
           <div className="flex gap-2">
-            <Button type="submit" size="sm">
-              Save
-            </Button>
+            <SaveButton state={saving.state} size="sm" />
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(null)}>
               Cancel
             </Button>
@@ -546,16 +547,15 @@ function Ours({ peer: { name, link, share }, libraries, onChange }: { peer: Peer
 /** The HTTPS address linked servers' apps stream from; without it, their streams go through their own server. */
 function DirectAddress() {
   const [address, setAddress] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
+  const saving = useSaving()
   useEffect(() => void unwrap(api().GET('/api/v1/server-links/address')).then((a) => setAddress(a.address ?? '')).catch(fail), [])
   if (address === null) return null
 
   async function save(event: FormEvent) {
     event.preventDefault()
     try {
-      const a = await unwrap(api().PUT('/api/v1/server-links/address', { body: { address: address?.trim() || null } }))
+      const a = await saving.track(unwrap(api().PUT('/api/v1/server-links/address', { body: { address: address?.trim() || null } })))
       setAddress(a.address ?? '')
-      setSaved(true)
     } catch (e) {
       fail(e)
     }
@@ -570,15 +570,13 @@ function DirectAddress() {
         <Input
           id="link-address"
           value={address}
-          onChange={(e) => (setAddress(e.target.value), setSaved(false))}
+          onChange={(e) => setAddress(e.target.value)}
           placeholder="https://media.example.com"
           autoComplete="off"
           spellCheck={false}
           className="h-11"
         />
-        <Button type="submit" variant="secondary" className="h-11">
-          {saved ? 'Saved' : 'Save'}
-        </Button>
+        <SaveButton state={saving.state} variant="secondary" className="h-11" />
       </div>
       <p className="text-sm text-muted-foreground">An HTTPS address of this server. Linked servers’ apps stream from it directly; without it, streams go through their own server.</p>
     </form>

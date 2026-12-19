@@ -1,4 +1,5 @@
 import SettingsCard from '@/components/SettingsCard'
+import SaveButton from '@/components/SaveButton'
 import type { Schemas } from '@lithium/api-client'
 import { unwrap, withScheme } from '@lithium/core'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { type Saving, useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { cn } from '@/lib/utils'
@@ -389,6 +391,7 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
   const [key, setKey] = useState('')
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
+  const saving = useSaving()
   const client = api()
   const choices = libraries.filter((l) => l.kind === app.library && l.source !== 'indexers')
 
@@ -397,19 +400,11 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
     setError('')
     const body = { url: url.trim(), ...(key.trim() ? { secret: key.trim() } : {}) }
     try {
-      if (connection)
-        await unwrap(
-          client.PATCH('/api/v1/integrations/{id}', {
-            params: { path: { id: connection.id } },
-            body,
-          }),
-        )
-      else
-        await unwrap(
-          client.POST('/api/v1/integrations', {
-            body: { kind: app.kind, ...body },
-          }),
-        )
+      await saving.track(
+        connection
+          ? unwrap(client.PATCH('/api/v1/integrations/{id}', { params: { path: { id: connection.id } }, body }))
+          : unwrap(client.POST('/api/v1/integrations', { body: { kind: app.kind, ...body } })),
+      )
       setKey('')
       onChange()
     } catch (err) {
@@ -438,9 +433,7 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
           />
         </div>
         {error && <p className="text-sm text-warning sm:col-span-2">{error}</p>}
-        <Button type="submit" className="self-start">
-          {connection ? 'Save' : `Connect ${app.name}`}
-        </Button>
+        <SaveButton state={saving.state} className="self-start">{connection ? 'Save' : `Connect ${app.name}`}</SaveButton>
       </form>
       {connection && <Actions connection={connection} onChange={onChange} onImport={() => setImporting(true)} />}
       {connection && importing && <ArrImport connection={connection} appName={app.name} libraries={choices} onClose={() => setImporting(false)} />}
@@ -453,13 +446,15 @@ function NavidromeAccount({ connection, user, account, onChange }: { connection:
   const [username, setUsername] = useState(account?.external_id ?? '')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const saving = useSaving()
   const client = api()
   const path = { params: { path: { id: connection.id } } }
 
-  async function put(body: Schemas['PersonMapping']) {
+  async function put(body: Schemas['PersonMapping'], saving?: Saving) {
     setError('')
     try {
-      await unwrap(client.PUT('/api/v1/integrations/{id}/people', { ...path, body }))
+      const request = unwrap(client.PUT('/api/v1/integrations/{id}/people', { ...path, body }))
+      await (saving?.track(request) ?? request)
       setPassword('')
       onChange()
     } catch (e) {
@@ -468,7 +463,7 @@ function NavidromeAccount({ connection, user, account, onChange }: { connection:
   }
   function save(e: FormEvent) {
     e.preventDefault()
-    void put({ external_id: username.trim(), user_id: user.id, ...(password ? { password } : {}) })
+    void put({ external_id: username.trim(), user_id: user.id, ...(password ? { password } : {}) }, saving)
   }
   const field = `navidrome-${connection.id}-${user.id}`
   return (
@@ -484,9 +479,7 @@ function NavidromeAccount({ connection, user, account, onChange }: { connection:
       </div>
       {error && <p className="text-sm text-warning sm:col-span-2">{sentence(error)}</p>}
       <div className="flex gap-2 sm:col-span-2">
-        <Button type="submit" variant="secondary" size="sm">
-          Save
-        </Button>
+        <SaveButton state={saving.state} variant="secondary" size="sm" />
         {account && (
           <Button type="button" variant="ghost" size="sm" onClick={() => void put({ external_id: account.external_id, user_id: null })}>
             Remove
@@ -503,6 +496,7 @@ function MusicCard({ kind, connection, users, onChange }: { kind: MusicKind; con
   const [url, setUrl] = useState(connection?.url ?? '')
   const [key, setKey] = useState('')
   const [error, setError] = useState('')
+  const saving = useSaving()
   const client = api()
 
   async function save(e: FormEvent) {
@@ -510,8 +504,11 @@ function MusicCard({ kind, connection, users, onChange }: { kind: MusicKind; con
     setError('')
     const body = { url: url.trim(), ...(key.trim() ? { secret: key.trim() } : {}) }
     try {
-      if (connection) await unwrap(client.PATCH('/api/v1/integrations/{id}', { params: { path: { id: connection.id } }, body }))
-      else await unwrap(client.POST('/api/v1/integrations', { body: { kind, ...body } }))
+      await saving.track(
+        connection
+          ? unwrap(client.PATCH('/api/v1/integrations/{id}', { params: { path: { id: connection.id } }, body }))
+          : unwrap(client.POST('/api/v1/integrations', { body: { kind, ...body } })),
+      )
       setKey('')
       onChange()
     } catch (err) {
@@ -534,9 +531,7 @@ function MusicCard({ kind, connection, users, onChange }: { kind: MusicKind; con
           </div>
         )}
         {error && <p className="text-sm text-warning sm:col-span-2">{error}</p>}
-        <Button type="submit" className="self-start sm:col-start-1">
-          {connection ? 'Save' : `Connect ${app.name}`}
-        </Button>
+        <SaveButton state={saving.state} className="self-start sm:col-start-1">{connection ? 'Save' : `Connect ${app.name}`}</SaveButton>
       </form>
       {connection && (kind === 'jellyfin' ? <JellyfinPeople connection={connection} users={users} /> : <NavidromeAccounts connection={connection} users={users} />)}
       {connection && <Actions connection={connection} onChange={onChange} run="Import" />}

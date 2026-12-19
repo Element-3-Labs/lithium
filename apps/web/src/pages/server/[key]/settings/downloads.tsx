@@ -1,11 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
 import Choice from '@/components/Choice'
 import FolderPicker from '@/components/FolderPicker'
+import SaveButton from '@/components/SaveButton'
 import SpeedScheduleGrid from '@/components/SpeedScheduleGrid'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import TemplateField from '@/components/TemplateField'
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { describeSchedule, FULL_WEEK } from '@/lib/speedSchedule'
@@ -44,6 +45,7 @@ export default function Page() {
   useTitle('Download settings · Lithium')
   const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, limit_schedule: false, speed_schedule: FULL_WEEK, watch_folder: '', min_free_gb: 5, remove_when_done: false, rss_minutes: 15, movie_template: '', episode_template: '', track_template: '' })
   const [error, setError] = useState('')
+  const saving = useSaving()
   const [picking, setPicking] = useState(false)
   const [pickingWatch, setPickingWatch] = useState(false)
   const [custom, setCustom] = useState(false)
@@ -62,8 +64,7 @@ export default function Page() {
   async function save() {
     setError('')
     try {
-      await unwrap(api().PUT('/api/v1/settings/downloads', { body: { ...form } }))
-      toast.success('Download settings saved')
+      await saving.track(unwrap(api().PUT('/api/v1/settings/downloads', { body: { ...form } })))
     } catch (e) {
       setError((e as Error).message)
     }
@@ -307,9 +308,7 @@ export default function Page() {
             {error}
           </p>
         )}
-        <Button type="submit" className="self-start">
-          Save
-        </Button>
+        <SaveButton state={saving.state} className="self-start" />
       </form>
     </ServerSettingsLayout>
   )

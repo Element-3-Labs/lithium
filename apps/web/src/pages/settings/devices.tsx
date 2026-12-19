@@ -2,8 +2,10 @@ import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
 import { Bot, Cast, Download, Mic, MonitorSmartphone, RotateCw } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useSaving } from '@/hooks/useSaving'
 import { cn } from '@/lib/utils'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
+import SaveButton from '@/components/SaveButton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -28,7 +30,8 @@ export default function Page() {
   const [name, setName] = useState(receiver.name)
   const current = devices.find((d) => d.current)
   const [deviceName, setDeviceName] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const saving = useSaving()
+  const screenSaving = useSaving()
   const load = async () => setDevices(await unwrap(api().GET('/api/v1/me/devices')))
   useEffect(() => {
     void load()
@@ -43,16 +46,11 @@ export default function Page() {
     event.preventDefault()
     const next = deviceName?.trim()
     if (!next) return
-    setSaving(true)
-    try {
-      await unwrap(api().PATCH('/api/v1/me/device', { body: { name: next } }))
-      await load()
-      setDeviceName(null)
-      // Your other apps show the new name at once.
-      reportNow()
-    } finally {
-      setSaving(false)
-    }
+    await saving.track(unwrap(api().PATCH('/api/v1/me/device', { body: { name: next } })))
+    await load()
+    setDeviceName(null)
+    // Your other apps show the new name at once.
+    reportNow()
   }
 
   async function signOutOthers() {
@@ -71,9 +69,7 @@ export default function Page() {
           </label>
           <div className="flex gap-3">
             <Input id="device-name" value={deviceName ?? current.name} maxLength={100} required onChange={(event) => setDeviceName(event.target.value)} className="max-w-sm" data-arrival />
-            <Button type="submit" variant="secondary" disabled={saving || !deviceName?.trim() || deviceName.trim() === current.name}>
-              Save
-            </Button>
+            <SaveButton state={saving.state} variant="secondary" disabled={!deviceName?.trim() || deviceName.trim() === current.name} />
           </div>
           <p className="text-sm text-muted-foreground">How your other apps and this list show it, like “Office Mac” or “Living room TV”.</p>
         </form>
@@ -112,7 +108,8 @@ export default function Page() {
             className="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault()
-              setReceiverSettings({ ...receiver, name: name.trim() })
+              // Kept on this device: saved at once.
+              void screenSaving.track(Promise.resolve(setReceiverSettings({ ...receiver, name: name.trim() })))
             }}
           >
             <label htmlFor="cast-name" className="text-sm font-medium">
@@ -120,9 +117,7 @@ export default function Page() {
             </label>
             <div className="flex gap-3">
               <Input id="cast-name" value={name} maxLength={100} placeholder={current?.name ?? 'This device'} onChange={(event) => setName(event.target.value)} className="max-w-sm" />
-              <Button type="submit" variant="secondary" disabled={name.trim() === receiver.name}>
-                Save
-              </Button>
+              <SaveButton state={screenSaving.state} variant="secondary" disabled={name.trim() === receiver.name} />
             </div>
           </form>
         )}

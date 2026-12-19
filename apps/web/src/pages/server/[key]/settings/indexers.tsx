@@ -4,6 +4,7 @@ import { BookOpen, CircleAlert, CircleCheck, Plus, Radar, Search, ShieldCheck } 
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
+import SaveButton from '@/components/SaveButton'
 import GrabButton, { toastGrabbed } from '@/components/GrabButton'
 import LanguageChecks from '@/components/LanguageChecks'
 import { AddSite, DefinitionSources, SiteFields, useDefinitionSources } from '@/components/IndexerSites'
@@ -17,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { useSaving } from '@/hooks/useSaving'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { useNav } from '@/lib/nav'
@@ -53,6 +55,8 @@ export default function Page() {
   const [form, setForm] = useState(blank)
   const [error, setError] = useState('')
   const [solverUrl, setSolverUrl] = useState('')
+  const saving = useSaving()
+  const solverSaving = useSaving()
   const definitions = useDefinitionSources()
   const [addingSite, setAddingSite] = useState(false)
   /** The site being edited: its settings' values. */
@@ -140,8 +144,8 @@ export default function Page() {
     }
     try {
       const site = editing?.kind === 'cardigann'
-      const saved = editing
-        ? await unwrap(
+      const saved = await saving.track(editing
+        ? unwrap(
             api().PATCH('/api/v1/indexers/{id}', {
               params: { path: { id: editing.id } },
               body: site
@@ -149,11 +153,11 @@ export default function Page() {
                 : { name: form.name, kind: form.kind, url: form.url, api_key: optional(form.api_key), username: form.username, password: optional(form.password), cookie: optional(form.cookie), ...seeding },
             }),
           )
-        : await unwrap(
+        : unwrap(
             api().POST('/api/v1/indexers', {
               body: { name: form.name, kind: form.kind, url: form.url, api_key: optional(form.api_key), username: optional(form.username), password: optional(form.password), cookie: optional(form.cookie), ...seeding },
             }),
-          )
+          ))
       setAdding(false)
       if (saved.last_error) toast.warning(`Saved, but it doesn’t answer yet: ${saved.last_error}`)
       await load()
@@ -171,7 +175,7 @@ export default function Page() {
 
   async function saveSolver() {
     try {
-      const saved = await unwrap(api().PUT('/api/v1/settings/indexers', { body: { solver_url: solverUrl.trim() || null } }))
+      const saved = await solverSaving.track(unwrap(api().PUT('/api/v1/settings/indexers', { body: { solver_url: solverUrl.trim() || null } })))
       setSolverUrl(saved.solver_url ?? '')
     } catch (e) {
       toast.error((e as Error).message)
@@ -570,7 +574,7 @@ export default function Page() {
                 </p>
               )}
               <div className="flex gap-2">
-                <Button type="submit">{editing ? 'Save and test' : 'Add and test'}</Button>
+                <SaveButton state={saving.state}>{editing ? 'Save and test' : 'Add and test'}</SaveButton>
                 <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
                   Cancel
                 </Button>
@@ -615,9 +619,7 @@ export default function Page() {
         <Label htmlFor="solver-url">Solver address</Label>
         <div className="flex gap-3">
           <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} onBlur={(e) => setSolverUrl(withScheme(e.target.value))} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
-          <Button type="submit" variant="secondary" className="h-11">
-            Save
-          </Button>
+          <SaveButton state={solverSaving.state} variant="secondary" className="h-11" />
         </div>
         <p className="text-sm text-muted-foreground">
           A FlareSolverr-compatible service you run. When a site shows a “checking your browser” page, Lithium asks it to get through, then reuses the result for 30 minutes. It sees the addresses Lithium visits, API keys

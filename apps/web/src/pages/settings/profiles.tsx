@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SaveButton from '@/components/SaveButton'
 import ParentalLimits from '@/components/ParentalLimits'
 import SettingsLayout from '@/components/SettingsLayout'
 import UserAvatar from '@/components/UserAvatar'
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useSaving } from '@/hooks/useSaving'
 import { isOwnServer, localSecret } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
@@ -176,13 +178,14 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
   const [removing, setRemoving] = useState(false)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
+  const saving = useSaving()
   const pinOk = pin === undefined || pin === '' || /^\d{4,8}$/.test(pin)
 
   async function save(event: FormEvent) {
     event.preventDefault()
     setBusy(true)
     try {
-      await saveProfile(member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...limitsBody(limits), ...(pin !== undefined && { pin }) }, chosen)
+      await saving.track(saveProfile(member.uid, { display_name: name.trim(), max_age: maxAge, requests, ...limitsBody(limits), ...(pin !== undefined && { pin }) }, chosen))
       toast.success(isNew ? `${name.trim()} can now pick their profile.` : 'Saved.')
       onDone()
     } catch (e) {
@@ -273,9 +276,9 @@ function Editor({ member, libraries, isNew, onDone }: { member: Member; librarie
         </label>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !name.trim() || !pinOk}>
-          {busy ? 'Saving…' : isNew ? 'Add' : 'Save'}
-        </Button>
+        <SaveButton state={saving.state} disabled={busy || !name.trim() || !pinOk}>
+          {isNew ? 'Add' : 'Save'}
+        </SaveButton>
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>

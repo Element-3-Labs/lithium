@@ -4,7 +4,9 @@ import { Bot, Cast, MonitorSmartphone } from 'lucide-react-native'
 import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { CardGrid, ListRow, Muted, perServer, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
+import { SaveButton } from '@/components/SaveButton'
 import { Button, Field } from '@/components/ui'
+import { useSaving } from '@/lib/useSaving'
 import { agentControl, setAgentControl } from '@/lib/agentControl'
 import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { notice } from '@/lib/queue'
@@ -22,7 +24,8 @@ function Screen() {
   const [name, setName] = useState(receiver.name)
   const current = devices.find((d) => d.current)
   const [deviceName, setDeviceName] = useState<string | null>(null)
-  const [saving, setSaving] = useState(false)
+  const saving = useSaving()
+  const screenSaving = useSaving()
   const load = useCallback(async () => setDevices(await unwrap(api.GET('/api/v1/me/devices'))), [api])
   useEffect(() => void load().catch((e: Error) => notice.set(e.message)), [load])
 
@@ -30,15 +33,12 @@ function Screen() {
   async function rename() {
     const next = deviceName?.trim()
     if (!next) return
-    setSaving(true)
     try {
-      await unwrap(api.PATCH('/api/v1/me/device', { body: { name: next } }))
+      await saving.track(unwrap(api.PATCH('/api/v1/me/device', { body: { name: next } })))
       await load()
       setDeviceName(null)
     } catch (e) {
       notice.set((e as Error).message)
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -50,7 +50,7 @@ function Screen() {
             <View style={{ marginBottom: space[4], gap: space[2] }}>
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[3] }}>
                 <Field label="This device’s name" value={deviceName ?? current.name} maxLength={100} onChangeText={setDeviceName} autoCapitalize="words" />
-                <Button label="Save" disabled={saving || !deviceName?.trim() || deviceName.trim() === current.name} onPress={() => void rename()} />
+                <SaveButton state={saving.state} disabled={!deviceName?.trim() || deviceName.trim() === current.name} onPress={() => void rename()} />
               </View>
               <Muted>How your other apps and this list show it, like “Office Mac” or “Living room TV”.</Muted>
             </View>
@@ -76,7 +76,7 @@ function Screen() {
           {receiver.allow && (
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space[3] }}>
               <Field label="Screen name" value={name} maxLength={100} placeholder={current?.name ?? 'This device'} onChangeText={setName} autoCapitalize="words" />
-              <Button label="Save" disabled={name.trim() === receiver.name} onPress={() => setReceiverSettings({ ...receiver, name: name.trim() })} />
+              <SaveButton state={screenSaving.state} disabled={name.trim() === receiver.name} onPress={() => void screenSaving.track(Promise.resolve(setReceiverSettings({ ...receiver, name: name.trim() })))} />
             </View>
           )}
         </SettingsCard>
