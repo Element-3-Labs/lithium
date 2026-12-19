@@ -4666,7 +4666,8 @@ export interface paths {
         };
         /**
          * Movies, shows, artists and other top-level items whose title contains `q`, in every library
-         *     the user can see. Titles starting with `q` come first.
+         *     the user can see, or items of one `kind` (albums and songs too); optionally within years.
+         *     Titles starting with `q` come first.
          */
         get: operations["search"];
         put?: never;
@@ -8338,6 +8339,14 @@ export interface components {
              * @description The same for the song's album, measured over all its songs (their differences kept).
              */
             album_gain?: number | null;
+            /**
+             * @description A song or album found by `GET /search` with a kind: its album's title (a song), and its
+             *     artist's id and name. Null everywhere else.
+             */
+            album_title?: string | null;
+            /** Format: int64 */
+            artist_id?: number | null;
+            artist_name?: string | null;
             /**
              * Format: int64
              * @description Channels of the newest file's first audio stream (2 for stereo), as probed; null when unknown.
@@ -24155,6 +24164,15 @@ export interface operations {
                 limit?: number;
                 /** @description Results to skip, for the next page (default 0). */
                 offset?: number;
+                /**
+                 * @description Only items of this kind, at any level: `album` and `track` find albums and songs by their
+                 *     own titles. Without it, top-level items of every kind.
+                 */
+                kind?: components["schemas"]["ItemKind"];
+                /** @description Only items from this year on (inclusive); items without a year are left out. */
+                year_from?: number;
+                /** @description Only items up to this year (inclusive); items without a year are left out. */
+                year_to?: number;
             };
             header?: never;
             path?: never;

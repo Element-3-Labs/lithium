@@ -348,3 +348,86 @@ async fn everything_finds_tracks_episodes_and_people_the_caller_may_see() {
     let found = search(friend, "plug in").await;
     assert_eq!(found["items"], json!([]));
 }
+
+#[tokio::test]
+async fn search_narrows_by_kind_and_years_and_finds_albums_and_songs() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (films, music) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    touch(
+        &films,
+        &["Digital Heat (1995).mkv", "Digital Dreams (2004).mkv"],
+    );
+    touch(
+        &music,
+        &[
+            "Daft Punk/Discovery/03 - Digital Love.mp3",
+            "Daft Punk/Digital Album/01 - Intro.mp3",
+        ],
+    );
+    let mut ids = Vec::new();
+    for (kind, dir) in [("movies", &films), ("music", &music)] {
+        let id = create_library(&app, &owner, kind, dir.path()).await["id"]
+            .as_i64()
+            .unwrap();
+        state.scanner.wait_idle(id).await;
+        ids.push(id);
+    }
+    let search = |query: &'static str| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move { get_json(&app, &format!("/api/v1/search?q=digital{query}"), &owner).await }
+    };
+
+    // Without a kind: top-level titles only, as before.
+    assert_eq!(
+        titles(&search("").await),
+        ["Digital Dreams", "Digital Heat"]
+    );
+    // A kind narrows; albums and songs are found by their own titles, with their artist and album.
+    assert_eq!(
+        titles(&search("&kind=movie").await),
+        ["Digital Dreams", "Digital Heat"]
+    );
+    assert!(titles(&search("&kind=show").await).is_empty());
+    let albums = search("&kind=album").await;
+    assert_eq!(titles(&albums), ["Digital Album"]);
+    assert_eq!(albums[0]["artist_name"], "Daft Punk");
+    assert!(albums[0]["album_title"].is_null());
+    let songs = search("&kind=track").await;
+    assert_eq!(titles(&songs), ["Digital Love"]);
+    assert_eq!(songs[0]["album_title"], "Discovery");
+    assert_eq!(songs[0]["artist_name"], "Daft Punk");
+    let artist: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'artist'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(songs[0]["artist_id"], artist);
+    // Top-level results carry no music names.
+    assert!(search("").await[0]["artist_name"].is_null());
+
+    // Years, inclusive; titles without a year are left out.
+    assert_eq!(
+        titles(&search("&year_from=1990&year_to=1999").await),
+        ["Digital Heat"]
+    );
+    assert_eq!(titles(&search("&year_from=2004").await), ["Digital Dreams"]);
+    assert!(titles(&search("&kind=track&year_to=2100").await).is_empty());
+    for bad in ["&year_from=2010&year_to=2000", "&kind=song"] {
+        let uri = format!("/api/v1/search?q=digital{bad}");
+        let response = call(&app, Method::GET, &uri, Some(&owner), None).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    // A user given only the films doesn't find the songs.
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{sam_id}/libraries"),
+        Some(&owner),
+        Some(json!({ "library_ids": [ids[0]] })),
+    )
+    .await;
+    assert!(titles(&get_json(&app, "/api/v1/search?q=digital&kind=track", &sam).await).is_empty());
+}

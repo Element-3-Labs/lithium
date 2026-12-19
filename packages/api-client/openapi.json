@@ -17232,7 +17232,7 @@
         "tags": [
           "items"
         ],
-        "summary": "Movies, shows, artists and other top-level items whose title contains `q`, in every library\nthe user can see. Titles starting with `q` come first.",
+        "summary": "Movies, shows, artists and other top-level items whose title contains `q`, in every library\nthe user can see, or items of one `kind` (albums and songs too); optionally within years.\nTitles starting with `q` come first.",
         "operationId": "search",
         "parameters": [
           {
@@ -17258,6 +17258,35 @@
             "name": "offset",
             "in": "query",
             "description": "Results to skip, for the next page (default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only items of this kind, at any level: `album` and `track` find albums and songs by their\nown titles. Without it, top-level items of every kind.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ItemKind"
+            }
+          },
+          {
+            "name": "year_from",
+            "in": "query",
+            "description": "Only items from this year on (inclusive); items without a year are left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "year_to",
+            "in": "query",
+            "description": "Only items up to this year (inclusive); items without a year are left out.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -29134,6 +29163,26 @@
             ],
             "format": "double",
             "description": "The same for the song's album, measured over all its songs (their differences kept)."
+          },
+          "album_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A song or album found by `GET /search` with a kind: its album's title (a song), and its\nartist's id and name. Null everywhere else."
+          },
+          "artist_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "artist_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "audio_channels": {
             "type": [

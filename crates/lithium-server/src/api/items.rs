@@ -117,6 +117,14 @@ pub struct Item {
     pub season_number: Option<i64>,
     #[sqlx(default)]
     pub show_poster_url: Option<String>,
+    /// A song or album found by `GET /search` with a kind: its album's title (a song), and its
+    /// artist's id and name. Null everywhere else.
+    #[sqlx(default)]
+    pub album_title: Option<String>,
+    #[sqlx(default)]
+    pub artist_id: Option<i64>,
+    #[sqlx(default)]
+    pub artist_name: Option<String>,
     /// A radio station: the stream it plays (straight from the station), its homepage, its
     /// country and its id in the station directory. Null for everything else.
     #[sqlx(default)]

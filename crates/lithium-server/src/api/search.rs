@@ -25,10 +25,18 @@ pub struct SearchQuery {
     pub limit: Option<i64>,
     /// Results to skip, for the next page (default 0).
     pub offset: Option<i64>,
+    /// Only items of this kind, at any level: `album` and `track` find albums and songs by their
+    /// own titles. Without it, top-level items of every kind.
+    pub kind: Option<ItemKind>,
+    /// Only items from this year on (inclusive); items without a year are left out.
+    pub year_from: Option<i64>,
+    /// Only items up to this year (inclusive); items without a year are left out.
+    pub year_to: Option<i64>,
 }
 
 /// Movies, shows, artists and other top-level items whose title contains `q`, in every library
-/// the user can see. Titles starting with `q` come first.
+/// the user can see, or items of one `kind` (albums and songs too); optionally within years.
+/// Titles starting with `q` come first.
 #[utoipa::path(
     get,
     path = "/search",
@@ -45,17 +53,37 @@ pub async fn search(
     if q.is_empty() {
         return Ok(Json(Vec::new()));
     }
+    if let (Some(from), Some(to)) = (query.year_from, query.year_to)
+        && from > to
+    {
+        return Err(ApiError::BadRequest(
+            "year_from must not be after year_to".into(),
+        ));
+    }
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = query.offset.unwrap_or(0).max(0);
     let visible = item_visible("i", &current);
-    let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
-        "WHERE i.parent_id IS NULL AND instr(lower(i.title), ?2) > 0 AND {visible}
-         ORDER BY instr(lower(i.title), ?2) > 1, i.sort_title, i.year, i.id LIMIT ?3 OFFSET ?4"
-    ))))
+    // A song's album and artist, an album's artist: what its row names and links.
+    let music = ", CASE i.kind WHEN 'track' THEN p.title END AS album_title,
+        CASE i.kind WHEN 'track' THEN g.id WHEN 'album' THEN p.id END AS artist_id,
+        CASE i.kind WHEN 'track' THEN g.title WHEN 'album' THEN p.title END AS artist_name";
+    let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
+        music,
+        &format!(
+            "LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id
+             WHERE (CASE WHEN ?5 IS NULL THEN i.parent_id IS NULL ELSE i.kind = ?5 END)
+               AND (?6 IS NULL OR i.year >= ?6) AND (?7 IS NULL OR i.year <= ?7)
+               AND instr(lower(i.title), ?2) > 0 AND {visible}
+             ORDER BY instr(lower(i.title), ?2) > 1, i.sort_title, i.year, i.id LIMIT ?3 OFFSET ?4"
+        ),
+    )))
     .bind(current.user.id)
     .bind(&q)
     .bind(limit)
     .bind(offset)
+    .bind(query.kind)
+    .bind(query.year_from)
+    .bind(query.year_to)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(items))
