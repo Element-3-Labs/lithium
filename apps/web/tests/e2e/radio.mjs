@@ -200,6 +200,8 @@ const muse = (await owner('GET', `/libraries/${(await owner('GET', '/libraries')
 const origin = (await owner('GET', `/items/${muse.id}/children`)).find((i) => i.kind === 'album')
 const rock = origin.genres[0]
 if (!rock) throw new Error('Muse’s album has no genre')
+// the dialog lists /radio/genres, which can lag behind the album's genres while metadata fills in
+for (let i = 0; i < 30 && !(await owner('GET', '/radio/genres')).includes(rock); i++) await page.waitForTimeout(1000)
 await page.getByRole('button', { name: 'Make a radio' }).click()
 const make = page.getByRole('dialog')
 await make.getByRole('tab', { name: 'Make a radio', selected: true }).waitFor()

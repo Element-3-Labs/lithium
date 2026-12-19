@@ -586,7 +586,12 @@ async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
     assert_eq!(status, StatusCode::CREATED, "{entry}");
     assert_eq!(entry["title"], "The Matrix");
     assert_eq!(entry["external_ids"]["imdb"], "tt0133093");
-    assert_eq!(entry["status"], "upgradable", "720p is below the cutoff");
+    // 720p is below the cutoff; the search the add starts runs in the background, so its grab may
+    // already show
+    assert!(
+        entry["status"] == "upgradable" || entry["status"] == "downloading",
+        "{entry}"
+    );
     assert_eq!(entry["quality"], "hdtv-720p");
 
     // The 1080p Blu-ray is the only upgrade; the sequel is a different title.
