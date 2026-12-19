@@ -3,6 +3,9 @@ use std::net::{IpAddr, Ipv4Addr};
 use lithium_server::config::{Config, LogFormat};
 
 fn config(data_dir: &std::path::Path, port: u16) -> Config {
+    // A server started by a test never sends the usage count.
+    // SAFETY: called before the server starts, while no other thread reads the environment.
+    unsafe { std::env::set_var("LITHIUM_USAGE", "off") };
     Config {
         data_dir: data_dir.to_path_buf(),
         data_dir_source: lithium_server::config::DataDirSource::Flag,

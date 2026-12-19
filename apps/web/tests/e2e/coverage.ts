@@ -170,6 +170,7 @@ export const coverage: Record<string, Coverage> = {
   'Nothing hidden': ['server-settings'],
   'Colors from the artwork': ['your-settings', 'recent-ui'],
   'No account, no tracking': ['no-tracking'],
+  'Anonymous usage count': ['usage-count'],
   'Ask Lithium': ['assistant'],
   'Playlists from words': ['assistant'],
   'Ask about what’s on': ['assistant-answers'],

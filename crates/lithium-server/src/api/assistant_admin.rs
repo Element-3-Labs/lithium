@@ -202,6 +202,8 @@ const NEVER: &[&str] = &[
     "* /models/*/*",
     "* /models/*/*/*",
     "* /server/update",
+    // What the server sends Lithium is the owner's own choice.
+    "* /server/usage",
     "* /server/restore/*",
     "POST /server/backups/*/download",
     "POST /server-links/codes",

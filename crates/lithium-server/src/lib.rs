@@ -46,6 +46,7 @@ pub mod tools;
 pub mod tracking;
 pub mod trailers;
 mod ui;
+pub mod usage;
 pub mod zip;
 
 use std::future::Future;
@@ -438,6 +439,7 @@ async fn serve(
     sonic::spawn(state.clone());
     state.whatsapp.start();
     backup::schedule::spawn(state.clone());
+    usage::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();
     tokio::spawn(async move {

@@ -30,6 +30,15 @@ describe('allow', () => {
     expect(await allow(cache, '203.0.113.7', 3_600_000)).toBe(true)
   })
 
+  it('counts each endpoint apart, with its own limit', async () => {
+    const cache = fakeCache()
+    for (let i = 0; i < LIMIT; i++) await allow(cache, '203.0.113.7', 0)
+    const usage = { name: 'usage', limit: 2 }
+    expect(await allow(cache, '203.0.113.7', 0, usage)).toBe(true)
+    expect(await allow(cache, '203.0.113.7', 0, usage)).toBe(true)
+    expect(await allow(cache, '203.0.113.7', 0, usage)).toBe(false)
+  })
+
   it('never stores the address', async () => {
     const cache = fakeCache()
     await allow(cache, '203.0.113.7')

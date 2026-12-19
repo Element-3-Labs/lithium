@@ -65,7 +65,7 @@ struct Feed {
 }
 
 /// How this server updates.
-fn how(state: &AppState) -> &'static str {
+pub(crate) fn how(state: &AppState) -> &'static str {
     use crate::config::DataDirSource;
     match state.config.data_dir_source {
         DataDirSource::Desktop => "desktop",

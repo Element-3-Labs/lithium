@@ -294,3 +294,61 @@ pub async fn update_remote(
     }
     Ok(Json(remote_status(&state).await?))
 }
+
+/// The anonymous daily usage count (`crate::usage`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UsageCount {
+    /// Whether this server is counted ("Count this server in Lithium's usage numbers").
+    pub enabled: bool,
+    /// The UTC day of the last count sent (`YYYY-MM-DD`).
+    pub last_sent: Option<String>,
+    /// Exactly what the next count would send.
+    #[schema(value_type = Object)]
+    pub preview: serde_json::Value,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateUsageCount {
+    pub enabled: bool,
+}
+
+async fn usage_count(state: &AppState) -> Result<UsageCount, ApiError> {
+    Ok(UsageCount {
+        enabled: crate::usage::enabled(&state.db).await?,
+        last_sent: crate::usage::last_sent(&state.db)
+            .await?
+            .map(|d| d.to_string()),
+        preview: crate::usage::payload(state, chrono::Utc::now()).await?,
+    })
+}
+
+/// The usage count: on or off, and what it sends.
+#[utoipa::path(
+    get,
+    path = "/server/usage",
+    tag = "settings",
+    responses((status = 200, body = UsageCount), (status = 403, body = crate::error::Problem))
+)]
+pub async fn get_usage(
+    State(state): State<AppState>,
+    _: Admin,
+) -> Result<Json<UsageCount>, ApiError> {
+    Ok(Json(usage_count(&state).await?))
+}
+
+/// Turns the usage count on or off.
+#[utoipa::path(
+    put,
+    path = "/server/usage",
+    tag = "settings",
+    request_body = UpdateUsageCount,
+    responses((status = 200, body = UsageCount), (status = 403, body = crate::error::Problem))
+)]
+pub async fn update_usage(
+    State(state): State<AppState>,
+    _: Admin,
+    ApiJson(body): ApiJson<UpdateUsageCount>,
+) -> Result<Json<UsageCount>, ApiError> {
+    crate::usage::set_enabled(&state.db, body.enabled).await?;
+    Ok(Json(usage_count(&state).await?))
+}
