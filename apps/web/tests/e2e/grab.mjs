@@ -3,7 +3,8 @@
 // can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
 // Downloads names the tracker each download came from, marks one whose files left the downloads folder,
 // lists the files no download owns for review, and acts on several downloads picked at once.
-// The search, the wanted title and the download calls are stubbed.
+// A wanted movie shows its scores from TMDB, IMDb, Rotten Tomatoes and Metacritic.
+// The search, the wanted title, its scores and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
 import { mkdirSync } from 'node:fs'
@@ -62,7 +63,7 @@ async function run(name) {
   await shown(page)
 
   step('a wanted title being downloaded: its numbers instead of "Downloading"')
-  const entry = { id: 77, kind: 'movie', title: 'Dune', year: 2021, status: 'downloading', monitor: 'all', library_id: 1, missing: 0, episodes: [], external_ids: {}, provider_id: 'tmdb:1', added_at: '2026-12-01T00:00:00Z' }
+  const entry = { id: 77, kind: 'movie', title: 'Dune', year: 2021, status: 'downloading', monitor: 'all', library_id: 1, missing: 0, episodes: [], external_ids: { tmdb: '438631', imdb: 'tt1160419' }, provider_id: 'tmdb:438631', added_at: '2026-12-01T00:00:00Z' }
   const download = { id: 5, wanted_id: 77, name: 'Dune.2021.1080p', state: 'downloading', progress: 0.42, download_speed: 2e6, upload_speed: 1e5, eta_seconds: 600, peers: 9, seeds: 4, indexer_id: 1, indexer_name: 'Example Tracker', episodes: [], size: 4e9, downloaded: 1.7e9, uploaded: 0, ratio: 0, added_at: '2026-12-05T00:00:00Z' }
   await page.route(/\/api\/v1\/wanted\/77$/, (route) => route.fulfill({ json: entry }))
   await page.route(/\/api\/v1\/downloads$/, (route) => route.fulfill({ json: { downloads: [download] } }))
@@ -221,9 +222,26 @@ async function run(name) {
   await page.unroute(/\/api\/v1\/downloads\/1[1-3](\/(pause|resume|recheck))?(\?.*)?$/)
   await page.unroute(/\/api\/v1\/downloads$/, withMany)
 
+  // Its scores: TMDB's (through the server's key, or the app's own) and the server's OMDb ones.
+  const dune = { id: 438631, title: 'Dune', release_date: '2021-09-15', imdb_id: 'tt1160419', vote_average: 7.78, vote_count: 12000 }
+  await page.route(/\/api\/v1\/tmdb\/status$/, (route) => route.fulfill({ json: { available: true } }))
+  await page.route(/\/api\/v1\/tmdb\?/, (route) => (new URL(route.request().url()).searchParams.get('path') === '/movie/438631' ? route.fulfill({ json: dune }) : route.continue()))
+  await page.route(/api\.themoviedb\.org\/3\/movie\/438631\b/, (route) => route.fulfill({ json: dune }))
+  await page.route(/\/api\/v1\/scores\?imdb=tt1160419$/, (route) =>
+    route.fulfill({ json: [{ source: 'imdb', value: 8, max: 10, votes: 900000 }, { source: 'rotten_tomatoes', value: 83, max: 100 }, { source: 'metacritic', value: 74, max: 100 }] }),
+  )
   await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted/77`)
   await page.getByText('42%').waitFor()
   await page.getByText('9 peers · 4 seeds').waitFor()
+
+  step('a wanted movie shows its scores from every source: TMDB, IMDb, Rotten Tomatoes, Metacritic')
+  const chips = page.getByRole('list', { name: 'Scores' }).getByRole('listitem')
+  for (const [source, value] of [['TMDB', '7.8'], ['IMDb', '8.0'], ['Rotten Tomatoes', '83%'], ['Metacritic', '74']]) {
+    const text = await chips.filter({ hasText: source }).innerText({ timeout: 10_000 }).catch(() => {
+      throw new Error(`no ${source} score on the wanted movie`)
+    })
+    if (!text.includes(value)) throw new Error(`the wanted movie's ${source} score reads “${text}”, not ${value}`)
+  }
   // The settings' menu has a group of that name.
   if (await page.getByText('Downloading', { exact: true }).evaluateAll((all) => all.some((el) => !el.closest('nav')))) throw new Error('"Downloading" is still shown')
 

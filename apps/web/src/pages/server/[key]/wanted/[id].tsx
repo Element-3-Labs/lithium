@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { episodeCode, plural, unwrap } from '@lithium/core'
+import { episodeCode, mergeScores, plural, providerRef, unwrap } from '@lithium/core'
 import { ChevronLeft, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { DownloadLine } from '@/components/DownloadStats'
 import { toastGrabbed } from '@/components/GrabButton'
 import ReleaseList from '@/components/ReleaseList'
+import ScoreChips from '@/components/ScoreChips'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +22,8 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
+import type { Detail } from '@/lib/discover/cache'
+import { titleDetail } from '@/lib/discover/detail'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/lib/libraries'
@@ -71,6 +74,27 @@ export default function WantedEntry() {
       setLadder(l)
     })()
   }, [])
+  // A movie's or show's scores: TMDB's (as Discover reads it), then IMDb, Rotten Tomatoes and Metacritic from this server's OMDb key.
+  const [scores, setScores] = useState<Detail['scores']>([])
+  const ref = entry && (entry.kind === 'movie' || entry.kind === 'show') ? providerRef({ kind: entry.kind, external_ids: entry.external_ids }) : null
+  // titleDetail reads a `tmdb-` reference as a movie: a show known only by its TMDB id gets OMDb's alone.
+  const detailRef = entry?.kind === 'show' && ref?.startsWith('tmdb-') ? null : ref
+  const imdbId = entry?.external_ids.imdb
+  useEffect(() => {
+    setScores([])
+    if (!detailRef && !imdbId) return
+    let live = true
+    void (async () => {
+      const detail = detailRef ? await titleDetail(detailRef, null).catch(() => null) : null
+      const found = typeof detail === 'object' ? detail : null
+      const imdb = imdbId ?? found?.imdb
+      const omdb = imdb ? await unwrap(api().GET('/api/v1/scores', { params: { query: { imdb } } })).catch(() => []) : []
+      if (live) setScores(mergeScores(found?.scores ?? [], omdb))
+    })()
+    return () => {
+      live = false
+    }
+  }, [detailRef, imdbId])
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   useEvents((event) => {
@@ -157,6 +181,11 @@ export default function WantedEntry() {
                     {entry.kind === 'show' && entry.missing ? `${plural(entry.missing, 'episode')} missing` : WANTED_STATUS[entry.status].label}
                     {qualityLabel(entry.quality) && ` · ${qualityLabel(entry.quality)}`}
                   </p>
+                )}
+                {scores.length > 0 && (
+                  <div className="mt-3">
+                    <ScoreChips scores={scores} />
+                  </div>
                 )}
               </div>
               <div className="flex flex-wrap gap-x-8 gap-y-4">
