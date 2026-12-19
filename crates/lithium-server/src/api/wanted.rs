@@ -12,8 +12,9 @@ use crate::AppState;
 use crate::acquire::decide::{self, Existing};
 use crate::acquire::indexer::SearchQuery;
 use crate::acquire::monitor::{
-    self, Job, Status, TargetStatus, WANTED_COLUMNS, WANTED_FROM, Wanted,
+    self, Job, Status, TargetStatus, WANTED_COLUMNS, WANTED_FROM, Wanted, WantedDownload,
 };
+use crate::acquire::torrents::Download;
 use crate::api::indexers::{FoundRelease, search_all};
 use crate::api::session::is_unique_violation;
 use crate::auth::Admin;
@@ -67,6 +68,10 @@ pub struct WantedEntry {
     pub status: Status,
     /// The movie's or album's quality in the library.
     pub quality: Option<String>,
+    /// Its library's name.
+    pub library_name: Option<String>,
+    /// While `downloading`: where the download is (a show: an episode's, a failed import first).
+    pub download: Option<WantedDownload>,
     /// Aired, monitored episodes not in the library.
     pub missing: i64,
     /// Episodes (shows, in `GET /wanted/{id}` only).
@@ -184,8 +189,16 @@ async fn entry(
     state: &AppState,
     wanted: Wanted,
     with_episodes: bool,
+    // The engine's downloads: where each wanted target's is.
+    live: &[Download],
 ) -> Result<WantedEntry, ApiError> {
-    let targets = monitor::targets(&state.db, &wanted).await?;
+    let mut targets = monitor::targets(&state.db, &wanted).await?;
+    monitor::attach_downloads(&mut targets, wanted.id, live);
+    let library_name: Option<String> =
+        sqlx::query_scalar("SELECT name FROM libraries WHERE id = ?")
+            .bind(wanted.library_id)
+            .fetch_optional(&state.db)
+            .await?;
     let today: String = sqlx::query_scalar("SELECT date('now')")
         .fetch_one(&state.db)
         .await?;
@@ -200,12 +213,13 @@ async fn entry(
         }
         _ => (None, None),
     };
-    let (status, quality, missing) = if wanted.kind != "show" {
+    let (status, quality, missing, download) = if wanted.kind != "show" {
         let single = &targets[0];
         (
             single.status,
             single.quality.clone(),
             i64::from(single.status == Status::Missing),
+            single.download.clone(),
         )
     } else {
         let aired: Vec<&TargetStatus> = targets
@@ -217,7 +231,12 @@ async fn entry(
             .into_iter()
             .find(|s| count(*s) > 0)
             .unwrap_or(Status::Available);
-        (status, None, count(Status::Missing) as i64)
+        let download = aired
+            .iter()
+            .filter_map(|t| t.download.as_ref())
+            .min_by_key(|d| d.import_error.is_none())
+            .cloned();
+        (status, None, count(Status::Missing) as i64, download)
     };
     Ok(WantedEntry {
         id: wanted.id,
@@ -235,6 +254,8 @@ async fn entry(
         added_at: wanted.added_at,
         status,
         quality,
+        library_name,
+        download,
         missing,
         episodes: if with_episodes && wanted.kind == "show" {
             targets
@@ -442,8 +463,9 @@ pub async fn list(
     .fetch_all(&state.db)
     .await?;
     let mut out = Vec::with_capacity(rows.len());
+    let live = state.torrents.list().await?;
     for row in rows {
-        let entry = entry(&state, row, false).await?;
+        let entry = entry(&state, row, false, &live).await?;
         // Not monitored and already here: nothing is wanted, not even an upgrade. A missing one stays, "not wanted for now".
         if entry.monitor == "none" && matches!(entry.status, Status::Available | Status::Upgradable)
         {
@@ -482,7 +504,7 @@ pub async fn add(
     let wanted = found(&state, id).await?;
     Ok((
         StatusCode::CREATED,
-        Json(entry(&state, wanted, true).await?),
+        Json(entry(&state, wanted, true, &state.torrents.list().await?).await?),
     ))
 }
 
@@ -710,7 +732,9 @@ pub async fn get(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<WantedEntry>, ApiError> {
     let wanted = found(&state, id).await?;
-    Ok(Json(entry(&state, wanted, true).await?))
+    Ok(Json(
+        entry(&state, wanted, true, &state.torrents.list().await?).await?,
+    ))
 }
 
 /// Changes what is monitored, or the quality profile.
@@ -781,7 +805,9 @@ pub async fn update(
         .events
         .publish("wanted.changed", serde_json::json!({ "id": id }));
     let wanted = found(&state, id).await?;
-    Ok(Json(entry(&state, wanted, true).await?))
+    Ok(Json(
+        entry(&state, wanted, true, &state.torrents.list().await?).await?,
+    ))
 }
 
 /// Removes an entry from the wanted list. Files and downloads stay.

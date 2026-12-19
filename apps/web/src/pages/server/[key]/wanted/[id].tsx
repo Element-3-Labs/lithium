@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { episodeCode, mergeScores, plural, providerRef, unwrap } from '@lithium/core'
+import { episodeCode, mergeScores, plural, providerRef, unwrap, wantedLine } from '@lithium/core'
 import { ChevronLeft, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
@@ -30,7 +30,7 @@ import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/l
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { Link, useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
-import { LIBRARY_KIND, WANTED_STATUS, type WantedKind } from '@/lib/wanted'
+import { LIBRARY_KIND, wantedTone, type WantedKind } from '@/lib/wanted'
 import Choice from '@/components/Choice'
 import { sizedSrc } from '@/lib/image'
 
@@ -115,7 +115,22 @@ export default function WantedEntry() {
   function episodeStatus(e: Schemas['TargetStatus']) {
     if (e.status === 'missing' && !e.monitored) return { label: 'Not wanted', tone: 'text-muted-foreground' }
     if (e.status === 'missing' && (!e.air_date || e.air_date > today)) return { label: e.air_date ? `Airs ${formatDate(e.air_date)}` : 'Not aired yet', tone: 'text-muted-foreground' }
-    return WANTED_STATUS[e.status]
+    return { label: wantedLine(e, entry?.library_name), tone: wantedTone(e) }
+  }
+  const line = entry && { status: entry.status, monitored: entry.monitor !== 'none', download: entry.download }
+  const [retrying, setRetrying] = useState(false)
+  /** Adds a download whose import failed to the library again. */
+  async function retryImport(downloadId: number) {
+    setRetrying(true)
+    try {
+      await unwrap(api().POST('/api/v1/downloads/{id}/import', { params: { path: { id: downloadId } } }))
+      toast('Adding it to the library again')
+      void load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setRetrying(false)
+    }
   }
 
   /** Saves a change; returns the updated entry, or null after showing the error. */
@@ -174,13 +189,28 @@ export default function WantedEntry() {
                   {entry.title} {!!entry.year && <span className="font-normal text-muted-foreground">{entry.year}</span>}
                 </h2>
                 {entry.artist && <p className="mt-1 text-lg text-muted-foreground">{entry.artist}</p>}
-                {entry.kind !== 'show' && entry.status === 'downloading' && downloads.length ? (
+                {entry.download?.stage === 'import_failed' ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">
+                    <span className="text-danger" role="alert">
+                      {entry.kind === 'show' ? 'An episode downloaded' : 'Downloaded'}, but not added to {entry.download.library_name ?? 'its library'}
+                      {entry.download.import_error ? `: ${entry.download.import_error}` : ''}
+                    </span>
+                    <Button variant="link" size="sm" className="h-auto px-1.5" disabled={retrying} onClick={() => void retryImport(entry.download!.id)}>
+                      {retrying ? 'Trying…' : 'Try again'}
+                    </Button>
+                    <Button variant="link" size="sm" className="h-auto px-1.5" asChild>
+                      <Link to={serverPath(key, '/downloads')}>Open Downloads</Link>
+                    </Button>
+                  </div>
+                ) : entry.kind !== 'show' && entry.status === 'downloading' && downloads.length ? (
                   downloads.map((d) => <DownloadLine key={d.id} d={d} className="mt-2 text-base" />)
-                ) : (
-                  <p className={cn('mt-2', WANTED_STATUS[entry.status].tone)}>
-                    {entry.kind === 'show' && entry.missing ? `${plural(entry.missing, 'episode')} missing` : WANTED_STATUS[entry.status].label}
+                ) : entry.kind !== 'show' || !entry.missing ? (
+                  <p className={cn('mt-2', wantedTone(line!))}>
+                    {wantedLine(line!, entry.library_name)}
                     {qualityLabel(entry.quality) && ` · ${qualityLabel(entry.quality)}`}
                   </p>
+                ) : (
+                  <p className="mt-2 text-warning">{plural(entry.missing, 'episode')} missing</p>
                 )}
                 {scores.length > 0 && (
                   <div className="mt-3">

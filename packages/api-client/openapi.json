@@ -37445,6 +37445,17 @@
               "null"
             ]
           },
+          "download": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WantedDownload",
+                "description": "The download bringing it, while `status` is `downloading` (filled by [`attach_downloads`])."
+              }
+            ]
+          },
           "episode": {
             "type": [
               "integer",
@@ -39247,6 +39258,43 @@
           }
         }
       },
+      "WantedDownload": {
+        "type": "object",
+        "description": "The download bringing a wanted target, as the Wanted pages show it.",
+        "required": [
+          "id",
+          "stage",
+          "progress"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "import_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why adding it to the library failed; `POST /downloads/{id}/import` tries again."
+          },
+          "library_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library its files go to."
+          },
+          "progress": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 1."
+          },
+          "stage": {
+            "$ref": "#/components/schemas/WantedStage"
+          }
+        }
+      },
       "WantedEntry": {
         "type": "object",
         "required": [
@@ -39301,6 +39349,17 @@
               "null"
             ]
           },
+          "download": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WantedDownload",
+                "description": "While `downloading`: where the download is (a show: an episode's, a failed import first)."
+              }
+            ]
+          },
           "episodes": {
             "type": "array",
             "items": {
@@ -39328,6 +39387,13 @@
           "library_id": {
             "type": "integer",
             "format": "int64"
+          },
+          "library_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its library's name."
           },
           "missing": {
             "type": "integer",
@@ -39391,6 +39457,18 @@
             "format": "int64"
           }
         }
+      },
+      "WantedStage": {
+        "type": "string",
+        "description": "Where a wanted target's download is, in plain stages.",
+        "enum": [
+          "queued",
+          "downloading",
+          "paused",
+          "stalled",
+          "importing",
+          "import_failed"
+        ]
       },
       "WantedStatus": {
         "type": "string",

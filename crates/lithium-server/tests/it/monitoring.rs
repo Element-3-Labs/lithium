@@ -1812,6 +1812,12 @@ async fn failed_imports_report_and_retry() {
     let id = f
         .finished(&movie, "The.Matrix.1999.1080p.WEB-DL", None, &[])
         .await;
+    // Finished, not yet imported: it says so, rather than "downloading".
+    let entry = f.wanted(&movie["id"]).await;
+    assert_eq!(entry["download"]["stage"], "importing", "{entry}");
+    assert_eq!(entry["download"]["id"], id);
+    assert_eq!(entry["download"]["library_name"], "movies");
+    assert_eq!(entry["library_name"], "movies");
     let download = f.import(id).await;
     assert!(
         download["import_error"]
@@ -1820,8 +1826,22 @@ async fn failed_imports_report_and_retry() {
             .contains("can't be found"),
         "{download}"
     );
-    // Not grabbed again while the owner can fix and retry the import.
-    assert_eq!(f.wanted(&movie["id"]).await["status"], "downloading");
+    // Not grabbed again while the owner can fix and retry the import; the entry says why.
+    let entry = f.wanted(&movie["id"]).await;
+    assert_eq!(entry["status"], "downloading");
+    assert_eq!(entry["download"]["stage"], "import_failed", "{entry}");
+    assert!(
+        entry["download"]["import_error"]
+            .as_str()
+            .unwrap()
+            .contains("can't be found"),
+        "{entry}"
+    );
+    let listed = f
+        .send(Method::GET, "/api/v1/wanted?kind=movie", None)
+        .await
+        .1;
+    assert_eq!(listed[0]["download"]["stage"], "import_failed", "{listed}");
 
     let dir = f
         ._data
@@ -1846,6 +1866,15 @@ async fn failed_imports_report_and_retry() {
         .find(|d| d["id"] == id)
         .unwrap();
     assert!(download["imported_at"].is_string(), "{download}");
+    // In the library at the quality wanted: no longer downloading, it leaves the wanted list.
+    let (status, _) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/wanted/{}", movie["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 
     let manual = f
         .send(

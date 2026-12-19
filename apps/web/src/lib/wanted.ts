@@ -1,18 +1,19 @@
 import type { Schemas } from '@lithium/api-client'
-
-type Status = Schemas['WantedStatus']
+import type { WantedDownloadLine } from '@lithium/core'
 
 export type WantedKind = 'movie' | 'show' | 'album'
 
 /** The library kind each wanted kind goes into. */
 export const LIBRARY_KIND: Record<WantedKind, string> = { movie: 'movies', show: 'shows', album: 'music' }
 
-/** What each wanted status means to the owner. */
-export const WANTED_STATUS: Record<Status, { label: string; tone: string }> = {
-  missing: { label: 'Missing', tone: 'text-warning' },
-  downloading: { label: 'Downloading', tone: 'text-info' },
-  available: { label: 'Available', tone: 'text-success' },
-  upgradable: { label: 'Looking for better quality', tone: 'text-muted-foreground' },
+/** The colour of a wanted title's line (`wantedLine`): a failed import in danger, a stalled download in warning. */
+export function wantedTone(t: { status: string; monitored: boolean; download?: WantedDownloadLine | null }): string {
+  const stage = t.download?.stage
+  if (stage === 'import_failed') return 'text-danger'
+  if (stage === 'stalled') return 'text-warning'
+  if (t.status === 'downloading') return 'text-info'
+  if (t.status === 'available') return 'text-success'
+  return t.status === 'missing' && t.monitored ? 'text-warning' : 'text-muted-foreground'
 }
 
 /** One artist on the Music tab: their wanted albums, and whether they're monitored. */

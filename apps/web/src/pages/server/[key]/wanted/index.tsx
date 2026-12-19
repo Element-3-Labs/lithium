@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { plural, unwrap } from '@lithium/core'
+import { plural, unwrap, wantedLine } from '@lithium/core'
 import { ChevronLeft, Disc3, Film, MicVocal, Plus, Search, Tv, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -13,7 +13,7 @@ import { useTitle } from '@/lib/head'
 import { Link, useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
-import { artistGroups, WANTED_STATUS, type ArtistGroup, type WantedKind } from '@/lib/wanted'
+import { artistGroups, wantedTone, type ArtistGroup, type WantedKind } from '@/lib/wanted'
 import { sizedSrc } from '@/lib/image'
 import { titlePath } from '@/lib/requests'
 
@@ -23,9 +23,11 @@ const KINDS = [
   { value: 'album', label: 'Music', icon: Disc3 },
 ] as const
 
+/** A tile's line: a show's missing episodes, unless one couldn't be added to the library. */
 function caption(e: Schemas['WantedEntry']) {
-  if (e.kind === 'show' && e.missing) return plural(e.missing, 'episode') + ' missing'
-  return WANTED_STATUS[e.status].label
+  const line = { status: e.status, monitored: e.monitor !== 'none', download: e.download }
+  if (e.kind === 'show' && e.missing && e.download?.stage !== 'import_failed') return { text: plural(e.missing, 'episode') + ' missing', tone: wantedTone({ ...line, status: 'missing' }) }
+  return { text: wantedLine(line, e.library_name), tone: wantedTone(line) }
 }
 
 function EntryGrid({ entries }: { entries: Schemas['WantedEntry'][] }) {
@@ -47,7 +49,7 @@ function EntryGrid({ entries }: { entries: Schemas['WantedEntry'][] }) {
                 {e.title} {!!e.year && <span className="font-normal text-muted-foreground">{e.year}</span>}
               </p>
               {e.artist && e.kind !== 'album' && <p className="truncate text-sm text-muted-foreground">{e.artist}</p>}
-              <p className={cn('truncate text-sm', e.monitor === 'none' ? 'text-muted-foreground' : WANTED_STATUS[e.status].tone)}>{e.monitor === 'none' && e.status === 'missing' ? 'Not wanted for now' : caption(e)}</p>
+              <p className={cn('truncate text-sm', caption(e).tone)}>{caption(e).text}</p>
             </div>
           </Link>
         </li>

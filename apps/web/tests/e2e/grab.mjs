@@ -4,6 +4,8 @@
 // Downloads names the tracker each download came from, marks one whose files left the downloads folder,
 // lists the files no download owns for review, and acts on several downloads picked at once.
 // A wanted movie shows its scores from TMDB, IMDb, Rotten Tomatoes and Metacritic.
+// The Wanted tiles say where each title is (downloading 42%, being added, not added); a title whose
+// import failed says why and tries again.
 // The search, the wanted title, its scores and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
@@ -258,6 +260,32 @@ async function run(name) {
   await page.getByRole('button', { name: 'Grab the best match' }).click()
   await page.getByText('Added to Downloads').waitFor()
   await page.screenshot({ path: `${out}/wanted-downloading-${name}.png` })
+
+  step('Wanted says where each title is: downloading, or downloaded but not added to its library, and why')
+  const failed = { ...entry, id: 78, title: 'Arrival', year: 2016, external_ids: {}, library_name: 'Movies', download: { id: 9, stage: 'import_failed', progress: 1, library_name: 'Movies', import_error: 'no video file in the download' } }
+  const inProgress = { ...entry, library_name: 'Movies', download: { id: 5, stage: 'downloading', progress: 0.42, library_name: 'Movies', import_error: null } }
+  const adding = { ...entry, id: 79, title: 'Heat', year: 1995, external_ids: {}, library_name: 'Movies', download: { id: 10, stage: 'importing', progress: 1, library_name: 'Movies', import_error: null } }
+  await page.route(/\/api\/v1\/wanted\?kind=movie$/, (route) => route.fulfill({ json: [failed, adding, inProgress] }))
+  await page.goto(`${base}/server/${encodeURIComponent(key)}/wanted?kind=movie`)
+  await shown(page)
+  await page.getByRole('link', { name: /^Dune\b.*Downloading 42%/ }).waitFor()
+  await page.getByRole('link', { name: /^Heat\b.*Downloaded, adding to Movies/ }).waitFor()
+  await page.getByRole('link', { name: /^Arrival\b.*Couldn’t add to Movies/ }).waitFor()
+  await page.screenshot({ path: `${out}/wanted-stages-${name}.png` })
+  let retried = false
+  await page.route(/\/api\/v1\/wanted\/78$/, (route) => route.fulfill({ json: failed }))
+  await page.route(/\/api\/v1\/wanted\/78\/releases/, (route) => route.fulfill({ json: [] }))
+  await page.route(/\/api\/v1\/downloads\/9\/import$/, (route) => {
+    retried = route.request().method() === 'POST'
+    route.fulfill({ status: 202 })
+  })
+  await page.getByRole('link', { name: /^Arrival\b/ }).click()
+  await page.getByText('Downloaded, but not added to Movies: no video file in the download').waitFor()
+  await page.getByRole('link', { name: 'Open Downloads' }).waitFor()
+  await page.screenshot({ path: `${out}/wanted-import-failed-${name}.png` })
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByText('Adding it to the library again').waitFor()
+  if (!retried) throw new Error('Try again didn’t ask the server to add the download again')
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   await browser.close()
