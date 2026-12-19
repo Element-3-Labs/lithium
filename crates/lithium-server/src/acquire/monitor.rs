@@ -351,8 +351,9 @@ async fn grab_best(
         if release.protocol != "torrent" || release.download.is_none() {
             continue;
         }
+        // Skipped: a release replaced, or downloaded already; one removed by hand may come back.
         let tried: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM grab_history WHERE info_hash = ? OR guid = ?)
+            "SELECT EXISTS (SELECT 1 FROM grab_history WHERE (info_hash = ? OR guid = ?) AND rejected)
                  OR EXISTS (SELECT 1 FROM downloads WHERE info_hash = ?)",
         )
         .bind(release.info_hash.as_deref().map(str::to_lowercase))

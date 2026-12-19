@@ -599,21 +599,37 @@ async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
         "{downloads:?}"
     );
 
-    // Removed by hand: the same release is not grabbed again, and 720p is no upgrade.
-    let id = &downloads[0]["id"];
-    let (status, _) = f
-        .send(Method::DELETE, &format!("/api/v1/downloads/{id}"), None)
-        .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    // Removed by hand before it finished (stopped to move the downloads folder, say): searching
+    // again takes it again.
+    let remove = format!("/api/v1/downloads/{}", downloads[0]["id"]);
+    assert_eq!(
+        f.send(Method::DELETE, &remove, None).await.0,
+        StatusCode::NO_CONTENT
+    );
     assert_eq!(f.wanted(&entry["id"]).await["status"], "upgradable");
-    // Search now answers what it grabbed: nothing.
-    let (status, outcome) = f
-        .send(
-            Method::POST,
-            &format!("/api/v1/wanted/{}/search", entry["id"]),
-            None,
-        )
-        .await;
+    let search = format!("/api/v1/wanted/{}/search", entry["id"]);
+    let (status, outcome) = f.send(Method::POST, &search, None).await;
+    assert_eq!(status, StatusCode::OK, "{outcome}");
+    assert_eq!(
+        outcome["grabbed"].as_array().map(Vec::len),
+        Some(1),
+        "{outcome}"
+    );
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1);
+    assert_eq!(downloads[0]["info_hash"], hash('b'));
+
+    // Once finished, it is never grabbed again, and 720p is no upgrade: Search now grabs nothing.
+    sqlx::query("UPDATE downloads SET completed_at = '2026-01-02T00:00:00Z'")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let remove = format!("/api/v1/downloads/{}", downloads[0]["id"]);
+    assert_eq!(
+        f.send(Method::DELETE, &remove, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let (status, outcome) = f.send(Method::POST, &search, None).await;
     assert_eq!(status, StatusCode::OK, "{outcome}");
     assert_eq!(outcome["grabbed"], json!([]));
     assert!(f.downloads().await.is_empty());
@@ -875,6 +891,22 @@ async fn a_download_is_replaced_by_the_next_best_release() {
     assert_eq!(next.len(), 1, "{next:?}");
     assert_eq!(next[0]["info_hash"], hash('a'));
     assert_eq!(next[0]["wanted_id"], entry["id"]);
+
+    // Removed by hand, then searched for by a person: the 720p comes back, the replaced Blu-ray never.
+    let (status, _) = f
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/downloads/{}", next[0]["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let uri = format!("/api/v1/wanted/{}/search", entry["id"]);
+    let (status, outcome) = f.send(Method::POST, &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{outcome}");
+    let next = f.downloads().await;
+    assert_eq!(next.len(), 1, "{next:?}");
+    assert_eq!(next[0]["info_hash"], hash('a'));
 
     // A download added by hand has no title to search again.
     sqlx::query("UPDATE downloads SET wanted_id = NULL")

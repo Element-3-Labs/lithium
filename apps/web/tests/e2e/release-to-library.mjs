@@ -1,5 +1,6 @@
 // A release all the way, with real bytes: Alex writes release rules (720p or 1080p, stop at 1080p), adds
-// The Matrix to Wanted, sees which releases fit and why the others don't, and grabs one. It downloads from a
+// The Matrix to Wanted, sees which releases fit and why the others don't, and grabs one (Grab the best
+// match first, removed by hand before it finished: it is found again). It downloads from a
 // real seeder, is filed under its own name in the library, and plays. A 1080p release then comes out: it
 // replaces the 720p file, the title leaves Wanted, and 4K is never taken. A file already in the library
 // under the same name is never overwritten.
@@ -29,7 +30,8 @@ const hd = make('The.Matrix.1999.1080p.WEB-DL.x264-LITH', { seconds: 24, hue: 90
 const uhd = make('The.Matrix.1999.2160p.WEB-DL.x265-LITH', { seconds: 4, hue: 180 })
 const heat = make('Heat.1995.1080p.WEB-DL.x264-LITH', { seconds: 12, hue: 270 })
 const source = await seeder(process.env.SEEDER_URL, net)
-await source.seed(sd, hd, heat)
+// The 720p is seeded only after the step that removes it before it finished.
+await source.seed(hd, heat)
 net.releases = [
   net.release(sd),
   net.release(uhd, { seeders: 90 }),
@@ -89,6 +91,28 @@ try {
     await row(title).getByText(verdict).waitFor({ timeout: 15_000 }).catch(async () => fail(`${title} should say "${verdict}"; the list says: ${await releases.innerText()}`))
   }
   await page.screenshot({ path: `${out}/releases.png` })
+
+  step('Grab the best match, then removed by hand before it finished: it is found again')
+  // Nobody seeds it yet, so the download is still under way when it's removed.
+  const title = page.url()
+  const inDownloads = async () => (await api.get('/downloads')).downloads.filter((d) => d.info_hash === sd.hash)
+  await page.getByRole('button', { name: 'Grab the best match' }).click()
+  await page.getByText('Added to Downloads').waitFor()
+  await page.goto(server('/downloads'))
+  await shown(page)
+  const grabbed = page.getByRole('main').getByRole('listitem').filter({ hasText: sd.name.replace('.mp4', '') })
+  await grabbed.getByRole('button', { name: /^More for / }).click()
+  await page.getByRole('menuitem', { name: 'Remove…' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click()
+  await until('the download leaves Downloads', async () => (await inDownloads()).length === 0)
+  await page.goto(title)
+  await page.getByRole('button', { name: 'Grab the best match' }).click()
+  await page.getByText('Added to Downloads').waitFor()
+  const again = await until('the same release is grabbed again', async () => (await inDownloads())[0])
+  // Back to the start, now seeded, for the grab from the list.
+  await api.del(`/downloads/${again.id}`)
+  await source.seed(sd)
+  await page.goto(title)
 
   step('Grab the one that fits, from the keyboard: it downloads, and is added to Films')
   await row('720p.WEB-DL.x264-LITH').getByRole('button', { name: 'Grab' }).focus()

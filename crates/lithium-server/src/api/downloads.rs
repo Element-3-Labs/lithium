@@ -915,6 +915,13 @@ pub async fn replace(
     let wanted = wanted.ok_or(ApiError::NotFound)?.ok_or_else(|| {
         ApiError::BadRequest("only a download grabbed for a wanted title can be replaced".into())
     })?;
+    sqlx::query(
+        "UPDATE grab_history SET rejected = 1
+         WHERE info_hash = (SELECT lower(info_hash) FROM downloads WHERE id = ?)",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await?;
     state.torrents.remove(id, true).await?;
     state
         .monitor

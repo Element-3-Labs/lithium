@@ -1933,6 +1933,16 @@ impl Engine {
                 .fetch_optional(&self.db)
                 .await?;
         let Some(hash) = hash else { return Ok(false) };
+        // A finished download is never grabbed again (a pack partly imported would loop); one
+        // removed before it finished may be.
+        sqlx::query(
+            "UPDATE grab_history SET rejected = 1 WHERE info_hash = lower(?)
+               AND EXISTS (SELECT 1 FROM downloads WHERE id = ? AND completed_at IS NOT NULL)",
+        )
+        .bind(&hash)
+        .bind(id)
+        .execute(&self.db)
+        .await?;
         if let Ok(session) = self.session().await
             && let Ok(key) = TorrentIdOrHash::try_from(hash.as_str())
             && session.get(key).is_some()
