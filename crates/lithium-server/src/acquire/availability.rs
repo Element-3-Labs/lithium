@@ -95,7 +95,6 @@ pub struct Due {
     kind: LibraryKind,
     title: String,
     year: Option<i64>,
-    runtime: Option<i64>,
     external_ids: sqlx::types::Json<BTreeMap<String, String>>,
     metadata_status: String,
     misses: i64,
@@ -116,7 +115,7 @@ impl Due {
 /// Stops early when every indexer is resting or over its budget.
 pub async fn check_due(state: &AppState) -> Result<usize> {
     let due: Vec<Due> = sqlx::query_as(
-        "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
+        "SELECT a.item_id, l.kind, i.title, i.year, i.external_ids, i.metadata_status, a.misses,
                 l.quality_profile_id AS profile_id, l.indexer_ids, l.languages
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
          WHERE a.next_check_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AND i.metadata_status != 'pending'
@@ -177,7 +176,6 @@ fn query_of(title: &Due) -> SearchQuery {
             kind: Some("movie".into()),
             imdb: id("imdb"),
             tmdb: id("tmdb"),
-            runtime: title.runtime,
             ..SearchQuery::default()
         },
         _ => SearchQuery {
@@ -287,7 +285,7 @@ pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
 /// A streaming title by its item id (a movie or a show), as the checker reads it.
 pub async fn title(state: &AppState, item_id: i64) -> Result<Option<Due>> {
     Ok(sqlx::query_as(
-        "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
+        "SELECT a.item_id, l.kind, i.title, i.year, i.external_ids, i.metadata_status, a.misses,
                 l.quality_profile_id AS profile_id, l.indexer_ids, l.languages
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
          WHERE a.item_id = ?",
@@ -335,11 +333,6 @@ pub async fn accepted(
         r
     });
     let min_seeders = rules.as_ref().map_or(1, |r| r.min_seeders.max(1));
-    let default_runtime = if title.kind == LibraryKind::Movies {
-        110
-    } else {
-        45
-    };
     let holds = |r: &Release| match episode {
         None => true,
         Some((season, number)) => {
@@ -358,11 +351,13 @@ pub async fn accepted(
                 && super::decide::speaks(&r.info, wanted)
         })
         .collect();
-    let judged = crate::api::indexers::judge(
-        candidates,
-        rules.as_ref(),
-        title.runtime.unwrap_or(default_runtime),
-    );
+    let kind = if title.kind == LibraryKind::Movies {
+        "movie"
+    } else {
+        "show"
+    };
+    // shortcut: a season pack counts as 10 episodes for the size limits; the show's episode count would tell.
+    let judged = crate::api::indexers::judge(candidates, rules.as_ref(), kind, 10);
     Ok(judged
         .into_iter()
         .filter(|f| f.decision.as_ref().is_none_or(|d| d.accepted))

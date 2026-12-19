@@ -14,6 +14,7 @@ use crate::acquire::indexer::SearchQuery;
 use crate::acquire::monitor::{
     self, Job, Status, TargetStatus, WANTED_COLUMNS, WANTED_FROM, Wanted, WantedDownload,
 };
+use crate::acquire::quality;
 use crate::acquire::torrents::Download;
 use crate::api::indexers::{FoundRelease, search_all};
 use crate::api::session::is_unique_violation;
@@ -912,16 +913,24 @@ pub async fn releases(
         ),
         None => None,
     };
-    let runtime = match (wanted.kind.as_str(), query.episode) {
-        ("movie", _) => 110,
-        (_, Some(_)) => 45,
-        _ => {
-            45 * targets
-                .iter()
-                .filter(|t| t.season == query.season)
-                .count()
-                .max(1) as i64
+    let pack_episodes = targets.iter().filter(|t| t.season == query.season).count() as i64;
+    let episodes = monitor::known_episodes(&state.db, wanted.id).await?;
+    let target = query
+        .season
+        .filter(|_| wanted.kind == "show")
+        .map(|s| (s, query.episode.into_iter().collect()));
+    let wait = match &rules {
+        Some(r) => {
+            monitor::wait_left(
+                &state.db,
+                wanted.id,
+                &monitor::wait_key(&target),
+                r.delay_hours,
+                false,
+            )
+            .await?
         }
+        None => None,
     };
     let mut found: Vec<FoundRelease> = search_all(
         &state,
@@ -932,16 +941,43 @@ pub async fn releases(
     )
     .await?
     .into_iter()
-    .map(|release| FoundRelease {
-        decision: rules.as_ref().map(|r| {
-            let existing = existing.as_deref().map(|quality| Existing {
-                quality,
-                proper: false,
-            });
-            decide::evaluate(&release, r, runtime, existing)
-        }),
-        release,
-        in_downloads: false,
+    .map(|release| {
+        let confidence =
+            crate::acquire::confidence::confidence(&release.info, release.size, &wanted, &episodes);
+        FoundRelease {
+            decision: rules.as_ref().map(|r| {
+                let existing = existing.as_deref().map(|quality| Existing {
+                    quality,
+                    proper: false,
+                });
+                let mut decision = decide::evaluate(
+                    &release,
+                    r,
+                    &wanted.kind,
+                    pack_episodes,
+                    Some(confidence.score),
+                    existing,
+                );
+                // Automatic grabs below the cutoff wait; a person can still grab it.
+                if let Some(minutes) = wait.filter(|_| {
+                    decision.accepted && quality::rank(&decision.quality) < quality::rank(&r.cutoff)
+                }) {
+                    decision.accepted = false;
+                    let left = match minutes {
+                        m if m >= 60 => format!("{} h {} min", m / 60, m % 60),
+                        m => format!("{m} min"),
+                    };
+                    decision
+                        .rejections
+                        .push(format!("Waiting for a better release: {left} left"));
+                }
+                decision
+            }),
+            release,
+            in_downloads: false,
+            confidence: Some(confidence.score),
+            confidence_reasons: confidence.reasons.iter().map(|r| (*r).to_owned()).collect(),
+        }
     })
     .collect();
     crate::api::indexers::mark_downloading(&state, &mut found).await?;

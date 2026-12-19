@@ -139,8 +139,9 @@ export const catalog: Group[] = [
     features: [
       { title: 'Wanted list', text: 'Follow movies, shows, albums and artists; Lithium looks for each one as it comes out. Movies and shows carry their TMDB, IMDb, Rotten Tomatoes and Metacritic scores. Each says where it is, from looking and downloading to in your library, and why when a download couldn’t be added. Music is shown by artist.', href: '/features/automation/' },
       { title: 'Episode monitoring', text: 'All episodes, only new ones or none, with any episode switched on or off.', href: '/shows/' },
-      { title: 'Quality profiles', text: 'A ladder of versions with a cutoff; upgrades until it’s reached.', href: '/movies/' },
-      { title: 'Decisions explained', text: 'Every release is accepted or rejected with its reasons and a score.', href: '/movies/' },
+      { title: 'Quality profiles', text: 'A ladder of versions with a cutoff, sizes per movie, episode and album, groups, codecs, words, a maximum age and a wait for a better release.', href: '/features/automation/' },
+      { title: 'Decisions explained', text: 'Every release is accepted or rejected with its reasons and a score; the indexer order breaks ties.', href: '/movies/' },
+      { title: 'Confidence score', text: 'Each release says how sure Lithium is that it’s the right title, from its name, year, size and episode; automatic grabs need your minimum.', href: '/features/automation/' },
       { title: 'Sources you choose', text: 'Add Torznab and Newznab feeds, or the sources of site definitions you trust, as many as you like. None are included.', href: '/features/automation/' },
       { title: 'Safe imports', text: 'Imported files are renamed and filed without ever overwriting what you have.' },
       { title: 'Grab the best match', text: 'A wanted title lists its releases on arrival; Grab takes the best and says what happened.', href: '/features/automation/' },

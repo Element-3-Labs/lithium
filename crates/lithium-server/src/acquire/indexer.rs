@@ -53,6 +53,8 @@ pub struct Release {
     pub seeders: Option<i64>,
     pub peers: Option<i64>,
     pub published: Option<String>,
+    /// Its indexer's priority, 1 (first) to 50: breaks ties between equal releases.
+    pub priority: i64,
     pub imdb_id: Option<String>,
     pub tvdb_id: Option<String>,
     pub info: ReleaseInfo,
@@ -90,8 +92,6 @@ pub struct SearchQuery {
     pub episode: Option<i64>,
     /// Quality profile to judge releases with.
     pub profile: Option<i64>,
-    /// Runtime in minutes, for size limits (defaults: 110 for movies, 45 per episode).
-    pub runtime: Option<i64>,
     /// The audio languages wanted (a streaming library's or a person's); empty: any. Indexers
     /// keeping none of them aren't searched. Set by the server, not the API.
     #[serde(skip)]
@@ -381,6 +381,7 @@ fn to_release(
         seeders: number("attr:seeders"),
         peers: number("attr:peers"),
         published: get("pubdate"),
+        priority: 25,
         imdb_id: get("attr:imdbid").map(|id| {
             if id.starts_with("tt") {
                 id

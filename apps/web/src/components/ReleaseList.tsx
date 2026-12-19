@@ -8,7 +8,7 @@ import { api } from '@/lib/connection'
 import { useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 
-/** Releases for a wanted movie, episode or season, judged by its profile, each grabbable. */
+/** Releases for a wanted movie, episode or season, judged by its profile with how sure Lithium is of the title, each grabbable. */
 export default function ReleaseList({ wantedId, season, episode, onGrabbed }: { wantedId: number; season?: number | null; episode?: number | null; onGrabbed?: () => void }) {
   const [releases, setReleases] = useState<Schemas['FoundRelease'][] | null>(null)
   const [error, setError] = useState('')
@@ -77,6 +77,11 @@ export default function ReleaseList({ wantedId, season, episode, onGrabbed }: { 
               {r.decision && (
                 <span className={`w-full text-xs ${r.decision.accepted ? 'text-success' : 'text-muted-foreground'}`}>
                   {r.decision.accepted ? `Fits the profile · ${r.decision.quality}` : r.decision.rejections.join(' · ')}
+                </span>
+              )}
+              {r.confidence != null && (
+                <span className="w-full text-xs text-muted-foreground">
+                  Confidence {r.confidence}: {r.confidence_reasons.join(' · ')}
                 </span>
               )}
             </li>

@@ -16579,16 +16579,6 @@
               "type": "integer",
               "format": "int64"
             }
-          },
-          {
-            "name": "runtime",
-            "in": "query",
-            "description": "Runtime in minutes, for size limits (defaults: 110 for movies, 45 per episode).",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
           }
         ],
         "responses": {
@@ -28058,9 +28048,25 @@
           {
             "type": "object",
             "required": [
-              "in_downloads"
+              "in_downloads",
+              "confidence_reasons"
             ],
             "properties": {
+              "confidence": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "How sure Lithium is that it's the wanted title (0–100), for releases found for one."
+              },
+              "confidence_reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "What the confidence is made of: \"title matches\", \"year off by one\"…"
+              },
               "decision": {
                 "oneOf": [
                   {
@@ -34216,8 +34222,66 @@
           "cutoff"
         ],
         "properties": {
+          "album_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "album_min_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "codecs_blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids: h264, hevc, av1, vc1, mpeg2, xvid."
+          },
           "cutoff": {
             "type": "string"
+          },
+          "delay_hours": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "episode_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "episode_min_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "groups_blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groups_preferred": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hdr_blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids: dv-only (Dolby Vision without HDR10), dv, hdr10plus, hlg."
           },
           "languages": {
             "type": "array",
@@ -34225,22 +34289,33 @@
               "type": "string"
             }
           },
-          "max_mb_per_hour": {
+          "max_age_days": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64"
           },
-          "min_mb_per_hour": {
-            "type": [
-              "integer",
-              "null"
-            ],
+          "min_confidence": {
+            "type": "integer",
             "format": "int64"
           },
           "min_seeders": {
             "type": "integer",
+            "format": "int64"
+          },
+          "movie_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "movie_min_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
             "format": "int64"
           },
           "name": {
@@ -34259,6 +34334,12 @@
             }
           },
           "rejected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
             "type": "array",
             "items": {
               "type": "string"
@@ -34420,13 +34501,77 @@
           "cutoff",
           "languages",
           "min_seeders",
+          "min_confidence",
+          "delay_hours",
           "preferred",
           "rejected",
+          "required",
+          "groups_preferred",
+          "groups_blocked",
+          "codecs_blocked",
+          "hdr_blocked",
           "used_by"
         ],
         "properties": {
+          "album_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "album_min_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "codecs_blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "cutoff": {
             "type": "string"
+          },
+          "delay_hours": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Hours to wait for a release at the cutoff once a fitting one appears."
+          },
+          "episode_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "episode_min_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "groups_blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groups_preferred": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hdr_blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "id": {
             "type": "integer",
@@ -34438,23 +34583,36 @@
               "type": "string"
             }
           },
-          "max_mb_per_hour": {
+          "max_age_days": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64"
           },
-          "min_mb_per_hour": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
+          "min_confidence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Automatic grabs need at least this confidence (0–100)."
           },
           "min_seeders": {
             "type": "integer",
             "format": "int64"
+          },
+          "movie_max_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "movie_min_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Size limits in MB: a movie, one episode, an album."
           },
           "name": {
             "type": "string"
@@ -34472,6 +34630,12 @@
             }
           },
           "rejected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
             "type": "array",
             "items": {
               "type": "string"
@@ -34711,6 +34875,7 @@
           "protocol",
           "title",
           "guid",
+          "priority",
           "info"
         ],
         "properties": {
@@ -34752,6 +34917,11 @@
               "null"
             ],
             "format": "int64"
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its indexer's priority, 1 (first) to 50: breaks ties between equal releases."
           },
           "protocol": {
             "type": "string",

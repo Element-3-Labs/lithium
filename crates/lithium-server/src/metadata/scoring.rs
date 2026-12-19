@@ -59,7 +59,7 @@ pub fn normalize(title: &str) -> String {
 }
 
 /// 0–1: 1 for the same letters, less for every edit needed (Levenshtein).
-fn similarity(a: &str, b: &str) -> f64 {
+pub(crate) fn similarity(a: &str, b: &str) -> f64 {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let longest = a.len().max(b.len());
     if longest == 0 {

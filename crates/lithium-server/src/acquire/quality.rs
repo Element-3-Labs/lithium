@@ -75,6 +75,20 @@ pub fn label(id: &str) -> String {
     }
 }
 
+/// The usual size of a quality, in MB per hour (low, high); none for unknown.
+pub fn usual_mb_per_hour(id: &str) -> Option<(i64, i64)> {
+    Some(match id {
+        "mp3" | "aac" | "mp3-v0" | "mp3-320" => (40, 400),
+        "flac" => (200, 3000),
+        "flac-24" => (500, 8000),
+        "unknown" => return None,
+        q if q.ends_with("2160p") => (4000, 50_000),
+        q if q.ends_with("1080p") => (1000, 20_000),
+        q if q.ends_with("720p") => (400, 8000),
+        _ => (150, 4000),
+    })
+}
+
 /// The quality of a parsed release.
 pub fn of(info: &ReleaseInfo) -> &'static str {
     // Music names an audio format and no picture ("WEB" is a common music source too).

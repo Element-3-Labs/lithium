@@ -8,7 +8,7 @@ use sqlx::types::Json as DbJson;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::acquire::decide::{PreferredTerm, ProfileRules};
+use crate::acquire::decide::{CODECS, HDR, PreferredTerm, ProfileRules};
 use crate::acquire::quality;
 use crate::api::session::is_unique_violation;
 use crate::auth::Admin;
@@ -24,13 +24,33 @@ pub struct QualityProfile {
     pub cutoff: String,
     #[schema(value_type = Vec<String>)]
     pub languages: DbJson<Vec<String>>,
-    pub min_mb_per_hour: Option<i64>,
-    pub max_mb_per_hour: Option<i64>,
+    /// Size limits in MB: a movie, one episode, an album.
+    pub movie_min_mb: Option<i64>,
+    pub movie_max_mb: Option<i64>,
+    pub episode_min_mb: Option<i64>,
+    pub episode_max_mb: Option<i64>,
+    pub album_min_mb: Option<i64>,
+    pub album_max_mb: Option<i64>,
     pub min_seeders: i64,
+    /// Automatic grabs need at least this confidence (0–100).
+    pub min_confidence: i64,
+    /// Hours to wait for a release at the cutoff once a fitting one appears.
+    pub delay_hours: i64,
+    pub max_age_days: Option<i64>,
     #[schema(value_type = Vec<PreferredTerm>)]
     pub preferred: DbJson<Vec<PreferredTerm>>,
     #[schema(value_type = Vec<String>)]
     pub rejected: DbJson<Vec<String>>,
+    #[schema(value_type = Vec<String>)]
+    pub required: DbJson<Vec<String>>,
+    #[schema(value_type = Vec<String>)]
+    pub groups_preferred: DbJson<Vec<String>>,
+    #[schema(value_type = Vec<String>)]
+    pub groups_blocked: DbJson<Vec<String>>,
+    #[schema(value_type = Vec<String>)]
+    pub codecs_blocked: DbJson<Vec<String>>,
+    #[schema(value_type = Vec<String>)]
+    pub hdr_blocked: DbJson<Vec<String>>,
     /// Libraries using it by default.
     pub used_by: i64,
 }
@@ -41,17 +61,30 @@ impl QualityProfile {
             qualities: self.qualities.0.clone(),
             cutoff: self.cutoff.clone(),
             languages: self.languages.0.clone(),
-            min_mb_per_hour: self.min_mb_per_hour,
-            max_mb_per_hour: self.max_mb_per_hour,
+            movie_min_mb: self.movie_min_mb,
+            movie_max_mb: self.movie_max_mb,
+            episode_min_mb: self.episode_min_mb,
+            episode_max_mb: self.episode_max_mb,
+            album_min_mb: self.album_min_mb,
+            album_max_mb: self.album_max_mb,
             min_seeders: self.min_seeders,
+            min_confidence: self.min_confidence,
+            delay_hours: self.delay_hours,
+            max_age_days: self.max_age_days,
             preferred: self.preferred.0.clone(),
             rejected: self.rejected.0.clone(),
+            required: self.required.0.clone(),
+            groups_preferred: self.groups_preferred.0.clone(),
+            groups_blocked: self.groups_blocked.0.clone(),
+            codecs_blocked: self.codecs_blocked.0.clone(),
+            hdr_blocked: self.hdr_blocked.0.clone(),
         }
     }
 }
 
-const COLUMNS: &str = "id, name, qualities, cutoff, languages, min_mb_per_hour, max_mb_per_hour, min_seeders,
-    preferred, rejected, (SELECT count(*) FROM libraries l WHERE l.quality_profile_id = quality_profiles.id) AS used_by";
+const COLUMNS: &str = "id, name, qualities, cutoff, languages, movie_min_mb, movie_max_mb, episode_min_mb,
+    episode_max_mb, album_min_mb, album_max_mb, min_seeders, min_confidence, delay_hours, max_age_days, preferred,
+    rejected, required, groups_preferred, groups_blocked, codecs_blocked, hdr_blocked, (SELECT count(*) FROM libraries l WHERE l.quality_profile_id = quality_profiles.id) AS used_by";
 
 /// A rung of the quality ladder, lowest first.
 #[derive(Debug, Serialize, ToSchema)]
@@ -69,18 +102,43 @@ pub struct ProfileInput {
     pub cutoff: String,
     #[serde(default)]
     pub languages: Vec<String>,
-    pub min_mb_per_hour: Option<i64>,
-    pub max_mb_per_hour: Option<i64>,
+    pub movie_min_mb: Option<i64>,
+    pub movie_max_mb: Option<i64>,
+    pub episode_min_mb: Option<i64>,
+    pub episode_max_mb: Option<i64>,
+    pub album_min_mb: Option<i64>,
+    pub album_max_mb: Option<i64>,
     #[serde(default = "one")]
     pub min_seeders: i64,
+    #[serde(default = "seventy")]
+    pub min_confidence: i64,
+    #[serde(default)]
+    pub delay_hours: i64,
+    pub max_age_days: Option<i64>,
     #[serde(default)]
     pub preferred: Vec<PreferredTerm>,
     #[serde(default)]
     pub rejected: Vec<String>,
+    #[serde(default)]
+    pub required: Vec<String>,
+    #[serde(default)]
+    pub groups_preferred: Vec<String>,
+    #[serde(default)]
+    pub groups_blocked: Vec<String>,
+    /// Ids: h264, hevc, av1, vc1, mpeg2, xvid.
+    #[serde(default)]
+    pub codecs_blocked: Vec<String>,
+    /// Ids: dv-only (Dolby Vision without HDR10), dv, hdr10plus, hlg.
+    #[serde(default)]
+    pub hdr_blocked: Vec<String>,
 }
 
 fn one() -> i64 {
     1
+}
+
+fn seventy() -> i64 {
+    70
 }
 
 fn validate(input: &ProfileInput) -> Result<(), ApiError> {
@@ -106,13 +164,45 @@ fn validate(input: &ProfileInput) -> Result<(), ApiError> {
     {
         return bad("languages are three-letter ISO 639-2 codes");
     }
-    if let (Some(min), Some(max)) = (input.min_mb_per_hour, input.max_mb_per_hour)
-        && min > max
-    {
-        return bad("the minimum size is larger than the maximum");
+    for (min, max) in [
+        (input.movie_min_mb, input.movie_max_mb),
+        (input.episode_min_mb, input.episode_max_mb),
+        (input.album_min_mb, input.album_max_mb),
+    ] {
+        if min.into_iter().chain(max).any(|mb| mb < 0) {
+            return bad("sizes can't be negative");
+        }
+        if let (Some(min), Some(max)) = (min, max)
+            && min > max
+        {
+            return bad("the minimum size is larger than the maximum");
+        }
     }
     if input.min_seeders < 0 {
         return bad("min_seeders can't be negative");
+    }
+    if !(0..=100).contains(&input.min_confidence) {
+        return bad("min_confidence must be 0 to 100");
+    }
+    if !(0..=720).contains(&input.delay_hours) {
+        return bad("delay_hours must be 0 to 720");
+    }
+    if input.max_age_days.is_some_and(|d| d < 1) {
+        return bad("max_age_days must be at least 1");
+    }
+    if input
+        .codecs_blocked
+        .iter()
+        .any(|c| !CODECS.iter().any(|(id, _)| id == c))
+    {
+        return bad("codecs_blocked must list known codec ids");
+    }
+    if input
+        .hdr_blocked
+        .iter()
+        .any(|h| !HDR.iter().any(|(id, _)| id == h))
+    {
+        return bad("hdr_blocked must list known HDR ids");
     }
     Ok(())
 }
@@ -129,6 +219,34 @@ pub async fn find(state: &AppState, id: i64) -> Result<QualityProfile, ApiError>
 
 fn json<T: Serialize>(value: &T) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "[]".into())
+}
+
+/// Binds a profile's fields, in the order the insert and the update list them.
+macro_rules! bind_profile {
+    ($query:expr, $input:expr) => {
+        $query
+            .bind($input.name.trim())
+            .bind(json(&$input.qualities))
+            .bind(&$input.cutoff)
+            .bind(json(&$input.languages))
+            .bind($input.movie_min_mb)
+            .bind($input.movie_max_mb)
+            .bind($input.episode_min_mb)
+            .bind($input.episode_max_mb)
+            .bind($input.album_min_mb)
+            .bind($input.album_max_mb)
+            .bind($input.min_seeders)
+            .bind($input.min_confidence)
+            .bind($input.delay_hours)
+            .bind($input.max_age_days)
+            .bind(json(&$input.preferred))
+            .bind(json(&$input.rejected))
+            .bind(json(&$input.required))
+            .bind(json(&$input.groups_preferred))
+            .bind(json(&$input.groups_blocked))
+            .bind(json(&$input.codecs_blocked))
+            .bind(json(&$input.hdr_blocked))
+    };
 }
 
 /// The quality ladder, lowest first.
@@ -173,23 +291,22 @@ pub async fn create(
     ApiJson(input): ApiJson<ProfileInput>,
 ) -> Result<(StatusCode, Json<QualityProfile>), ApiError> {
     validate(&input)?;
-    let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "INSERT INTO quality_profiles (name, qualities, cutoff, languages, min_mb_per_hour, max_mb_per_hour, min_seeders,
-                                       preferred, rejected, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
-    )))
-    .bind(input.name.trim())
-    .bind(json(&input.qualities))
-    .bind(&input.cutoff)
-    .bind(json(&input.languages))
-    .bind(input.min_mb_per_hour)
-    .bind(input.max_mb_per_hour)
-    .bind(input.min_seeders)
-    .bind(json(&input.preferred))
-    .bind(json(&input.rejected))
-    .fetch_one(&state.db)
-    .await
-    .map_err(|e| if is_unique_violation(&e) { ApiError::Conflict("a profile with this name exists".into()) } else { e.into() })?;
+    let query = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO quality_profiles (name, qualities, cutoff, languages, movie_min_mb, movie_max_mb, episode_min_mb,
+             episode_max_mb, album_min_mb, album_max_mb, min_seeders, min_confidence, delay_hours, max_age_days,
+             preferred, rejected, required, groups_preferred, groups_blocked, codecs_blocked, hdr_blocked, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+    )));
+    let id: i64 = bind_profile!(query, input)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|e| {
+            if is_unique_violation(&e) {
+                ApiError::Conflict("a profile with this name exists".into())
+            } else {
+                e.into()
+            }
+        })?;
     Ok((StatusCode::CREATED, Json(find(&state, id).await?)))
 }
 
@@ -205,23 +322,23 @@ pub async fn update(
 ) -> Result<Json<QualityProfile>, ApiError> {
     validate(&input)?;
     find(&state, id).await?;
-    sqlx::query(
-        "UPDATE quality_profiles SET name = ?, qualities = ?, cutoff = ?, languages = ?, min_mb_per_hour = ?,
-            max_mb_per_hour = ?, min_seeders = ?, preferred = ?, rejected = ? WHERE id = ?",
-    )
-    .bind(input.name.trim())
-    .bind(json(&input.qualities))
-    .bind(&input.cutoff)
-    .bind(json(&input.languages))
-    .bind(input.min_mb_per_hour)
-    .bind(input.max_mb_per_hour)
-    .bind(input.min_seeders)
-    .bind(json(&input.preferred))
-    .bind(json(&input.rejected))
-    .bind(id)
-    .execute(&state.db)
-    .await
-    .map_err(|e| if is_unique_violation(&e) { ApiError::Conflict("a profile with this name exists".into()) } else { e.into() })?;
+    let query = sqlx::query(
+        "UPDATE quality_profiles SET name = ?, qualities = ?, cutoff = ?, languages = ?, movie_min_mb = ?,
+            movie_max_mb = ?, episode_min_mb = ?, episode_max_mb = ?, album_min_mb = ?, album_max_mb = ?,
+            min_seeders = ?, min_confidence = ?, delay_hours = ?, max_age_days = ?, preferred = ?, rejected = ?,
+            required = ?, groups_preferred = ?, groups_blocked = ?, codecs_blocked = ?, hdr_blocked = ? WHERE id = ?",
+    );
+    bind_profile!(query, input)
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .map_err(|e| {
+            if is_unique_violation(&e) {
+                ApiError::Conflict("a profile with this name exists".into())
+            } else {
+                e.into()
+            }
+        })?;
     Ok(Json(find(&state, id).await?))
 }
 

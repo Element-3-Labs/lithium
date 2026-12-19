@@ -75,6 +75,8 @@ pub struct Wanted {
     pub profile_id: Option<i64>,
     /// Its library's indexers; none: every one.
     pub indexer_ids: Option<DbJson<Vec<i64>>>,
+    /// Movies: the original and alternative titles (TMDB), for matching release names.
+    pub alt_titles: DbJson<Vec<String>>,
 }
 
 impl Wanted {
@@ -87,7 +89,7 @@ impl Wanted {
 pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.provider_id, w.title, w.year,
     w.external_ids, w.poster_url, w.quality_profile_id, w.monitor, w.added_at, w.refreshed_at,
     w.cinema_date, w.digital_date, w.physical_date, w.release_date, w.artist,
-    coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id, l.indexer_ids";
+    coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id, l.indexer_ids, w.alt_titles";
 pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
 
 pub async fn find(db: &SqlitePool, id: i64) -> Result<Option<Wanted>> {
@@ -370,34 +372,9 @@ pub fn normalize(title: &str) -> String {
         .collect()
 }
 
-/// Whether a release names this entry: same title, and a year within one for movies. An album's
-/// release starts with the artist and contains the album's title.
+/// Whether a release may name this entry: its title is at least close (the rest is its confidence).
 fn names(info: &ReleaseInfo, wanted: &Wanted) -> bool {
-    let wanted_title = normalize(&wanted.title);
-    if wanted.kind == "album" {
-        let found = normalize(&info.title);
-        let artist = normalize(wanted.artist.as_deref().unwrap_or_default());
-        return !artist.is_empty()
-            && !wanted_title.is_empty()
-            && found.starts_with(&artist)
-            && found[artist.len()..].contains(&wanted_title);
-    }
-    let mut title = normalize(&info.title);
-    // "Show 2019 S01E01" parses the year into the title for some names.
-    if let Some(year) = wanted.year {
-        title = title
-            .strip_suffix(&year.to_string())
-            .map(str::to_owned)
-            .unwrap_or(title);
-    }
-    if title != wanted_title {
-        return false;
-    }
-    match (wanted.kind.as_str(), info.year, wanted.year) {
-        ("movie", Some(found), Some(year)) => (found - year).abs() <= 1,
-        ("movie", None, _) => false,
-        _ => true,
-    }
+    super::confidence::title(info, wanted).0 > 0
 }
 
 /// What a release would be grabbed for: `None` for a movie, `(season, [])` for a pack.
@@ -409,7 +386,62 @@ fn release_target(info: &ReleaseInfo, kind: &str) -> Option<Option<(i64, Vec<i64
     }
 }
 
-/// Picks the best accepted release and starts its download. Returns its title.
+/// The key of a wait for a better release: '' for a movie or album, 'S1' a pack, 'S1E2' episodes.
+pub fn wait_key(target: &Option<(i64, Vec<i64>)>) -> String {
+    match target {
+        None => String::new(),
+        Some((season, episodes)) => episodes
+            .iter()
+            .fold(format!("S{season}"), |key, e| format!("{key}E{e}")),
+    }
+}
+
+/// Minutes left to wait for a better release for a target, `hours` after the first fitting one
+/// appeared; `start` records that moment now if it isn't yet. None: no wait (any more).
+pub async fn wait_left(
+    db: &SqlitePool,
+    wanted_id: i64,
+    key: &str,
+    hours: i64,
+    start: bool,
+) -> Result<Option<i64>> {
+    if hours <= 0 {
+        return Ok(None);
+    }
+    if start {
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT OR IGNORE INTO release_waits (wanted_id, target, first_seen) VALUES (?, ?, {NOW})"
+        )))
+        .bind(wanted_id)
+        .bind(key)
+        .execute(db)
+        .await?;
+    }
+    let left: Option<f64> = sqlx::query_scalar(
+        "SELECT (julianday(first_seen) + ? / 24.0 - julianday('now')) * 1440 FROM release_waits
+         WHERE wanted_id = ? AND target = ?",
+    )
+    .bind(hours)
+    .bind(wanted_id)
+    .bind(key)
+    .fetch_optional(db)
+    .await?;
+    Ok(left.filter(|m| *m > 0.0).map(|m| m.ceil() as i64))
+}
+
+/// A show's known (season, episode) pairs.
+pub async fn known_episodes(db: &SqlitePool, wanted_id: i64) -> Result<Vec<(i64, i64)>> {
+    Ok(
+        sqlx::query_as("SELECT season, episode FROM wanted_episodes WHERE wanted_id = ?")
+            .bind(wanted_id)
+            .fetch_all(db)
+            .await?,
+    )
+}
+
+/// Picks the best accepted release and starts its download. Returns its title. Below the cutoff,
+/// it first waits the profile's hours for a better one, unless a person asked (`Origin::Direct`).
+#[allow(clippy::too_many_arguments)]
 async fn grab_best(
     state: &AppState,
     wanted: &Wanted,
@@ -418,18 +450,15 @@ async fn grab_best(
     releases: Vec<Release>,
     target: Option<(i64, Vec<i64>)>,
     episode_count: i64,
+    origin: Origin,
 ) -> Result<Option<String>> {
-    let runtime = if wanted.kind == "movie" {
-        110
-    } else {
-        45 * episode_count.max(1)
-    };
     let existing = existing
         .filter(|q| *q != "unknown")
         .map(|quality| Existing {
             quality,
             proper: false,
         });
+    let episodes = known_episodes(&state.db, wanted.id).await?;
     let mut judged: Vec<(i64, Release)> = Vec::new();
     for release in releases {
         if release.protocol != "torrent" || release.download.is_none() {
@@ -448,12 +477,36 @@ async fn grab_best(
         if tried {
             continue;
         }
-        let decision = decide::evaluate(&release, rules, runtime, existing);
+        let confidence =
+            super::confidence::confidence(&release.info, release.size, wanted, &episodes).score;
+        let decision = decide::evaluate(
+            &release,
+            rules,
+            &wanted.kind,
+            episode_count,
+            Some(confidence),
+            existing,
+        );
         if decision.accepted {
             judged.push((decision.score, release));
         }
     }
     judged.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    let key = wait_key(&target);
+    if let Some((_, best)) = judged.first()
+        && origin != Origin::Direct
+        && quality::rank(quality::of(&best.info)) < quality::rank(&rules.cutoff)
+        && wait_left(&state.db, wanted.id, &key, rules.delay_hours, true)
+            .await?
+            .is_some()
+    {
+        info!(
+            wanted = wanted.title,
+            release = best.title,
+            "waiting for a better release"
+        );
+        return Ok(None);
+    }
     for (_, release) in judged {
         let link = release.download.clone().expect("filtered");
         let (source, torrent) =
@@ -482,6 +535,11 @@ async fn grab_best(
         match state.torrents.add(new).await {
             Ok(_) => {
                 info!(wanted = wanted.title, release = release.title, "grabbed");
+                sqlx::query("DELETE FROM release_waits WHERE wanted_id = ? AND target = ?")
+                    .bind(wanted.id)
+                    .bind(&key)
+                    .execute(&state.db)
+                    .await?;
                 state
                     .events
                     .publish("wanted.changed", serde_json::json!({ "id": wanted.id }));
@@ -581,6 +639,7 @@ pub async fn search_entry(
                 releases,
                 None,
                 1,
+                origin,
             )
             .await?,
         );
@@ -626,6 +685,7 @@ pub async fn search_entry(
                 packs,
                 Some((season, Vec::new())),
                 count,
+                origin,
             )
             .await?
             {
@@ -654,6 +714,7 @@ pub async fn search_entry(
                     releases,
                     target,
                     1,
+                    origin,
                 )
                 .await?,
             );
@@ -756,6 +817,7 @@ pub async fn rss(state: &AppState) -> Result<usize> {
                     group,
                     target,
                     count,
+                    Origin::Automatic,
                 )
                 .await?
                 .is_some()
@@ -883,18 +945,30 @@ pub async fn refresh_movie(state: &AppState, wanted_id: i64) -> Result<()> {
     let http = &state.metadata.http;
     let movie =
         crate::metadata::tmdb::movie(http, &key, &settings.language, &wanted.provider_id).await?;
+    // Release names may use the original title or another country's.
+    let mut alt_titles: Vec<String> = movie
+        .iter()
+        .filter_map(|m| m.original_title.clone())
+        .collect();
+    match crate::metadata::tmdb::alternative_titles(http, &key, &wanted.provider_id).await {
+        Ok(titles) => alt_titles.extend(titles),
+        Err(e) => warn!(error = format!("{e:#}"), "alternative titles not fetched"),
+    }
+    alt_titles.sort();
+    alt_titles.dedup();
     let region = crate::metadata::tmdb::region(&settings.language);
     let dates =
         crate::metadata::tmdb::release_dates(http, &key, &wanted.provider_id, &region).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE wanted SET title = coalesce(?, title), poster_url = coalesce(?, poster_url),
-            cinema_date = ?, digital_date = ?, physical_date = ?, refreshed_at = {NOW} WHERE id = ?"
+            cinema_date = ?, digital_date = ?, physical_date = ?, alt_titles = ?, refreshed_at = {NOW} WHERE id = ?"
     )))
     .bind(movie.as_ref().map(|m| &m.title))
     .bind(movie.as_ref().and_then(|m| m.poster_url.as_ref()))
     .bind(dates.cinema)
     .bind(dates.digital)
     .bind(dates.physical)
+    .bind(DbJson(&alt_titles))
     .bind(wanted_id)
     .execute(&state.db)
     .await?;
@@ -1157,6 +1231,7 @@ mod tests {
             artist: None,
             profile_id: None,
             indexer_ids: None,
+            alt_titles: DbJson(Vec::new()),
         }
     }
 
@@ -1169,14 +1244,6 @@ mod tests {
         ));
         assert!(names(
             &release::parse("Spider-Man.Into.the.Spider-Verse.2019.1080p.WEB-DL"),
-            &movie
-        ));
-        assert!(!names(
-            &release::parse("Spider-Man.Into.the.Spider-Verse.2014.1080p.WEB-DL"),
-            &movie
-        ));
-        assert!(!names(
-            &release::parse("Spider-Man.Into.the.Spider-Verse.1080p.WEB-DL"),
             &movie
         ));
         assert!(!names(

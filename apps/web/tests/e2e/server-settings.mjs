@@ -189,14 +189,23 @@ async function run(name) {
   await section.getByRole('button', { name: 'New profile' }).click()
   const editor = page.getByRole('region', { name: 'New profile', exact: true })
   await editor.getByLabel('Name').fill(`E2E ${name}`)
-  await editor.getByLabel('Smallest (MB per hour)').fill('5000')
-  await editor.getByLabel('Largest (MB per hour)').fill('1000')
+  await editor.getByLabel('Smallest movie').fill('5')
+  await editor.getByLabel('Largest movie').fill('1')
   await editor.getByRole('button', { name: 'Save profile' }).click()
   await editor.getByRole('alert').filter({ hasText: 'The minimum size is larger than the maximum.' }).waitFor()
 
   step('Release rules: saved, kept after a reload, removed')
-  await editor.getByLabel('Largest (MB per hour)').fill('8000')
+  await editor.getByLabel('Largest movie').fill('8')
+  await editor.getByLabel('Smallest episode').fill('0.3')
   await editor.getByLabel('Rejected words').fill('HC, Hardcoded')
+  await editor.getByLabel('Required words').fill('MULTi, VOSTFR')
+  await editor.getByLabel('Blocked release groups').fill('YIFY')
+  await editor.getByRole('checkbox', { name: 'AV1', exact: true }).check()
+  await editor.getByRole('checkbox', { name: 'Dolby Vision without HDR10', exact: true }).check()
+  await editor.getByLabel('Grab on its own from a confidence of').fill('80')
+  await editor.getByLabel('Wait for a better release (hours)').fill('6')
+  await editor.getByLabel('Skip releases older than (days)').fill('365')
+  await page.screenshot({ path: `${out}/settings-quality-${name}.png`, fullPage: true })
   await editor.getByRole('button', { name: 'Save profile' }).click()
   await editor.waitFor({ state: 'detached' })
   await load(() => page.reload(), '/quality-profiles')
@@ -204,7 +213,16 @@ async function run(name) {
   const profile = section.getByRole('listitem').filter({ hasText: `E2E ${name}` })
   await profile.getByText(/stops at/).waitFor()
   const saved = (await api('GET', '/quality-profiles')).body.find((p) => p.name === `E2E ${name}`)
-  if (saved?.min_mb_per_hour !== 5000 || saved?.max_mb_per_hour !== 8000 || saved?.rejected.join() !== 'HC,Hardcoded') fail(`the profile was saved as ${JSON.stringify(saved)}`)
+  const expected = { movie_min_mb: 5120, movie_max_mb: 8192, episode_min_mb: 307, episode_max_mb: null, rejected: 'HC,Hardcoded', required: 'MULTi,VOSTFR', groups_blocked: 'YIFY', codecs_blocked: 'av1', hdr_blocked: 'dv-only', min_confidence: 80, delay_hours: 6, max_age_days: 365 }
+  for (const [field, value] of Object.entries(expected)) {
+    const got = Array.isArray(saved?.[field]) ? saved[field].join() : saved?.[field]
+    if (got !== value) fail(`${field} was saved as ${JSON.stringify(got)}, not ${JSON.stringify(value)}`)
+  }
+  // Opened again, the sizes read back in GB.
+  await profile.getByRole('button', { name: 'Edit' }).click()
+  const reopened = page.getByRole('region', { name: `Edit E2E ${name}`, exact: true })
+  if ((await reopened.getByLabel('Largest movie').inputValue()) !== '8') fail('the largest movie size reads back wrong')
+  await reopened.getByRole('button', { name: 'Cancel' }).click()
   await profile.getByRole('button', { name: 'Remove', exact: true }).click()
   await profile.waitFor({ state: 'detached' })
 

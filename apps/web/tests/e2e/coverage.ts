@@ -93,6 +93,7 @@ export const coverage: Record<string, Coverage> = {
   'Episode monitoring': ['wanted-episodes'],
   'Quality profiles': ['release-to-library'],
   'Decisions explained': ['release-to-library'],
+  'Confidence score': ['release-to-library'],
   'Sources you choose': ['indexer-catalog'],
   'Safe imports': ['release-to-library'],
   'Grab the best match': ['grab'],

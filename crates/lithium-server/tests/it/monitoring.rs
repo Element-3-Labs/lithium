@@ -28,7 +28,7 @@ async fn torrents() -> &'static HashMap<char, (Vec<u8>, String)> {
             let dir = tempfile::tempdir().unwrap();
             let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
             let mut out = HashMap::new();
-            for c in "abcdef1237".chars() {
+            for c in "abcdefg1237".chars() {
                 let file = dir.path().join(format!("{c}.mkv"));
                 std::fs::write(&file, c.to_string().repeat(1000)).unwrap();
                 let options = librqbit::CreateTorrentOptions {
@@ -92,6 +92,7 @@ async fn torznab(
             ("The.Matrix.1999.720p.HDTV.x264-OLD", 'a', 4 * GB),
             ("The.Matrix.1999.1080p.BluRay.x264-GRP", 'b', 8 * GB),
             ("The.Matrix.Reloaded.2003.1080p.BluRay.x264-GRP", 'c', 8 * GB),
+            ("The.Matrx.1999.1080p.WEB-DL.x264-TYPO", 'g', 6 * GB),
         ]),
         (Some("search"), _, _) if q.get("cat").map(String::as_str) == Some("3000") => feed(&[
             ("Sia - 1000 Forms of Fear (2014) [MP3 320]", 'a', 150_000_000),
@@ -643,7 +644,7 @@ async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
         )
         .await;
     let releases = releases.as_array().unwrap();
-    assert_eq!(releases.len(), 3);
+    assert_eq!(releases.len(), 4);
     let old = releases
         .iter()
         .find(|r| r["info_hash"] == hash('a'))
@@ -677,6 +678,162 @@ async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
     let downloads = f.downloads().await;
     assert_eq!(downloads.len(), 1);
     assert!(downloads[0]["wanted_id"].is_null());
+}
+
+#[tokio::test]
+async fn release_rules_decide_what_is_grabbed_on_its_own() {
+    use lithium_server::acquire::monitor::Job;
+    let owned = fixture(true).await;
+    let f = &owned;
+    let (_, entry) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let id = entry["id"].as_i64().unwrap();
+    let automatic = || async {
+        f.state.monitor.request(&f.state, Job::Entry(id));
+        f.state.monitor.wait_idle().await;
+        f.downloads().await
+    };
+    let remove_downloads = || async {
+        for d in f.downloads().await {
+            let uri = format!("/api/v1/downloads/{}", d["id"]);
+            assert_eq!(
+                f.send(Method::DELETE, &uri, None).await.0,
+                StatusCode::NO_CONTENT
+            );
+        }
+    };
+
+    // The per-hour limits of the default profile became sizes (× 110 min a movie, × 45 an episode).
+    let (_, profiles) = f.send(Method::GET, "/api/v1/quality-profiles", None).await;
+    let any_hd = profiles
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "Any HD")
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (
+            &any_hd["movie_min_mb"],
+            &any_hd["movie_max_mb"],
+            &any_hd["episode_min_mb"],
+            &any_hd["episode_max_mb"]
+        ),
+        (&json!(550), &json!(36666), &json!(225), &json!(15000))
+    );
+    assert_eq!(any_hd["min_confidence"], 70);
+    assert_eq!(any_hd["delay_hours"], 0);
+    let uri = format!("/api/v1/quality-profiles/{}", any_hd["id"]);
+    let set = |changes: Value| {
+        let mut body = any_hd.clone();
+        for (k, v) in changes.as_object().unwrap() {
+            body[k] = v.clone();
+        }
+        let uri = uri.clone();
+        async move { f.send(Method::PUT, &uri, Some(body)).await }
+    };
+    for bad in [
+        json!({ "movie_min_mb": 5000, "movie_max_mb": 4000 }),
+        json!({ "episode_min_mb": -1 }),
+        json!({ "min_confidence": 101 }),
+        json!({ "codecs_blocked": ["mp4"] }),
+        json!({ "hdr_blocked": ["hdr12"] }),
+        json!({ "max_age_days": 0 }),
+    ] {
+        assert_eq!(set(bad.clone()).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    // A movie size minimum and a blocked group leave nothing to grab; the list says why.
+    let (status, saved) = set(json!({ "movie_min_mb": 5000, "groups_blocked": ["GRP"], "codecs_blocked": ["xvid"], "required": [] })).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["groups_blocked"], json!(["GRP"]));
+    assert!(automatic().await.is_empty());
+    let (_, releases) = f
+        .send(Method::GET, &format!("/api/v1/wanted/{id}/releases"), None)
+        .await;
+    let release = |c: char| {
+        releases
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["info_hash"] == hash(c))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        release('a')["decision"]["rejections"],
+        json!(["Too small for a movie (3.7 GB, at least 4.9 GB)"])
+    );
+    assert_eq!(
+        release('b')["decision"]["rejections"],
+        json!(["Release group GRP is blocked"])
+    );
+    assert_eq!(release('b')["confidence"], 100);
+    assert_eq!(
+        release('b')["confidence_reasons"],
+        json!([
+            "title matches",
+            "year matches",
+            "size fits",
+            "not an episode"
+        ])
+    );
+    // A close spelling stays below the default minimum.
+    assert_eq!(release('g')["confidence"], 65);
+    assert_eq!(
+        release('g')["decision"]["rejections"],
+        json!(["Not sure it's this title (confidence 65, needs 70)"])
+    );
+    assert!(release('c')["confidence"].as_i64().unwrap() < 70);
+
+    // A lower minimum takes the misspelled release.
+    set(json!({ "groups_blocked": ["GRP"], "min_confidence": 60 })).await;
+    let grabbed = automatic().await;
+    assert_eq!(grabbed.len(), 1);
+    assert_eq!(grabbed[0]["info_hash"], hash('g'));
+    remove_downloads().await;
+
+    // Waiting for a better release: the 720p, below the cutoff, waits two hours on its own…
+    let (status, _) = set(json!({ "groups_blocked": ["GRP"], "delay_hours": 2 })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(automatic().await.is_empty());
+    let (_, releases) = f
+        .send(Method::GET, &format!("/api/v1/wanted/{id}/releases"), None)
+        .await;
+    let waiting = releases
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["info_hash"] == hash('a'))
+        .unwrap();
+    assert_eq!(
+        waiting["decision"]["rejections"],
+        json!(["Waiting for a better release: 2 h 0 min left"]),
+        "{waiting}"
+    );
+    // …and is taken once the wait is over.
+    sqlx::query(
+        "UPDATE release_waits SET first_seen = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-3 hours')",
+    )
+    .execute(&f.state.db)
+    .await
+    .unwrap();
+    let grabbed = automatic().await;
+    assert_eq!(grabbed.len(), 1);
+    assert_eq!(grabbed[0]["info_hash"], hash('a'));
+    // A person's Search now doesn't wait.
+    remove_downloads().await;
+    assert!(automatic().await.is_empty(), "a new wait started");
+    let (status, outcome) = f
+        .send(Method::POST, &format!("/api/v1/wanted/{id}/search"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        outcome["grabbed"].as_array().map(Vec::len),
+        Some(1),
+        "{outcome}"
+    );
 }
 
 #[tokio::test]

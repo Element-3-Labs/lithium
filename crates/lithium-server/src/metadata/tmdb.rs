@@ -27,6 +27,7 @@ struct SearchResult {
 struct Movie {
     id: i64,
     title: String,
+    original_title: Option<String>,
     overview: Option<String>,
     release_date: Option<String>,
     #[serde(default)]
@@ -244,6 +245,7 @@ pub async fn movie(http: &Http, key: &str, language: &str, id: &str) -> Result<O
             |path: Option<String>| non_empty(path).map(|p| format!("{}{p}", http.urls.tmdb_images));
         Matched {
             provider_id: m.id.to_string(),
+            original_title: non_empty(m.original_title).filter(|o| *o != m.title),
             title: m.title,
             year: release.as_deref().and_then(|d| d.get(..4)?.parse().ok()),
             overview: non_empty(m.overview),
@@ -255,6 +257,33 @@ pub async fn movie(http: &Http, key: &str, language: &str, id: &str) -> Result<O
             ..Default::default()
         }
     }))
+}
+
+/// A movie's alternative titles (other countries, working titles).
+pub async fn alternative_titles(http: &Http, key: &str, id: &str) -> Result<Vec<String>> {
+    #[derive(Deserialize)]
+    struct Titles {
+        #[serde(default)]
+        titles: Vec<Title>,
+    }
+    #[derive(Deserialize)]
+    struct Title {
+        title: String,
+    }
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(Vec::new());
+    };
+    let found: Option<Titles> = http
+        .json(get(
+            http,
+            key,
+            &format!("/movie/{id}/alternative_titles"),
+            "en-US",
+        ))
+        .await?;
+    Ok(found
+        .map(|t| t.titles.into_iter().map(|t| t.title).collect())
+        .unwrap_or_default())
 }
 
 #[derive(Deserialize)]

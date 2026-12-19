@@ -87,7 +87,7 @@ export async function swarm() {
      * A feed entry for `torrent`, named after its file. It says 2 GB: the few MB these films weigh would be
      * refused as too small. Given another `title`, it stands for another torrent.
      */
-    release: (torrent, { title, seeders = 5 } = {}) => ({ title: title ?? torrent.name.replace(/\.\w+$/, ''), seeders, size: 2e9, hash: title ? sha1(title).toString('hex') : torrent.hash, link: torrent.link }),
+    release: (torrent, { title, seeders = 5, size = 2e9 } = {}) => ({ title: title ?? torrent.name.replace(/\.\w+$/, ''), seeders, size, hash: title ? sha1(title).toString('hex') : torrent.hash, link: torrent.link }),
     /** From now on, the tracker says the seeder has this torrent. */
     announce: (torrent, port) => peers.set(torrent.hash, port),
   })

@@ -20,6 +20,8 @@ sections:
     points:
       - Ready-made profiles that work out of the box
       - Every rule and reason in plain view
+      - A confidence score on each release, so only the right movie, show or album is taken on its own
+      - Sizes per movie, episode and album, release groups, codecs, required words, and a wait for a better release
       - Each person picks the languages they want, for each source and streaming library
   - heading: Downloads built in
     body: Lithium includes its own download client, so there's nothing else to install. A video can even start playing while it's still downloading. See everything it does on the Downloads page.

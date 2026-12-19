@@ -21,15 +21,51 @@ type Form = {
   qualities: string[]
   cutoff: string
   languages: string[]
-  min_mb_per_hour: number | null
-  max_mb_per_hour: number | null
+  /** Sizes in GB, as typed ('' for no limit). */
+  sizes: Record<SizeKey, string>
   min_seeders: number
+  min_confidence: number
+  delay_hours: number
+  max_age_days: number | null
   preferred: string
   rejected: string
+  required: string
+  groups_preferred: string
+  groups_blocked: string
+  codecs_blocked: string[]
+  hdr_blocked: string[]
 }
+
+type SizeKey = 'movie_min_mb' | 'movie_max_mb' | 'episode_min_mb' | 'episode_max_mb' | 'album_min_mb' | 'album_max_mb'
+const SIZES: { kind: string; min: SizeKey; max: SizeKey }[] = [
+  { kind: 'movie', min: 'movie_min_mb', max: 'movie_max_mb' },
+  { kind: 'episode', min: 'episode_min_mb', max: 'episode_max_mb' },
+  { kind: 'album', min: 'album_min_mb', max: 'album_max_mb' },
+]
+const CODECS: [string, string][] = [
+  ['h264', 'H.264'],
+  ['hevc', 'HEVC'],
+  ['av1', 'AV1'],
+  ['vc1', 'VC-1'],
+  ['mpeg2', 'MPEG-2'],
+  ['xvid', 'Xvid'],
+]
+const HDR: [string, string][] = [
+  ['dv-only', 'Dolby Vision without HDR10'],
+  ['dv', 'Dolby Vision'],
+  ['hdr10plus', 'HDR10+'],
+  ['hlg', 'HLG'],
+]
 
 const toggled = (list: string[], value: string, on: boolean) => (on ? [...list, value] : list.filter((v) => v !== value))
 const numberOrNull = (v: string) => (v === '' ? null : Number(v))
+const words = (v: string) =>
+  v
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+const gb = (mb: number | null | undefined) => (mb == null ? '' : String(Math.round((mb / 1024) * 10) / 10))
+const mb = (gb: string) => (gb.trim() === '' ? null : Math.round(Number(gb) * 1024))
 
 /** A group of a profile's rules, under its heading. */
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -54,11 +90,18 @@ export default function Page() {
     qualities: [],
     cutoff: '',
     languages: [],
-    min_mb_per_hour: null,
-    max_mb_per_hour: null,
+    sizes: { movie_min_mb: '', movie_max_mb: '', episode_min_mb: '', episode_max_mb: '', album_min_mb: '', album_max_mb: '' },
     min_seeders: 1,
+    min_confidence: 70,
+    delay_hours: 0,
+    max_age_days: null,
     preferred: '',
     rejected: '',
+    required: '',
+    groups_preferred: '',
+    groups_blocked: '',
+    codecs_blocked: [],
+    hdr_blocked: [],
   })
   const label = (id: string) => ladder.find((q) => q.id === id)?.label ?? id
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
@@ -79,11 +122,18 @@ export default function Page() {
       qualities: [...(p?.qualities ?? ['webdl-1080p', 'bluray-1080p'])],
       cutoff: p?.cutoff ?? 'bluray-1080p',
       languages: [...(p?.languages ?? [])],
-      min_mb_per_hour: p?.min_mb_per_hour ?? null,
-      max_mb_per_hour: p?.max_mb_per_hour ?? null,
+      sizes: Object.fromEntries(SIZES.flatMap((s) => [s.min, s.max]).map((key) => [key, gb(p?.[key])])) as Form['sizes'],
       min_seeders: p?.min_seeders ?? 1,
+      min_confidence: p?.min_confidence ?? 70,
+      delay_hours: p?.delay_hours ?? 0,
+      max_age_days: p?.max_age_days ?? null,
       preferred: (p?.preferred ?? []).map((t) => `${t.term} = ${t.score}`).join('\n'),
       rejected: (p?.rejected ?? []).join(', '),
+      required: (p?.required ?? []).join(', '),
+      groups_preferred: (p?.groups_preferred ?? []).join(', '),
+      groups_blocked: (p?.groups_blocked ?? []).join(', '),
+      codecs_blocked: [...(p?.codecs_blocked ?? [])],
+      hdr_blocked: [...(p?.hdr_blocked ?? [])],
     })
     setError('')
     setEditing(profile)
@@ -101,18 +151,20 @@ export default function Page() {
 
   async function save() {
     setError('')
+    const { sizes, ...rest } = form
     const body = {
-      ...form,
+      ...rest,
+      ...(Object.fromEntries(Object.entries(sizes).map(([key, value]) => [key, mb(value)])) as Record<SizeKey, number | null>),
       qualities: allowedInOrder.map((q) => q.id),
       preferred: form.preferred
         .split('\n')
         .map((line) => line.split('='))
         .filter(([term]) => term?.trim())
         .map(([term, score]) => ({ term: term!.trim(), score: Number(score ?? 10) || 10 })),
-      rejected: form.rejected
-        .split(',')
-        .map((t) => t.trim())
-        .filter(Boolean),
+      rejected: words(form.rejected),
+      required: words(form.required),
+      groups_preferred: words(form.groups_preferred),
+      groups_blocked: words(form.groups_blocked),
     }
     try {
       if (editing === 'new') await unwrap(api().POST('/api/v1/quality-profiles', { body }))
@@ -136,7 +188,7 @@ export default function Page() {
   const allowedInOrder = ladder.filter((q) => form.qualities.includes(q.id))
 
   return (
-    <ServerSettingsLayout title="Release rules" description="Each library follows one set of rules for what Lithium grabs: which qualities and audio languages, how big, and when a file is good enough to stop upgrading." cards>
+    <ServerSettingsLayout title="Release rules" description="Each library follows one set of rules for what Lithium grabs on its own: which qualities and audio languages, how big, how sure it must be of the title, and when a file is good enough to stop upgrading." cards>
       <CardGrid>
       <SettingsSection icon={ListChecks} title="Profiles" status={`${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}`} defaultOpen>
       <ul className="flex flex-col gap-2">
@@ -169,7 +221,7 @@ export default function Page() {
       </SettingsSection>
 
       {editing && (
-        <SettingsSection key={editing === 'new' ? 'new' : editing.id} icon={Pencil} title={editing === 'new' ? 'New profile' : `Edit ${editing.name}`} status="Qualities, languages, sizes" defaultOpen>
+        <SettingsSection key={editing === 'new' ? 'new' : editing.id} icon={Pencil} title={editing === 'new' ? 'New profile' : `Edit ${editing.name}`} status="Qualities, sizes, confidence, words" defaultOpen>
         <form
           className="flex flex-col gap-6"
           onSubmit={(e) => {
@@ -221,36 +273,52 @@ export default function Page() {
           />
           </Section>
           <Section id="rules-size" title="Size and seeders">
-          <div className="flex flex-wrap gap-4">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="profile-min">Smallest (MB per hour)</Label>
-              <Input
-                id="profile-min"
-                value={form.min_mb_per_hour ?? ''}
-                type="number"
-                min="0"
-                className="h-11 w-44"
-                onChange={(e) => set({ min_mb_per_hour: numberOrNull(e.target.value) })}
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="profile-max">Largest (MB per hour)</Label>
-              <Input
-                id="profile-max"
-                value={form.max_mb_per_hour ?? ''}
-                type="number"
-                min="0"
-                className="h-11 w-44"
-                onChange={(e) => set({ max_mb_per_hour: numberOrNull(e.target.value) })}
-              />
-            </div>
+          <p className="text-sm text-muted-foreground">In GB, each optional. A season pack is judged per episode.</p>
+          <div className="grid w-fit grid-cols-1 gap-4 sm:grid-cols-2">
+            {SIZES.map(({ kind, min, max }) =>
+              [min, max].map((key) => (
+                <div key={key} className="flex flex-col gap-2">
+                  <Label htmlFor={`profile-${key}`}>
+                    {key === min ? 'Smallest' : 'Largest'} {kind}
+                  </Label>
+                  <Input
+                    id={`profile-${key}`}
+                    value={form.sizes[key]}
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    inputMode="decimal"
+                    className="h-11 w-44"
+                    onChange={(e) => set({ sizes: { ...form.sizes, [key]: e.target.value } })}
+                  />
+                </div>
+              )),
+            )}
             <div className="flex flex-col gap-2">
               <Label htmlFor="profile-seeders">Fewest seeders</Label>
-              <Input id="profile-seeders" value={form.min_seeders} onChange={(e) => set({ min_seeders: Number(e.target.value) })} type="number" min="0" className="h-11 w-32" />
+              <Input id="profile-seeders" value={form.min_seeders} onChange={(e) => set({ min_seeders: Number(e.target.value) })} type="number" min="0" className="h-11 w-44" />
             </div>
           </div>
           </Section>
-          <Section id="rules-words" title="Words">
+          <Section id="rules-match" title="Match">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="profile-confidence">Grab on its own from a confidence of</Label>
+            <Input
+              id="profile-confidence"
+              value={form.min_confidence}
+              onChange={(e) => set({ min_confidence: Number(e.target.value) })}
+              type="number"
+              min="0"
+              max="100"
+              className="h-11 w-32"
+              aria-describedby="profile-confidence-help"
+            />
+            <p id="profile-confidence-help" className="max-w-prose text-sm text-muted-foreground">
+              Confidence (0 to 100) is how sure Lithium is that a release is the title you want: its name and year, its size for the runtime, and its season and episode. You can still grab any release by hand.
+            </p>
+          </div>
+          </Section>
+          <Section id="rules-words" title="Words and groups">
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-preferred">
               Preferred words <span className="font-normal text-muted-foreground">(one per line, “word = points”)</span>
@@ -263,12 +331,75 @@ export default function Page() {
               placeholder={'Atmos = 30\nHDR10+ = 20'}
             />
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="profile-rejected">
-              Rejected words <span className="font-normal text-muted-foreground">(comma separated)</span>
-            </Label>
-            <Input id="profile-rejected" value={form.rejected} onChange={(e) => set({ rejected: e.target.value })} placeholder="HC, Hardcoded" className="h-11" />
+          {(
+            [
+              ['rejected', 'Rejected words', 'HC, Hardcoded'],
+              ['required', 'Required words', 'MULTi, VOSTFR', 'at least one'],
+              ['groups_preferred', 'Preferred release groups', 'NTb, FLUX'],
+              ['groups_blocked', 'Blocked release groups', 'YIFY'],
+            ] as const
+          ).map(([key, title, placeholder, note]) => (
+            <div key={key} className="flex flex-col gap-2">
+              <Label htmlFor={`profile-${key}`}>
+                {title} <span className="font-normal text-muted-foreground">(comma separated{note ? `, ${note}` : ''})</span>
+              </Label>
+              <Input id={`profile-${key}`} value={form[key]} onChange={(e) => set({ [key]: e.target.value })} placeholder={placeholder} className="h-11" />
+            </div>
+          ))}
+          </Section>
+          <Section id="rules-formats" title="Formats">
+          {(
+            [
+              ['codecs_blocked', 'Blocked codecs', CODECS],
+              ['hdr_blocked', 'Blocked HDR', HDR],
+            ] as const
+          ).map(([key, legend, options]) => (
+            <fieldset key={key} className="flex flex-col gap-1">
+              <legend className="mb-2 text-sm font-medium">{legend}</legend>
+              {options.map(([id, name]) => (
+                <label key={id} className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-1.5">
+                  <input
+                    type="checkbox"
+                    checked={form[key].includes(id)}
+                    onChange={(e) => set({ [key]: toggled(form[key], id, e.target.checked) })}
+                    className="size-4 accent-[var(--primary)]"
+                  />
+                  {name}
+                </label>
+              ))}
+            </fieldset>
+          ))}
+          </Section>
+          <Section id="rules-timing" title="Timing">
+          <div className="flex flex-wrap gap-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="profile-delay">Wait for a better release (hours)</Label>
+              <Input
+                id="profile-delay"
+                value={form.delay_hours}
+                onChange={(e) => set({ delay_hours: Number(e.target.value) })}
+                type="number"
+                min="0"
+                max="720"
+                className="h-11 w-44"
+                aria-describedby="profile-delay-help"
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="profile-age">Skip releases older than (days)</Label>
+              <Input
+                id="profile-age"
+                value={form.max_age_days ?? ''}
+                onChange={(e) => set({ max_age_days: numberOrNull(e.target.value) })}
+                type="number"
+                min="1"
+                className="h-11 w-44"
+              />
+            </div>
           </div>
+          <p id="profile-delay-help" className="max-w-prose text-sm text-muted-foreground">
+            Once a fitting release appears, Lithium waits this long for one at “Stop upgrading at” before grabbing the best it found. Search now doesn't wait.
+          </p>
           </Section>
           {error && (
             <p className="text-sm text-danger" role="alert">

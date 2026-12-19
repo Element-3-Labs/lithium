@@ -21,12 +21,50 @@ pub struct ProfileRules {
     pub cutoff: String,
     /// Accepted audio languages (ISO 639-2); empty accepts any.
     pub languages: Vec<String>,
-    pub min_mb_per_hour: Option<i64>,
-    pub max_mb_per_hour: Option<i64>,
+    /// Size limits in MB: a movie, one episode (a pack's size shared by its episodes), an album.
+    pub movie_min_mb: Option<i64>,
+    pub movie_max_mb: Option<i64>,
+    pub episode_min_mb: Option<i64>,
+    pub episode_max_mb: Option<i64>,
+    pub album_min_mb: Option<i64>,
+    pub album_max_mb: Option<i64>,
     pub min_seeders: i64,
+    /// Automatic grabs need at least this confidence that the release is the title (0–100).
+    pub min_confidence: i64,
+    /// Hours to wait for a release at the cutoff after the first fitting one appears.
+    pub delay_hours: i64,
+    pub max_age_days: Option<i64>,
     pub preferred: Vec<PreferredTerm>,
     pub rejected: Vec<String>,
+    /// At least one must appear; empty: none needed.
+    pub required: Vec<String>,
+    pub groups_preferred: Vec<String>,
+    pub groups_blocked: Vec<String>,
+    /// Ids from [`CODECS`] and [`HDR`].
+    pub codecs_blocked: Vec<String>,
+    pub hdr_blocked: Vec<String>,
 }
+
+/// Video codecs a profile can block: id (as parsed), name.
+pub const CODECS: [(&str, &str); 6] = [
+    ("h264", "H.264"),
+    ("hevc", "HEVC"),
+    ("av1", "AV1"),
+    ("vc1", "VC-1"),
+    ("mpeg2", "MPEG-2"),
+    ("xvid", "Xvid"),
+];
+
+/// HDR formats a profile can block. `dv-only`: Dolby Vision without an HDR10 fallback.
+pub const HDR: [(&str, &str); 4] = [
+    ("dv-only", "Dolby Vision without HDR10"),
+    ("dv", "Dolby Vision"),
+    ("hdr10plus", "HDR10+"),
+    ("hlg", "HLG"),
+];
+
+/// Preferred release groups add this to the score.
+const PREFERRED_GROUP: i64 = 100;
 
 #[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct Decision {
@@ -82,11 +120,28 @@ fn contains_word(title: &str, term: &str) -> bool {
     !term.is_empty() && title.contains(&format!(" {term} "))
 }
 
-/// Decides on one release. `runtime` is in minutes (the whole pack's for season packs).
+/// "0.4 GB", "1 GB".
+fn gb(mb: i64) -> String {
+    let gb = format!("{:.1}", mb as f64 / 1024.0);
+    format!("{} GB", gb.strip_suffix(".0").unwrap_or(&gb))
+}
+
+/// Days since an indexer's date (RFC 3339, or RFC 2822 as Torznab gives it).
+fn age_days(published: &str) -> Option<i64> {
+    let date = chrono::DateTime::parse_from_rfc3339(published)
+        .or_else(|_| chrono::DateTime::parse_from_rfc2822(published))
+        .ok()?;
+    Some((chrono::Utc::now() - date.to_utc()).num_days())
+}
+
+/// Decides on one release. `kind`: movie, show or album; `episodes`: how many a season pack
+/// holds (its size is shared by them); `confidence`: how sure it's the wanted title, when judged for one.
 pub fn evaluate(
     release: &Release,
     rules: &ProfileRules,
-    runtime: i64,
+    kind: &str,
+    episodes: i64,
+    confidence: Option<i64>,
     existing: Option<Existing>,
 ) -> Decision {
     let info = &release.info;
@@ -102,13 +157,40 @@ pub fn evaluate(
         ));
     }
     if let Some(size) = release.size.filter(|s| *s > 0) {
-        let mb_per_hour = size / 1_048_576 * 60 / runtime.max(1);
-        if rules.min_mb_per_hour.is_some_and(|min| mb_per_hour < min) {
-            rejections.push("Too small for its runtime".into());
+        let (what, min, max, units) = match kind {
+            "show" => (
+                "an episode",
+                rules.episode_min_mb,
+                rules.episode_max_mb,
+                match info.episodes.len() {
+                    0 => episodes.max(1),
+                    n => n as i64,
+                },
+            ),
+            "album" => ("an album", rules.album_min_mb, rules.album_max_mb, 1),
+            _ => ("a movie", rules.movie_min_mb, rules.movie_max_mb, 1),
+        };
+        let mb = size / 1_048_576 / units;
+        if let Some(min) = min.filter(|min| mb < *min) {
+            rejections.push(format!(
+                "Too small for {what} ({}, at least {})",
+                gb(mb),
+                gb(min)
+            ));
         }
-        if rules.max_mb_per_hour.is_some_and(|max| mb_per_hour > max) {
-            rejections.push("Too large for its runtime".into());
+        if let Some(max) = max.filter(|max| mb > *max) {
+            rejections.push(format!(
+                "Too large for {what} ({}, at most {})",
+                gb(mb),
+                gb(max)
+            ));
         }
+    }
+    if let Some(confidence) = confidence.filter(|c| *c < rules.min_confidence) {
+        rejections.push(format!(
+            "Not sure it's this title (confidence {confidence}, needs {})",
+            rules.min_confidence
+        ));
     }
     if release.protocol == "torrent" && release.seeders.unwrap_or(0) < rules.min_seeders {
         rejections.push(format!("Fewer than {} seeders", rules.min_seeders));
@@ -119,6 +201,44 @@ pub fn evaluate(
         .find(|t| contains_word(&release.title, t))
     {
         rejections.push(format!("Contains a rejected word: {term}"));
+    }
+    if !rules.required.is_empty()
+        && !rules
+            .required
+            .iter()
+            .any(|t| contains_word(&release.title, t))
+    {
+        rejections.push(format!(
+            "Missing a required word: {}",
+            rules.required.join(", ")
+        ));
+    }
+    let group = info.group.as_deref().unwrap_or_default();
+    let in_groups = |groups: &[String]| groups.iter().any(|g| g.eq_ignore_ascii_case(group));
+    if !group.is_empty() && in_groups(&rules.groups_blocked) {
+        rejections.push(format!("Release group {group} is blocked"));
+    }
+    if let Some((_, name)) = CODECS.iter().find(|(id, _)| {
+        info.codec.as_deref() == Some(*id) && rules.codecs_blocked.iter().any(|b| b == id)
+    }) {
+        rejections.push(format!("{name} is blocked"));
+    }
+    let has_hdr = |id: &str| info.hdr.iter().any(|h| h == id);
+    if let Some((_, name)) = HDR.iter().find(|(id, _)| {
+        rules.hdr_blocked.iter().any(|b| b == id)
+            && match *id {
+                "dv-only" => has_hdr("dv") && !has_hdr("hdr10") && !has_hdr("hdr10plus"),
+                id => has_hdr(id),
+            }
+    }) {
+        rejections.push(format!("{name} is blocked"));
+    }
+    if let (Some(max), Some(age)) = (
+        rules.max_age_days,
+        release.published.as_deref().and_then(age_days),
+    ) && age > max
+    {
+        rejections.push(format!("Released {age} days ago (at most {max})"));
     }
     if release.download.is_none() {
         rejections.push("No download link".into());
@@ -144,10 +264,17 @@ pub fn evaluate(
         .filter(|p| contains_word(&release.title, &p.term))
         .map(|p| p.score)
         .sum();
+    // The indexer's priority (1 first, 50 last) breaks ties.
     let score = quality::rank(id) as i64 * 1000
         + preferred
+        + if in_groups(&rules.groups_preferred) && !group.is_empty() {
+            PREFERRED_GROUP
+        } else {
+            0
+        }
         + if info.proper || info.repack { 50 } else { 0 }
-        + release.seeders.unwrap_or(0).min(100);
+        + release.seeders.unwrap_or(0).min(100)
+        + (50 - release.priority).clamp(0, 49);
     Decision {
         accepted: rejections.is_empty(),
         quality: id.to_owned(),
@@ -174,6 +301,7 @@ mod tests {
             seeders: Some(seeders),
             peers: None,
             published: None,
+            priority: 25,
             imdb_id: None,
             tvdb_id: None,
             info: parse(title),
@@ -190,14 +318,16 @@ mod tests {
             ],
             cutoff: "bluray-1080p".into(),
             languages: vec!["eng".into(), "fre".into()],
-            min_mb_per_hour: Some(1000),
-            max_mb_per_hour: Some(40_000),
+            movie_min_mb: Some(2000),
+            movie_max_mb: Some(80_000),
             min_seeders: 2,
+            min_confidence: 70,
             preferred: vec![PreferredTerm {
                 term: "Atmos".into(),
                 score: 30,
             }],
             rejected: vec!["x265 10bit".into(), "hc".into()],
+            ..Default::default()
         }
     }
 
@@ -207,14 +337,16 @@ mod tests {
         let good = evaluate(
             &release("Movie.2020.1080p.BluRay.x264.Atmos-GRP", 12.0, 50),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             None,
         );
         assert!(good.accepted, "{:?}", good.rejections);
         assert_eq!(good.quality, "bluray-1080p");
 
         let reasons = |title: &str, gb: f64, seeders: i64| {
-            evaluate(&release(title, gb, seeders), &r, 120, None).rejections
+            evaluate(&release(title, gb, seeders), &r, "movie", 1, None, None).rejections
         };
         assert_eq!(
             reasons("Movie.2020.720p.HDTV.x264", 4.0, 50),
@@ -228,14 +360,16 @@ mod tests {
             evaluate(
                 &release("Movie.2020.MULTi.1080p.WEB-DL.x264", 6.0, 50),
                 &r,
-                120,
+                "movie",
+                1,
+                None,
                 None
             )
             .accepted
         );
         assert_eq!(
             reasons("Movie.2020.1080p.WEB-DL.x264", 0.5, 50),
-            ["Too small for its runtime"]
+            ["Too small for a movie (0.5 GB, at least 2 GB)"]
         );
         assert_eq!(
             reasons("Movie.2020.1080p.WEB-DL.x264", 6.0, 1),
@@ -250,7 +384,9 @@ mod tests {
             evaluate(
                 &release("Movie.Archcorp.2020.1080p.WEB-DL.x264", 6.0, 50),
                 &r,
-                120,
+                "movie",
+                1,
+                None,
                 None
             )
             .accepted
@@ -269,28 +405,36 @@ mod tests {
         let upgrade = evaluate(
             &release("Movie.2020.1080p.BluRay.x264", 12.0, 50),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             have("webdl-1080p"),
         );
         assert!(upgrade.accepted);
         let same = evaluate(
             &release("Movie.2020.1080p.WEB-DL.x264", 6.0, 50),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             have("webdl-1080p"),
         );
         assert_eq!(same.rejections, ["Not an upgrade over WEB-DL 1080p"]);
         let proper = evaluate(
             &release("Movie.2020.PROPER.1080p.WEB-DL.x264", 6.0, 50),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             have("webdl-1080p"),
         );
         assert!(proper.accepted, "a proper of the same quality replaces it");
         let past = evaluate(
             &release("Movie.2020.2160p.BluRay.REMUX.HEVC", 60.0, 50),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             have("bluray-1080p"),
         );
         assert_eq!(
@@ -305,21 +449,122 @@ mod tests {
         let atmos = evaluate(
             &release("Movie.2020.1080p.BluRay.x264.Atmos", 12.0, 10),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             None,
         );
         let plain = evaluate(
             &release("Movie.2020.1080p.BluRay.x264", 12.0, 10),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             None,
         );
         let web = evaluate(
             &release("Movie.2020.1080p.WEB-DL.x264.Atmos", 8.0, 100),
             &r,
-            120,
+            "movie",
+            1,
+            None,
             None,
         );
         assert!(atmos.score > plain.score && plain.score > web.score);
+    }
+
+    #[test]
+    fn more_rules_reject_with_reasons() {
+        let r = ProfileRules {
+            episode_min_mb: Some(300),
+            episode_max_mb: Some(3000),
+            album_max_mb: Some(2000),
+            required: vec!["MULTi".into(), "VOSTFR".into()],
+            groups_blocked: vec!["yify".into()],
+            codecs_blocked: vec!["av1".into()],
+            hdr_blocked: vec!["dv-only".into()],
+            max_age_days: Some(180),
+            languages: vec![],
+            ..rules()
+        };
+        let judge = |title: &str, gb: f64, kind: &str, episodes: i64| {
+            evaluate(&release(title, gb, 50), &r, kind, episodes, Some(90), None).rejections
+        };
+        assert!(judge("Movie.2020.MULTi.1080p.WEB-DL.x264", 6.0, "movie", 1).is_empty());
+        assert_eq!(
+            judge("Movie.2020.1080p.WEB-DL.x264", 6.0, "movie", 1),
+            ["Missing a required word: MULTi, VOSTFR"]
+        );
+        assert_eq!(
+            judge("Movie.2020.MULTi.1080p.WEB-DL.x264-YIFY", 6.0, "movie", 1),
+            ["Release group YIFY is blocked"]
+        );
+        assert_eq!(
+            judge("Movie.2020.MULTi.1080p.WEB-DL.AV1", 6.0, "movie", 1),
+            ["AV1 is blocked"]
+        );
+        assert_eq!(
+            judge(
+                "Movie.2020.MULTi.2160p.BluRay.REMUX.DV.HEVC",
+                16.0,
+                "movie",
+                1
+            ),
+            ["Dolby Vision without HDR10 is blocked"]
+        );
+        assert!(
+            judge(
+                "Movie.2020.MULTi.2160p.BluRay.REMUX.DV.HDR10.HEVC",
+                16.0,
+                "movie",
+                1
+            )
+            .is_empty()
+        );
+        // A pack's size is shared by its episodes: 20 GB for 10 is 2 GB each.
+        assert!(judge("Show.S01.MULTi.1080p.WEB-DL.x264", 20.0, "show", 10).is_empty());
+        assert_eq!(
+            judge("Show.S01.MULTi.1080p.WEB-DL.x264", 40.0, "show", 10),
+            ["Too large for an episode (4 GB, at most 2.9 GB)"]
+        );
+        assert_eq!(
+            judge("Show.S01E01.MULTi.720p.WEB-DL.x264", 0.1, "show", 1),
+            ["Too small for an episode (0.1 GB, at least 0.3 GB)"]
+        );
+        let mut old = release("Movie.2020.MULTi.1080p.WEB-DL.x264", 6.0, 50);
+        old.published = Some((chrono::Utc::now() - chrono::Duration::days(400)).to_rfc2822());
+        assert_eq!(
+            evaluate(&old, &r, "movie", 1, None, None).rejections,
+            ["Released 400 days ago (at most 180)"]
+        );
+        let unsure = evaluate(
+            &release("Movie.2020.MULTi.1080p.WEB-DL.x264", 6.0, 50),
+            &r,
+            "movie",
+            1,
+            Some(54),
+            None,
+        );
+        assert_eq!(
+            unsure.rejections,
+            ["Not sure it's this title (confidence 54, needs 70)"]
+        );
+    }
+
+    #[test]
+    fn preferred_groups_and_indexer_priority_break_ties() {
+        let r = ProfileRules {
+            groups_preferred: vec!["NTb".into()],
+            ..rules()
+        };
+        let score = |title: &str, priority: i64| {
+            let mut release = release(title, 6.0, 10);
+            release.priority = priority;
+            evaluate(&release, &r, "movie", 1, None, None).score
+        };
+        let plain = score("Movie.2020.1080p.WEB-DL.x264-GRP", 25);
+        assert!(score("Movie.2020.1080p.WEB-DL.x264-NTB", 25) > plain);
+        assert!(score("Movie.2020.1080p.WEB-DL.x264-GRP", 1) > plain);
+        assert!(score("Movie.2020.1080p.WEB-DL.x264-GRP", 50) < plain);
     }
 }

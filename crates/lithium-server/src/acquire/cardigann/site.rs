@@ -745,6 +745,7 @@ impl Site {
                 (s, l) => s.or(l),
             },
             published,
+            priority: 25,
             imdb_id,
             tvdb_id: None,
         })

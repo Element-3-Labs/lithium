@@ -7952,6 +7952,13 @@ export interface components {
         };
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
+            /**
+             * Format: int64
+             * @description How sure Lithium is that it's the wanted title (0–100), for releases found for one.
+             */
+            confidence?: number | null;
+            /** @description What the confidence is made of: "title matches", "year off by one"… */
+            confidence_reasons: string[];
             decision?: null | components["schemas"]["Decision"];
             /** @description Already in Downloads (the same torrent, by its hash or the grab that added it). */
             in_downloads: boolean;
@@ -10196,18 +10203,39 @@ export interface components {
             subtitle_mode?: null | components["schemas"]["SubtitleMode"];
         };
         ProfileInput: {
+            /** Format: int64 */
+            album_max_mb?: number | null;
+            /** Format: int64 */
+            album_min_mb?: number | null;
+            /** @description Ids: h264, hevc, av1, vc1, mpeg2, xvid. */
+            codecs_blocked?: string[];
             cutoff: string;
+            /** Format: int64 */
+            delay_hours?: number;
+            /** Format: int64 */
+            episode_max_mb?: number | null;
+            /** Format: int64 */
+            episode_min_mb?: number | null;
+            groups_blocked?: string[];
+            groups_preferred?: string[];
+            /** @description Ids: dv-only (Dolby Vision without HDR10), dv, hdr10plus, hlg. */
+            hdr_blocked?: string[];
             languages?: string[];
             /** Format: int64 */
-            max_mb_per_hour?: number | null;
+            max_age_days?: number | null;
             /** Format: int64 */
-            min_mb_per_hour?: number | null;
+            min_confidence?: number;
             /** Format: int64 */
             min_seeders?: number;
+            /** Format: int64 */
+            movie_max_mb?: number | null;
+            /** Format: int64 */
+            movie_min_mb?: number | null;
             name: string;
             preferred?: components["schemas"]["PreferredTerm"][];
             qualities: string[];
             rejected?: string[];
+            required?: string[];
         };
         Progress: {
             /**
@@ -10268,20 +10296,48 @@ export interface components {
             label: string;
         };
         QualityProfile: {
+            /** Format: int64 */
+            album_max_mb?: number | null;
+            /** Format: int64 */
+            album_min_mb?: number | null;
+            codecs_blocked: string[];
             cutoff: string;
+            /**
+             * Format: int64
+             * @description Hours to wait for a release at the cutoff once a fitting one appears.
+             */
+            delay_hours: number;
+            /** Format: int64 */
+            episode_max_mb?: number | null;
+            /** Format: int64 */
+            episode_min_mb?: number | null;
+            groups_blocked: string[];
+            groups_preferred: string[];
+            hdr_blocked: string[];
             /** Format: int64 */
             id: number;
             languages: string[];
             /** Format: int64 */
-            max_mb_per_hour?: number | null;
-            /** Format: int64 */
-            min_mb_per_hour?: number | null;
+            max_age_days?: number | null;
+            /**
+             * Format: int64
+             * @description Automatic grabs need at least this confidence (0–100).
+             */
+            min_confidence: number;
             /** Format: int64 */
             min_seeders: number;
+            /** Format: int64 */
+            movie_max_mb?: number | null;
+            /**
+             * Format: int64
+             * @description Size limits in MB: a movie, one episode, an album.
+             */
+            movie_min_mb?: number | null;
             name: string;
             preferred: components["schemas"]["PreferredTerm"][];
             qualities: string[];
             rejected: string[];
+            required: string[];
             /**
              * Format: int64
              * @description Libraries using it by default.
@@ -10385,6 +10441,11 @@ export interface components {
             info_hash?: string | null;
             /** Format: int64 */
             peers?: number | null;
+            /**
+             * Format: int64
+             * @description Its indexer's priority, 1 (first) to 50: breaks ties between equal releases.
+             */
+            priority: number;
             /** @description `torrent` or `usenet`. */
             protocol: string;
             published?: string | null;
@@ -23722,8 +23783,6 @@ export interface operations {
                 episode?: number;
                 /** @description Quality profile to judge releases with. */
                 profile?: number;
-                /** @description Runtime in minutes, for size limits (defaults: 110 for movies, 45 per episode). */
-                runtime?: number;
             };
             header?: never;
             path?: never;

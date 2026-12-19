@@ -1,5 +1,6 @@
-// A release all the way, with real bytes: Alex writes release rules (720p or 1080p, stop at 1080p), adds
-// The Matrix to Wanted, sees which releases fit and why the others don't, and grabs one (Grab the best
+// A release all the way, with real bytes: Alex writes release rules (720p or 1080p, stop at 1080p, a movie
+// size range, a required word, a minimum confidence), adds The Matrix to Wanted, sees which releases fit,
+// how sure Lithium is of each, and why the others don't, and grabs one (Grab the best
 // match first, removed by hand before it finished: it is found again). It downloads from a
 // real seeder, is filed under its own name in the library, and plays. A 1080p release then comes out: it
 // replaces the 720p file, the title leaves Wanted, and 4K is never taken. A file already in the library
@@ -37,6 +38,8 @@ net.releases = [
   net.release(uhd, { seeders: 90 }),
   net.release(uhd, { title: 'The.Matrix.1999.720p.HC.WEB-DL.x264-SUBS' }),
   net.release(uhd, { title: 'The.Matrix.1999.720p.WEB-DL.x264-LONELY', seeders: 1 }),
+  net.release(uhd, { title: 'The.Matrix.1999.720p.WEB-DL.x264-TINY', size: 3e8 }),
+  net.release(uhd, { title: 'The.Matrx.1999.720p.WEB-DL.x264-TYPO' }),
 ]
 
 const api = await session(base)
@@ -53,15 +56,19 @@ let page
 try {
   page = await signIn(browser, base, errors)
 
-  step('release rules: 720p or 1080p, stop at 1080p, two seeders, no hardcoded subtitles')
+  step('release rules: 720p or 1080p, stop at 1080p, 1 to 3 GB a movie, two seeders, no hardcoded subtitles, x264 only, sure at 75')
   await page.goto(server('/settings/quality'))
   await page.getByRole('button', { name: 'New profile' }).click()
   await page.getByLabel('Name', { exact: true }).fill('Up to 1080p')
   for (const quality of ['WEB-DL 720p', 'WEB-DL 1080p']) await page.getByRole('checkbox', { name: quality, exact: true }).check()
   await page.getByRole('checkbox', { name: 'Blu-ray 1080p', exact: true }).uncheck()
   await page.getByRole('combobox', { name: 'Stop upgrading at' }).getByText('WEB-DL 1080p').waitFor()
+  await page.getByLabel('Smallest movie').fill('1')
+  await page.getByLabel('Largest movie').fill('3')
   await page.getByLabel('Fewest seeders').fill('2')
   await page.getByLabel(/^Rejected words/).fill('HC')
+  await page.getByLabel(/^Required words/).fill('x264')
+  await page.getByLabel('Grab on its own from a confidence of').fill('75')
   await page.getByRole('button', { name: 'Save profile' }).click()
   await page.getByText(/WEB-DL 720p, WEB-DL 1080p · stops at WEB-DL 1080p/).waitFor()
 
@@ -77,16 +84,20 @@ try {
   await dialog.getByRole('checkbox', { name: 'Start looking right away' }).uncheck()
   await dialog.getByRole('button', { name: 'Add movie', exact: true }).click()
   await page.getByRole('heading', { name: /^The Matrix 1999/ }).waitFor()
-  await page.getByText('Missing', { exact: true }).waitFor()
+  await page.getByText('Looking for a release', { exact: true }).waitFor()
 
-  step('every release says whether it fits, or why not')
+  step('every release says whether it fits, or why not, and how sure Lithium is of the title')
   const releases = page.getByRole('region', { name: 'Releases' })
   const row = (title) => releases.getByRole('listitem').filter({ hasText: title })
   for (const [title, verdict] of [
     ['720p.WEB-DL.x264-LITH', 'Fits the profile · webdl-720p'],
-    ['2160p', 'Not an allowed quality: WEB-DL 2160p'],
+    ['720p.WEB-DL.x264-LITH', 'Confidence 100: title matches · year matches · size fits · not an episode'],
+    ['2160p', 'Not an allowed quality: WEB-DL 2160p · Missing a required word: x264'],
     ['-SUBS', 'Contains a rejected word: HC'],
     ['-LONELY', 'Fewer than 2 seeders'],
+    ['-TINY', 'Too small for a movie (0.3 GB, at least 1 GB)'],
+    ['-TYPO', "Not sure it's this title (confidence 65, needs 75)"],
+    ['-TYPO', 'Confidence 65: title spelled close'],
   ]) {
     await row(title).getByText(verdict).waitFor({ timeout: 15_000 }).catch(async () => fail(`${title} should say "${verdict}"; the list says: ${await releases.innerText()}`))
   }
@@ -143,7 +154,7 @@ try {
   step('still wanted, for better: today nothing beats the 720p file')
   await page.goto(server('/wanted'))
   await page.getByRole('main').getByRole('link', { name: /The Matrix/ }).click()
-  await page.getByText('Looking for better quality · WEB-DL 720p').waitFor()
+  await page.getByText('In Films, looking for better · WEB-DL 720p').waitFor()
   await row('720p.WEB-DL.x264-LITH').getByRole('button', { name: 'In Downloads' }).waitFor()
   await page.getByRole('button', { name: 'Grab the best match' }).click()
   await page.getByText('Nothing to grab right now').waitFor()

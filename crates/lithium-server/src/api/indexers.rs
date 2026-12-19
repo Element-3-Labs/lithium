@@ -920,7 +920,10 @@ pub async fn search_all(
         let (error, rest) = match result {
             Ok(found) => {
                 state.budgets.record(id, Outcome::Ok);
-                releases.extend(found.into_iter().map(|r| (priority, r)));
+                releases.extend(found.into_iter().map(|mut r| {
+                    r.priority = priority;
+                    (priority, r)
+                }));
                 (None, "clear".to_owned())
             }
             Err(e) => {
@@ -984,6 +987,10 @@ pub struct FoundRelease {
     pub decision: Option<crate::acquire::decide::Decision>,
     /// Already in Downloads (the same torrent, by its hash or the grab that added it).
     pub in_downloads: bool,
+    /// How sure Lithium is that it's the wanted title (0–100), for releases found for one.
+    pub confidence: Option<i64>,
+    /// What the confidence is made of: "title matches", "year off by one"…
+    pub confidence_reasons: Vec<String>,
 }
 
 /// Marks the releases already in Downloads: their torrent's hash (given, or in their magnet
@@ -1021,18 +1028,23 @@ pub async fn mark_downloading(
     Ok(())
 }
 
-/// Judges releases with a profile: accepted first, best score first.
+/// Judges releases with a profile: accepted first, best score first. `kind` and `episodes` as
+/// [`crate::acquire::decide::evaluate`] takes them.
 pub fn judge(
     releases: Vec<Release>,
     rules: Option<&crate::acquire::decide::ProfileRules>,
-    runtime: i64,
+    kind: &str,
+    episodes: i64,
 ) -> Vec<FoundRelease> {
     let mut found: Vec<FoundRelease> = releases
         .into_iter()
         .map(|release| FoundRelease {
-            decision: rules.map(|r| crate::acquire::decide::evaluate(&release, r, runtime, None)),
+            decision: rules
+                .map(|r| crate::acquire::decide::evaluate(&release, r, kind, episodes, None, None)),
             release,
             in_downloads: false,
+            confidence: None,
+            confidence_reasons: Vec::new(),
         })
         .collect();
     if rules.is_some() {
@@ -1067,20 +1079,10 @@ pub async fn search(
         ),
         None => None,
     };
-    let episodes = if query.kind.as_deref() == Some("show") && query.episode.is_none() {
-        10
-    } else {
-        1
-    };
-    let runtime = query
-        .runtime
-        .unwrap_or(if query.kind.as_deref() == Some("show") {
-            45 * episodes
-        } else {
-            110
-        });
+    // shortcut: a season pack found without a wanted show counts as 10 episodes; the show's list would tell.
+    let kind = query.kind.as_deref().unwrap_or("movie");
     let releases = search_all(&state, &query, Origin::Direct, None, false).await?;
-    let mut found = judge(releases, rules.as_ref(), runtime);
+    let mut found = judge(releases, rules.as_ref(), kind, 10);
     mark_downloading(&state, &mut found).await?;
     Ok(Json(found))
 }
