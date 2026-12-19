@@ -35,7 +35,7 @@
 
 ## 6. Launch kit
 
-- [ ] 6.1 `docs/launch/`: a Show HN post, r/selfhosted, r/homelab, an answer template for r/PleX and r/jellyfin "alternatives" threads, and selfh.st and awesome-selfhosted entries. Each says the place's self-promotion rules and when to post, leads with the media server and the apps, and makes no unmeasured claim. awesome-selfhosted marked "not before April 2027". Verify: the owner reads them; nothing is posted by a script.
+- [x] 6.1 `docs/launch/`: a Show HN post, r/selfhosted, r/homelab, an answer template for r/PleX and r/jellyfin "alternatives" threads, and selfh.st and awesome-selfhosted entries. Each says the place's self-promotion rules and when to post, leads with the media server and the apps, and makes no unmeasured claim. awesome-selfhosted marked "not before April 2027". Verify: the owner reads them; nothing is posted by a script.
 
 ## 7. Close
 
