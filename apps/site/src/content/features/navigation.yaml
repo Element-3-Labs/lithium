@@ -44,8 +44,13 @@ sections:
       - Asked once in the setup guide, changed anytime in Settings
       - Each profile has its own
   - heading: Search across everything
-    body: One search covers every server and library at once, movies, shows, episodes, albums, songs and people, with your own copies first.
-    points: []
+    body: One search covers every server and library at once, movies, shows, artists, albums, songs and videos, with your own copies first.
+    points:
+      - Narrow it to one kind, Movies, TV Shows, Music, Videos or Radio, from the kinds your libraries have
+      - Pick a decade, or Before 1950
+      - Keep only what streams on a service you pay for, Netflix, Prime Video and the main ones where you live (JustWatch's data, through TMDB)
+      - Songs play right from the results, with links to their artist and album
+      - The filters stay in the address, so Back returns to the same results
   - heading: Library views that keep up
     body: Sort and filter any library, jump by letter, decade or score, and scroll through grids that keep loading.
     shot: library

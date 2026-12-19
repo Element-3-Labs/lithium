@@ -13,9 +13,10 @@ use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::metadata::provider_settings;
 
-/// The TMDB lists and lookups Discover reads; nothing else goes through.
-const ALLOWED: [&str; 7] = [
-    "discover", "search", "movie", "tv", "find", "genre", "trending",
+/// The TMDB lists and lookups Discover and Search read (`watch`: the region's streaming
+/// services); nothing else goes through.
+const ALLOWED: [&str; 8] = [
+    "discover", "search", "movie", "tv", "find", "genre", "trending", "watch",
 ];
 
 /// Whether `path` is one of Discover's TMDB reads (`/movie/603`, `/trending/tv/week`).
@@ -121,6 +122,8 @@ mod tests {
         assert!(allowed("/trending/tv/week"));
         assert!(allowed("/movie/now_playing"));
         assert!(allowed("/find/tt0133093"));
+        assert!(allowed("/watch/providers/movie"));
+        assert!(allowed("/tv/1396/watch/providers"));
         assert!(!allowed("movie/603"));
         assert!(!allowed("/account/1"));
         assert!(!allowed("/movie/../account"));

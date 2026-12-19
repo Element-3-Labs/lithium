@@ -36,7 +36,7 @@ async function run(name) {
   await page.getByText('Search your server, then titles you could add or stream.').waitFor()
   if (!(await box.evaluate((el) => el === document.activeElement))) throw new Error('the search box is not focused')
 
-  // Search finds top-level titles only (the server's design): albums and songs are reached through their artist.
+  // "In your libraries" has top-level titles; albums and songs have their own rows (search-filters.mjs).
   step('a query finds each kind in your libraries: a movie, a show, an artist, another video')
   for (const [query, title] of [
     ['Heat', 'Heat'],
@@ -60,10 +60,13 @@ async function run(name) {
   if ((await box.inputValue()) !== 'Severance') throw new Error(`the box reads "${await box.inputValue()}" after a reload`)
   await own.getByRole('link', { name: /Severance/ }).waitFor()
 
-  step('keys: Down from the box lands on the first result, Enter opens it')
+  step('keys: Down from the box lands on the filters, Down again on the first result, Enter opens it')
   await box.fill('Heat')
   await own.getByRole('link', { name: /Heat/ }).waitFor()
   await box.focus()
+  await page.keyboard.press('ArrowDown')
+  const filter = await page.evaluate(() => document.activeElement?.closest('[role="group"]')?.getAttribute('aria-label'))
+  if (filter !== 'Kind') throw new Error(`Down from the box focused ${filter ?? 'something else'}, not the kinds`)
   await page.keyboard.press('ArrowDown')
   const focused = await page.evaluate(() => (document.activeElement?.hasAttribute('data-media') ? document.activeElement.textContent : null))
   if (!focused?.includes('Heat')) throw new Error(`Down from the box focused ${focused ?? 'no result'}`)

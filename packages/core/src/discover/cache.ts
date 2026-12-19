@@ -47,8 +47,10 @@ export type Found = {
   backdrop?: string | null
   /** Out of 10. */
   rating: number | null
-  /** Other provider ids, to find it on servers that matched it elsewhere (TVmaze shows). */
-  ids?: { thetvdb?: string; imdb?: string }
+  /** Its year, when the provider gives one (search's year filter). */
+  year?: number | null
+  /** Other provider ids, to find it on servers that matched it elsewhere (TVmaze shows), and a TMDB show's own id. */
+  ids?: { thetvdb?: string; imdb?: string; tmdb?: string }
 }
 
 /** A cast member of a title that isn't here. */

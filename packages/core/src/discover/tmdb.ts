@@ -157,10 +157,10 @@ export async function toFound(kind: 'movie' | 'tv', listed: Listed, maxAge: numb
     const age = await titleAge(kind, listed.id).catch(() => null)
     if (age === null || age > maxAge) return null
   }
-  const base = { title: listed.title, subtitle: listed.year ? String(listed.year) : null, poster: listed.poster, backdrop: listed.backdrop ?? null, rating: listed.rating }
+  const base = { title: listed.title, subtitle: listed.year ? String(listed.year) : null, year: listed.year, poster: listed.poster, backdrop: listed.backdrop ?? null, rating: listed.rating }
   if (kind === 'movie') return { kind: 'movie', ref: `tmdb-${listed.id}`, providerId: String(listed.id), ...base }
   const tvdb = await tvdbOf(listed.id).catch(() => null)
-  return tvdb ? { kind: 'show', ref: `thetvdb-${tvdb}`, providerId: tvdb, ...base } : null
+  return tvdb ? { kind: 'show', ref: `thetvdb-${tvdb}`, providerId: tvdb, ...base, ids: { tmdb: String(listed.id) } } : null
 }
 
 type Credits = { cast?: { name: string; character?: string; profile_path?: string | null; roles?: { character?: string }[] }[] }

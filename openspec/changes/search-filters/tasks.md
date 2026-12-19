@@ -5,9 +5,9 @@
 
 ## 2. Shared and web
 
-- [ ] 2.1 `packages/core/src/searchFilters.ts` (kinds, decades, address) and `discover/watch.ts` (region platforms, a title's platforms). Verify: vitest.
-- [ ] 2.2 `searchSections` narrows by year and platform. Verify: vitest.
-- [ ] 2.3 Web Search page: kind pills, Year and Platform selects, Albums and Songs rows, Music sections, JustWatch credit, address. Verify: e2e `search-filters.mjs`; `/impeccable audit`.
+- [x] 2.1 `packages/core/src/searchFilters.ts` (kinds, decades, address) and `discover/watch.ts` (region platforms, a title's platforms). Verify: vitest.
+- [x] 2.2 Year and platform narrowing (`foundInYears`, `onPlatform`), applied before `searchSections`. Verify: vitest.
+- [x] 2.3 Web Search page: kind pills, Year and Platform selects, Albums and Songs rows, Music sections, JustWatch credit, address. Verify: e2e `search-filters.mjs`; `/impeccable audit`.
 
 ## 3. Apple TV
 
@@ -15,5 +15,5 @@
 
 ## 4. Website and e2e
 
-- [ ] 4.1 Catalog entry and the navigation page's point. Verify: site tests.
-- [ ] 4.2 `apps/web/tests/e2e/search-filters.mjs` (TMDB stubbed), and `search-people.mjs` updated for albums and songs. Verify: `node tests/e2e/run.mjs search-filters search-people` passes.
+- [x] 4.1 Catalog entry and the navigation page's point. Verify: site tests.
+- [x] 4.2 `apps/web/tests/e2e/search-filters.mjs` (TMDB stubbed), and `search-people.mjs` updated for albums and songs. Verify: `node tests/e2e/run.mjs search-filters search-people` passes.
