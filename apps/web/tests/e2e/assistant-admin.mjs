@@ -76,9 +76,10 @@ try {
     await Promise.race([allow.waitFor(), panel.locator('[data-exchange]').filter({ hasText: question }).first().waitFor()])
     if (await allow.isVisible()) await allow.click()
     const said = panel.locator('[data-exchange]').filter({ hasText: question }).last()
-    await said.getByText(answer).waitFor({ timeout: 60_000 }).catch(() => {})
+    // the wait's own result: a second isVisible() races the exchange re-rendering when its card arrives
+    const answered = await said.getByText(answer).waitFor({ timeout: 60_000 }).then(() => true, () => false)
     model.check()
-    expect(await said.getByText(answer).isVisible(), `“${question}” is answered: ${await said.innerText().catch(() => 'nothing')}`)
+    expect(answered,`“${question}” is answered: ${await said.innerText().catch(() => 'nothing')}`)
     return said
   }
 
