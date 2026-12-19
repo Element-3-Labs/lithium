@@ -783,17 +783,21 @@ async fn an_artist_tagged_with_a_guest_joins_the_artist() {
         .unwrap();
     }
     f.state.scanner.scan(id).await.unwrap();
-    let mut names = titles(&f.top(id).await);
+    // An unmatched artist keeps the spelling met first, which depends on the file system's order.
+    let mut names: Vec<String> = titles(&f.top(id).await)
+        .iter()
+        .map(|t| lithium_server::library::parse::artist_key(t))
+        .collect();
     names.sort();
     assert_eq!(
         names,
         [
-            "Céline Dion",
-            "Mark Ronson",
-            "Pentatonix",
-            "Pink Floyd",
-            "Pink Floyd",
-            "The Fugees"
+            "celine dion",
+            "fugees",
+            "mark ronson",
+            "pentatonix",
+            "pink floyd",
+            "pink floyd"
         ]
     );
     let pentatonix = f
