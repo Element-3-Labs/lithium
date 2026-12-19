@@ -205,6 +205,10 @@ const NEVER: &[&str] = &[
     "* /server/restore/*",
     "POST /server/backups/*/download",
     "POST /server-links/codes",
+    // An agent's sign-in gives it a token: only the person approves it, in the browser.
+    "* /oauth/*",
+    "* /oauth/*/*",
+    "* /oauth/*/*/*",
     "* /integrations/plex/pin",
     "POST /server/whatsapp/link",
     "* /settings/scan-hook",
