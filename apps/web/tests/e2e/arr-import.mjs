@@ -108,10 +108,12 @@ async function run(name) {
     route.fulfill({ json: artists })
   })
   await page.goto(server('/wanted?kind=album'))
-  await page.getByRole('heading', { name: 'Monitored artists' }).waitFor()
-  await page.getByText('every album').waitFor()
-  await page.getByRole('button', { name: 'Stop monitoring Sia' }).click()
-  await page.getByRole('heading', { name: 'Monitored artists' }).waitFor({ state: 'detached' })
+  // Music shows one tile per artist; opened, the artist's monitoring and Stop monitoring.
+  const sia = page.getByRole('list', { name: 'Artists' }).getByRole('link', { name: /^Sia\b.*Every album/ })
+  await sia.click()
+  await page.getByText('Monitored: every album join Wanted.').waitFor()
+  await page.getByRole('button', { name: 'Stop monitoring' }).click()
+  await page.getByRole('list', { name: 'Artists' }).getByRole('link', { name: /^Sia\b/ }).waitFor({ state: 'detached' })
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   await browser.close()
