@@ -49,6 +49,8 @@ One command does too, with the same `--data-dir` (or `--config`) as the server:
 
 `--help` lists every flag.
 
+`LITHIUM_USAGE=off` turns off the server's anonymous daily [usage count](/docs/networking/#what-leaves-your-network), as the switch in the server's **Server** settings does.
+
 ## The config file
 
 `lithium.toml` takes the same settings, named as the flags without their dashes, with `_` between words. Put it in the data folder, or point `--config` to it.

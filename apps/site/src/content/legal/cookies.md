@@ -1,12 +1,12 @@
 ---
 title: Cookie policy
 description: The cookies and storage this website uses.
-updated: 2026-12-08
+updated: 2026-12-19
 ---
 
 ## In short
 
-This website sets no cookies. Unless you choose **Accept**, it loads no analytics; with Accept, PostHog keeps an identifier in your browser's local storage to count visits. The Lithium apps and server have no analytics at all.
+This website sets no cookies. Unless you choose **Accept**, it loads no analytics; with Accept, PostHog keeps an identifier in your browser's local storage to count visits. The Lithium apps have no analytics at all; the server sends only the anonymous daily usage count described in the [privacy policy](/privacy/), which its owner can turn off.
 
 ## What we store in your browser
 

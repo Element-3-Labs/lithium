@@ -178,6 +178,8 @@ const SCRIPTS = {
     },
   },
   feedback: golden1,
+  // The usage count goes to the script's stand-in for lithium.stream, checked every 2 seconds; every other script's server has it off.
+  'usage-count': { servers: ['golden'], serverEnv: () => ({ LITHIUM_USAGE: 'on', LITHIUM_USAGE_URL: `${standIn}/api/usage`, LITHIUM_USAGE_DELAY: '2' }), env: () => ({ USAGE_PORT: new URL(standIn).port }) },
   // A film with a trailer file beside it (links to the fixture's Heat: no copies), in its own library.
   trailer: {
     servers: ['golden'],
@@ -534,7 +536,7 @@ async function runOne(name, ui, fixture) {
     for (const [i, kind] of spec.servers.entries()) {
       const dir = join(out, `data-${i}`)
       if (kind === 'golden') copyGolden(fixture.data, dir)
-      const server = await startServer(dir, ui, { log, restart: kind === 'blank-restart', env: spec.serverEnv?.() })
+      const server = await startServer(dir, ui, { log, restart: kind === 'blank-restart', env: { LITHIUM_USAGE: 'off', ...spec.serverEnv?.() } })
       stops.push(server.stop)
       if (kind === 'owner' || kind === 'first-episode') await setupOwner(server.url)
       if (kind === 'first-episode') {

@@ -436,6 +436,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             server_settings::update_server
         ))
         .routes(routes!(server_settings::verify))
+        .routes(routes!(
+            server_settings::get_usage,
+            server_settings::update_usage
+        ))
         .routes(routes!(server_settings::get_remote))
         .routes(routes!(server_settings::update_remote))
         .routes(routes!(files::stream))
@@ -687,6 +691,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server/email",
     "GET /server/logs",
     "GET /server/update",
+    "GET /server/usage",
     "GET /server/warnings",
     "GET /server/whatsapp",
     "GET /server/whatsapp/groups",
@@ -826,6 +831,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /settings/metadata",
     "PUT /settings/remote",
     "PUT /settings/server",
+    "PUT /server/usage",
     "PUT /settings/subtitles",
     "PUT /stations/{id}/logo",
     "PUT /users/{id}/avatar",

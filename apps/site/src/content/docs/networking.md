@@ -127,7 +127,7 @@ Not supported yet: Kerberos sign-in, and one share used with two different accou
 
 ## What leaves your network
 
-Lithium has no account, no telemetry and no Lithium-run service in the path of your media. The server talks to the outside world only for these:
+Lithium has no account, no tracking and no Lithium-run service in the path of your media. The server talks to the outside world only for these:
 
 - **Details and artwork** from metadata services (such as TMDB, TVDB, TVmaze, OMDb and MusicBrainz), looked up by title or id.
 - **The sources you add**, when it searches them, and **torrent peers**, when it downloads. Lithium ships with no sources: what it searches is what you configured.
@@ -137,5 +137,6 @@ Lithium has no account, no telemetry and no Lithium-run service in the path of y
 - **Updates**: the desktop app checks the project's releases when it starts.
 - **AI**, only if you set up a model, and only with the service you chose.
 - **Feedback**, only when you send a feature request or an issue from the app.
+- **Usage count**: once a day, the server sends lithium.stream an anonymous count: its version, its system (macOS, Linux, Windows), how it was installed (desktop app, server app, Docker, archive), whether it's its first count this week and this month, and how many devices used it in the last 24 hours, by kind (TV, desktop, phone, tablet, browser, other); the first count of a month adds the devices of the last 30 days. No id, name or address of the server, and nothing about titles, people or libraries. The apps send nothing. **Server → Usage count** shows the exact count and turns it off; `LITHIUM_USAGE=off` turns it off too.
 
 The [privacy policy](/privacy/) has the full picture.

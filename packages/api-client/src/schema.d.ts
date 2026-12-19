@@ -5079,6 +5079,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The usage count: on or off, and what it sends. */
+        get: operations["get_usage"];
+        /** Turns the usage count on or off. */
+        put: operations["update_usage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/warnings": {
         parameters: {
             query?: never;
@@ -11699,6 +11717,9 @@ export interface components {
             /** @description An empty string removes the account. */
             username?: string | null;
         };
+        UpdateUsageCount: {
+            enabled: boolean;
+        };
         UpdateUser: components["schemas"]["ProfileFields"] & {
             /** @description When set, only movies and shows tagged with one of these are shown; null removes it. */
             allowed_tags?: string[] | null;
@@ -11745,6 +11766,15 @@ export interface components {
              * @description Null goes back to the library's profile.
              */
             quality_profile_id?: number | null;
+        };
+        /** @description The anonymous daily usage count (`crate::usage`). */
+        UsageCount: {
+            /** @description Whether this server is counted ("Count this server in Lithium's usage numbers"). */
+            enabled: boolean;
+            /** @description The UTC day of the last count sent (`YYYY-MM-DD`). */
+            last_sent?: string | null;
+            /** @description Exactly what the next count would send. */
+            preview: Record<string, never>;
         };
         /** @description An account as returned by the API (to the account itself and admins). */
         User: {
@@ -25273,6 +25303,64 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageCount"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUsageCount"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageCount"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

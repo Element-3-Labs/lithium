@@ -123,7 +123,8 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    it (address and review account in App Store Connect → the version → App Review Information),
    and an app newer than its server shows them errors. It's the VPS `76.13.156.94`, user `root`, key
    `~/.ssh/lithium-demo`. The systemd service `lithium-demo` runs `/opt/lithium/current`, a
-   link into `/opt/lithium/releases/`:
+   link into `/opt/lithium/releases/`. The service sets `Environment=LITHIUM_USAGE=off`, so the
+   demo server stays out of the usage numbers (add it with `systemctl edit lithium-demo` if missing):
    ```sh
    cd /opt/lithium/releases && curl -fsSLO https://github.com/Element-3-Labs/lithium/releases/download/v<version>/lithium-server-<version>-x86_64-unknown-linux-gnu.tar.gz
    tar xzf lithium-server-<version>-*.tar.gz && rm lithium-server-<version>-*.tar.gz && chown -R lithium:lithium .

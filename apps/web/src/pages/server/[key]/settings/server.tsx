@@ -1,12 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap, withScheme } from '@lithium/core'
-import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Tag, Unplug } from 'lucide-react'
+import { ChartColumn, CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Tag, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -47,6 +48,8 @@ export default function Page() {
   const [remote, setRemote] = useState<Schemas['RemoteStatus'] | null>(null)
   const [relay, setRelay] = useState('')
   const [remoteError, setRemoteError] = useState('')
+  const [usage, setUsage] = useState<Schemas['UsageCount'] | null>(null)
+  const [seeUsage, setSeeUsage] = useState(false)
   const status = statusOf(settings)
 
   function apply(next: Schemas['ServerSettings']) {
@@ -59,6 +62,7 @@ export default function Page() {
 
   useEffect(() => {
     void unwrap(api().GET('/api/v1/settings/server')).then(apply)
+    void unwrap(api().GET('/api/v1/server/usage')).then(setUsage)
     void unwrap(api().GET('/api/v1/remote')).then((r) => {
       setRemote(r)
       setRelay(r.custom_relay ?? '')
@@ -86,6 +90,21 @@ export default function Page() {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function saveUsage(enabled: boolean) {
+    setError('')
+    try {
+      setUsage(await unwrap(api().PUT('/api/v1/server/usage', { body: { enabled } })))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function openUsage() {
+    // The preview is built when asked: the numbers of right now.
+    setUsage(await unwrap(api().GET('/api/v1/server/usage')))
+    setSeeUsage(true)
   }
 
   async function verify() {
@@ -299,6 +318,37 @@ export default function Page() {
             )}
             </>
           )}
+        </SettingsSection>
+      )}
+
+      {usage && (
+        <SettingsSection icon={ChartColumn} title="Usage count" status={usage.enabled ? 'Counted, anonymously' : 'Off'}>
+          <label className="flex cursor-pointer items-start gap-3">
+            <Switch checked={usage.enabled} className="mt-0.5" onCheckedChange={(on) => void saveUsage(on)} />
+            <span>
+              <span className="font-medium">Count this server in Lithium’s usage numbers</span>
+              <span className="block text-sm text-muted-foreground">
+                Once a day, the server tells lithium.stream its version, its system, and how many TVs, phones, computers and browsers used it. Nothing identifies the server or the people who use it. The apps send nothing.
+              </span>
+            </span>
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="secondary" onClick={() => void openUsage()}>
+              See what’s sent
+            </Button>
+            {usage.last_sent && <span className="text-sm text-muted-foreground">Last sent on {usage.last_sent}</span>}
+          </div>
+          <Dialog open={seeUsage} onOpenChange={setSeeUsage}>
+            <DialogContent className="p-8 sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="text-xl">What’s sent</DialogTitle>
+                <DialogDescription>{usage.enabled ? 'The next count, exactly as the server sends it. Apps are the devices used in the last 24 hours; the first count of a month adds the last 30 days.' : 'Nothing is sent while the count is off. If you turn it on, the next count would be this.'}</DialogDescription>
+              </DialogHeader>
+              <pre tabIndex={0} aria-label="The next usage count" className="max-h-96 overflow-auto rounded-md border bg-surface p-3 text-xs leading-relaxed whitespace-pre-wrap break-all" data-arrival>
+                {JSON.stringify(usage.preview, null, 2)}
+              </pre>
+            </DialogContent>
+          </Dialog>
         </SettingsSection>
       )}
 

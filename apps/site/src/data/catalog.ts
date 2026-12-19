@@ -245,7 +245,8 @@ export const catalog: Group[] = [
       { title: 'Settings in one list', text: 'Every page of your settings and your server’s in one list on the left, in groups you open and close, with the arrow keys or a remote.', href: '/features/server/' },
       { title: 'Nothing hidden', text: 'Every setting, path and id in plain view, no switch to find; each setting has a working default.' },
       { title: 'Colors from the artwork', text: 'Each title page takes its colors from the poster; turn it off if you prefer.' },
-      { title: 'No account, no tracking', text: 'Your server, your network: no Lithium cloud, nothing sent home unless you send us a message.' },
+      { title: 'No account, no tracking', text: 'Your server, your network: no Lithium cloud, and the apps send us nothing unless you send a message.' },
+      { title: 'Anonymous usage count', text: 'Once a day the server sends an anonymous count of its version and how many devices used it, with no id of any kind; see exactly what it sends, or turn it off.', href: '/features/server/' },
     ],
   },
   {

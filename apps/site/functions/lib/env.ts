@@ -12,6 +12,8 @@ export type Env = {
   REPORTS_TOKEN?: string
   /** GitHub logins kept off the supporters board. */
   HIDDEN_SPONSORS?: string
+  /** The PostHog (EU) project key the servers' anonymous usage counts go to (`api/usage.ts`); unset: counts are accepted and dropped. */
+  POSTHOG_USAGE_KEY?: string
 }
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>

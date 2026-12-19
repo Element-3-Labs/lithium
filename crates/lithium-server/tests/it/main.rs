@@ -73,5 +73,6 @@ mod tracking;
 mod trailers;
 mod transcode;
 mod ui;
+mod usage;
 mod users;
 mod warnings;

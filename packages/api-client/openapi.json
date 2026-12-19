@@ -18821,6 +18821,80 @@
         "x-admin": true
       }
     },
+    "/api/v1/server/usage": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "The usage count: on or off, and what it sends.",
+        "operationId": "get_usage",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageCount"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Turns the usage count on or off.",
+        "operationId": "update_usage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUsageCount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageCount"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/server/warnings": {
       "get": {
         "tags": [
@@ -38649,6 +38723,17 @@
           }
         }
       },
+      "UpdateUsageCount": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "UpdateUser": {
         "allOf": [
           {
@@ -38790,6 +38875,31 @@
             ],
             "format": "int64",
             "description": "Null goes back to the library's profile."
+          }
+        }
+      },
+      "UsageCount": {
+        "type": "object",
+        "description": "The anonymous daily usage count (`crate::usage`).",
+        "required": [
+          "enabled",
+          "preview"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this server is counted (\"Count this server in Lithium's usage numbers\")."
+          },
+          "last_sent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The UTC day of the last count sent (`YYYY-MM-DD`)."
+          },
+          "preview": {
+            "type": "object",
+            "description": "Exactly what the next count would send."
           }
         }
       },
