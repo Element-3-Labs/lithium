@@ -11301,6 +11301,7 @@ export interface components {
         /** @description One movie, or one episode of a show. */
         TargetStatus: {
             air_date?: string | null;
+            download?: null | components["schemas"]["WantedDownload"];
             /** Format: int64 */
             episode?: number | null;
             monitored: boolean;
@@ -11885,6 +11886,21 @@ export interface components {
             /** Format: int64 */
             width?: number | null;
         };
+        /** @description The download bringing a wanted target, as the Wanted pages show it. */
+        WantedDownload: {
+            /** Format: int64 */
+            id: number;
+            /** @description Why adding it to the library failed; `POST /downloads/{id}/import` tries again. */
+            import_error?: string | null;
+            /** @description The library its files go to. */
+            library_name?: string | null;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            progress: number;
+            stage: components["schemas"]["WantedStage"];
+        };
         WantedEntry: {
             added_at: string;
             /** @description Albums: the artist. */
@@ -11899,6 +11915,7 @@ export interface components {
             /** @description Movies' release dates (YYYY-MM-DD). */
             cinema_date?: string | null;
             digital_date?: string | null;
+            download?: null | components["schemas"]["WantedDownload"];
             /** @description Episodes (shows, in `GET /wanted/{id}` only). */
             episodes: components["schemas"]["TargetStatus"][];
             external_ids: {
@@ -11910,6 +11927,8 @@ export interface components {
             kind: string;
             /** Format: int64 */
             library_id: number;
+            /** @description Its library's name. */
+            library_name?: string | null;
             /**
              * Format: int64
              * @description Aired, monitored episodes not in the library.
@@ -11938,6 +11957,11 @@ export interface components {
             /** Format: int64 */
             year?: number | null;
         };
+        /**
+         * @description Where a wanted target's download is, in plain stages.
+         * @enum {string}
+         */
+        WantedStage: "queued" | "downloading" | "paused" | "stalled" | "importing" | "import_failed";
         /** @enum {string} */
         WantedStatus: "missing" | "downloading" | "available" | "upgradable";
         Warm: {

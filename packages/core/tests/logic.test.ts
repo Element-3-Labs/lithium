@@ -193,3 +193,25 @@ describe('calendar days', () => {
     expect(weekStart('2026-12-06')).toBe('2026-11-30')
   })
 })
+
+import { wantedLine } from '../src/wanted'
+
+describe('wanted lines', () => {
+  const dl = (stage: string, progress = 0.42) => ({ status: 'downloading', monitored: true, download: { stage, progress, library_name: 'Movies' } })
+  it('says where the download is, and that a finished one is still to be added', () => {
+    expect(wantedLine(dl('downloading'))).toBe('Downloading 42%')
+    expect(wantedLine(dl('queued'))).toBe('Waiting its turn')
+    expect(wantedLine(dl('paused'))).toBe('Paused at 42%')
+    expect(wantedLine(dl('stalled'))).toBe('Stalled at 42%, no peers')
+    expect(wantedLine(dl('importing', 1))).toBe('Downloaded, adding to Movies')
+    expect(wantedLine(dl('import_failed', 1))).toBe('Couldn’t add to Movies')
+  })
+  it('says what Lithium does without a download', () => {
+    expect(wantedLine({ status: 'missing', monitored: true }, 'Movies')).toBe('Looking for a release')
+    expect(wantedLine({ status: 'missing', monitored: false })).toBe('Not wanted for now')
+    expect(wantedLine({ status: 'available', monitored: true }, 'Movies')).toBe('In Movies')
+    expect(wantedLine({ status: 'upgradable', monitored: true }, 'Movies')).toBe('In Movies, looking for better')
+    // An older server: no download detail.
+    expect(wantedLine({ status: 'downloading', monitored: true })).toBe('Downloading')
+  })
+})

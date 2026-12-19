@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '../api'
 import { formatBytes, formatEta, formatRuntime, formatSpeed, plural } from '../format'
+import { wantedLine } from '../wanted'
 import { wantedCandidates } from './titles'
 import type { CatalogServer, Command, Ctx } from './types'
 
@@ -267,7 +268,7 @@ function wanted(server: CatalogServer): Command {
           group: 'Wanted',
           label: `${w.title}${w.year ? ` (${w.year})` : ''}`,
           hint: [w.kind === 'movie' ? 'Movie' : w.kind === 'show' ? 'Show' : 'Album', w.artist].filter(Boolean).join(' · '),
-          detail: w.kind === 'show' && w.missing ? `${plural(w.missing, 'episode')} missing` : statusName(w.status),
+          detail: w.kind === 'show' && w.missing ? `${plural(w.missing, 'episode')} missing` : wantedLine({ status: w.status, monitored: w.monitor !== 'none', download: w.download }, w.library_name),
           icon: 'wanted',
           poster: { server: server.key, url: w.poster_url ?? null },
         }),
@@ -276,4 +277,3 @@ function wanted(server: CatalogServer): Command {
   }
 }
 
-const statusName = (status: string) => status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ')

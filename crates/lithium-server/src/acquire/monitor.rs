@@ -110,6 +110,88 @@ pub struct TargetStatus {
     pub status: Status,
     /// Quality of the file in the library.
     pub quality: Option<String>,
+    /// The download bringing it, while `status` is `downloading` (filled by [`attach_downloads`]).
+    pub download: Option<WantedDownload>,
+}
+
+/// Where a wanted target's download is, in plain stages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = WantedStage)]
+pub enum Stage {
+    /// Waiting for a free slot, or for its first peers.
+    Queued,
+    Downloading,
+    Paused,
+    /// No peer for [`super::torrents::STALLED_MINUTES`] or more.
+    Stalled,
+    /// Finished; its files are being added to the library.
+    Importing,
+    /// Finished, but adding its files to the library failed (`import_error`).
+    ImportFailed,
+}
+
+/// The download bringing a wanted target, as the Wanted pages show it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct WantedDownload {
+    pub id: i64,
+    pub stage: Stage,
+    /// 0 to 1.
+    pub progress: f64,
+    /// The library its files go to.
+    pub library_name: Option<String>,
+    /// Why adding it to the library failed; `POST /downloads/{id}/import` tries again.
+    pub import_error: Option<String>,
+}
+
+fn stage(state: &str, finished: bool, stalled: bool, import_failed: bool) -> Stage {
+    match state {
+        _ if finished && import_failed => Stage::ImportFailed,
+        _ if finished => Stage::Importing,
+        "paused" => Stage::Paused,
+        "queued" | "waiting" => Stage::Queued,
+        _ if stalled => Stage::Stalled,
+        _ => Stage::Downloading,
+    }
+}
+
+/// Gives each `downloading` target the download bringing it (a failed import first), from the
+/// engine's list: the downloads `targets` counts.
+pub fn attach_downloads(
+    targets: &mut [TargetStatus],
+    wanted_id: i64,
+    live: &[super::torrents::Download],
+) {
+    let linked: Vec<&super::torrents::Download> = live
+        .iter()
+        .filter(|d| {
+            d.wanted_id == Some(wanted_id) && d.state != "failed" && d.imported_at.is_none()
+        })
+        .collect();
+    for t in targets
+        .iter_mut()
+        .filter(|t| t.status == Status::Downloading)
+    {
+        t.download = linked
+            .iter()
+            .filter(|d| match (t.season, t.episode) {
+                (Some(s), Some(e)) => covers(d.season, &d.episodes, s, e),
+                _ => true,
+            })
+            .min_by_key(|d| d.import_error.is_none())
+            .map(|d| WantedDownload {
+                id: d.id,
+                stage: stage(
+                    &d.state,
+                    d.completed_at.is_some() || matches!(d.state.as_str(), "seeding" | "completed"),
+                    d.stalled_minutes.is_some(),
+                    d.import_error.is_some(),
+                ),
+                progress: d.progress,
+                library_name: d.library_name.clone(),
+                import_error: d.import_error.clone(),
+            });
+    }
 }
 
 impl TargetStatus {
@@ -176,6 +258,7 @@ pub async fn targets(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<TargetStatu
             monitored: wanted.monitor != "none",
             status: status(quality.as_deref(), cutoff, !downloads.is_empty()),
             quality,
+            download: None,
         }]);
     }
 
@@ -219,6 +302,7 @@ pub async fn targets(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<TargetStatu
                 monitored,
                 status: status(quality.as_deref(), cutoff, downloading),
                 quality,
+                download: None,
             }
         })
         .collect())
@@ -1165,6 +1249,22 @@ mod tests {
             Status::Available
         );
         assert_eq!(status(Some("unknown"), cutoff, false), Status::Available);
+    }
+
+    #[test]
+    fn download_stages() {
+        assert_eq!(
+            stage("downloading", false, false, false),
+            Stage::Downloading
+        );
+        assert_eq!(stage("downloading", false, true, false), Stage::Stalled);
+        assert_eq!(stage("paused", false, true, false), Stage::Paused);
+        assert_eq!(stage("waiting", false, false, false), Stage::Queued);
+        assert_eq!(stage("queued", false, false, false), Stage::Queued);
+        // Finished: seeding or done, the import is what's left.
+        assert_eq!(stage("seeding", true, false, false), Stage::Importing);
+        assert_eq!(stage("paused", true, false, false), Stage::Importing);
+        assert_eq!(stage("completed", true, false, true), Stage::ImportFailed);
     }
 
     #[test]

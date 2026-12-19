@@ -27,3 +27,40 @@ export function weekStart(day: string): string {
   const weekday = new Date(y!, m! - 1, d!).getDay()
   return addDays(day, -((weekday + 6) % 7))
 }
+
+/** Where a wanted title's or episode's download is (the server's `WantedDownload`). */
+export type WantedDownloadLine = { stage: string; progress: number; library_name?: string | null }
+
+/** One short line on where a wanted title or episode is: looking, downloading, adding to its library, or in it. */
+export function wantedLine(t: { status: string; monitored: boolean; download?: WantedDownloadLine | null }, library?: string | null): string {
+  const d = t.download
+  if (d) {
+    const to = d.library_name || library
+    const pct = `${Math.floor(d.progress * 100)}%`
+    switch (d.stage) {
+      case 'queued':
+        return 'Waiting its turn'
+      case 'paused':
+        return `Paused at ${pct}`
+      case 'stalled':
+        return `Stalled at ${pct}, no peers`
+      case 'importing':
+        return to ? `Downloaded, adding to ${to}` : 'Downloaded, adding to the library'
+      case 'import_failed':
+        return to ? `Couldn’t add to ${to}` : 'Couldn’t add to the library'
+      default:
+        return `Downloading ${pct}`
+    }
+  }
+  const here = library ? `In ${library}` : 'In the library'
+  switch (t.status) {
+    case 'missing':
+      return t.monitored ? 'Looking for a release' : 'Not wanted for now'
+    case 'downloading':
+      return 'Downloading'
+    case 'upgradable':
+      return `${here}, looking for better`
+    default:
+      return here
+  }
+}
