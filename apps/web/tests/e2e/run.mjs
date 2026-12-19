@@ -26,6 +26,8 @@ const golden1 = { servers: ['golden'] }
 const standIn = `http://127.0.0.1:${await freePort()}`
 const benchServer = {
   servers: ['golden'],
+  // The bench films play for seconds: their progress counts without the real 2-minute threshold.
+  serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }),
   before: async (c) => {
     const media = benchMedia()
     const api = await session(c.urls[0])
