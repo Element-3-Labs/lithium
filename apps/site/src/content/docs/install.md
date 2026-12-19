@@ -14,7 +14,14 @@ There are three ways to run Lithium:
 
 ## The desktop app
 
-Get it from the [Download page](/download/). It's built with [Tauri](https://tauri.app/), like the Lithium Server app. On first launch it offers to start a server on this computer, or to connect to one you already have.
+Get it from the [Download page](/download/). On a Mac, Homebrew works too:
+
+```sh
+brew trust element-3-labs/tap   # newer Homebrew asks this once for a tap outside Homebrew
+brew install --cask element-3-labs/tap/lithium
+```
+
+It's built with [Tauri](https://tauri.app/), like the Lithium Server app. On first launch it offers to start a server on this computer, or to connect to one you already have.
 
 The server it starts runs in the background while the app is open:
 
@@ -157,8 +164,8 @@ volumes:
 Ready-made setups for NAS systems, using the image above with the port, a data folder and a media folder already set:
 
 - **Unraid:** in **Docker → Add Container**, set **Template** to the address of [`packaging/unraid/lithium.xml`](https://raw.githubusercontent.com/Element-3-Labs/lithium/main/packaging/unraid/lithium.xml) (or save it in `/boot/config/plugins/dockerMan/templates-user/`). Its data goes to `/mnt/user/appdata/lithium`, and `/mnt/user/media` is `/media`.
-- **TrueNAS SCALE:** **Apps → Discover Apps → ⋮ → Install via YAML**, and paste [`packaging/truenas/compose.yaml`](https://github.com/Element-3-Labs/lithium/blob/main/packaging/truenas/compose.yaml), with your media dataset in place of `/mnt/tank/media`.
-- **CasaOS and ZimaOS:** **App Store → Custom Install → Import**, and paste [`packaging/casaos/docker-compose.yml`](https://github.com/Element-3-Labs/lithium/blob/main/packaging/casaos/docker-compose.yml). Its data goes to `/DATA/AppData/lithium`, and `/DATA/Media` is `/media`.
+- **TrueNAS SCALE:** in Discover Apps once [it's accepted there](https://github.com/truenas/apps/pull/7002); until then **Apps → Discover Apps → ⋮ → Install via YAML**, and paste [`packaging/truenas/compose.yaml`](https://github.com/Element-3-Labs/lithium/blob/main/packaging/truenas/compose.yaml), with your media dataset in place of `/mnt/tank/media`.
+- **CasaOS and ZimaOS:** in the App Store once [it's accepted there](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1240); until then **App Store → Custom Install → Import**, and paste [`packaging/casaos/docker-compose.yml`](https://github.com/Element-3-Labs/lithium/blob/main/packaging/casaos/docker-compose.yml). Its data goes to `/DATA/AppData/lithium`, and `/DATA/Media` is `/media`.
 - **Synology, QNAP and others with Docker or Container Station:** the Compose file above.
 
 Then open `http://<your NAS>:8730` and add the folders under `/media` as libraries.

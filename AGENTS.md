@@ -54,6 +54,16 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - **Names link to their page.** Wherever the app names a title, artist, album, track, show, season, episode, playlist or person, the name links to its page (their ids come with the data).
 - **Keys land on content.** A page opened with the keyboard or a remote focuses its first item: mark media tiles `data-media`, or the place to start (a list, a form, the Play button) `data-arrival` (`lib/focusFirstMedia.ts`).
 
+## Reminders for the owner
+At the start of a session, check these and remind the owner of any whose time has come (then update this list):
+- **From 2027-04-06** (Lithium's first release is 4 months old): submit Lithium to [awesome-selfhosted](https://github.com/awesome-selfhosted/awesome-selfhosted-data). The owner submits it: the list asks a person, not an agent, to confirm the submission. `docs/launch/directories.md` has the entry.
+- **When releases have the Windows installer again:** send the winget manifests (`packaging/winget/`) to microsoft/winget-pkgs.
+- **When the repository has about 75 stars, or people ask for it:** send the cask to Homebrew's own list (homebrew-cask). Until then it's in [Element-3-Labs/homebrew-tap](https://github.com/Element-3-Labs/homebrew-tap).
+- **After a few months of releases, and once it builds from source offline:** Flathub (`packaging/flathub/`; Flathub refuses repackaged `.deb`s and very new apps).
+- **Pull requests waiting for a store's review:** CasaOS [#1240](https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1240), TrueNAS [#7002](https://github.com/truenas/apps/pull/7002) (a draft: mark it ready once its checks run and pass). Answer reviews; once merged, the install guide's "On a NAS" names the store.
+- **Ask the owner first:** Unraid Community Apps (a forum support thread and the CA form, on the owner's forum account) and an Umbrel community app store (a new public repository).
+- **The owner does these by hand:** upload `assets/social-preview.jpg` in the repository's Settings → Social preview, and post the drafts in `docs/launch/`.
+
 ## Feedback issues
 Issues labelled `from app` come from the apps' "Declare an issue". To check one, download its diagnostic report first (when the issue says **Diagnostic report: kept privately for the team, ref …**):
 `scripts/issue-report.sh <issue number> <scratchpad>/report-<number>.json`

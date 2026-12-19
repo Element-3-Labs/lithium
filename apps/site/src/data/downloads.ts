@@ -72,4 +72,10 @@ const stores: Download[] = [
   { name: 'Docker', kind: 'server', note: 'One image for x64, arm64 and 32-bit Arm.', href: '', store: 'Run with Docker' },
 ]
 
-export const downloads: Download[] = stores.map((d) => ({ ...d, ...released?.[`${d.kind}:${d.name}`] }))
+/** The Mac app through Homebrew, once the release has it (Element-3-Labs/homebrew-tap follows releases). */
+const HOMEBREW = { label: 'Homebrew', href: '/docs/install/#the-desktop-app' }
+
+export const downloads: Download[] = stores.map((d) => {
+  const download = { ...d, ...released?.[`${d.kind}:${d.name}`] }
+  return d.kind === 'desktop' && d.name === 'macOS' && download.href ? { ...download, alt: [...(download.alt ?? []), HOMEBREW] } : download
+})

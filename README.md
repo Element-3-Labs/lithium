@@ -55,10 +55,10 @@ Lithium's core is **content-neutral**: it ships no indexers, trackers, debrid in
 ## Install
 
 ### Desktop app (macOS, Windows, Linux)
-Download it from [lithium.stream/download](https://lithium.stream/download/) or the [latest release](https://github.com/Element-3-Labs/lithium/releases/latest). On first launch, choose to run a server on this computer, or connect to one on your network. The app updates itself.
+Download it from [lithium.stream/download](https://lithium.stream/download/) or the [latest release](https://github.com/Element-3-Labs/lithium/releases/latest). On a Mac, Homebrew works too: `brew install --cask element-3-labs/tap/lithium` (newer Homebrew asks for `brew trust element-3-labs/tap` once). On first launch, choose to run a server on this computer, or connect to one on your network. The app updates itself.
 
 > [!NOTE]
-> The builds aren't code-signed yet. On macOS, right-click the app and choose **Open** the first time. On Windows, choose **More info → Run anyway** when SmartScreen warns you.
+> The macOS app is signed and notarized. The Windows builds aren't code-signed yet: choose **More info → Run anyway** when SmartScreen warns you.
 
 ### Server only (a NAS, a home server, a headless machine)
 Each release has a server archive for macOS, Windows and Linux (x64 and arm64). It holds the server, its web UI and FFmpeg, so there is nothing else to install.

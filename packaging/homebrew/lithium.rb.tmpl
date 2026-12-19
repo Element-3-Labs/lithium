@@ -5,8 +5,7 @@ cask "lithium" do
   sha256 arm:   "{{sha256 Lithium_{{version}}_aarch64.dmg}}",
          intel: "{{sha256 Lithium_{{version}}_x64.dmg}}"
 
-  url "https://github.com/Element-3-Labs/lithium/releases/download/v#{version}/Lithium_#{version}_#{arch}.dmg",
-      verified: "github.com/Element-3-Labs/lithium/"
+  url "https://github.com/Element-3-Labs/lithium/releases/download/v#{version}/Lithium_#{version}_#{arch}.dmg"
   name "Lithium"
   desc "Media server and player for movies, shows and music"
   homepage "https://lithium.stream/"
@@ -17,7 +16,7 @@ cask "lithium" do
   end
 
   auto_updates true
-  depends_on macos: ">= :monterey"
+  depends_on macos: :monterey
 
   app "Lithium.app"
 

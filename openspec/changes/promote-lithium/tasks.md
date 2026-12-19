@@ -26,12 +26,16 @@
 - [x] 4.3 In `lithium-release.yml`, after the archives are uploaded: download the desktop files, run `packaging.mjs`, upload the rendered files to the draft release. Verify: `actionlint`; the next release holds them. Commit `feat(packaging): install files for NAS app stores, Homebrew, winget and Flathub`.
 - [x] 4.4 Add an "Install from your NAS's app store, Homebrew or winget" section to `apps/site/src/content/docs/install.md` and the README, naming only channels that are live. Verify: `pnpm --filter site test`.
 - [ ] 4.5 For each outside store (Unraid Community Apps, CasaOS, Umbrel, TrueNAS apps, a Homebrew tap, winget-pkgs, Flathub): ask the owner, then open its PR. Verify: each PR's link listed here.
+  - CasaOS: https://github.com/IceWhaleTech/CasaOS-AppStore/pull/1240 (validator passes; waiting for review).
+  - TrueNAS: https://github.com/truenas/apps/pull/7002 (draft) and issue https://github.com/truenas/apps/issues/7001.
+  - Homebrew: own tap https://github.com/Element-3-Labs/homebrew-tap (homebrew-cask wants more notability first).
+  - Waiting, in AGENTS.md "Reminders for the owner": Unraid and Umbrel (owner's call), winget (no Windows installer), Flathub (source build, history).
 
 ## 5. GitHub page
 
 - [x] 5.1 README: the reviewed GIF from 3.1 at the top in place of the Home screenshot, with alt text. Verify: the GitHub page shows it (and the file is under 5 MB).
 - [ ] 5.2 A 1280×640 social preview from `og-image.mjs` (`assets/social-preview.jpg`); the owner uploads it in the repository settings (GitHub has no API for it). Verify: the link preview of the repository shows it.
-- [ ] 5.3 Pick 5 small, self-contained open issues and label them `good first issue` (create issues from `TODO.md` if fewer exist), each with what to change and where. Verify: `gh issue list --label "good first issue"`.
+- [x] 5.3 Pick 5 small, self-contained open issues and label them `good first issue` (create issues from `TODO.md` if fewer exist), each with what to change and where. Verify: `gh issue list --label "good first issue"`. Done: #8 to #12, from the code's `shortcut:` notes (TODO.md had none small enough).
 
 ## 6. Launch kit
 
