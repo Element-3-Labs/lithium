@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, plural, unwrap } from '@lithium/core'
 import LanguageChecks from '@/components/LanguageChecks'
-import { ListChecks, Pencil, Plus } from 'lucide-react'
+import { ListChecks, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -9,6 +9,7 @@ import { CardGrid } from '@/components/SettingsCard'
 import SettingsSection from '@/components/settings/SettingsSection'
 import SaveButton from '@/components/SaveButton'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useSaving } from '@/hooks/useSaving'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -70,12 +71,17 @@ const gb = (mb: number | null | undefined) => (mb == null ? '' : String(Math.rou
 const mb = (gb: string) => (gb.trim() === '' ? null : Math.round(Number(gb) * 1024))
 
 /** A group of a profile's rules, under its heading. */
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+function Section({ id, title, help, children }: { id: string; title: string; help: string; children: React.ReactNode }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-4 border-t pt-5">
-      <h4 id={id} className="font-semibold">
-        {title}
-      </h4>
+    <section aria-labelledby={id} aria-describedby={`${id}-help`} className="flex flex-col gap-4 border-t pt-5">
+      <div className="flex flex-col gap-1">
+        <h4 id={id} className="font-semibold">
+          {title}
+        </h4>
+        <p id={`${id}-help`} className="max-w-prose text-sm text-muted-foreground">
+          {help}
+        </p>
+      </div>
       {children}
     </section>
   )
@@ -216,15 +222,18 @@ export default function Page() {
           </li>
         ))}
       </ul>
-      {!editing && (
-        <Button variant="secondary" className="self-start" onClick={() => edit('new')}>
-          <Plus /> New profile
-        </Button>
-      )}
+      <Button variant="secondary" className="self-start" onClick={() => edit('new')}>
+        <Plus /> New profile
+      </Button>
       </SettingsSection>
+      </CardGrid>
 
-      {editing && (
-        <SettingsSection key={editing === 'new' ? 'new' : editing.id} icon={Pencil} title={editing === 'new' ? 'New profile' : `Edit ${editing.name}`} status="Qualities, sizes, confidence, words" defaultOpen>
+      <Dialog open={editing != null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="p-8 sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-xl">{editing === 'new' ? 'New profile' : `Edit ${editing?.name ?? ''}`}</DialogTitle>
+          <DialogDescription>Qualities, languages, sizes, confidence, words and timing.</DialogDescription>
+        </DialogHeader>
         <form
           className="flex flex-col gap-6"
           onSubmit={(e) => {
@@ -236,7 +245,7 @@ export default function Page() {
             <Label htmlFor="profile-name">Name</Label>
             <Input id="profile-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={60} className="h-11" />
           </div>
-          <Section id="rules-quality" title="Quality">
+          <Section id="rules-quality" title="Quality" help="Lithium only grabs releases in a quality checked here; anything else is skipped. A better quality always wins over a lower one, whatever the other rules add.">
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-2 text-sm font-medium">
               Allowed qualities <span className="font-normal text-muted-foreground">(lowest first)</span>
@@ -262,21 +271,21 @@ export default function Page() {
             ))}
           </fieldset>
           </Section>
-          <Section id="rules-upgrades" title="Upgrades">
+          <Section id="rules-upgrades" title="Upgrades" help="Once you have a file, Lithium keeps looking for a better quality and replaces it. When the file reaches this quality, it stops looking (a fixed PROPER or REPACK of the same release still replaces it).">
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-cutoff">Stop upgrading at</Label>
             <Choice id="profile-cutoff" value={form.cutoff} onChange={(cutoff) => set({ cutoff })} options={allowedInOrder.map((q) => ({ value: q.id, label: q.label }))} />
           </div>
           </Section>
-          <Section id="rules-languages" title="Languages">
+          <Section id="rules-languages" title="Languages" help="Only releases with one of these audio languages are grabbed, read from the release name (VFF, GERMAN, MULTi…). A release that names no language counts as English.">
           <LanguageChecks
             legend={<>Audio languages <span className="font-normal text-muted-foreground">(none checked accepts any; MULTi releases always count)</span></>}
             value={form.languages}
             onChange={(languages) => set({ languages })}
           />
           </Section>
-          <Section id="rules-size" title="Size and seeders">
-          <p className="text-sm text-muted-foreground">In GB, each optional. A season pack is judged per episode.</p>
+          <Section id="rules-size" title="Size and seeders" help="Skips fakes, samples and oversized remuxes: a release outside these sizes is not grabbed. Seeders only apply to torrents: with fewer people sharing it, a download may never finish.">
+          <p className="text-sm text-muted-foreground">In GB, each optional: leave a box empty for no limit. A season pack is judged per episode, so a 20 GB pack of 10 episodes counts as 2 GB.</p>
           <div className="grid w-fit grid-cols-1 gap-4 sm:grid-cols-2">
             {SIZES.map(({ kind, min, max }) =>
               [min, max].map((key) => (
@@ -303,7 +312,7 @@ export default function Page() {
             </div>
           </div>
           </Section>
-          <Section id="rules-match" title="Match">
+          <Section id="rules-match" title="Match" help="Release names are guesses: this decides how sure Lithium must be before it downloads on its own, without asking you.">
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-confidence">Grab on its own from a confidence of</Label>
             <Input
@@ -317,11 +326,11 @@ export default function Page() {
               aria-describedby="profile-confidence-help"
             />
             <p id="profile-confidence-help" className="max-w-prose text-sm text-muted-foreground">
-              Confidence (0 to 100) is how sure Lithium is that a release is the title you want: its name and year, its size for the runtime, and its season and episode. You can still grab any release by hand.
+              Confidence (0 to 100) is how sure Lithium is that a release is the title you want: its name and year, its size for the runtime, and its season and episode. Higher is safer but grabs less; lower grabs more, with more wrong files. You can still grab any release by hand.
             </p>
           </div>
           </Section>
-          <Section id="rules-words" title="Words and groups">
+          <Section id="rules-words" title="Words and groups" help="Words are matched whole, in any case, in the release name: “HC” matches “Movie.2024.HC.1080p” but not “Chase”. Rejected and blocked items skip a release; preferred ones only rank releases of the same quality, never a lower quality above a higher one.">
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-preferred">
               Preferred words <span className="font-normal text-muted-foreground">(one per line, “word = points”)</span>
@@ -332,25 +341,32 @@ export default function Page() {
               onChange={(e) => set({ preferred: e.target.value })}
               rows={3}
               placeholder={'Atmos = 30\nHDR10+ = 20'}
+              aria-describedby="profile-preferred-help"
             />
+            <p id="profile-preferred-help" className="max-w-prose text-sm text-muted-foreground">
+              Each word found in a release name adds its points (10 when none are given); among releases of the same quality, the most points wins. A negative number makes a word less wanted without rejecting it.
+            </p>
           </div>
           {(
             [
-              ['rejected', 'Rejected words', 'HC, Hardcoded'],
-              ['required', 'Required words', 'MULTi, VOSTFR', 'at least one'],
-              ['groups_preferred', 'Preferred release groups', 'NTb, FLUX'],
-              ['groups_blocked', 'Blocked release groups', 'YIFY'],
+              ['rejected', 'Rejected words', 'HC, Hardcoded', '', 'A release with any of these words is never grabbed.'],
+              ['required', 'Required words', 'MULTi, VOSTFR', 'at least one', 'A release must have one of these words to be grabbed. Leave empty to require nothing.'],
+              ['groups_preferred', 'Preferred release groups', 'NTb, FLUX', '', 'The group is the name after the last dash (“…x264-NTb”). A release from these groups goes first among releases of the same quality.'],
+              ['groups_blocked', 'Blocked release groups', 'YIFY', '', 'A release from these groups is never grabbed.'],
             ] as const
-          ).map(([key, title, placeholder, note]) => (
+          ).map(([key, title, placeholder, note, help]) => (
             <div key={key} className="flex flex-col gap-2">
               <Label htmlFor={`profile-${key}`}>
                 {title} <span className="font-normal text-muted-foreground">(comma separated{note ? `, ${note}` : ''})</span>
               </Label>
-              <Input id={`profile-${key}`} value={form[key]} onChange={(e) => set({ [key]: e.target.value })} placeholder={placeholder} className="h-11" />
+              <Input id={`profile-${key}`} value={form[key]} onChange={(e) => set({ [key]: e.target.value })} placeholder={placeholder} className="h-11" aria-describedby={`profile-${key}-help`} />
+              <p id={`profile-${key}-help`} className="max-w-prose text-sm text-muted-foreground">
+                {help}
+              </p>
             </div>
           ))}
           </Section>
-          <Section id="rules-formats" title="Formats">
+          <Section id="rules-formats" title="Formats" help="Block what your screens can’t play well. A checked codec or HDR format is never grabbed. “Dolby Vision without HDR10” plays with wrong colours on a screen without Dolby Vision; releases with an HDR10 fallback stay allowed.">
           {(
             [
               ['codecs_blocked', 'Blocked codecs', CODECS],
@@ -373,7 +389,7 @@ export default function Page() {
             </fieldset>
           ))}
           </Section>
-          <Section id="rules-timing" title="Timing">
+          <Section id="rules-timing" title="Timing" help="When Lithium grabs: right away, or after waiting a little for a better release.">
           <div className="flex flex-wrap gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="profile-delay">Wait for a better release (hours)</Label>
@@ -401,7 +417,7 @@ export default function Page() {
             </div>
           </div>
           <p id="profile-delay-help" className="max-w-prose text-sm text-muted-foreground">
-            Once a fitting release appears, Lithium waits this long for one at “Stop upgrading at” before grabbing the best it found. Search now doesn't wait.
+            Once a fitting release appears, Lithium waits this long for one at “Stop upgrading at” before grabbing the best it found; 0 grabs right away. Search now doesn't wait. Old releases are often dead torrents: leave the age empty to accept any.
           </p>
           </Section>
           {error && (
@@ -409,16 +425,15 @@ export default function Page() {
               {error}
             </p>
           )}
-          <div className="flex gap-2">
-            <SaveButton state={saving.state}>Save profile</SaveButton>
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
               Cancel
             </Button>
-          </div>
+            <SaveButton state={saving.state}>Save profile</SaveButton>
+          </DialogFooter>
         </form>
-        </SettingsSection>
-      )}
-      </CardGrid>
+        </DialogContent>
+      </Dialog>
     </ServerSettingsLayout>
   )
 }

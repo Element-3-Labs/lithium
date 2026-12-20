@@ -187,7 +187,7 @@ async function run(name) {
   await load(() => page.goto(server('/settings/quality')), '/quality-profiles')
   section = await card('Profiles')
   await section.getByRole('button', { name: 'New profile' }).click()
-  const editor = page.getByRole('region', { name: 'New profile', exact: true })
+  const editor = page.getByRole('dialog', { name: 'New profile', exact: true })
   await editor.getByLabel('Name').fill(`E2E ${name}`)
   await editor.getByLabel('Smallest movie').fill('5')
   await editor.getByLabel('Largest movie').fill('1')
@@ -220,9 +220,10 @@ async function run(name) {
   }
   // Opened again, the sizes read back in GB.
   await profile.getByRole('button', { name: 'Edit' }).click()
-  const reopened = page.getByRole('region', { name: `Edit E2E ${name}`, exact: true })
+  const reopened = page.getByRole('dialog', { name: `Edit E2E ${name}`, exact: true })
   if ((await reopened.getByLabel('Largest movie').inputValue()) !== '8') fail('the largest movie size reads back wrong')
   await reopened.getByRole('button', { name: 'Cancel' }).click()
+  await reopened.waitFor({ state: 'detached' })
   await profile.getByRole('button', { name: 'Remove', exact: true }).click()
   await profile.waitFor({ state: 'detached' })
 
