@@ -153,6 +153,7 @@ function DesktopUpdates() {
   const status =
     update.state === 'checking' ? 'Checking for updates…'
     : update.state === 'available' ? `Lithium ${update.version} is available.`
+    : update.state === 'installing' ? `Installing Lithium ${update.version}…`
     : update.state === 'current' ? 'Lithium is up to date.'
     : update.state === 'failed' ? `Couldn’t check for updates: ${update.message}`
     : 'Checked every hour.'
@@ -160,7 +161,7 @@ function DesktopUpdates() {
     <SettingsSection icon={Download} title="Updates" scope="device" status={update.state === 'available' ? `Version ${version} · ${update.version} available` : version && `Version ${version}`} warning={update.state === 'available'} description="This app looks for a newer Lithium when it opens and every hour, and asks before installing it.">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p role="status" className={cn('text-muted-foreground', update.state === 'failed' && 'text-danger')}>{status}</p>
-        <Button variant="secondary" disabled={update.state === 'checking'} onClick={() => void checkDesktopUpdate(true)}>
+        <Button variant="secondary" disabled={update.state === 'checking' || update.state === 'installing'} onClick={() => void checkDesktopUpdate(true)}>
           <RotateCw className={cn(update.state === 'checking' && 'motion-safe:animate-spin')} /> Check for updates
         </Button>
       </div>

@@ -75,7 +75,7 @@ export function updateProgress(downloaded: number, total: number | null): { perc
 /** "Check for updates" in the desktop app: what the last check found. */
 export type DesktopUpdate =
   | { state: 'idle' | 'checking' | 'current' }
-  | { state: 'available'; version: string }
+  | { state: 'available' | 'installing'; version: string }
   | { state: 'failed'; message: string }
 export const desktopUpdate = createStore<DesktopUpdate>({ state: 'idle' })
 
@@ -89,11 +89,14 @@ let offered: string | null = null
  * when Lithium is up to date or the check failed, and offers a version it already offered.
  */
 export async function checkDesktopUpdate(manual = false) {
-  if (!isDesktop || desktopUpdate.get().state === 'checking') return
+  const { state } = desktopUpdate.get()
+  if (!isDesktop || state === 'checking' || state === 'installing') return
   const [{ invoke }, { toast }] = await Promise.all([import('@tauri-apps/api/core'), import('sonner')])
   desktopUpdate.set({ state: 'checking' })
   try {
     const found = await invoke<{ version: string } | null>('check_update')
+    // An install started meanwhile keeps its spinner: this check's answer no longer matters.
+    if (desktopUpdate.get().state === 'installing') return
     desktopUpdate.set(found ? { state: 'available', version: found.version } : { state: 'current' })
     if (found && (manual || offered !== found.version)) {
       offered = found.version
@@ -104,6 +107,7 @@ export async function checkDesktopUpdate(manual = false) {
       })
     } else if (!found && manual) toast.success('Lithium is up to date')
   } catch (e) {
+    if (desktopUpdate.get().state === 'installing') return
     const message = typeof e === 'string' ? e : String(e)
     desktopUpdate.set({ state: 'failed', message })
     if (manual) toast.error(`Couldn’t check for updates: ${message}`)
@@ -112,6 +116,9 @@ export async function checkDesktopUpdate(manual = false) {
 
 /** Installs the update with a progress bar in its note, then restarts the app. */
 export async function installDesktopUpdate(version: string) {
+  if (desktopUpdate.get().state === 'installing') return
+  // Stays "installing" until the app restarts: the About page's button shows a spinner meanwhile.
+  desktopUpdate.set({ state: 'installing', version })
   const [{ listen }, { invoke }, { toast }, { Progress }] = await Promise.all([
     import('@tauri-apps/api/event'),
     import('@tauri-apps/api/core'),
@@ -136,6 +143,7 @@ export async function installDesktopUpdate(version: string) {
   try {
     await invoke('install_update')
   } catch (e) {
+    desktopUpdate.set({ state: 'available', version })
     toast.error(`The update couldn’t be installed: ${typeof e === 'string' ? e : String(e)}`, {
       id,
       duration: Infinity,

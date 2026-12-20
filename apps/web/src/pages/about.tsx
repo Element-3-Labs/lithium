@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { Download, Heart, RotateCw, Server, Share2 } from 'lucide-react'
+import { Download, Heart, Loader2, RotateCw, Server, Share2 } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Button } from '@/components/ui/button'
 import { useTitle } from '@/lib/head'
@@ -139,17 +139,18 @@ function Updates() {
   const status =
     update.state === 'checking' ? 'Checking for updates…'
     : update.state === 'available' ? `Lithium ${update.version} is available.${from}`
+    : update.state === 'installing' ? `Installing Lithium ${update.version}… Lithium restarts when it’s done.`
     : update.state === 'current' ? 'Lithium is up to date.'
     : update.state === 'failed' ? `Couldn’t check for updates: ${update.message}`
     : null
   return (
     <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
-      <Button variant="secondary" disabled={update.state === 'checking'} onClick={() => void check()}>
+      <Button variant="secondary" disabled={update.state === 'checking' || update.state === 'installing'} onClick={() => void check()}>
         <RotateCw className={cn(update.state === 'checking' && 'motion-safe:animate-spin')} /> Check for updates
       </Button>
-      {isDesktop && update.state === 'available' && (
-        <Button onClick={() => void installDesktopUpdate(update.version)}>
-          <Download /> Install and restart
+      {isDesktop && (update.state === 'available' || update.state === 'installing') && (
+        <Button disabled={update.state === 'installing'} onClick={() => void installDesktopUpdate(update.version)}>
+          {update.state === 'installing' ? <Loader2 className="motion-safe:animate-spin" /> : <Download />} Install and restart
         </Button>
       )}
       <p role="status" className={cn('text-sm text-muted-foreground', update.state === 'failed' && 'text-danger')}>

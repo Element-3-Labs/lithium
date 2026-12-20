@@ -2,7 +2,7 @@
 // opens is offered in a note, on screen; the app checks when it opens,
 // Settings › Devices shows its version and checks on demand (up to date, a newer version offered in
 // a note, a failed check), About checks too and offers the update in a note and with its own
-// Install and restart button, and the tray's "Check for Updates…" checks and answers in a note.
+// Install and restart button (a spinner on it until the app restarts), and the tray's "Check for Updates…" checks and answers in a note.
 // Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… node tests/e2e/desktop-updates.mjs
 import { chromium } from 'playwright-core'
 
@@ -104,8 +104,13 @@ await section.getByRole('status').filter({ hasText: 'Couldn’t check for update
 
 step('About: a newer version shows in a note and with its own Install and restart button')
 await page.goto(`${app}/about`)
+// The app's own check when it opens goes first: one still running re-renders Install and restart, which loses its focus.
+await page.waitForFunction(() => window.__checks >= 1)
+const checkNow = page.getByRole('button', { name: 'Check for updates' })
+await page.waitForFunction(() => ![...document.querySelectorAll('button')].some((b) => b.textContent.includes('Check for updates') && b.disabled))
 await page.evaluate(() => (window.__answer = { version: '0.6.0', notes: null }))
-await page.getByRole('button', { name: 'Check for updates' }).click()
+await checkNow.click()
+await page.waitForFunction(() => window.__checks >= 2)
 await page.getByRole('status').filter({ hasText: 'Lithium 0.6.0 is available.' }).waitFor()
 await page.getByText('Lithium 0.6.0 is available', { exact: true }).waitFor()
 const note = page.locator('[data-sonner-toast]').filter({ hasText: 'Lithium 0.6.0 is available' })
@@ -114,6 +119,12 @@ const install = page.locator('main').getByRole('button', { name: 'Install and re
 await install.focus()
 await page.keyboard.press('Enter')
 await page.waitForFunction(() => window.__installs === 1)
+
+step('while it installs, the button spins and stays disabled until the app restarts')
+await page.getByRole('status').filter({ hasText: 'Installing Lithium 0.6.0… Lithium restarts when it’s done.' }).waitFor()
+if (!(await install.isDisabled())) throw new Error('Install and restart is still enabled while installing')
+if (!(await install.locator('svg.motion-safe\\:animate-spin').count())) throw new Error('no spinner on Install and restart')
+if (!(await page.getByRole('button', { name: 'Check for updates' }).isDisabled())) throw new Error('Check for updates is enabled while installing')
 
 step('the tray’s Check for Updates… answers in a note')
 await page.evaluate(() => (window.__answer = null))
