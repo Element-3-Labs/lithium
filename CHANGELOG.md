@@ -2,6 +2,24 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.7 — 2026-12-20
+
+### Music
+- **What you add plays first:** "Add to queue" now puts a track after your other additions and before the tracks Lithium picked on its own (the rest of the album, the artist or the radio), instead of at the very end. "Play next" is unchanged. The queue shows your additions under "Next in queue", then "Then, from …". On Apple TV too.
+- **CarPlay** on iPhone.
+
+### Downloads
+- **Release rules are edited in a dialog**, each rule explained.
+
+### Phones
+- **Smaller cards in the side-scrolling rows**, so about three show and the third one, cut by the edge, says the row scrolls.
+
+### Desktop
+- **Install and restart** shows it's working until the app restarts.
+
+### Fixed
+- **Old videos with MP3 sound** (AVI files) no longer stop loading in the browser and desktop app, for example when you skip through a shuffled video library.
+
 ## 0.9.6 — 2026-12-19
 
 ### Downloads
