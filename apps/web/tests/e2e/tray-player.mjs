@@ -127,14 +127,14 @@ try {
   await tray.keyboard.press('Space')
   await until('Space didn’t play the app', audio)
 
-  step('typing finds a song, put right after this one; then one at the end')
+  step('typing finds a song, put right after this one; then one added to the queue, after it and before the album')
   await tray.keyboard.type('Bliss')
   await tray.getByRole('button', { name: 'Play next: Bliss' }).click()
   await queued('Bliss', rest)
   await tray.getByRole('button', { name: 'Add' }).click()
   await tray.getByRole('searchbox', { name: 'Search songs, albums and artists' }).fill('New Born')
-  await tray.getByRole('button', { name: 'At the end: New Born' }).click()
-  await queued('Bliss', rest, 'New Born')
+  await tray.getByRole('button', { name: 'Add to queue: New Born' }).click()
+  await queued('Bliss', 'New Born', rest)
 
   step('Next, then a search that finds nothing; Escape goes back, then hides the tray')
   await here.getByRole('button', { name: 'Next' }).click()

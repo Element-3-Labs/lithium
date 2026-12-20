@@ -190,14 +190,14 @@ export default function TrayWindow() {
 const WHERE: { where: TrayWhere; label: string; Icon: typeof Play }[] = [
   { where: 'now', label: 'Play now', Icon: Play },
   { where: 'next', label: 'Play next', Icon: ListPlus },
-  { where: 'end', label: 'At the end', Icon: ListEnd },
+  { where: 'end', label: 'Add to queue', Icon: ListEnd },
 ]
 /** Quiet time after a keystroke before the search runs. */
 const TYPING_MS = 250
 
 /**
  * Finds music on the server (through the main window) and puts it in the queue: played now,
- * next, or at the end. An album or an artist brings its songs.
+ * next, or after what the person added (before the rest of the album). An album or an artist brings its songs.
  */
 function AddSongs({ initial = '', found, send, back }: { initial?: string; found: { query: string; found: TrayFound[] | null } | null; send: (asked: TrayCommand) => void; back: () => void }) {
   const [query, setQuery] = useState(initial)
