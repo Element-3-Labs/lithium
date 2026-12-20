@@ -1,6 +1,7 @@
 // The play queue: Shuffle a library, Space plays and pauses from anywhere but a field, Play next / Add to queue from track rows, the queue panel
 // (reorder, remove, clear), Repeat one, a restart restores it, videos play full screen and the queue
 // goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch, and the media keys (with their setting).
+// Play next and Add to queue play before the rest of an album, under their own heading.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db CLIPS=…/clips BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/queue.mjs
 // The server has an `alex` owner account and a Music library with an album of 2+ tracks; CLIPS is a
 // folder of two short videos, Clip 1 and Clip 2, added as a "Queue clips" library when missing.
@@ -20,6 +21,7 @@ const [musicId, albumId] = sql(
   `SELECT a.library_id, a.id FROM items a WHERE a.kind = 'album' AND (SELECT count(*) FROM items t WHERE t.parent_id = a.id) >= 2 LIMIT 1`,
 ).split('|')
 const tracks = sql(`SELECT title FROM items WHERE parent_id = ${albumId} ORDER BY index_number`).split('\n')
+const albumTitle = sql(`SELECT title FROM items WHERE id = ${albumId}`)
 const firstTrackId = sql(`SELECT id FROM items WHERE parent_id = ${albumId} ORDER BY index_number LIMIT 1`)
 
 async function run(name) {
@@ -186,8 +188,11 @@ async function run(name) {
   await page.keyboard.press('q')
   await panel.waitFor()
   const order = await queued()
-  // Play queues the whole album; Play next goes after the current song, Add to queue at the end.
-  if (JSON.stringify(order) !== JSON.stringify([tracks[0], tracks[0], ...tracks.slice(1), tracks[1]])) throw new Error(`queue order: ${order}`)
+  // Play queues the whole album. Play next goes right after the current song, Add to queue after
+  // the person's additions: both play before the rest of the album.
+  if (JSON.stringify(order) !== JSON.stringify([tracks[0], tracks[0], tracks[1], ...tracks.slice(1)])) throw new Error(`queue order: ${order}`)
+  const headings = await panel.getByRole('heading', { level: 3 }).allTextContents()
+  if (JSON.stringify(headings) !== JSON.stringify(['Next in queue', `Then, from ${albumTitle}`])) throw new Error(`queue headings: ${headings}`)
   // Once it has slid in (400 ms).
   await page.waitForTimeout(500)
   await page.screenshot({ path: `${out}/queue-${name}-panel.png` })
@@ -224,7 +229,7 @@ async function run(name) {
   const rows = panel.locator('[data-queue-key]')
   await rows.nth(1).focus()
   await page.keyboard.press('Alt+ArrowDown')
-  if ((await queued()).join() !== [tracks[0], tracks[1], tracks[0], ...tracks.slice(2), tracks[1]].join()) throw new Error(`after move: ${await queued()}`)
+  if ((await queued()).join() !== [tracks[0], tracks[1], tracks[0], ...tracks.slice(1)].join()) throw new Error(`after move: ${await queued()}`)
   if (!(await rows.nth(2).evaluate((el) => el === document.activeElement))) throw new Error('focus did not follow the moved row')
   await panel.getByRole('button', { name: `Remove ${tracks[1]}` }).first().click()
   if ((await queued()).length !== tracks.length + 1) throw new Error(`after remove: ${await queued()}`)

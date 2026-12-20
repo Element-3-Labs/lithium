@@ -2,7 +2,7 @@ import { pathStart, toEntries, unwrap } from '@lithium/core'
 import type { MenuAction } from '@/components/ItemMenu'
 import { AudioWaveform, Route } from 'lucide-react'
 import { toast } from 'sonner'
-import { addToQueue, clearUpcoming, queue, startRadio } from './queue'
+import { continueWith, clearUpcoming, queue, startRadio } from './queue'
 import { api } from './servers'
 
 /** Plays the songs that lead, by sound, from the song playing to song `to`, after it. */
@@ -12,7 +12,7 @@ export async function playPath(server: string, to: number) {
   try {
     const songs = await unwrap(api(server).POST('/api/v1/sonic/path', { body: { from: start.from, to } }))
     clearUpcoming()
-    addToQueue(toEntries(server, songs.slice(1)))
+    continueWith(toEntries(server, songs.slice(1)))
     toast.success(`${songs.length - 1} songs on the way`)
   } catch (e) {
     toast.error((e as Error).message)

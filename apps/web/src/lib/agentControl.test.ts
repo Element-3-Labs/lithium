@@ -197,7 +197,7 @@ const titles = () => queue.get()!.items.map((e) => e.item.title)
 })
 
 describe('titles added to the queue from another app', () => {
-  it('play next or join the end, without replacing what plays', async () => {
+  it('play next, or add after the other additions, without replacing what plays', async () => {
     servers.set([{ key: 'key', url: 'http://den.test', name: 'Den', token: 't', user: { id: 1 } as never }])
     const fetch = vi.fn(async (input: Request) => {
       const { ids } = (await input.json()) as { ids: number[] }
@@ -207,7 +207,7 @@ describe('titles added to the queue from another app', () => {
     queue.set(queueOf([song(1), song(2)], 0))
     expect(await editQueue({ type: 'queue', action: 'next', refs: ['s-key-8'] }, queue.get())).toEqual({ ok: true, message: 'Playing next: Song 8' })
     expect((await editQueue({ type: 'queue', action: 'append', refs: ['s-key-9', 's-key-10'] }, queue.get())).message).toBe('Added to the queue: 2 songs')
-    expect(titles()).toEqual(['Song 1', 'Song 8', 'Song 2', 'Song 9', 'Song 10'])
+    expect(titles()).toEqual(['Song 1', 'Song 8', 'Song 9', 'Song 10', 'Song 2'])
     expect(current()).toBe('Song 1')
     expect((await editQueue({ type: 'queue', action: 'append', refs: ['s-elsewhere-3'] }, queue.get())).ok).toBe(false)
     vi.unstubAllGlobals()

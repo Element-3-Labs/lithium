@@ -1,5 +1,5 @@
 import type { Entry } from '@lithium/core'
-import { entryLine, entryPoster, formatDuration } from '@lithium/core'
+import { entryLine, entryPoster, formatDuration, queueHeadings } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react-native'
 import { useRef, useState } from 'react'
 import { FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
@@ -31,6 +31,11 @@ export function QueueSheet() {
   useMenuKey(() => (close(), true))
   const items = state?.items ?? []
   const upcoming = state ? items.length - state.index - 1 : 0
+  // Headings above the person's additions and above what the queue goes on with (web QueuePanel).
+  const headings = queueHeadings(state)
+  // A row with a heading is that much taller (FlatList's fixed layout).
+  const headed = [...headings.keys()]
+  const before = (index: number) => headed.filter((i) => i < index).length
 
   /** Each row's buttons by entry, so the focus can follow a row (web QueuePanel `focusControl`). */
   const controls = useRef(new Map<string, Partial<Record<Act, View | null>>>())
@@ -112,9 +117,15 @@ export function QueueSheet() {
           keyExtractor={(e) => e.key}
           accessibilityLabel="Queue"
           initialScrollIndex={Math.max(0, state.index - 2)}
-          getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
+          getItemLayout={(_, index) => ({ length: ROW + (headings.has(index) ? HEADING : 0), offset: ROW * index + HEADING * before(index), index })}
           contentContainerStyle={{ padding: space[3] }}
           renderItem={({ item: entry, index }) => (
+            <View>
+            {headings.has(index) && (
+              <Text accessibilityRole="header" numberOfLines={1} style={[type.bodySm, { height: HEADING, paddingTop: space[2], paddingHorizontal: space[2], color: colors.muted }]}>
+                {headings.get(index)}
+              </Text>
+            )}
             <QueueRow
               entry={entry}
               index={index}
@@ -132,6 +143,7 @@ export function QueueSheet() {
               onRemove={() => dropOne(entry, index)}
               onMenu={(at) => openMenu(actionsOf(entry, index), at)}
             />
+            </View>
           )}
         />
       </TVFocusGuideView>
@@ -144,6 +156,8 @@ export function QueueSheet() {
 type Act = 'play' | 'up' | 'down' | 'remove'
 
 /** A row's height: the 48 px cover, its padding and the gap. */
+/** A section's heading above a row. */
+const HEADING = px(36)
 const ROW = px(48) + 2 * space[1.5] + 2 * space[1.5] + space[1]
 
 function QueueRow({ entry, index, now, played, last, register, onPlay, onShift, onRemove, onMenu }: { entry: Entry; index: number; now: boolean; played: boolean; last: boolean; register: (act: Act, view: View | null) => void; onPlay: () => void; onShift: (by: number) => void; onRemove: () => void; onMenu: (at: View | null) => void }) {

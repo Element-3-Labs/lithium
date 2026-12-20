@@ -122,7 +122,7 @@ Every Lithium app that's signed in and open reports what it shows to the server:
    - **player**: pause, play, next, previous, stop, louder, softer or mute;
    - **action**: one of the actions the app listed: those of what's open (a title, the player), then the command palette's pages (`go:<path>`) and actions (`do:<action>`). Signing out isn't one;
    - **play**: songs by reference (`s-<server key>-<id>`, at most 500), as a new queue, from an `index` and a `position`;
-   - **queue**: edit the queue the app reported: `move`, `remove`, `clear`, `shuffle`, `unshuffle`, `repeat`; or add songs without replacing what plays, with `next` (right after the current one) or `append` (at the end) and their `refs`.
+   - **queue**: edit the queue the app reported: `move`, `remove`, `clear`, `shuffle`, `unshuffle`, `repeat`; or add songs without replacing what plays, with `next` (right after the current one) or `append` (after the other songs added, before the rest of the album or radio) and their `refs`.
 3. The app carries it out and answers with what happened and its new report. If it doesn't answer within 10 seconds, the call fails with `504`.
 
 Without MCP, the same goes through the API: `GET /api/v1/apps`, then `POST /api/v1/apps/{id}/command` with `{"type": "say", "text": "play Sintel"}`.

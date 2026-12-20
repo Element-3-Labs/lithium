@@ -1,4 +1,4 @@
-import { afterEnd, append, currentEntry as current, type Entry, freshQueue as fresh, fromHere, insertNext, isCurrent, moveEntry, nextIndex, previousIndex, type Queue, type QueuePosition, type QueueRadio, type RadioSource, radioExclude, radioLow, radioQueue, refilled, type Repeat, restore, shuffleAll, shuffled, toEntries, unshuffle, unwrap, without } from '@lithium/core'
+import { addQueued, afterEnd, append, currentEntry as current, type Entry, freshQueue as fresh, fromHere, insertNext, isCurrent, moveEntry, nextIndex, previousIndex, type Queue, type QueuePosition, type QueueRadio, type RadioSource, radioExclude, radioLow, radioQueue, refilled, type Repeat, restore, shuffleAll, shuffled, toEntries, unshuffle, unwrap, without } from '@lithium/core'
 import { toast } from 'sonner'
 import { openNowPlaying } from './nowPlaying'
 import { isPhone } from './phone'
@@ -24,6 +24,7 @@ export {
   previewEntry,
   previousIndex,
   type Queue,
+  queueHeadings,
   type QueueRadio,
   type RadioSource,
   type Repeat,
@@ -85,7 +86,9 @@ export async function playRadio(server: string, source: RadioSource, title: stri
 /** Plays a radio, saying what went wrong. */
 export const startRadio = (server: string, source: RadioSource, title: string) => void playRadio(server, source, title).catch((e: Error) => toast.error(e.message))
 export const playNext = (entries: Entry[]) => queue.set((state) => insertNext(state, entries))
-export const addToQueue = (entries: Entry[]) => queue.set((state) => append(state, entries))
+export const addToQueue = (entries: Entry[]) => queue.set((state) => addQueued(state, entries))
+/** The queue goes on with `entries` by itself (a path by sound): at its end, not the person's additions. */
+export const continueWith = (entries: Entry[]) => queue.set((state) => append(state, entries))
 export const remove = (keys: string[]) => queue.set((state) => state && without(state, keys))
 export const move = (key: string, to: number) => queue.set((state) => state && moveEntry(state, key, to))
 export const clearUpcoming = () => queue.set((state) => state && { ...state, items: state.items.slice(0, state.index + 1), original: undefined })

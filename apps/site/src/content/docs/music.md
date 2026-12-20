@@ -44,7 +44,7 @@ Every gesture has a button that does the same.
 
 ## The queue
 
-**Play** on an album, an artist or a playlist starts a queue; **Play next** and **Add to queue** in any item's menu add to it. In the queue (**Q**, or its button):
+**Play** on an album, an artist or a playlist starts a queue, and Lithium goes on with the rest of it. **Play next** and **Add to queue** in any item's menu add to it: **Play next** right after the song playing, **Add to queue** after your other additions. Either way, what you add plays before the rest of the album, artist or radio. In the queue (**Q**, or its button), your additions are under **Next in queue**, and the rest under **Then, from …**. There:
 
 - Pick any song to play from there.
 - Reorder by dragging, with **Alt+↑ / Alt+↓**, or from a song's menu.

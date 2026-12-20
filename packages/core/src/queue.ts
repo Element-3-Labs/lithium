@@ -15,6 +15,8 @@ export type Entry = {
   poster?: string | null
   /** A Discover preview (30 s, from the store): no server; `ref` is its Discover album. */
   preview?: { url: string; ref: string }
+  /** Added by the person (Play next, Add to queue), not by the queue itself. */
+  queued?: true
 }
 export type Repeat = 'off' | 'all' | 'one'
 /** A radio's source, as `POST /radio/next` takes it. */
@@ -79,13 +81,27 @@ export function shuffled<T>(list: T[], random = Math.random): T[] {
   return out
 }
 
-/** Right after the current entry (or at the start of an empty queue). */
-export function insertNext(state: Queue | null, entries: Entry[]): Queue | null {
+const mine = (entries: Entry[]): Entry[] => entries.map((e) => ({ ...e, queued: true }))
+
+function insertAt(state: Queue | null, at: number, entries: Entry[]): Queue | null {
   if (!state) return freshQueue(entries)
-  const at = state.index + 1
   return { ...state, items: [...state.items.slice(0, at), ...entries, ...state.items.slice(at)] }
 }
 
+/** The person's additions right after the current entry: where the queue's own tracks start. */
+const afterMine = (state: Pick<Queue, 'items' | 'index'>): number => {
+  let at = state.index + 1
+  while (state.items[at]?.queued) at++
+  return at
+}
+
+/** Play next: right after the current entry (or at the start of an empty queue). */
+export const insertNext = (state: Queue | null, entries: Entry[]): Queue | null => insertAt(state, (state?.index ?? -1) + 1, mine(entries))
+
+/** Add to queue: after the person's other additions, before the tracks the queue goes on with by itself. */
+export const addQueued = (state: Queue | null, entries: Entry[]): Queue | null => insertAt(state, state ? afterMine(state) : 0, mine(entries))
+
+/** The queue's own tracks at its end (a radio's or a path's): not the person's additions. */
 export function append(state: Queue | null, entries: Entry[]): Queue | null {
   return state ? { ...state, items: [...state.items, ...entries] } : freshQueue(entries)
 }
@@ -179,6 +195,33 @@ export function refilled(state: Queue, entries: Entry[]): Queue {
   const items = [...state.items, ...entries]
   // Waiting at its last track (not moved back since): on to the first new one.
   return state.waiting && state.index === state.items.length - 1 ? { ...state, items, index: state.items.length, paused: false, waiting: false } : { ...state, items }
+}
+
+/**
+ * What comes after the current entry, in two parts: the person's additions right after it
+ * (`mine`), then what the queue goes on with (`then`), `from` the radio, album or artist they all
+ * share (null: no one name). Indexes are into `state.items`.
+ */
+export function queueSections(state: Pick<Queue, 'items' | 'index' | 'radio'> | null): { mine: number[]; then: number[]; from: string | null } {
+  if (!state) return { mine: [], then: [], from: null }
+  const split = afterMine(state)
+  const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i)
+  const then = range(split, state.items.length)
+  const rest = then.map((i) => state.items[i]!)
+  const shared = (of: (e: Entry) => string | null | undefined) => {
+    const first = rest[0] && of(rest[0])
+    return first && rest.every((e) => of(e) === first) ? first : null
+  }
+  return { mine: range(state.index + 1, split), then, from: state.radio?.title ?? (rest.length ? (shared((e) => e.album) ?? shared((e) => e.artist)) : null) }
+}
+
+/** The queue list's headings, by the index of the entry they go above. */
+export function queueHeadings(state: Pick<Queue, 'items' | 'index' | 'radio'> | null): Map<number, string> {
+  const { mine, then, from } = queueSections(state)
+  const headings = new Map<number, string>()
+  if (mine.length) headings.set(mine[0]!, 'Next in queue')
+  if (then.length) headings.set(then[0]!, `${mine.length ? 'Then' : 'Next'}${from ? `, from ${from}` : ''}`)
+  return headings
 }
 
 /** Under the title: artist and album. */
