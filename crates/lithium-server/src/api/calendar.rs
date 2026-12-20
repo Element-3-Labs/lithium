@@ -207,7 +207,6 @@ pub struct Upcoming {
 }
 
 type Cache = std::sync::Mutex<HashMap<String, (std::time::Instant, Vec<Upcoming>)>>;
-// shortcut: unbounded within the hour; a full solution would cap its size.
 static CACHE: std::sync::LazyLock<Cache> = std::sync::LazyLock::new(Cache::default);
 
 fn cached(key: &str) -> Option<Vec<Upcoming>> {
@@ -218,11 +217,21 @@ fn cached(key: &str) -> Option<Vec<Upcoming>> {
         .map(|(_, v)| v.clone())
 }
 
+/// Entries the cache holds at most: past it, the oldest go.
+const CACHE_CAP: usize = 256;
+
 fn remember(key: String, value: &[Upcoming]) {
-    CACHE
-        .lock()
-        .expect("calendar cache")
-        .insert(key, (std::time::Instant::now(), value.to_vec()));
+    let mut cache = CACHE.lock().expect("calendar cache");
+    cache.retain(|_, (at, _)| at.elapsed() < CACHE_LIFETIME);
+    cache.insert(key, (std::time::Instant::now(), value.to_vec()));
+    if cache.len() > CACHE_CAP {
+        let mut ages: Vec<(std::time::Instant, String)> =
+            cache.iter().map(|(k, (at, _))| (*at, k.clone())).collect();
+        ages.sort();
+        for (_, key) in ages.into_iter().take(cache.len() - CACHE_CAP) {
+            cache.remove(&key);
+        }
+    }
 }
 
 /// Episodes of a day, one entry per show: premieres first, then the most popular.
@@ -447,4 +456,20 @@ pub async fn discover(
         .await?;
     }
     Ok(Json(found))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cache_keeps_its_newest_entries_up_to_its_cap() {
+        for i in 0..CACHE_CAP + 10 {
+            remember(format!("day:{i}"), &[]);
+        }
+        let cache = CACHE.lock().unwrap();
+        assert_eq!(cache.len(), CACHE_CAP);
+        assert!(cache.contains_key(&format!("day:{}", CACHE_CAP + 9)));
+        assert!(!cache.contains_key("day:0"));
+    }
 }
