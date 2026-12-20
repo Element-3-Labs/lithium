@@ -3026,14 +3026,23 @@ async fn jobs_report_matching_and_take_cancel_and_pause() {
     lithium_server::jobs::follow(f.state.clone());
     f.set_tmdb_key("test-key").await;
     let (id, _media) = f.library("movies", &["The Matrix (1999).mkv"]).await;
-    let activity = f.get("/api/v1/activity").await;
-    let ran = |name: &str| {
+    let ran_in = |activity: &serde_json::Value, name: &str| {
         activity["finished"]
             .as_array()
             .unwrap()
             .iter()
             .any(|r| r["name"] == name && r["outcome"] == "done")
     };
+    // The jobs follower records a finished job from its event, a moment after the work itself.
+    let mut activity = f.get("/api/v1/activity").await;
+    for _ in 0..50 {
+        if ran_in(&activity, "Matching titles") && ran_in(&activity, "Scanning movies") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        activity = f.get("/api/v1/activity").await;
+    }
+    let ran = |name: &str| ran_in(&activity, name);
     assert!(ran("Matching titles"), "{activity}");
     assert!(
         ran("Scanning movies"),

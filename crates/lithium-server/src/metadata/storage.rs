@@ -336,7 +336,8 @@ impl Agent {
                 return Ok(());
             }
             let settings = super::provider_settings(&self.db).await?;
-            self.report(Some(super::Phase::Artwork), &settings).await?;
+            self.report(Some(super::Phase::Artwork), &settings, &self.scanning_now())
+                .await?;
             self.jobs.hold(super::JOB_ARTWORK).await;
             let batch: Vec<(i64, i64, i64)> = sqlx::query_as(
                 "SELECT id, library_id, artwork_pending FROM items WHERE artwork_pending != 0 ORDER BY id LIMIT 50",

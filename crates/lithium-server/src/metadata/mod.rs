@@ -555,11 +555,14 @@ impl Agent {
         let shows = Shows::default();
         let mut processed = 0usize;
         loop {
-            let (mut matching, mut checking) =
-                self.report(Some(Phase::Matching), &settings).await?;
+            // Read once: a scan ending between the count and the batch would leave the batch's
+            // titles uncounted, and their job never shown.
+            let scanning = self.scanning_now();
+            let (mut matching, mut checking) = self
+                .report(Some(Phase::Matching), &settings, &scanning)
+                .await?;
             self.jobs.hold(JOB_MATCHING).await;
             self.jobs.hold(JOB_CHECKING).await;
-            let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
             let batch: Vec<Work> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo, match_check FROM items
                  WHERE {TO_MATCH}
@@ -632,7 +635,7 @@ impl Agent {
         self.omdb_pass(&settings).await?;
         self.translations_pass(&settings).await?;
         // What's left waits for the next run (work queued meanwhile made these passes give way).
-        self.report(None, &settings).await?;
+        self.report(None, &settings, &self.scanning_now()).await?;
         self.finish().await
     }
 
@@ -643,8 +646,8 @@ impl Agent {
         &self,
         phase: Option<Phase>,
         settings: &ProviderSettings,
+        scanning: &str,
     ) -> Result<(i64, i64)> {
-        let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
         let (matching, checking, details, artwork): (i64, i64, i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT coalesce(sum(({TO_MATCH}) AND match_check = 0), 0),
                     coalesce(sum(({TO_MATCH}) AND match_check = 1), 0),
@@ -654,9 +657,9 @@ impl Agent {
              FROM items"
         )))
         .bind(settings.tmdb_key.is_some())
-        .bind(&scanning)
+        .bind(scanning)
         .bind(settings.tmdb_key.is_some())
-        .bind(&scanning)
+        .bind(scanning)
         .fetch_one(&self.db)
         .await?;
         let under_way = match phase {
@@ -710,6 +713,11 @@ impl Agent {
         Ok((matching, checking))
     }
 
+    /// The libraries still scanning, as JSON for `TO_MATCH`: their new titles wait for the scan's end.
+    pub(super) fn scanning_now(&self) -> String {
+        json!(*self.scanning.lock().expect("scanning lock")).to_string()
+    }
+
     /// Whether work was queued during this run (an AI run, a scan): the details and artwork
     /// passes give way, and the next run matches it first. Only an outside request counts, so
     /// what these passes queue themselves never holds them up.
@@ -729,7 +737,8 @@ impl Agent {
             if self.others_waiting() {
                 return Ok(());
             }
-            self.report(Some(Phase::Details), settings).await?;
+            self.report(Some(Phase::Details), settings, &self.scanning_now())
+                .await?;
             self.jobs.hold(JOB_DETAILS).await;
             let batch: Vec<DetailsWork> = sqlx::query_as(
                 "SELECT id, library_id, kind, external_ids, provider_id, local_nfo FROM items
