@@ -14,7 +14,7 @@ import { useDragToClose } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
 import { askPlaylist } from '@/lib/playlists'
-import { clearUpcoming, type Entry, entryLine, entryPoster, jump, move, playFrom, queue, queuePanel, remove } from '@/lib/queue'
+import { clearUpcoming, type Entry, entryLine, entryPoster, jump, move, playFrom, queue, queueHeadings, queuePanel, remove } from '@/lib/queue'
 import { type AppCommand, refOf } from '@/lib/agentControl'
 import { command, controlling, tell, useControlled, useRemoteQueue } from '@/lib/remote'
 import { isTv } from '@/lib/tv'
@@ -126,6 +126,8 @@ export default function QueuePanel() {
     shift(entry, index, event.key === 'ArrowUp' ? -1 : 1)
   }
   const upcoming = state ? items.length - state.index - 1 : 0
+  // Headings above the person's additions and above what the queue goes on with by itself.
+  const headings = queueHeadings(state)
   /** The queue into a playlist: one server's media per playlist, the playing one's (previews can't go). */
   function save() {
     const server = items[state?.index ?? 0]?.server
@@ -210,6 +212,11 @@ export default function QueuePanel() {
             const gap = drag && <li aria-hidden className={GAP_CLASS} style={{ height: drag.height }} />
             return (
               <Fragment key={entry.key}>
+              {headings.has(index) && (
+                <li role="none" className="px-3 pt-3 pb-1 first:pt-0">
+                  <h3 className="text-sm font-medium text-muted-foreground">{headings.get(index)}</h3>
+                </li>
+              )}
               {at.before && gap}
               <li
                 data-row={entry.key}

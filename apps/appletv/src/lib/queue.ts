@@ -12,6 +12,7 @@ import {
   nextIndex,
   previousIndex,
   type Queue,
+  addQueued,
   type QueuePosition,
   type QueueRadio,
   type RadioSource,
@@ -90,7 +91,9 @@ export function playNow(entries: Entry[], index = 0) {
 }
 export const shufflePlay = (entries: Entry[]) => playNow(shuffled(entries))
 export const playNext = (entries: Entry[]) => queue.set((state) => insertNext(state, entries))
-export const addToQueue = (entries: Entry[]) => queue.set((state) => append(state, entries))
+export const addToQueue = (entries: Entry[]) => queue.set((state) => addQueued(state, entries))
+/** The queue goes on with `entries` by itself (a path by sound): at its end, not the person's additions. */
+export const continueWith = (entries: Entry[]) => queue.set((state) => append(state, entries))
 /** The same entries again, as new ones (a track already in the queue added a second time). */
 export const copies = (entries: Entry[]) => entries.map((e) => ({ ...e, key: `${e.key}+${Date.now()}` }))
 export const remove = (keys: string[]) => queue.set((state) => state && without(state, keys))

@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
 import {
+  addQueued,
   afterEnd,
   append,
   currentLine,
@@ -14,6 +15,8 @@ import {
   previewEntry,
   previousIndex,
   type Queue,
+  queueHeadings,
+  queueSections,
   radioExclude,
   radioLow,
   radioQueue,
@@ -77,6 +80,46 @@ describe('queue steps', () => {
     expect(ids(insertNext(state, entries(9)))).toEqual([1, 9, 2, 3])
     expect(ids(append(state, entries(9)))).toEqual([1, 2, 3, 9])
     expect(insertNext(null, entries(9))).toMatchObject({ index: 0, paused: false })
+  })
+  it('adds to the queue after the person’s additions, before the tracks the queue goes on with', () => {
+    // Track 1 plays; 2, 3 and 4 follow on their own.
+    let state = insertNext(at(entries(1, 2, 3, 4), 0), entries(10))
+    expect(ids(state)).toEqual([1, 10, 2, 3, 4])
+    state = addQueued(state, entries(20))
+    expect(ids(state)).toEqual([1, 10, 20, 2, 3, 4])
+    // Two additions keep their order; a later Play next goes first.
+    state = addQueued(state, entries(30))
+    expect(ids(state)).toEqual([1, 10, 20, 30, 2, 3, 4])
+    expect(ids(insertNext(state, entries(40)))).toEqual([1, 40, 10, 20, 30, 2, 3, 4])
+    // None added yet: right after the current track. All the person's: at the end.
+    expect(ids(addQueued(at(entries(1, 2, 3), 0), entries(9)))).toEqual([1, 9, 2, 3])
+    expect(ids(addQueued(insertNext(at(entries(1), 0), entries(5)), entries(9)))).toEqual([1, 5, 9])
+    expect(addQueued(null, entries(9))).toMatchObject({ index: 0, paused: false })
+    // The queue's own tracks (a radio's, a path's) still go at the end, unmarked.
+    expect(append(state, entries(50))!.items.at(-1)?.queued).toBeUndefined()
+  })
+  it('splits what comes next into the person’s additions and the queue’s own tracks', () => {
+    const album = toEntries('a', [item(2), item(3)], { album: 'Origin', artist: 'Muse' })
+    let state = addQueued(insertNext(at([...entries(1), ...album], 0), entries(10)), entries(20))
+    expect(queueSections(state)).toEqual({ mine: [1, 2], then: [3, 4], from: 'Origin' })
+    // Another album by the same artist: the artist. Nothing shared: no name.
+    const other = toEntries('a', [item(5)], { album: 'Drones', artist: 'Muse' })
+    expect(queueSections(append(state, other)).from).toBe('Muse')
+    expect(queueSections(append(state, entries(6))).from).toBeNull()
+    // A radio is named after itself; the current track and those before it are in neither part.
+    expect(queueSections({ ...state!, radio: { server: 'a', source: { mix: 7 }, title: 'House' } }).from).toBe('House')
+    state = { ...state!, index: 2 }
+    expect(queueSections(state)).toMatchObject({ mine: [], then: [3, 4] })
+    expect(queueSections(null)).toEqual({ mine: [], then: [], from: null })
+    // Saved and restored, the additions are still the person's.
+    expect(queueSections(restore(JSON.stringify({ ...state, index: 0 })).queue).mine).toEqual([1, 2])
+  })
+  it('heads the person’s additions, then the rest', () => {
+    const album = toEntries('a', [item(2), item(3)], { album: 'Origin' })
+    const state = insertNext(at([...entries(1), ...album], 0), entries(10))
+    expect([...queueHeadings(state)]).toEqual([[1, 'Next in queue'], [2, 'Then, from Origin']])
+    expect([...queueHeadings(at([...entries(1), ...album], 0))]).toEqual([[1, 'Next, from Origin']])
+    expect([...queueHeadings(append(state, entries(4)))]).toEqual([[1, 'Next in queue'], [2, 'Then']])
   })
 
   it('keeps the same item twice apart by key', () => {

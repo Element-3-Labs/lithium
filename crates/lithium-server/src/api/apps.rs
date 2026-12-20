@@ -370,8 +370,9 @@ pub enum AppCommand {
     /// Edit the queue the app reported (indexes count in its report's `queue`): `move` the song at
     /// `index` (whose reference is `refs[0]`, so a changed queue is refused) to `to`; `remove` the
     /// songs `refs`; `clear` what comes after the current one; `shuffle`, `unshuffle`; `repeat`
-    /// with `mode` (`off`, `all`, `one`); `next` (play after the current one) or `append` (at the
-    /// end) the items `refs` (at most 500), as `play` takes them.
+    /// with `mode` (`off`, `all`, `one`); `next` (play after the current one) or `append` (after
+    /// the person's other additions, before the rest of the album or radio) the items `refs` (at
+    /// most 500), as `play` takes them.
     Queue {
         action: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]

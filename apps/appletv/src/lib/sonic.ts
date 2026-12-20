@@ -2,7 +2,7 @@ import type { ApiClient } from '@lithium/api-client'
 import { pathStart, toEntries, unwrap } from '@lithium/core'
 import { AudioWaveform, Route } from 'lucide-react-native'
 import type { MenuAction } from '@/components/ItemMenu'
-import { addToQueue, clearUpcoming, failed, notice, queue, startRadio } from './queue'
+import { continueWith, clearUpcoming, failed, notice, queue, startRadio } from './queue'
 
 /** Plays the songs that lead, by sound, from the song playing to song `to`, after it (web lib/sonic.ts). */
 export async function playPath(api: ApiClient, server: string, to: number) {
@@ -11,7 +11,7 @@ export async function playPath(api: ApiClient, server: string, to: number) {
   try {
     const songs = await unwrap(api.POST('/api/v1/sonic/path', { body: { from: start.from, to } }))
     clearUpcoming()
-    addToQueue(toEntries(server, songs.slice(1)))
+    continueWith(toEntries(server, songs.slice(1)))
     notice.set({ text: `${songs.length - 1} songs on the way`, tone: 'success' })
   } catch (e) {
     failed(e)
