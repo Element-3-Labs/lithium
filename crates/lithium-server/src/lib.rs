@@ -459,6 +459,11 @@ async fn serve(
             elapsed_ms = timed.elapsed().as_millis() as u64,
             "organizing resumed"
         );
+        match api::sweep_subtitle_cache(&background).await {
+            Ok(0) => {}
+            Ok(removed) => info!(removed, "stale cached subtitles removed"),
+            Err(e) => warn!(error = format!("{e:#}"), "cached subtitles not swept"),
+        }
         let timed = std::time::Instant::now();
         if let Err(e) = background.torrents.resume().await {
             warn!(error = format!("{e:#}"), "downloads not resumed");

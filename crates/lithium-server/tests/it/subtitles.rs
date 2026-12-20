@@ -538,3 +538,35 @@ async fn a_subtitle_is_synced_to_the_voices_and_its_timing_shared() {
     );
     assert!((first_cue(served(session).await) - 0.6).abs() < 0.01);
 }
+
+#[tokio::test]
+async fn cached_tracks_of_changed_or_removed_files_are_swept() {
+    let f = fixture().await;
+    let (size, modified): (i64, i64) =
+        sqlx::query_as("SELECT size, modified_at FROM media_files WHERE id = ?")
+            .bind(f.file_id)
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap();
+    let dir = f.state.data_dir.join("subtitles-cache");
+    std::fs::create_dir_all(&dir).unwrap();
+    let id = f.file_id;
+    let current = dir.join(format!("{id}-{size}-{modified}-2.vtt"));
+    let changed = dir.join(format!("{id}-{}-{modified}-2.vtt", size + 1));
+    let gone = dir.join(format!(
+        "{}-{size}-{modified}-x0123456789abcdef.failed",
+        id + 1000
+    ));
+    let other = dir.join("notes.txt");
+    for path in [&current, &changed, &gone, &other] {
+        std::fs::write(path, "WEBVTT").unwrap();
+    }
+    assert_eq!(
+        lithium_server::api::sweep_subtitle_cache(&f.state)
+            .await
+            .unwrap(),
+        2
+    );
+    assert!(current.exists() && other.exists());
+    assert!(!changed.exists() && !gone.exists());
+}

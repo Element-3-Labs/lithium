@@ -772,8 +772,7 @@ async fn embedded_track(
             .fetch_optional(&state.db)
             .await?
             .ok_or(ApiError::NotFound)?;
-    // shortcut: cached tracks of removed files stay on disk (a few KB each); sweep those of
-    // files that are gone if it ever matters.
+    // Named after the file as it is now: `sweep_subtitle_cache` drops it once the file changes or goes.
     let key = format!("{file_id}-{size}-{modified}-{stream}");
     let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
     let job = tokio::spawn(cached_vtt(
@@ -794,6 +793,45 @@ async fn embedded_track(
 
 fn subtitle_cache(state: &AppState) -> PathBuf {
     state.data_dir.join("subtitles-cache")
+}
+
+/// Deletes the cached text tracks of files that are gone, or changed since (their size or
+/// modification time no longer match the name `{file_id}-{size}-{modified}-…`). Returns how many.
+pub async fn sweep_subtitle_cache(state: &AppState) -> anyhow::Result<usize> {
+    let dir = subtitle_cache(state);
+    let mut entries = match tokio::fs::read_dir(&dir).await {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e.into()),
+    };
+    let files: std::collections::HashMap<i64, (i64, i64)> =
+        sqlx::query_as::<_, (i64, i64, i64)>("SELECT id, size, modified_at FROM media_files")
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .map(|(id, size, modified)| (id, (size, modified)))
+            .collect();
+    let mut removed = 0;
+    while let Some(entry) = entries.next_entry().await? {
+        let name = entry.file_name();
+        let mut parts = name
+            .to_string_lossy()
+            .splitn(4, '-')
+            .map(str::parse::<i64>)
+            .collect::<Vec<_>>()
+            .into_iter();
+        // Only names this cache writes; anything else is left alone.
+        let (Some(Ok(id)), Some(Ok(size)), Some(Ok(modified))) =
+            (parts.next(), parts.next(), parts.next())
+        else {
+            continue;
+        };
+        if files.get(&id) != Some(&(size, modified)) {
+            tokio::fs::remove_file(entry.path()).await?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// A text track kept offline as WebVTT (the cache streaming uses; `key` names it uniquely): its

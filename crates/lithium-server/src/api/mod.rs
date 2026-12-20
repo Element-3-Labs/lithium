@@ -61,6 +61,7 @@ pub(crate) mod sidebar;
 mod sonic;
 mod stats;
 pub(crate) mod stream;
+pub use stream::sweep_subtitle_cache;
 mod stream_items;
 mod subsonic;
 pub(crate) mod subtitle_timing;
