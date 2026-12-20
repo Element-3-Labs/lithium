@@ -389,6 +389,18 @@ const SCRIPTS = {
       for (const n of [1, 2]) copyFileSync(join(c.fixture.media, 'Clips/Sunset clip.mp4'), join(c.out, 'clips', `Clip ${n}.mp4`))
     },
   },
+  // Eight one-minute AVI videos (Xvid and MP3, as old files are: the server converts them), large
+  // enough that a skipped one is still downloading.
+  'video-skip': {
+    servers: ['golden'],
+    env: (c) => ({ VIDEOS: join(c.out, 'videos') }),
+    before: (c) => {
+      mkdirSync(join(c.out, 'videos'), { recursive: true })
+      const first = join(c.out, 'videos', 'Video 1.avi')
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=1280x720:d=60', '-f', 'lavfi', '-i', 'anoisesrc=d=60', '-c:v', 'mpeg4', '-b:v', '6M', '-c:a', 'libmp3lame', '-shortest', first])
+      for (let n = 2; n <= 8; n++) copyFileSync(first, join(c.out, 'videos', `Video ${n}.avi`))
+    },
+  },
   remember: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'release-to-library': torrentServers,
   remote: golden1,

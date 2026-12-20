@@ -328,21 +328,26 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
             reasons: vec!["Plays as is: nothing is converted.".into()],
         });
     }
-    // Converting from here: FLAC only where the device plays it inside HLS.
-    let without_flac;
-    let caps = if !caps.hls_flac_silent {
+    // Converting from here. Inside HLS's MP4 segments: never MP3 (a device that plays MP3 files
+    // may not play it there: Chrome doesn't), and FLAC only where the device plays it.
+    let left_out = |c: &String| {
+        (caps.hls_flac_silent && c.eq_ignore_ascii_case("flac"))
+            || (!request.progressive && c.eq_ignore_ascii_case("mp3"))
+    };
+    let hls_audio;
+    let caps = if !caps.audio_codecs.iter().any(left_out) {
         caps
     } else {
-        without_flac = Capabilities {
+        hls_audio = Capabilities {
             audio_codecs: caps
                 .audio_codecs
                 .iter()
-                .filter(|c| !c.eq_ignore_ascii_case("flac"))
+                .filter(|c| !left_out(c))
                 .cloned()
                 .collect(),
             ..caps.clone()
         };
-        &without_flac
+        &hls_audio
     };
     let audio_fits = equalizer.is_none()
         && audio.is_none_or(|a| {
@@ -821,6 +826,31 @@ mod tests {
                 .any(|r| r.contains("Dolby Digital 5.1 converted to FLAC 5.1 (lossless)")),
             "{:?}",
             d.reasons
+        );
+    }
+
+    #[test]
+    fn mp3_is_never_copied_into_hls() {
+        // An old AVI: Xvid and MP3. Chrome plays MP3 files, but not MP3 inside HLS's MP4 segments.
+        let file = info(
+            "avi",
+            Some(video("mpeg4", 720, false)),
+            vec![audio(1, "mp3", 2, true)],
+        );
+        let d = decide(&file, &request(chrome())).unwrap();
+        assert!(
+            matches!(
+                d.audio,
+                Some((1, AudioPlan::Flac { .. } | AudioPlan::Aac { .. }))
+            ),
+            "{:?}",
+            d.audio
+        );
+        // A plain MP3 file still plays as it is.
+        let song = info("mp3", None, vec![audio(0, "mp3", 2, true)]);
+        assert_eq!(
+            decide(&song, &request(chrome())).unwrap().method,
+            Method::Direct
         );
     }
 
