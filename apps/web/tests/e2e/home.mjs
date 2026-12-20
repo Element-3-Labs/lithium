@@ -45,6 +45,18 @@ async function run(name) {
   await row('Recently added').getByRole('link').first().waitFor()
   await page.screenshot({ path: `${out}/home-${name}.png` })
 
+  step('wide windows keep 10rem posters; on a phone they are 8rem and a tile is cut by the edge')
+  const poster = '[data-nav-row] > div:not(:has([data-shape=wide], [data-shape=square]))'
+  const posterWidth = () => page.locator(poster).first().evaluate((e) => e.getBoundingClientRect().width)
+  if ((await posterWidth()) !== 160) throw new Error(`desktop poster ${await posterWidth()}px wide`)
+  await page.setViewportSize({ width: 414, height: 896 })
+  await page.waitForFunction((s) => document.querySelector(s)?.getBoundingClientRect().width === 128, poster)
+  const cut = await row('Recently added').locator('[data-nav-row] > div').evaluateAll((els) => els.some((e) => { const r = e.getBoundingClientRect(); return r.left < innerWidth && r.right > innerWidth }))
+  if (!cut) throw new Error('no Recently added tile is cut by the right edge on a phone')
+  await shown(page)
+  await page.screenshot({ path: `${out}/home-phone-${name}.png`, fullPage: true })
+  await page.setViewportSize({ width: 1440, height: 900 })
+
   step('arrow keys after a mouse click show the focus ring; a click hides it')
   const ring = () => page.evaluate(() => {
     const a = document.activeElement
