@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { sliding, stacking } from '@/lib/pageStack'
 import { remember } from '@/lib/remember'
+import { sessionMap } from '@/lib/sessionMap'
 import { scrollPageTo } from '@/lib/smoothScroll'
 
 /** How long Back waits for a page to grow (its content loads after it shows) before giving up. */
@@ -9,14 +10,15 @@ const WAIT_MS = 3000
 /** Frames (about half a second) the page's height holds before it's taken as settled. */
 const STILL_FRAMES = 30
 
+/** Scroll position per history entry (its key outlives a reload, in history.state). */
+const positions = sessionMap('lithium.scroll', (v): v is number => typeof v === 'number' && Number.isFinite(v))
+
 /**
- * Back and Forward return to where each page was scrolled; a new page starts at the top.
- * shortcut: positions live while the app is open, not across a reload; sessionStorage would keep them.
+ * Back and Forward return to where each page was scrolled, after a reload too; a new page starts at the top.
  */
 export function useScrollMemory() {
   const location = useLocation()
   const type = useNavigationType()
-  const positions = useRef(new Map<string, number>())
   const on = remember.use().scroll
 
   // The browser's own restoring would jump before the page has its content.
@@ -30,8 +32,8 @@ export function useScrollMemory() {
     // The phone's page stack keeps each page, scrolled where it was (a second restore raced it).
     if (stacking.on) return
     const key = location.key
-    const note = () => void (sliding.on || positions.current.set(key, scrollY))
-    const y = positions.current.get(key)
+    const note = () => void (sliding.on || positions.set(key, scrollY))
+    const y = positions.get(key)
     let frame = 0
     const quit = () => cancelAnimationFrame(frame)
     if (type === 'PUSH') scrollPageTo(0)

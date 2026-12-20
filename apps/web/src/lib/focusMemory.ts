@@ -1,4 +1,5 @@
 import { focusFirstMedia } from './focusFirstMedia'
+import { sessionMap } from './sessionMap'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -8,8 +9,13 @@ const WAIT_MS = 5000
 /** Which element of a page had focus: a link by its address (and which of the links there), else its place among the controls. */
 export type Spot = { href: string; nth: number } | { nth: number }
 
-/** Focus per history entry. shortcut: kept while the app is open, not across a reload; sessionStorage would keep it. */
-const spots = new Map<string, Spot>()
+const isSpot = (v: unknown): v is Spot => {
+  const s = v as Partial<{ href: unknown; nth: unknown }> | null
+  return typeof s === 'object' && s !== null && Number.isInteger(s.nth) && (s.href === undefined || typeof s.href === 'string')
+}
+
+/** Focus per history entry, kept across a reload of the tab. */
+const spots = sessionMap('lithium.focus', isSpot)
 
 const controls = (main: Element) => [...main.querySelectorAll<HTMLElement>(FOCUSABLE)]
 
