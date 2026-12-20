@@ -262,6 +262,8 @@ async function run(name) {
   tv.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
   await tv.goto(`${base}/?tv=1`)
   if (!(await tv.evaluate(() => document.documentElement.classList.contains('tv')))) throw new Error('?tv=1 didn’t turn on TV mode')
+  // Home's own rows load after the libraries' rows: focus moves up to them, so wait for them before a key takes over.
+  await tv.getByRole('region', { name: 'Recently added', exact: true }).locator('[data-media]').first().waitFor({ timeout: 10000 })
   await onFirstMedia(tv)
   await press('ArrowRight', tv)
   f = await focused(tv)
