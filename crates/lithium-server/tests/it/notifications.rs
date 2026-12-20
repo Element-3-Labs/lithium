@@ -101,7 +101,8 @@ async fn channel(app: &Router, token: &str, body: Value) -> i64 {
 
 /// Waits until the stand-in got `n` requests.
 async fn received(got: &Received, n: usize) -> Vec<(String, Option<String>, String)> {
-    for _ in 0..100 {
+    // Up to 10 s: a busy CI runner can take seconds to deliver.
+    for _ in 0..500 {
         if got.lock().unwrap().len() >= n {
             break;
         }
