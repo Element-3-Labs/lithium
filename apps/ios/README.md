@@ -23,15 +23,16 @@ pnpm --filter ios open     # Xcode
 1. `pnpm --filter ios sync`, then `pnpm --filter ios open`.
 2. In Xcode, select the **App** target → **Signing & Capabilities**: tick **Automatically manage signing** and pick your **Team** (a free Apple account works; it needs a unique bundle id, so change `computer.lithium.app` to your own if Xcode says it is taken).
 3. On the device: **Settings → Privacy & Security → Developer Mode** on (it restarts), and trust this Mac when you plug it in.
-4. Pick the device next to the scheme and press **Run**. The first time, trust the developer on the device: **Settings → General → VPN & Device Management**.
-5. In the app, connect to your server by its address on your network, e.g. `http://192.168.1.20:8730`, and allow local network access when asked.
+4. CarPlay's entitlement is granted to Lithium's team only: with your own team, remove **CarPlay** from **Signing & Capabilities** (or empty `CODE_SIGN_ENTITLEMENTS`), or signing fails. Everything else works.
+5. Pick the device next to the scheme and press **Run**. The first time, trust the developer on the device: **Settings → General → VPN & Device Management**.
+6. In the app, connect to your server by its address on your network, e.g. `http://192.168.1.20:8730`, and allow local network access when asked.
 
 ## CarPlay
 
 Lithium is a CarPlay audio app: tabs for Recently played, Playlists, Artists (then their albums) and Radios, then Now Playing with Shuffle, Favorites, the equalizer's presets, Repeat, Up Next, and the playing artist's albums (their name). The lists come from the web app (`apps/web/src/lib/car.ts`) through `CarPlugin`; `CarPlaySceneDelegate` shows them (both in `SceneDelegate.swift`). Now Playing and the car's buttons come from `NativeAudioPlugin`, like the lock screen.
 
 - **One page, two windows.** iOS suspends a web view out of sight and won't start its music, so `PageWindow` moves the app's page to a window nobody sees while CarPlay is on and the phone is locked, on another app, or never opened Lithium. Opening Lithium on the phone takes it back.
-- **The entitlement.** CarPlay needs `com.apple.developer.carplay-audio`, which Apple grants per team. Until then `App/CarPlay.entitlements` is used for simulator builds only (`CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]`), so device builds still sign. Once granted, set `CODE_SIGN_ENTITLEMENTS = App/CarPlay.entitlements` for every SDK and regenerate the provisioning profile.
+- **The entitlement.** CarPlay needs `com.apple.developer.carplay-audio`, which Apple grants per team: granted to ours on 2026-12-20. `App/CarPlay.entitlements` signs every build (`CODE_SIGN_ENTITLEMENTS`); automatic signing with the App Store Connect key (`-allowProvisioningUpdates`) puts it in the provisioning profile.
 - **Try it in the simulator.** Build with `CODE_SIGN_IDENTITY=-` (an unsigned build has no entitlement, so no icon on the car's screen), install it, then Simulator → I/O → External Displays → CarPlay. `xcrun simctl io <udid> screenshot --display=CarPlay car.png` captures the car's screen. For another screen size: `defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES`, then pick CarPlay again.
 - **Tried on 2026-12-16** in the iOS 26.5 and 17.5 simulators: opened from the car with the app closed, with the phone on another app, and back on the phone; lists, covers, an album and a playlist, next, pause, Shuffle, songs following each other. In 17.5 only: Repeat, Favorites, a preset picked mid-song, a song picked from Up Next, the artist's albums. Now Playing showed no cover there: iOS's own media process refuses the picture WebKit gives it ("Failed to determine dimensions"). Not tried: a real iPhone or car.
 
