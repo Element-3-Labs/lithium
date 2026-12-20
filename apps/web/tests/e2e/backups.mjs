@@ -4,7 +4,7 @@
 // BASE_URL has an `alex` / "a long password" owner. NEW_URL is a server with no account yet, run so that
 // it starts again on exit code 75 (as systemd's RestartForceExitStatus=75 or the apps do). DAV_URL
 // is a WebDAV folder with user `me` / password `pw` (`rclone serve webdav DIR --user me --pass pw`).
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, statSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
 
@@ -83,8 +83,18 @@ async function run(name) {
   await page.goto(`${fresh}/setup`)
   await page.getByRole('button', { name: 'Restore from a backup' }).click()
   await page.getByLabel('Backup file').setInputFiles(file)
+  // The upload shows how far it is ("Uploading backup.zip… 42 %"): slowed to about 3 s in Chrome, so it's seen.
+  if (name !== 'webkit') {
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: Math.max(16_384, statSync(file).size / 3) })
+  }
+  await page.evaluate(() => {
+    window.__percent = false
+    new MutationObserver(() => (window.__percent ||= /Uploading .+… \d+ %/.test(document.body.innerText))).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
   await page.getByRole('button', { name: 'Open' }).click()
   await page.getByRole('heading', { name: /^Restore .+\?$/ }).waitFor({ timeout: 60_000 })
+  if (!(await page.evaluate(() => window.__percent))) throw new Error('the upload never showed its percent')
   await page.getByText('This server becomes').waitFor()
   await page.screenshot({ path: `${out}/backups-restore-${name}.png` })
   await page.getByRole('button', { name: 'Replace this server and restart' }).click()

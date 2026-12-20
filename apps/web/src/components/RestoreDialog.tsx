@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { absolute, api } from '@/lib/connection'
+import { uploadFetch, uploadingText } from '@/lib/uploadFetch'
 
 type Inspection = Schemas['BackupInspection']
 type Step = 'choose' | 'password' | 'summary' | 'restarting'
@@ -80,14 +81,15 @@ export default function RestoreDialog({ name, setup, onClose }: { name?: string;
     event.preventDefault()
     if (file) {
       setError(null)
-      setBusy(`Uploading ${file.name}…`)
+      setBusy(uploadingText(file.name, null))
       try {
-        // shortcut: fetch shows no upload progress; an XHR with onprogress would, for multi-GB backups.
+        // Backups can be several GB: the percent shows it's moving.
         await unwrap(
           api().PUT('/api/v1/server/restore/upload', {
             body: file as never,
             bodySerializer: (b: unknown) => b as Blob,
             headers: { 'Content-Type': 'application/zip' },
+            fetch: uploadFetch(file, (fraction) => setBusy(uploadingText(file.name, fraction))),
           }),
         )
         setUploaded(true)
