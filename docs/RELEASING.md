@@ -50,7 +50,7 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `BLUESKY_HANDLE` | Lithium's Bluesky handle (`lithium-stream.bsky.social`) | The release isn't posted on Bluesky (the job says so; the release is fine) |
 | `BLUESKY_APP_PASSWORD` | An app password of that account (Settings → Privacy and security → App passwords), never its own password | Same |
 | `MASTODON_URL` | The account's server, e.g. `https://mastodon.social` | The release isn't posted on Mastodon |
-| `MASTODON_TOKEN` | A token from Preferences → Development → New application, with `write:statuses` only | Same |
+| `MASTODON_TOKEN` | A token from Preferences → Development → New application, with `write:statuses` and `write:media` only (`write:media` attaches the post's image) | Same |
 
 And one variable (**Variables** tab; public, not a secret):
 
