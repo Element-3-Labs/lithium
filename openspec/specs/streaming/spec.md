@@ -46,7 +46,7 @@ If an indexed file no longer exists on disk when it is streamed, the server SHAL
 - **THEN** the decision is `direct`
 
 ### Requirement: Quality is preserved
-The server SHALL never lower resolution, drop HDR or convert lossless audio to lossy audio unless the client cannot play it or the user requested a lower bitrate. Converted audio SHALL be FLAC when the client supports FLAC and no bitrate cap applies, otherwise AAC; channels SHALL be kept up to the client's maximum. Re-encoded video SHALL be HEVC 10-bit with HDR10 metadata when the source is HDR and the client supports HEVC and HDR, otherwise H.264, with HDR sources tone-mapped to SDR.
+The server SHALL never lower resolution, drop HDR or convert lossless audio to lossy audio unless the client cannot play it or the user requested a lower bitrate. Converted audio SHALL be FLAC when the client supports FLAC and no bitrate cap applies, otherwise AAC; channels SHALL be kept up to the client's maximum. MP3 audio SHALL never be copied into HLS segments, even for a client that plays MP3 files: it is converted like audio the client cannot play. Re-encoded video SHALL be HEVC 10-bit with HDR10 metadata when the source is HDR and the client supports HEVC and HDR, otherwise H.264, with HDR sources tone-mapped to SDR.
 
 #### Scenario: HDR on an SDR client
 - **WHEN** a client without HDR support plays an HDR HEVC file
@@ -55,6 +55,14 @@ The server SHALL never lower resolution, drop HDR or convert lossless audio to l
 #### Scenario: 4K HDR on an HDR client
 - **WHEN** a client supporting HEVC, HDR and 2160p plays a 4K HDR HEVC file
 - **THEN** the video is not re-encoded
+
+#### Scenario: An old AVI with MP3 audio in Chrome
+- **WHEN** a Chrome-like client (which plays MP3 files) plays an AVI with Xvid video and MP3 audio
+- **THEN** the audio is converted (FLAC, or AAC), not copied, and the video plays
+
+#### Scenario: A plain MP3 file
+- **WHEN** a client that plays MP3 files plays an MP3 song
+- **THEN** the decision is `direct`
 
 ### Requirement: Quality on request
 A bitrate cap of 20, 8, 4 or 2 Mbps SHALL make the server transcode video to fit within the cap (resolution chosen from the cap: 2160p from 20 Mbps, 1080p from 8 Mbps, 720p from 4 Mbps, else 480p, never above the source) with AAC audio, live, when the source exceeds the cap.
