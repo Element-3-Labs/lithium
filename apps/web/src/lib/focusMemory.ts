@@ -1,5 +1,5 @@
 import { focusFirstMedia } from './focusFirstMedia'
-import { sessionMap } from './sessionMap'
+import { entryKey, sessionMap } from './sessionMap'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
@@ -35,7 +35,7 @@ export function findSpot(main: Element, spot: Spot): HTMLElement | null {
 /** Notes what gets focus in `main` while history entry `key` shows. Returns the cleanup. */
 export function noteFocus(main: HTMLElement, key: string): () => void {
   const note = (event: FocusEvent) => {
-    if (event.target instanceof HTMLElement && main.contains(event.target) && !event.target.closest('[data-back]')) spots.set(key, spotOf(main, event.target))
+    if (event.target instanceof HTMLElement && main.contains(event.target) && !event.target.closest('[data-back]')) spots.set(entryKey(key), spotOf(main, event.target))
   }
   main.addEventListener('focusin', note)
   return () => main.removeEventListener('focusin', note)
@@ -47,7 +47,7 @@ export function noteFocus(main: HTMLElement, key: string): () => void {
  * or tap. Returns a cancel function.
  */
 export function restoreFocus(main: HTMLElement, key: string): () => void {
-  const spot = spots.get(key)
+  const spot = spots.get(entryKey(key))
   if (!spot) return focusFirstMedia(main)
   let placed: HTMLElement | null = null
   const tryFocus = () => {

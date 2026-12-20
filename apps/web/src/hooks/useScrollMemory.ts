@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { sliding, stacking } from '@/lib/pageStack'
 import { remember } from '@/lib/remember'
-import { sessionMap } from '@/lib/sessionMap'
+import { entryKey, sessionMap } from '@/lib/sessionMap'
 import { scrollPageTo } from '@/lib/smoothScroll'
 
 /** How long Back waits for a page to grow (its content loads after it shows) before giving up. */
@@ -31,7 +31,7 @@ export function useScrollMemory() {
   useLayoutEffect(() => {
     // The phone's page stack keeps each page, scrolled where it was (a second restore raced it).
     if (stacking.on) return
-    const key = location.key
+    const key = entryKey(location.key)
     const note = () => void (sliding.on || positions.set(key, scrollY))
     const y = positions.get(key)
     let frame = 0

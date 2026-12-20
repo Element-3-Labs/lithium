@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { sessionMap } from './sessionMap'
+import { entryKey, sessionMap } from './sessionMap'
 
 const isNumber = (v: unknown): v is number => typeof v === 'number'
 
@@ -27,5 +27,13 @@ describe('sessionMap', () => {
     sessionStorage.setItem('t', JSON.stringify([['a', 'x'], ['b', 5], 'junk', [1, 2]]))
     const m = sessionMap('t', isNumber)
     expect([m.get('a'), m.get('b')]).toEqual([undefined, 5])
+  })
+})
+
+describe('entryKey', () => {
+  it('keeps the shared "default" entry apart per load, and other keys as they are', () => {
+    expect(entryKey('k3x9')).toBe('k3x9')
+    expect(entryKey('default')).toMatch(/^default:.+/)
+    expect(entryKey('default')).toBe(entryKey('default'))
   })
 })

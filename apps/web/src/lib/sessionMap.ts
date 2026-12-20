@@ -28,3 +28,12 @@ export function sessionMap<V>(name: string, valid: (value: unknown) => value is 
     },
   }
 }
+
+/** This load of the app, so its "default" history entry (see `entryKey`) is told from earlier loads'. */
+const LOAD = Math.random().toString(36).slice(2)
+
+/**
+ * The key to remember a history entry by: React Router gives every page opened straight (its address
+ * typed, a link from outside) the same key, "default", so that one is kept apart per load of the app.
+ */
+export const entryKey = (key: string) => (key === 'default' ? `default:${LOAD}` : key)
