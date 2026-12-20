@@ -555,14 +555,11 @@ impl Agent {
         let shows = Shows::default();
         let mut processed = 0usize;
         loop {
-            // Read once: a scan ending between the count and the batch would leave the batch's
-            // titles uncounted, and their job never shown.
-            let scanning = self.scanning_now();
-            let (mut matching, mut checking) = self
-                .report(Some(Phase::Matching), &settings, &scanning)
-                .await?;
             self.jobs.hold(JOB_MATCHING).await;
             self.jobs.hold(JOB_CHECKING).await;
+            // Read once, right before the batch: the count below then includes the batch (a scan
+            // ending in between would leave its titles uncounted, their job never shown).
+            let scanning = self.scanning_now();
             let batch: Vec<Work> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
                 "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo, match_check FROM items
                  WHERE {TO_MATCH}
@@ -570,10 +567,13 @@ impl Agent {
                  LIMIT ?"
             )))
             .bind(settings.tmdb_key.is_some())
-            .bind(scanning)
+            .bind(&scanning)
             .bind(BATCH)
             .fetch_all(&self.db)
             .await?;
+            let (mut matching, mut checking) = self
+                .report(Some(Phase::Matching), &settings, &scanning)
+                .await?;
             if batch.is_empty() {
                 break;
             }
