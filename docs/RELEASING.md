@@ -51,6 +51,8 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `BLUESKY_APP_PASSWORD` | An app password of that account (Settings → Privacy and security → App passwords), never its own password | Same |
 | `MASTODON_URL` | The account's server, e.g. `https://mastodon.social` | The release isn't posted on Mastodon |
 | `MASTODON_TOKEN` | A token from Preferences → Development → New application, with `write:statuses` and `write:media` only (`write:media` attaches the post's image) | Same |
+| `X_API_KEY`, `X_API_SECRET` | The API key and secret of an app in the [X developer portal](https://developer.x.com), its user authentication set to **Read and write** | The release isn't posted on X |
+| `X_ACCESS_TOKEN`, `X_ACCESS_TOKEN_SECRET` | The access token and secret of Lithium's X account, generated in that app **after** it was set to Read and write | Same |
 
 And one variable (**Variables** tab; public, not a secret):
 
@@ -63,7 +65,7 @@ The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`pl
 apps can't update any more (a new key needs a manual reinstall), and leaking them lets someone
 sign an update.
 
-The `announce` job posts each new release to Bluesky and Mastodon after the website shows it: the
+The `announce` job posts each new release to Bluesky, Mastodon and X after the website shows it: the
 version, its headlines from `CHANGELOG.md` and the link to its changelog (`scripts/announce.mjs`;
 `ANNOUNCE_DRY_RUN=1 node scripts/announce.mjs <version>` prints the posts). A failed post is in the
 run's summary and never fails the release; a re-run doesn't post twice.
@@ -111,7 +113,7 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
    `https://lithium.stream/sitemap-index.xml`, registered in Google Search Console. Check the
    step's line in the run ("IndexNow: N pages sent, answer 200"). A failure doesn't stop the
    release: run `node apps/site/scripts/indexnow.mjs apps/site/dist` after a local `pnpm --filter site build`.
-   **The release is announced** on Bluesky and Mastodon (the `announce` job, above), and **its
+   **The release is announced** on Bluesky, Mastodon and X (the `announce` job, above), and **its
    screenshots and clip are captured** on its own server with the demo media (the `media` job:
    `apps/site/scripts/screenshots.mjs` then `release-clip.mjs`). They're kept 30 days on the run as
    `lithium-<version>-captures`: download them, check every title in them against

@@ -1,7 +1,8 @@
 // node --test scripts/announce.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { IMAGE, LIMITS, announce, changelogUrl, headlines, post } from './announce.mjs'
+import { createHmac } from 'node:crypto'
+import { IMAGE, LIMITS, announce, changelogUrl, headlines, oauthHeader, post, xLength } from './announce.mjs'
 import { changelogNotes } from './updater-json.mjs'
 
 const changelog = `# Changelog
@@ -63,7 +64,7 @@ test('a post keeps whole headlines, cuts with an ellipsis, and always keeps the 
 test('posts to both networks, with a Bluesky link facet on the link', async () => {
   const { fetch, calls } = stub({ ...bsky(), '/api/v2/media': [200, { id: 'm1' }], statuses: [200, { id: '1' }] })
   const results = await announce('1.2.0', changelog, env, fetch)
-  assert.deepEqual(results, ['Bluesky: posted.', 'Mastodon: posted.'])
+  assert.deepEqual(results.slice(0, 2), ['Bluesky: posted.', 'Mastodon: posted.'])
   const record = JSON.parse(calls.find((c) => c.url.includes('createRecord')).init.body).record
   const facet = record.facets[0]
   const bytes = new TextEncoder().encode(record.text)
@@ -103,7 +104,7 @@ test('an image that can’t be uploaded leaves the post without it, reported', a
 test('skips a network without its secrets', async () => {
   const { fetch, calls } = stub(bsky())
   const results = await announce('1.2.0', changelog, { BLUESKY_HANDLE: 'h', BLUESKY_APP_PASSWORD: 'p' }, fetch)
-  assert.deepEqual(results, ['Bluesky: posted.', 'Mastodon: skipped, MASTODON_URL and MASTODON_TOKEN not set.'])
+  assert.deepEqual(results, ['Bluesky: posted.', 'Mastodon: skipped, MASTODON_URL and MASTODON_TOKEN not set.', 'X: skipped, X_API_KEY and X_API_SECRET and X_ACCESS_TOKEN and X_ACCESS_TOKEN_SECRET not set.'])
   assert.ok(!calls.some((c) => c.url.includes('statuses')))
 })
 
@@ -127,4 +128,43 @@ test('no changelog section, or a dry run: nothing is sent', async () => {
   const dry = await announce('1.2.0', changelog, { ...env, ANNOUNCE_DRY_RUN: '1' }, fetch)
   assert.match(dry[0], /^Bluesky \(dry run\):\nLithium 1\.2\.0 is out\./)
   assert.equal(calls.length, 0)
+})
+
+const xEnv = { X_API_KEY: 'ck', X_API_SECRET: 'cs', X_ACCESS_TOKEN: 'at', X_ACCESS_TOKEN_SECRET: 'as' }
+
+test('X counts a link as 23 and •, … as 2, and a post fits 280 that way', () => {
+  assert.equal(xLength('a https://lithium.stream/changelog/#v1.2.0'), 25)
+  assert.equal(xLength('• …'), 5)
+  const many = Array.from({ length: 40 }, (_, i) => `Headline number ${i} with some words`)
+  const text = post('1.2.0', many, LIMITS.x, xLength)
+  assert.ok(xLength(text) <= 280 && xLength(text) > 250)
+})
+
+test('the OAuth 1.0a header is signed over the method, the URL and its query', () => {
+  const header = oauthHeader('POST', 'https://api.x.com/2/tweets?b=2&a=1', xEnv, 'nonce', 1000)
+  const enc = encodeURIComponent
+  const params = 'a=1&b=2&oauth_consumer_key=ck&oauth_nonce=nonce&oauth_signature_method=HMAC-SHA1&oauth_timestamp=1000&oauth_token=at&oauth_version=1.0'
+  const expected = createHmac('sha1', 'cs&as').update(`POST&${enc('https://api.x.com/2/tweets')}&${enc(params)}`).digest('base64')
+  assert.match(header, /^OAuth oauth_consumer_key="ck", oauth_nonce="nonce", .*oauth_token="at", oauth_version="1.0", oauth_signature="/)
+  assert.ok(header.includes(`oauth_signature="${enc(expected)}"`))
+})
+
+test('X: the image is uploaded with its alt text, then the post carries it', async () => {
+  const { fetch, calls } = stub({ '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [201, { data: { id: 't1' } }] })
+  const results = await announce('1.2.0', changelog, xEnv, fetch)
+  assert.equal(results[2], 'X: posted.')
+  assert.match(calls[0].init.headers.authorization, /^OAuth /)
+  assert.equal(calls[0].init.body.get('media_category'), 'tweet_image')
+  assert.equal(JSON.parse(calls[1].init.body).metadata.alt_text.text, IMAGE.alt)
+  const tweet = JSON.parse(calls[2].init.body)
+  assert.deepEqual(tweet.media, { media_ids: ['x1'] })
+  assert.match(tweet.text, /^Lithium 1\.2\.0 is out\./)
+})
+
+test('X: a failed image still posts, and a duplicate means already posted', async () => {
+  const failed = stub({ '/2/media/upload': [403, { title: 'Forbidden' }], '/2/tweets': [201, { data: { id: 't1' } }] })
+  assert.match((await announce('1.2.0', changelog, xEnv, failed.fetch))[2], /^X: posted without its image \(\/2\/media\/upload: 403/)
+  assert.equal(JSON.parse(failed.calls.at(-1).init.body).media, undefined)
+  const dup = stub({ '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [403, { detail: 'You are not allowed to create a Tweet with duplicate content.' }] })
+  assert.equal((await announce('1.2.0', changelog, xEnv, dup.fetch))[2], 'X: already posted.')
 })

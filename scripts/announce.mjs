@@ -1,16 +1,30 @@
-// Posts a published release to Bluesky and Mastodon: its headlines from CHANGELOG.md, the link to
+// Posts a published release to Bluesky, Mastodon and X: its headlines from CHANGELOG.md, the link to
 // its changelog and the social preview image. Each network only when its secrets are set; a failure
 // is reported, never fatal. An image that can't be uploaded leaves a post without it, reported.
 // node scripts/announce.mjs <version>
 //   BLUESKY_HANDLE, BLUESKY_APP_PASSWORD   (an app password, never the account's)
 //   MASTODON_URL, MASTODON_TOKEN           (a token with write:statuses and write:media only)
+//   X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET  (the app's keys, and the account's
+//                                          access token with Read and write)
 //   ANNOUNCE_DRY_RUN=1                     prints the posts, sends nothing
 import { appendFileSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { createHmac, randomBytes } from 'node:crypto'
 import { changelogNotes } from './updater-json.mjs'
 
-export const LIMITS = { bluesky: 300, mastodon: 500 }
+export const LIMITS = { bluesky: 300, mastodon: 500, x: 280 }
 const graphemes = (s) => [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length
+/** X's count: a link is 23, Latin text 1 a character, the rest (•, …, emoji, CJK) 2. */
+export function xLength(s) {
+  const light = (c) => c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247)
+  let n = 0
+  for (const part of s.split(/(https?:\/\/\S+)/)) {
+    if (/^https?:\/\//.test(part)) n += 23
+    else for (const g of new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(part)) n += light(g.segment.codePointAt(0)) ? 1 : 2
+  }
+  return n
+}
+const LENGTHS = { x: xLength }
 const plain = (s) => s.replace(/\*\*|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
 
 /** The release's headlines: each top-level item's bold lead (or its text), "Fixed" left out. */
@@ -39,13 +53,13 @@ export const IMAGE = {
 export const changelogUrl = (version) => `https://lithium.stream/changelog/#v${version}`
 
 /** One post: the version, as many whole headlines as fit `limit`, an ellipsis when some are left out, the link. */
-export function post(version, lines, limit) {
+export function post(version, lines, limit, length = graphemes) {
   const head = `Lithium ${version} is out.`
   const link = changelogUrl(version)
   const build = (n) => [head, '', ...lines.slice(0, n).map((l) => `• ${l}`), ...(n < lines.length ? ['…'] : []), '', link].join('\n')
   for (let n = lines.length; n >= 0; n--) {
     const text = build(n)
-    if (graphemes(text) <= limit) return text
+    if (length(text) <= limit) return text
   }
   return `${head}\n\n${link}`
 }
@@ -115,9 +129,61 @@ async function mastodon(text, version, env, fetch, image) {
   return `posted${note}`
 }
 
+/** An OAuth 1.0a header for X (only the URL's query counts toward the signature: bodies are JSON or multipart). */
+export function oauthHeader(method, url, env, nonce = randomBytes(16).toString('hex'), timestamp = Math.floor(Date.now() / 1000)) {
+  const enc = (v) => encodeURIComponent(v).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+  const u = new URL(url)
+  const oauth = {
+    oauth_consumer_key: env.X_API_KEY,
+    oauth_nonce: nonce,
+    oauth_signature_method: 'HMAC-SHA1',
+    oauth_timestamp: String(timestamp),
+    oauth_token: env.X_ACCESS_TOKEN,
+    oauth_version: '1.0',
+  }
+  const params = [...Object.entries(oauth), ...u.searchParams].map(([k, v]) => [enc(k), enc(v)]).sort(([a, x], [b, y]) => (a === b ? (x < y ? -1 : 1) : a < b ? -1 : 1))
+  const base = [method.toUpperCase(), enc(`${u.origin}${u.pathname}`), enc(params.map(([k, v]) => `${k}=${v}`).join('&'))].join('&')
+  const signature = createHmac('sha1', `${enc(env.X_API_SECRET)}&${enc(env.X_ACCESS_TOKEN_SECRET)}`).update(base).digest('base64')
+  return `OAuth ${Object.entries({ ...oauth, oauth_signature: signature }).map(([k, v]) => `${enc(k)}="${enc(v)}"`).join(', ')}`
+}
+
+async function x(text, version, env, fetch, image) {
+  const call = async (url, body, json = true) => {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { authorization: oauthHeader('POST', url, env), ...(json && { 'content-type': 'application/json' }) },
+      body: json ? JSON.stringify(body) : body,
+    })
+    const answer = await r.json().catch(() => ({}))
+    if (!r.ok) throw Object.assign(new Error(`${new URL(url).pathname}: ${r.status} ${JSON.stringify(answer).slice(0, 200)}`), { answer })
+    return answer
+  }
+  let media
+  let note = ''
+  try {
+    const form = new FormData()
+    form.append('media', new Blob([image.bytes], { type: IMAGE.type }), 'lithium.jpg')
+    form.append('media_category', 'tweet_image')
+    const id = (await call('https://api.x.com/2/media/upload', form, false)).data.id
+    await call('https://api.x.com/2/media/metadata', { id, metadata: { alt_text: { text: IMAGE.alt } } })
+    media = { media_ids: [id] }
+  } catch (e) {
+    note = ` without its image (${e.message})`
+  }
+  try {
+    await call('https://api.x.com/2/tweets', { text, ...(media && { media }) })
+  } catch (e) {
+    // X refuses a post identical to a recent one: this release was already posted.
+    if (/duplicate/i.test(JSON.stringify(e.answer ?? ''))) return 'already posted'
+    throw e
+  }
+  return `posted${note}`
+}
+
 const NETWORKS = [
   { name: 'Bluesky', key: 'bluesky', secrets: ['BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD'], send: bluesky },
   { name: 'Mastodon', key: 'mastodon', secrets: ['MASTODON_URL', 'MASTODON_TOKEN'], send: mastodon },
+  { name: 'X', key: 'x', secrets: ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_TOKEN_SECRET'], send: x },
 ]
 
 /** Posts to each network set up; returns one result line per network. Never throws for a network's failure. */
@@ -127,7 +193,7 @@ export async function announce(version, changelog, env, fetch = globalThis.fetch
   const lines = headlines(notes)
   const results = []
   for (const n of NETWORKS) {
-    const text = post(version, lines, LIMITS[n.key])
+    const text = post(version, lines, LIMITS[n.key], LENGTHS[n.key])
     if (env.ANNOUNCE_DRY_RUN) { results.push(`${n.name} (dry run):\n${text}`); continue }
     if (n.secrets.some((s) => !env[s])) { results.push(`${n.name}: skipped, ${n.secrets.join(' and ')} not set.`); continue }
     try {
