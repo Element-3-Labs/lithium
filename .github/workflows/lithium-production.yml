@@ -169,6 +169,9 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter site
       - name: FFmpeg with x264, for the demo media and the clip
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Playwright's own FFmpeg, which records the clip
+        working-directory: apps/site
+        run: pnpm exec playwright-core install ffmpeg
       - name: The release's server, with the demo media
         env:
           GH_TOKEN: ${{ github.token }}
