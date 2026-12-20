@@ -17,8 +17,17 @@ What changed in each release of Lithium, for the people who use it. A release's 
 ### Desktop
 - **Install and restart** shows it's working until the app restarts.
 
+### Navigation
+- **Back still knows where you were after a reload:** each page comes back scrolled where you left it, and keys or the remote land on the title you opened.
+
+### Backups
+- **Restoring from a file shows the upload's percent**, for backups of several GB.
+
 ### Fixed
 - **Old videos with MP3 sound** (AVI files) no longer stop loading in the browser and desktop app, for example when you skip through a shuffled video library.
+- **"Matching titles" no longer goes missing from Activity** when a scan ends at the wrong moment.
+- **Subtitles converted for streaming no longer pile up:** those of removed or replaced files are deleted when the server starts.
+- **The calendar's cache stays small**, however many days and filters are looked at.
 
 ## 0.9.6 — 2026-12-19
 
