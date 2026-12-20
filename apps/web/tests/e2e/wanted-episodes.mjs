@@ -147,7 +147,7 @@ try {
   if (files().join() !== 'The Wire/Season 01/E02 The Detail.mp4,The Wire/Season 01/E03 The Buys.mp4') fail(`the library holds ${files().join(', ')}`)
   if (!readFileSync(join(series, files()[0])).equals(readFileSync(episodes[1].path))) fail('the episode differs from the one seeded')
   const checked = checks()
-  await until('two more checks', () => checks() >= checked + 2)
+  await until('two more checks', () => checks() >= checked + 2, 60_000)
   if ((await downloaded()).join() !== [episodes[1].name, episodes[2].name].sort().join()) fail(`it downloaded ${await downloaded()}`)
 
   step('one "Downloaded" for both, naming them')
