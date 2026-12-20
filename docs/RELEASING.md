@@ -51,8 +51,9 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `BLUESKY_APP_PASSWORD` | An app password of that account (Settings → Privacy and security → App passwords), never its own password | Same |
 | `MASTODON_URL` | The account's server, e.g. `https://mastodon.social` | The release isn't posted on Mastodon |
 | `MASTODON_TOKEN` | A token from Preferences → Development → New application, with `write:statuses` and `write:media` only (`write:media` attaches the post's image) | Same |
-| `X_API_KEY`, `X_API_SECRET` | The API key and secret of an app in the [X developer portal](https://developer.x.com), its user authentication set to **Read and write** | The release isn't posted on X |
-| `X_ACCESS_TOKEN`, `X_ACCESS_TOKEN_SECRET` | The access token and secret of Lithium's X account, generated in that app **after** it was set to Read and write | Same |
+| `X_CLIENT_ID`, `X_CLIENT_SECRET` | The OAuth 2.0 client of the app in the [X developer console](https://console.x.com) (type "Web app, automated app or bot", callback `http://127.0.0.1:8765/callback`). X's API is paid per call from prepaid credits: a post with a link is $0.20 | The release isn't posted on X |
+| `X_REFRESH_TOKEN` | The @lithiumstream account's OAuth 2.0 refresh token, from authorizing the app once (scopes `tweet.read tweet.write users.read media.write offline.access`). X replaces it on every use: the `announce` job saves the new one here | Same; to authorize again (a token used but not saved): `X_CLIENT_ID=… X_CLIENT_SECRET=… node scripts/x-authorize.mjs` |
+| `GH_SECRETS_TOKEN` | A fine-grained GitHub token for this repository only, with **Secrets: Read and write**: the `announce` job saves X's new refresh token with it | X posts once, then fails until authorized again |
 
 And one variable (**Variables** tab; public, not a secret):
 

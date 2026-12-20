@@ -4,12 +4,13 @@
 // node scripts/announce.mjs <version>
 //   BLUESKY_HANDLE, BLUESKY_APP_PASSWORD   (an app password, never the account's)
 //   MASTODON_URL, MASTODON_TOKEN           (a token with write:statuses and write:media only)
-//   X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_TOKEN_SECRET  (the app's keys, and the account's
-//                                          access token with Read and write)
+//   X_CLIENT_ID, X_CLIENT_SECRET, X_REFRESH_TOKEN  (OAuth 2.0: the app's client, and the account's refresh
+//                                          token; X replaces it on every use, so the new one is saved back
+//                                          to the X_REFRESH_TOKEN secret with GH_SECRETS_TOKEN)
 //   ANNOUNCE_DRY_RUN=1                     prints the posts, sends nothing
 import { appendFileSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { createHmac, randomBytes } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { changelogNotes } from './updater-json.mjs'
 
 export const LIMITS = { bluesky: 300, mastodon: 500, x: 280 }
@@ -129,33 +130,32 @@ async function mastodon(text, version, env, fetch, image) {
   return `posted${note}`
 }
 
-/** An OAuth 1.0a header for X (only the URL's query counts toward the signature: bodies are JSON or multipart). */
-export function oauthHeader(method, url, env, nonce = randomBytes(16).toString('hex'), timestamp = Math.floor(Date.now() / 1000)) {
-  const enc = (v) => encodeURIComponent(v).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
-  const u = new URL(url)
-  const oauth = {
-    oauth_consumer_key: env.X_API_KEY,
-    oauth_nonce: nonce,
-    oauth_signature_method: 'HMAC-SHA1',
-    oauth_timestamp: String(timestamp),
-    oauth_token: env.X_ACCESS_TOKEN,
-    oauth_version: '1.0',
+/**
+ * X, with OAuth 2.0: the refresh token buys a two-hour access token and a new refresh token, which
+ * `saveToken` keeps at once (the old one stops working). The post goes on even if saving fails, said in its result.
+ */
+async function x(text, version, env, fetch, image, saveToken) {
+  const r = await fetch('https://api.x.com/2/oauth2/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${Buffer.from(`${env.X_CLIENT_ID}:${env.X_CLIENT_SECRET}`).toString('base64')}` },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: env.X_REFRESH_TOKEN, client_id: env.X_CLIENT_ID }),
+  })
+  const token = await r.json().catch(() => ({}))
+  if (!r.ok || !token.access_token) throw new Error(`token: ${r.status} ${token.error ?? ''} (authorize again: node scripts/x-authorize.mjs, docs/RELEASING.md)`)
+  let saved = ''
+  try {
+    await saveToken(token.refresh_token)
+  } catch (e) {
+    saved = `; its new refresh token wasn't saved (${e.message}): authorize again before the next release`
   }
-  const params = [...Object.entries(oauth), ...u.searchParams].map(([k, v]) => [enc(k), enc(v)]).sort(([a, x], [b, y]) => (a === b ? (x < y ? -1 : 1) : a < b ? -1 : 1))
-  const base = [method.toUpperCase(), enc(`${u.origin}${u.pathname}`), enc(params.map(([k, v]) => `${k}=${v}`).join('&'))].join('&')
-  const signature = createHmac('sha1', `${enc(env.X_API_SECRET)}&${enc(env.X_ACCESS_TOKEN_SECRET)}`).update(base).digest('base64')
-  return `OAuth ${Object.entries({ ...oauth, oauth_signature: signature }).map(([k, v]) => `${enc(k)}="${enc(v)}"`).join(', ')}`
-}
-
-async function x(text, version, env, fetch, image) {
   const call = async (url, body, json = true) => {
-    const r = await fetch(url, {
+    const res = await fetch(url, {
       method: 'POST',
-      headers: { authorization: oauthHeader('POST', url, env), ...(json && { 'content-type': 'application/json' }) },
+      headers: { authorization: `Bearer ${token.access_token}`, ...(json && { 'content-type': 'application/json' }) },
       body: json ? JSON.stringify(body) : body,
     })
-    const answer = await r.json().catch(() => ({}))
-    if (!r.ok) throw Object.assign(new Error(`${new URL(url).pathname}: ${r.status} ${JSON.stringify(answer).slice(0, 200)}`), { answer })
+    const answer = await res.json().catch(() => ({}))
+    if (!res.ok) throw Object.assign(new Error(`${new URL(url).pathname}: ${res.status} ${JSON.stringify(answer).slice(0, 200)}`), { answer })
     return answer
   }
   let media
@@ -174,20 +174,26 @@ async function x(text, version, env, fetch, image) {
     await call('https://api.x.com/2/tweets', { text, ...(media && { media }) })
   } catch (e) {
     // X refuses a post identical to a recent one: this release was already posted.
-    if (/duplicate/i.test(JSON.stringify(e.answer ?? ''))) return 'already posted'
-    throw e
+    if (/duplicate/i.test(JSON.stringify(e.answer ?? ''))) return `already posted${saved}`
+    throw Object.assign(e, { message: e.message + saved })
   }
-  return `posted${note}`
+  return `posted${note}${saved}`
+}
+
+/** Keeps X's new refresh token in the repository's secret, for the next release. */
+function saveXToken(value, env) {
+  if (!env.GH_SECRETS_TOKEN || !env.GITHUB_REPOSITORY) throw new Error('GH_SECRETS_TOKEN or GITHUB_REPOSITORY not set')
+  execFileSync('gh', ['secret', 'set', 'X_REFRESH_TOKEN', '--repo', env.GITHUB_REPOSITORY], { input: value, env: { ...process.env, GH_TOKEN: env.GH_SECRETS_TOKEN }, stdio: ['pipe', 'ignore', 'pipe'] })
 }
 
 const NETWORKS = [
   { name: 'Bluesky', key: 'bluesky', secrets: ['BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD'], send: bluesky },
   { name: 'Mastodon', key: 'mastodon', secrets: ['MASTODON_URL', 'MASTODON_TOKEN'], send: mastodon },
-  { name: 'X', key: 'x', secrets: ['X_API_KEY', 'X_API_SECRET', 'X_ACCESS_TOKEN', 'X_ACCESS_TOKEN_SECRET'], send: x },
+  { name: 'X', key: 'x', secrets: ['X_CLIENT_ID', 'X_CLIENT_SECRET', 'X_REFRESH_TOKEN', 'GH_SECRETS_TOKEN'], send: x },
 ]
 
 /** Posts to each network set up; returns one result line per network. Never throws for a network's failure. */
-export async function announce(version, changelog, env, fetch = globalThis.fetch, image = { bytes: readFileSync(IMAGE.path) }) {
+export async function announce(version, changelog, env, fetch = globalThis.fetch, image = { bytes: readFileSync(IMAGE.path) }, saveToken = (value) => saveXToken(value, env)) {
   const notes = changelogNotes(version, changelog)
   if (!notes) return [`No changelog section for ${version}: nothing posted.`]
   const lines = headlines(notes)
@@ -197,7 +203,7 @@ export async function announce(version, changelog, env, fetch = globalThis.fetch
     if (env.ANNOUNCE_DRY_RUN) { results.push(`${n.name} (dry run):\n${text}`); continue }
     if (n.secrets.some((s) => !env[s])) { results.push(`${n.name}: skipped, ${n.secrets.join(' and ')} not set.`); continue }
     try {
-      results.push(`${n.name}: ${await n.send(text, version, env, fetch, image)}.`)
+      results.push(`${n.name}: ${await n.send(text, version, env, fetch, image, saveToken)}.`)
     } catch (e) {
       results.push(`${n.name}: failed, ${e.message}`)
     }

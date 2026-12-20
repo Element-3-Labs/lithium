@@ -1,8 +1,7 @@
 // node --test scripts/announce.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createHmac } from 'node:crypto'
-import { IMAGE, LIMITS, announce, changelogUrl, headlines, oauthHeader, post, xLength } from './announce.mjs'
+import { IMAGE, LIMITS, announce, changelogUrl, headlines, post, xLength } from './announce.mjs'
 import { changelogNotes } from './updater-json.mjs'
 
 const changelog = `# Changelog
@@ -104,7 +103,7 @@ test('an image that can’t be uploaded leaves the post without it, reported', a
 test('skips a network without its secrets', async () => {
   const { fetch, calls } = stub(bsky())
   const results = await announce('1.2.0', changelog, { BLUESKY_HANDLE: 'h', BLUESKY_APP_PASSWORD: 'p' }, fetch)
-  assert.deepEqual(results, ['Bluesky: posted.', 'Mastodon: skipped, MASTODON_URL and MASTODON_TOKEN not set.', 'X: skipped, X_API_KEY and X_API_SECRET and X_ACCESS_TOKEN and X_ACCESS_TOKEN_SECRET not set.'])
+  assert.deepEqual(results, ['Bluesky: posted.', 'Mastodon: skipped, MASTODON_URL and MASTODON_TOKEN not set.', 'X: skipped, X_CLIENT_ID and X_CLIENT_SECRET and X_REFRESH_TOKEN and GH_SECRETS_TOKEN not set.'])
   assert.ok(!calls.some((c) => c.url.includes('statuses')))
 })
 
@@ -130,7 +129,9 @@ test('no changelog section, or a dry run: nothing is sent', async () => {
   assert.equal(calls.length, 0)
 })
 
-const xEnv = { X_API_KEY: 'ck', X_API_SECRET: 'cs', X_ACCESS_TOKEN: 'at', X_ACCESS_TOKEN_SECRET: 'as' }
+const xEnv = { X_CLIENT_ID: 'cid', X_CLIENT_SECRET: 'cs', X_REFRESH_TOKEN: 'r1', GH_SECRETS_TOKEN: 'gh' }
+const token = { '/2/oauth2/token': [200, { access_token: 'a2', refresh_token: 'r2' }] }
+const none = { bytes: Buffer.from('jpg') }
 
 test('X counts a link as 23 and •, … as 2, and a post fits 280 that way', () => {
   assert.equal(xLength('a https://lithium.stream/changelog/#v1.2.0'), 25)
@@ -140,31 +141,40 @@ test('X counts a link as 23 and •, … as 2, and a post fits 280 that way', ()
   assert.ok(xLength(text) <= 280 && xLength(text) > 250)
 })
 
-test('the OAuth 1.0a header is signed over the method, the URL and its query', () => {
-  const header = oauthHeader('POST', 'https://api.x.com/2/tweets?b=2&a=1', xEnv, 'nonce', 1000)
-  const enc = encodeURIComponent
-  const params = 'a=1&b=2&oauth_consumer_key=ck&oauth_nonce=nonce&oauth_signature_method=HMAC-SHA1&oauth_timestamp=1000&oauth_token=at&oauth_version=1.0'
-  const expected = createHmac('sha1', 'cs&as').update(`POST&${enc('https://api.x.com/2/tweets')}&${enc(params)}`).digest('base64')
-  assert.match(header, /^OAuth oauth_consumer_key="ck", oauth_nonce="nonce", .*oauth_token="at", oauth_version="1.0", oauth_signature="/)
-  assert.ok(header.includes(`oauth_signature="${enc(expected)}"`))
-})
-
-test('X: the image is uploaded with its alt text, then the post carries it', async () => {
-  const { fetch, calls } = stub({ '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [201, { data: { id: 't1' } }] })
-  const results = await announce('1.2.0', changelog, xEnv, fetch)
+test('X: the refresh token buys an access token and is replaced; the image goes with its alt text', async () => {
+  const saved = []
+  const { fetch, calls } = stub({ ...token, '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [201, { data: { id: 't1' } }] })
+  const results = await announce('1.2.0', changelog, xEnv, fetch, none, async (v) => saved.push(v))
   assert.equal(results[2], 'X: posted.')
-  assert.match(calls[0].init.headers.authorization, /^OAuth /)
-  assert.equal(calls[0].init.body.get('media_category'), 'tweet_image')
-  assert.equal(JSON.parse(calls[1].init.body).metadata.alt_text.text, IMAGE.alt)
-  const tweet = JSON.parse(calls[2].init.body)
+  assert.deepEqual(saved, ['r2'])
+  const auth = calls[0]
+  assert.equal(auth.init.headers.authorization, `Basic ${Buffer.from('cid:cs').toString('base64')}`)
+  assert.equal(new URLSearchParams(auth.init.body).get('refresh_token'), 'r1')
+  assert.ok(calls.slice(1).every((c) => c.init.headers.authorization === 'Bearer a2'))
+  assert.equal(calls[1].init.body.get('media_category'), 'tweet_image')
+  assert.equal(JSON.parse(calls[2].init.body).metadata.alt_text.text, IMAGE.alt)
+  const tweet = JSON.parse(calls[3].init.body)
   assert.deepEqual(tweet.media, { media_ids: ['x1'] })
   assert.match(tweet.text, /^Lithium 1\.2\.0 is out\./)
 })
 
+test('X: a refused refresh token posts nothing and says to authorize again', async () => {
+  const { fetch, calls } = stub({ '/2/oauth2/token': [400, { error: 'invalid_request' }] })
+  const results = await announce('1.2.0', changelog, xEnv, fetch, none, async () => {})
+  assert.match(results[2], /^X: failed, token: 400 invalid_request \(authorize again/)
+  assert.equal(calls.length, 1)
+})
+
+test('X: a token that can’t be saved still posts, and says so', async () => {
+  const { fetch } = stub({ ...token, '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [201, {}] })
+  const results = await announce('1.2.0', changelog, xEnv, fetch, none, async () => { throw new Error('no PAT') })
+  assert.match(results[2], /^X: posted; its new refresh token wasn't saved \(no PAT\): authorize again/)
+})
+
 test('X: a failed image still posts, and a duplicate means already posted', async () => {
-  const failed = stub({ '/2/media/upload': [403, { title: 'Forbidden' }], '/2/tweets': [201, { data: { id: 't1' } }] })
-  assert.match((await announce('1.2.0', changelog, xEnv, failed.fetch))[2], /^X: posted without its image \(\/2\/media\/upload: 403/)
+  const failed = stub({ ...token, '/2/media/upload': [403, { title: 'Forbidden' }], '/2/tweets': [201, { data: { id: 't1' } }] })
+  assert.match((await announce('1.2.0', changelog, xEnv, failed.fetch, none, async () => {}))[2], /^X: posted without its image \(\/2\/media\/upload: 403/)
   assert.equal(JSON.parse(failed.calls.at(-1).init.body).media, undefined)
-  const dup = stub({ '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [403, { detail: 'You are not allowed to create a Tweet with duplicate content.' }] })
-  assert.equal((await announce('1.2.0', changelog, xEnv, dup.fetch))[2], 'X: already posted.')
+  const dup = stub({ ...token, '/2/media/upload': [200, { data: { id: 'x1' } }], '/2/media/metadata': [200, {}], '/2/tweets': [403, { detail: 'You are not allowed to create a Tweet with duplicate content.' }] })
+  assert.equal((await announce('1.2.0', changelog, xEnv, dup.fetch, none, async () => {}))[2], 'X: already posted.')
 })
