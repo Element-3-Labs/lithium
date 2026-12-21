@@ -104,8 +104,8 @@ pub async fn start(
     let lan = request.lan;
     let mut session = start_file(&state, &current, id, request).await?;
     if lan {
-        let base =
-            crate::api::cast::lan_base(crate::api::cast::host(&headers)).ok_or_else(|| {
+        let base = crate::api::cast::lan_base(crate::api::cast::host(&headers), state.config.port)
+            .ok_or_else(|| {
                 ApiError::BadRequest("the server has no address on the local network".into())
             })?;
         session.on_lan(&base);

@@ -357,7 +357,7 @@ pub async fn play(
             )
         })?;
     if receiver < 0 {
-        let base = lan_base(host(&headers)).ok_or_else(|| {
+        let base = lan_base(host(&headers), state.config.port).ok_or_else(|| {
             ApiError::BadRequest("the server has no address on the local network".into())
         })?;
         let queue =
@@ -624,12 +624,18 @@ fn outbound_ip() -> Option<std::net::IpAddr> {
 }
 
 /// The base URL devices on the LAN reach the server at, from the `Host` the request came in on:
-/// that host when it's a LAN address, else the server's own LAN address on the same port.
-pub fn lan_base(host: Option<&str>) -> Option<String> {
-    lan_base_with(host, outbound_ip())
+/// that host when it's a LAN address, else the server's own LAN address on the same port. A host
+/// without a port (a domain behind a proxy) gives the port the server listens on (`listening`), not
+/// the proxy's.
+pub fn lan_base(host: Option<&str>, listening: u16) -> Option<String> {
+    lan_base_with(host, outbound_ip(), listening)
 }
 
-fn lan_base_with(host: Option<&str>, outbound: Option<std::net::IpAddr>) -> Option<String> {
+fn lan_base_with(
+    host: Option<&str>,
+    outbound: Option<std::net::IpAddr>,
+    listening: u16,
+) -> Option<String> {
     let host = host.unwrap_or("");
     if let Ok(addr) = host.parse::<std::net::SocketAddr>()
         && is_lan(addr.ip())
@@ -639,7 +645,7 @@ fn lan_base_with(host: Option<&str>, outbound: Option<std::net::IpAddr>) -> Opti
     let port = host
         .rsplit_once(':')
         .and_then(|(_, p)| p.parse::<u16>().ok())
-        .unwrap_or(80);
+        .unwrap_or(listening);
     outbound
         .filter(|ip| is_lan(*ip))
         .map(|ip| format!("http://{ip}:{port}"))
@@ -654,9 +660,13 @@ pub struct CastLan {
 
 /// The server's address on the local network, for AirPlay and Chromecast (local accounts only).
 #[utoipa::path(get, path = "/cast/lan", tag = "playback", responses((status = 200, body = CastLan)))]
-pub async fn lan(current: CurrentUser, headers: axum::http::HeaderMap) -> Json<CastLan> {
+pub async fn lan(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    headers: axum::http::HeaderMap,
+) -> Json<CastLan> {
     let url = (current.user.kind == UserKind::Local)
-        .then(|| lan_base(host(&headers)))
+        .then(|| lan_base(host(&headers), state.config.port))
         .flatten();
     Json(CastLan { url })
 }
@@ -680,18 +690,19 @@ mod tests {
     fn the_lan_base_prefers_the_host_asked_then_the_outbound_address() {
         let out: Option<IpAddr> = Some("192.168.1.20".parse().unwrap());
         assert_eq!(
-            lan_base_with(Some("10.0.0.5:8096"), out).as_deref(),
+            lan_base_with(Some("10.0.0.5:8096"), out, 8730).as_deref(),
             Some("http://10.0.0.5:8096")
         );
         assert_eq!(
-            lan_base_with(Some("localhost:18850"), out).as_deref(),
+            lan_base_with(Some("localhost:18850"), out, 8730).as_deref(),
             Some("http://192.168.1.20:18850")
         );
         assert_eq!(
-            lan_base_with(Some("lithium.example.com"), out).as_deref(),
-            Some("http://192.168.1.20:80")
+            lan_base_with(Some("lithium.example.com"), out, 8730).as_deref(),
+            // Behind a proxy: the port the server listens on, not the proxy's.
+            Some("http://192.168.1.20:8730")
         );
         let public: Option<IpAddr> = Some("203.0.113.7".parse().unwrap());
-        assert_eq!(lan_base_with(Some("localhost:8096"), public), None);
+        assert_eq!(lan_base_with(Some("localhost:8096"), public, 8730), None);
     }
 }
