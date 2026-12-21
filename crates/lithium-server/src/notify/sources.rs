@@ -493,6 +493,23 @@ const LISTED: &str =
 /// How a title is known again when its files move: kind, title and year.
 const TITLE_KEY: &str = "i.kind || '|' || lower(i.title) || '|' || coalesce(i.year, '')";
 
+/// Episode `e` (in season `s`, of show `sh`) as told: "S01E03", or none without its number.
+const EPISODE_CODE: &str = "CASE WHEN e.index_number IS NULL THEN NULL
+    WHEN s.index_number IS NULL THEN printf('E%02d', e.index_number)
+    ELSE printf('S%02dE%02d', s.index_number, e.index_number) END";
+
+/// How an episode is known again when its file is replaced: its show's title and year, and its
+/// season and episode (or title).
+const EPISODE_KEY: &str = "'episode|' || lower(sh.title) || '|' || coalesce(sh.year, '') || '|'
+    || coalesce(s.index_number, '') || '|' || coalesce(e.index_number, lower(e.title))";
+
+/// The numbers of a few new episodes `code`, when all are known: "S01E03, S01E04".
+const CODES: &str = "CASE WHEN count(code) = count(*) AND count(*) <= 10 THEN group_concat(code, ', ' ORDER BY code) END";
+
+/// Episodes `e` with their season `s` (if any) and show `sh`.
+const EPISODES: &str = "items e LEFT JOIN items s ON s.id = e.parent_id AND s.kind = 'season'
+    JOIN items sh ON sh.id = coalesce(s.parent_id, e.parent_id)";
+
 /// "Movies is ready: 2,000 titles", for a library's first scan; its titles count as told.
 async fn ready(state: &AppState, library: i64, after: i64, upto: i64) -> sqlx::Result<()> {
     let (name, kind): (String, String) =
@@ -567,13 +584,17 @@ type NewRow = (
     String,
     Option<String>,
     Option<String>,
+    Option<String>,
 );
 
 /// "N new in <library>": movies, shows, new seasons of shows already there, albums and videos
 /// added in (`after`, `upto`], except those told in the last 30 days (moved files).
 async fn new_titles(state: &AppState, library: i64, after: i64, upto: i64) -> sqlx::Result<()> {
     let rows: Vec<NewRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT i.id, i.kind, i.title, i.index_number, i.genres, p.title, p.genres
+        "SELECT i.id, i.kind, i.title, i.index_number, i.genres, p.title, p.genres,
+           -- A show or season come with one episode is told with it: \"Dexter, S01E01\".
+           (SELECT CASE WHEN count(*) = 1 THEN max({EPISODE_CODE}) END FROM {EPISODES}
+             WHERE e.kind = 'episode' AND (e.parent_id = i.id OR s.parent_id = i.id))
          FROM items i LEFT JOIN items p ON p.id = i.parent_id
          WHERE i.library_id = ?1 AND i.id > ?2 AND i.id <= ?3
            AND ({LISTED} OR (i.kind = 'season' AND i.parent_id <= ?2))
@@ -604,45 +625,57 @@ async fn new_titles(state: &AppState, library: i64, after: i64, upto: i64) -> sq
     let genres = |json: &str| serde_json::from_str::<Vec<String>>(json).unwrap_or_default();
     let titles: Vec<NewTitle> = rows
         .into_iter()
-        .filter_map(|(id, kind, title, index, own, parent, parent_genres)| {
-            let parent_genres = parent_genres.as_deref().map(genres).unwrap_or_default();
-            let (title, part, genres) = match kind.as_str() {
-                "movie" => (title, Part::Movie, genres(&own)),
-                "show" => (title, Part::Show, genres(&own)),
-                "video" => (title, Part::Video, genres(&own)),
-                "album" => {
-                    let own = genres(&own);
-                    let named = match parent {
-                        Some(artist) => format!("{title} ({artist})"),
-                        None => title,
-                    };
-                    (
-                        named,
-                        Part::Album,
-                        if own.is_empty() { parent_genres } else { own },
-                    )
-                }
-                "season" if index == Some(0) => (
-                    format!("{}, specials", parent.unwrap_or(title)),
-                    Part::Special,
-                    parent_genres,
-                ),
-                "season" => (
-                    format!("{}, {}", parent.unwrap_or_default(), title.to_lowercase()),
-                    Part::Season,
-                    parent_genres,
-                ),
-                _ => return None,
-            };
-            Some(NewTitle {
-                id,
-                library,
-                title,
-                part,
-                genres,
-                episodes: 0,
-            })
-        })
+        .filter_map(
+            |(id, kind, title, index, own, parent, parent_genres, episode)| {
+                let parent_genres = parent_genres.as_deref().map(genres).unwrap_or_default();
+                let (listed, part, genres) = match kind.as_str() {
+                    "movie" => (title.clone(), Part::Movie, genres(&own)),
+                    "show" => (title.clone(), Part::Show, genres(&own)),
+                    "video" => (title.clone(), Part::Video, genres(&own)),
+                    "album" => {
+                        let own = genres(&own);
+                        let named = match &parent {
+                            Some(artist) => format!("{title} ({artist})"),
+                            None => title.clone(),
+                        };
+                        (
+                            named,
+                            Part::Album,
+                            if own.is_empty() { parent_genres } else { own },
+                        )
+                    }
+                    "season" if index == Some(0) => (
+                        format!("{}, specials", parent.as_deref().unwrap_or(&title)),
+                        Part::Special,
+                        parent_genres,
+                    ),
+                    "season" => (
+                        format!(
+                            "{}, {}",
+                            parent.as_deref().unwrap_or_default(),
+                            title.to_lowercase()
+                        ),
+                        Part::Season,
+                        parent_genres,
+                    ),
+                    _ => return None,
+                };
+                Some(NewTitle {
+                    id,
+                    library,
+                    title: match &episode {
+                        Some(code) => format!("{listed}, {code}"),
+                        None => listed,
+                    },
+                    name: title,
+                    of: parent,
+                    codes: episode,
+                    part,
+                    genres,
+                    episodes: 0,
+                })
+            },
+        )
         .collect();
     if titles.is_empty() {
         return Ok(());
@@ -672,8 +705,8 @@ pub fn listed(names: &[String]) -> String {
     }
 }
 
-/// A show with new episodes: its id, title, genres and how many.
-type NewShow = (i64, String, String, i64);
+/// A show with new episodes: its id, title, genres, how many, and their numbers ("S01E03, S01E04").
+type NewShow = (i64, String, String, i64, Option<String>);
 
 /// New episodes, to the people who follow their show, and to the server's channels.
 // shortcut: "follows" means played an episode in the last 90 days or had the show requested; a
@@ -685,14 +718,17 @@ async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> 
         )
     };
     let new = format!(
-        // A new show's or season's episodes are part of its own line in "N new in …".
-        "new AS (SELECT {} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2 AND e.id <= ?3
-                   AND e.parent_id <= ?2)",
-        show_of("e")
+        // A new show's or season's episodes are part of its own line in "N new in …"; an
+        // episode found again (its file replaced) was told already.
+        "new AS (SELECT sh.id AS show, {EPISODE_CODE} AS code FROM {EPISODES}
+                 WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2 AND e.id <= ?3
+                   AND e.parent_id <= ?2
+                   AND NOT EXISTS (SELECT 1 FROM announced_titles a WHERE a.library_id = ?1
+                     AND a.key = {EPISODE_KEY} AND a.at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')))"
     );
     let sql = format!(
         "WITH {new},
-              counted AS (SELECT show, count(*) AS n FROM new GROUP BY show),
+              counted AS (SELECT show, count(*) AS n, {CODES} AS codes FROM new GROUP BY show),
               fans AS (
                 SELECT p.user_id, {played_show} AS show FROM plays p JOIN items pe ON pe.id = p.item_id
                  WHERE pe.kind = 'episode' AND p.started_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-90 days')
@@ -700,20 +736,21 @@ async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> 
                 SELECT r.user_id, i.id FROM requests r JOIN items i ON i.kind = 'show'
                    AND json_extract(i.external_ids, '$.' || r.provider) = r.provider_id
                  WHERE r.kind = 'show' AND r.status = 'accepted')
-         SELECT f.user_id, c.show, t.title, t.genres, c.n FROM counted c JOIN fans f ON f.show = c.show
+         SELECT f.user_id, c.show, t.title, t.genres, c.n, c.codes FROM counted c JOIN fans f ON f.show = c.show
            JOIN items t ON t.id = c.show ORDER BY f.user_id, t.sort_title",
         played_show = show_of("pe"),
     );
-    let rows: Vec<(i64, i64, String, String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(library)
-        .bind(after)
-        .bind(upto)
-        .fetch_all(&state.db)
-        .await?;
+    let rows: Vec<(i64, i64, String, String, i64, Option<String>)> =
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(library)
+            .bind(after)
+            .bind(upto)
+            .fetch_all(&state.db)
+            .await?;
     // The public twin for the server's channels: every show with new episodes, followed or not.
     let shows: Vec<NewShow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH {new}
-         SELECT n.show, t.title, t.genres, count(*) FROM new n JOIN items t ON t.id = n.show
+         SELECT n.show, t.title, t.genres, count(*), {CODES} FROM new n JOIN items t ON t.id = n.show
          GROUP BY n.show ORDER BY t.sort_title"
     )))
     .bind(library)
@@ -721,11 +758,25 @@ async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> 
     .bind(upto)
     .fetch_all(&state.db)
     .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO announced_titles (library_id, key, at)
+         SELECT ?1, {EPISODE_KEY}, {NOW} FROM {EPISODES}
+         WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2 AND e.id <= ?3
+         ON CONFLICT DO UPDATE SET at = excluded.at"
+    )))
+    .bind(library)
+    .bind(after)
+    .bind(upto)
+    .execute(&state.db)
+    .await?;
     let total: i64 = shows.iter().map(|s| s.3).sum();
-    let title = |(show, title, genres, n): NewShow| NewTitle {
+    let title = |(show, title, genres, n, codes): NewShow| NewTitle {
         id: show,
         library,
+        name: title.clone(),
         title,
+        of: None,
+        codes,
         part: Part::Episodes,
         genres: serde_json::from_str(&genres).unwrap_or_default(),
         episodes: n,
@@ -757,11 +808,11 @@ async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> 
         )
         .await;
         let mut per_person: BTreeMap<i64, Vec<NewTitle>> = BTreeMap::new();
-        for (user, show, name, genres, n) in rows {
+        for (user, show, name, genres, n, code) in rows {
             per_person
                 .entry(user)
                 .or_default()
-                .push(title((show, name, genres, n)));
+                .push(title((show, name, genres, n, code)));
         }
         for (user, shows) in per_person {
             send(
@@ -781,10 +832,13 @@ async fn new_episodes(state: &AppState, library: i64, after: i64, upto: i64) -> 
     for show in shows {
         send(state, one_show(Audience::Server, title(show))).await;
     }
-    for (user, show, name, genres, n) in rows {
+    for (user, show, name, genres, n, code) in rows {
         send(
             state,
-            one_show(Audience::Users(vec![user]), title((show, name, genres, n))),
+            one_show(
+                Audience::Users(vec![user]),
+                title((show, name, genres, n, code)),
+            ),
         )
         .await;
     }

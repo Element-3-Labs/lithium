@@ -251,6 +251,13 @@ pub struct NewTitle {
     pub library: i64,
     /// As listed: "Dune", "Severance, season 2", "Discovery (Daft Punk)".
     pub title: String,
+    /// Its own name, without its show or artist: "Dune", "Season 2", "Discovery".
+    pub name: String,
+    /// The show or artist it belongs to.
+    pub of: Option<String>,
+    /// Its episodes' numbers, "S01E03", when all are known: a show's new episodes, or the one
+    /// episode a new show or season came with.
+    pub codes: Option<String>,
     pub part: Part,
     pub genres: Vec<String>,
     /// New episodes of a show, in an episodes summary.
@@ -272,10 +279,59 @@ pub enum Heading {
     Episodes,
 }
 
+/// "1 new movie", "2 new Friends episodes".
+fn counted(n: i64, of: Option<&str>, word: &str) -> String {
+    let s = if n == 1 { "" } else { "s" };
+    match of {
+        Some(of) => format!("{n} new {of} {word}{s}"),
+        None => format!("{n} new {word}{s}"),
+    }
+}
+
 impl Listing {
-    /// The title and body for `kept`.
+    /// The title and body for `kept`, as specific as they allow: one show's episodes, then one
+    /// kind of title (of one artist or show), then the library.
     pub fn words(&self, kept: &[&NewTitle]) -> (String, String) {
         let names: Vec<String> = kept.iter().map(|t| t.title.clone()).collect();
+        let Some(first) = kept.first() else {
+            return (String::new(), String::new());
+        };
+        let show = |t: &NewTitle| t.of.clone().unwrap_or_else(|| t.name.clone());
+        // Episodes: a show's new ones, or the one a new show or season came with.
+        let episodes = |t: &NewTitle| match t.part {
+            Part::Episodes => Some(t.episodes),
+            Part::Show | Part::Season | Part::Special if t.codes.is_some() => Some(1),
+            _ => None,
+        };
+        if kept
+            .iter()
+            .all(|t| episodes(t).is_some() && show(t) == show(first))
+        {
+            let n: i64 = kept.iter().filter_map(|t| episodes(t)).sum();
+            let codes: Option<Vec<String>> = kept.iter().map(|t| t.codes.clone()).collect();
+            let body = codes.map_or_else(|| show(first), |c| c.join(", "));
+            return (counted(n, Some(&show(first)), "episode"), body);
+        }
+        let word = match first.part {
+            Part::Movie => "movie",
+            Part::Show => "show",
+            Part::Season => "season",
+            Part::Album => "album",
+            Part::Video => "video",
+            Part::Special | Part::Episodes => "",
+        };
+        if !word.is_empty() && kept.iter().all(|t| t.part == first.part) {
+            let n = kept.len() as i64;
+            // One artist's albums, one show's seasons: named once, in the heading.
+            if first.of.is_some() && kept.iter().all(|t| t.of == first.of) {
+                let short: Vec<String> = kept.iter().map(|t| t.name.clone()).collect();
+                return (
+                    counted(n, first.of.as_deref(), word),
+                    sources::listed(&short),
+                );
+            }
+            return (counted(n, None, word), sources::listed(&names));
+        }
         let heading = match &self.heading {
             Heading::NewIn(library) => format!("{} new in {library}", kept.len()),
             Heading::Episodes => {
@@ -885,6 +941,9 @@ mod tests {
             id: 1,
             library,
             title: "A".into(),
+            name: "A".into(),
+            of: None,
+            codes: None,
             part,
             genres: genres.iter().map(|g| g.to_string()).collect(),
             episodes: 0,
@@ -943,25 +1002,61 @@ mod tests {
             titles: Vec::new(),
             heading: Heading::NewIn("Movies".into()),
         };
-        let (a, b) = (title(1, Part::Movie, &[]), title(1, Part::Movie, &[]));
+        let named = |part, name: &str, of: Option<&str>| NewTitle {
+            title: match of {
+                Some(of) => format!("{name} ({of})"),
+                None => name.into(),
+            },
+            name: name.into(),
+            of: of.map(Into::into),
+            ..title(1, part, &[])
+        };
+        let (a, b) = (
+            named(Part::Movie, "Predator", None),
+            named(Part::Movie, "Godzilla", None),
+        );
         assert_eq!(
             listing.words(&[&a, &b]),
-            ("2 new in Movies".into(), "A, A".into())
+            ("2 new movies".into(), "Predator, Godzilla".into())
+        );
+        let toxicity = named(Part::Album, "Toxicity", Some("System of a Down"));
+        assert_eq!(
+            listing.words(&[&toxicity]),
+            ("1 new System of a Down album".into(), "Toxicity".into())
+        );
+        let discovery = named(Part::Album, "Discovery", Some("Daft Punk"));
+        assert_eq!(listing.words(&[&toxicity, &discovery]).0, "2 new albums");
+        assert_eq!(listing.words(&[&a, &toxicity]).0, "2 new in Movies");
+        // A new show come with one episode is told as that episode.
+        let dexter = NewTitle {
+            codes: Some("S01E01".into()),
+            ..named(Part::Show, "Dexter", None)
+        };
+        assert_eq!(
+            listing.words(&[&dexter]),
+            ("1 new Dexter episode".into(), "S01E01".into())
         );
         let episodes = Listing {
             titles: Vec::new(),
             heading: Heading::Episodes,
         };
         let show = NewTitle {
-            episodes: 1,
-            ..title(1, Part::Episodes, &[])
+            episodes: 2,
+            codes: Some("S03E10, S03E11".into()),
+            ..named(Part::Episodes, "Friends", None)
         };
-        assert_eq!(episodes.words(&[&show]).0, "New episode");
+        assert_eq!(
+            episodes.words(&[&show]),
+            ("2 new Friends episodes".into(), "S03E10, S03E11".into())
+        );
         let more = NewTitle {
             episodes: 3,
-            ..show.clone()
+            ..named(Part::Episodes, "Severance", None)
         };
-        assert_eq!(episodes.words(&[&show, &more]).0, "4 new episodes");
+        assert_eq!(
+            episodes.words(&[&show, &more]),
+            ("5 new episodes".into(), "Friends, Severance".into())
+        );
     }
 
     #[test]

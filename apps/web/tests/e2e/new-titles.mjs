@@ -154,7 +154,7 @@ try {
   step('a new film: 🍿, its title, its own poster; the webhook, the same words without a picture')
   film('Night Ferry', 2001, 'Drama', 'blue')
   await scan('Films')
-  const one = await told('🍿 1 new in Films\nNight Ferry')
+  const one = await told('🍿 1 new movie\nNight Ferry')
   for (const on of ['discord', 'ntfy']) await looks(`one film on ${on}`, one[on], [[0.5, 0.5]], { tall: true, colors: ['blue'] })
   if (one.discord.type !== 'image/jpeg') fail(`Discord’s picture is ${one.discord.type}`)
   if (JSON.stringify(Object.keys(one.webhook).sort()) !== '["body","key","link","title"]') fail(`the webhook got ${JSON.stringify(one.webhook)}`)
@@ -164,7 +164,7 @@ try {
   film('Green Dune', 2003, 'Drama', 'green')
   film('Blue Dune', 2004, 'Drama', 'blue')
   await scan('Films')
-  const many = await until('the three films', () => got.discord.find((m) => m.text.startsWith('🍿 3 new in Films\n')))
+  const many = await until('the three films', () => got.discord.find((m) => m.text.startsWith('🍿 3 new movies\n')))
   const order = many.text.split('\n')[1].split(', ').map((title) => title.split(' ')[0].toLowerCase())
   if ([...order].sort().join() !== 'blue,green,red') fail(`the three films: ${many.text}`)
   await looks('three films', many, [[0.18, 0.5], [0.5, 0.5], [0.82, 0.5], [0.005, 0.5]], { tall: false, colors: [...order, 'dark'] })
@@ -177,7 +177,7 @@ try {
   await told('🎵 Songs is ready\n1 title')
   cpSync(join(media, 'Music/Daft Punk'), join(folder, 'Songs/Daft Punk'), { recursive: true })
   await scan('Songs')
-  const album = await told('🎵 1 new in Songs\nDiscovery (Daft Punk)')
+  const album = await told('🎵 1 new Daft Punk album\nDiscovery')
   await looks('the album', album.discord, [[0.5, 0.5]], { tall: false, colors: ['blue'] })
   episode('Long Road', 1)
   await library('Series', 'shows')
@@ -193,7 +193,7 @@ try {
   await scan('Series')
   episode('Mystery Lane', 2)
   await scan('Series')
-  await told('📺 1 new in Series\nMystery Lane')
+  await told('📺 1 new show\nMystery Lane')
   // Past the quiet window and a flush or two: nothing more about it.
   await new Promise((r) => setTimeout(r, 6000))
   const lane = got.discord.slice(ahead).map((m) => m.text)
@@ -227,9 +227,9 @@ try {
   film('Scream Bay', 2010, 'Horror', 'red')
   film('Quiet Bay', 2011, 'Drama', 'green')
   await scan('Films')
-  const kept = await told('🍿 1 new in Films\nQuiet Bay')
+  const kept = await told('🍿 1 new movie\nQuiet Bay')
   await looks('the film kept', kept.discord, [[0.5, 0.5]], { tall: true, colors: ['green'] })
-  // Only a new season: nothing to say; then a new show, which is told.
+  // Only a new season: nothing to say; then a new show come with one episode, told as that episode.
   episode('Long Road', 2)
   await scan('Series')
   await until('season 2 isn’t in its library', async () => {
@@ -238,7 +238,7 @@ try {
   })
   episode('Short Road', 1)
   await scan('Series')
-  await told('📺 1 new in Series\nShort Road')
+  await told('📺 1 new Short Road episode\nS01E01')
   const since = got.discord.slice(before).map((m) => m.text)
   if (since.length !== 2) fail(`told: ${JSON.stringify(since)}, not only Quiet Bay and Short Road`)
 
@@ -246,7 +246,7 @@ try {
   discord = 'no pictures'
   film('Late Train', 2012, 'Drama', 'red')
   await scan('Films')
-  const late = await told('🍿 1 new in Films\nLate Train')
+  const late = await told('🍿 1 new movie\nLate Train')
   if (late.discord.picture || !late.ntfy.picture) fail('the text without its picture: only on Discord')
 
   step('Discord is down: its card says why')

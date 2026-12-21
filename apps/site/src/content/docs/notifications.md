@@ -101,6 +101,8 @@ Messages carry the poster, with the text as its caption, like on Telegram.
 
 Each notification starts with an emoji for its kind: 🍿 new movies, 📺 new episodes or shows, 🎵 new music, 🎉 request available, 📬 request accepted, 🚫 request declined, 🙋 new request, ✅ download done, ⚠️ download failed, 🔗 shared with you, 🆕 update available, 🩺 server problem.
 
+A notification about new titles says the most it can in its title: **1 new Friends episode** with **S03E10**, **2 new Friends episodes** with **S03E10, S03E11**, **1 new System of a Down album**, **2 new movies** with their names. Only a mix of kinds says **3 new in Movies**. A new show that comes with one episode is told as that episode, and an episode is told once, even when its file is replaced later.
+
 Notifications about titles carry their artwork: the poster of one title, or a preview of the first four posters side by side when a scan added several. Each channel shows it as it can:
 
 - **Telegram** and **WhatsApp**: the picture, with the text as its caption.

@@ -779,12 +779,12 @@ async fn scans_and_downloads_tell_who_they_concern() {
     assert_eq!(
         told(&got, 8).await,
         [
-            "/lee episode.new 2 new episodes",
-            "/lee library.new 1 new in My shows",
+            "/lee episode.new 2 new Severance episodes",
+            "/lee library.new 1 new show",
             "/owner download.done Downloaded",
             "/owner download.failed Download stuck: no peers",
-            "/owner library.new 1 new in My movies",
-            "/owner library.new 1 new in My shows",
+            "/owner library.new 1 new movie",
+            "/owner library.new 1 new show",
             "/owner server.problem A scan failed",
         ]
     );
@@ -1042,16 +1042,16 @@ async fn server_channels_carry_what_they_chose_once() {
         told(&got, 11).await,
         [
             "/admins download.done Downloaded",
-            "/lee episode.new 2 new episodes",
-            "/lee library.new 1 new in My shows",
+            "/lee episode.new 2 new Severance episodes",
+            "/lee library.new 1 new show",
             "/lee request.available Request available",
             "/lee request.decided Request accepted",
             "/owner download.done Downloaded",
-            "/owner episode.new 2 new episodes",
-            "/owner library.new 1 new in My shows",
-            "/server episode.new 2 new episodes",
-            // Andor is new: its episode is part of "1 new in My shows".
-            "/server library.new 1 new in My shows",
+            "/owner episode.new 2 new Severance episodes",
+            "/owner library.new 1 new show",
+            "/server episode.new 2 new Severance episodes",
+            // Andor is new: its episode is part of "1 new show".
+            "/server library.new 1 new show",
             "/server request.available Now available",
         ]
     );
@@ -1130,12 +1130,12 @@ async fn new_titles_come_with_their_posters_and_an_emoji() {
     };
     let photo = at(&first, "/botgood/sendPhoto").2;
     assert!(photo.contains("name=\"caption\""), "{photo}");
-    assert!(photo.contains("🍿 6 new in My movies\nDune, Arrival, Heat and 3 more"));
+    assert!(photo.contains("🍿 6 new movies\nDune, Arrival, Heat and 3 more"));
     assert!(photo.contains("filename=\"lithium.jpg\""));
     assert!(photo.contains("Content-Type: image/jpeg"));
     let discord = at(&first, "/discord").2;
     assert!(discord.contains("name=\"files[0]\""));
-    assert!(discord.contains("🍿 6 new in My movies"));
+    assert!(discord.contains("🍿 6 new movies"));
     // ntfy: the picture is the body, the title an encoded word.
     let ntfy = at(&first, "/films");
     assert!(ntfy.1.unwrap().starts_with("=?UTF-8?B?"));
@@ -1146,7 +1146,7 @@ async fn new_titles_come_with_their_posters_and_an_emoji() {
     notify::sources::on_event(&state, &scanned(bare - 1)).await;
     let second = received(&got, 3).await;
     let text: Value = serde_json::from_str(&at(&second, "/botgood/sendMessage").2).unwrap();
-    assert_eq!(text["text"], "🍿 1 new in My movies\nTenet");
+    assert_eq!(text["text"], "🍿 1 new movie\nTenet");
 }
 
 /// Waits (up to 5 s) until the linked number is `state`.
@@ -1458,9 +1458,9 @@ async fn new_titles_are_told_as_each_may_see_and_chose() {
     assert_eq!(
         worded(&got, 3).await,
         [
-            "/lee 1 new in My movies: Paddington",
-            "/lee 1 new in My music: Discovery (Daft Punk)",
-            "/owner 1 new in My music: Discovery (Daft Punk)",
+            "/lee 1 new Daft Punk album: Discovery",
+            "/lee 1 new movie: Paddington",
+            "/owner 1 new Daft Punk album: Discovery",
         ]
     );
     // Found again (moved files): not told twice.
@@ -1524,7 +1524,7 @@ async fn server_channels_choose_genres_and_what_is_new() {
     .await;
     item(&state, shows, None, "show", "Andor", json!({})).await;
     scan_finished(&state, shows, after, false).await;
-    assert_eq!(worded(&got, 1).await, ["/server 1 new in My shows: Andor"]);
+    assert_eq!(worded(&got, 1).await, ["/server 1 new show: Andor"]);
 }
 
 #[tokio::test]
@@ -1693,12 +1693,12 @@ async fn a_title_arriving_in_parts_is_told_once() {
     assert_eq!(
         told(&got, 5).await,
         [
-            "/lee library.new 1 new in My shows",
+            "/lee library.new 1 new show",
             "/lee request.available Request available",
-            "/owner library.new 1 new in My shows",
+            "/owner library.new 1 new show",
             // Severance's: nobody follows it, so only the server's channels hear of it.
-            "/server episode.new New episode",
-            "/server library.new 1 new in My shows",
+            "/server episode.new 1 new Severance episode",
+            "/server library.new 1 new show",
         ]
     );
     let server: Vec<String> = got
@@ -1728,12 +1728,81 @@ async fn a_title_arriving_in_parts_is_told_once() {
     notify::sources::flush_new(&state).await.unwrap();
     let again = told(&got, 3).await;
     assert!(
-        again.contains(&"/server library.new 1 new in My shows".to_owned()),
+        again.contains(&"/server library.new 1 new Mystery Lane season".to_owned()),
         "{again:?}"
     );
     assert!(
         again.iter().all(|t| !t.contains("episode.new")),
         "{again:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_new_episode_is_told_once_by_its_number() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let shows =
+        create_library(&app, &owner, "shows", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/server") }),
+    )
+    .await;
+    let numbered = |id: i64, n: i64| {
+        let state = state.clone();
+        async move {
+            sqlx::query("UPDATE items SET index_number = ? WHERE id = ?")
+                .bind(n)
+                .bind(id)
+                .execute(&state.db)
+                .await
+                .unwrap();
+        }
+    };
+    let server = || -> Vec<(String, String)> {
+        got.lock()
+            .unwrap()
+            .iter()
+            .filter(|(p, ..)| p == "/server")
+            .map(|(.., b)| {
+                let b: Value = serde_json::from_str(b).unwrap();
+                (
+                    b["title"].as_str().unwrap().to_owned(),
+                    b["body"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+    // A new show with its first episode: one line, naming the episode.
+    let dexter = item(&state, shows, None, "show", "Dexter", json!({})).await;
+    let season = item(&state, shows, Some(dexter), "season", "Season 1", json!({})).await;
+    numbered(season, 1).await;
+    let pilot = item(&state, shows, Some(season), "episode", "Pilot", json!({})).await;
+    numbered(pilot, 1).await;
+    scan_finished(&state, shows, dexter - 1, false).await;
+    received(&got, 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        server(),
+        [("1 new Dexter episode".to_owned(), "S01E01".to_owned())]
+    );
+
+    // Its file replaced: the episode is found again, and not told again.
+    got.lock().unwrap().clear();
+    sql(&state, &format!("DELETE FROM items WHERE id = {pilot}")).await;
+    let again = item(&state, shows, Some(season), "episode", "Pilot", json!({})).await;
+    numbered(again, 1).await;
+    // The next episode is told on its own, by its number.
+    let next = item(&state, shows, Some(season), "episode", "Two", json!({})).await;
+    numbered(next, 2).await;
+    scan_finished(&state, shows, again - 1, false).await;
+    received(&got, 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(
+        server(),
+        [("1 new Dexter episode".to_owned(), "S01E02".to_owned())]
     );
 }
 

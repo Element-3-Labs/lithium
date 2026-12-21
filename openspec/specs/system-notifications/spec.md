@@ -31,7 +31,7 @@ Every notice's title SHALL start with an emoji for its kind (for example 🍿 ne
 
 #### Scenario: One new movie on Telegram
 - **WHEN** a scan adds one movie that has a poster, and the server has a Telegram channel
-- **THEN** Telegram receives a photo of the poster with the caption "🍿 1 new in Movies" and the movie's name
+- **THEN** Telegram receives a photo of the poster with the caption "🍿 1 new movie" and the movie's name
 
 #### Scenario: Several new shows
 - **WHEN** a scan adds six shows

@@ -180,7 +180,7 @@ Admins SHALL manage channels of the server itself (Telegram, Discord, Slack, Ema
 
 #### Scenario: A scan in a public channel
 - **WHEN** a scan adds titles to Movies and a server channel carries new in libraries
-- **THEN** that channel gets "N new in Movies" once, and each person's channels still get it as they chose
+- **THEN** that channel gets one notice about them ("2 new movies") once, and each person's channels still get it as they chose
 
 #### Scenario: A library left out
 - **WHEN** a server channel is limited to another library
@@ -221,7 +221,7 @@ A new-media notice SHALL list, for each person and channel, only the titles that
 
 #### Scenario: An age limit
 - **WHEN** a scan adds a film rated 16 and one rated 6, and Sam's age limit is 12
-- **THEN** Sam's notice says "1 new in Movies" and lists only the film rated 6
+- **THEN** Sam's notice says "1 new movie" and lists only the film rated 6
 
 ### Requirement: Filters
 A person SHALL choose libraries (every library, or chosen ones), genres to skip, and what counts as new: movies, new shows, new seasons, specials, albums, videos. Specials are off by default; everything else is on. Each of the person's channels SHALL use these ("As above") unless it sets its own. Server channels SHALL choose genres to skip and what counts as new, beside their libraries. A person's libraries SHALL be kept per server and not synced to the person's other servers.
@@ -247,3 +247,30 @@ A non-admin's webhook, Discord, Slack or ntfy address SHALL NOT resolve to a loo
 #### Scenario: A user aims at the router
 - **WHEN** a user saves a webhook to `http://192.168.1.1/hook`
 - **THEN** it is refused: "the address points at the server's own network"
+
+### Requirement: New-media notices say the most specific thing they can
+A new-media notice SHALL be worded from what it holds, the most specific way that fits:
+- one show's new episodes: "1 new Friends episode" or "2 new Friends episodes", with their numbers ("S03E10, S03E11") as the text when all are known and there are at most 10;
+- a new show or season that came with one episode SHALL be told as that episode;
+- one kind of title, of one artist or show: "1 new System of a Down album" or "2 new Severance seasons", their names as the text;
+- one kind of title: "2 new movies", "1 new show", "3 new albums", the titles as the text;
+- otherwise: "N new in <library>", or "N new episodes" across several shows.
+
+#### Scenario: One new episode
+- **WHEN** episode 10 of season 3 of Friends, which was already there, arrives
+- **THEN** its followers and the server's channels get "1 new Friends episode" with "S03E10"
+
+#### Scenario: Two films
+- **WHEN** a scan adds Predator and Godzilla to Movies
+- **THEN** the notice says "2 new movies" with "Predator, Godzilla"
+
+#### Scenario: A film and an album
+- **WHEN** a notice holds a film and an album
+- **THEN** it says "2 new in <library>"
+
+### Requirement: An episode is told once
+An episode told in the last 30 days SHALL NOT be told again when it is found again (its file replaced or moved), known by its show's title and year and its season and episode numbers.
+
+#### Scenario: A file replaced
+- **WHEN** an episode already told is downloaded again in better quality and its old file removed
+- **THEN** no new notice is sent about it
