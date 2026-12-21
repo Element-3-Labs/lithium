@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { invoke } from '@tauri-apps/api/core'
 import { getVersion } from '@tauri-apps/api/app'
 import { listen } from '@tauri-apps/api/event'
-import { Check, Copy, FolderOpen, Play, RotateCw, Square, SquareArrowOutUpRight } from 'lucide-react'
+import { Check, Copy, FolderOpen, Loader2, Play, RotateCw, Square, SquareArrowOutUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -91,11 +91,21 @@ export function App() {
       {update && (
         <div role="status" className="flex items-center gap-3 rounded-lg border border-primary bg-primary/10 px-4 py-3 text-sm">
           <span className="flex-1">{installing ? `Installing Lithium ${update}…` : `Lithium ${update} is ready.`}</span>
-          {!installing && (
-            <Button size="sm" onClick={() => void run('install_update')}>
-              Install and restart
-            </Button>
-          )}
+          <Button
+            size="sm"
+            disabled={installing}
+            onClick={() => {
+              setInstalling(true)
+              setProblem(null)
+              // Stays "installing" until the app restarts; an error lets the person try again.
+              invoke('install_update').catch((e) => {
+                setInstalling(false)
+                setProblem(String(e))
+              })
+            }}
+          >
+            {installing && <Loader2 className="motion-safe:animate-spin" />} Install and restart
+          </Button>
         </div>
       )}
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex-1 gap-5">

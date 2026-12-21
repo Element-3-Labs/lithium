@@ -19,7 +19,7 @@ const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers
 const { token } = await login.json()
 const admin = (path, init = {}) => fetch(`${base}/api/v1${path}`, { ...init, headers: { authorization: `Bearer ${token}` } })
 
-async function open(browser, phase, errors) {
+async function open(browser, phase, errors, update = null) {
   // The app's window size (tauri.conf.json).
   const page = await browser.newPage({ viewport: { width: 560, height: 680 } })
   page.on('pageerror', (e) => errors.push(e.message))
@@ -40,8 +40,11 @@ async function open(browser, phase, errors) {
     const data = await response.json().catch(() => null)
     return response.ok ? { data } : { failure: { status: response.status, message: data?.detail ?? `${response.status}` } }
   })
-  await page.addInitScript((phase) => {
+  await page.addInitScript(([phase, update]) => {
     const commands = {
+      update_ready: () => update,
+      // Never answers, as the app restarts once it's done.
+      install_update: () => new Promise(() => {}),
       state: () => ({ phase, port: 8730, version: '0.8.0', needsSetup: false, addresses: [], error: null, suggestedPort: null, restartIn: null }),
       settings_get: () => ({ setUp: true, settings: {}, dataDir: '', defaultDataDir: '' }),
       server_api: async (args) => {
@@ -52,7 +55,7 @@ async function open(browser, phase, errors) {
     }
     window.__TAURI_INTERNALS__ = { invoke: async (command, args) => commands[command]?.(args) ?? null, transformCallback: () => 0 }
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} }
-  }, phase)
+  }, [phase, update])
   await page.goto('http://window.test/server-app.html')
   await page.getByRole('tab', { name: 'Jobs' }).click()
   return page
@@ -99,6 +102,12 @@ async function run(name) {
   step('a stopped server: the tab says to start it')
   const stopped = await open(browser, 'stopped', errors)
   await stopped.getByRole('tabpanel', { name: 'Jobs' }).getByRole('button', { name: 'Start' }).waitFor()
+
+  step('Install and restart spins from the click until the app restarts')
+  const updating = await open(browser, 'running', errors, '9.9.9')
+  const install = updating.getByRole('button', { name: 'Install and restart' })
+  await install.click()
+  await updating.getByRole('button', { name: 'Install and restart', disabled: true }).locator('svg[class*="animate-spin"]').waitFor()
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   await browser.close()
