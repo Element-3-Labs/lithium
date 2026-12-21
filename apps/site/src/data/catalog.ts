@@ -55,6 +55,7 @@ export const catalog: Group[] = [
       { title: 'Find the scene', text: 'A picture of the moment above the timeline as you move along it, made on demand: nothing prepared, nothing stored.', href: '/features/streaming/' },
       { title: 'Optimized versions', text: 'Copies for phones or TVs made ahead of time, for a title or a whole library, so playing away from home needs no live conversion.', href: '/features/streaming/' },
       { title: 'Hardware acceleration', text: 'Uses NVENC, Quick Sync or VideoToolbox when the computer has them.', href: '/features/streaming/' },
+      { title: 'Plays through a bad connection', text: 'When the server drops out of reach or a stream stops loading, the player picks up where it was, often before its buffer runs out.', href: '/features/streaming/' },
       { title: 'Quality on request', text: 'Cap the quality yourself on a slow connection, from 20 down to 2 Mb/s.', href: '/features/streaming/' },
       { title: 'Up next and episode list', text: 'The next episode counts down before the credits; every episode is a click away in the player.', href: '/shows/' },
       { title: 'Skip intro and credits', text: 'Lithium finds each episode’s intro and credits by listening to the season, or from chapter names, and offers to skip them.', href: '/features/streaming/' },

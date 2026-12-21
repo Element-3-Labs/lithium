@@ -26,3 +26,32 @@ export function bufferedRanges(buffered: { start: number; end: number }[], offse
 export function upNextAt(duration: number, creditsStart?: number): number {
   return creditsStart ?? Math.max(duration - 30, duration * 0.8)
 }
+
+/** How long a playing stream may load nothing more, with more to load, before its loading counts as stuck. */
+export const LOAD_STUCK_MS = 20_000
+
+/**
+ * Watches a playing stream's loaded end. A request lost on the way (a proxy, a router) keeps Apple's
+ * player waiting on it while the buffer plays out, minutes before anything says so: loading nothing
+ * more for `LOAD_STUCK_MS` with more to load is that, and the stream is opened again at once.
+ * A healthy player loads a segment every few seconds as it plays.
+ */
+export function loadWatch(now: () => number = Date.now) {
+  let end = 0
+  let since = now()
+  return {
+    /** Starts over: a new stream, a seek, playing again after a pause. */
+    reset() {
+      end = 0
+      since = now()
+    },
+    /** What's loaded (`loadedEnd`) of the stream's `streamEnd`, both in the stream's time; true when loading is stuck. */
+    stuck(loadedEnd: number, streamEnd: number): boolean {
+      if (loadedEnd > end + 0.01) {
+        end = loadedEnd
+        since = now()
+      }
+      return streamEnd - loadedEnd > 1 && now() - since > LOAD_STUCK_MS
+    },
+  }
+}

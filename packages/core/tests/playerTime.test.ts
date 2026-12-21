@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bufferedRanges, endsAt, remaining, upNextAt } from '../src/playerTime'
+import { bufferedRanges, endsAt, loadWatch, remaining, upNextAt } from '../src/playerTime'
 
 describe('player time', () => {
   it('gives the time left, never below zero', () => {
@@ -20,5 +20,32 @@ describe('player time', () => {
     expect(upNextAt(3600, 3400)).toBe(3400)
     expect(upNextAt(3600)).toBe(3570)
     expect(upNextAt(20)).toBe(16)
+  })
+})
+
+describe('loadWatch', () => {
+  it('says loading is stuck when nothing more loads for 20 s with more to load', () => {
+    let t = 0
+    const watch = loadWatch(() => t)
+    expect(watch.stuck(40, 3000)).toBe(false)
+    t = 19_000
+    expect(watch.stuck(40, 3000)).toBe(false)
+    t = 21_000
+    expect(watch.stuck(40, 3000)).toBe(true)
+    // More loaded: fine again.
+    expect(watch.stuck(44, 3000)).toBe(false)
+  })
+
+  it('isn’t stuck once the whole stream is loaded, and starts over on reset', () => {
+    let t = 0
+    const watch = loadWatch(() => t)
+    watch.stuck(2999.5, 3000)
+    t = 60_000
+    expect(watch.stuck(2999.5, 3000)).toBe(false)
+    watch.stuck(100, 3000)
+    t = 90_000
+    watch.reset()
+    t = 100_000
+    expect(watch.stuck(0, 3000)).toBe(false)
   })
 })

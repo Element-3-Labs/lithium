@@ -396,6 +396,8 @@ const SCRIPTS = {
   },
   // Eight one-minute AVI videos (Xvid and MP3, as old files are: the server converts them), large
   // enough that a skipped one is still downloading.
+  // Its segment requests are held unanswered by the script (a proxy that lost them).
+  'playback-stuck': benchServer,
   'video-skip': {
     servers: ['golden'],
     env: (c) => ({ VIDEOS: join(c.out, 'videos') }),

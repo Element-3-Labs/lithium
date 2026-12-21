@@ -2,7 +2,7 @@ import { holdLayout, volumeOnDevice } from '@/lib/phone'
 import { startsGesture, usePinch } from '@/hooks/useTrackpad'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
+import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, loadWatch, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -1276,13 +1276,34 @@ export default function MediaPlayer(props: Props) {
   }, [paused, session])
 
   // A clock that stops while playing, with no `waiting` said (some browsers, some streams): treated as one.
+  // A converted stream that stops loading while it plays (a request lost on the way: Apple's player
+  // waits on it until the buffer runs dry): opened again at once (see `loadWatch`). Not a file played
+  // directly: browsers stop loading one for minutes once they have enough.
   useEffect(() => {
     if (!session || session.session_id === LOCAL_SESSION) return
     let last = -1
     let still = 0
+    const loads = loadWatch()
     const watch = setInterval(() => {
       const element = media.current
-      if (!element || element.paused || element.ended || element.seeking || !started.current) return void (still = 0)
+      if (!element || element.paused || element.ended || element.seeking || !started.current) {
+        loads.reset()
+        return void (still = 0)
+      }
+      if (Math.abs(element.currentTime - last) > 5) loads.reset()
+      if (session.method !== 'direct') {
+        const now = element.currentTime
+        const range = Array.from({ length: element.buffered.length }, (_, i) => i).find((i) => element.buffered.start(i) <= now + 0.5 && element.buffered.end(i) >= now)
+        const loaded = range === undefined ? now : element.buffered.end(range)
+        // The file's end in the stream's time: a growing conversion's own duration is only what's listed so far.
+        const end = (sessionRef.current?.duration ?? Infinity) - offset()
+        if (loads.stuck(loaded, end)) {
+          loads.reset()
+          recordPlayer('loading stuck')
+          void recoverRef.current('loading stuck')
+          return
+        }
+      }
       if (element.currentTime !== last) {
         last = element.currentTime
         still = 0

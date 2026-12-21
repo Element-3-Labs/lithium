@@ -14,6 +14,7 @@ import {
   hideAfter,
   initialSubtitle,
   isSubtitleSize,
+  loadWatch,
   parseVtt,
   qualities,
   SCRUB_HELD_STEP,
@@ -159,6 +160,9 @@ function Play() {
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pendingTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const held = useRef<ReturnType<typeof setInterval>>(undefined)
+  /** Whether the player still loads as it plays (see `loadWatch`), and the clock it last said. */
+  const loads = useRef(loadWatch())
+  const lastTick = useRef(0)
 
   // Before the stream says, the file's known length.
   const duration = session?.duration ?? detail?.length ?? 0
@@ -259,6 +263,9 @@ function Play() {
     const wait = setTimeout(() => void recoverRef.current('Lost the connection to the server.'), 15_000)
     return () => clearTimeout(wait)
   }, [loading, paused, session])
+
+  // A new stream, or playing again after a pause: loading is watched from now.
+  useEffect(() => loads.current.reset(), [session, paused])
 
   // Paused, the session would end after a while unused: a light request keeps it while the player is open.
   useEffect(() => {
@@ -613,6 +620,13 @@ function Play() {
           seekRef={seekRef}
           onTime={(t, playable) => {
             if (!paused) settled()
+            // A seek jumps the clock: what's loaded is watched from there.
+            if (Math.abs(t - lastTick.current) > 5) loads.current.reset()
+            lastTick.current = t
+            if (!paused && !loadingRef.current && played.current && loads.current.stuck(playable, duration - offset)) {
+              loads.current.reset()
+              void recoverRef.current('Lost the connection to the server.')
+            }
             setPosition(offset + t)
             setLoaded(playable)
             report()

@@ -10,6 +10,7 @@ sections:
       - Play takes the best copy you have; its ▾ holds the other ways to play
       - Direct play, direct stream or full conversion, decided for each file and screen
       - Pick a lower quality on a slow connection, from 20 Mbps down to 2 Mbps
+      - A stream that stops loading opens again where it was, before its buffer runs out
       - Hardware acceleration where the computer has it
       - Optimized versions for phones or TVs, made ahead of time, so nothing converts while you watch
     shot: player
