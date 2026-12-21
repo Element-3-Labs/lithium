@@ -5,6 +5,7 @@ import { useParams, useSearchParams } from 'react-router'
 import { TileGrid, Tiles, useMaxAge } from '@/components/DiscoverGrid'
 import LoadMore from '@/components/LoadMore'
 import type { Found } from '@/lib/discover/cache'
+import { minRating as storedMinRating } from '@/lib/discover/minRating'
 import { type DiscoverKind, rowPage } from '@/lib/discover/rows'
 import { seedsFrom, useTileStatus } from '@/lib/discover/servers'
 import { useTitle } from '@/lib/head'
@@ -22,6 +23,7 @@ export default function Page() {
     .map((s) => s.key)
     .join(' ')
   const maxAge = useMaxAge()
+  const minRating = storedMinRating.use()
   const [title, setTitle] = useState('')
   const [titles, setTitles] = useState<Found[] | null | undefined>(undefined)
   const [page, setPage] = useState(1)
@@ -39,7 +41,7 @@ export default function Page() {
     setFailed(false)
     void (async () => {
       const seeds = await seedsFrom(keys.split(' ').filter(Boolean))
-      const found = await rowPage(kind, row, page, { genre, maxAge, seeds }).catch(() => null)
+      const found = await rowPage(kind, row, page, { genre, maxAge, seeds, minRating }).catch(() => null)
       if (!live) return
       setLoading(false)
       if (!found) return page === 1 ? setTitles(null) : setFailed(true)
@@ -55,7 +57,7 @@ export default function Page() {
     return () => {
       live = false
     }
-  }, [keys, kind, row, genre, maxAge, page, attempt])
+  }, [keys, kind, row, genre, maxAge, minRating, page, attempt])
 
   const { status, missing, checked } = useTileStatus(titles ?? [])
   const { featured, featuredServer, featuredImage, featureTitle } = useFocusArtwork()

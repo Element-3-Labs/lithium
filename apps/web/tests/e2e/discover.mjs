@@ -37,6 +37,15 @@ async function hasRating(where) {
   if (!/^\d+\.\d$/.test((await mark.textContent()).trim())) throw new Error(`the rating pill reads “${await mark.textContent()}”`)
 }
 
+/** Every rated tile in `where` is rated at least `min` (once some show). */
+async function allRatedAtLeast(where, min) {
+  const marks = where.getByRole('img', { name: /^Rated \d+\.\d out of 10$/ })
+  await marks.first().waitFor({ timeout: 30000 })
+  for (const label of await marks.evaluateAll((all) => all.map((m) => m.getAttribute('aria-label')))) {
+    if (Number(label.match(/[\d.]+/)[0]) < min) throw new Error(`a tile reads “${label}” with a minimum of ${min}`)
+  }
+}
+
 async function run(name) {
   let current = ''
   const step = (text) => console.log(`• [${name}] ${(current = text)}`)
@@ -215,6 +224,26 @@ async function run(name) {
     await rita.getByRole('button', { name: 'Back' }).click()
     await albums.waitFor({ timeout: 30000 })
   })
+
+  step('she keeps only titles rated 8 or more, and the choice stays')
+  await rita.goto(`${base}/discover?kind=movie`)
+  const minimum = rita.getByRole('navigation', { name: 'Minimum rating' })
+  await minimum.getByRole('button', { name: '8+' }).click()
+  const popular = rita.getByRole('region', { name: 'Popular' })
+  await popular.waitFor({ timeout: 30000 })
+  await allRatedAtLeast(popular, 8)
+  // Trending can't be filtered: the rows come from TMDB's discover instead.
+  if (await rita.getByRole('region', { name: 'Trending this week' }).count()) throw new Error('Trending still shows with a minimum rating')
+  await rita.screenshot({ path: `${out}/discover-${name}-min-rating.png` })
+  await rita.reload()
+  await shown(rita)
+  await minimum.getByRole('button', { name: '8+', pressed: true }).waitFor()
+  await popular.getByRole('link', { name: 'Show all: Popular' }).click()
+  await rita.getByRole('heading', { level: 1, name: 'Popular' }).waitFor()
+  await allRatedAtLeast(rita.getByRole('main'), 8)
+  await rita.goto(`${base}/discover?kind=movie`)
+  await minimum.getByRole('button', { name: 'Any rating' }).click()
+  await rita.getByRole('region', { name: 'Trending this week' }).waitFor({ timeout: 30000 })
 
   step('a TMDB row’s page loads more titles as she scrolls')
   await rita.goto(`${base}/discover/trending?kind=movie`)

@@ -1,5 +1,6 @@
 import type { Found } from '@lithium/core/src/discover/cache'
-import { type DiscoverKind, type DiscoverRow, discoverRows } from '@lithium/core/src/discover/rows'
+import { type DiscoverKind, type DiscoverRow, discoverRows, MIN_RATINGS } from '@lithium/core/src/discover/rows'
+import { minRating as storedMinRating, setMinRating } from '@/lib/minRating'
 import { searchTitles } from '@lithium/core/src/discover/search'
 import { genres as tmdbGenres } from '@lithium/core/src/discover/tmdb'
 import { type Href, router } from 'expo-router'
@@ -33,6 +34,7 @@ const PLACEHOLDER: Record<DiscoverKind, string> = { movie: 'Search movies', show
 export default function Discover() {
   const { api } = useSession()
   const { maxAge } = useProviders()
+  const minRating = storedMinRating.use()
   const tmdb = useTmdb()
   const { featureTitle } = useFocusArtwork()
   const { landing, arrive } = useLanding()
@@ -57,13 +59,13 @@ export default function Discover() {
     setResult(undefined)
     void (async () => {
       const seeds = await seedsFrom(api)
-      const rows = await discoverRows(kind, { genre, maxAge, seeds })
+      const rows = await discoverRows(kind, { genre, maxAge, seeds, minRating })
       if (live) setResult(rows)
     })()
     return () => {
       live = false
     }
-  }, [api, kind, genre, maxAge, query])
+  }, [api, kind, genre, maxAge, minRating, query])
 
   const [more, setMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -178,6 +180,14 @@ export default function Discover() {
               ))}
             </View>
           )}
+          {!query && kind !== 'music' && (
+            <View accessibilityLabel="Minimum rating" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[2] }}>
+              <Pill label="Any rating" on={minRating === undefined} onFocus={arrive} onPress={() => setMinRating(undefined)} />
+              {MIN_RATINGS.map((r) => (
+                <Pill key={r} label={`★ ${r}+`} on={r === minRating} onFocus={arrive} onPress={() => setMinRating(r)} />
+              ))}
+            </View>
+          )}
         </View>
 
         {query ? (
@@ -213,7 +223,7 @@ export default function Discover() {
                 )}
                 {rows.map((row, r) => (
                   <Row
-                    key={`${kind} ${genre} ${row.id}`}
+                    key={`${kind} ${genre} ${minRating} ${row.id}`}
                     title={row.title}
                     tiles={row.items.map((t, i) => (
                       <DiscoverTile key={t.ref} title={t} status={status(t)} onFeature={onFeature} autoFocus={landing && r === 0 && i === 0} />
@@ -221,7 +231,7 @@ export default function Discover() {
                     more={<TextButton label="Show all" accessibilityLabel={`Show all: ${row.title}`} onPress={() => router.push({ pathname: '/discover/[row]', params: { row: row.id, kind, ...(genre !== undefined ? { genre: String(genre) } : {}) } } as Href)} />}
                   />
                 ))}
-                {!rows.length && !(needsKey && kind === 'movie') && <Text style={muted}>Nothing to show right now. The providers may be out of reach; try again later.</Text>}
+                {!rows.length && !(needsKey && kind === 'movie') && <Text style={muted}>{minRating !== undefined && kind !== 'music' ? `Nothing rated ${minRating} or more here. Try a lower minimum.` : 'Nothing to show right now. The providers may be out of reach; try again later.'}</Text>}
               </>
             )}
           </View>

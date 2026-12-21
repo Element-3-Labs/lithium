@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/discover/listenbrainz'
 import type { Found } from '../src/discover/cache'
 import { betterPresence, presenceQuery, requestKey, tileStatus } from '../src/discover/presence'
-import { seedsOf, tmdbSpecs, watchedOn } from '../src/discover/rows'
+import { parseMinRating, seedsOf, tmdbSpecs, watchedOn } from '../src/discover/rows'
 
 const noSeeds = { movies: [], shows: [], artist: null }
 const today = new Date('2026-11-30T12:00:00')
@@ -65,6 +65,19 @@ describe('row lists', () => {
     }
     expect(tmdbSpecs('tv', undefined, 15, today, 'US')[0]!.query['certification.lte']).toBe('TV-14')
   })
+
+  it('asks TMDB for titles rated at least the minimum, with enough votes', () => {
+    const rated = tmdbSpecs('movie', undefined, null, today, 'US', 7)
+    expect(rated.map((s) => s.title)).toEqual(['Popular', 'Best rated', 'New releases', 'Coming soon'])
+    expect(rated[0]!.query).toMatchObject({ 'vote_average.gte': '7', 'vote_count.gte': '100' })
+    // Best rated keeps its own, higher, vote count.
+    expect(rated[1]!.query['vote_count.gte']).toBe('300')
+  })
+
+  it('reads a saved minimum rating only when Discover offers it', () => {
+    expect(parseMinRating('7')).toBe(7)
+    expect([parseMinRating('5'), parseMinRating(null), parseMinRating('x')]).toEqual([undefined, undefined, undefined])
+  })
 })
 
 describe('Discover rows', () => {
@@ -89,6 +102,19 @@ describe('Discover rows', () => {
     expect(shows.rows[1]!.items[0]!.subtitle).toBe('AMC')
     // TVmaze has no ratings: nothing for kids.
     expect((await discoverRows('show', { maxAge: 10, seeds: noSeeds, today })).rows).toEqual([])
+  })
+
+  it('keeps only TVmaze shows rated at least the minimum', async () => {
+    key = ''
+    const show = (id: number, average: number | null) => ({ id, name: `Show ${id}`, weight: 90 - id, rating: { average }, network: { name: 'AMC' } })
+    serve({
+      'tvmaze.com/schedule/web': [],
+      'tvmaze.com/schedule?': [1, 2, 3].map((id) => ({ season: 2, number: 5, show: show(id, [8.1, 6.4, null][id - 1]!) })),
+    })
+    const { discoverRows } = await rows()
+    // Another day than the test above: TVmaze's answers are kept in memory by address.
+    const shows = await discoverRows('show', { maxAge: null, seeds: noSeeds, today: new Date('2026-12-02T12:00:00Z'), minRating: 7 })
+    expect(shows.rows.map((r) => [r.title, r.items.map((t) => t.ref)])).toEqual([['Airing now', ['tvmaze-1']]])
   })
 
   it('lists movies in order, with recommendations from the person’s titles', async () => {

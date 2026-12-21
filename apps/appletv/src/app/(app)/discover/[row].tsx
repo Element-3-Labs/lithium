@@ -1,5 +1,6 @@
 import type { Found } from '@lithium/core/src/discover/cache'
 import { type DiscoverKind, rowPage } from '@lithium/core/src/discover/rows'
+import { minRating as storedMinRating } from '@/lib/minRating'
 import { useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -22,6 +23,7 @@ export default function DiscoverRowPage() {
   const genre = kind !== 'music' && params.genre ? Number(params.genre) : undefined
   const { api } = useSession()
   const { maxAge } = useProviders()
+  const minRating = storedMinRating.use()
   const [title, setTitle] = useState('')
   const [titles, setTitles] = useState<Found[] | null | undefined>(undefined)
   const [page, setPage] = useState(1)
@@ -38,7 +40,7 @@ export default function DiscoverRowPage() {
     setFailed(false)
     void (async () => {
       const seeds = await seedsFrom(api)
-      const found = await rowPage(kind, row, page, { genre, maxAge, seeds }).catch(() => null)
+      const found = await rowPage(kind, row, page, { genre, maxAge, seeds, minRating }).catch(() => null)
       if (!live) return
       setLoading(false)
       if (!found) return page === 1 ? setTitles(null) : setFailed(true)
@@ -54,7 +56,7 @@ export default function DiscoverRowPage() {
     return () => {
       live = false
     }
-  }, [api, kind, row, genre, maxAge, page, attempt])
+  }, [api, kind, row, genre, maxAge, minRating, page, attempt])
 
   const { status, missing, checked } = useTileStatus(titles ?? [])
   const { featureTitle } = useFocusArtwork()

@@ -1,4 +1,4 @@
-import { Search, X } from 'lucide-react'
+import { Search, Star, X } from 'lucide-react'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import { useEffect, useRef, useState } from 'react'
@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTitle } from '@/lib/head'
 import type { Found } from '@/lib/discover/cache'
-import { type DiscoverKind, type DiscoverRow, discoverRows } from '@/lib/discover/rows'
+import { minRating as storedMinRating, setMinRating } from '@/lib/discover/minRating'
+import { type DiscoverKind, type DiscoverRow, discoverRows, MIN_RATINGS } from '@/lib/discover/rows'
 import { searchTitles } from '@/lib/discover/search'
 import { seedsFrom, useTileStatus } from '@/lib/discover/servers'
 import { genres as tmdbGenres, useTmdb } from '@/lib/discover/tmdb'
@@ -48,6 +49,7 @@ export default function Page() {
   const [genres, setGenres] = useState<Genre[]>([])
   const tmdb = useTmdb()
   const maxAge = useMaxAge()
+  const minRating = storedMinRating.use()
 
   useEffect(() => {
     if (query) return
@@ -55,13 +57,13 @@ export default function Page() {
     setResult(undefined)
     void (async () => {
       const seeds = await seedsFrom(keys.split(' ').filter(Boolean))
-      const rows = await discoverRows(kind, { genre, maxAge, seeds })
+      const rows = await discoverRows(kind, { genre, maxAge, seeds, minRating })
       if (live) setResult(rows)
     })()
     return () => {
       live = false
     }
-  }, [keys, kind, genre, maxAge, query])
+  }, [keys, kind, genre, maxAge, minRating, query])
 
   const [more, setMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -193,6 +195,19 @@ export default function Page() {
             ))}
           </nav>
         )}
+        {!query && kind !== 'music' && (
+          <nav aria-label="Minimum rating" className="flex flex-wrap gap-2">
+            <button type="button" className={cn(pill, minRating === undefined && pillOn)} aria-pressed={minRating === undefined} onClick={() => setMinRating(undefined)}>
+              Any rating
+            </button>
+            {MIN_RATINGS.map((r) => (
+              <button key={r} type="button" className={cn(pill, 'inline-flex items-center gap-1.5', r === minRating && pillOn)} aria-pressed={r === minRating} onClick={() => setMinRating(r)}>
+                <Star aria-hidden className="size-3.5 fill-current text-warning" />
+                {r}+
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
       {query ? (
@@ -248,7 +263,7 @@ export default function Page() {
                 />
               ))}
               {!rows.length && !(needsKey && kind === 'movie') && (
-                <p className="text-muted-foreground">Nothing to show right now. The providers may be out of reach; try again later.</p>
+                <p className="text-muted-foreground">{minRating !== undefined && kind !== 'music' ? `Nothing rated ${minRating} or more here. Try a lower minimum.` : 'Nothing to show right now. The providers may be out of reach; try again later.'}</p>
               )}
             </>
           )}

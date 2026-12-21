@@ -42,7 +42,14 @@ export async function watchedOn(api: ApiClient): Promise<Schemas['Item'][]> {
   return lists.flat().filter((i) => i.last_played_at)
 }
 
-type Options = { genre?: number; maxAge: number | null; seeds: Seeds; today?: Date }
+type Options = { genre?: number; maxAge: number | null; seeds: Seeds; today?: Date; /** Only titles rated at least this, out of 10. */ minRating?: number }
+
+/** The minimum ratings Discover offers, out of 10. */
+export const MIN_RATINGS = [6, 7, 8] as const
+/** A saved minimum rating, when it's one Discover offers. */
+export const parseMinRating = (saved: string | null | undefined): number | undefined => (MIN_RATINGS as readonly number[]).find((r) => String(r) === saved)
+/** Votes a title needs before its rating counts for the minimum: a few 10s don't make a film. */
+const MIN_VOTES = '100'
 /** A TMDB list a row shows. */
 export type TmdbSpec = { id: string; title: string; path: string; query: Record<string, string> }
 
@@ -51,14 +58,14 @@ const day = (from: Date, days: number) => isoDay(new Date(from.getTime() + days 
 const AIRING_DAYS = 3
 
 /**
- * The TMDB lists of a kind. With a genre or a kids profile every row comes from `/discover`, which
- * can filter by genre and certification; trending and the fixed lists can't.
+ * The TMDB lists of a kind. With a genre, a minimum rating or a kids profile every row comes from
+ * `/discover`, which can filter by genre, rating and certification; trending and the fixed lists can't.
  */
-export function tmdbSpecs(kind: 'movie' | 'tv', genre: number | undefined, maxAge: number | null, today: Date, region: string): TmdbSpec[] {
+export function tmdbSpecs(kind: 'movie' | 'tv', genre: number | undefined, maxAge: number | null, today: Date, region: string, minRating?: number): TmdbSpec[] {
   const spec = (id: string, title: string, path: string, query: Record<string, string> = {}): TmdbSpec => ({ id, title, path, query })
   const [from, to] = kind === 'movie' ? ['primary_release_date.gte', 'primary_release_date.lte'] : ['first_air_date.gte', 'first_air_date.lte']
   const recent = { [from]: day(today, -60), [to]: day(today, 0), sort_by: 'popularity.desc' }
-  if (genre === undefined && maxAge === null) {
+  if (genre === undefined && maxAge === null && minRating === undefined) {
     return kind === 'movie'
       ? [
           spec('trending', 'Trending this week', '/trending/movie/week'),
@@ -78,6 +85,7 @@ export function tmdbSpecs(kind: 'movie' | 'tv', genre: number | undefined, maxAg
   const base: Record<string, string> = { include_adult: 'false' }
   if (genre !== undefined) base.with_genres = String(genre)
   if (maxAge !== null) Object.assign(base, { certification_country: 'US', 'certification.lte': usCertification(kind, maxAge) })
+  if (minRating !== undefined) Object.assign(base, { 'vote_average.gte': String(minRating), 'vote_count.gte': MIN_VOTES })
   const path = `/discover/${kind}`
   const rows = [
     spec('popular', 'Popular', path, { ...base, sort_by: 'popularity.desc' }),
@@ -119,10 +127,16 @@ export async function airingRows(today: Date, region: string): Promise<DiscoverR
 }
 
 /** The rows of a kind and how to load them. Without Lithium's TMDB key, movies have none and shows come from TVmaze. */
-function sources(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date() }: Options): Source[] {
+function sources(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date(), minRating }: Options): Source[] {
   const { region } = locale()
   const out: Source[] = []
-  const add = (id: string, title: string, load: Source['load'], forYou = false) => out.push({ id, title, forYou, load })
+  // Rows TMDB can't filter (recommendations, TVmaze's) keep only the titles rated enough; music has no ratings.
+  const rated = (load: Source['load']): Source['load'] =>
+    minRating === undefined || kind === 'music' ? load : async (page) => {
+      const found = await load(page)
+      return { ...found, items: found.items.filter((f) => f.rating != null && f.rating >= minRating) }
+    }
+  const add = (id: string, title: string, load: Source['load'], forYou = false) => out.push({ id, title, forYou, load: rated(load) })
   if (kind === 'music') {
     const artist = seeds.artist
     if (artist) add('for-you', `Because you listen to ${artist.name}`, whole(() => similarArtists(artist.mbid)), true)
@@ -149,7 +163,7 @@ function sources(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date() 
         add(`for-you-${s.tvdb ?? s.imdb}`, `Because you watched ${s.title}`, load, true)
       }
     }
-    for (const spec of tmdbSpecs(tmdbKind, genre, maxAge, today, region)) add(spec.id, spec.title, tmdbRow(tmdbKind, spec.path, spec.query, maxAge))
+    for (const spec of tmdbSpecs(tmdbKind, genre, maxAge, today, region, minRating)) add(spec.id, spec.title, tmdbRow(tmdbKind, spec.path, spec.query, maxAge))
   }
   return out
 }
