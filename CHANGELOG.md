@@ -2,7 +2,7 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
-## 0.9.8 — 2026-12-21
+## 0.9.8 — 2026-12-22
 
 ### Discover
 - **Each title's rating on its tile**, in the rows and on a row's own page.
@@ -11,6 +11,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 ### Streaming
 - **The short way at home:** at home, the apps reach your server over your network instead of out to the internet and back, on their own, and go back to its public address when you leave. If Lithium can't find the address itself (in Docker, for example), set it in Server → Name and access → At home.
 - **A stream that stops loading opens again** where it was, before its buffer runs out, instead of showing "Reconnecting".
+- **Crossfade between videos:** music clips played one after another never fall silent. Over the last seconds of a clip its sound fades into the next one's, and the picture switches at its end (Settings → Playback; on computers, browsers and Apple TV).
 
 ### Sharing
 - **Links to any page:** "Copy link" on titles, people, playlists and collections gives a link that opens in the Lithium app, or in the browser. TVs show it as a QR code.
@@ -26,6 +27,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 
 ### Apple TV
 - **The video player's bar floats**, like the web's, and a universal remote's Play/Pause works.
+- **Videos played from the queue** (Play, Shuffle) go on one after another.
 
 ### Fixed
 - **Casting through a domain** (a server behind a proxy) uses the server's own port on the home network.
