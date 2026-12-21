@@ -1,2 +1,4 @@
 # Home Assistant and its pytest plugin, pinned together (the plugin pins its Home Assistant).
 pytest-homeassistant-custom-component==0.13.375
+# shortcut: habluetooth 10 removed what Home Assistant's own test fixtures mock (`recover_adapter`); drop this once the plugin's Home Assistant works with it.
+habluetooth<10
