@@ -54,6 +54,8 @@ function Trailer({ item, title }: { item: number; title: string }) {
           hls={false}
           seekTo={0}
           paused={paused}
+          title={title}
+          onPlayingChange={(playing) => setPaused(!playing)}
           seekRef={seekRef}
           onTime={() => {}}
           onLoading={setLoading}

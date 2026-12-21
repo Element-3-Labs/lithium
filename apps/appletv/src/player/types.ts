@@ -5,6 +5,10 @@ export interface PlayerProps {
   /** Seconds to seek to once loaded (direct play starts at 0; HLS sessions start where asked). */
   seekTo: number
   paused: boolean
+  /** Shown in the TV's Now Playing. */
+  title: string
+  /** The player played or paused itself, from a media command (a universal remote's Play/Pause, Now Playing). */
+  onPlayingChange: (playing: boolean) => void
   /** 0–1 (a cast's volume; 1 otherwise). */
   volume?: number
   /** Set to a function that seeks (seconds in the stream). */

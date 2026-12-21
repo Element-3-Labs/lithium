@@ -9,6 +9,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { useTheme } from '@/lib/artwork'
+import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import { controlling } from '@/lib/remote'
 import { useServers } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
@@ -110,6 +111,7 @@ function PageLink({ to, children, style }: { to?: Href; children: string; style:
 export function Controls(props: Props) {
   const theme = useTheme()
   const { title, subtitle, poster, paused, position, duration } = props
+  const floating = floatingUi.use()
   const fade = { entering: FadeIn.duration(motion.base), exiting: FadeOut.duration(motion.base) }
   return (
     <>
@@ -123,7 +125,8 @@ export function Controls(props: Props) {
         <IconButton label="Stream info" icon={Info} onPress={props.onInfo} />
       </Animated.View>
 
-      <Animated.View {...fade} style={[styles.bottom, { borderColor: theme.border, backgroundColor: withAlpha(colors.surfaceRaisedFlat, 0.95) }]}>
+      {/* Floating UI (web `floating:inset-x-4 floating:bottom-4 floating:rounded-xl floating:border floating:shadow-lg`). */}
+      <Animated.View {...fade} style={[styles.bottom, { borderColor: theme.border, backgroundColor: withAlpha(colors.surfaceRaisedFlat, 0.95) }, floating && { ...floatingPanel, left: space[4], right: space[4], bottom: space[4] }]}>
         <Scrubber position={position} duration={duration} buffered={props.buffered} pending={props.pending} onSeek={props.onSeek} onAdjusting={props.onAdjusting} onStep={props.onSkip} fileId={props.fileId} />
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Text style={[type.bodySm, styles.time]}>{formatDuration(position)}</Text>

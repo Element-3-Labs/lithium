@@ -616,6 +616,9 @@ function Play() {
           hls={session.method !== 'direct'}
           seekTo={session.method === 'direct' ? session.start : 0}
           paused={paused}
+          title={title}
+          // Not the stop at the end, where the next episode follows.
+          onPlayingChange={(playing) => playing === pausedRef.current && !(duration > 0 && positionRef.current >= duration - 1) && toggle()}
           volume={grant ? volume : undefined}
           seekRef={seekRef}
           onTime={(t, playable) => {
