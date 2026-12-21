@@ -29,6 +29,7 @@ import {
   languageName,
   upNextAt,
   syncNotice,
+  nextVideo,
 } from '@lithium/core'
 import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
@@ -43,13 +44,13 @@ import { PlayOn } from '@/components/PlayOn'
 import { Button } from '@/components/ui'
 import { castControl } from '@/lib/cast'
 import { useMenuKey } from '@/lib/menuKey'
-import { notice as said, setPaused as pauseMusic } from '@/lib/queue'
+import { queue, notice as said, setPaused as pauseMusic } from '@/lib/queue'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { videoNow } from '@/lib/remote'
 import { useTogetherSync } from '@/lib/together'
 import { TogetherButton } from '@/components/Together'
 import { saving } from '@/lib/saving'
-import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
+import { type PlayerContext, type PlayerEpisode, playerContext, playInstead } from '@/lib/series'
 import { ServerScope, useServers, useSession } from '@/lib/session'
 import { flushProgress, queueProgress } from '@/lib/pendingProgress'
 import { storage } from '@/lib/storage'
@@ -501,7 +502,14 @@ function Play() {
     if (!which) reveal()
   }
 
-  const next = context?.next
+  // A video from the queue (Play or Shuffle on a library, a playlist, a folder of videos) goes on to
+  // the queue's next video; the queue stays put away meanwhile (MusicPlayer), and keeps its place.
+  const queued = queue.use()
+  const queueTo = grant ? null : nextVideo(queued, key, itemId)
+  const queueNext = queueTo == null ? undefined : queued!.items[queueTo]
+  const next: PlayerEpisode | undefined = queueNext
+    ? { id: queueNext.item.id, server: queueNext.server, label: queueNext.item.show_title ?? 'From your queue', title: queueNext.item.title, watched: false, progress: 0, poster: queueNext.item.poster_url ?? null }
+    : context?.next
   // The intro and credits the server found in the file (web MediaPlayer).
   const markers = session?.markers ?? undefined
   const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
@@ -509,6 +517,8 @@ function Play() {
   function playNext(episode = next) {
     if (autoNext.current || !episode) return
     autoNext.current = true
+    // The queue moves to it, still put away (a closed queue doesn't open the title page again).
+    if (queueNext && episode.id === queueNext.item.id) queue.set((state) => state && { ...state, index: queueTo!, closed: true, paused: true })
     playInstead(apiFor(episode.server), episode.server, episode.id).catch((e: Error) => {
       autoNext.current = false
       setError(e.message)

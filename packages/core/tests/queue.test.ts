@@ -12,6 +12,7 @@ import {
   isCurrent,
   moveEntry,
   nextIndex,
+  nextVideo,
   previewEntry,
   previousIndex,
   type Queue,
@@ -266,5 +267,23 @@ describe('lyrics', () => {
     expect(currentLine(lines, 8999)).toBe(1)
     expect(currentLine(lines, 60_000)).toBe(2)
     expect(currentLine([], 5000)).toBe(-1)
+  })
+})
+
+describe('nextVideo', () => {
+  const videos = toEntries('a', [item(1, 'video'), item(2, 'movie'), item(3, 'track'), item(4, 'episode')])
+  it('goes on to the next video after the one playing', () => {
+    expect(nextVideo(at(videos, 0), 'a', 1)).toBe(1)
+    expect(nextVideo(at(videos, 0, { repeat: 'all' }), 'a', 1)).toBe(1)
+  })
+  it('not to a song, nor past the end (unless Repeat all)', () => {
+    expect(nextVideo(at(videos, 1), 'a', 2)).toBeNull()
+    expect(nextVideo(at(videos, 3), 'a', 4)).toBeNull()
+    expect(nextVideo(at(videos, 3, { repeat: 'all' }), 'a', 4)).toBe(0)
+  })
+  it('only for the queue’s current video', () => {
+    expect(nextVideo(at(videos, 0), 'b', 1)).toBeNull()
+    expect(nextVideo(at(videos, 0), 'a', 2)).toBeNull()
+    expect(nextVideo(null, 'a', 1)).toBeNull()
   })
 })

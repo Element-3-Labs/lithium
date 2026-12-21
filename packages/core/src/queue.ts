@@ -160,6 +160,19 @@ export function nextIndex(state: Queue): number | null {
   if (state.index + 1 < state.items.length) return state.index + 1
   return state.repeat === 'all' ? 0 : null
 }
+/**
+ * Where the queue goes on after the video it plays, video `id` on `server`, when the next entry is a
+ * video too (a shuffled library or playlist of films, episodes or other videos): the video player
+ * plays it after this one. Null when that video isn't the queue's current entry, or nothing video follows.
+ */
+export function nextVideo(state: Queue | null, server: string, id: number): number | null {
+  const current = state?.items[state.index]
+  if (!state || !current || current.server !== server || current.item.id !== id) return null
+  const to = nextIndex(state)
+  const next = to == null ? undefined : state.items[to]
+  return next && !next.preview && next.item.kind !== 'track' && next.item.kind !== 'station' ? to : null
+}
+
 export function previousIndex(state: Queue): number | null {
   if (state.index > 0) return state.index - 1
   return state.repeat === 'all' ? state.items.length - 1 : null

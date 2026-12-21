@@ -101,8 +101,9 @@ export function MusicPlayer() {
     return queue.subscribe(() => void refillRadio(apiFor))
   }, [apiFor])
 
-  // shortcut: a video in the queue plays in the video player from its title page, the queue put away;
-  // the web plays it full screen in the queue's own player and goes on to the next entry after it.
+  // A video in the queue plays in the video player from its title page, the queue put away; the
+  // player goes on to the queue's next video (play/[file] `nextVideo`).
+  // shortcut: a song after the videos doesn't start by itself (the web's queue player plays both).
   const video = !!entry && !entry.preview && entry.item.kind !== 'track' && entry.item.kind !== 'station'
   useEffect(() => {
     if (!entry || !video || state?.closed) return
