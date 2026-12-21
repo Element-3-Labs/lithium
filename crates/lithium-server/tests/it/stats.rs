@@ -305,6 +305,45 @@ async fn the_overview_counts_the_collection_and_its_quality() {
         .collect();
     assert_eq!(songs.len(), 1, "{songs:?}");
     assert_eq!(songs[0]["position"], 5.0, "the latest play wins");
+    // The song played before it on the same device, ended seconds ago, isn't playing anymore.
+    let before: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, parent_id)
+         SELECT library_id, 'track', 'Earlier', 'Earlier', 'earlier', added_at, parent_id FROM items WHERE id = ?
+         RETURNING id",
+    )
+    .bind(track)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration, device)
+         SELECT user_id, ?, started_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-20 seconds'), 220, 220, device
+         FROM plays WHERE item_id = ? ORDER BY id LIMIT 1",
+    )
+    .bind(before)
+    .bind(track)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let activity = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/stats/activity?days=7",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let playing: Vec<_> = activity["now_playing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["item_id"] == before || p["item_id"] == track)
+        .map(|p| p["item_id"].clone())
+        .collect();
+    assert_eq!(playing, vec![json!(track)], "only the song playing now");
     let song = activity["now_playing"]
         .as_array()
         .unwrap()
