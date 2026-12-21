@@ -13,6 +13,7 @@ import { installFloatingUi } from './lib/floatingUi'
 import { installPageMemory } from './lib/remember'
 import { installCar } from './lib/car'
 import { installOpenLinks } from './lib/openLink'
+import { installHome } from './lib/homeAddress'
 import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 
@@ -46,6 +47,7 @@ installFloatingUi()
 installPageMemory(router)
 installCar()
 installOpenLinks((to) => void router.navigate(to))
+installHome()
 // No browser right-click menu: the app's own menus (items) replace it. Text fields and selected
 // text keep it, for copy and paste. Our menus open from their own handlers before this runs.
 addEventListener('contextmenu', (event) => {

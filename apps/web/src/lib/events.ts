@@ -61,7 +61,8 @@ function connect(key: string) {
 function sync() {
   const wanted = new Set(listeners.size ? servers.get().filter(inUse).map((s) => s.key) : [])
   for (const [key, socket] of sockets) {
-    if (wanted.has(key)) continue
+    // A server now reached at another address (its home one, or back) gets a socket there.
+    if (wanted.has(key) && socket.url === eventsUrl(key)) continue
     // Let it go now, so a listener that comes back before it has closed gets a new socket.
     sockets.delete(key)
     socket.close()

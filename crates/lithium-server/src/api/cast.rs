@@ -658,17 +658,19 @@ pub struct CastLan {
     pub url: Option<String>,
 }
 
-/// The server's address on the local network, for AirPlay and Chromecast (local accounts only).
+/// The server's address on the local network, for casting devices and apps at home (local accounts only).
 #[utoipa::path(get, path = "/cast/lan", tag = "playback", responses((status = 200, body = CastLan)))]
 pub async fn lan(
     State(state): State<AppState>,
     current: CurrentUser,
     headers: axum::http::HeaderMap,
-) -> Json<CastLan> {
-    let url = (current.user.kind == UserKind::Local)
-        .then(|| lan_base(host(&headers), state.config.port))
-        .flatten();
-    Json(CastLan { url })
+) -> Result<Json<CastLan>, ApiError> {
+    let url = if current.user.kind == UserKind::Local {
+        crate::api::server_settings::home_address(&state, host(&headers)).await?
+    } else {
+        None
+    };
+    Ok(Json(CastLan { url }))
 }
 
 #[cfg(test)]

@@ -398,6 +398,7 @@ const SCRIPTS = {
   // enough that a skipped one is still downloading.
   // Its segment requests are held unanswered by the script (a proxy that lost them).
   'playback-stuck': benchServer,
+  'home-address': { ...golden1, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'video-skip': {
     servers: ['golden'],
     env: (c) => ({ VIDEOS: join(c.out, 'videos') }),

@@ -29,6 +29,10 @@ pub struct ServerSettings {
     pub downloads: bool,
     /// Shown to people while they can't reach this server (clients keep a copy).
     pub unavailable_message: Option<String>,
+    /// The address apps use at home, set by an admin (`http://192.168.1.20:8730`).
+    pub home_address: Option<String>,
+    /// The address on the local network the server finds on its own.
+    pub home_address_found: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -40,6 +44,8 @@ pub struct UpdateServerSettings {
     pub downloads: Option<bool>,
     /// At most 280 characters; an empty string removes it.
     pub unavailable_message: Option<String>,
+    /// `http(s)://host[:port]`; an empty string removes it.
+    pub home_address: Option<String>,
 }
 
 /// The `settings` key of the server-wide download switch (absent: off).
@@ -47,6 +53,40 @@ const SETTING_DOWNLOADS: &str = "media_downloads";
 /// The `settings` key of the message for when the server can't be reached.
 const SETTING_UNAVAILABLE: &str = "unavailable_message";
 const UNAVAILABLE_MAX: usize = 280;
+/// The `settings` key of the address apps use at home (absent: found on its own).
+const SETTING_HOME: &str = "home_address";
+
+/// The address apps use on the local network: the admin's, else the one found from `host`.
+pub async fn home_address(state: &AppState, host: Option<&str>) -> anyhow::Result<Option<String>> {
+    Ok(
+        match crate::metadata::setting(&state.db, SETTING_HOME).await? {
+            Some(set) => Some(set),
+            None => crate::api::cast::lan_base(host, state.config.port),
+        },
+    )
+}
+
+/// `http(s)://host[:port]` with nothing after it, as typed or with `http://` added.
+fn clean_home_address(value: &str) -> Result<String, ApiError> {
+    let value = value.trim();
+    let with_scheme = if value.contains("://") {
+        value.to_owned()
+    } else {
+        format!("http://{value}")
+    };
+    let bad =
+        || ApiError::BadRequest("the home address must look like http://192.168.1.20:8730".into());
+    let url = reqwest::Url::parse(&with_scheme).map_err(|_| bad())?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || url.path() != "/"
+        || url.query().is_some()
+        || !url.username().is_empty()
+    {
+        return Err(bad());
+    }
+    Ok(url.origin().ascii_serialization())
+}
 
 /// The owner's message for when the server can't be reached, if any.
 pub async fn unavailable_message(db: &sqlx::SqlitePool) -> anyhow::Result<Option<String>> {
@@ -85,6 +125,8 @@ async fn read(state: &AppState) -> Result<ServerSettings, ApiError> {
             .as_deref()
             == Some("true"),
         unavailable_message: unavailable_message(&state.db).await?,
+        home_address: crate::metadata::setting(&state.db, SETTING_HOME).await?,
+        home_address_found: crate::api::cast::lan_base(None, state.config.port),
     })
 }
 
@@ -153,6 +195,17 @@ pub async fn update_server(
         })
         .transpose()?;
 
+    let home = body
+        .home_address
+        .map(|value| match value.trim() {
+            "" => Ok(None),
+            value => clean_home_address(value).map(Some),
+        })
+        .transpose()?;
+
+    if let Some(home) = home {
+        set_setting(&state.db, SETTING_HOME, home.as_deref()).await?;
+    }
     if let Some(name) = name {
         // shortcut: the mDNS advertisement keeps the startup name until restart; re-registering it needs a handle on the running advertisement.
         crate::db::set_name(&state.db, &name).await?;
@@ -351,4 +404,30 @@ pub async fn update_usage(
 ) -> Result<Json<UsageCount>, ApiError> {
     crate::usage::set_enabled(&state.db, body.enabled).await?;
     Ok(Json(usage_count(&state).await?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_home_address;
+
+    #[test]
+    fn home_addresses_are_a_scheme_host_and_port() {
+        assert_eq!(
+            clean_home_address("192.168.1.20:8730").unwrap(),
+            "http://192.168.1.20:8730"
+        );
+        assert_eq!(
+            clean_home_address(" https://nas.local/ ").unwrap(),
+            "https://nas.local"
+        );
+        for bad in [
+            "ftp://nas",
+            "http://nas/lithium",
+            "http://a@nas",
+            "http://nas?x=1",
+            "http://",
+        ] {
+            assert!(clean_home_address(bad).is_err(), "{bad}");
+        }
+    }
 }

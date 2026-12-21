@@ -17,6 +17,10 @@ export type ServerEntry = {
   user: User | null
   /** Turned off on this TV: still signed in, but nothing reads from it until it's turned on. */
   disabled?: boolean
+  /** The address the person gave, while `url` is the server's home address (core `findHome`). */
+  address?: string
+  /** The server's address on the home network, last learned. */
+  home?: string
 }
 
 /**
@@ -51,8 +55,9 @@ export const signingInto = (list: ServerEntry[], adding: string | null): ServerE
 /** The secure store's name for server `key`'s token (its keys allow letters, digits, `.`, `-` and `_`). */
 export const tokenKey = (key: string) => `token.${key.replace(/[^A-Za-z0-9._-]/g, '_')}`
 
-/** The list as kept (tokens go in the secure store on their own, users are asked again). */
-export const serialize = (list: ServerEntry[]) => JSON.stringify(list.map(({ key, url, name, disabled }) => ({ key, url, name, ...(disabled && { disabled }) })))
+/** The list as kept (tokens go in the secure store on their own, users are asked again), with the address the person gave. */
+export const serialize = (list: ServerEntry[]) =>
+  JSON.stringify(list.map(({ key, url, name, disabled, address, home }) => ({ key, url: address ?? url, name, ...(disabled && { disabled }), ...(home && { home }) })))
 
 /** The kept list, without tokens; a damaged one is empty. */
 export function parseServers(saved: string | null): Omit<ServerEntry, 'token' | 'user'>[] {
@@ -60,8 +65,14 @@ export function parseServers(saved: string | null): Omit<ServerEntry, 'token' | 
     const list = JSON.parse(saved ?? '[]') as unknown
     if (!Array.isArray(list)) return []
     return list
-      .filter((s): s is { key: string; url: string; name?: unknown; disabled?: unknown } => !!s && typeof s.key === 'string' && typeof s.url === 'string' && !!s.key && !!s.url)
-      .map((s) => ({ key: s.key, url: s.url, name: typeof s.name === 'string' ? s.name : '', ...(s.disabled === true && { disabled: true }) }))
+      .filter((s): s is { key: string; url: string; name?: unknown; disabled?: unknown; home?: unknown } => !!s && typeof s.key === 'string' && typeof s.url === 'string' && !!s.key && !!s.url)
+      .map((s) => ({
+        key: s.key,
+        url: s.url,
+        name: typeof s.name === 'string' ? s.name : '',
+        ...(s.disabled === true && { disabled: true }),
+        ...(typeof s.home === 'string' && s.home && { home: s.home }),
+      }))
   } catch {
     return []
   }

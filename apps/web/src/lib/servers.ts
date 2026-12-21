@@ -20,6 +20,10 @@ export type ServerEntry = {
   user: User | null
   /** Turned off on this device: still signed in, but nothing reads from it until it's turned on. */
   disabled?: boolean
+  /** The address the person gave, while `url` is the server's home address (`lib/homeAddress.ts`). */
+  address?: string
+  /** The server's address on the home network, last learned. */
+  home?: string
 }
 
 /** A server the app uses: signed in and not turned off. */
@@ -63,7 +67,9 @@ function save() {
   // (linked from another device), which this browser has no cookie for. Who is signed in is kept too:
   // an app started out of the server's reach (a tunnel) stays signed in, its kept titles at hand,
   // until the server says otherwise.
-  write(STORE, JSON.stringify(servers.get().filter((s) => s.url !== '' || s.token)))
+  // The address kept is the one the person gave: the home address is checked again at each start.
+  const kept = servers.get().filter((s) => s.url !== '' || s.token).map(({ address, ...s }) => ({ ...s, url: address ?? s.url }))
+  write(STORE, JSON.stringify(kept))
 }
 
 /** Old single-server storage (address + token) becomes the first entry; its key is filled in on load. */

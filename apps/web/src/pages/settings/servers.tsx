@@ -71,7 +71,7 @@ export default function Page() {
               {/* The details keep 16rem: past that, the controls wrap below them rather than squeeze them. */}
               <div className="min-w-0 flex-[1_1_16rem]">
                 <span className="block font-medium">{server.name || 'Unnamed server'}</span>
-                <span className="block truncate text-sm text-muted-foreground" title={server.url || undefined}>{server.url === '' ? 'This server' : server.url}</span>
+                <span className="block truncate text-sm text-muted-foreground" title={server.url || undefined}>{server.url === '' ? 'This server' : server.address ? `${server.address} · at home` : server.url}</span>
                 <span className={cn('flex items-center gap-1.5 text-sm', s.tone)}>
                   {isDown(server.key) && <Unplug className="size-3.5 flex-none" aria-hidden />}
                   {s.text}

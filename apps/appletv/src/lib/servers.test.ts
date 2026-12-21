@@ -71,6 +71,11 @@ describe('keeping the list', () => {
     ])
   })
 
+  it('keeps the address the person gave and the home address learned, not the one in use', () => {
+    const kept = serialize([server('a', { url: 'http://192.168.1.9:8730', address: 'https://a.example.com', home: 'http://192.168.1.9:8730' })])
+    expect(parseServers(kept)).toEqual([{ key: 'a', url: 'https://a.example.com', name: 'a', home: 'http://192.168.1.9:8730' }])
+  })
+
   it('reads a damaged list as empty, and drops entries without a key or address', () => {
     expect(parseServers(null)).toEqual([])
     expect(parseServers('{oops')).toEqual([])

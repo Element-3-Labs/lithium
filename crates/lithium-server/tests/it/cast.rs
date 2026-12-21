@@ -357,7 +357,7 @@ async fn devices_get_the_lan_address_and_absolute_session_urls() {
     let (_, friend) = crate::users::remote_user(&state, "adam").await;
     let found = call_on(
         &app,
-        get,
+        get.clone(),
         "/api/v1/cast/lan",
         "10.0.0.5:8096",
         &friend,
@@ -365,6 +365,40 @@ async fn devices_get_the_lan_address_and_absolute_session_urls() {
     )
     .await;
     assert!(found["url"].is_null());
+
+    // An admin's "Address on your home network" wins over the one found.
+    let put = axum::http::Method::PUT;
+    let home = serde_json::json!({ "home_address": "192.168.1.9:8730/" });
+    let settings = call_on(
+        &app,
+        put.clone(),
+        "/api/v1/settings/server",
+        "10.0.0.5:8096",
+        &owner,
+        Some(home),
+    )
+    .await;
+    assert_eq!(settings["home_address"], "http://192.168.1.9:8730");
+    let found = call_on(
+        &app,
+        get.clone(),
+        "/api/v1/cast/lan",
+        "10.0.0.5:8096",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(found["url"], "http://192.168.1.9:8730");
+    let cleared = serde_json::json!({ "home_address": "" });
+    call_on(
+        &app,
+        put,
+        "/api/v1/settings/server",
+        "10.0.0.5:8096",
+        &owner,
+        Some(cleared),
+    )
+    .await;
 
     let library = common::create_library(&app, &owner, "movies", media.path()).await["id"]
         .as_i64()

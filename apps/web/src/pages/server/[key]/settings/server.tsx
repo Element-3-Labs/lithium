@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap, withScheme } from '@lithium/core'
-import { ChartColumn, CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Tag, Unplug } from 'lucide-react'
+import { ChartColumn, CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, House, Tag, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -45,6 +45,7 @@ export default function Page() {
   const [name, setName] = useState('')
   const [publicName, setPublicName] = useState('')
   const [message, setMessage] = useState('')
+  const [homeAddress, setHomeAddress] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [remote, setRemote] = useState<Schemas['RemoteStatus'] | null>(null)
@@ -57,12 +58,14 @@ export default function Page() {
   const messageSaving = useSaving()
   const relaySaving = useSaving()
   const publicNameSaving = useSaving()
+  const homeSaving = useSaving()
 
   function apply(next: Schemas['ServerSettings']) {
     setSettings(next)
     setName(next.name)
     setPublicName(next.public_name ?? '')
     setMessage(next.unavailable_message ?? '')
+    setHomeAddress(next.home_address ?? '')
     session.serverName.set(next.name)
   }
 
@@ -181,6 +184,39 @@ export default function Page() {
               </span>
             </span>
           </label>
+        </SettingsSection>
+      )}
+
+      {settings && (
+        <SettingsSection icon={House} title="At home" status={settings.home_address ?? settings.home_address_found ?? 'No address found'}>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save({ home_address: homeAddress }, homeSaving)
+            }}
+          >
+            <Label htmlFor="home-address">
+              Address on your home network <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              At home, the apps reach the server here instead of going out to the internet and back, and casting devices fetch from it.{' '}
+              {settings.home_address_found ? `Lithium found ${settings.home_address_found} on its own: set one only if it’s wrong, for example in Docker.` : 'Lithium didn’t find one on its own: set it if the server is on your home network.'}
+            </p>
+            <div className="flex gap-3">
+              <Input
+                id="home-address"
+                value={homeAddress}
+                onChange={(e) => setHomeAddress(e.target.value)}
+                placeholder={settings.home_address_found ?? 'http://192.168.1.20:8730'}
+                autoComplete="off"
+                spellCheck={false}
+                autoCapitalize="off"
+                className="h-11"
+              />
+              <SaveButton state={homeSaving.state} variant="secondary" className="h-11" disabled={busy || homeAddress.trim() === (settings.home_address ?? '')} />
+            </div>
+          </form>
         </SettingsSection>
       )}
 

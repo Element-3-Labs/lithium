@@ -902,7 +902,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "The server's address on the local network, for AirPlay and Chromecast (local accounts only).",
+        "summary": "The server's address on the local network, for casting devices and apps at home (local accounts only).",
         "operationId": "lan",
         "responses": {
           "200": {
@@ -36310,6 +36310,20 @@
             "type": "boolean",
             "description": "Whether people may download media from this server (each person can still be switched off)."
           },
+          "home_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address apps use at home, set by an admin (`http://192.168.1.20:8730`)."
+          },
+          "home_address_found": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address on the local network the server finds on its own."
+          },
           "name": {
             "type": "string",
             "description": "Display name shown to apps and in invites."
@@ -39342,6 +39356,13 @@
               "null"
             ],
             "description": "Allow people to download media."
+          },
+          "home_address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`http(s)://host[:port]`; an empty string removes it."
           },
           "name": {
             "type": [

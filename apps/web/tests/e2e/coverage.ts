@@ -49,6 +49,7 @@ export const coverage: Record<string, Coverage> = {
   'Every app is a remote': ['remote'],
   'Streaming libraries': ['streaming'],
   'Keep a copy': ['downloads', 'offline', 'playback-offline'],
+  'The short way at home': ['home-address'],
   'Plays through a bad connection': ['playback-stuck', 'playback-offline'],
   'Equalizer by genre': ['equalizer', 'equalizer-iphone'],
   'Sonic analysis': ['sonic'],

@@ -1,7 +1,7 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
-import { createClient as client, unwrap } from '@lithium/core'
+import { createClient as client, findHome, healthKey, unwrap } from '@lithium/core'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform } from 'react-native'
+import { AppState, Platform } from 'react-native'
 import { canTurnOff, entryFor, inUse, parseServers, patchServer, putServer, removeServer, type ServerEntry, serialize, signingInto, tokenKey } from './servers'
 import { setDownMessage } from './downMessages'
 import { storage } from './storage'
@@ -91,6 +91,14 @@ async function loadKept(): Promise<{ list: Omit<ServerEntry, 'user'>[]; moved: b
   return { list, moved: true }
 }
 
+/** Server `s` moved to its home address when it answers there, or back to the given one (core `findHome`). */
+async function atHome<T extends Omit<ServerEntry, 'user'>>(s: T): Promise<T> {
+  if (!s.token || s.disabled) return s
+  const ask = () => unwrap(client(s.url, s.token).GET('/api/v1/cast/lan')).then((r) => r.url ?? null)
+  const change = await findHome(s, ask, (base) => healthKey(base))
+  return change ? { ...s, ...change } : s
+}
+
 /**
  * Who we are on server `s` (a refused token signs out of it), and its name now (it may have been
  * renamed); first named by its key if it was kept by its address.
@@ -121,7 +129,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void (async () => {
       const { list: kept, moved } = await loadKept()
-      const loaded = await Promise.all(kept.map(check))
+      // At home first, so the sign-in is checked where the app will reach the server.
+      const loaded = await Promise.all(kept.map((s) => atHome(s).then(check)))
       // Tokens follow a server's new key, and go when refused.
       const changed = loaded.filter((s, i) => moved || s.key !== kept[i]!.key || s.token !== kept[i]!.token)
       await Promise.all(
@@ -135,6 +144,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setReady(true)
     })()
   }, [])
+
+  // Back in front (maybe on another network): each server is checked at its home address again.
+  useEffect(() => {
+    if (!ready) return
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return
+      for (const s of latest.current) {
+        void atHome(s).then((next) => {
+          if (next !== s) setList((now) => patchServer(now, s.key, { url: next.url, address: next.address, home: next.home }))
+        })
+      }
+    })
+    return () => listener.remove()
+  }, [ready])
 
   // The list is kept on every change (tokens are written where they change).
   useEffect(() => {

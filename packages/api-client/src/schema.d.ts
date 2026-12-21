@@ -299,7 +299,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The server's address on the local network, for AirPlay and Chromecast (local accounts only). */
+        /** The server's address on the local network, for casting devices and apps at home (local accounts only). */
         get: operations["lan"];
         put?: never;
         post?: never;
@@ -10878,6 +10878,10 @@ export interface components {
             dns_record_value: string;
             /** @description Whether people may download media from this server (each person can still be switched off). */
             downloads: boolean;
+            /** @description The address apps use at home, set by an admin (`http://192.168.1.20:8730`). */
+            home_address?: string | null;
+            /** @description The address on the local network the server finds on its own. */
+            home_address_found?: string | null;
             /** @description Display name shown to apps and in invites. */
             name: string;
             /** @description The server's public key (z-base-32). */
@@ -11910,6 +11914,8 @@ export interface components {
         UpdateServerSettings: {
             /** @description Allow people to download media. */
             downloads?: boolean | null;
+            /** @description `http(s)://host[:port]`; an empty string removes it. */
+            home_address?: string | null;
             name?: string | null;
             /** @description A domain you control; an empty string removes it. */
             public_name?: string | null;
