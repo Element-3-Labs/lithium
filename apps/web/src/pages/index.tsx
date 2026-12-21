@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
 import { isoDay, plural, unwrap } from '@lithium/core'
-import { SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, Clapperboard, SlidersHorizontal } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useMaxAge } from '@/components/DiscoverGrid'
 import DiscoverTile from '@/components/DiscoverTile'
+import { emptyShelf, kindNames } from '@/components/EmptyShelf'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
 import KindToggles from '@/components/KindToggles'
@@ -222,9 +223,13 @@ export default function Page() {
   useEffect(() => void (!sameKinds && refreshFull('top')), [kindsQuery.top_kinds])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
   useEffect(() => void (!sameKinds && refreshFull('recent')), [kindsQuery.recent_kinds])
-  /** A narrowed row's tiles: skeletons while loading, a line when none is left. */
-  const narrowed = (tiles: ReactNode[]) =>
-    tiles.length ? tiles : homesFor !== homesKey ? SKELETONS : [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">Nothing of these.</p>]
+  /** A narrowed row's tiles: skeletons while loading, an empty shelf when none is left. */
+  const narrowed = (tiles: ReactNode[], setting: 'topKinds' | 'recentKinds') =>
+    tiles.length
+      ? tiles
+      : homesFor !== homesKey
+        ? SKELETONS
+        : emptyShelf({ icon: Clapperboard, title: 'Nothing here yet', hint: `No ${kindNames(sections[setting])} in this row.`, action: { label: 'Show every kind', run: () => setHomeSections({ [setting]: [...ROW_KINDS[setting]] }) } })
   /** What follows an expanded section: its next page as you scroll. */
   const fullEnd = (row: Section) =>
     expanded.has(row) && full[row] ? (
@@ -375,7 +380,9 @@ export default function Page() {
             comingLoading
               ? SKELETONS
               : comingShown.length === 0
-              ? [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">{comingMine && comingHere.length === 0 ? 'Nothing from your libraries this week.' : 'Nothing of these this week.'}</p>]
+              ? comingMine && comingHere.length === 0
+                ? emptyShelf({ icon: CalendarDays, title: 'Nothing for your libraries', hint: 'None of this week’s releases is in them.', action: { label: 'Show every release', run: () => setHomeSections({ comingMine: false }) }, link: { label: 'Browse Discover', to: '/discover' } })
+                : emptyShelf({ icon: CalendarDays, title: 'A quiet week', hint: `No ${kindNames(sections.comingKinds)} coming out.`, action: { label: 'Show every kind', run: () => setHomeSections({ comingKinds: [...ROW_KINDS.comingKinds] }) }, link: { label: 'Browse Discover', to: '/discover' } })
               : comingShown.slice(0, sections.perRow).map((r) => (
                   <DiscoverTile
                     key={`${r.date}:${r.title.ref}`}
@@ -412,6 +419,7 @@ export default function Page() {
                 onFeature={feature}
               />
             )),
+            'topKinds',
           )}
         />
       )}
@@ -452,6 +460,7 @@ export default function Page() {
             recent.map(({ server, item, new_episodes }) => (
               <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined} onFeature={feature} />
             )),
+            'recentKinds',
           )}
         />
       )}
