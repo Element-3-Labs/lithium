@@ -2,6 +2,37 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.8 — 2026-12-21
+
+### Discover
+- **Each title's rating on its tile**, in the rows and on a row's own page.
+- **A minimum rating** (★ 6+, 7+, 8+) for movies and shows, kept on the device.
+
+### Streaming
+- **The short way at home:** at home, the apps reach your server over your network instead of out to the internet and back, on their own, and go back to its public address when you leave. If Lithium can't find the address itself (in Docker, for example), set it in Server → Name and access → At home.
+- **A stream that stops loading opens again** where it was, before its buffer runs out, instead of showing "Reconnecting".
+
+### Sharing
+- **Links to any page:** "Copy link" on titles, people, playlists and collections gives a link that opens in the Lithium app, or in the browser. TVs show it as a QR code.
+
+### Watch history
+- **Import your own Plex:** each person signs in with Plex and brings over their watched state, play history, playlists and ratings, to their account only, and kept in step hourly until they disconnect. Titles in libraries they can't see stay out.
+
+### Requests
+- **Ask for an artist:** once accepted, the artist is followed for all their albums or only new ones.
+
+### Home
+- **An empty row shows an empty shelf**, with the way to widen it.
+
+### Apple TV
+- **The video player's bar floats**, like the web's, and a universal remote's Play/Pause works.
+
+### Fixed
+- **Casting through a domain** (a server behind a proxy) uses the server's own port on the home network.
+- **One notice per new episode**, named by its number ("1 new Friends episode, S03E10"), instead of a second "New episode" when its file is replaced.
+- **Now playing lists a person once per device.**
+- **A page opened by its address** no longer gets another page's scroll or focus (Discover's endless list kept loading).
+
 ## 0.9.7 — 2026-12-20
 
 ### Music
