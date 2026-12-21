@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["M98W23UADS.computer.lithium.app"],
+        "components": [{ "/": "/open*", "comment": "A page shared from Lithium (src/pages/open.astro)" }]
+      }
+    ]
+  }
+}

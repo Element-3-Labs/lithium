@@ -21,6 +21,13 @@ sections:
       - Remove access at any time
     diagram: FriendsReach
     alt: Your server sharing Movies and Shows with Alex, who watches in the Lithium app
+  - heading: Send a link to any page
+    body: '"Copy link" in a title''s menu, or an artist''s, album''s, person''s, playlist''s or collection''s, gives a link to that page. Whoever opens it lands on the page in their Lithium app, or in their browser when the app isn''t installed.'
+    points:
+      - Offered when your server can be reached from outside your home, by its own domain
+      - The address of your server and the page never reach lithium.stream, which only passes the link on
+      - On a TV, "Share link…" shows it as a QR code to open on a phone
+      - Someone not signed in to your server signs in first, then lands on the page
   - heading: Link your server with a friend's
     body: When a friend runs Lithium too, link your two servers with one code. Their films, shows and music appear in your own libraries, yours appear in theirs, and each plays from its own server. Nobody needs an invite or a second server in their app.
     points:

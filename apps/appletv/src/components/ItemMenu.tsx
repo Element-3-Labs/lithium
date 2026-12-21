@@ -14,6 +14,7 @@ import { soundActions } from '@/lib/sonic'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 import { copyActions } from './CopyToServer'
+import { linkActions } from './ShareLink'
 import { mediaInfoAction } from './MediaInfo'
 import { Button } from './ui'
 
@@ -244,6 +245,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
       ...copyActions(key, item),
       ...monitorActions(api, item, key),
       mediaInfoAction(key, item.id),
+      ...linkActions(key, `/title/s-${key}-${item.id}`, item.title),
     ]
   }
   if (isMusic(item.kind)) return []
@@ -264,5 +266,6 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   actions.push(...copyActions(key, item))
   actions.push(...monitorActions(api, item, key))
   actions.push(mediaInfoAction(key, item.id))
+  actions.push(...linkActions(key, `/title/s-${key}-${item.id}`, item.title))
   return actions
 }

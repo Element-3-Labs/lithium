@@ -1,0 +1,72 @@
+---
+import Base from '../layouts/Base.astro'
+---
+<!-- A page shared from the Lithium app: https://lithium.stream/open#<the page on its server>. What follows # never
+     reaches this site, and the page sends no analytics. The app opens it where it's installed; else the browser
+     goes on to the server. -->
+<Base title="Open in Lithium" description="A page shared from Lithium." noindex private>
+  <section class="wrap py-24" id="open" aria-live="polite">
+    <h1 class="text-4xl font-semibold tracking-tight" data-heading>Opening in Lithium…</h1>
+    <p class="mt-4 text-lg text-muted-foreground" data-line>One moment.</p>
+    <div class="mt-8 flex flex-wrap gap-4" data-actions hidden>
+      <a class="btn btn-primary btn-lg" data-app>Open in the Lithium app</a>
+      <a class="btn btn-lg" data-browser></a>
+    </div>
+    <p class="mt-8 text-muted-foreground">No Lithium app yet? <a href="/download/" class="text-primary underline underline-offset-2">Get Lithium</a></p>
+  </section>
+  <script>
+    import { appLink, parseShareLink } from '@lithium/core/src/mediaLinks'
+
+    const root = document.getElementById('open')!
+    const heading = root.querySelector<HTMLElement>('[data-heading]')!
+    const line = root.querySelector<HTMLElement>('[data-line]')!
+    const actions = root.querySelector<HTMLElement>('[data-actions]')!
+    const app = root.querySelector<HTMLAnchorElement>('[data-app]')!
+    const browser = root.querySelector<HTMLAnchorElement>('[data-browser]')!
+
+    const link = parseShareLink(location.href)
+    if (!link) {
+      heading.textContent = 'This link doesn’t open a Lithium page'
+      line.textContent = 'It may have been cut short when it was copied. Ask for it again.'
+    } else {
+      const page = link.address + link.path
+      const host = new URL(page).host
+      const ua = navigator.userAgent
+      const android = /Android/i.test(ua)
+      const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+      // Android's Chrome opens the app when it's installed, else goes to the page itself.
+      const toApp = android
+        ? `intent://open?to=${encodeURIComponent(page)}#Intent;scheme=lithium;package=computer.lithium.tv;S.browser_fallback_url=${encodeURIComponent(page)};end`
+        : appLink(page)
+      app.href = toApp
+      browser.href = page
+      browser.textContent = `Continue to ${host}`
+      line.textContent = `It’s on ${host}.`
+      actions.hidden = false
+      const go = () => location.replace(page)
+      if (ios) {
+        // An installed iPhone app opens these links before the page loads: here, it isn't (or the link was typed).
+        app.hidden = true
+        go()
+      } else if (android) {
+        location.href = toApp
+      } else {
+        // The desktop app, through its lithium:// scheme. A browser that hands it over loses focus (its prompt,
+        // or the app); one that stays focused has no app for it, so the page goes on to the server.
+        let left = false
+        addEventListener('blur', () => (left = true), { once: true })
+        document.addEventListener('visibilitychange', () => (left ||= document.hidden))
+        const frame = document.createElement('iframe')
+        frame.hidden = true
+        frame.src = toApp
+        document.body.append(frame)
+        setTimeout(() => {
+          if (left) {
+            heading.textContent = 'Opened in Lithium'
+            line.textContent = `Not there? Continue to ${host} in the browser.`
+          } else go()
+        }, 1500)
+      }
+    }
+  </script>
+</Base>

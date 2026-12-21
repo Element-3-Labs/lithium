@@ -57,6 +57,7 @@ import { jobOff } from '@/lib/jobs'
 import { useKeep, useSaved } from '@/lib/pageMemory'
 import { ServerImg } from '@/lib/image'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
+import { linkActions } from '@/components/ShareLinkDialog'
 import TogetherButton from '@/components/TogetherButton'
 import { startTogether, together, togetherOpen } from '@/lib/together'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
@@ -363,6 +364,7 @@ export default function Page() {
         ...(!item.stream && ['movie', 'episode', 'video'].includes(item.kind) && item.files.length > 0 ? [{ label: 'Watch together', icon: UsersRound, onSelect: () => void watchTogether(), group: true }] : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
         { label: 'Media info', icon: Info, onSelect: () => showMediaInfo(server, item.id), group: true },
+        ...(item.id > 0 ? linkActions(server, `/title/s-${server}-${item.id}`, item.title) : []),
       ]
   /** Play (the person's own copies), and "Stream from…" for the streaming ones (the main button only without an own copy). */
   function playButtons(copies: Source[], label: string) {

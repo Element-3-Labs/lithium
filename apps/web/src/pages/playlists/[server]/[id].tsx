@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import { ItemContextMenu, ItemMenuButton, type MenuAction } from '@/components/ItemMenu'
+import { linkActions } from '@/components/ShareLinkDialog'
 import KindPicker from '@/components/playlists/KindPicker'
 import PlaylistCover from '@/components/playlists/PlaylistCover'
 import RuleEditor, { ruleChips, type SmartRules } from '@/components/playlists/RuleEditor'
@@ -193,6 +194,7 @@ export default function Page() {
     playlist.pinned
       ? { label: 'Remove from sidebar', icon: PinOff, onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { pinned: false } })).then(() => loadPlaylists(server))) }
       : { label: 'Pin to sidebar', icon: Pin, onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { pinned: true } })).then(() => loadPlaylists(server))) },
+    ...(builtin ? [] : linkActions(server, `/playlists/${server}/${playlist.id}`, playlist.name)),
     ...(!owner ? [{ label: 'Leave', icon: LogOut, onSelect: () => setDialog('leave'), group: true }] : []),
     ...(owner && !builtin ? [{ label: 'Delete…', icon: Trash2, onSelect: () => setDialog('delete'), group: true }] : []),
   ]

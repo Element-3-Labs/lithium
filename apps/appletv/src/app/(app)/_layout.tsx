@@ -7,6 +7,7 @@ import { AddToPlaylist } from '@/components/AddToPlaylist'
 import { FeedbackDialog } from '@/components/FeedbackDialog'
 import { ItemMenuHost } from '@/components/ItemMenu'
 import { MediaInfo } from '@/components/MediaInfo'
+import { ShareLink } from '@/components/ShareLink'
 import { MusicPlayer } from '@/components/music/MusicPlayer'
 import { NoticeHost } from '@/components/Notice'
 import { VoiceHost } from '@/components/VoiceHost'
@@ -93,6 +94,7 @@ export default function Shell() {
       <AddToPlaylist />
       <CopyToServer />
       <MediaInfo />
+      <ShareLink />
       <FeedbackDialog />
       <RemoteButtonsDialog />
       <ShareDialog />

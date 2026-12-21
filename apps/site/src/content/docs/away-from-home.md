@@ -37,6 +37,15 @@ In the same **Remote access** card, you can use a relay of your own: iroh's [rel
 
 Sign out anything you don't recognize. Devices unused for 90 days are signed out on their own. The list is per server: when you use several, pick one with the buttons at the top of the page.
 
+## Sharing a link
+
+On a title, an artist, an album, a person, a playlist or a collection, **Copy link** in the page's **⋯** menu copies a link to it, such as `https://lithium.stream/open#https://media.example.com/title/…`. On a TV, **Share link…** shows it as a QR code to scan with a phone.
+
+- It opens in the Lithium app when it's installed (iPhone, iPad, Android, desktop), else in the browser, at your server's address.
+- The option shows only when your device reaches the server at an address that works from outside your home, such as your own domain. With a home address (`192.168.…`, `den.local`), there's none.
+- Everything after `#` stays in the browser: lithium.stream never sees your server's address or the page. It sends no analytics.
+- Whoever opens it needs an account on your server, or an [invite](/docs/networking/#invites); someone not signed in signs in first, then lands on the page.
+
 ## When it doesn't connect
 
 Go through these in order:

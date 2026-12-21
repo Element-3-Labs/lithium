@@ -7,6 +7,7 @@ import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable, Ring } from '@/components/Focusable'
 import { ItemMenuButton, type MenuAction, openMenu, openTitle } from '@/components/ItemMenu'
+import { linkActions } from '@/components/ShareLink'
 import { LoadMore } from '@/components/LoadMore'
 import { Page } from '@/components/Page'
 import { PlaylistCover } from '@/components/PlaylistCover'
@@ -214,7 +215,7 @@ function PlaylistPage() {
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3], paddingTop: space[1] }}>
               <Button large primary autoFocus={!entries.length} label="Play" disabled={!playable.length} icon={<Themed>{(theme) => <Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />}</Themed>} onPress={() => playFrom(key, playable)} />
               <Button large label="Shuffle" disabled={!playable.length} icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void shuffle()} />
-              <ItemMenuButton actions={headerActions} />
+              <ItemMenuButton actions={[...headerActions, ...(playlist.kind === 'favorites' || playlist.kind === 'later' ? [] : linkActions(key, `/playlists/${key}/${playlist.id}`, playlist.name))]} />
             </View>
             <ErrorText>{error || said}</ErrorText>
           </View>

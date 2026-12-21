@@ -5,5 +5,10 @@
 <dict>
 	<key>com.apple.developer.carplay-audio</key>
 	<true/>
+	<!-- Links shared from the app (https://lithium.stream/open#…) open it: apps/site/public/.well-known/apple-app-site-association. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:lithium.stream</string>
+	</array>
 </dict>
 </plist>

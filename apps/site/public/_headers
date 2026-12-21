@@ -1,0 +1,3 @@
+# iOS reads this file to let the Lithium app open lithium.stream/open links (src/pages/open.astro).
+/.well-known/apple-app-site-association
+  Content-Type: application/json

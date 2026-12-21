@@ -70,7 +70,8 @@ describe('search index', () => {
 
   it('holds every page of the site', () => {
     const urls = new Set(entries.map((x) => x.u?.split('#')[0]))
-    const skip = new Set(['/docs/api/reference/'])
+    // The open-a-shared-link page isn't one to search for.
+    const skip = new Set(['/docs/api/reference/', '/open/'])
     for (const file of htmlFiles('dist')) {
       const url = file.replace(/^dist/, '').replace(/index\.html$/, '')
       if (!skip.has(url)) expect(urls.has(url), url).toBe(true)

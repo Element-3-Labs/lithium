@@ -8,6 +8,8 @@ import { Page, PageTitle } from '@/components/Page'
 import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { ErrorText } from '@/components/ui'
+import { ItemMenuButton } from '@/components/ItemMenu'
+import { linkActions } from '@/components/ShareLink'
 import { useFocusArtwork } from '@/lib/artwork'
 import { ServerScope, useSession } from '@/lib/session'
 import { colors, layout, px, radius, space, type } from '@/theme'
@@ -37,6 +39,7 @@ function CollectionPage() {
     )
   }, [api, id])
 
+  const links = collection ? linkActions(key, `/collections/${key}/${id}`, collection.name, false) : []
   return (
     <Page>
       <View style={{ gap: space[8] }}>
@@ -48,6 +51,7 @@ function CollectionPage() {
             </Text>
           )}
           {collection?.summary ? <Text style={[type.bodyLg, { color: colors.foreground, maxWidth: px(900) }]}>{collection.summary}</Text> : null}
+          {links.length > 0 && <View style={{ flexDirection: 'row', marginTop: space[2] }}><ItemMenuButton actions={links} /></View>}
           <ErrorText>{error}</ErrorText>
         </View>
         {collection ? (

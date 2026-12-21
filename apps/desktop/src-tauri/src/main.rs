@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 mod discord;
 mod download;
+mod links;
 mod media;
 mod nearby;
 mod notify;
@@ -315,7 +316,12 @@ fn main() {
         // SAFETY: first thing in main, before any other thread exists.
         unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
     }
-    let builder = tauri::Builder::default();
+    // A second launch (a link opened while the app runs) hands its link to this one (Windows, Linux).
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            tray::open_main(app)
+        }))
+        .plugin(tauri_plugin_deep_link::init());
     // macOS notifications are the app's own (see `notify`).
     #[cfg(not(target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_notification::init());
@@ -336,6 +342,7 @@ fn main() {
                 app.path().app_data_dir()?.join("offline"),
             ));
             media::install(app.handle());
+            links::install(app.handle());
             tray::install(app.handle())?;
             watch_restarts(app.handle().clone());
             #[cfg(target_os = "macos")]
@@ -411,7 +418,8 @@ fn main() {
             tray::tray_enabled,
             tray::tray_enable,
             tray::tray_hide,
-            tray::tray_quit
+            tray::tray_quit,
+            links::launch_link
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")

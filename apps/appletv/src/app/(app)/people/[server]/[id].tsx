@@ -11,6 +11,8 @@ import { Reveal, Skeleton } from '@/components/Skeleton'
 import { ErrorText } from '@/components/ui'
 import { ThemedView, useFocusArtwork } from '@/lib/artwork'
 import { ServerScope, useSession } from '@/lib/session'
+import { ItemMenuButton } from '@/components/ItemMenu'
+import { linkActions } from '@/components/ShareLink'
 import { colors, px, radius, space, type } from '@/theme'
 
 const roleLabel = (role: Schemas['PersonRole']) =>
@@ -31,7 +33,7 @@ export default function Screen() {
 
 function Person() {
   const { id } = useLocalSearchParams<{ server: string; id: string }>()
-  const { api } = useSession()
+  const { api, key } = useSession()
   const { feature } = useFocusArtwork()
   const [person, setPerson] = useState<Schemas['Person'] | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -73,6 +75,7 @@ function Person() {
   ].filter((g) => g.credits.length)
   const size = px(160)
 
+  const links = linkActions(key, `/people/${key}/${id}`, person.name, false)
   return (
     <Page>
       <Reveal style={{ gap: space[12] }}>
@@ -89,6 +92,7 @@ function Person() {
             </Text>
             <Text style={[type.body, { marginTop: space[3], color: colors.muted }]}>In {plural(person.credits.length, 'title')} on this server</Text>
           </View>
+          {links.length > 0 && <ItemMenuButton actions={links} />}
         </View>
 
         {groups.map((group, g) => (

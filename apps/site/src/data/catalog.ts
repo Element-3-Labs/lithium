@@ -193,6 +193,7 @@ export const catalog: Group[] = [
       { title: 'Profiles of your account', text: 'Your family’s profiles belong to your account and follow it to every server you sign in to.', href: '/features/sharing/' },
       { title: 'Your data on every server', text: 'Settings, progress, Favorites, Later and playlists kept on every server you use.', href: '/docs/your-data/' },
       { title: 'Invite friends', text: 'A link gives a friend access to the libraries you choose.', href: '/features/sharing/' },
+      { title: 'Links to any page', text: 'Copy the link to a film, show, artist, album, person, playlist or collection. It opens in the Lithium app where it’s installed, else in the browser; a TV shows it as a QR code.', href: '/features/sharing/' },
       { title: 'Linked servers', text: 'Link your server with a friend’s, both ways: each of you picks what the other sees, and those films, shows and music appear in your libraries with their posters and info, within the streams and quality allowed. No metadata key needed, and you see how far the copy is.', href: '/features/sharing/' },
       { title: 'Download from a linked server', text: 'When your friend allows it, one button brings the films, shows or albums you lack to your server, named and filed like your other downloads. They stay if you unlink.', href: '/features/sharing/' },
       { title: 'Roles and access', text: 'Owner, admins and users; choose which libraries each person sees and what they may request.' },

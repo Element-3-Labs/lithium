@@ -12,6 +12,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { askCopy } from '@/components/CopyToServerDialog'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
+import { linkActions } from '@/components/ShareLinkDialog'
 import { libraries } from '@/lib/libraries'
 import { useLongPress } from '@/lib/longPress'
 import { canDownload, download } from '@/lib/mediaDownloads'
@@ -251,6 +252,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       ...save,
       ...monitor,
       info,
+      ...linkActions(server, `/title/s-${server}-${item.id}`, item.title),
     ]
   }
   if (isMusic(item.kind)) return []
@@ -270,6 +272,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   actions.push(...save)
   actions.push(...monitor)
   actions.push(info)
+  actions.push(...linkActions(server, `/title/s-${server}-${item.id}`, item.title))
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
   return actions
 }

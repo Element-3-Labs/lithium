@@ -46,6 +46,7 @@ import { Grid } from '@/components/Grid'
 import { goToLibrary, itemActions, ItemMenuButton, type MenuAction, openMenu, openTitle, playlistActions, queueActions } from '@/components/ItemMenu'
 import { UpcomingOf } from '@/components/NextAiring'
 import { mediaInfoAction } from '@/components/MediaInfo'
+import { linkActions } from '@/components/ShareLink'
 import { NotHere } from '@/components/NotHere'
 import { Page } from '@/components/Page'
 import { PlayOn } from '@/components/PlayOn'
@@ -396,6 +397,7 @@ export default function Title() {
     ...playlistActions(api, server, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
     ...(['movie', 'episode', 'video'].includes(item.kind) && item.files.length > 0 && !isStream({ server, item }) ? [{ label: 'Watch together', icon: UsersRound, onSelect: () => void startTogether(server, apiFor(server), item.id, item.position > 0 && !item.watched ? item.position : 0).then((g) => notice.set({ text: `Watching together: code ${g.code}`, tone: 'success' }), (e: Error) => setError(e.message)), group: true }] : []),
     mediaInfoAction(server, item.id),
+    ...(item.id > 0 ? linkActions(server, `/title/s-${server}-${item.id}`, item.title) : []),
   ]
   const trackActions = ({ server: on, item: track }: Source, index: number): MenuAction[] => [
     { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },

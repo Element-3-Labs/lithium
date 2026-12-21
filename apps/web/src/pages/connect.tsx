@@ -41,8 +41,11 @@ export default function Connect() {
   async function add(server: { url: string; key: string; name: string; needsSetup: boolean }, localOnly = false) {
     const existing = known.find((s) => s.key === server.key)
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
-    if (existing?.user) return navigate('/', { replace: true })
-    const query = `?server=${encodeURIComponent(server.key)}`
+    // A shared link names the page to open once signed in.
+    const next = new URLSearchParams(location.search).get('next')
+    const page = next?.startsWith('/') && !next.startsWith('//') ? next : null
+    if (existing?.user) return navigate(page ?? '/', { replace: true })
+    const query = `?server=${encodeURIComponent(server.key)}${page ? `&next=${encodeURIComponent(page)}` : ''}`
     // A server without its owner yet: setup opens (not sign-in) until the account is made.
     if (server.needsSetup) session.needsSetup.set(true)
     await navigate(server.needsSetup ? `/setup${query}${localOnly ? '&local=1' : ''}` : `/login${query}`, { replace: true })

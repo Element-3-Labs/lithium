@@ -132,6 +132,7 @@ export const coverage: Record<string, Coverage> = {
   'Your data on every server': ['user-sync'],
   'Invite friends': ['users-roles'],
   'Linked servers': ['linked-servers'],
+  'Links to any page': ['share-links'],
   'Download from a linked server': ['linked-servers'],
   'Roles and access': ['users-roles'],
   'See what others watch': ['home'],

@@ -30,6 +30,9 @@ fs4 = "1"
 tauri-plugin-global-shortcut = "2"
 # Updates from Lithium's releases, checked against its update key (src/updater.rs).
 tauri-plugin-updater = "2"
+# lithium:// links from pages shared on lithium.stream (src/links.rs); a second launch hands its link to the running app.
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # The local server owner's generated password, in the system keychain (src/secret.rs).
 keyring = { version = "3.6", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 # Discord's "Listening to", over its local socket (src/discord.rs).

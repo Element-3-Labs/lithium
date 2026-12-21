@@ -11,7 +11,7 @@ export default defineConfig({
       transformers: [{ span(node) { if (node.properties.style) node.properties.style = String(node.properties.style).replace('#6A737D', '#959DA5') } }],
     },
   },
-  integrations: [sitemap({ filter: (page) => !page.endsWith('/docs/api/reference/') })],
+  integrations: [sitemap({ filter: (page) => !page.endsWith('/docs/api/reference/') && !page.endsWith('/open/') })],
   vite: {
     plugins: [tailwindcss()],
     // In `astro dev`, /api goes to the Pages Functions run by `pnpm dev:api` (donations, feedback).

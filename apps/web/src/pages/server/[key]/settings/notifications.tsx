@@ -21,7 +21,7 @@ import { api } from '@/lib/connection'
 import { cn } from '@/lib/utils'
 import { useTitle } from '@/lib/head'
 import { useEvents } from '@/lib/events'
-import { encode } from 'uqr'
+import { QrCode } from '@/components/QrCode'
 
 const BLANK: Schemas['Smtp'] = { host: '', port: 587, security: 'starttls', user: '', from: '' }
 const SECURITY = [
@@ -421,7 +421,7 @@ function WhatsApp({ status, onChange }: { status: WhatsAppStatus; onChange: () =
           ) : status.qr ? (
             <>
               <p className="text-sm">On the phone: WhatsApp, Settings, Linked devices, Link a device, then scan this code.</p>
-              <QrCode text={status.qr} />
+              <QrCode text={status.qr} label="QR code to scan with WhatsApp" />
             </>
           ) : (
             <p className="text-sm text-muted-foreground">Asking WhatsApp for a code…</p>
@@ -448,16 +448,5 @@ function WhatsApp({ status, onChange }: { status: WhatsAppStatus; onChange: () =
         </>
       )}
     </SettingsSection>
-  )
-}
-
-/** A QR code, dark on white whatever the theme (phones read it so). */
-function QrCode({ text }: { text: string }) {
-  const { data, size } = encode(text, { border: 2 })
-  const path = data.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('')
-  return (
-    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label="QR code to scan with WhatsApp" className="size-64 rounded-lg bg-white" shapeRendering="crispEdges">
-      <path d={path} fill="black" />
-    </svg>
   )
 }

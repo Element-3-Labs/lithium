@@ -87,9 +87,14 @@ describe('analytics', () => {
     expect(releaseAsset('Lithium_0.2.0_x64_en-US.msi.sig')).toBeNull()
   })
 
+  it('the open-a-shared-link page loads no analytics', () => {
+    expect(readFileSync(join('dist/open/index.html'), 'utf8')).not.toMatch(/posthog\.init|i\.posthog\.com/)
+  })
+
   it('loads PostHog only from the consent-gated script', () => {
-    // The old API reference only redirects, with no analytics at all.
-    for (const page of files('dist').filter((f) => f.endsWith('.html') && f !== join('dist/docs/api/reference/index.html'))) {
+    // The old API reference only redirects, and the open-a-shared-link page holds a person's server: no analytics at all.
+    const none = [join('dist/docs/api/reference/index.html'), join('dist/open/index.html')]
+    for (const page of files('dist').filter((f) => f.endsWith('.html') && !none.includes(f))) {
       const html = readFileSync(page, 'utf8')
       const gated = [...html.matchAll(/<script type="text\/plain" data-consent[^>]*>[\s\S]*?<\/script>/g)].map((m) => m[0]).join('')
       expect(gated, page).toContain('posthog.init')

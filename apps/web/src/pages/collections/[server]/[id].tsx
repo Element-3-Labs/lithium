@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import CollectionDialog from '@/components/collections/CollectionDialog'
+import { ItemMenuButton } from '@/components/ItemMenu'
+import { linkActions } from '@/components/ShareLinkDialog'
 import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -28,6 +30,7 @@ export default function Page() {
   const [missing, setMissing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const links = collection ? linkActions(server, `/collections/${encodeURIComponent(server)}/${id}`, collection.name, false) : []
   useTitle(collection ? `${collection.name} · Lithium` : 'Collection · Lithium')
 
   const load = () =>
@@ -83,14 +86,19 @@ export default function Page() {
           </p>
         )}
         {collection?.summary && <p className="max-w-3xl text-foreground/90">{collection.summary}</p>}
-        {admin && collection && (
+        {collection && (admin || links.length > 0) && (
           <div className="mt-2 flex gap-3">
-            <Button variant="secondary" size="lg" onClick={() => setEditing(true)}>
-              <Pencil /> Edit
-            </Button>
-            <Button variant="ghost" size="lg" className="text-danger hover:text-danger" onClick={() => setDeleting(true)}>
-              <Trash2 /> Delete
-            </Button>
+            {admin && (
+              <>
+                <Button variant="secondary" size="lg" onClick={() => setEditing(true)}>
+                  <Pencil /> Edit
+                </Button>
+                <Button variant="ghost" size="lg" className="text-danger hover:text-danger" onClick={() => setDeleting(true)}>
+                  <Trash2 /> Delete
+                </Button>
+              </>
+            )}
+            {links.length > 0 && <ItemMenuButton size="lg" label="More actions" actions={links} />}
           </div>
         )}
       </header>

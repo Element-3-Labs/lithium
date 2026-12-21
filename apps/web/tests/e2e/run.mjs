@@ -257,6 +257,8 @@ const SCRIPTS = {
   },
   jobs: golden1,
   'settings-nav': golden1,
+  // lithium.stream's /open page, from the built site.
+  'share-links': { servers: ['golden'], before: () => execFileSync('npx', ['astro', 'build'], { cwd: join(repo, 'apps/site'), stdio: 'ignore' }) },
   // The Lithium Server app's window, built as the app ships it.
   'server-app-jobs': {
     servers: ['golden'],

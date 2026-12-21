@@ -29,6 +29,14 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
+            <!-- Pages shared from the app: lithium.stream/open hands them over as lithium://open?to=… (lib/openLink.ts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lithium" android:host="open" />
+            </intent-filter>
+
         </activity>
 
         <activity

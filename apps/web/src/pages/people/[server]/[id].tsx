@@ -4,7 +4,9 @@ import FocusBackdrop from '@/components/FocusBackdrop'
 import { type ApiError, initial, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
+import { ItemMenuButton } from '@/components/ItemMenu'
 import PosterTile from '@/components/PosterTile'
+import { linkActions } from '@/components/ShareLinkDialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
@@ -56,6 +58,7 @@ export default function Page() {
       </header>
     )
 
+  const links = linkActions(server, `/people/${encodeURIComponent(server)}/${id}`, person.name, false)
   return (
     <article className="flex flex-col gap-12">
       <FocusBackdrop item={featured} server={featuredServer} />
@@ -68,6 +71,7 @@ export default function Page() {
           <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{person.name}</h1>
           <p className="mt-3 text-muted-foreground">In {plural(person.credits.length, 'title')} on this server</p>
         </div>
+        {links.length > 0 && <ItemMenuButton size="lg" label="More actions" actions={links} />}
       </header>
 
       {groups.map((group) => (

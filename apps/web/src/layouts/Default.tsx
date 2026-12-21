@@ -31,6 +31,7 @@ import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
 import CopyToServerDialog from '@/components/CopyToServerDialog'
 import MediaInfoDialog from '@/components/MediaInfoDialog'
+import ShareLinkDialog from '@/components/ShareLinkDialog'
 import SidebarDialog from '@/components/settings/SidebarDialog'
 import { canShare, canSponsor } from '@/lib/sponsor'
 import SponsorDialog from '@/components/SponsorDialog'
@@ -230,6 +231,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <ShortcutsDialog />
       <AddToPlaylistDialog />
       <MediaInfoDialog />
+      <ShareLinkDialog />
       <CopyToServerDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />
