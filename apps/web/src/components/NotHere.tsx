@@ -218,7 +218,7 @@ export default function NotHere({
           found.poster ? (
             <img src={sizedSrc(found.poster, 288)} alt={found.title} referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.display = 'none')} className="size-full object-cover" />
           ) : (
-            <RequestCover kind={found.kind === 'artist' ? 'album' : found.kind} className="size-full rounded-none" />
+            <RequestCover kind={found.kind} className="size-full rounded-none" />
           )
         }
         actions={[

@@ -1,4 +1,5 @@
-//! Requests: people ask for a movie, show or album; an admin accepts (it becomes wanted) or refuses.
+//! Requests: people ask for a movie, show, album or artist; an admin accepts (the title becomes
+//! wanted, the artist followed for their albums) or refuses.
 
 use axum::Json;
 use axum::extract::State;
@@ -8,12 +9,14 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::acquire::monitor::Job;
+use crate::api::monitoring::follow_artist;
 use crate::api::session::is_unique_violation;
-use crate::api::wanted::{self, check_kind, provider};
+use crate::api::wanted::{self, check_kind, provider, provider_error};
 use crate::auth::Admin;
 use crate::auth::{CurrentUser, NOW, RequestPermission};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::library::item_visible;
+use crate::metadata::{Matched, musicbrainz};
 
 const MAX_MESSAGE: usize = 1000;
 const MAX_REASON: usize = 500;
@@ -21,7 +24,7 @@ const MAX_REASON: usize = 500;
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct CandidateQuery {
-    /// `movie`, `show` or `album`.
+    /// `movie`, `show`, `album` or `artist`.
     pub kind: String,
     pub q: String,
 }
@@ -37,7 +40,7 @@ pub struct RequestCandidate {
     pub poster_url: Option<String>,
     /// The library item, when it is already here and the caller can see it.
     pub item_id: Option<i64>,
-    /// Already on the wanted list (coming soon).
+    /// Already on the wanted list (coming soon), or an artist already followed.
     pub wanted: bool,
     /// The caller's own open request for it.
     pub request_id: Option<i64>,
@@ -45,9 +48,9 @@ pub struct RequestCandidate {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewRequest {
-    /// `movie`, `show` or `album`.
+    /// `movie`, `show`, `album` or `artist`.
     pub kind: String,
-    /// TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums).
+    /// TMDB id (movies), TVmaze id (shows), MusicBrainz release-group id (albums) or artist id (artists).
     pub provider_id: String,
     /// Optional note for the admins, up to 1000 characters.
     pub message: Option<String>,
@@ -72,7 +75,7 @@ pub struct TitleRequest {
     /// The requester's display name.
     pub user_name: String,
     pub user_avatar_url: Option<String>,
-    /// `movie`, `show` or `album`.
+    /// `movie`, `show`, `album` or `artist`.
     pub kind: String,
     pub provider_id: String,
     pub title: String,
@@ -105,7 +108,7 @@ pub struct AcceptRequest {
     pub library_id: Option<i64>,
     /// Default: the library's profile.
     pub quality_profile_id: Option<i64>,
-    /// `all` (default), `future` (shows) or `none`.
+    /// `all` (default), `future` (shows, artists: what comes out from now on) or `none` (not artists).
     pub monitor: Option<String>,
 }
 
@@ -174,6 +177,35 @@ fn require_requests(current: &CurrentUser) -> Result<(), ApiError> {
     Ok(())
 }
 
+fn check_request_kind(kind: &str) -> Result<(), ApiError> {
+    if kind == "artist" {
+        return Ok(());
+    }
+    check_kind(kind)
+        .map_err(|_| ApiError::BadRequest("kind must be movie, show, album or artist".into()))
+}
+
+/// The title or artist a request names, from its provider.
+async fn named(state: &AppState, kind: &str, provider_id: &str) -> Result<Matched, ApiError> {
+    if kind != "artist" {
+        return Ok(wanted::lookup(state, kind, provider_id).await?.0);
+    }
+    musicbrainz::artist(&state.metadata.http, provider_id)
+        .await
+        .map_err(provider_error)?
+        .ok_or_else(|| ApiError::BadRequest("the provider has no artist with this id".into()))
+}
+
+/// The followed artist with this MusicBrainz id.
+async fn followed(state: &AppState, mbid: &str) -> Result<Option<i64>, ApiError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM monitored_artists WHERE mbid = ?")
+            .bind(mbid)
+            .fetch_optional(&state.db)
+            .await?,
+    )
+}
+
 fn changed(state: &AppState, id: i64) {
     state
         .events
@@ -205,7 +237,12 @@ pub async fn search(
     ApiQuery(query): ApiQuery<CandidateQuery>,
 ) -> Result<Json<Vec<RequestCandidate>>, ApiError> {
     require_requests(&current)?;
-    let found = wanted::search_titles(&state, &query.kind, &query.q).await?;
+    check_request_kind(&query.kind)?;
+    let found = if query.kind == "artist" {
+        wanted::search_artists(&state, &query.q).await?
+    } else {
+        wanted::search_titles(&state, &query.kind, &query.q).await?
+    };
     let mut out = Vec::with_capacity(found.len());
     let provider = provider(&query.kind);
     for d in found {
@@ -258,7 +295,7 @@ pub async fn create(
     ApiJson(body): ApiJson<NewRequest>,
 ) -> Result<(StatusCode, Json<TitleRequest>), ApiError> {
     require_requests(&current)?;
-    check_kind(&body.kind)?;
+    check_request_kind(&body.kind)?;
     let provider_id = body.provider_id.trim();
     if provider_id.is_empty() {
         return Err(ApiError::BadRequest("provider_id is required".into()));
@@ -285,7 +322,7 @@ pub async fn create(
     if here {
         return Err(ApiError::Conflict("it's already in your library".into()));
     }
-    let (matched, _) = wanted::lookup(&state, &body.kind, provider_id).await?;
+    let matched = named(&state, &body.kind, provider_id).await?;
     let id: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "INSERT INTO requests (user_id, kind, provider, provider_id, title, year, artist, poster_url, message, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
@@ -309,9 +346,25 @@ pub async fn create(
         }
     })?;
 
-    let already_wanted = wanted_id(&state, &body.kind, &matched.provider_id).await?;
-    if let Some(wanted) = already_wanted {
-        mark_accepted(&state, id, wanted, None).await?;
+    if body.kind == "artist" {
+        if followed(&state, &matched.provider_id).await?.is_some() {
+            mark_accepted(&state, id, None, None).await?;
+        } else if permission(&current) == RequestPermission::Auto
+            && let Some(library) = default_library(&state, "artist").await?
+        {
+            follow_artist(
+                &state,
+                &matched.provider_id,
+                &matched.title,
+                library,
+                "all",
+                None,
+            )
+            .await?;
+            mark_accepted(&state, id, None, Some(current.user.id)).await?;
+        }
+    } else if let Some(wanted) = wanted_id(&state, &body.kind, &matched.provider_id).await? {
+        mark_accepted(&state, id, Some(wanted), None).await?;
     } else if permission(&current) == RequestPermission::Auto {
         // Without a library of that kind it waits for an admin, who can add one first.
         if let Some(library) = default_library(&state, &body.kind).await? {
@@ -325,7 +378,7 @@ pub async fn create(
             )
             .await?;
             state.monitor.request(&state, Job::Entry(wanted));
-            mark_accepted(&state, id, wanted, Some(current.user.id)).await?;
+            mark_accepted(&state, id, Some(wanted), Some(current.user.id)).await?;
         }
     }
     changed(&state, id);
@@ -336,7 +389,7 @@ pub async fn create(
 async fn default_library(state: &AppState, kind: &str) -> Result<Option<i64>, ApiError> {
     let library_kind = match kind {
         "movie" => "movies",
-        "album" => "music",
+        "album" | "artist" => "music",
         _ => "shows",
     };
     Ok(
@@ -350,7 +403,7 @@ async fn default_library(state: &AppState, kind: &str) -> Result<Option<i64>, Ap
 async fn mark_accepted(
     state: &AppState,
     id: i64,
-    wanted_id: i64,
+    wanted_id: Option<i64>,
     by: Option<i64>,
 ) -> Result<(), ApiError> {
     sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -428,22 +481,54 @@ pub async fn accept(
     ApiJson(body): ApiJson<AcceptRequest>,
 ) -> Result<Json<TitleRequest>, ApiError> {
     let (kind, provider_id) = pending(&state, id).await?;
+    let library = match body.library_id {
+        Some(library) => Some(library),
+        None => default_library(&state, &kind).await?,
+    };
+    let no_library = || {
+        ApiError::BadRequest(format!(
+            "add a {} library first",
+            match kind.as_str() {
+                "movie" => "Movies",
+                "album" | "artist" => "Music",
+                _ => "TV Shows",
+            }
+        ))
+    };
+    if kind == "artist" {
+        let monitor = body.monitor.as_deref().unwrap_or("all");
+        if !matches!(monitor, "all" | "future") {
+            return Err(ApiError::BadRequest(
+                "an artist's monitor is all or future".into(),
+            ));
+        }
+        if let Some(profile) = body.quality_profile_id {
+            crate::api::quality_profiles::find(&state, profile).await?;
+        }
+        if followed(&state, &provider_id).await?.is_none() {
+            let name: String = sqlx::query_scalar("SELECT title FROM requests WHERE id = ?")
+                .bind(id)
+                .fetch_one(&state.db)
+                .await?;
+            follow_artist(
+                &state,
+                &provider_id,
+                &name,
+                library.ok_or_else(no_library)?,
+                monitor,
+                body.quality_profile_id,
+            )
+            .await?;
+        }
+        mark_accepted(&state, id, None, Some(current.user.id)).await?;
+        changed(&state, id);
+        crate::notify::sources::request_decided(&state, id).await;
+        return Ok(Json(find(&state, &current, id).await?));
+    }
     let wanted = match wanted_id(&state, &kind, &provider_id).await? {
         Some(existing) => existing,
         None => {
-            let library = match body.library_id {
-                Some(library) => library,
-                None => default_library(&state, &kind).await?.ok_or_else(|| {
-                    ApiError::BadRequest(format!(
-                        "add a {} library first",
-                        match kind.as_str() {
-                            "movie" => "Movies",
-                            "album" => "Music",
-                            _ => "TV Shows",
-                        }
-                    ))
-                })?,
-            };
+            let library = library.ok_or_else(no_library)?;
             let monitor = body.monitor.as_deref().unwrap_or("all");
             let wanted = wanted::create_entry(
                 &state,
@@ -460,7 +545,7 @@ pub async fn accept(
             wanted
         }
     };
-    mark_accepted(&state, id, wanted, Some(current.user.id)).await?;
+    mark_accepted(&state, id, Some(wanted), Some(current.user.id)).await?;
     changed(&state, id);
     crate::notify::sources::request_decided(&state, id).await;
     Ok(Json(find(&state, &current, id).await?))

@@ -112,7 +112,7 @@ export async function findCommands(ctx: Ctx, q: string): Promise<Command[]> {
 /** Titles to ask for, on a server where the person isn't an admin. */
 async function requestCandidates(server: CatalogServer, q: string): Promise<Command[]> {
   const lists = await Promise.all(
-    REQUEST_KINDS.map((kind) =>
+    [...REQUEST_KINDS, 'artist' as const].map((kind) =>
       unwrap(server.api.GET('/api/v1/requests/search', { params: { query: { kind, q } } })).then(
         (found) =>
           found

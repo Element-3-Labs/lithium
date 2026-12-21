@@ -9,11 +9,12 @@ export const canRequest = (user: User | null | undefined) => !!user && (ADMIN.in
 /** Whether what they ask for is added at once, without an admin's answer. */
 export const addsDirectly = (user: User | null | undefined) => !!user && (ADMIN.includes(user.role) || user.requests === 'auto')
 
-export type RequestKind = 'movie' | 'show' | 'album'
+export type RequestKind = 'movie' | 'show' | 'album' | 'artist'
 export const REQUEST_KINDS: { value: RequestKind; label: string; noun: string }[] = [
   { value: 'movie', label: 'Movies', noun: 'movie' },
   { value: 'show', label: 'Shows', noun: 'show' },
-  { value: 'album', label: 'Music', noun: 'album' },
+  { value: 'album', label: 'Albums', noun: 'album' },
+  { value: 'artist', label: 'Artists', noun: 'artist' },
 ]
 
 /** What each state means to the requester, and its colour. */

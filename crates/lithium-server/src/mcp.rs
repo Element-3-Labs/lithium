@@ -160,14 +160,14 @@ pub(crate) fn tools() -> Vec<Value> {
         ),
         tool(
             "find_to_request",
-            "Find a movie, show or album to ask for, and whether it's already here or coming. Read.",
-            json!({ "kind": text("movie, show or album"), "query": text("Its title") }),
+            "Find a movie, show, album or artist to ask for, and whether it's already here or coming. Read.",
+            json!({ "kind": text("movie, show, album or artist"), "query": text("Its title or name") }),
             &["kind", "query"],
         ),
         tool(
             "request_title",
-            "Ask for a movie, show or album the server doesn't have (use find_to_request for its provider_id). Control.",
-            json!({ "kind": text("movie, show or album"), "provider_id": text("From find_to_request"), "message": text("A note for the admins") }),
+            "Ask for a movie, show, album or artist the server doesn't have (use find_to_request for its provider_id). Control.",
+            json!({ "kind": text("movie, show, album or artist"), "provider_id": text("From find_to_request"), "message": text("A note for the admins") }),
             &["kind", "provider_id"],
         ),
         tool(

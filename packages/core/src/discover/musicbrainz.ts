@@ -133,7 +133,7 @@ export async function albumOrArtist(mbid: string): Promise<Detail | null> {
     poster: albums[0] ? cover(albums[0].providerId) : null,
     genres: (artist.genres ?? []).map((g) => g.name),
     artist: null,
-    request: null,
+    request: { kind: 'artist', providerId: id },
     albums,
   }
 }

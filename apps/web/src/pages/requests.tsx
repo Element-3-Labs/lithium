@@ -96,7 +96,7 @@ export default function Page() {
       <header className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">Requests</h1>
         <p className="max-w-2xl text-muted-foreground">
-          Ask for a movie, a show or an album that isn’t here yet.{' '}
+          Ask for a movie, a show, an album or an artist that isn’t here yet.{' '}
           {addsDirectly(server) ? 'What you ask for is added and downloaded right away.' : 'An admin of the server accepts it, then it’s downloaded for you.'}
         </p>
       </header>
@@ -143,8 +143,8 @@ export default function Page() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             required
-            aria-label={kind === 'album' ? 'Album or artist' : `${noun} title`}
-            placeholder={{ movie: 'A movie’s title', show: 'A show’s name', album: 'An album or an artist' }[kind]}
+            aria-label={kind === 'album' ? 'Album or artist' : kind === 'artist' ? 'Artist’s name' : `${noun} title`}
+            placeholder={{ movie: 'A movie’s title', show: 'A show’s name', album: 'An album or an artist', artist: 'An artist or a band' }[kind]}
             className="h-11"
           />
           <Button type="submit" size="lg" disabled={searching}>

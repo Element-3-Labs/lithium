@@ -155,7 +155,7 @@ pub fn check_kind(kind: &str) -> Result<(), ApiError> {
 pub fn provider(kind: &str) -> &'static str {
     match kind {
         "movie" => "tmdb",
-        "album" => "musicbrainz",
+        "album" | "artist" => "musicbrainz",
         _ => "tvmaze",
     }
 }
@@ -179,7 +179,7 @@ async fn tmdb_key(state: &AppState) -> Result<(String, String), ApiError> {
     Ok((key, settings.language))
 }
 
-fn provider_error(e: anyhow::Error) -> ApiError {
+pub(crate) fn provider_error(e: anyhow::Error) -> ApiError {
     ApiError::Rejected(
         StatusCode::BAD_GATEWAY,
         format!("the provider can't be reached: {e:#}"),
@@ -314,7 +314,7 @@ pub async fn discover(
 }
 
 /// Artists matching `q` on MusicBrainz, each noting whether it is already monitored.
-async fn search_artists(state: &AppState, q: &str) -> Result<Vec<Discovered>, ApiError> {
+pub(crate) async fn search_artists(state: &AppState, q: &str) -> Result<Vec<Discovered>, ApiError> {
     let q = q.trim();
     if q.is_empty() {
         return Err(ApiError::BadRequest("q is required".into()));

@@ -15,10 +15,11 @@ sections:
     body: The calendar lists upcoming releases and episodes, for your libraries or for everything coming out, filtered by genre or network. Ask for a title right from it. On Home, Coming this week marks each title with its day, and shows your libraries or everything coming out with one switch.
     diagram: CalendarWeek
   - heading: Requests from the household
-    body: Anyone can ask for a movie, a show or an album. Admins approve in one step, choosing the library and quality, and the title appears on the person's Home as Now available.
+    body: Anyone can ask for a movie, a show, an album or an artist. Admins approve in one step, choosing the library and quality, and the title appears on the person's Home as Now available.
     points:
       - Choose who may ask, and whose requests go through on their own
       - Everyone sees their own requests and where they stand
+      - Ask for an artist and get their albums, and the new ones as they come out
   - heading: A Home that's yours
     body: Continue watching, Next up, Recently added, Top listened, Rediscover, Coming this week, playlists and library shelves. Choose the rows and what goes in them.
     points:

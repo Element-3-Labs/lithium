@@ -71,8 +71,8 @@ export type Detail = {
   imdb?: string | null
   cast: CastMember[]
   artist: string | null
-  /** What `POST /requests` takes; none for artists (their albums are asked for). */
-  request: { kind: 'movie' | 'show' | 'album'; providerId: string } | null
+  /** What `POST /requests` takes: an artist asked for is followed for their albums. */
+  request: { kind: 'movie' | 'show' | 'album' | 'artist'; providerId: string } | null
   /** (country, certification) pairs; empty when unknown. */
   ratings: [string, string][]
   /** Artists: their albums and EPs, newest first. */

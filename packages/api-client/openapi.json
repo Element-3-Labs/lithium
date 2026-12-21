@@ -17114,7 +17114,7 @@
           {
             "name": "kind",
             "in": "query",
-            "description": "`movie`, `show` or `album`.",
+            "description": "`movie`, `show`, `album` or `artist`.",
             "required": true,
             "schema": {
               "type": "string"
@@ -22503,7 +22503,7 @@
               "string",
               "null"
             ],
-            "description": "`all` (default), `future` (shows) or `none`."
+            "description": "`all` (default), `future` (shows, artists: what comes out from now on) or `none` (not artists)."
           },
           "quality_profile_id": {
             "type": [
@@ -32512,7 +32512,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`movie`, `show` or `album`."
+            "description": "`movie`, `show`, `album` or `artist`."
           },
           "message": {
             "type": [
@@ -32523,7 +32523,7 @@
           },
           "provider_id": {
             "type": "string",
-            "description": "TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums)."
+            "description": "TMDB id (movies), TVmaze id (shows), MusicBrainz release-group id (albums) or artist id (artists)."
           }
         }
       },
@@ -35648,7 +35648,7 @@
           },
           "wanted": {
             "type": "boolean",
-            "description": "Already on the wanted list (coming soon)."
+            "description": "Already on the wanted list (coming soon), or an artist already followed."
           },
           "year": {
             "type": [
@@ -38341,7 +38341,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`movie`, `show` or `album`."
+            "description": "`movie`, `show`, `album` or `artist`."
           },
           "message": {
             "type": [

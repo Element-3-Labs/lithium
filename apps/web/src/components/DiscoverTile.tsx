@@ -44,7 +44,7 @@ export default function DiscoverTile({
   const actions: MenuAction[] = [
     { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
     // A stream doesn't stop asking for a copy of one's own.
-    ...(!here && !(request && request !== 'refused') && askable && title.kind !== 'artist' ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
+    ...(!here && !(request && request !== 'refused') && askable ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
     ...(!here && !stream
       ? streamTargets.map((library) => ({
           label: `Add to ${library.name}`,

@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { isAdminOf, type ServerEntry } from './servers'
 
-export type RequestKind = 'movie' | 'show' | 'album'
+export type RequestKind = 'movie' | 'show' | 'album' | 'artist'
 
 /** Whether the person may ask for titles on this server (admins always may). */
 export const canRequest = (server: ServerEntry) => isAdminOf(server) || (!!server.user && server.user.requests !== 'none')
@@ -12,7 +12,8 @@ export const addsDirectly = (server: ServerEntry | undefined) => !!server && (is
 export const REQUEST_KINDS: { value: RequestKind; label: string; noun: string }[] = [
   { value: 'movie', label: 'Movies', noun: 'movie' },
   { value: 'show', label: 'Shows', noun: 'show' },
-  { value: 'album', label: 'Music', noun: 'album' },
+  { value: 'album', label: 'Albums', noun: 'album' },
+  { value: 'artist', label: 'Artists', noun: 'artist' },
 ]
 
 /** What each state means to the requester, and its color. */

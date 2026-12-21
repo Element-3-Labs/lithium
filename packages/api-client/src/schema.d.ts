@@ -6057,7 +6057,7 @@ export interface components {
              * @description Default: the first library of the title's kind.
              */
             library_id?: number | null;
-            /** @description `all` (default), `future` (shows) or `none`. */
+            /** @description `all` (default), `future` (shows, artists: what comes out from now on) or `none` (not artists). */
             monitor?: string | null;
             /**
              * Format: int64
@@ -9572,11 +9572,11 @@ export interface components {
             rules?: null | components["schemas"]["SmartRules"];
         };
         NewRequest: {
-            /** @description `movie`, `show` or `album`. */
+            /** @description `movie`, `show`, `album` or `artist`. */
             kind: string;
             /** @description Optional note for the admins, up to 1000 characters. */
             message?: string | null;
-            /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
+            /** @description TMDB id (movies), TVmaze id (shows), MusicBrainz release-group id (albums) or artist id (artists). */
             provider_id: string;
         };
         NewScanHook: {
@@ -10663,7 +10663,7 @@ export interface components {
              */
             request_id?: number | null;
             title: string;
-            /** @description Already on the wanted list (coming soon). */
+            /** @description Already on the wanted list (coming soon), or an artist already followed. */
             wanted: boolean;
             /** Format: int64 */
             year?: number | null;
@@ -11593,7 +11593,7 @@ export interface components {
              * @description The library item once it's here and the caller can see it.
              */
             item_id?: number | null;
-            /** @description `movie`, `show` or `album`. */
+            /** @description `movie`, `show`, `album` or `artist`. */
             kind: string;
             message?: string | null;
             poster_url?: string | null;
@@ -24325,7 +24325,7 @@ export interface operations {
     request_candidates: {
         parameters: {
             query: {
-                /** @description `movie`, `show` or `album`. */
+                /** @description `movie`, `show`, `album` or `artist`. */
                 kind: string;
                 q: string;
             };

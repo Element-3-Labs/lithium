@@ -53,7 +53,13 @@ export default function RequestDialog({
       <DialogContent className="p-8 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="text-xl">Request to add {candidate.title}</DialogTitle>
-          <DialogDescription>{direct ? 'It goes on the wanted list and downloads when found.' : 'An admin of the server sees your request and answers it.'}</DialogDescription>
+          <DialogDescription>
+            {direct
+              ? kind === 'artist'
+                ? 'Their albums go on the wanted list and download when found, and new ones as they come out.'
+                : 'It goes on the wanted list and downloads when found.'
+              : 'An admin of the server sees your request and answers it.'}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex items-start gap-5">
           <RequestCover url={candidate.poster_url} kind={kind} className="w-24" />

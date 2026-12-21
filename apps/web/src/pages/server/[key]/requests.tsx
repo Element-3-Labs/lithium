@@ -22,9 +22,11 @@ import { LIBRARY_KIND, type WantedKind } from '@/lib/wanted'
 import Choice from '@/components/Choice'
 
 type TitleRequest = Schemas['TitleRequest']
-const NOUN: Record<string, string> = { movie: 'Movie', show: 'Show', album: 'Album' }
+const NOUN: Record<string, string> = { movie: 'Movie', show: 'Show', album: 'Album', artist: 'Artist' }
+/** The library kind a request goes to: an artist's albums go to music. */
+const wantedKind = (kind: string) => (kind === 'artist' ? 'album' : kind) as WantedKind
 
-/** What people asked for on this server: accept (it becomes wanted) or refuse with a reason. */
+/** What people asked for on this server: accept (it becomes wanted, an artist followed) or refuse with a reason. */
 export default function Page() {
   useTitle('Requests · Lithium')
   const key = useServerKey()
@@ -156,10 +158,10 @@ export default function Page() {
   )
 }
 
-/** Accept with a chosen library, quality and (shows) episodes. */
+/** Accept with a chosen library, quality and (shows) episodes or (artists) albums. */
 function AcceptDialog({ request, onClose, onDone }: { request: TitleRequest; onClose: () => void; onDone: () => void }) {
   const key = useServerKey()
-  const libraries = useLibraries().libraries.filter((l) => l.server === key && l.kind === LIBRARY_KIND[request.kind as WantedKind])
+  const libraries = useLibraries().libraries.filter((l) => l.server === key && l.kind === LIBRARY_KIND[wantedKind(request.kind)])
   const [libraryId, setLibraryId] = useState<number | null>(libraries[0]?.id ?? null)
   const [profiles, setProfiles] = useState<Schemas['QualityProfile'][]>([])
   const [profileId, setProfileId] = useState<number | null>(null)
@@ -201,7 +203,9 @@ function AcceptDialog({ request, onClose, onDone }: { request: TitleRequest; onC
       <DialogContent className="p-8 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl">Accept {request.title}</DialogTitle>
-          <DialogDescription>It goes on the wanted list for {request.user_name}.</DialogDescription>
+          <DialogDescription>
+            {request.kind === 'artist' ? `Their albums go on the wanted list for ${request.user_name}, and new ones as they come out.` : `It goes on the wanted list for ${request.user_name}.`}
+          </DialogDescription>
         </DialogHeader>
         <form
           id="accept-form"
@@ -214,7 +218,7 @@ function AcceptDialog({ request, onClose, onDone }: { request: TitleRequest; onC
           <div className="flex flex-col gap-2">
             <Label htmlFor="accept-library">Library</Label>
             {!libraries.length ? (
-              <p className="text-sm text-danger">Add a {{ movie: 'Movies', show: 'TV Shows', album: 'Music' }[request.kind as WantedKind]} library first.</p>
+              <p className="text-sm text-danger">Add a {{ movie: 'Movies', show: 'TV Shows', album: 'Music' }[wantedKind(request.kind)]} library first.</p>
             ) : (
               <Choice id="accept-library" value={String(libraryId ?? '')} onChange={(v) => setLibraryId(Number(v))} options={libraries.map((l) => ({ value: String(l.id), label: l.name }))} />
             )}
@@ -239,6 +243,20 @@ function AcceptDialog({ request, onClose, onDone }: { request: TitleRequest; onC
                   { value: 'all', label: 'All episodes' },
                   { value: 'future', label: 'Only new episodes, from now on' },
                   { value: 'none', label: 'None for now' },
+                ]}
+              />
+            </div>
+          )}
+          {request.kind === 'artist' && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="accept-monitor">Albums to get</Label>
+              <Choice
+                id="accept-monitor"
+                value={monitor}
+                onChange={(v) => setMonitor(v as typeof monitor)}
+                options={[
+                  { value: 'all', label: 'All their albums' },
+                  { value: 'future', label: 'Only new albums, from now on' },
                 ]}
               />
             </div>

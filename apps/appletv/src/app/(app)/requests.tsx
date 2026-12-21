@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useFocusEffect } from 'expo-router'
-import { Disc3, Film, Search, Tv } from 'lucide-react-native'
+import { Disc3, Film, MicVocal, Search, Tv } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
@@ -20,7 +20,7 @@ import { colors, px, radius, space, type } from '@/theme'
 type Candidate = Schemas['RequestCandidate']
 type TitleRequest = Schemas['TitleRequest']
 
-const PLACEHOLDER: Record<RequestKind, string> = { movie: 'A movie’s title', show: 'A show’s name', album: 'An album or an artist' }
+const PLACEHOLDER: Record<RequestKind, string> = { movie: 'A movie’s title', show: 'A show’s name', album: 'An album or an artist', artist: 'An artist or a band' }
 
 /**
  * Requests (web pages/requests.tsx in TV mode): ask the server for a movie, a show or an album, and follow
@@ -103,7 +103,7 @@ function Ask({ servers, onServer }: { servers: { key: string; name: string }[]; 
         <View style={{ gap: space[2] }}>
           <PageTitle>Requests</PageTitle>
           <Text style={[type.body, { maxWidth: px(672), color: colors.muted }]}>
-            Ask for a movie, a show or an album that isn’t here yet. {addsDirectly(user) ? 'What you ask for is added and downloaded right away.' : 'An admin of the server accepts it, then it’s downloaded for you.'}
+            Ask for a movie, a show, an album or an artist that isn’t here yet. {addsDirectly(user) ? 'What you ask for is added and downloaded right away.' : 'An admin of the server accepts it, then it’s downloaded for you.'}
           </Text>
         </View>
 
@@ -131,7 +131,7 @@ function Ask({ servers, onServer }: { servers: { key: string; name: string }[]; 
           </View>
           </View>
           <View style={{ maxWidth: px(672), flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
-            <SearchField value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} label={kind === 'album' ? 'Album or artist' : `${noun} title`} placeholder={PLACEHOLDER[kind]} width={px(520)} />
+            <SearchField value={query} onChangeText={setQuery} onSubmitEditing={() => void search()} label={kind === 'album' ? 'Album or artist' : kind === 'artist' ? 'Artist’s name' : `${noun} title`} placeholder={PLACEHOLDER[kind]} width={px(520)} />
             <Button large primary label="Search" disabled={searching || !query.trim()} icon={<Search size={px(16)} color={theme.accentForeground} />} onPress={() => void search()} />
           </View>
           <View accessibilityState={{ busy: searching }}>
@@ -185,12 +185,12 @@ function Ask({ servers, onServer }: { servers: { key: string; name: string }[]; 
   )
 }
 
-/** A requested title's poster (or album cover), with an icon when there's none (web RequestCover). */
+/** A requested title's poster (an album's cover, an artist's picture), with an icon when there's none (web RequestCover). */
 function RequestCover({ url, kind, width }: { url?: string | null; kind: string; width: number }) {
   const theme = useTheme()
-  const Icon = kind === 'album' ? Disc3 : kind === 'show' ? Tv : Film
+  const Icon = kind === 'artist' ? MicVocal : kind === 'album' ? Disc3 : kind === 'show' ? Tv : Film
   return (
-    <View style={{ width, aspectRatio: kind === 'album' ? 1 : 2 / 3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: radius.md, backgroundColor: theme.surfaceRaised }}>
+    <View style={{ width, aspectRatio: kind === 'album' || kind === 'artist' ? 1 : 2 / 3, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: kind === 'artist' ? width / 2 : radius.md, backgroundColor: theme.surfaceRaised }}>
       {url ? <AuthImage path={url} width={width} style={{ width: '100%', height: '100%' }} /> : <Icon size={px(20)} color={colors.muted} />}
     </View>
   )

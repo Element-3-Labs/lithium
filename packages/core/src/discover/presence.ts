@@ -21,7 +21,7 @@ export function presenceQuery(title: Found): Record<string, string> | null {
 }
 
 /** The request a tile stands for, when its id is the one requests use (not TMDB shows: TVmaze). */
-export const requestKey = (t: Found) => (t.ref.startsWith('thetvdb-') || t.kind === 'artist' ? null : `${t.kind} ${t.providerId}`)
+export const requestKey = (t: Found) => (t.ref.startsWith('thetvdb-') ? null : `${t.kind} ${t.providerId}`)
 
 /** What a tile shows for a title, given how it's had and the person's request for it. */
 export function tileStatus<R>(has: Presence | undefined, request: R | undefined) {

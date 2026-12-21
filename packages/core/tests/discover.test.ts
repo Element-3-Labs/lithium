@@ -300,10 +300,10 @@ describe('tile status', () => {
     expect(presenceQuery(found('tvmaze-1', 'show', { thetvdb: '81189' }))).toEqual({ kind: 'show', tvmaze: '1', thetvdb: '81189' })
     expect(presenceQuery(found('s-abc-12'))).toBeNull()
   })
-  it('keys requests by the id they use: not TMDB shows (TVmaze) nor artists', () => {
+  it('keys requests by the id they use: not TMDB shows (TVmaze)', () => {
     expect(requestKey(found('tmdb-603'))).toBe('movie 603')
     expect(requestKey(found('thetvdb-81189', 'show'))).toBeNull()
-    expect(requestKey(found('mb-a1', 'artist'))).toBeNull()
+    expect(requestKey(found('mbartist-a1', 'artist'))).toBe('artist a1')
   })
   it('says here for an own copy (watched or not), stream for a streaming copy', () => {
     expect(tileStatus('watched', undefined)).toEqual({ here: true, watched: true, request: undefined, stream: undefined })

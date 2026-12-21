@@ -34,7 +34,7 @@ export function useTitleActions(title: Found, { here, request, stream }: TileSta
   return [
     { label: 'Open', icon: ExternalLink, onSelect: () => openTitle(title.ref) },
     // A stream doesn't stop asking for a copy of one's own.
-    ...(!here && !asked && canRequest(user) && title.kind !== 'artist' ? [{ label: 'Request to add', icon: Inbox, onSelect: () => openTitle(title.ref, 'request') }] : []),
+    ...(!here && !asked && canRequest(user) ? [{ label: 'Request to add', icon: Inbox, onSelect: () => openTitle(title.ref, 'request') }] : []),
     ...(!here && !stream ? streamTargets(libraries, title.kind).map((library) => ({ label: `Add to ${library.name}`, icon: Radio, onSelect: () => openTitle(title.ref, 'stream', library.id) })) : []),
   ]
 }

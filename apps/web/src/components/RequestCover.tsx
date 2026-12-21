@@ -1,11 +1,11 @@
 import { providerImage } from '@lithium/core'
-import { Disc3, Film, Tv } from 'lucide-react'
+import { Disc3, Film, MicVocal, Tv } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-/** A requested title's poster (or album cover), with an icon when there's none. */
+/** A requested title's poster (an album's cover, an artist's picture), with an icon when there's none. */
 export default function RequestCover({ url, kind, className }: { url?: string | null; kind: string; className?: string }) {
-  const shape = kind === 'album' ? 'aspect-square' : 'aspect-[2/3]'
-  const Icon = kind === 'album' ? Disc3 : kind === 'show' ? Tv : Film
+  const shape = kind === 'artist' ? 'aspect-square !rounded-full' : kind === 'album' ? 'aspect-square' : 'aspect-[2/3]'
+  const Icon = kind === 'artist' ? MicVocal : kind === 'album' ? Disc3 : kind === 'show' ? Tv : Film
   return url ? (
     <img
       src={providerImage(url, 154)}

@@ -2844,3 +2844,117 @@ async fn finished_entries_leave_the_list() {
         "its download stays, unlinked"
     );
 }
+
+#[tokio::test]
+async fn an_artist_asked_for_is_followed_once_accepted() {
+    let f = fixture(true).await;
+    let (_, ana) = create_user(&f.app, &f.token, "ana", "user").await;
+    let as_ana = |method: Method, uri: &str, body: Option<Value>| {
+        let (app, uri) = (f.app.clone(), uri.to_owned());
+        let token = ana.clone();
+        async move {
+            let response = call(&app, method, &uri, Some(&token), body).await;
+            let status = response.status();
+            let text = common::text(response).await;
+            (
+                status,
+                serde_json::from_str::<Value>(&text).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let (status, found) = as_ana(
+        Method::GET,
+        "/api/v1/requests/search?kind=artist&q=Sia",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(
+        (
+            &found[0]["provider_id"],
+            &found[0]["title"],
+            &found[0]["wanted"]
+        ),
+        (&json!("a-sia"), &json!("Sia"), &json!(false))
+    );
+    let (status, _) = as_ana(
+        Method::GET,
+        "/api/v1/requests/search?kind=planet&q=Sia",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let ask = |provider_id: &str| {
+        as_ana(
+            Method::POST,
+            "/api/v1/requests",
+            Some(json!({ "kind": "artist", "provider_id": provider_id })),
+        )
+    };
+    let (status, _) = ask("a-nobody").await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "MusicBrainz has no such artist"
+    );
+    // It waits for an admin: nobody is followed yet.
+    let (status, asked) = ask("a-sia").await;
+    assert_eq!(status, StatusCode::CREATED, "{asked}");
+    assert_eq!(
+        (&asked["kind"], &asked["title"], &asked["state"]),
+        (&json!("artist"), &json!("Sia"), &json!("pending"))
+    );
+    let (status, _) = ask("a-sia").await;
+    assert_eq!(status, StatusCode::CONFLICT, "asked for already");
+    let followed = || async {
+        sqlx::query_as::<_, (String, String, i64)>(
+            "SELECT mbid, monitor, library_id FROM monitored_artists",
+        )
+        .fetch_all(&f.state.db)
+        .await
+        .unwrap()
+    };
+    assert!(followed().await.is_empty());
+
+    // Accepted: the artist is followed in the music library, as the admin chose.
+    let accept = format!("/api/v1/requests/{}/accept", asked["id"]);
+    let (status, _) = f
+        .send(Method::POST, &accept, Some(json!({ "monitor": "none" })))
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "an artist is followed for all or future albums"
+    );
+    let (status, accepted) = f
+        .send(Method::POST, &accept, Some(json!({ "monitor": "future" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["state"], "accepted");
+    assert_eq!(
+        followed().await,
+        vec![("a-sia".to_owned(), "future".to_owned(), f.music)]
+    );
+    f.state.monitor.wait_idle().await;
+
+    // Someone asking for an artist already followed is accepted at once.
+    let (_, ben) = create_user(&f.app, &f.token, "ben", "user").await;
+    let response = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/requests",
+        Some(&ben),
+        Some(json!({ "kind": "artist", "provider_id": "a-sia" })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(json(response).await["state"], "accepted");
+    let (_, found) = as_ana(
+        Method::GET,
+        "/api/v1/requests/search?kind=artist&q=Sia",
+        None,
+    )
+    .await;
+    assert_eq!(found[0]["wanted"], true);
+}

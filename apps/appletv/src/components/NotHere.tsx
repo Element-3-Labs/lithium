@@ -3,7 +3,7 @@ import { formatRuntime, isCurrent, isoDay, mergeScores, parseRef, previewEntry, 
 import type { Detail, Found } from '@lithium/core/src/discover/cache'
 import { titleDetail } from '@lithium/core/src/discover/detail'
 import { type Href, router } from 'expo-router'
-import { Disc3, Film, Inbox, ListEnd, ListPlus, Play, Radio, Shuffle, Tv } from 'lucide-react-native'
+import { Disc3, Film, Inbox, ListEnd, ListPlus, MicVocal, Play, Radio, Shuffle, Tv } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Description } from '@/components/Description'
@@ -29,7 +29,7 @@ import { TrackList } from './title/TrackList'
 import { Button, Dialog, ErrorText, Input, styles as ui, TextButton } from './ui'
 
 type TitleRequest = Schemas['TitleRequest']
-export type Asking = { kind: 'movie' | 'show' | 'album'; provider_id: string; title: string; year?: number | null; artist?: string | null; overview?: string | null; poster_url?: string | null }
+export type Asking = { kind: 'movie' | 'show' | 'album' | 'artist'; provider_id: string; title: string; year?: number | null; artist?: string | null; overview?: string | null; poster_url?: string | null }
 
 const askingFor = (detail: Detail): Asking => ({ kind: detail.request!.kind, provider_id: detail.request!.providerId, title: detail.title, year: detail.year, artist: detail.artist, overview: detail.overview, poster_url: detail.poster })
 
@@ -306,16 +306,22 @@ export function RequestDialog({ candidate, direct, onClose, onSent }: { candidat
     }
   }
   return (
-    <Dialog open onClose={onClose} title={`Request to add ${candidate.title}`} description={direct ? 'It goes on the wanted list and downloads when found.' : 'An admin of the server sees your request and answers it.'} width={px(576)}>
+    <Dialog open onClose={onClose} title={`Request to add ${candidate.title}`} description={
+        direct
+          ? candidate.kind === 'artist'
+            ? 'Their albums go on the wanted list and download when found, and new ones as they come out.'
+            : 'It goes on the wanted list and downloads when found.'
+          : 'An admin of the server sees your request and answers it.'
+      } width={px(576)}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space[5] }}>
-        <View style={{ width: px(96), aspectRatio: candidate.kind === 'album' ? 1 : 2 / 3, borderRadius: radius.md, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>
+        <View style={{ width: px(96), aspectRatio: candidate.kind === 'album' || candidate.kind === 'artist' ? 1 : 2 / 3, borderRadius: candidate.kind === 'artist' ? px(48) : radius.md, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>
           {candidate.poster_url ? (
             <AuthImage path={candidate.poster_url} width={px(96)} style={{ width: '100%', height: '100%' }} />
           ) : (
             // The web's RequestCover: the kind's icon when there's no cover.
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               {(() => {
-                const Icon = candidate.kind === 'album' ? Disc3 : candidate.kind === 'show' ? Tv : Film
+                const Icon = candidate.kind === 'artist' ? MicVocal : candidate.kind === 'album' ? Disc3 : candidate.kind === 'show' ? Tv : Film
                 return <Icon size={px(24)} color={colors.muted} />
               })()}
             </View>

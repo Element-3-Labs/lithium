@@ -28,7 +28,7 @@ export const coverage: Record<string, Coverage> = {
   'Trailers and previews': ['trailer', 'discover'],
   'Pages for everything': ['discover'],
   'Calendar': ['calendar'],
-  'Requests': ['requests', 'discover'],
+  'Requests': ['requests', 'discover', 'artist-requests'],
   'A Home that’s yours': ['home', 'recent-ui'],
   'Original quality first': ['playback-direct', 'playback-converted', 'player'],
   'Play takes the best copy': ['multiserver', 'play-menu'],
