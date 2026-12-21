@@ -26,7 +26,7 @@ export function tmdbKey() {
 
 const ff = (...args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', ...args])
 
-function video(path, seconds, { subtitles = false, hue = 0 } = {}) {
+export function video(path, seconds, { subtitles = false, hue = 0 } = {}) {
   mkdirSync(dirname(path), { recursive: true })
   const input = ['-f', 'lavfi', '-i', `testsrc2=s=640x360:d=${seconds},hue=h=${hue}`, '-f', 'lavfi', '-i', `sine=f=440:d=${seconds}`]
   if (!subtitles) return ff(...input, '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-shortest', path)

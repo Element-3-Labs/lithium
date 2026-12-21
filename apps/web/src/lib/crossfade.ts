@@ -1,16 +1,19 @@
 import { createStore } from '@/lib/store'
 
-/** This device's crossfade: seconds the end of a song overlaps the next (0: none), and whether an album's songs stay gapless. */
-export type Crossfade = { seconds: number; albums: boolean }
+/**
+ * The crossfades: seconds the end of a song overlaps the next (0: none), whether an album's songs
+ * stay gapless, and seconds a video's sound overlaps the next video's (its picture switches at its end).
+ */
+export type Crossfade = { seconds: number; albums: boolean; videos: number }
 
 const KEY = 'lithium-crossfade'
-const DEFAULTS: Crossfade = { seconds: 0, albums: true }
+const DEFAULTS: Crossfade = { seconds: 0, albums: true, videos: 0 }
 
 export function parseCrossfade(raw: string | null): Crossfade {
   try {
     const saved = raw ? (JSON.parse(raw) as Partial<Crossfade>) : {}
-    const seconds = typeof saved.seconds === 'number' && saved.seconds >= 0 ? Math.min(12, Math.round(saved.seconds)) : DEFAULTS.seconds
-    return { seconds, albums: typeof saved.albums === 'boolean' ? saved.albums : DEFAULTS.albums }
+    const within = (value: unknown, fallback: number) => (typeof value === 'number' && value >= 0 ? Math.min(12, Math.round(value)) : fallback)
+    return { seconds: within(saved.seconds, DEFAULTS.seconds), albums: typeof saved.albums === 'boolean' ? saved.albums : DEFAULTS.albums, videos: within(saved.videos, DEFAULTS.videos) }
   } catch {
     return DEFAULTS
   }
@@ -46,6 +49,15 @@ export function crossfadeFor(current: Song, next: Song | undefined, settings: Cr
   if (settings.albums && current.albumId != null && current.albumId === next.albumId) return 0
   const half = (song: Song) => (song.length && song.length > 0 ? song.length / 2 : Infinity)
   return Math.max(0, Math.min(settings.seconds, half(current), half(next)))
+}
+
+type Video = { length?: number | null }
+
+/** Seconds the end of video `current` overlaps `next` (sound only): none without a next one or when it plays again; never more than half of either. */
+export function videoCrossfadeFor(current: Video, next: Video | undefined, settings: Crossfade, again = false): number {
+  if (!next || again || settings.videos <= 0) return 0
+  const half = (video: Video) => (video.length && video.length > 0 ? video.length / 2 : Infinity)
+  return Math.max(0, Math.min(settings.videos, half(current), half(next)))
 }
 
 /** Equal-power volume of a song fading in (0 → 1) at `progress` (0–1); the one fading out is `fadeGain(1 - progress)`. */

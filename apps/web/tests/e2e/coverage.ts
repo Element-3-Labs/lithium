@@ -54,6 +54,7 @@ export const coverage: Record<string, Coverage> = {
   'Equalizer by genre': ['equalizer', 'equalizer-iphone'],
   'Sonic analysis': ['sonic'],
   'Crossfade, gapless albums': ['instant-music'],
+  'Crossfade between videos': ['video-crossfade'],
   'One queue for everything': ['queue'],
   'Synced lyrics': ['now-playing'],
   'Web radio': ['radio'],

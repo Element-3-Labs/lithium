@@ -12,6 +12,7 @@ sections:
       - Pick a lower quality on a slow connection, from 20 Mbps down to 2 Mbps
       - A stream that stops loading opens again where it was, before its buffer runs out
       - At home, the apps stream from the server over your network, not out to the internet and back
+      - Music clips play back to back, their sound crossfading, the picture switching at the end
       - Hardware acceleration where the computer has it
       - Optimized versions for phones or TVs, made ahead of time, so nothing converts while you watch
     shot: player

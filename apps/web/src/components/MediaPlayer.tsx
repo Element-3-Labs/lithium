@@ -45,7 +45,7 @@ import { queueProgress, unreachable } from '@/lib/offline/progress'
 import { noteWatchState } from '@/lib/watchState'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF, serverCurve } from '@/lib/equalizer'
-import { fadeIn, fadeOut } from '@/lib/fader'
+import { fadeIn, fadeOut, fadeOutVideo } from '@/lib/fader'
 import { versionLabel } from '@/lib/sources'
 import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConverted, wholeSong } from '@/lib/nextUp'
 import { appleMobile } from '@/lib/capabilities'
@@ -98,7 +98,7 @@ type Props = {
   nextUpKey?: string
   /** Music, at the end: plays the next song on in this element (see `continueIn`); true when it did. */
   continueIn?: (element: HTMLAudioElement) => boolean
-  /** Music: seconds this song's end overlaps the next (a crossfade); none by default. */
+  /** Seconds this song's (or video's sound) end overlaps the next (a crossfade); none by default. A video's picture stays to its end. */
   crossfade?: number
   /** Music: the queue moved on early, at the start of a crossfade of these seconds. */
   onCrossfade?: (seconds: number) => void
@@ -978,11 +978,18 @@ export default function MediaPlayer(props: Props) {
     const element = media.current
     // A crossfade: the end of this song overlaps the next one, which the queue starts now.
     const overlap = latestProps.current.crossfade ?? 0
-    if (element && overlap > 0 && !handedOff.current && !element.paused && element.duration > 0 && element.duration - element.currentTime <= overlap) {
+    // A converted video lists only what's converted so far: its end is the session's.
+    const end = element instanceof HTMLVideoElement && sessionRef.current?.duration ? sessionRef.current.duration - offset() : element?.duration
+    if (element && end && overlap > 0 && !handedOff.current && !element.paused && end > 0 && end - element.currentTime <= overlap) {
       handedOff.current = true
       const session = sessionRef.current?.session_id
       void report(true)
-      fadeOut(element, element.duration - element.currentTime, () => stop(session))
+      if (element instanceof HTMLVideoElement) {
+        // Its stream goes with its picture, at its end, not with this player.
+        const stream = hls.current
+        hls.current = null
+        fadeOutVideo(element, end - element.currentTime, () => (stream?.destroy(), stop(session)))
+      } else fadeOut(element, element.duration - element.currentTime, () => stop(session))
       latestProps.current.onCrossfade?.(overlap)
       latestProps.current.onEnded?.()
       return

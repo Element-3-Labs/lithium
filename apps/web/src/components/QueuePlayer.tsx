@@ -3,10 +3,10 @@ import { levelGain, unwrap } from '@lithium/core'
 import { readyLeaf } from '@/lib/offline/catalog'
 import { online, reachable } from '@/lib/reachability'
 import { unreachable } from '@/lib/offline/progress'
-import { crossfade, crossfadeFor } from '@/lib/crossfade'
+import { crossfade, crossfadeFor, videoCrossfadeFor } from '@/lib/crossfade'
 import { equalizers, serverCurve } from '@/lib/equalizer'
 import { clearNextUp, continueIn, prepareNext } from '@/lib/nextUp'
-import { playsNatively } from '@/lib/nativePlayer'
+import { playsNatively, twoVideos } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -302,7 +302,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       resumeAt={() => takeRestoredAt(entry.key)}
       gain={entry.item.kind === 'track' ? gainAt(state, state.index, detail) : undefined}
       onPosition={entry.item.kind === 'track' ? (seconds) => (notePosition(entry.key, seconds), seconds > 0 && soundingKey.get() !== entry.key && soundingKey.set(entry.key)) : undefined}
-      crossfade={!appleMobile && entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
+      crossfade={crossfadeInto(state, entry, following)}
       onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
       fadeIn={fadingInto?.key === entry.key ? fadingInto.seconds : undefined}
       onPausedChange={setPaused}
@@ -317,6 +317,19 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       }}
     />
   )
+}
+
+/** A video: one of the queue's that's neither a song nor a station, nor a store preview. */
+const isVideo = (entry: Entry | undefined): entry is Entry => !!entry && !entry.preview && entry.item.kind !== 'track' && entry.item.kind !== 'station'
+
+/** Seconds `entry`'s end overlaps `following`: two songs, or two videos' sound (none into the sleep timer's stop). */
+function crossfadeInto(state: Queue, entry: Entry, following: Entry | undefined): number {
+  if (!following || sleepsAfter(sleepTimer.get(), entry, following)) return 0
+  const again = state.repeat === 'one'
+  if (!appleMobile && entry.item.kind === 'track' && following.item.kind === 'track' && !following.preview)
+    return crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), again)
+  if (isVideo(entry) && isVideo(following) && twoVideos()) return videoCrossfadeFor({ length: entry.item.length }, { length: following.item.length }, crossfade.get(), again)
+  return 0
 }
 
 /** The song the queue moved to at the start of a crossfade, and how long it rises. */

@@ -27,6 +27,7 @@ import { goBack } from '@/lib/back'
 import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { colors } from '@/theme'
+import { VideoFadeLayer } from '@/lib/videoFade'
 
 /**
  * Bare pages (connect, sign-in, profiles) and the player stand alone, as on the web (layout 'bare');
@@ -54,6 +55,7 @@ export default function Layout() {
         <SearchKey />
         <MenuKey />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
+        <VideoFadeLayer />
         <FrameRates />
         <TogetherHost />
         <Splash />

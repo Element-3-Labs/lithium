@@ -1,8 +1,8 @@
-import { AppWindow, AudioLines, CloudDownload, Headphones, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
+import { AppWindow, AudioLines, Clapperboard, CloudDownload, Headphones, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
 import type { Leveling } from '@lithium/core'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout from '@/components/SettingsLayout'
-import { CrossfadeSettings, MediaKeysAlwaysSwitch, MediaKeysSwitch, OfflineSettings, RememberSettings } from '@/components/settings/DeviceControls'
+import { CrossfadeSettings, VideoCrossfadeSettings, MediaKeysAlwaysSwitch, MediaKeysSwitch, OfflineSettings, RememberSettings } from '@/components/settings/DeviceControls'
 import EqualizerSettings from '@/components/settings/EqualizerSettings'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { TrayPlayerSwitch } from '@/components/settings/TrayPlayerSwitch'
@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 import { useTitle } from '@/lib/head'
 import { mediaKeys } from '@/lib/mediaSession'
 import { offlineSupported } from '@/lib/offline/actions'
+import { twoVideos } from '@/lib/nativePlayer'
 import { activeKey } from '@/lib/servers'
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
@@ -30,7 +31,7 @@ export default function Page() {
   const discord = discordAvailable.use()
   const discordOn = discordPresence.use()
   useEffect(() => void loadDiscordAvailable(), [])
-  const { seconds } = crossfade.use()
+  const { seconds, videos } = crossfade.use()
   const eq = equalizers.use()[activeKey() ?? ''] ?? OFF
   // `?equalizer` (the setup checklist): the Equalizer opens.
   const openEqualizer = useSearchParams()[0].has('equalizer')
@@ -63,6 +64,10 @@ export default function Page() {
         <SettingsSection icon={Shuffle} title="Crossfade between songs" scope="everywhere" status={seconds ? `${seconds} seconds` : 'Off'} description="The end of a song blends into the next.">
           <CrossfadeSettings />
           {appleMobile && <NotHere />}
+        </SettingsSection>
+        <SettingsSection icon={Clapperboard} title="Crossfade between videos" scope="everywhere" status={videos ? `${videos} seconds` : 'Off'} description="Videos played one after another, like music clips: the sound of one blends into the next, and the picture switches at its end.">
+          <VideoCrossfadeSettings />
+          {!twoVideos() && <p className="text-sm text-muted-foreground">Not on this device: it plays one video at a time. Your computers and browsers use this setting.</p>}
         </SettingsSection>
         <SettingsSection icon={AudioLines} title="Volume leveling" scope="everywhere" status={LEVELING.find((l) => l.id === (eq.leveling ?? 'auto'))?.name} description="Songs play at the same loudness, from what your server measured, so a quiet album and a loud one sound even.">
           <LevelingSettings />

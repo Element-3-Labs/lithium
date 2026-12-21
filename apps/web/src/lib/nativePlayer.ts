@@ -1,6 +1,8 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
 import type { Capabilities } from '@lithium/core'
+import { appleMobile } from './capabilities'
 import { shell } from './connection'
+import { tvBrowser } from './tv'
 
 /** ExoPlayer in the Android app (`apps/android`, NativePlayerPlugin.java). */
 type NativePlayerPlugin = {
@@ -22,3 +24,9 @@ export const nativePlayer = shell()?.platform === 'android' ? registerPlugin<Nat
  * tablet music plays in the web view, so it goes on in the background with the system's controls.
  */
 export const playsNatively = (audioOnly: boolean) => !!nativePlayer && (!audioOnly || !!shell()?.tv)
+
+/**
+ * Whether two videos can play at once here, for the crossfade between videos: not where videos play
+ * in the native player (Android), on a TV or in its browser (often one video decoder), or on an iPhone or iPad (no volume).
+ */
+export const twoVideos = () => !playsNatively(false) && !shell()?.tv && !tvBrowser(navigator.userAgent) && !appleMobile

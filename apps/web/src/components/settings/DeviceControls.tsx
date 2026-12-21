@@ -124,6 +124,29 @@ export function CrossfadeSettings() {
   )
 }
 
+/** Seconds a video's sound overlaps the next video's in the queue (its picture switches at its end). */
+export function VideoCrossfadeSettings() {
+  const { videos } = crossfade.use()
+  const said = videos ? `${videos} seconds` : 'Off'
+  return (
+    <label className="flex items-center justify-between gap-6 text-sm">
+      <span className="font-medium">{said}</span>
+      <input
+        type="range"
+        min={0}
+        max={12}
+        step={1}
+        value={videos}
+        onChange={(e) => setCrossfade({ videos: Number(e.target.value) })}
+        aria-label="Crossfade between videos"
+        aria-valuetext={said}
+        className="player-range player-volume w-full max-w-xs"
+        style={{ '--fill': `${(videos / 12) * 100}%` } as React.CSSProperties}
+      />
+    </label>
+  )
+}
+
 /** This device's offline choices: the videos' quality and the episodes a show keeps. */
 export function OfflineSettings() {
   const prefs = offlinePrefs.use()

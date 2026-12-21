@@ -109,10 +109,10 @@ export async function playerContext(apiFor: ApiFor, keys: string[], from: string
 }
 
 /** Plays a library item (on `server`) in place of the one playing: its file, from where it was left unless watched. */
-export async function playInstead(api: ApiClient, server: string, id: number) {
+export async function playInstead(api: ApiClient, server: string, id: number, more: { fade?: string } = {}) {
   const detail = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id } } }))
   const file = detail.files[0]
   if (!file) throw new Error('This item has no file to play.')
   const start = detail.watched ? 0 : detail.position
-  router.replace({ pathname: '/play/[file]', params: { file: String(file.id), server, item: String(detail.id), start: String(start), title: detail.title } })
+  router.replace({ pathname: '/play/[file]', params: { file: String(file.id), server, item: String(detail.id), start: String(start), title: detail.title, ...more } })
 }

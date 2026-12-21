@@ -38,3 +38,36 @@ export function fadeIn(element: HTMLMediaElement, seconds: number, to: () => num
   }, 50)
   return () => clearInterval(timer)
 }
+
+/**
+ * Fades out a video's sound over its last `seconds` while the next video's rises under it. Its
+ * picture stays above everything until it ends (the next one shows then, as far in as its sound),
+ * then it goes and `done` runs (stop its session).
+ */
+export function fadeOutVideo(element: HTMLVideoElement, seconds: number, done: () => void) {
+  const from = element.volume
+  const started = performance.now()
+  // It overlaps only the video taking over from it (see `onePlaying`).
+  element.dataset.fading = '1'
+  const layer = document.createElement('div')
+  layer.className = 'pointer-events-none fixed inset-0 z-[60] bg-black'
+  layer.setAttribute('aria-hidden', 'true')
+  layer.dataset.videoFading = ''
+  // Moved now (in the same task, so it doesn't pause): its player is about to go.
+  layer.append(element)
+  document.body.append(layer)
+  const finish = () => {
+    clearInterval(timer)
+    element.pause()
+    element.removeAttribute('src')
+    element.load()
+    layer.remove()
+    done()
+  }
+  // A moment past the fade at most: an end the element never reports doesn't keep its picture.
+  const timer = setInterval(() => {
+    const progress = (performance.now() - started) / (seconds * 1000)
+    if (progress >= 1.5 || element.ended || element.paused) return finish()
+    element.volume = from * fadeGain(1 - Math.min(1, progress))
+  }, 50)
+}

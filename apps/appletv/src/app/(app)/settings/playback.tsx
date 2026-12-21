@@ -1,5 +1,5 @@
 import { type Leveling, unwrap } from '@lithium/core'
-import { AudioLines, History, Shuffle, SlidersVertical } from 'lucide-react-native'
+import { AudioLines, Clapperboard, History, Shuffle, SlidersVertical } from 'lucide-react-native'
 import { useRef } from 'react'
 import { Text, View } from 'react-native'
 import { CardGrid, Muted, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
@@ -28,7 +28,7 @@ const CROSSFADE = Array.from({ length: 13 }, (_, seconds) => ({ value: String(se
  * the one before ends. The equalizer plays here through the server, which converts songs with it.
  */
 export default function Screen() {
-  const { seconds, albums } = crossfade.use()
+  const { seconds, albums, videos } = crossfade.use()
   const keep = remember.use()
   const eq = useEqualizerSettings()
   const level = LEVELING.find((l) => l.value === (eq.value?.leveling ?? 'auto')) ?? LEVELING[0]!
@@ -42,6 +42,12 @@ export default function Screen() {
           </View>
           <SwitchRow small title="Not within an album" hint="An album’s songs follow each other without a gap, as recorded." on={albums} onChange={(on) => setCrossfade({ albums: on })} />
           <Muted>Applies on your other devices: on Apple TV, each song starts when the one before ends.</Muted>
+        </SettingsCard>
+        <SettingsCard icon={Clapperboard} title="Crossfade between videos" scope="everywhere" status={secondsText(videos)} description="Videos played one after another, like music clips: the sound of one blends into the next, and the picture switches at its end.">
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[6] }}>
+            <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>{secondsText(videos)}</Text>
+            <Select label="Crossfade between videos" value={String(videos)} options={CROSSFADE} onChange={(v) => setCrossfade({ videos: Number(v) })} minWidth={px(176)} />
+          </View>
         </SettingsCard>
         <SettingsCard icon={AudioLines} title="Volume leveling" scope="everywhere" status={level.label} description="Songs play at the same loudness, from what your server measured, so a quiet album and a loud one sound even.">
           {eq.value && (

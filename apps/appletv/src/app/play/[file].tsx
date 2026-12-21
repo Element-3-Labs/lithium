@@ -58,6 +58,8 @@ import { addedSubtitle } from '@/lib/subtitles'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { Player } from '@/player/Player'
 import { colors, px, space, type } from '@/theme'
+import { crossfade } from '@/lib/crossfade'
+import { fadeGain, handover } from '@/lib/videoFade'
 
 /** How often progress is saved while playing; a cast reports its state more often, for the remote. */
 const REPORT_EVERY_MS = 10_000
@@ -84,7 +86,7 @@ export default function Screen() {
 }
 
 function Play() {
-  const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string; quality?: string; subimage?: string }>()
+  const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string; quality?: string; subimage?: string; fade?: string }>()
   const { grant } = params
   const fileId = grant ? undefined : Number(params.file)
   const itemId = Number(params.item)
@@ -112,6 +114,22 @@ function Play() {
   const pausedRef = useRef(paused)
   pausedRef.current = paused
   const [volume, setVolume] = useState(1)
+  /** The second half of a crossfade between videos: the sound rises from silence over these seconds. */
+  const [rise, setRise] = useState<number | undefined>(() => (Number(params.fade) > 0 ? 0 : undefined))
+  useEffect(() => {
+    const seconds = Number(params.fade)
+    if (!(seconds > 0)) return
+    const started = Date.now()
+    const timer = setInterval(() => {
+      const progress = (Date.now() - started) / (seconds * 1000)
+      setRise(progress >= 1 ? undefined : fadeGain(progress))
+      if (progress >= 1) clearInterval(timer)
+    }, 100)
+    return () => clearInterval(timer)
+  }, [])
+  /** The session handed to the crossfade layer (its last seconds play there). */
+  const handedSession = useRef<string | null>(null)
+  const { videos: videoFade } = crossfade.use()
   const [castFrom, setCastFrom] = useState(!!grant)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -370,7 +388,8 @@ function Play() {
   useEffect(() => {
     const id = session?.session_id
     return () => {
-      if (id && server) void fetch(absolute(server, `/api/v1/playback/${id}`), { method: 'DELETE' }).catch(() => {})
+      // Handed to the crossfade layer: it stops the session once its end has played.
+      if (id && server && handedSession.current !== id) void fetch(absolute(server, `/api/v1/playback/${id}`), { method: 'DELETE' }).catch(() => {})
     }
   }, [session, server])
   useEffect(
@@ -514,12 +533,12 @@ function Play() {
   const markers = session?.markers ?? undefined
   const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const skip = error ? null : skipAt(position, markers, upNextShows)
-  function playNext(episode = next) {
+  function playNext(episode = next, fade?: number) {
     if (autoNext.current || !episode) return
     autoNext.current = true
     // The queue moves to it, still put away (a closed queue doesn't open the title page again).
     if (queueNext && episode.id === queueNext.item.id) queue.set((state) => state && { ...state, index: queueTo!, closed: true, paused: true })
-    playInstead(apiFor(episode.server), episode.server, episode.id).catch((e: Error) => {
+    playInstead(apiFor(episode.server), episode.server, episode.id, fade ? { fade: String(fade) } : {}).catch((e: Error) => {
       autoNext.current = false
       setError(e.message)
     })
@@ -629,7 +648,7 @@ function Play() {
           title={title}
           // Not the stop at the end, where the next episode follows.
           onPlayingChange={(playing) => playing === pausedRef.current && !(duration > 0 && positionRef.current >= duration - 1) && toggle()}
-          volume={grant ? volume : undefined}
+          volume={grant ? volume : rise}
           seekRef={seekRef}
           onTime={(t, playable) => {
             if (!paused) settled()
@@ -643,6 +662,23 @@ function Play() {
             setPosition(offset + t)
             setLoaded(playable)
             report()
+            // A crossfade between the queue's videos: its last seconds go on in the layer above every
+            // screen, its sound falling, while the next video opens under it, its sound rising.
+            const overlap = Math.min(videoFade, duration / 2)
+            const left = duration - (offset + t)
+            if (queueNext && overlap > 0 && !paused && !handedSession.current && left <= overlap && left > 1) {
+              handedSession.current = session.session_id
+              const stream = absolute(server, session.url)
+              handover.set({
+                url: stream,
+                hls: session.method !== 'direct',
+                at: () => lastTick.current,
+                seconds: left,
+                ready: () => playNext(next, overlap),
+                done: () => void fetch(absolute(server, `/api/v1/playback/${session.session_id}`), { method: 'DELETE' }).catch(() => {}),
+                cancel: () => (handedSession.current = null),
+              })
+            }
           }}
           onLoading={(waiting) => {
             // Playing again after a start or a wait shows the controls, as the web's `playing` event
