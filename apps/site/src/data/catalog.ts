@@ -151,7 +151,7 @@ export const catalog: Group[] = [
       { title: 'Sources per library', text: 'Each library, streaming or on disk, downloads from all your sources or only the ones you pick.', href: '/features/automation/' },
       { title: 'Wanted, on your schedule', text: 'Choose how often the wanted list is checked; titles leave it once they are in at the quality you want.', href: '/features/automation/' },
       { title: 'Monitored switch', text: 'Follow or stop following any movie, show, album or artist from its page or its menu, or an artist you don’t have yet from Wanted; artists bring their albums.', href: '/features/automation/' },
-      { title: 'Bring your Plex and *arr data', text: 'A one-time import of Plex history, playlists and ratings and of Sonarr, Radarr and Lidarr titles, each with a suggested library.', href: '/features/automation/' },
+      { title: 'Bring your Plex and *arr data', text: 'Plex history, playlists and ratings, kept in step, for the whole server or each person from their own Plex; Sonarr, Radarr and Lidarr titles, each with a suggested library.', href: '/features/automation/' },
       { title: 'Bring your Jellyfin and Navidrome music', text: 'Each person’s favorites, ratings, play counts and playlists, imported once; importing again adds only what’s new.', href: '/docs/connections/' },
     ],
   },

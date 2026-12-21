@@ -63,6 +63,8 @@ pub struct Connection {
     pub url: String,
     pub secret: String,
     pub options: Value,
+    /// A person's own Plex (from their Watch history), else none: the server's, for admins.
+    pub owner: Option<i64>,
 }
 
 /// What a run did: counts by what happened, and the titles it couldn't place.
@@ -72,11 +74,17 @@ pub struct SyncResult {
     pub counts: std::collections::BTreeMap<String, i64>,
     /// Titles not found in Lithium (at most 200), as the other app names them.
     pub unmatched: Vec<String>,
+    /// What the run couldn't bring, and why (e.g. a shared Plex server keeps its play history).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 impl SyncResult {
     pub fn count(&mut self, what: &str) {
         *self.counts.entry(what.to_owned()).or_default() += 1;
+    }
+    pub fn note(&mut self, note: &str) {
+        self.notes.push(note.to_owned());
     }
     pub fn unmatched(&mut self, title: String) {
         self.count("unmatched");
@@ -97,14 +105,18 @@ pub fn client() -> reqwest::Client {
         .expect("http client")
 }
 
+/// A connection's row: id, kind, url, sealed secret, options, owner.
+type Row = (i64, AppKind, String, Option<String>, String, Option<i64>);
+
 /// Loads connection `id` with its secret opened.
 pub async fn load(state: &AppState, id: i64) -> Result<Option<Connection>> {
-    let row: Option<(i64, AppKind, String, Option<String>, String)> =
-        sqlx::query_as("SELECT id, kind, url, secret, options FROM app_connections WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?;
-    let Some((id, kind, url, secret, options)) = row else {
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT id, kind, url, secret, options, owner_user_id FROM app_connections WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((id, kind, url, secret, options, owner)) = row else {
         return Ok(None);
     };
     let secret = match secret {
@@ -119,6 +131,7 @@ pub async fn load(state: &AppState, id: i64) -> Result<Option<Connection>> {
         url: url.trim_end_matches('/').to_owned(),
         secret,
         options: serde_json::from_str(&options).unwrap_or(Value::Null),
+        owner,
     }))
 }
 

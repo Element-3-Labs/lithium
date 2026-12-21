@@ -30,6 +30,16 @@ Lithium syncs every hour, and **Sync now** runs it at once. The card says when i
 
 Plex only brings information, not files. Your media must be in a Lithium library too. Lithium recognizes the same title in both apps, and lists the ones it can't find under **Not in Lithium**. When a title was watched in both, the most recent state wins.
 
+### Your own Plex
+
+Anyone with an account can bring their own Plex, without an admin: for example from a friend's Plex server shared with them. It comes over to their account only.
+
+1. Open **Settings**, then **Watch history**, and on the Plex card choose **Sign in with Plex**. On a TV, scan the QR code or go to plex.tv/link, and enter the code shown.
+2. Choose the Plex server: your own, or one shared with you (marked "shared").
+3. Choose what comes over: watched titles and where you stopped, play history, your playlists (tick the ones you want) and your ratings. Then **Import now**.
+
+It imports again every hour, until you choose **Disconnect**; what came over stays. Plex gives dated play history only to a server's owner, so from a shared server your watched titles come with their last date only. Library collections stay with the admin's connection. Admins don't see your Plex sign-in.
+
 ## Jellyfin and Navidrome
 
 From Jellyfin or Navidrome, Lithium brings each person's music, once: their favorites, ratings, play counts and when they last played each song, and their music playlists.
@@ -123,4 +133,4 @@ Yes. Lithium never changes them. But if both keep looking for the same titles, t
 The app has files for it in a folder Lithium doesn't know. Add that folder to a library, then import again.
 
 **Will my friends' Plex accounts come over?**
-Only the people of your Plex Home, and only those you match to a Lithium account.
+With the admin's connection, only the people of your Plex Home that you match to a Lithium account. Anyone else can bring their own Plex from **Settings → Watch history**.

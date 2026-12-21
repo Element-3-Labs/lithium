@@ -324,6 +324,7 @@ const SCRIPTS = {
   // It starts its own servers; this one only holds a port.
   configuration: { servers: ['blank'], env: (c) => ({ UI_DIR: c.ui }) },
   'plex-sync': golden1,
+  'plex-import': { servers: ['golden'], serverEnv: () => ({ LITHIUM_PLEX_TV: standIn }), env: () => ({ PLEX_PORT: new URL(standIn).port }) },
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'desktop-updates': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'discord-presence': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, LIBRARY: 'Music' }) },

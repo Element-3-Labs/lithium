@@ -37,6 +37,7 @@ pub(crate) mod me;
 pub mod media_downloads;
 mod models;
 pub(crate) mod monitoring;
+mod my_plex;
 mod notifications;
 mod offline;
 mod optimized;
@@ -463,6 +464,12 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(connections::import_placement))
         .routes(routes!(connections::plex_pin))
         .routes(routes!(connections::plex_pin_status))
+        .routes(routes!(my_plex::get, my_plex::update, my_plex::delete))
+        .routes(routes!(my_plex::pin))
+        .routes(routes!(my_plex::pin_status))
+        .routes(routes!(my_plex::servers))
+        .routes(routes!(my_plex::playlists))
+        .routes(routes!(my_plex::sync))
         .routes(routes!(connections::people, connections::map_person))
         .routes(routes!(connections::playlists))
         .routes(routes!(connections::override_plan, connections::override_))

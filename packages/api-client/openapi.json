@@ -11459,6 +11459,321 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/me/plex": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The person's Plex import, or null when they haven't connected Plex.",
+        "operationId": "my_plex",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MyPlex"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Disconnects Plex: nothing more comes over. What came stays.",
+        "operationId": "disconnect_my_plex",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Chooses the server, and what comes over.",
+        "operationId": "update_my_plex",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyPlexChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPlex"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/plex/pin": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Starts signing in with Plex: open `url` (or enter `code` at plex.tv/link), then poll.",
+        "operationId": "my_plex_sign_in",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlexSignIn"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/me/plex/pin/{id}": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "How the sign-in went: once approved, the person's Plex import (made, or signed in again); null\nwhile waiting.",
+        "operationId": "my_plex_sign_in_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Sign-in id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MyPlex"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/plex/playlists": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The person's Plex playlists to choose from (read from Plex).",
+        "operationId": "my_plex_playlists",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlexPlaylist"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/plex/servers": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The Plex servers the person's account opens: their own first, then those shared with them.",
+        "operationId": "my_plex_servers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlexServer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
+    "/api/v1/me/plex/sync": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Imports now (in the background); the import follows (`syncing`, then `last_result` or `last_error`).",
+        "operationId": "sync_my_plex",
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPlex"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
     "/api/v1/me/profiles": {
       "get": {
         "tags": [
@@ -31806,6 +32121,127 @@
           }
         }
       },
+      "MyPlex": {
+        "type": "object",
+        "required": [
+          "account",
+          "watched",
+          "history",
+          "playlists",
+          "ratings",
+          "playlist_keys",
+          "syncing"
+        ],
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "The Plex account signed in."
+          },
+          "history": {
+            "type": "boolean"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SyncResult"
+              }
+            ]
+          },
+          "last_sync_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playlist_keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The playlists copied (none until chosen)."
+          },
+          "playlists": {
+            "type": "boolean"
+          },
+          "ratings": {
+            "type": "boolean"
+          },
+          "server_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server imported from, once chosen."
+          },
+          "server_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "syncing": {
+            "type": "boolean",
+            "description": "An import is running now."
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MyPlexChange": {
+        "type": "object",
+        "properties": {
+          "history": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "playlist_keys": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "playlists": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "ratings": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "server_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of `GET /me/plex/servers`."
+          },
+          "watched": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "MySettings": {
         "type": "object",
         "properties": {
@@ -33929,6 +34365,27 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "PlexServer": {
+        "type": "object",
+        "description": "A Plex server a person can import from.",
+        "required": [
+          "id",
+          "name",
+          "owned"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owned": {
+            "type": "boolean",
+            "description": "The account's own; else shared with it."
           }
         }
       },
@@ -37359,6 +37816,13 @@
             "propertyNames": {
               "type": "string"
             }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the run couldn't bring, and why (e.g. a shared Plex server keeps its play history)."
           },
           "unmatched": {
             "type": "array",

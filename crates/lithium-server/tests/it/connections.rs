@@ -418,7 +418,18 @@ async fn plex() -> String {
             .to_owned()
     }
     let metadata = |items: Value| axum::Json(json!({ "MediaContainer": { "Metadata": items } }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let here = url.clone();
     let app = Router::new()
+        // A person signing in (pin 7), whose account opens Den: shared with them, with its own token.
+        .route("/api/v2/pins", post(|| async { axum::Json(json!({ "id": 7, "code": "ABCD" })) }))
+        .route("/api/v2/pins/7", get(|| async { axum::Json(json!({ "authToken": "den-account" })) }))
+        .route("/api/v2/resources", get(move || async move {
+            axum::Json(json!([{ "provides": "server", "clientIdentifier": "srv-den", "name": "Den", "owned": false,
+                "accessToken": "den-token", "connections": [{ "uri": here, "local": true }] }]))
+        }))
+        .route("/identity", get(|| async { axum::Json(json!({})) }))
         .route("/api/v2/user", get(|| async { axum::Json(json!({ "uuid": "u-owner", "username": "owner" })) }))
         .route("/api/v2/home/users", get(|| async {
             axum::Json(json!({ "users": [{ "uuid": "u-owner", "title": "Owner", "admin": true }, { "uuid": "u-sam", "title": "Sam", "admin": false }] }))
@@ -456,8 +467,6 @@ async fn plex() -> String {
             if token(&headers) == "sam-token" { metadata(json!([])) } else { metadata(json!([{ "ratingKey": "p1", "title": "Road trip", "leafCount": 2 }])) }
         }))
         .route("/playlists/p1/items", get(move || async move { metadata(json!([{ "ratingKey": "m603" }, { "ratingKey": "m999" }])) }));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(axum::serve(listener, app).into_future());
     url
 }
@@ -1699,4 +1708,214 @@ async fn navidrome_imports_each_person_with_their_own_password() {
     );
     let listed = json(call(&app, Method::GET, &people, Some(&owner), None).await).await;
     assert_eq!(listed, json!([]));
+}
+
+/// A person connects their own Plex from Watch history: a server shared with them, the playlist they
+/// chose, to their account only; admins don't see it; disconnecting removes it.
+#[tokio::test]
+async fn a_person_imports_their_own_plex_to_their_account_only() {
+    let url = plex().await;
+    // SAFETY: nextest runs each test in its own process.
+    unsafe { std::env::set_var("LITHIUM_PLEX_TV", &url) };
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (sam, sam_token) = common::create_user(&app, &owner, "sam", "user").await;
+    let (_, kim_token) = common::create_user(&app, &owner, "kim", "user").await;
+    let owner_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let library = common::create_library(&app, &owner, "movies", dir.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let matrix: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, year, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'The Matrix', 'the matrix', 1999, 'movie:matrix', '2026-01-01T00:00:00Z', '{\"tmdb\":\"603\"}') RETURNING id",
+    )
+    .bind(library)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let me = |path: &str| format!("/api/v1/me/plex{path}");
+
+    // Signing in with Plex: a code, then the account once approved.
+    let sign_in = json(call(&app, Method::POST, &me("/pin"), Some(&sam_token), None).await).await;
+    assert_eq!(sign_in["code"], "ABCD");
+    let client = sign_in["client_id"].as_str().unwrap().to_owned();
+    let mine = json(
+        call(
+            &app,
+            Method::GET,
+            &me(&format!("/pin/7?client_id={client}")),
+            Some(&sam_token),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(mine["account"], "owner", "{mine}");
+    assert!(mine["server_id"].is_null());
+    let servers =
+        json(call(&app, Method::GET, &me("/servers"), Some(&sam_token), None).await).await;
+    assert_eq!(
+        servers,
+        json!([{ "id": "srv-den", "name": "Den", "owned": false }])
+    );
+    let refused = call(&app, Method::POST, &me("/sync"), Some(&sam_token), None).await;
+    assert_eq!(
+        refused.status(),
+        StatusCode::BAD_REQUEST,
+        "no server chosen yet"
+    );
+    let refused = call(
+        &app,
+        Method::PATCH,
+        &me(""),
+        Some(&sam_token),
+        Some(json!({ "server_id": "srv-elsewhere" })),
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+
+    // The shared server, and its playlist "Road trip".
+    let chosen = json(
+        call(
+            &app,
+            Method::PATCH,
+            &me(""),
+            Some(&sam_token),
+            Some(json!({ "server_id": "srv-den" })),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(chosen["server_name"], "Den");
+    let playlists =
+        json(call(&app, Method::GET, &me("/playlists"), Some(&sam_token), None).await).await;
+    assert_eq!(playlists[0]["key"], "p1", "{playlists}");
+    assert_eq!(
+        playlists.as_array().unwrap().len(),
+        1,
+        "no library collections: {playlists}"
+    );
+    call(
+        &app,
+        Method::PATCH,
+        &me(""),
+        Some(&sam_token),
+        Some(json!({ "playlist_keys": ["p1"] })),
+    )
+    .await;
+    let started = call(&app, Method::POST, &me("/sync"), Some(&sam_token), None).await;
+    assert_eq!(started.status(), StatusCode::ACCEPTED);
+    state.connections.wait_idle().await;
+    let done = json(call(&app, Method::GET, &me(""), Some(&sam_token), None).await).await;
+    assert!(done["last_error"].is_null(), "{done}");
+    assert_eq!(
+        done["last_result"]["notes"].as_array().map(Vec::len),
+        Some(1),
+        "a shared server keeps its history: {done}"
+    );
+
+    // Sam's: watched twice, rated, the playlist; nobody else's.
+    let watched: (bool, i64) = sqlx::query_as(
+        "SELECT watched, play_count FROM user_item_state WHERE user_id = ? AND item_id = ?",
+    )
+    .bind(sam)
+    .bind(matrix)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(watched, (true, 2));
+    let rating: f64 =
+        sqlx::query_scalar("SELECT rating FROM user_ratings WHERE user_id = ? AND item_id = ?")
+            .bind(sam)
+            .bind(matrix)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(rating, 9.0);
+    let owners: Vec<i64> =
+        sqlx::query_scalar("SELECT owner_id FROM playlists WHERE description = 'From Plex'")
+            .fetch_all(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(owners, vec![sam]);
+    let others: i64 = sqlx::query_scalar("SELECT count(*) FROM user_item_state WHERE user_id != ?")
+        .bind(sam)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(others, 0, "nobody else's state changed");
+    let plays: i64 = sqlx::query_scalar("SELECT count(*) FROM plays")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(plays, 0, "no dated history from a shared server");
+
+    // Admins don't see it, and can't open it; Kim has none.
+    let id: i64 = sqlx::query_scalar("SELECT id FROM app_connections WHERE owner_user_id = ?")
+        .bind(sam)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let listed = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/integrations",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(listed, json!([]));
+    for path in [
+        format!("/api/v1/integrations/{id}/people"),
+        format!("/api/v1/integrations/{id}/playlists"),
+    ] {
+        let refused = call(&app, Method::GET, &path, Some(&owner), None).await;
+        assert_eq!(refused.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    let refused = call(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/integrations/{id}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::NOT_FOUND);
+    let none = json(call(&app, Method::GET, &me(""), Some(&kim_token), None).await).await;
+    assert!(none.is_null());
+    assert_eq!(
+        call(&app, Method::DELETE, &me(""), Some(&kim_token), None)
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let _ = owner_id;
+
+    // Disconnected: gone, what came stays.
+    assert_eq!(
+        call(&app, Method::DELETE, &me(""), Some(&sam_token), None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+    assert!(
+        json(call(&app, Method::GET, &me(""), Some(&sam_token), None).await)
+            .await
+            .is_null()
+    );
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM user_ratings WHERE user_id = ?")
+        .bind(sam)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 1);
 }

@@ -3136,6 +3136,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/plex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's Plex import, or null when they haven't connected Plex. */
+        get: operations["my_plex"];
+        put?: never;
+        post?: never;
+        /** Disconnects Plex: nothing more comes over. What came stays. */
+        delete: operations["disconnect_my_plex"];
+        options?: never;
+        head?: never;
+        /** Chooses the server, and what comes over. */
+        patch: operations["update_my_plex"];
+        trace?: never;
+    };
+    "/api/v1/me/plex/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts signing in with Plex: open `url` (or enter `code` at plex.tv/link), then poll. */
+        post: operations["my_plex_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/plex/pin/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the sign-in went: once approved, the person's Plex import (made, or signed in again); null
+         *     while waiting.
+         */
+        get: operations["my_plex_sign_in_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/plex/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's Plex playlists to choose from (read from Plex). */
+        get: operations["my_plex_playlists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/plex/servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Plex servers the person's account opens: their own first, then those shared with them. */
+        get: operations["my_plex_servers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/plex/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Imports now (in the background); the import follows (`syncing`, then `last_result` or `last_error`). */
+        post: operations["sync_my_plex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/profiles": {
         parameters: {
             query?: never;
@@ -9359,6 +9466,33 @@ export interface components {
              */
             model?: number | null;
         };
+        MyPlex: {
+            /** @description The Plex account signed in. */
+            account: string;
+            history: boolean;
+            last_error?: string | null;
+            last_result?: null | components["schemas"]["SyncResult"];
+            last_sync_at?: string | null;
+            /** @description The playlists copied (none until chosen). */
+            playlist_keys: string[];
+            playlists: boolean;
+            ratings: boolean;
+            /** @description The server imported from, once chosen. */
+            server_id?: string | null;
+            server_name?: string | null;
+            /** @description An import is running now. */
+            syncing: boolean;
+            watched: boolean;
+        };
+        MyPlexChange: {
+            history?: boolean | null;
+            playlist_keys?: string[] | null;
+            playlists?: boolean | null;
+            ratings?: boolean | null;
+            /** @description One of `GET /me/plex/servers`. */
+            server_id?: string | null;
+            watched?: boolean | null;
+        };
         MySettings: {
             on_home?: boolean | null;
             pinned?: boolean | null;
@@ -10116,6 +10250,13 @@ export interface components {
             /** @description Plex's key for it (what `playlist_keys` holds). */
             key: string;
             title: string;
+        };
+        /** @description A Plex server a person can import from. */
+        PlexServer: {
+            id: string;
+            name: string;
+            /** @description The account's own; else shared with it. */
+            owned: boolean;
         };
         PlexSignIn: components["schemas"]["PlexPin"] & {
             /** @description Send it back when asking how the sign-in went. */
@@ -11250,6 +11391,8 @@ export interface components {
             counts: {
                 [key: string]: number;
             };
+            /** @description What the run couldn't bring, and why (e.g. a shared Plex server keeps its play history). */
+            notes?: string[];
             /** @description Titles not found in Lithium (at most 200), as the other app names them. */
             unmatched: string[];
         };
@@ -20143,6 +20286,245 @@ export interface operations {
             };
             /** @description Wrong password, or not an account holder */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_plex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["MyPlex"];
+                };
+            };
+        };
+    };
+    disconnect_my_plex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_plex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyPlexChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPlex"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_plex_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlexSignIn"];
+                };
+            };
+        };
+    };
+    my_plex_sign_in_status: {
+        parameters: {
+            query: {
+                client_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Sign-in id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["MyPlex"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_plex_playlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlexPlaylist"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_plex_servers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlexServer"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_my_plex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPlex"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

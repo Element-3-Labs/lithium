@@ -145,7 +145,7 @@ async fn gather(state: &AppState) -> Result<Vec<Warning>, ApiError> {
         out.push(warning("indexer", "/settings/indexers", format!("Indexer {name} fails: {error}")));
     }
     for (name, error) in failing(
-        "SELECT name, last_error FROM app_connections WHERE last_error IS NOT NULL ORDER BY name",
+        "SELECT name, last_error FROM app_connections WHERE last_error IS NOT NULL AND owner_user_id IS NULL ORDER BY name",
     )
     .await?
     {

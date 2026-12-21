@@ -1,12 +1,13 @@
 import SettingsCard from '@/components/SettingsCard'
 import SaveButton from '@/components/SaveButton'
 import type { Schemas } from '@lithium/api-client'
-import { unwrap, withScheme } from '@lithium/core'
+import { resultSummary, unwrap, withScheme } from '@lithium/core'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ArrImport from '@/components/ArrImport'
 import Choice from '@/components/Choice'
 import OverrideDialog from '@/components/connections/OverrideDialog'
+import { PLEX_SYNC, PlaylistPicker, sentence, when } from '@/components/connections/plex'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
@@ -64,49 +65,10 @@ const MUSIC: Record<MusicKind, { name: string; port: number }> = {
 }
 const isMusic = (kind: Kind): kind is MusicKind => kind in MUSIC
 
-const PLEX_SYNC = [
-  { key: 'watched', label: 'Watched and where each person stopped' },
-  { key: 'history', label: 'Play history, with its dates' },
-  { key: 'playlists', label: 'Playlists and collections' },
-  { key: 'ratings', label: 'Ratings' },
-] as const
 
-/** How each count reads, for one and for several. */
-const COUNT_WORDS: Record<string, [string, string]> = {
-  added: ['added', 'added'],
-  already: ['already wanted', 'already wanted'],
-  unmatched: ['not in Lithium', 'not in Lithium'],
-  'watched or resumed': ['watched or resumed', 'watched or resumed'],
-  plays: ['play', 'plays'],
-  playlists: ['playlist', 'playlists'],
-  'playlist items': ['playlist item', 'playlist items'],
-  'playlist items missing': ['playlist track not in Lithium', 'playlist tracks not in Lithium'],
-  'playlist repeats': ['playlist repeat kept once', 'playlist repeats kept once'],
-  ratings: ['rating', 'ratings'],
-  favorites: ['favorite', 'favorites'],
-  played: ['track played', 'tracks played'],
-  erased: ['erased first', 'erased first'],
-}
 
-/** What each run finds again, so not news. */
-const MISSES = ['unmatched', 'playlist items missing', 'playlist repeats']
 
-/** "35 added · 5 already wanted · 2 not in Lithium"; "Nothing new · 1 not in Lithium" */
-function summary(connection: Connection): string {
-  const counts = connection.last_result?.counts ?? {}
-  const parts = Object.entries(counts).map(([key, n]) => `${n} ${COUNT_WORDS[key]?.[n === 1 ? 0 : 1] ?? key}`)
-  if (Object.keys(counts).every((key) => MISSES.includes(key))) parts.unshift('Nothing new')
-  return parts.join(' · ')
-}
 
-/** The server's message as a sentence (it sends lowercase fragments). */
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.')
-
-const when = (at: string) =>
-  new Date(at).toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  })
 
 /** How a connection is doing, in a line (the card's header). */
 function statusText(connection: Connection | undefined): string {
@@ -115,13 +77,13 @@ function statusText(connection: Connection | undefined): string {
   if (isMusic(connection.kind)) {
     if (connection.syncing) return 'Importing now…'
     if (connection.last_error) return `Last import failed: ${connection.last_error}.`
-    if (connection.last_sync_at) return `Imported ${when(connection.last_sync_at)}: ${summary(connection)}`
+    if (connection.last_sync_at) return `Imported ${when(connection.last_sync_at)}: ${resultSummary(connection.last_result)}`
     return 'Connected: choose the people, then import.'
   }
   if (connection.kind !== 'plex') return 'Connected: import its titles any time.'
   if (connection.syncing) return 'Syncing now…'
   if (connection.last_error) return `Last sync failed: ${connection.last_error}.`
-  if (connection.last_sync_at) return `Synced ${when(connection.last_sync_at)}: ${summary(connection)}`
+  if (connection.last_sync_at) return `Synced ${when(connection.last_sync_at)}: ${resultSummary(connection.last_result)}`
   return 'Not synced yet. It syncs every hour.'
 }
 
@@ -182,49 +144,16 @@ function Actions({ connection, onChange, onImport, run = 'Sync now' }: { connect
   )
 }
 
+
 /** The Plex playlists and collections to copy; none are chosen on a new connection. */
 function PlexPlaylists({ connection, chosen, onChoose }: { connection: Connection; chosen: string[] | undefined; onChoose: (keys: string[]) => void }) {
-  const [choices, setChoices] = useState<Schemas['PlexPlaylist'][] | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    void unwrap(
-      api().GET('/api/v1/integrations/{id}/playlists', {
-        params: { path: { id: connection.id } },
-      }),
-    ).then(setChoices, (e: Error) => setError(e.message))
-  }, [connection.id])
-  if (error) return <p className="text-sm text-warning">{sentence(error)}</p>
-  if (!choices) return <p className="text-sm text-muted-foreground">Reading Plex’s playlists…</p>
-  if (!choices.length) return <p className="text-sm text-muted-foreground">No playlist or collection in Plex for the people above.</p>
-  // No choice saved (a connection from before the choice existed): all of them.
-  const on = new Set(chosen ?? choices.map((c) => c.key))
-  const toggle = (key: string, checked: boolean) => onChoose(choices.map((c) => c.key).filter((k) => (k === key ? checked : on.has(k))))
   return (
-    <fieldset className="flex flex-col gap-2 pl-1">
-      <legend className="sr-only">Playlists to copy</legend>
-      {on.size === 0 && <p className="text-sm text-muted-foreground">None chosen yet: no playlist comes over.</p>}
-      <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-        {choices.map((choice) => (
-          <li key={choice.key}>
-            <label className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-foreground/5">
-              <input type="checkbox" className="size-4 accent-primary" checked={on.has(choice.key)} onChange={(e) => toggle(choice.key, e.target.checked)} />
-              <span className="min-w-0 flex-1 truncate">{choice.title}</span>
-              <span className="shrink-0 text-muted-foreground">
-                {choice.collection ? `Collection · ${choice.from}` : choice.from} · {choice.count}
-              </span>
-            </label>
-          </li>
-        ))}
-      </ul>
-      <div className="flex gap-2">
-        <Button variant="ghost" size="sm" onClick={() => onChoose(choices.map((c) => c.key))}>
-          All
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => onChoose([])}>
-          None
-        </Button>
-      </div>
-    </fieldset>
+    <PlaylistPicker
+      load={() => unwrap(api().GET('/api/v1/integrations/{id}/playlists', { params: { path: { id: connection.id } } }))}
+      chosen={chosen}
+      onChoose={onChoose}
+      empty="No playlist or collection in Plex for the people above."
+    />
   )
 }
 

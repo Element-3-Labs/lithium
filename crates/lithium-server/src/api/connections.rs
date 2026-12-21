@@ -68,9 +68,17 @@ fn connection(state: &AppState, row: Row) -> AppConnection {
     }
 }
 
+/// A server connection (admins): a person's own Plex isn't one.
+async fn admin_load(state: &AppState, id: i64) -> Result<connections::Connection, ApiError> {
+    connections::load(state, id)
+        .await?
+        .filter(|c| c.owner.is_none())
+        .ok_or(ApiError::NotFound)
+}
+
 async fn found(state: &AppState, id: i64) -> Result<AppConnection, ApiError> {
     let row: Row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM app_connections WHERE id = ?"
+        "SELECT {COLUMNS} FROM app_connections WHERE id = ? AND owner_user_id IS NULL"
     )))
     .bind(id)
     .fetch_optional(&state.db)
@@ -133,7 +141,7 @@ pub async fn list(
     _: Admin,
 ) -> Result<Json<Vec<AppConnection>>, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLUMNS} FROM app_connections ORDER BY kind, name"
+        "SELECT {COLUMNS} FROM app_connections WHERE owner_user_id IS NULL ORDER BY kind, name"
     )))
     .fetch_all(&state.db)
     .await?;
@@ -248,7 +256,7 @@ pub async fn delete(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let gone = sqlx::query("DELETE FROM app_connections WHERE id = ?")
+    let gone = sqlx::query("DELETE FROM app_connections WHERE id = ? AND owner_user_id IS NULL")
         .bind(id)
         .execute(&state.db)
         .await?
@@ -276,9 +284,7 @@ pub async fn test(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<ConnectionTest>, ApiError> {
-    let connection = connections::load(&state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let connection = admin_load(&state, id).await?;
     Ok(Json(match connections::check(&connection).await {
         Ok(app) => ConnectionTest {
             app: Some(app),
@@ -312,9 +318,7 @@ pub async fn sync(
 }
 
 async fn arr_connection(state: &AppState, id: i64) -> Result<connections::Connection, ApiError> {
-    let connection = connections::load(state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let connection = admin_load(state, id).await?;
     if !connection.kind.is_arr() {
         return Err(ApiError::BadRequest(format!(
             "{} doesn't import titles to monitor",
@@ -399,9 +403,7 @@ pub async fn override_plan(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<OverridePlan>, ApiError> {
-    let connection = connections::load(&state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let connection = admin_load(&state, id).await?;
     Ok(Json(override_::plan(&state, &connection).await?))
 }
 
@@ -441,9 +443,7 @@ pub async fn override_(
         }
         return Ok((StatusCode::ACCEPTED, Json(found(&state, id).await?)));
     }
-    let connection = connections::load(&state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let connection = admin_load(&state, id).await?;
     let slot = state.connections.claim(id, true).ok_or_else(busy)?;
     let outcome = override_::replace_arr(&state, &connection).await;
     let recorded = match &outcome {
@@ -507,10 +507,11 @@ pub async fn plex_pin_status(
         .next()
         .ok_or_else(|| ApiError::BadRequest("this Plex account has no server of its own".into()))?;
     let options = serde_json::json!({ "client_id": query.client_id, "server_id": server_id });
-    let existing: Option<i64> =
-        sqlx::query_scalar("SELECT id FROM app_connections WHERE kind = 'plex' LIMIT 1")
-            .fetch_optional(&state.db)
-            .await?;
+    let existing: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM app_connections WHERE kind = 'plex' AND owner_user_id IS NULL LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await?;
     let id = match existing {
         Some(id) => {
             sqlx::query("UPDATE app_connections SET url = ?, secret = ?, options = json_patch(options, ?) WHERE id = ?")
@@ -551,9 +552,7 @@ pub async fn playlists(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<crate::connections::plex::PlexPlaylist>>, ApiError> {
-    let connection = connections::load(&state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let connection = admin_load(&state, id).await?;
     if connection.kind != AppKind::Plex {
         return Err(ApiError::BadRequest(
             "only Plex has playlists to choose".into(),
@@ -587,9 +586,7 @@ pub async fn people(
     _: Admin,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<ConnectionPerson>>, ApiError> {
-    let connection = connections::load(&state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let connection = admin_load(&state, id).await?;
     let refreshed = match connection.kind {
         AppKind::Plex => crate::connections::plex::refresh_people(&state, &connection).await,
         AppKind::Jellyfin => {

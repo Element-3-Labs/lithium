@@ -110,7 +110,7 @@ export const coverage: Record<string, Coverage> = {
   'Sources per library': ['library-indexers', 'streaming'],
   'Wanted, on your schedule': ['wanted-episodes'],
   'Monitored switch': ['title-actions', 'wanted-add', 'select-many'],
-  'Bring your Plex and *arr data': ['plex-sync', 'arr-import'],
+  'Bring your Plex and *arr data': ['plex-sync', 'plex-import', 'arr-import'],
   'Bring your Jellyfin and Navidrome music': ['music-imports'],
   'A download client, built in': ['torrent-client', 'grab'],
   'Sharing rules per tracker': ['indexer-sharing'],

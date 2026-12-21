@@ -334,6 +334,129 @@ pub async fn refresh_people(state: &AppState, connection: &Connection) -> Result
     Ok(())
 }
 
+/// What a run reads with: the Plex server, the token for it, and the Plex people who are the account's
+/// owners (their token is that one).
+struct Reach {
+    base: String,
+    token: String,
+    owners: HashSet<String>,
+    /// Whether the account owns the server (only its owner gets the dated play history).
+    owned: bool,
+}
+
+/// The server's connection: its people refreshed. A person's own Plex: the server they chose, at its
+/// best address and with its own token for them (a shared server needs it), and only them.
+async fn reach(
+    state: &AppState,
+    connection: &Connection,
+    options: &Options,
+    client_id: &str,
+) -> Result<Reach> {
+    if connection.owner.is_none() {
+        refresh_people(state, connection).await?;
+        let owners = people(options, &connection.secret, client_id)
+            .await?
+            .into_iter()
+            .filter(|(_, _, owner)| *owner)
+            .map(|(uuid, _, _)| uuid)
+            .collect();
+        return Ok(Reach {
+            base: connection.url.clone(),
+            token: connection.secret.clone(),
+            owners,
+            owned: true,
+        });
+    }
+    let server = options
+        .server_id
+        .as_deref()
+        .ok_or_else(|| anyhow!("choose your Plex server first"))?;
+    let resources = get(
+        &format!("{}/api/v2/resources?includeHttps=1", options.plex_tv()),
+        &connection.secret,
+        client_id,
+    )
+    .await?;
+    let found = resources
+        .as_array()
+        .and_then(|list| {
+            list.iter()
+                .find(|r| r["clientIdentifier"].as_str() == Some(server))
+        })
+        .ok_or_else(|| anyhow!("your Plex account no longer opens that server: choose another"))?;
+    let token = found["accessToken"]
+        .as_str()
+        .unwrap_or(&connection.secret)
+        .to_owned();
+    let base = reachable(&found["connections"], &token, client_id)
+        .await
+        .ok_or_else(|| anyhow!("Plex gives no address for that server"))?;
+    let owners =
+        sqlx::query_scalar("SELECT external_id FROM app_connection_users WHERE connection_id = ?")
+            .bind(connection.id)
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
+    Ok(Reach {
+        base,
+        token,
+        owners,
+        owned: found["owned"].as_bool().unwrap_or(false),
+    })
+}
+
+/// A Plex server a person can import from.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlexServer {
+    pub id: String,
+    pub name: String,
+    /// The account's own; else shared with it.
+    pub owned: bool,
+}
+
+/// Every Plex Media Server the account opens: its own, then those shared with it.
+pub async fn every_server(plex_tv: &str, token: &str, client_id: &str) -> Result<Vec<PlexServer>> {
+    let resources = get(
+        &format!("{plex_tv}/api/v2/resources?includeHttps=1"),
+        token,
+        client_id,
+    )
+    .await?;
+    let mut servers: Vec<PlexServer> = resources
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r["provides"].as_str().is_some_and(|p| p.contains("server")))
+        .filter_map(|r| {
+            Some(PlexServer {
+                id: r["clientIdentifier"].as_str()?.to_owned(),
+                name: r["name"].as_str().unwrap_or("Plex").to_owned(),
+                owned: r["owned"].as_bool().unwrap_or(false),
+            })
+        })
+        .collect();
+    servers.sort_by_key(|s| !s.owned);
+    Ok(servers)
+}
+
+/// The signed-in account: (uuid, name).
+pub async fn account(plex_tv: &str, token: &str, client_id: &str) -> Result<(String, String)> {
+    let me = get(&format!("{plex_tv}/api/v2/user"), token, client_id).await?;
+    Ok((
+        me["uuid"]
+            .as_str()
+            .ok_or_else(|| anyhow!("Plex didn't say who signed in"))?
+            .to_owned(),
+        me["username"]
+            .as_str()
+            .or(me["title"].as_str())
+            .unwrap_or("Plex")
+            .to_owned(),
+    ))
+}
+
 /// A person's token for the server: the owner's own, else switched to them at plex.tv.
 async fn person_token(
     options: &Options,
@@ -564,9 +687,9 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
         .client_id
         .clone()
         .unwrap_or_else(|| "lithium".into());
-    let base = connection.url.as_str();
-    let owner_token = connection.secret.as_str();
-    refresh_people(state, connection).await?;
+    let reach = reach(state, connection, &options, &client_id).await?;
+    let base = reach.base.as_str();
+    let owner_token = reach.token.as_str();
     let index = Index::load(state).await?;
     let mut result = SyncResult::default();
     let mut unmatched = HashSet::new();
@@ -590,12 +713,7 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
     .bind(connection.id)
     .fetch_all(&state.db)
     .await?;
-    let owners: HashSet<String> = people(&options, owner_token, &client_id)
-        .await?
-        .into_iter()
-        .filter(|(_, _, owner)| *owner)
-        .map(|(uuid, _, _)| uuid)
-        .collect();
+    let owners = &reach.owners;
     // Plex's item keys → Lithium items, for history and playlists.
     let mut keys: HashMap<String, i64> = HashMap::new();
 
@@ -735,7 +853,9 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
             .await?;
         }
     }
-    if options.history {
+    if options.history && !reach.owned {
+        result.note("Plex gives dated plays only to the server's owner: watched titles came over with their last date");
+    } else if options.history {
         history(
             state,
             connection.id,
@@ -748,7 +868,9 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
         )
         .await?;
     }
+    // A person's own Plex: the libraries' collections are the server's, not theirs.
     if options.playlists
+        && connection.owner.is_none()
         && let Some((_, _, owner)) = mapped.iter().find(|(uuid, _, _)| owners.contains(uuid))
     {
         let viewers: Vec<i64> = mapped
@@ -800,21 +922,16 @@ pub async fn playlist_choices(
         .client_id
         .clone()
         .unwrap_or_else(|| "lithium".into());
-    let base = connection.url.as_str();
-    let owner_token = connection.secret.as_str();
-    refresh_people(state, connection).await?;
+    let reach = reach(state, connection, &options, &client_id).await?;
+    let base = reach.base.as_str();
+    let owner_token = reach.token.as_str();
     let mapped: Vec<(String, String)> = sqlx::query_as(
         "SELECT external_id, external_name FROM app_connection_users WHERE connection_id = ? AND user_id IS NOT NULL ORDER BY external_name",
     )
     .bind(connection.id)
     .fetch_all(&state.db)
     .await?;
-    let owners: HashSet<String> = people(&options, owner_token, &client_id)
-        .await?
-        .into_iter()
-        .filter(|(_, _, owner)| *owner)
-        .map(|(uuid, _, _)| uuid)
-        .collect();
+    let owners = &reach.owners;
     let mut found = Vec::new();
     let mut keys = HashSet::new();
     for (uuid, name) in &mapped {
@@ -843,7 +960,7 @@ pub async fn playlist_choices(
             }
         }
     }
-    if mapped.iter().any(|(uuid, _)| owners.contains(uuid)) {
+    if connection.owner.is_none() && mapped.iter().any(|(uuid, _)| owners.contains(uuid)) {
         let sections = list(
             &get(&format!("{base}/library/sections"), owner_token, &client_id).await?,
             "Directory",
