@@ -1,4 +1,4 @@
-import { Check, Radio } from 'lucide-react-native'
+import { Check, Radio, Star } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space } from '@/theme'
@@ -42,6 +42,21 @@ export function WatchedMark() {
   return (
     <View accessibilityLabel="Watched" style={{ position: 'absolute', top: space[2], right: space[2], width: px(24), height: px(24), alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: 'rgba(0,0,0,0.7)' }}>
       <Check size={px(16)} color="#fff" />
+    </View>
+  )
+}
+
+/** A tile's bottom-right pill: the provider's rating out of 10; none when it has no votes (web RatingMark). */
+export function RatingMark({ rating }: { rating: number | null | undefined }) {
+  if (!rating) return null
+  const score = rating.toFixed(1)
+  return (
+    <View
+      accessibilityLabel={`Rated ${score} out of 10`}
+      style={{ position: 'absolute', right: space[2], bottom: space[2], flexDirection: 'row', alignItems: 'center', gap: space[1], borderRadius: radius.full, backgroundColor: 'rgba(0,0,0,0.55)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', paddingHorizontal: space[2], paddingVertical: space[0.5] }}
+    >
+      <Star size={px(12)} color={colors.warning} fill={colors.warning} />
+      <Text style={{ fontSize: px(11.2), lineHeight: px(16), fontWeight: '500', letterSpacing: 0.025 * px(11.2), color: 'rgba(255,255,255,0.9)', fontVariant: ['tabular-nums'] }}>{score}</Text>
     </View>
   )
 }

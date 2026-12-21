@@ -30,6 +30,13 @@ async function signIn(page, username, password) {
 const covers = (page) =>
   page.waitForFunction(() => [...document.querySelectorAll('main img')].some((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20000 }).catch(() => {})
 
+/** A tile in `where` shows a TMDB rating pill ("Rated 7.4 out of 10"). */
+async function hasRating(where) {
+  const mark = where.getByRole('img', { name: /^Rated \d+\.\d out of 10$/ }).first()
+  await mark.waitFor({ timeout: 30000 })
+  if (!/^\d+\.\d$/.test((await mark.textContent()).trim())) throw new Error(`the rating pill reads “${await mark.textContent()}”`)
+}
+
 async function run(name) {
   let current = ''
   const step = (text) => console.log(`• [${name}] ${(current = text)}`)
@@ -127,6 +134,8 @@ async function run(name) {
   await rita.getByRole('navigation', { name: 'Genre' }).waitFor()
   await covers(rita)
   await rita.screenshot({ path: `${out}/discover-${name}-movies.png` })
+  step('the row’s tiles show their rating on the artwork')
+  await hasRating(trending)
   step('she requests a film that isn’t here')
   const serverKey = sql(`SELECT count(*) FROM settings WHERE key = 'tmdb_api_key' AND value != ''`) === '1'
   const film = await requestFrom(trending, 'movie', serverKey ? null : /TMDB key/)
@@ -211,6 +220,8 @@ async function run(name) {
   await rita.goto(`${base}/discover/trending?kind=movie`)
   const tiles = rita.getByRole('main').getByRole('listitem')
   await tiles.first().waitFor({ timeout: 30000 })
+  step('the row’s page shows the ratings too')
+  await hasRating(rita.getByRole('main'))
   const first = await tiles.count()
   await rita.getByRole('button', { name: /Load more|Loading…/ }).scrollIntoViewIfNeeded()
   await rita.waitForFunction((n) => document.querySelectorAll('main li').length > n, first, { timeout: 30000 })

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Check, Radio, Unplug } from 'lucide-react'
+import { ArrowDownToLine, Check, Radio, Star, Unplug } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export type TileState = 'available' | 'requested' | 'stream' | 'checking' | 'offline' | 'watched'
@@ -29,6 +29,18 @@ export function WatchedMark() {
   return (
     <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white" role="img" aria-label="Watched">
       <Check className="size-4" aria-hidden />
+    </span>
+  )
+}
+
+/** A tile's bottom-right pill: the provider's rating out of 10; none when it has no votes. */
+export function RatingMark({ rating }: { rating: number | null | undefined }) {
+  if (!rating) return null
+  const score = rating.toFixed(1)
+  return (
+    <span data-rating className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 tabular-nums ring-1 ring-white/10" role="img" aria-label={`Rated ${score} out of 10`}>
+      <Star className="size-3 fill-current text-warning" aria-hidden />
+      {score}
     </span>
   )
 }

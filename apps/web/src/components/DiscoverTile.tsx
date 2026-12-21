@@ -3,7 +3,7 @@ import type { Found } from '@/lib/discover/cache'
 import { Disc3, ExternalLink, Film, Inbox, MicVocal, Radio, Tv } from 'lucide-react'
 import { toast } from 'sonner'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
-import TileBadge, { type TileState, WatchedMark } from '@/components/TileBadge'
+import TileBadge, { RatingMark, type TileState, WatchedMark } from '@/components/TileBadge'
 import { Link, useNav } from '@/lib/nav'
 import { canRequest } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
@@ -91,6 +91,7 @@ export default function DiscoverTile({
         {day && <span data-day className="absolute top-2 left-2 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10">{day}</span>}
         {watched && <WatchedMark />}
         {badge && <TileBadge state={badge} />}
+        <RatingMark rating={title.rating} />
       </div>
       <div className={cn('min-w-0 px-0.5', title.kind === 'artist' && 'text-center')}>
         <p className="truncate font-medium">{title.title}</p>

@@ -13,7 +13,7 @@ import { TileFrame, useTileFocus } from './TileFrame'
 import { Grid, useTileSize } from './Grid'
 import { type MenuAction, openMenu, openTitle } from './ItemMenu'
 import { Skeleton } from './Skeleton'
-import { type TileState, TileBadge, WatchedMark } from './TileBadge'
+import { RatingMark, type TileState, TileBadge, WatchedMark } from './TileBadge'
 
 const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as const
 
@@ -87,6 +87,7 @@ export const DiscoverTile = memo(function DiscoverTile({ title, status, day, onF
           ) : null}
           {watched && <WatchedMark />}
           {badge && <TileBadge state={badge} corner />}
+          <RatingMark rating={title.rating} />
       </TileFrame>
       <View style={{ paddingHorizontal: space[0.5] }}>
         <Text numberOfLines={1} style={[type.body, { color: colors.foreground, fontWeight: '500', textAlign: round ? 'center' : 'left' }]}>

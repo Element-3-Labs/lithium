@@ -36,7 +36,7 @@ export const catalog: Group[] = [
     title: 'Discover and plan',
     icon: 'discover',
     features: [
-      { title: 'Discover', text: 'Trending, popular, new releases, airing now and fresh albums, filtered by genre; movies through your server’s TMDB key.', href: '/features/discover/' },
+      { title: 'Discover', text: 'Trending, popular, new releases, airing now and fresh albums, filtered by genre, each with its rating; movies through your server’s TMDB key.', href: '/features/discover/' },
       { title: 'Because you watched', text: 'Recommendations from what each person in the household watched lately.', href: '/features/discover/' },
       { title: 'Trailers and previews', text: 'Trailers play in Lithium’s own player; albums have 30-second previews.', href: '/features/discover/' },
       { title: 'Pages for everything', text: 'Details, cast, scores and seasons even for titles you don’t have yet.', href: '/features/discover/' },

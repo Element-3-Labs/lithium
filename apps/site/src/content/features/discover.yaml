@@ -6,6 +6,7 @@ sections:
   - heading: Discover
     body: Rows of what's trending, popular, new and airing now, plus albums fresh this week. Pick a genre and every row follows it. Titles you don't have yet get a full page with details, cast and scores.
     points:
+      - Each title's rating on its artwork, to compare at a glance
       - Because you watched, for each person in the household
       - Trailers in Lithium's own player, 30-second album previews
       - Kids profiles only see titles for their age
