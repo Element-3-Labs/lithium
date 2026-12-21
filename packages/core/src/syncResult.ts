@@ -16,10 +16,11 @@ const COUNT_WORDS: Record<string, [string, string]> = {
   favorites: ['favorite', 'favorites'],
   played: ['track played', 'tracks played'],
   erased: ['erased first', 'erased first'],
+  hidden: ['title in a library they can’t see', 'titles in libraries they can’t see'],
 }
 
 /** What each run finds again, so not news. */
-const MISSES = ['unmatched', 'playlist items missing', 'playlist repeats']
+const MISSES = ['unmatched', 'playlist items missing', 'playlist repeats', 'hidden']
 
 /** "35 added · 5 already wanted · 2 not in Lithium"; "Nothing new · 1 not in Lithium" */
 export function resultSummary(result: Schemas['SyncResult'] | null | undefined): string {

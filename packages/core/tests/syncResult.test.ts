@@ -8,5 +8,6 @@ describe('resultSummary', () => {
   it('says nothing new when only misses came back', () => {
     expect(resultSummary({ counts: { unmatched: 1 }, unmatched: [] })).toBe('Nothing new · 1 not in Lithium')
     expect(resultSummary(null)).toBe('Nothing new')
+    expect(resultSummary({ counts: { hidden: 2 }, unmatched: [] })).toBe('Nothing new · 2 titles in libraries they can’t see')
   })
 })

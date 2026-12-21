@@ -521,6 +521,16 @@ async fn plex_brings_each_persons_state_history_playlists_and_ratings() {
     .await;
     let season = insert("season", "Season 1", Some(show), Some(1), json!({})).await;
     let pilot = insert("episode", "Pilot", Some(season), Some(1), json!({})).await;
+    // Sam sees the library (Plex's state for titles a person can't see stays out).
+    let given = call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{sam}/libraries"),
+        Some(&owner),
+        Some(json!({ "library_ids": [library] })),
+    )
+    .await;
+    assert_eq!(given.status(), StatusCode::OK);
 
     let url = plex().await;
     // A library choice saved by an earlier version ("sections") is ignored: the shows of library 2 come too.
@@ -1809,6 +1819,30 @@ async fn a_person_imports_their_own_plex_to_their_account_only() {
         Some(json!({ "playlist_keys": ["p1"] })),
     )
     .await;
+    // Sam can't see the films yet: nothing comes to his account, and the result says why.
+    let started = call(&app, Method::POST, &me("/sync"), Some(&sam_token), None).await;
+    assert_eq!(started.status(), StatusCode::ACCEPTED);
+    state.connections.wait_idle().await;
+    let done = json(call(&app, Method::GET, &me(""), Some(&sam_token), None).await).await;
+    assert_eq!(done["last_result"]["counts"]["hidden"], 2, "{done}");
+    let written: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM user_item_state) + (SELECT count(*) FROM user_ratings) + (SELECT count(*) FROM playlists WHERE description = 'From Plex')",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(written, 0, "nothing of a library Sam can't see");
+
+    // Given the library, the next import brings it.
+    let given = call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{sam}/libraries"),
+        Some(&owner),
+        Some(json!({ "library_ids": [library] })),
+    )
+    .await;
+    assert_eq!(given.status(), StatusCode::OK);
     let started = call(&app, Method::POST, &me("/sync"), Some(&sam_token), None).await;
     assert_eq!(started.status(), StatusCode::ACCEPTED);
     state.connections.wait_idle().await;

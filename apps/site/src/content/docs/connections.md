@@ -28,7 +28,7 @@ Then choose what comes over:
 
 Lithium syncs every hour, and **Sync now** runs it at once. The card says when it last synced and what changed.
 
-Plex only brings information, not files. Your media must be in a Lithium library too. Lithium recognizes the same title in both apps, and lists the ones it can't find under **Not in Lithium**. When a title was watched in both, the most recent state wins.
+Plex only brings information, not files. Your media must be in a Lithium library too. Each person only gets the titles of the libraries they can see; the card counts the others. Lithium recognizes the same title in both apps, and lists the ones it can't find under **Not in Lithium**. When a title was watched in both, the most recent state wins.
 
 ### Your own Plex
 

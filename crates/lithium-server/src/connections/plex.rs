@@ -610,6 +610,57 @@ impl Index {
     }
 }
 
+/// What each person may see: the library of every item, and the libraries given to each
+/// person who isn't an admin. Plex's state for a title they can't see stays out of their account.
+struct Sight {
+    library: HashMap<i64, i64>,
+    given: HashMap<i64, Option<HashSet<i64>>>,
+}
+
+impl Sight {
+    async fn load(state: &AppState, users: impl Iterator<Item = i64>) -> Result<Self> {
+        let library = sqlx::query_as("SELECT id, library_id FROM items")
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
+        let mut given = HashMap::new();
+        for user in users {
+            let admin: bool =
+                sqlx::query_scalar("SELECT role IN ('owner', 'admin') FROM users WHERE id = ?")
+                    .bind(user)
+                    .fetch_optional(&state.db)
+                    .await?
+                    .unwrap_or(false);
+            let libraries = if admin {
+                None
+            } else {
+                Some(
+                    sqlx::query_scalar("SELECT library_id FROM library_access WHERE user_id = ?")
+                        .bind(user)
+                        .fetch_all(&state.db)
+                        .await?
+                        .into_iter()
+                        .collect(),
+                )
+            };
+            given.insert(user, libraries);
+        }
+        Ok(Self { library, given })
+    }
+
+    fn sees(&self, user: i64, item: i64) -> bool {
+        match self.given.get(&user) {
+            Some(None) => true,
+            Some(Some(libraries)) => self
+                .library
+                .get(&item)
+                .is_some_and(|library| libraries.contains(library)),
+            None => false,
+        }
+    }
+}
+
 // ---------- sync ----------
 
 /// Plex's time (seconds since 1970) as Lithium stores times.
@@ -714,6 +765,7 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
     .fetch_all(&state.db)
     .await?;
     let owners = &reach.owners;
+    let sight = Sight::load(state, mapped.iter().map(|(_, _, user)| *user)).await?;
     // Plex's item keys → Lithium items, for history and playlists.
     let mut keys: HashMap<String, i64> = HashMap::new();
 
@@ -816,6 +868,10 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
                 let Some(item) = seen(&plex, found, &mut result) else {
                     continue;
                 };
+                if !sight.sees(*user, item) {
+                    result.count("hidden");
+                    continue;
+                }
                 if options.watched && apply_state(state, *user, item, &plex).await? {
                     result.count("watched or resumed");
                 }
@@ -848,6 +904,7 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
                 name,
                 *user,
                 &keys,
+                &sight,
                 &mut result,
             )
             .await?;
@@ -864,6 +921,7 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
             &client_id,
             &mapped,
             &keys,
+            &sight,
             &mut result,
         )
         .await?;
@@ -1095,6 +1153,7 @@ async fn playlists(
     person: &str,
     user: i64,
     keys: &HashMap<String, i64>,
+    sight: &Sight,
     result: &mut SyncResult,
 ) -> Result<()> {
     for playlist in all(base, "/playlists", token, client_id).await? {
@@ -1105,7 +1164,7 @@ async fn playlists(
         if !options.copies(key) {
             continue;
         }
-        let (items, missing, repeats) = entries(
+        let (mut items, missing, repeats) = entries(
             base,
             &format!("/playlists/{key}/items"),
             token,
@@ -1113,10 +1172,14 @@ async fn playlists(
             keys,
         )
         .await?;
+        let before = items.len();
+        items.retain(|item| sight.sees(user, *item));
+        let hidden = (before - items.len()) as i64;
         // A playlist only holds leaves (tracks, episodes, movies): each one missed is one Lithium hasn't.
         for (what, n) in [
             ("playlist items missing", missing),
             ("playlist repeats", repeats),
+            ("hidden", hidden),
         ] {
             if n > 0 {
                 *result.counts.entry(what.into()).or_default() += n;
@@ -1214,6 +1277,7 @@ async fn history(
     client_id: &str,
     mapped: &[(String, String, i64)],
     keys: &HashMap<String, i64>,
+    sight: &Sight,
     result: &mut SyncResult,
 ) -> Result<()> {
     // The server's accounts, by name: its history names plays by account id.
@@ -1255,6 +1319,9 @@ async fn history(
         ) else {
             continue;
         };
+        if !sight.sees(*user, *item) {
+            continue;
+        }
         let history_key = format!(
             "history {}",
             play["historyKey"]

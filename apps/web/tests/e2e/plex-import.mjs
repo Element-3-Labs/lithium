@@ -1,5 +1,6 @@
 // Plex import, for one person: Rita (not an admin) opens Watch history and signs in with Plex. Her account
-// opens one server, shared with her; she picks it, ticks its playlist and presses Import now. The card counts
+// opens one server, shared with her; she picks it, ticks its playlist and presses Import now. Without the
+// films' library nothing comes, and the card says why; given it, the next import brings them. The card counts
 // what came over and says why there's no dated history; Heat is watched on her account only, and the
 // playlist is hers. Disconnect, and the card offers to sign in again; what came over stays.
 // Usage: BASE_URL=… PLEX_PORT=… OUT_DIR=… node tests/e2e/plex-import.mjs
@@ -51,10 +52,10 @@ await new Promise((ok) => plex.listen(port, '127.0.0.1', ok))
 
 const rita = await session(base, 'rita')
 const alex = await session(base)
-// Rita sees the films (people see the libraries an admin gives them).
+// People see the libraries an admin gives them: Rita gets the films only after a first import.
 const movies = (await alex.get('/libraries')).find((l) => l.name === 'Movies')
 const ritaId = (await alex.get('/users')).find((u) => u.username === 'rita').id
-await alex.put(`/users/${ritaId}/libraries`, { library_ids: [movies.id] })
+await alex.put(`/users/${ritaId}/libraries`, { library_ids: [] })
 const heat = async (api) => {
   const listed = await api.get(`/libraries/${movies.id}/items?limit=50`)
   const film = (listed.items ?? listed).find((i) => i.title === 'Heat')
@@ -86,9 +87,15 @@ try {
   await page.getByRole('checkbox', { name: /Late films/ }).click()
   await page.getByRole('checkbox', { name: /Late films/, checked: true }).waitFor()
 
-  step('Import now: the counts, why no dated plays, and what Lithium lacks')
+  step("Import now without the films' library: nothing comes, and the card says why")
   await page.getByRole('button', { name: 'Import now' }).click()
-  await page.getByText(/^Imported /).waitFor({ timeout: 30_000 })
+  await page.getByText(/^Imported .*Nothing new · 2 titles in libraries they can’t see/).waitFor({ timeout: 30_000 })
+  if ((await rita.get('/playlists')).some((p) => p.name === 'Late films')) throw new Error('a playlist of titles Rita can’t see came over')
+
+  step('given the films, Import now: the counts, why no dated plays, and what Lithium lacks')
+  await alex.put(`/users/${ritaId}/libraries`, { library_ids: [movies.id] })
+  await page.getByRole('button', { name: 'Import now' }).click()
+  await page.getByText(/^Imported .*1 watched or resumed/).waitFor({ timeout: 30_000 })
   await page.getByText(/dated plays only to the server's owner/).waitFor()
   await page.getByText('Not in Lithium (').click()
   await page.getByText('Nowhere (2020)').waitFor()
