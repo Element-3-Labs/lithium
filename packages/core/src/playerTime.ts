@@ -34,12 +34,18 @@ export function episodeDone(position: number, duration: number, creditsStart?: n
 
 /** How long a playing stream may load nothing more, with more to load, before its loading counts as stuck. */
 export const LOAD_STUCK_MS = 20_000
+/**
+ * Seconds loaded ahead of the playing point below which a quiet load counts as stuck. Above it the
+ * player has simply loaded enough for now: Apple's players stop loading for a while once they hold
+ * a minute or more ahead.
+ */
+export const LOW_AHEAD_S = 30
 
 /**
  * Watches a playing stream's loaded end. A request lost on the way (a proxy, a router) keeps Apple's
  * player waiting on it while the buffer plays out, minutes before anything says so: loading nothing
- * more for `LOAD_STUCK_MS` with more to load is that, and the stream is opened again at once.
- * A healthy player loads a segment every few seconds as it plays.
+ * more for `LOAD_STUCK_MS`, with more to load and less than `LOW_AHEAD_S` left ahead, is that, and
+ * the stream is opened again while what's loaded still plays.
  */
 export function loadWatch(now: () => number = Date.now) {
   let end = 0
@@ -50,13 +56,13 @@ export function loadWatch(now: () => number = Date.now) {
       end = 0
       since = now()
     },
-    /** What's loaded (`loadedEnd`) of the stream's `streamEnd`, both in the stream's time; true when loading is stuck. */
-    stuck(loadedEnd: number, streamEnd: number): boolean {
+    /** What's loaded (`loadedEnd`) of the stream's `streamEnd`, at playing point `position`, all in the stream's time; true when loading is stuck. */
+    stuck(loadedEnd: number, streamEnd: number, position: number): boolean {
       if (loadedEnd > end + 0.01) {
         end = loadedEnd
         since = now()
       }
-      return streamEnd - loadedEnd > 1 && now() - since > LOAD_STUCK_MS
+      return streamEnd - loadedEnd > 1 && loadedEnd - position < LOW_AHEAD_S && now() - since > LOAD_STUCK_MS
     },
   }
 }

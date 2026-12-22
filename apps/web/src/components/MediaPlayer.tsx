@@ -35,7 +35,7 @@ import { nativePlayer, playsNatively } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { showOnly } from '@/lib/textTracks'
-import { ApiError, failureKind, GIVE_UP_MS, gainSplit, higherQuality, lowerQuality, retryable, retryDelay, STALL_MS, STEADY_MS, timeAgo, tooSlow } from '@lithium/core'
+import { ApiError, failureKind, GIVE_UP_MS, gainSplit, RECONNECT_SHOWN_MS, higherQuality, lowerQuality, retryable, retryDelay, STALL_MS, STEADY_MS, timeAgo, tooSlow } from '@lithium/core'
 import { onComeback } from '@/lib/reachability'
 import { toast } from 'sonner'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
@@ -521,6 +521,7 @@ export default function MediaPlayer(props: Props) {
       const status = e instanceof ApiError ? e.status : 0
       if ((latestProps.current.streams ? status === 0 : retryable(status)) && stillTrying()) {
         recordPlayer('open-retry', { message: (e as Error).message, attempt: attempt.current })
+        if (status === 0) outOfReach()
         clearTimeout(retryTimer.current)
         retryTimer.current = setTimeout(() => run === generation.current && void open(at), retryDelay(attempt.current++))
         return null
@@ -593,6 +594,7 @@ export default function MediaPlayer(props: Props) {
             return null
           }
           recordPlayer('engine-retry', { message: (e as Error).message, attempt: attempt.current })
+          outOfReach()
           await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt.current++)))
         }
         if (run !== generation.current) return null
@@ -694,8 +696,12 @@ export default function MediaPlayer(props: Props) {
   /** Whether the player keeps trying (the trouble began less than `GIVE_UP_MS` ago); counts the trouble from now if new. */
   function stillTrying(): boolean {
     troubleSince.current ||= Date.now()
-    setReconnecting(true)
     return Date.now() - troubleSince.current < GIVE_UP_MS
+  }
+
+  /** The server didn't answer: "Reconnecting…" once that has lasted `RECONNECT_SHOWN_MS` (a blip shows the spinner only). */
+  function outOfReach() {
+    if (troubleSince.current && Date.now() - troubleSince.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
   }
 
   /** Stops trying: the error, with Try again; a song in a queue gives way to the next one instead. */
@@ -765,12 +771,14 @@ export default function MediaPlayer(props: Props) {
     const reached = navigator.onLine && (await fetch(absolute('/api/v1/health', server), { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false))
     if (sessionRef.current !== current) return
     if (!reached) {
+      outOfReach()
       retryTimer.current = setTimeout(() => void recoverRef.current(reason, hint), retryDelay(attempt.current++))
       return
     }
     const status = hint === 'gone' ? 404 : await fetch(absolute(current.url, server), { method: 'HEAD', signal: AbortSignal.timeout(5000) }).then((r) => r.status, () => 0)
     if (sessionRef.current !== current) return
     if (status === 0) {
+      outOfReach()
       retryTimer.current = setTimeout(() => void recoverRef.current(reason, hint), retryDelay(attempt.current++))
       return
     }
@@ -1337,7 +1345,7 @@ export default function MediaPlayer(props: Props) {
         const loaded = range === undefined ? now : element.buffered.end(range)
         // The file's end in the stream's time: a growing conversion's own duration is only what's listed so far.
         const end = (sessionRef.current?.duration ?? Infinity) - offset()
-        if (loads.stuck(loaded, end)) {
+        if (loads.stuck(loaded, end, now)) {
           loads.reset()
           recordPlayer('loading stuck')
           void recoverRef.current('loading stuck')

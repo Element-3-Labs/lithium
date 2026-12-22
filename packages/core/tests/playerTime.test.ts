@@ -27,26 +27,36 @@ describe('loadWatch', () => {
   it('says loading is stuck when nothing more loads for 20 s with more to load', () => {
     let t = 0
     const watch = loadWatch(() => t)
-    expect(watch.stuck(40, 3000)).toBe(false)
+    expect(watch.stuck(40, 3000, 30)).toBe(false)
     t = 19_000
-    expect(watch.stuck(40, 3000)).toBe(false)
+    expect(watch.stuck(40, 3000, 30)).toBe(false)
     t = 21_000
-    expect(watch.stuck(40, 3000)).toBe(true)
+    expect(watch.stuck(40, 3000, 30)).toBe(true)
     // More loaded: fine again.
-    expect(watch.stuck(44, 3000)).toBe(false)
+    expect(watch.stuck(44, 3000, 30)).toBe(false)
+  })
+
+  it('isn’t stuck while a minute and more is loaded ahead: the player has enough for now (an Apple TV, 97 s ahead)', () => {
+    let t = 0
+    const watch = loadWatch(() => t)
+    watch.stuck(2732, 5400, 2635)
+    t = 60_000
+    expect(watch.stuck(2732, 5400, 2635)).toBe(false)
+    // The same quiet load once what's ahead runs low: stuck.
+    expect(watch.stuck(2732, 5400, 2710)).toBe(true)
   })
 
   it('isn’t stuck once the whole stream is loaded, and starts over on reset', () => {
     let t = 0
     const watch = loadWatch(() => t)
-    watch.stuck(2999.5, 3000)
+    watch.stuck(2999.5, 3000, 2990)
     t = 60_000
-    expect(watch.stuck(2999.5, 3000)).toBe(false)
-    watch.stuck(100, 3000)
+    expect(watch.stuck(2999.5, 3000, 2990)).toBe(false)
+    watch.stuck(100, 3000, 90)
     t = 90_000
     watch.reset()
     t = 100_000
-    expect(watch.stuck(0, 3000)).toBe(false)
+    expect(watch.stuck(0, 3000, 0)).toBe(false)
   })
 })
 

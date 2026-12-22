@@ -6,6 +6,11 @@ import { qualities } from './player'
 
 /** How long a player keeps trying to reach the server before it shows an error. */
 export const GIVE_UP_MS = 5 * 60_000
+/**
+ * How long the server must stay out of reach before a player says "Reconnecting…". Anything shorter,
+ * or a server that answers (a stream opened again), shows the plain spinner: nothing to alarm anyone.
+ */
+export const RECONNECT_SHOWN_MS = 5000
 /** How long data may be missing before the player acts (checks the server, or reopens). */
 export const STALL_MS = 3000
 

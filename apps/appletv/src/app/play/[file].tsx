@@ -4,6 +4,7 @@ import {
   ApiError,
   APPLE,
   GIVE_UP_MS,
+  RECONNECT_SHOWN_MS,
   retryable,
   retryDelay,
   BACK_STEP,
@@ -223,8 +224,10 @@ function Play() {
       } catch (e) {
         // Out of reach, timed out, or the server busy: tried again, with growing waits, for a while.
         trouble.current ||= Date.now()
-        if (retryable(e instanceof ApiError ? e.status : 0) && Date.now() - trouble.current < GIVE_UP_MS) {
-          setReconnecting(true)
+        const status = e instanceof ApiError ? e.status : 0
+        if (retryable(status) && Date.now() - trouble.current < GIVE_UP_MS) {
+          // Only a server out of reach for a while says so: a blip, or a busy server, shows the spinner.
+          if (status === 0 && Date.now() - trouble.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
           clearTimeout(retryTimer.current)
           retryTimer.current = setTimeout(() => void startRef.current(at, audioStream), retryDelay(attempts.current++))
           return null
@@ -266,12 +269,13 @@ function Play() {
       setLoading(false)
       return
     }
-    setReconnecting(true)
     const abort = new AbortController()
     const timer = setTimeout(() => abort.abort(), 5000)
     const reached = await fetch(absolute(server, '/api/v1/health'), { signal: abort.signal }).then((r) => r.ok, () => false)
     clearTimeout(timer)
     if (!reached) {
+      // "Reconnecting…" once the server has been out of reach a while; a stream opened again shows the spinner only.
+      if (Date.now() - trouble.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
       retryTimer.current = setTimeout(() => void recoverRef.current(message), retryDelay(attempts.current++))
       return
     }
@@ -676,7 +680,7 @@ function Play() {
             // A seek jumps the clock: what's loaded is watched from there.
             if (Math.abs(t - lastTick.current) > 5) loads.current.reset()
             lastTick.current = t
-            if (!paused && !loadingRef.current && played.current && loads.current.stuck(playable, duration - offset)) {
+            if (!paused && !loadingRef.current && played.current && loads.current.stuck(playable, duration - offset, t)) {
               loads.current.reset()
               void recoverRef.current('Lost the connection to the server.')
             }
