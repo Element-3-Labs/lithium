@@ -1,7 +1,8 @@
-import { type ReactNode, type Ref, useState } from 'react'
+import { type ReactNode, type Ref, useContext, useRef, useState } from 'react'
 import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { tick } from '@/lib/navSound'
+import { blurred, focusedIn, SidebarPartContext } from '@/lib/sidebarFocus'
 import { layout, radius as radii } from '@/theme'
 
 type Props = Omit<PressableProps, 'style' | 'children'> & {
@@ -17,6 +18,9 @@ type Props = Omit<PressableProps, 'style' | 'children'> & {
 /** Anything selectable with the remote: the web's focus ring (3 px, 3 px out, in the accent) and the navigation tick. */
 export function Focusable({ style, radius = radii.sm, ring = true, children, onFocus, onBlur, ...props }: Props) {
   const [focused, setFocused] = useState(false)
+  // In the sidebar: which part has the focus, for holding Down there.
+  const part = useContext(SidebarPartContext)
+  const self = useRef({})
   return (
     <Pressable
       focusable
@@ -24,10 +28,12 @@ export function Focusable({ style, radius = radii.sm, ring = true, children, onF
       onFocus={(e) => {
         setFocused(true)
         tick()
+        if (part) focusedIn(part, self.current)
         onFocus?.(e)
       }}
       onBlur={(e) => {
         setFocused(false)
+        if (part) blurred(self.current)
         onBlur?.(e)
       }}
       // Focused, it comes forward: its ring would otherwise go under the next sibling's background.

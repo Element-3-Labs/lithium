@@ -156,13 +156,21 @@ export function installSpatialNav(root: Document = document) {
     const queueButton = bar?.querySelector<HTMLElement>('[data-queue-button]')
     // The first of the person's arranged items (`data-nav-list`), else the sidebar's first link.
     const sideFirst = [...root.querySelectorAll<HTMLElement>(`[data-nav-side] [data-nav-list] :is(${FOCUSABLE})`), ...root.querySelectorAll<HTMLElement>(`[data-nav-side] :is(${FOCUSABLE})`)].find((el) => el.offsetParent !== null && !el.closest('[inert]'))
-    const holding = { down: bar && !bar.contains(active), up: expand, right: queueButton, left: sideFirst && sideFirst !== active }[direction]
+    // In the sidebar, holding Down jumps a section instead, never to the bar (see `sidebarJump`).
+    const side = active?.closest('[data-nav-side]')
+    const sideDown = side && active ? sidebarJump(side, active) : null
+    const holding = { down: side ? sideDown : bar && !bar.contains(active), up: expand, right: queueButton, left: sideFirst && sideFirst !== active }[direction]
     if (holding && !active?.closest('[role="dialog"]')) {
       if (!event.repeat) heldAt = performance.now()
       else {
         event.preventDefault()
         if (performance.now() - heldAt >= HOLD_MS && !jumped) {
-          if (direction === 'down') jumped = focusBar(bar!)
+          if (direction === 'down' && sideDown) {
+            sideDown.focus({ preventScroll: true })
+            revealIn(sideDown, side!)
+            tick()
+            jumped = true
+          } else if (direction === 'down') jumped = focusBar(bar!)
           else if (direction === 'left') {
             sideFirst!.focus({ preventScroll: true })
             tick()
@@ -207,6 +215,22 @@ function focusFirstVisibleMedia(main: Element): boolean {
   return true
 }
 
+/**
+ * Where holding Down in the sidebar goes: from above the playlists, their first one (Favorites; their
+ * heading when they're closed); from them or below, the profile menu; from the profile menu, nowhere.
+ */
+export function sidebarJump(side: Element, active: Element): HTMLElement | null {
+  const playlists = side.querySelector('[data-nav-playlists]')
+  const profile = side.querySelector<HTMLElement>('[data-nav-profile]')
+  if (profile?.contains(active)) return null
+  if (playlists && !playlists.contains(active) && active.compareDocumentPosition(playlists) & Node.DOCUMENT_POSITION_FOLLOWING) {
+    const inside = [...playlists.querySelectorAll<HTMLElement>(`:is(${FOCUSABLE})`)]
+    // A playlist's link (not "New playlist", the one with a label of its own).
+    return inside.find((el) => el.matches('a[href]:not([aria-label])')) ?? inside[0] ?? profile
+  }
+  return profile
+}
+
 /** The music or preview bar docked at the bottom. */
 const PLAYER_BAR = '[role="region"][aria-label^="Now playing"]'
 /** How long Down or Up is held before it acts. */
@@ -225,11 +249,13 @@ function focusBar(bar: Element): boolean {
 export function moveFocus(direction: Direction, root: Document = document): boolean {
   const active = root.activeElement
   const scope = active?.closest('[role="dialog"]') ?? root.body
-  // The sidebar (`data-nav-side`) is entered sideways only: Up or Down at a page's top or bottom stays put.
-  const sideways = direction === 'left' || direction === 'right' || !!active?.closest('[data-nav-side]')
+  // The sidebar (`data-nav-side`) is entered and left sideways only: Up or Down at the top or bottom of a page,
+  // or of the sidebar (its profile menu, above the music bar), stays put.
+  const vertical = direction === 'up' || direction === 'down'
+  const inSide = !!active?.closest('[data-nav-side]')
   let candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     // tabindex -1 is reachable by pointer only (a tile's "⋯": its menu opens with a long press).
-    (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]') && (sideways || !el.closest('[data-nav-side]')),
+    (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]') && (!vertical || !!el.closest('[data-nav-side]') === inSide),
   )
   if (!(active instanceof HTMLElement) || active === root.body) {
     // Nothing focused: start in the page, never on Back.

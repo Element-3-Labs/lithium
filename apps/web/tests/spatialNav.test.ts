@@ -168,6 +168,47 @@ describe('spatial navigation and the player bar', () => {
     expect(document.activeElement?.id).toBe('home')
   })
 
+  it('holding Down in the sidebar jumps to the first playlist, then to the profile menu, never to the bar', () => {
+    installSpatialNav()
+    page(true)
+    document.body.insertAdjacentHTML(
+      'afterbegin',
+      `<aside data-nav-side>
+        <div data-nav-list>
+          <a href="/" id="home" data-box="-300,120">Home</a>
+          <a href="/films" id="films" data-box="-300,160">Films</a>
+          <div role="group" data-nav-playlists>
+            <button id="heading" data-box="-300,200">Playlists</button><a href="/playlists?new=1" aria-label="New playlist" id="new" data-box="-200,200">+</a>
+            <a href="/playlists/1" id="favorites" data-box="-300,240">Favorites</a>
+            <a href="/playlists/2" id="later" data-box="-300,280">Later</a>
+            <a href="/playlists" id="all" data-box="-300,320">All playlists</a>
+          </div>
+        </div>
+        <button data-nav-profile id="profile" data-box="-300,1100">Alex</button>
+      </aside>`,
+    )
+    let now = 1_000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const hold = (from: string) => {
+      document.getElementById(from)!.focus()
+      const press = (repeat: boolean) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', repeat, bubbles: true, cancelable: true }))
+      press(false)
+      now += HOLD_MS
+      press(true)
+      now += 1_000
+      return document.activeElement?.id
+    }
+    expect(hold('home')).toBe('favorites')
+    expect(hold('later')).toBe('profile')
+    // From the profile menu, the bar stays out of reach.
+    expect(hold('profile')).toBe('profile')
+    // Closed playlists: their heading.
+    document.getElementById('favorites')!.remove()
+    document.getElementById('later')!.remove()
+    document.getElementById('all')!.remove()
+    expect(hold('home')).toBe('heading')
+  })
+
   it('without a song’s bar, held Right keeps moving right', () => {
     installSpatialNav()
     page(true)

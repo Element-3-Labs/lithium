@@ -9,6 +9,7 @@ import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
 import { Button } from '@/components/ui'
 import { casting, control } from '@/lib/cast'
 import { type Hold, type HoldAct, holdArrow, onVideoPlayer } from '@/lib/control'
+import { sidebarFocus } from '@/lib/sidebarFocus'
 import { useEqualizer } from '@/lib/equalizer'
 import {
   closePlayer,
@@ -182,6 +183,8 @@ export function MusicPlayer() {
     const decide = (): HoldAct | null => {
       if (!presentRef.current || onVideoRef.current || queuePanel.get() || addingToPlaylist.get()) return null
       if (right) return nowPlaying.get() ? null : 'queue'
+      // In the sidebar, holding Down moves through it (Sidebar), never to the bar.
+      if (sidebarFocus.get()) return null
       return nowPlaying.get() ? 'close' : 'focus'
     }
     const next = holdArrow(holds.current[event.eventType] ?? null, event.eventKeyAction, decide)

@@ -25,7 +25,7 @@ export default function PlaylistNav({ onNavigate, open = true, onOpenChange }: {
   const pinned = servers.flatMap((server) => (all[server.key] ?? []).filter((p) => p.pinned).map((p) => ({ server, playlist: p })))
   if (!servers.length) return null
   return (
-    <div className="mt-4 flex flex-col gap-0.5" role="group" aria-label="Playlists">
+    <div className="mt-4 flex flex-col gap-0.5" role="group" aria-label="Playlists" data-nav-playlists>
       <div className="flex items-center">
         <button
           type="button"

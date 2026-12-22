@@ -104,8 +104,8 @@ async function run(name) {
   await play.waitFor()
   if (!(await play.locator('xpath=..').getByRole('link', { name: 'Show all' }).count())) throw new Error('Play isn’t beside Show all')
   // It comes last, below the libraries' rows and Rediscover.
-  const rows = await page.locator('main section[aria-labelledby] h2').allTextContents()
-  if (rows.at(-1) !== 'Road trip') throw new Error(`the playlist row isn’t last on Home: ${rows.join(', ')}`)
+  const homeRows = await page.locator('main section[aria-labelledby] h2').allTextContents()
+  if (homeRows.at(-1) !== 'Road trip') throw new Error(`the playlist row isn’t last on Home: ${homeRows.join(', ')}`)
 
   step('a song’s colours are its album’s, and hovering or focusing its tile tints the page')
   const albumColors = (await call(page, 'GET', `/items/${albumId}`)).colors

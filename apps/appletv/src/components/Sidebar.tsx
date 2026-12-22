@@ -16,6 +16,7 @@ import { ServerScope, useServers, useSession } from '@/lib/session'
 import { loadSidebar, openSidebarSettings, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
 import { canRequest } from '@/lib/requests'
 import { type Hold, holdArrow } from '@/lib/control'
+import { type SidebarPart, SidebarPartContext, sidebarFocus } from '@/lib/sidebarFocus'
 import { nowPlaying, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/remote'
 import { togetherAsk } from '@/lib/together'
@@ -76,6 +77,24 @@ export function Sidebar() {
     hold.current = next.hold
     if (next.act === 'sidebar') first.current?.requestTVFocus()
   })
+  // Holding Down here jumps a section (web `sidebarJump`): from above the playlists to their first one
+  // (their heading when they're closed), from them or below to the profile menu; never to the player bar.
+  const playlistsHeading = useRef<View | null>(null)
+  const firstPlaylist = useRef<View | null>(null)
+  const profile = useRef<View | null>(null)
+  const downHold = useRef<Hold>(null)
+  const downTo = useRef<View | null>(null)
+  useTVEventHandler((event) => {
+    if (event.eventType !== 'longDown') return
+    const next = holdArrow(downHold.current, event.eventKeyAction, () => {
+      const part = sidebarFocus.get()?.part
+      if (!part || part === 'profile') return null
+      downTo.current = (part === 'above' && (firstPlaylist.current ?? playlistsHeading.current)) || profile.current
+      return downTo.current ? 'section' : null
+    })
+    downHold.current = next.hold
+    if (next.act === 'section') (downTo.current as (View & { requestTVFocus?: () => void }) | null)?.requestTVFocus?.()
+  })
   const listening = voice.use()?.phase === 'listening'
   const explore: { to: string; label: string; icon: LucideIcon; press?: () => void; on?: boolean }[] = [
     { to: '/search', label: 'Search', icon: Search },
@@ -100,7 +119,7 @@ export function Sidebar() {
       render: (ref) => (
         <View key="playlists" style={{ marginTop: space[4], gap: space[0.5] }} accessibilityLabel="Playlists">
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Focusable ref={ref} accessibilityRole="button" accessibilityState={{ expanded: prefs.playlists_open }} onPress={togglePlaylists} radius={radius.md} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingVertical: space[1.5] }}>
+            <Focusable ref={both(ref, playlistsHeading)} accessibilityRole="button" accessibilityState={{ expanded: prefs.playlists_open }} onPress={togglePlaylists} radius={radius.md} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[3], paddingVertical: space[1.5] }}>
               <Text style={[type.label, { color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.025 * px(12) }]}>Playlists</Text>
               <ChevronDown size={px(14)} color={colors.muted} style={{ transform: [{ rotate: prefs.playlists_open ? '0deg' : '-90deg' }] }} />
             </Focusable>
@@ -109,11 +128,11 @@ export function Sidebar() {
             </Focusable>
           </View>
           {prefs.playlists_open &&
-            pinned.slice(0, SHOWN).map((p) => {
+            pinned.slice(0, SHOWN).map((p, i) => {
               const here = pathname === `/playlists/${p.id}` && (shownServer ?? inUse[0]?.key) === p.server
               return (
                 <ServerScope key={`${p.server}-${p.id}`} server={p.server}>
-                  <PlaylistItem playlist={p} suffix={several ? serverName(p.server) : undefined} current={here} onPress={here ? top : () => router.navigate(playlistHref(p.server, p.id))} />
+                  <PlaylistItem focusRef={i === 0 ? firstPlaylist : undefined} playlist={p} suffix={several ? serverName(p.server) : undefined} current={here} onPress={here ? top : () => router.navigate(playlistHref(p.server, p.id))} />
                 </ServerScope>
               )
             })}
@@ -133,6 +152,7 @@ export function Sidebar() {
       accessibilityLabel="Main"
     >
       <Panel floating={floating} />
+      <SidebarPartContext.Provider value="above">
       {/* The logo (32 px, 6 px in) sits over the entries' icons; the name starts where their labels do. */}
       {/* The sidebar's own settings sit at the end of the logo's row (web AppNav). */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2], marginBottom: space[5] }}>
@@ -149,14 +169,23 @@ export function Sidebar() {
           <ExploreLink key={link.to} ref={i === 0 ? setEntry : undefined} link={link} on={link.on ?? active(link.to)} onPress={link.press ?? go(link.to)} />
         ))}
       </TVFocusGuideView>
+      </SidebarPartContext.Provider>
 
       {/* Many libraries and playlists scroll above the person's menu, which stays in place. The list reaches
           past the column and pads back (web `-mx-2 px-2`), so the focus ring isn't clipped by the scroll view. */}
       <ScrollView style={{ flex: 1, marginHorizontal: -space[2] }} contentContainerStyle={{ gap: space[0.5], paddingVertical: RING_ROOM, paddingHorizontal: space[2] }}>
-        {shown.map((entry, i) => entry.render(i === 0 ? first : undefined))}
+        {shown.map((entry, i) => (
+          <SidebarPartContext.Provider key={entry.id} value={partOf(i, shown.findIndex((e) => e.id === 'playlists'))}>
+            {entry.render(i === 0 ? first : undefined)}
+          </SidebarPartContext.Provider>
+        ))}
       </ScrollView>
 
-      {user && <UserMenu user={user} />}
+      {user && (
+        <SidebarPartContext.Provider value="profile">
+          <UserMenu user={user} focusRef={profile} />
+        </SidebarPartContext.Provider>
+      )}
     </TVFocusGuideView>
   )
 }
@@ -182,13 +211,13 @@ function ExploreLink({ ref, link, on, onPress }: { ref?: Ref<View>; link: { labe
 }
 
 /** A pinned playlist (web PlaylistNav): its covers in the icon's place, else its kind's icon; holding select opens its menu. */
-function PlaylistItem({ playlist, suffix, current, onPress }: { playlist: Schemas['PlaylistSummary']; suffix?: string; current: boolean; onPress: () => void }) {
+function PlaylistItem({ playlist, suffix, current, onPress, focusRef }: { playlist: Schemas['PlaylistSummary']; suffix?: string; current: boolean; onPress: () => void; focusRef?: Ref<View | null> }) {
   const { actions, dialog } = usePlaylistMenu(playlist)
   const self = useRef<View>(null)
   return (
     <>
       <NavItem
-        ref={self}
+        ref={both(self, focusRef)}
         icon={PLAYLIST_ICONS[playlist.kind as keyof typeof PLAYLIST_ICONS] ?? ListMusic}
         cover={playlist.covers.length ? <PlaylistCover covers={playlist.covers} kind={playlist.kind} width={px(20)} style={{ borderRadius: 4 }} /> : undefined}
         label={playlist.name}
@@ -228,7 +257,7 @@ function NavItem({ ref, icon: Icon, cover, label, suffix, current, accentIcon, d
 }
 
 /** The person's menu, opening upward: their profile, settings and the app's own places. */
-function UserMenu({ user }: { user: Schemas['User'] }) {
+function UserMenu({ user, focusRef }: { user: Schemas['User']; focusRef?: Ref<View | null> }) {
   const { api, key } = useSession()
   const theme = useTheme()
   const [open, setOpen] = useState(false)
@@ -266,7 +295,7 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
     <View style={{ paddingTop: space[3] }}>
       <View ref={trigger} collapsable={false}>
         <Focusable
-          ref={button}
+          ref={both(button, focusRef)}
           accessibilityRole="button"
           accessibilityLabel={`${user.display_name}: profile, settings and servers`}
           radius={radius.md}
@@ -317,3 +346,16 @@ export function Avatar({ name, seed, url, size }: { name: string; seed: string |
     </View>
   )
 }
+
+/** An entry's sidebar part, by its place against the playlists' (`at`; -1: none). */
+const partOf = (index: number, at: number): SidebarPart => (at < 0 || index < at ? 'above' : index === at ? 'playlists' : 'below')
+
+/** Sets two refs to one view. */
+const both =
+  (a: Ref<View | null> | undefined, b: Ref<View | null> | undefined) =>
+  (view: View | null): void => {
+    for (const ref of [a, b]) {
+      if (typeof ref === 'function') ref(view)
+      else if (ref) ref.current = view
+    }
+  }

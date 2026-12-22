@@ -149,6 +149,25 @@ async function run(name) {
   await page.keyboard.up('ArrowDown')
   if (await player.count()) throw new Error('the held Down reopened something')
 
+  step('holding Down in the sidebar jumps to the first playlist, then to the profile menu, never to the bar')
+  const holdDown = async () => {
+    await page.keyboard.down('ArrowDown')
+    await page.waitForTimeout(600)
+    await page.keyboard.down('ArrowDown')
+    await page.waitForTimeout(100)
+    await page.keyboard.up('ArrowDown')
+  }
+  const focusedName = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+  await page.locator('[data-nav-side] [data-nav-list] a[href="/"]').focus()
+  await holdDown()
+  if (!(await page.locator('[data-nav-side] [data-nav-playlists] a', { hasText: 'Favorites' }).evaluate((el) => el === document.activeElement)))
+    throw new Error(`held Down from Home landed on “${await focusedName()}”, not Favorites`)
+  await holdDown()
+  if (!(await page.locator('[data-nav-side] [data-nav-profile]').evaluate((el) => el === document.activeElement)))
+    throw new Error(`held Down from the playlists landed on “${await focusedName()}”, not the profile menu`)
+  await holdDown()
+  if (await bar.evaluate((el) => el.contains(document.activeElement))) throw new Error('held Down from the sidebar went to the music bar')
+
   step('a trackpad: two fingers up on the bar open the full player, down close it, left play the next song')
   // Each swipe is one event: two of them over 150 ms apart (a slow machine) would be two gestures, each too short.
   const onBar = async () => {

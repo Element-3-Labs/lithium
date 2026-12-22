@@ -155,8 +155,11 @@ export const onVideoPlayer = (pathname: string) => pathname.startsWith('/play/')
 /** Holding Play/Pause speaks a command: signed in, in the shell, and not in the video player (Play/Pause is its own). */
 export const listensOnHold = (signedIn: boolean, pathname: string) => signedIn && !BARE.includes(pathname) && !onVideoPlayer(pathname)
 
-/** What a held arrow does: Down closes the full player or focuses the bar's Play/Pause, Right opens the queue, Left focuses the sidebar. */
-export type HoldAct = 'close' | 'focus' | 'queue' | 'sidebar'
+/**
+ * What a held arrow does: Down closes the full player or focuses the bar's Play/Pause (in the sidebar, it
+ * focuses the next section: `section`), Right opens the queue, Left focuses the sidebar.
+ */
+export type HoldAct = 'close' | 'focus' | 'queue' | 'sidebar' | 'section'
 /** A held arrow under way: what its start did, and when (a hold whose end never came is forgotten after 5 s). */
 export type Hold = { act: HoldAct | 'none'; at: number } | null
 
@@ -171,7 +174,7 @@ export function holdArrow(hold: Hold, keyAction: number | undefined, decide: () 
     const act = decide()
     return { hold: { act: act ?? 'none', at: now }, act: act ?? undefined }
   }
-  if (keyAction === 1) return { hold: null, act: hold?.act === 'focus' || hold?.act === 'sidebar' ? hold.act : undefined }
+  if (keyAction === 1) return { hold: null, act: hold?.act === 'focus' || hold?.act === 'sidebar' || hold?.act === 'section' ? hold.act : undefined }
   // A recognizer cancelled (the other one carries on): nothing changes.
   return { hold }
 }

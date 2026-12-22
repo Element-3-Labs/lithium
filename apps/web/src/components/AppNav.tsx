@@ -198,7 +198,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       {user && (
         <div className="pt-3">
           <DropdownMenu>
-            <DropdownMenuTrigger ref={menuTrigger} className={cn(item, 'w-full text-left')} aria-label={`${user.display_name}: profile, settings and servers`}>
+            <DropdownMenuTrigger ref={menuTrigger} data-nav-profile className={cn(item, 'w-full text-left')} aria-label={`${user.display_name}: profile, settings and servers`}>
               <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} size="xs" />
               <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
               <ChevronsUpDown className="size-4 flex-none" />
