@@ -1,4 +1,5 @@
 import { appleMobile } from '@/lib/capabilities'
+import { justWoke, watchWake } from '@/lib/wake'
 
 /**
  * One thing plays at a time: whenever a song or a video starts, every other one pauses. The only
@@ -58,8 +59,15 @@ export function ignoreWhen(test: (media: HTMLMediaElement) => boolean) {
 function started(media: HTMLMediaElement) {
   if (held.has(media)) return media.pause()
   if (isIgnored(media)) return
+  // The computer just woke: nothing starts on its own (see `wake`).
+  if (justWoke()) return media.pause()
   const all = new Set<HTMLMediaElement>([...detached, ...document.querySelectorAll<HTMLMediaElement>('audio, video')])
   for (const other of othersToPause(media, all, (m) => isIgnored(m) || held.has(m))) other.pause()
+}
+
+/** Every song and video in the page or out of it pauses: the computer woke from sleep. */
+function pauseAll() {
+  for (const media of [...detached, ...document.querySelectorAll<HTMLMediaElement>('audio, video')]) if (!media.paused) media.pause()
 }
 
 /** Whether any song or video plays now (in the page or not). */
@@ -79,3 +87,4 @@ export function untrack(media: HTMLMediaElement) {
 
 // Elements in the page: their `play` events, seen on the way down (they don't bubble).
 if (typeof document !== 'undefined') document.addEventListener('play', (event) => event.target instanceof HTMLMediaElement && !detached.has(event.target) && started(event.target), true)
+if (typeof document !== 'undefined') watchWake(pauseAll)

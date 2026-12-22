@@ -372,6 +372,7 @@ const SCRIPTS = {
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   // MusicBrainz is the script's own stand-in (and routed in its browser).
   'artist-requests': { servers: ['golden'], serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn }), env: () => ({ MUSICBRAINZ_PORT: new URL(standIn).port }) },
+  'wake-pause': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
   'wanted-add': {
     servers: ['golden'],
     serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn }),
