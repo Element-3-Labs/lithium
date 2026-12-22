@@ -18,3 +18,21 @@ export async function searchTitles(kind: DiscoverKind, query: string, maxAge: nu
   // TMDB serves at most 500 pages; ten is plenty for a search.
   return { items, more: page < Math.min(answer?.total_pages ?? 1, 10) }
 }
+
+/**
+ * Titles of the kinds asked, taking turns (each list in its own order), and the providers that didn't
+ * answer (`TMDB`, `MusicBrainz`: it sheds load when busy), to say so instead of "nothing matches".
+ */
+export async function providerTitles(
+  kinds: DiscoverKind[],
+  query: string,
+  maxAge: number | null,
+  search: typeof searchTitles = searchTitles,
+): Promise<{ titles: Found[]; unanswered: string[] }> {
+  const lists = await Promise.all(kinds.map((kind) => search(kind, query, maxAge).then((p) => p.items, () => null)))
+  const titles = Array.from({ length: Math.max(0, ...lists.map((l) => l?.length ?? 0)) }, (_, i) => lists.map((l) => l?.[i]))
+    .flat()
+    .filter((t): t is Found => !!t)
+  const unanswered = [...new Set(kinds.filter((_, i) => !lists[i]).map((kind) => (kind === 'music' ? 'MusicBrainz' : 'TMDB')))]
+  return { titles, unanswered }
+}

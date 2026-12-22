@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import type { Found } from '@/lib/discover/cache'
-import { searchTitles } from '@/lib/discover/search'
+import { providerTitles } from '@/lib/discover/search'
 import { useTitle } from '@/lib/head'
 import { useLibraries } from '@/lib/libraries'
 import { isCurrent, playNow, queue as playQueue, toEntries } from '@/lib/queue'
@@ -31,14 +31,6 @@ const PAGE = 40
 const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10'
 const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
 const pillOn = 'bg-surface-raised font-medium text-foreground'
-
-/** The providers' titles of the kinds asked, taking turns (each list in its own order); none when they don't answer. */
-async function providerTitles(kinds: ('movie' | 'show' | 'music')[], query: string, maxAge: number | null): Promise<Found[]> {
-  const lists = await Promise.all(kinds.map((kind) => searchTitles(kind, query, maxAge).then((p) => p.items, () => [] as Found[])))
-  return Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i]))
-    .flat()
-    .filter((t): t is Found => !!t)
-}
 
 /** A server's results for a section from `offset`, or null when it didn't answer. */
 const pageOf = (server: string, q: string, section: SearchSection, year: string | null, offset: number) =>
@@ -118,6 +110,8 @@ export default function Page() {
   const maxAge = useMaxAge()
   /** The providers' titles for the last search; null while they load. */
   const [found, setFound] = useState<Found[] | null>(null)
+  /** The providers that didn't answer the last search (MusicBrainz sheds load when it's busy). */
+  const [unanswered, setUnanswered] = useState<string[]>([])
   /** The region's streaming services (none without TMDB: then no platform filter). */
   const [platforms, setPlatforms] = useState<Platform[]>([])
   /** With a platform: the titles on it (own titles by their ref, the providers' by theirs); null while checking. */
@@ -140,6 +134,17 @@ export default function Page() {
     ...(sections?.more.flatMap((tile) => ('title' in tile ? [] : [tile.group[0]!])) ?? []),
   ])
 
+  /** The providers' titles for the search `current` (see `run`). */
+  function lookFurther(current: number) {
+    setFound(null)
+    setUnanswered([])
+    void providerTitles(providerKinds(filters.kind), searched, maxAge).then(({ titles, unanswered }) => {
+      if (current !== run.current) return
+      setFound(titles)
+      setUnanswered(unanswered)
+    })
+  }
+
   useEffect(() => void regionPlatforms().then(setPlatforms, () => setPlatforms([])), [])
 
   useEffect(() => {
@@ -152,10 +157,9 @@ export default function Page() {
     const current = ++run.current
     setNext({})
     setMoreFailed(null)
-    setFound(null)
     setLists(null)
-    if (!searched) return
-    void providerTitles(providerKinds(filters.kind), searched, maxAge).then((titles) => current === run.current && setFound(titles))
+    if (!searched) return setFound(null)
+    lookFurther(current)
     // Every section of every server in parallel; a server that fails is left out and named below.
     void Promise.all(asked.map((section) => Promise.all(signedIn.map((server) => pageOf(server.key, searched, section, filters.year, 0))))).then((bySection) => {
       if (current !== run.current) return
@@ -355,9 +359,18 @@ export default function Page() {
             ))}
             {filters.platform && sections && <p className="text-xs text-muted-foreground">Where titles stream: JustWatch, through TMDB.</p>}
             {sections && found === null && nothing && <p className="text-muted-foreground">Looking further…</p>}
-            {sections && found !== null && nothing && (
+            {sections && found !== null && nothing && !unanswered.length && (
               <p className="text-muted-foreground">
                 Nothing matches “{searched}”{filtered ? ' with these filters' : ''}.
+              </p>
+            )}
+            {sections && found !== null && unanswered.length > 0 && (
+              <p className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted-foreground">
+                {nothing ? `Nothing matches “${searched}” on your ${signedIn.length > 1 ? 'servers' : 'server'}. ` : ''}
+                {unanswered.join(' and ')} didn’t answer ({unanswered.length > 1 ? 'they’re' : 'it’s'} busy right now), so titles you could add aren’t shown.
+                <Button variant="outline" size="sm" onClick={() => lookFurther(run.current)}>
+                  Try again
+                </Button>
               </p>
             )}
             {!searched && <p className="text-muted-foreground">Search {signedIn.length > 1 ? 'all your servers' : 'your server'}, then titles you could add or stream.</p>}

@@ -105,6 +105,25 @@ await box.fill('Daft')
 await region('Artists').getByRole('link', { name: /Daft Punk/ }).waitFor()
 await page.screenshot({ path: `${out}/search-filters-music.png` })
 
+step('MusicBrainz not answering: the page says so, not "nothing matches"; Try again finds the band')
+// A stand-in MusicBrainz, failing first (502: a busy 503 would be retried for half a minute).
+let musicbrainzUp = false
+await context.route('https://musicbrainz.org/ws/2/**', (route) => {
+  const headers = { 'access-control-allow-origin': '*' }
+  if (!musicbrainzUp) return route.fulfill({ status: 502, json: { error: 'busy' }, headers })
+  const artists = new URL(route.request().url()).pathname.endsWith('/artist')
+  return route.fulfill({ status: 200, headers, json: artists ? { artists: [{ id: '078a9376-3c04-4280-b7d7-b20e158f345d', name: 'A Perfect Circle' }] } : { 'release-groups': [], count: 0 } })
+})
+await box.fill('A Perfect Circle')
+await page.getByText('MusicBrainz didn’t answer (it’s busy right now), so titles you could add aren’t shown.').waitFor({ timeout: 20000 })
+expect(!(await page.getByText('Nothing matches “A Perfect Circle”.', { exact: true }).count()), 'said nothing matches while MusicBrainz didn’t answer')
+await page.screenshot({ path: `${out}/search-filters-musicbrainz-busy.png` })
+musicbrainzUp = true
+await page.getByRole('button', { name: 'Try again' }).click()
+await page.getByRole('link', { name: /A Perfect Circle/ }).first().waitFor({ timeout: 20000 })
+expect(!(await page.getByText(/didn’t answer/).count()), 'still says MusicBrainz didn’t answer once it did')
+await box.fill('Daft')
+
 step('Movies: the film in the library, and one more from TMDB')
 await pill('Movies').click()
 await box.fill('Heat')

@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { isCurrent, mergeTitles, plural, type Source, titleRef, toEntries, unwrap } from '@lithium/core'
 import type { Found } from '@lithium/core/src/discover/cache'
-import { searchTitles } from '@lithium/core/src/discover/search'
+import { providerTitles } from '@lithium/core/src/discover/search'
 import { onPlatform, type Platform, regionPlatforms } from '@lithium/core/src/discover/watch'
 import { DECADES, filterParams, foundInYears, offeredKinds, PLATFORM_KINDS, parseFilters, providerKinds, SEARCH_KINDS, type SearchFilters, type SearchSection, searchQueries, tmdbOf, yearRange } from '@lithium/core/src/searchFilters'
 import { searchSections } from '@lithium/core/src/searchSections'
@@ -18,7 +18,7 @@ import { Page, PageTitle, SectionTitle } from '@/components/Page'
 import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { TrackList } from '@/components/title/TrackList'
-import { SearchField } from '@/components/ui'
+import { Button, SearchField } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { useProviders } from '@/lib/discover'
 import { useAllLibraries } from '@/lib/libraries'
@@ -28,14 +28,6 @@ import { colors, px, radius, space, type } from '@/theme'
 
 /** Results asked of the server at a time. */
 const PAGE = 40
-
-/** The providers' titles of the kinds asked, taking turns (each list in its own order); none when they don't answer. */
-async function providerTitles(kinds: ('movie' | 'show' | 'music')[], query: string, maxAge: number | null): Promise<Found[]> {
-  const lists = await Promise.all(kinds.map((kind) => searchTitles(kind, query, maxAge).then((p) => p.items, () => [] as Found[])))
-  return Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.map((l) => l[i]))
-    .flat()
-    .filter((t): t is Found => !!t)
-}
 
 /** One choice among pills (a remote moves along them; select picks one): the web's pills and selects. */
 function Pills<T extends string | number>({ label, options, value, onChange }: { label: string; options: { value: T; label: string; logo?: string | null }[]; value: T; onChange: (value: T) => void }) {
@@ -113,6 +105,8 @@ export default function Search() {
   /** Servers that didn't answer the last search (their names). */
   const [failed, setFailed] = useState<string[]>([])
   const [found, setFound] = useState<Found[] | null>(null)
+  /** The providers that didn't answer the last search (MusicBrainz sheds load when it's busy). */
+  const [unanswered, setUnanswered] = useState<string[]>([])
   /** Per section, the servers with more results: how many each gave so far. */
   const [next, setNext] = useState<Record<string, Record<string, number>>>({})
   const [loadingMore, setLoadingMore] = useState<string | null>(null)
@@ -144,6 +138,17 @@ export default function Search() {
       () => null,
     )
 
+  /** The providers' titles for the search `current` (see `run`). */
+  function lookFurther(current: number) {
+    setFound(null)
+    setUnanswered([])
+    void providerTitles(providerKinds(filters.kind), searched, maxAge).then(({ titles, unanswered }) => {
+      if (current !== run.current) return
+      setFound(titles)
+      setUnanswered(unanswered)
+    })
+  }
+
   useEffect(() => void regionPlatforms().then(setPlatforms, () => setPlatforms([])), [])
 
   useEffect(() => {
@@ -156,11 +161,10 @@ export default function Search() {
     const current = ++run.current
     setNext({})
     setMoreFailed(null)
-    setFound(null)
     setLists(null)
     setFailed([])
-    if (!searched) return
-    void providerTitles(providerKinds(filters.kind), searched, maxAge).then((titles) => current === run.current && setFound(titles))
+    if (!searched) return setFound(null)
+    lookFurther(current)
     // Every section of every server in parallel; a server that fails is left out and named.
     void Promise.all(asked.map((section) => Promise.all(inUse.map((server) => pageOf(server.key, searched, section, 0))))).then((bySection) => {
       if (current !== run.current) return
@@ -286,10 +290,19 @@ export default function Search() {
             ))}
             {filters.platform && sections ? <Text style={[type.bodySm, { color: colors.muted }]}>Where titles stream: JustWatch, through TMDB.</Text> : null}
             {nothing && found === null && <Text style={muted}>Looking further…</Text>}
-            {nothing && found !== null && (
+            {nothing && found !== null && !unanswered.length && (
               <Text style={muted}>
                 Nothing matches “{searched}”{filtered ? ' with these filters' : ''}.
               </Text>
+            )}
+            {found !== null && unanswered.length > 0 && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[2] }}>
+                <Text style={muted}>
+                  {nothing ? `Nothing matches “${searched}” on your ${inUse.length > 1 ? 'servers' : 'server'}. ` : ''}
+                  {unanswered.join(' and ')} didn’t answer ({unanswered.length > 1 ? 'they’re' : 'it’s'} busy right now), so titles you could add aren’t shown.
+                </Text>
+                <Button label="Try again" onPress={() => lookFurther(run.current)} />
+              </View>
             )}
             {!searched && <Text style={muted}>Search {inUse.length > 1 ? 'all your servers' : 'your server'}, then titles you could add or stream.</Text>}
           </>
