@@ -297,6 +297,40 @@ describe('Discover search', () => {
   })
 })
 
+describe('A title not in a library', () => {
+  const detail = () => fresh(() => import('../src/discover/detail'))
+
+  it('opens a show TVmaze doesn’t list yet from TMDB, with its seasons, and offers no request', async () => {
+    // TVmaze answers 404 for both its ids (a new show); TMDB has it.
+    serve({
+      '/find/484572': { tv_results: [{ id: 338549 }] },
+      '/tv/338549/season/1': { episodes: [{ season_number: 1, episode_number: 1, name: 'Épisode 1', air_date: '2026-11-20' }] },
+      '/tv/338549?': {
+        name: 'Mascarade',
+        first_air_date: '2026-11-20',
+        overview: 'Un jeu.',
+        poster_path: '/p.jpg',
+        genres: [{ name: 'Comédie' }],
+        vote_average: 6,
+        vote_count: 5,
+        seasons: [
+          { season_number: 0, air_date: null },
+          { season_number: 1, air_date: '2026-11-20' },
+        ],
+        external_ids: { imdb_id: 'tt43620104' },
+      },
+    })
+    const found = await (await detail()).titleDetail('thetvdb-484572', null)
+    expect(found).toMatchObject({ kind: 'show', title: 'Mascarade', year: 2026, imdb: 'tt43620104', request: null })
+    expect(found && typeof found === 'object' && found.seasons).toEqual([{ number: 1, premiere: '2026-11-20', episodes: [{ season: 1, number: 1, title: 'Épisode 1', airdate: '2026-11-20' }] }])
+  })
+
+  it('is not there when neither TVmaze nor TMDB knows the show', async () => {
+    serve({})
+    expect(await (await detail()).titleDetail('thetvdb-1', null)).toBeNull()
+  })
+})
+
 describe('Row pages', () => {
   it('loads a TMDB row’s next page and says when there are more', async () => {
     const asked = serve({ '/trending/movie/week': { results: [movie(604, 'The Matrix Reloaded')], total_pages: 3 } })

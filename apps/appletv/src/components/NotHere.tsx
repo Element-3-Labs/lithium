@@ -186,7 +186,7 @@ export function NotHere({ reference, action, into }: { reference: string; action
                   <TextButton label="See your requests" onPress={() => router.push('/requests')} />
                 </>
               ) : (
-                kind !== 'artist' && !targets.length && <Text style={[type.body, { color: colors.muted }]}>Not on your servers.</Text>
+                kind !== 'artist' && !targets.length && <Text style={[type.body, { color: colors.muted }]}>{found.kind === 'show' && !found.request ? 'Not on your servers. It can be requested once TVmaze lists it.' : 'Not on your servers.'}</Text>
               )}
               {targets[0] && <Button large primary={!canAsk} autoFocus={!canAsk} label={checking ? 'Checking sources…' : 'Stream now'} disabled={checking} icon={<Radio size={px(16)} color={canAsk ? colors.foreground : colors.accentForeground} />} onPress={() => void stream(targets[0]!)} />}
               {entries.length > 0 && <Button large label="Play previews" icon={<Play size={px(16)} color={colors.foreground} fill={colors.foreground} />} onPress={() => playNow(entries)} />}

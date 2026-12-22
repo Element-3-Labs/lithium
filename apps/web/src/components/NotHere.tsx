@@ -238,7 +238,8 @@ export default function NotHere({
           ),
           !canAsk && !asked && found.kind !== 'artist' && !streamTargets.length && (
             <p key="nowhere" className="text-muted-foreground">
-              Not on your servers.
+              {/* A show TVmaze doesn't list yet: the server follows shows through it. */}
+              {found.kind === 'show' && !found.request ? 'Not on your servers. It can be requested once TVmaze lists it.' : 'Not on your servers.'}
             </p>
           ),
           canAsk && (

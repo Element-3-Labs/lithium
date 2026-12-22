@@ -292,6 +292,30 @@ async function run(name) {
   await admin.getByRole('heading', { name: 'Tracks' }).waitFor()
   if (await admin.getByText('Not in your libraries yet').count()) throw new Error('a title that is here shows the not-here view')
 
+  step('a show TVmaze doesn’t list yet opens from TMDB, and says why it can’t be requested')
+  // TVmaze doesn't know it; TMDB (direct with the app's key, or through the server) has it.
+  const tmdbShow = {
+    '/find/484572': { tv_results: [{ id: 338549 }] },
+    '/tv/338549/season/1': { episodes: [{ season_number: 1, episode_number: 1, name: 'Épisode 1', air_date: '2026-11-20' }] },
+    '/tv/338549': { name: 'Mascarade', first_air_date: '2026-11-20', overview: 'Un jeu télévisé.', poster_path: null, genres: [], seasons: [{ season_number: 1, air_date: '2026-11-20' }], external_ids: { imdb_id: 'tt43620104' } },
+  }
+  const answerTmdb = (route) => {
+    const url = new URL(route.request().url())
+    const path = url.pathname.startsWith('/api/v1/tmdb') ? url.searchParams.get('path') : url.pathname.replace(/^\/3/, '')
+    const body = tmdbShow[path]
+    return body ? route.fulfill({ json: body }) : route.continue()
+  }
+  await admin.route(/api\.tvmaze\.com\/lookup\/shows/, (route) => route.fulfill({ status: 404, body: '' }))
+  await admin.route(/api\.themoviedb\.org\/3\/(find\/484572|tv\/338549)/, answerTmdb)
+  await admin.route(/\/api\/v1\/tmdb\?/, answerTmdb)
+  await admin.goto(`${base}/title/thetvdb-484572`)
+  await admin.getByRole('heading', { level: 1, name: 'Mascarade' }).waitFor()
+  await admin.getByText('It can be requested once TVmaze lists it.').waitFor()
+  await admin.getByText('Épisode 1').first().waitFor()
+  if (await admin.getByRole('button', { name: 'Request to add' }).count()) throw new Error('a show TVmaze doesn’t list offers a request')
+  await admin.screenshot({ path: `${out}/discover-${name}-show-without-tvmaze.png` })
+  await admin.unrouteAll()
+
   step('a library show says what airs next, when TVmaze knows')
   const shows = sql(`SELECT json_extract(external_ids, '$.thetvdb') FROM items WHERE kind = 'show' AND json_extract(external_ids, '$.thetvdb') IS NOT NULL`).split('\n').filter(Boolean)
   let airing = 0

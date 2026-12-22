@@ -242,6 +242,59 @@ type Tv = {
   videos?: Videos
 }
 
+type TvFull = Tv & {
+  name: string
+  first_air_date?: string
+  overview?: string
+  poster_path?: string | null
+  genres?: { name: string }[]
+  episode_run_time?: number[]
+  seasons?: { season_number: number; air_date?: string | null }[]
+  external_ids?: { imdb_id?: string | null }
+}
+type TvSeason = { episodes?: { season_number: number; episode_number: number; name: string; air_date?: string | null }[] }
+
+/**
+ * A show TVmaze doesn't list yet (often a new one), from TMDB alone. It can't be requested: the
+ * server follows shows through TVmaze.
+ */
+export async function tmdbShow(tvdb?: string | null, imdb?: string | null): Promise<Detail | null> {
+  const id = await findShow(tvdb, imdb)
+  const tv = id ? await tmdb<TvFull>(`/tv/${id}`, { append_to_response: 'aggregate_credits,content_ratings,videos,external_ids' }) : null
+  if (!tv) return null
+  // shortcut: one call per season (a new show has few), at most 30; a long show TVmaze lacks would want them loaded as opened.
+  const seasons = await Promise.all(
+    (tv.seasons ?? [])
+      .filter((s) => s.season_number > 0)
+      .slice(0, 30)
+      .map(async (s) => {
+        const full = await tmdb<TvSeason>(`/tv/${id}/season/${s.season_number}`).catch(() => null)
+        const episodes = (full?.episodes ?? []).map((e) => ({ season: e.season_number, number: e.episode_number, title: e.name, airdate: e.air_date || null }))
+        return { number: s.season_number, premiere: s.air_date || null, episodes }
+      }),
+  )
+  return {
+    kind: 'show',
+    title: tv.name,
+    year: yearOf(tv.first_air_date),
+    overview: tv.overview || null,
+    poster: image(tv.poster_path),
+    backdrop: image(tv.backdrop_path),
+    genres: (tv.genres ?? []).map((g) => g.name),
+    runtime: tv.episode_run_time?.[0] || null,
+    scores: tv.vote_count ? [{ source: 'tmdb', value: Math.round((tv.vote_average ?? 0) * 10) / 10, max: 10, votes: tv.vote_count }] : [],
+    imdb: tv.external_ids?.imdb_id || imdb || null,
+    cast: castOf(tv.aggregate_credits),
+    artist: null,
+    request: null,
+    ratings: tvRatings(tv.content_ratings),
+    albums: [],
+    ...none,
+    trailer: trailerOf(tv.videos),
+    seasons,
+  }
+}
+
 /** What TMDB adds to a show from TVmaze: backdrop, score, cast and ratings. */
 export async function showExtras(tvdb?: string | null, imdb?: string | null): Promise<Partial<Detail> | null> {
   const id = await findShow(tvdb, imdb)

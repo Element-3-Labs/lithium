@@ -1,7 +1,7 @@
 import { parseRef } from '../titles'
 import type { Detail } from './cache'
 import { albumOrArtist } from './musicbrainz'
-import { ageOf, locale, movie, showExtras, hasTmdb, tmdbReady } from './tmdb'
+import { ageOf, locale, movie, showExtras, hasTmdb, tmdbReady, tmdbShow } from './tmdb'
 import { lookup, show } from './tvmaze'
 
 /**
@@ -21,7 +21,9 @@ export async function titleDetail(reference: string, maxAge: number | null): Pro
     const id = ref.provider === 'tvmaze' ? ref.id : await lookup(ref.provider, ref.id)
     const found = id ? await show(id) : null
     const extras = found && hasTmdb() ? await showExtras(found.tvdb, found.imdb).catch(() => null) : null
-    detail = found && {
+    // TVmaze doesn't list every show yet (a new one): TMDB has it, though it can't be requested.
+    if (!found && ref.provider !== 'tvmaze' && hasTmdb()) detail = await tmdbShow(ref.provider === 'thetvdb' ? ref.id : null, ref.provider === 'imdb' ? ref.id : null).catch(() => null)
+    else detail = found && {
       ...found,
       backdrop: extras?.backdrop ?? null,
       scores: [...found.scores, ...(extras?.scores ?? [])],
