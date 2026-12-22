@@ -1,0 +1,44 @@
+name: lithium-announce
+
+# By hand: posts a published release again, to the networks named (a network that failed in
+# lithium-production's `announce` job, e.g. X while its account was locked). See docs/RELEASING.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The release, e.g. 0.9.8
+        required: true
+      networks:
+        description: bluesky, mastodon and/or x, comma-separated
+        required: true
+        default: x
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Post the release
+        env:
+          VERSION: ${{ inputs.version }}
+          ANNOUNCE_ONLY: ${{ inputs.networks }}
+          BLUESKY_HANDLE: ${{ secrets.BLUESKY_HANDLE }}
+          BLUESKY_APP_PASSWORD: ${{ secrets.BLUESKY_APP_PASSWORD }}
+          MASTODON_URL: ${{ secrets.MASTODON_URL }}
+          MASTODON_TOKEN: ${{ secrets.MASTODON_TOKEN }}
+          X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+          X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+          X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}
+          GH_SECRETS_TOKEN: ${{ secrets.GH_SECRETS_TOKEN }}
+        run: |
+          node scripts/announce.mjs "$VERSION" | tee out.txt
+          # A failed post fails this run (the release's own job never fails for it).
+          ! grep -q ': failed' out.txt

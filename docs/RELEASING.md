@@ -10,6 +10,7 @@ Work happens on `main`. **Deploying is force-pushing `main` into `env/production
 | **lithium-site** (`.github/workflows/lithium-site.yml`) | Called by lithium-production, or by hand to deploy only the website: `gh workflow run lithium-site.yml --ref main` | The website's checks, then the site built with the download links of the latest published release (or the one lithium-production just published) and deployed to Cloudflare Pages. No app is built and no e2e script runs |
 | **lithium-e2e** (`.github/workflows/lithium-e2e.yml`) | Inside lithium-production (or by hand, optionally only some scripts: `gh workflow run lithium-e2e.yml -f scripts="signout dictation"`) | Every e2e script of `apps/web/tests/e2e/` in Chrome, through `run.mjs`, on a release build of the server; needs the repository secret `TMDB_KEY` (the fixture matches its titles). On a failure, the scripts' logs and screenshots are the run's `e2e-runs` artifact |
 | **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, server archives, and the server's Docker image `ghcr.io/element-3-labs/lithium:<version>` |
+| **lithium-announce** (`.github/workflows/lithium-announce.yml`) | By hand | A published release posted again, to the networks named (`announce`, below) |
 | **lithium-ffmpeg** (`.github/workflows/lithium-ffmpeg.yml`) | By hand, once per FFmpeg version | Release `ffmpeg-<version>`: Lithium's LGPL `ffmpeg` and `ffprobe` for every platform, their licenses, `SHA256SUMS` |
 
 **Saving compute:** on `main` and pull requests, lithium-ci runs only the suites a change touches
@@ -69,7 +70,11 @@ sign an update.
 The `announce` job posts each new release to Bluesky, Mastodon and X after the website shows it: the
 version, its headlines from `CHANGELOG.md` and the link to its changelog (`scripts/announce.mjs`;
 `ANNOUNCE_DRY_RUN=1 node scripts/announce.mjs <version>` prints the posts). A failed post is in the
-run's summary and never fails the release; a re-run doesn't post twice.
+run's summary and never fails the release. To post it again where it failed (X's account was
+locked, a token refused…), run **lithium-announce** by hand (Actions → lithium-announce → Run workflow,
+or `gh workflow run lithium-announce.yml -f version=<version> -f networks=x`): it posts only to the
+networks named. Bluesky and X skip a release already posted; Mastodon only within the hour, so don't
+name it again once it posted.
 
 The Docker image needs no secret (the workflow's own token pushes it). **Once, after the first
 release:** GitHub makes the package `lithium` private; make it public in the organization's

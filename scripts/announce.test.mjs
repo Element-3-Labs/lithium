@@ -107,6 +107,13 @@ test('skips a network without its secrets', async () => {
   assert.ok(!calls.some((c) => c.url.includes('statuses')))
 })
 
+test('ANNOUNCE_ONLY posts to the networks named, the others left alone', async () => {
+  const { fetch, calls } = stub(bsky())
+  const results = await announce('1.2.0', changelog, { ...env, ANNOUNCE_ONLY: ' Bluesky ' }, fetch)
+  assert.deepEqual(results, ['Bluesky: posted.'])
+  assert.ok(!calls.some((c) => c.url.includes('statuses')))
+})
+
 test('a failing network is reported and the other still posts', async () => {
   const { fetch } = stub({ ...bsky(), statuses: [500, { error: 'down' }] })
   const results = await announce('1.2.0', changelog, env, fetch)

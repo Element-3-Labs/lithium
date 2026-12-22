@@ -8,6 +8,7 @@
 //                                          token; X replaces it on every use, so the new one is saved back
 //                                          to the X_REFRESH_TOKEN secret with GH_SECRETS_TOKEN)
 //   ANNOUNCE_DRY_RUN=1                     prints the posts, sends nothing
+//   ANNOUNCE_ONLY=x                        only these networks (bluesky, mastodon, x; comma-separated): a retry
 import { appendFileSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
@@ -197,8 +198,9 @@ export async function announce(version, changelog, env, fetch = globalThis.fetch
   const notes = changelogNotes(version, changelog)
   if (!notes) return [`No changelog section for ${version}: nothing posted.`]
   const lines = headlines(notes)
+  const only = env.ANNOUNCE_ONLY?.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
   const results = []
-  for (const n of NETWORKS) {
+  for (const n of NETWORKS.filter((n) => !only?.length || only.includes(n.key))) {
     const text = post(version, lines, LIMITS[n.key], LENGTHS[n.key])
     if (env.ANNOUNCE_DRY_RUN) { results.push(`${n.name} (dry run):\n${text}`); continue }
     if (n.secrets.some((s) => !env[s])) { results.push(`${n.name}: skipped, ${n.secrets.join(' and ')} not set.`); continue }
