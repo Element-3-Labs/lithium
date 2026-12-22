@@ -57,6 +57,10 @@ export async function radioEntries(server: string, source: RadioSource, exclude:
 export const queuePanel = createStore(false)
 
 export const queue = createStore<Queue | null>(null)
+/** The queue's video plays on in the bar, small, rather than full screen (not kept: a restored queue comes back put away). */
+export const minimized = createStore(false)
+export const minimize = () => minimized.set(true)
+export const expand = () => minimized.set(false)
 /** The player's play/pause, set while it's mounted, so rows can pause what plays. */
 export const playerToggle: { current: (() => void) | null } = { current: null }
 
@@ -67,6 +71,8 @@ export function playNow(entries: Entry[], index = 0) {
   const state = queue.get()
   if (isCurrent(state, entry) && !state?.closed && playerToggle.current) return playerToggle.current()
   queue.set((previous) => fresh(entries, index, previous))
+  // Something the person picks opens full screen.
+  minimized.set(false)
   // On a phone, a song the person picks opens the full-screen player (QueuePlayer closes it when it plays elsewhere).
   if (entry.item.kind === 'track' && isPhone()) openNowPlaying()
 }

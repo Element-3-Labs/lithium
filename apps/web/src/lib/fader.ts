@@ -50,7 +50,10 @@ export function fadeOutVideo(element: HTMLVideoElement, seconds: number, done: (
   // It overlaps only the video taking over from it (see `onePlaying`).
   element.dataset.fading = '1'
   const layer = document.createElement('div')
-  layer.className = 'pointer-events-none fixed inset-0 z-[60] bg-black'
+  layer.className = 'pointer-events-none fixed inset-0 z-[60] overflow-hidden bg-black'
+  // Where its picture is: full screen, or small in the bar (a minimized queue video).
+  const box = element.parentElement?.getBoundingClientRect()
+  if (box) Object.assign(layer.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`, borderRadius: getComputedStyle(element.parentElement!).borderRadius })
   layer.setAttribute('aria-hidden', 'true')
   layer.dataset.videoFading = ''
   // Moved now (in the same task, so it doesn't pause): its player is about to go.

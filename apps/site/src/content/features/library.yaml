@@ -65,6 +65,7 @@ sections:
     body: Lithium plays your music library with a queue you control and a ten-band equalizer. Lossless files stay lossless.
     points:
       - Play, shuffle, play next, and a queue that mixes songs and videos
+      - Close a video from the queue and it keeps playing, small in the bar; click it to watch full screen again
       - Playlists, including smart playlists that fill themselves from rules
       - Equalizer presets for all your music, or by music style
       - Volume leveling, measured by the server, so no song is louder than the last

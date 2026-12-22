@@ -398,6 +398,14 @@ const SCRIPTS = {
       for (const n of [1, 2]) copyFileSync(join(c.fixture.media, 'Clips/Sunset clip.mp4'), join(c.out, 'clips', `Clip ${n}.mp4`))
     },
   },
+  'minimized-video': {
+    servers: ['golden'],
+    env: (c) => ({ CLIPS: join(c.out, 'clips') }),
+    before: (c) => {
+      mkdirSync(join(c.out, 'clips'), { recursive: true })
+      for (const n of [1, 2]) copyFileSync(join(c.fixture.media, 'Clips/Sunset clip.mp4'), join(c.out, 'clips', `Clip ${n}.mp4`))
+    },
+  },
   // Eight one-minute AVI videos (Xvid and MP3, as old files are: the server converts them), large
   // enough that a skipped one is still downloading.
   // Its segment requests are held unanswered by the script (a proxy that lost them).

@@ -319,8 +319,9 @@ async function run(name) {
   await page.getByRole('dialog', { name: /^Playing Clip 2/ }).waitFor({ timeout: 20000 })
   if (await page.evaluate(() => window.__playerGap)) throw new Error('the page showed between the two videos')
   await page.screenshot({ path: `${out}/queue-${name}-video.png` })
+  // Closed, it plays on in the bar (minimized-video.mjs), whose close button clears the queue.
   await page.getByRole('button', { name: 'Close player' }).click()
-  await page.getByRole('region', { name: 'Queue: Clip 2' }).getByRole('button', { name: 'Clear the queue' }).click()
+  await page.getByRole('region', { name: /^Playing Clip 2/ }).getByRole('button', { name: 'Stop and clear the queue' }).click()
 
   step('item menus: right-click, Shift+F10, Enter held, and a short Enter still opens')
   const tile = page.getByRole('link', { name: /Clip 1/ }).first()

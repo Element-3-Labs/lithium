@@ -60,6 +60,7 @@ import { STREAM_STEPS } from '@/lib/stream'
 import { isTv, onTv } from '@/lib/tv'
 import { isPhone } from '@/lib/phone'
 import { cn } from '@/lib/utils'
+import { dockedBar } from '@/lib/floatingUi'
 
 type PlaybackSession = Schemas['PlaybackSession']
 type Props = {
@@ -92,6 +93,12 @@ type Props = {
   onPausedChange?: (paused: boolean) => void
   /** Music: set to this player's play/pause, so track rows can pause it. */
   toggleRef?: { current: (() => void) | null }
+  /** The queue's video: shown small in the bar, playing on, rather than full screen. */
+  minimized?: boolean
+  /** The queue's video: closing puts it in the bar (`minimized`), playing on, rather than stopping it. */
+  onMinimize?: () => void
+  /** Minimized: opens the full player again. */
+  onExpand?: () => void
   /** The queue: what happens at the end (in place of "Up next"). */
   onEnded?: () => void
   /** Music: the queue entry this plays, to take its song if it was prepared ahead (see `nextUp`). */
@@ -1188,6 +1195,14 @@ export default function MediaPlayer(props: Props) {
     if (document.fullscreenElement) void document.exitFullscreen()
     latestProps.current.onClose?.()
   }
+  /** Closes the full player: into the bar, playing on, for the queue's video (`onMinimize`); stopped otherwise. */
+  function putAway() {
+    const minimize = latestProps.current.onMinimize
+    if (!minimize) return close()
+    if (document.fullscreenElement) void document.exitFullscreen()
+    setPanel(null)
+    minimize()
+  }
   function openPanel(next: Panel | null) {
     if (next && !panelRef.current) opener.current = document.activeElement
     setPanel(next)
@@ -1243,7 +1258,7 @@ export default function MediaPlayer(props: Props) {
       info: () => openPanel(panelRef.current === 'info' ? null : 'info'),
       nextEpisode: () => next?.play(),
       closePanel: () => setPanel(null),
-      close,
+      close: putAway,
     }
     actions[action]()
   }
@@ -1373,12 +1388,22 @@ export default function MediaPlayer(props: Props) {
         queueMicrotask(() => !mounted.current && unmount.current())
       }
     }
-    // Keys (Back, Space) reach the player at once, before its controls are ready.
-    root.current?.focus()
-    void open(start).then(() => root.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus())
+    // Keys (Back, Space) reach the player at once, before its controls are ready; not from the bar.
+    if (!latestProps.current.minimized) root.current?.focus()
+    void open(start).then(() => !latestProps.current.minimized && root.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus())
     return () => unmount.current()
     // Once per player: a new item or file mounts a new player.
   }, [])
+
+  // Opened again from the bar: keys reach the player, and its controls show.
+  const wasMinimized = useRef(props.minimized)
+  useEffect(() => {
+    if (wasMinimized.current && !props.minimized) {
+      root.current?.focus()
+      reveal()
+    }
+    wasMinimized.current = props.minimized
+  }, [props.minimized])
 
   // While a voice command is heard, the music steps back (as Siri does), so the words come through.
   // Listening, and while the command is worked out: the music steps back until it's done.
@@ -1609,22 +1634,26 @@ export default function MediaPlayer(props: Props) {
   }
 
   // Into the body: a page wrapper with its own stacking context would leave bars (z-40) above it.
+  // Minimized (the queue's video, put in the bar): the same element and video, laid out as a bar,
+  // so it plays on without a restart.
+  const mini = !!props.minimized
   return createPortal(
     <div
       ref={root}
-      className={cn('fixed inset-0 z-50 flex flex-col bg-black', !controlsVisible && 'cursor-none')}
-      role="dialog"
-      aria-modal="true"
-      data-player
+      className={mini ? dockedBar : cn('fixed inset-0 z-50 flex flex-col bg-black', !controlsVisible && 'cursor-none')}
+      role={mini ? 'region' : 'dialog'}
+      aria-modal={mini ? undefined : true}
+      data-player={mini ? undefined : true}
       aria-label={`Playing ${title}`}
       tabIndex={-1}
-      onKeyDownCapture={onKey}
-      onPointerMove={reveal}
-      onFocus={reveal}
+      onKeyDownCapture={mini ? undefined : onKey}
+      onPointerMove={mini ? undefined : reveal}
+      onFocus={mini ? undefined : reveal}
     >
       <style>{`video::cue { font-size: ${subtitleSizes[size]}; line-height: 1.35; background: rgb(0 0 0 / 0.65); color: #fff; }`}</style>
-      <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] place-items-center">
-        {error && (
+      <div className={mini ? 'mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8' : 'contents'}>
+      <div className={mini ? 'relative grid h-12 flex-none place-items-center overflow-hidden rounded-md bg-black aspect-video' : 'relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] place-items-center'}>
+        {error && !mini && (
           <div className="flex max-w-md flex-col items-center gap-6 px-6 text-center" role="alert">
             <div>
               <p className="text-lg font-medium">This can’t play right now.</p>
@@ -1641,11 +1670,13 @@ export default function MediaPlayer(props: Props) {
           </div>
         )}
         {/* Fits the window both ways (a phone on its side is shorter than the picture), letterboxed. */}
-        <video {...mediaProps} className={cn('size-full', fill ? 'object-cover' : 'object-contain')} />
+        <video {...mediaProps} className={cn('size-full', fill || mini ? 'object-cover' : 'object-contain')} />
         {loading && !error && (
           <div className="pointer-events-none absolute grid place-items-center gap-4" aria-live="polite">
-            <span className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-white" />
-            {reconnecting ? (
+            <span className={cn('animate-spin rounded-full border-white/20 border-t-white', mini ? 'size-5 border-2' : 'size-10 border-4')} />
+            {mini ? (
+              <span className="sr-only">{reconnecting ? 'Reconnecting…' : 'Loading'}</span>
+            ) : reconnecting ? (
               <span className="rounded-full bg-black/70 px-4 py-1.5 text-sm">Reconnecting…</span>
             ) : streamStep ? (
               <span className="rounded-full bg-black/70 px-4 py-1.5 text-sm">{streamStep}</span>
@@ -1654,8 +1685,30 @@ export default function MediaPlayer(props: Props) {
             )}
           </div>
         )}
+        {mini && <button type="button" className="absolute inset-0 rounded-md focus-visible:[outline-offset:-3px]" aria-label={`Open ${title} full screen`} onClick={props.onExpand} />}
+      </div>
+      {mini && (
+        <>
+          <button type="button" className="min-w-0 flex-1 rounded-sm text-left" onClick={props.onExpand}>
+            <span className="block truncate font-medium">{title}</span>
+            {error ? <span className="block truncate text-sm text-destructive">{error}</span> : meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>}
+          </button>
+          <Button size="icon" className="size-11 rounded-full" aria-label={error ? `Try ${title} again` : paused ? `Play ${title}` : `Pause ${title}`} onClick={error ? tryAgain : toggle}>
+            {error ? <RotateCcw className="size-5" /> : paused ? <Play className="size-5 fill-current" /> : <Pause className="size-5 fill-current" />}
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Next" disabled={!next} onClick={next?.play}>
+            <SkipForward className="size-5 fill-current" />
+          </Button>
+          {props.actions}
+          <Button variant="ghost" size="icon" aria-label="Stop and clear the queue" onClick={close}>
+            <X className="size-5" />
+          </Button>
+        </>
+      )}
       </div>
 
+      {!mini && (
+      <>
       {(timing.syncing || timing.outcome) && !error && (
         <p role="status" className={cn('pointer-events-none absolute right-6 z-20 flex items-center gap-2.5 rounded-full bg-black/70 px-4 py-2 text-sm text-white transition-[top]', controlsVisible ? 'top-20' : 'top-6')}>
           {timing.syncing && <span className="size-4 animate-spin rounded-full border-2 border-white/25 border-t-white" aria-hidden />}
@@ -1715,7 +1768,7 @@ export default function MediaPlayer(props: Props) {
           volume={volume}
           muted={muted}
           fullscreen={isFullscreen}
-          onClose={close}
+          onClose={putAway}
           onSeek={seek}
           onSkip={skipBy}
           onToggle={toggle}
@@ -1782,6 +1835,8 @@ export default function MediaPlayer(props: Props) {
       />
       {episodes && <EpisodeList open={panel === 'episodes'} onOpenChange={(open) => setPanel(open ? 'episodes' : null)} episodes={episodes} onCloseAutoFocus={restoreFocus} />}
       {canFind && fileId != null && <SubtitleSearch server={server ?? undefined} open={finding} onOpenChange={setFinding} fileId={fileId} onAdded={(language) => void subtitleAdded(language)} />}
+      </>
+      )}
     </div>,
     document.body,
   )

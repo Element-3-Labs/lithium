@@ -55,7 +55,7 @@ export const coverage: Record<string, Coverage> = {
   'Sonic analysis': ['sonic'],
   'Crossfade, gapless albums': ['instant-music'],
   'Crossfade between videos': ['video-crossfade'],
-  'One queue for everything': ['queue'],
+  'One queue for everything': ['queue', 'minimized-video'],
   'Synced lyrics': ['now-playing'],
   'Web radio': ['radio'],
   'Music radios': ['radio'],

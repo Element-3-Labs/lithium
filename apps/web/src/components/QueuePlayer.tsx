@@ -19,7 +19,7 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { afterEnd, clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, REPEAT_NEXT, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { afterEnd, clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, expand, minimize, minimized, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, REPEAT_NEXT, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
@@ -112,6 +112,11 @@ export default function QueuePlayer() {
       const key = event.key.toLowerCase()
       if ((key !== 'q' && key !== 'n') || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable]')) return
       if (key === 'n') {
+        // A video playing small in the bar: full screen again.
+        if (!controlling.get() && minimized.get() && isVideo(current(queue.get()))) {
+          event.preventDefault()
+          return expand()
+        }
         // Only for a song: playing here, or in the app this one controls.
         const held = controlling.get()
         const app = held && otherApps.get()?.find((a) => a.id === held.id)
@@ -184,6 +189,13 @@ export default function QueuePlayer() {
     return () => clearTimeout(soon)
   }, [entry?.key, nextEntry?.key, !!state, sounding, nextSound])
 
+  // Small in the bar only for a video: whatever else plays shows its own player.
+  const mini = minimized.use()
+  useEffect(() => {
+    // A cleared queue's bar slides out small first (see `leaving`).
+    if (entry && !isVideo(entry)) minimized.set(false)
+  }, [entry?.key])
+
   usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
 
   // The bar slides up when it appears and down when the queue ends: while it slides out, the
@@ -209,7 +221,7 @@ export default function QueuePlayer() {
     const last = shown.current
     if (!last) return
     setLeaving(true)
-    const done = setTimeout(() => ((shown.current = null), setLeaving(false)), docked(last) ? BAR_OUT_MS : 0)
+    const done = setTimeout(() => ((shown.current = null), minimized.set(false), setLeaving(false)), docked(last) ? BAR_OUT_MS : 0)
     return () => clearTimeout(done)
   }, [present])
   const view = present ? { state: state!, entry: entry!, detail: entryDetail ?? null } : shown.current
@@ -225,7 +237,7 @@ export default function QueuePlayer() {
   return (
     <>
       <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', away && 'hidden', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
-        {playerFor(view.state, view.entry, view.detail, failed ? () => (resume(), setAttempt((n) => n + 1)) : undefined)}
+        {playerFor(view.state, view.entry, view.detail, failed ? () => (resume(), setAttempt((n) => n + 1)) : undefined, mini)}
       </div>
       <QueuePanel />
     </>
@@ -235,7 +247,7 @@ export default function QueuePlayer() {
 /** How long the bar takes to slide out. */
 const BAR_OUT_MS = 220
 /** Shown as the bar at the bottom (music, a preview, a put-away queue), not full screen. */
-const docked = ({ state, entry }: { state: Queue; entry: Entry }) => entry.item.kind === 'track' || entry.item.kind === 'station' || !!entry.preview || !!state.closed
+const docked = ({ state, entry }: { state: Queue; entry: Entry }) => entry.item.kind === 'track' || entry.item.kind === 'station' || !!entry.preview || !!state.closed || (minimized.get() && isVideo(entry))
 
 const REPEAT_WORD: Record<RepeatMode, string> = { off: 'off', all: 'the whole queue', one: 'this one' }
 
@@ -265,7 +277,9 @@ function useMusicCommands(state: Queue | null, entry: Entry | undefined): Palett
 }
 
 /** What plays the current entry: the music bar or full-screen video, a preview bar, or the put-away bar. */
-function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null, retry?: () => void) {
+function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null, retry?: () => void, mini = false) {
+  // A video closed where it plays in the page goes on, small in the bar (not in the Android app's own player).
+  const shrinks = isVideo(entry) && !playsNatively(false)
   // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
   if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.item.kind === 'station')
@@ -309,10 +323,13 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       toggleRef={playerToggle}
       startPaused={state.paused}
       actions={<QueueButtons />}
+      minimized={shrinks && mini}
+      onMinimize={shrinks ? minimize : undefined}
+      onExpand={expand}
       onClose={() => {
         playerToggle.current = null
-        // Music stops with its bar; a closed video leaves the queue to come back to.
-        if (detail.kind === 'track') stop()
+        // Music stops with its bar, and so does a video from the bar; a video closed full screen leaves the queue to come back to.
+        if (detail.kind === 'track' || (shrinks && mini)) stop()
         else closePlayer()
       }}
     />
