@@ -93,7 +93,7 @@ async function run(name) {
   await shown(page)
   await page.goto(`${base}/`)
 
-  step('a playlist on Home: its row has Play beside Show all')
+  step('a playlist on Home: its row comes last, with Play beside Show all')
   const playlist = await call(page, 'POST', '/playlists', { name: 'Road trip' })
   await call(page, 'POST', `/playlists/${playlist.id}/items`, { item_ids: [albumId] })
   await call(page, 'PATCH', `/playlists/${playlist.id}/me`, { on_home: true })
@@ -103,6 +103,9 @@ async function run(name) {
   const play = row.getByRole('button', { name: 'Play Road trip' })
   await play.waitFor()
   if (!(await play.locator('xpath=..').getByRole('link', { name: 'Show all' }).count())) throw new Error('Play isn’t beside Show all')
+  // It comes last, below the libraries' rows and Rediscover.
+  const rows = await page.locator('main section[aria-labelledby] h2').allTextContents()
+  if (rows.at(-1) !== 'Road trip') throw new Error(`the playlist row isn’t last on Home: ${rows.join(', ')}`)
 
   step('a song’s colours are its album’s, and hovering or focusing its tile tints the page')
   const albumColors = (await call(page, 'GET', `/items/${albumId}`)).colors

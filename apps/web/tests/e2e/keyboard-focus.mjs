@@ -245,7 +245,8 @@ async function run(name) {
   await expectRing('the tile after Back')
 
   step('the same title in a later row (its second copy on Home): Back returns to that copy')
-  await until('ArrowDown', (x) => x.row === 'Movies')
+  // The playlist rows (Everything) come last on Home: Movies is above them.
+  await until('ArrowUp', (x) => x.row === 'Movies')
   await until('ArrowLeft', (x) => x.tile === 0)
   f = await focused()
   if (f.nth < 1) throw new Error(`the Movies row's first title isn't a second copy: ${show(f)}`)

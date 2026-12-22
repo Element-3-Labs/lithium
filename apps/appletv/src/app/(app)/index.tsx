@@ -49,8 +49,8 @@ const shelfOf = (library: ServerLibrary) => `${library.server}:${library.id}`
 /**
  * Home (web pages/index.tsx in TV mode), every server in use merged into each row, its rows in the web's order: the stats and Home settings, a
  * notice while the server doesn't answer, Now available, Continue watching, New episodes for you, Coming
- * this week, Top watched, Top listened, Recently added, the playlists on Home, a row per library (the sidebar's order),
- * Rediscover. "Show all" opens the row's own page (home/[section].tsx). The focused tile tints the page.
+ * this week, Top watched, Top listened, Recently added, a row per library (the sidebar's order),
+ * Rediscover, then the playlists on Home. "Show all" opens the row's own page (home/[section].tsx). The focused tile tints the page.
  * No setup checklist: that is server administration.
  */
 export default function Home() {
@@ -371,20 +371,6 @@ export default function Home() {
           />
         )}
 
-        {playlists.map((playlist) => (
-          <Row
-            key={`playlist-${playlist.id}`}
-            title={playlist.name}
-            more={
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
-                <Button small label="Play" accessibilityLabel={`Play ${playlist.name}`} icon={<Play size={px(16)} color={colors.foreground} />} onPress={() => void playPlaylist(api, primaryKey, playlist.id).catch(() => {})} />
-                <TextButton label="Show all" onPress={() => router.push(playlistHref(primaryKey, playlist.id))} />
-              </View>
-            }
-            tiles={playlist.items.slice(0, sections.perRow).map((item, i) => tile({ server: primaryKey, item }, i))}
-          />
-        ))}
-
         {libraries !== null &&
           shown.map((library) => {
               const shelf = shelves[shelfOf(library)]
@@ -411,6 +397,20 @@ export default function Home() {
         {rediscover.length > 0 && (
           <Row title="Rediscover" more={more('rediscover', rediscover.length)} tiles={rediscover.map((row, i) => tile(row, i))} />
         )}
+
+        {playlists.map((playlist) => (
+          <Row
+            key={`playlist-${playlist.id}`}
+            title={playlist.name}
+            more={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
+                <Button small label="Play" accessibilityLabel={`Play ${playlist.name}`} icon={<Play size={px(16)} color={colors.foreground} />} onPress={() => void playPlaylist(api, primaryKey, playlist.id).catch(() => {})} />
+                <TextButton label="Show all" onPress={() => router.push(playlistHref(primaryKey, playlist.id))} />
+              </View>
+            }
+            tiles={playlist.items.slice(0, sections.perRow).map((item, i) => tile({ server: primaryKey, item }, i))}
+          />
+        ))}
 
         {libraries?.length === 0 && (
           <View style={{ borderRadius: radius.xl, backgroundColor: colors.surface, padding: space[10] }}>

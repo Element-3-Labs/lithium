@@ -345,7 +345,6 @@ export default function Page() {
         />
       )}
 
-      <PlaylistRows onFeature={feature} />
       {shown.map((library) => {
         const ref = libraryRef(library)
         const shelf = shelves[ref]
@@ -387,6 +386,9 @@ export default function Page() {
           tiles={rediscover.map(poster)}
         />
       )}
+
+      {/* The playlists on Home come last, below everything Lithium picks. */}
+      <PlaylistRows onFeature={feature} />
 
       {loaded && !libraries.length && (
         <div className="rounded-xl bg-surface p-10">
