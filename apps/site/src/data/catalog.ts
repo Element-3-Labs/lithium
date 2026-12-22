@@ -140,7 +140,7 @@ export const catalog: Group[] = [
     title: 'Automation',
     icon: 'automation',
     features: [
-      { title: 'Wanted list', text: 'Follow movies, shows, albums and artists; Lithium looks for each one as it comes out. Movies and shows carry their TMDB, IMDb, Rotten Tomatoes and Metacritic scores. Each says where it is, from looking and downloading to in your library, and why when a download couldn’t be added. Music is shown by artist.', href: '/features/automation/' },
+      { title: 'Wanted list', text: 'Follow movies, shows, albums and artists; Lithium looks for each one as it comes out. Movies and shows carry their TMDB, IMDb, Rotten Tomatoes and Metacritic scores. Each says where it is, from looking and downloading to in your library, and why when a download couldn’t be added. Music is shown by artist, and a search above the list finds a title as you type.', href: '/features/automation/' },
       { title: 'Episode monitoring', text: 'All episodes, only new ones or none, with any episode switched on or off.', href: '/shows/' },
       { title: 'Quality profiles', text: 'A ladder of versions with a cutoff, sizes per movie, episode and album, groups, codecs, words, a maximum age and a wait for a better release.', href: '/features/automation/' },
       { title: 'Decisions explained', text: 'Every release is accepted or rejected with its reasons and a score; the indexer order breaks ties.', href: '/movies/' },

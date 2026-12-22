@@ -10,6 +10,7 @@ sections:
       - Follow an artist or a band you don't have yet, for all their albums or only new ones
       - Each wanted movie and show with its scores from TMDB, IMDb, Rotten Tomatoes and Metacritic
       - Wanted music shown by artist, with their picture and the albums still to come
+      - A search above the Wanted list to find a title, an album or an artist as you type
       - Each title says where it is in plain words, from "Looking for a release" and "Downloading 42%" to "In Movies", and a download that couldn't be added to your library says why, with Try again
       - A calendar of upcoming episodes and releases
       - Upgrades when a better version of something you have appears

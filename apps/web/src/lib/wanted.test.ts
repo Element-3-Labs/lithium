@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { artistGroups } from './wanted'
+import { artistGroups, matchingArtists, wantedMatches, type ArtistGroup } from './wanted'
 
 const album = (id: number, artist: string | null, extra: Partial<Schemas['WantedEntry']> = {}) =>
   ({ id, kind: 'album', title: `Album ${id}`, artist, year: 2000 + id, poster_url: `/cover/${id}`, artist_item_id: null, artist_poster_url: null, ...extra }) as Schemas['WantedEntry']
@@ -27,5 +27,28 @@ describe('artistGroups', () => {
 
   it('puts albums with no artist under Unknown artist', () => {
     expect(artistGroups([album(1, null)], [])[0]?.name).toBe('Unknown artist')
+  })
+})
+
+const wantedAlbum = (title: string, artist: string) => ({ title, artist }) as ArtistGroup['albums'][number]
+
+describe('Wanted search', () => {
+  it('finds titles by title or artist, case and accents ignored', () => {
+    expect(wantedMatches({ title: 'The Matrix', artist: null }, 'MAT')).toBe(true)
+    expect(wantedMatches({ title: 'Amélie', artist: null }, 'amelie')).toBe(true)
+    expect(wantedMatches({ title: 'Homework', artist: 'Daft Punk' }, 'daft')).toBe(true)
+    expect(wantedMatches({ title: 'Heat', artist: null }, 'mat')).toBe(false)
+    expect(wantedMatches({ title: 'Heat', artist: null }, '  ')).toBe(true)
+  })
+
+  it('finds artists by name with all their albums, else by one of their albums', () => {
+    const groups: ArtistGroup[] = [
+      { name: 'Daft Punk', albums: [wantedAlbum('Homework', 'Daft Punk'), wantedAlbum('Discovery', 'Daft Punk')] },
+      { name: 'Justice', albums: [] },
+    ]
+    expect(matchingArtists(groups, 'punk').map((g) => [g.name, g.albums.length])).toEqual([['Daft Punk', 2]])
+    expect(matchingArtists(groups, 'homework').map((g) => [g.name, g.albums.map((a) => a.title)])).toEqual([['Daft Punk', ['Homework']]])
+    expect(matchingArtists(groups, 'zzz')).toEqual([])
+    expect(matchingArtists(groups, '')).toBe(groups)
   })
 })

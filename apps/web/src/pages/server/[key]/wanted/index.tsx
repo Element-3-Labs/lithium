@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import WantedAddDialog from '@/components/WantedAddDialog'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
@@ -13,7 +14,7 @@ import { useTitle } from '@/lib/head'
 import { Link, useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
-import { artistGroups, wantedTone, type ArtistGroup, type WantedKind } from '@/lib/wanted'
+import { artistGroups, matchingArtists, wantedMatches, wantedTone, type ArtistGroup, type WantedKind } from '@/lib/wanted'
 import { sizedSrc } from '@/lib/image'
 import { titlePath } from '@/lib/requests'
 
@@ -58,12 +59,12 @@ function EntryGrid({ entries }: { entries: Schemas['WantedEntry'][] }) {
   )
 }
 
-function ArtistGrid({ groups }: { groups: ArtistGroup[] }) {
+function ArtistGrid({ groups, withQuery }: { groups: ArtistGroup[]; withQuery: (search: string) => string }) {
   return (
     <ul aria-label="Artists" className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-8">
       {groups.map((g) => (
         <li key={g.name}>
-          <Link to={{ search: `?kind=album&artist=${encodeURIComponent(g.name)}` }} data-media className="group flex flex-col items-center gap-3 rounded-lg text-center outline-none">
+          <Link to={{ search: withQuery(`?kind=album&artist=${encodeURIComponent(g.name)}`) }} data-media className="group flex flex-col items-center gap-3 rounded-lg text-center outline-none">
             <div className="relative aspect-square w-full overflow-hidden rounded-full bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid">
               {g.poster ? (
                 <img src={sizedSrc(g.poster, 160)} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full object-cover" />
@@ -87,7 +88,7 @@ function ArtistGrid({ groups }: { groups: ArtistGroup[] }) {
 }
 
 /** One artist's wanted albums, and their monitoring. */
-function ArtistView({ group, onStopped }: { group: ArtistGroup; onStopped: () => void }) {
+function ArtistView({ group, onStopped, withQuery }: { group: ArtistGroup; onStopped: () => void; withQuery: (search: string) => string }) {
   const key = useServerKey()
   const m = group.monitored
   async function stop() {
@@ -97,7 +98,7 @@ function ArtistView({ group, onStopped }: { group: ArtistGroup; onStopped: () =>
   }
   return (
     <section aria-labelledby="wanted-artist" className="flex flex-col gap-6">
-      <Link to={{ search: '?kind=album' }} className="flex w-fit items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground">
+      <Link to={{ search: withQuery('?kind=album') }} className="flex w-fit items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground">
         <ChevronLeft className="size-4" /> All artists
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -122,7 +123,7 @@ function ArtistView({ group, onStopped }: { group: ArtistGroup; onStopped: () =>
 
 export default function Wanted() {
   useTitle('Wanted · Lithium')
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNav()
   const key = useServerKey()
   const kind: WantedKind = KINDS.find((k) => k.value === searchParams.get('kind'))?.value ?? 'movie'
@@ -131,13 +132,25 @@ export default function Wanted() {
   const [addingArtist, setAddingArtist] = useState(false)
   const [monitored, setMonitored] = useState<Schemas['MonitoredArtist'][]>([])
   const artistName = kind === 'album' ? searchParams.get('artist') : null
+  /** Wanted's search, kept in the address and across kinds; the field's own state, as the address follows a moment later. */
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
+  const withQuery = (search: string) => (query ? `${search}&q=${encodeURIComponent(query)}` : search)
+  function filter(text: string) {
+    setQuery(text)
+    const next = new URLSearchParams(searchParams)
+    if (text) next.set('q', text)
+    else next.delete('q')
+    setSearchParams(next, { replace: true })
+  }
 
   const loadArtists = () => void unwrap(api().GET('/api/v1/monitored-artists')).then(setMonitored)
   async function load() {
     if (kind === 'album') loadArtists()
     setEntries(await unwrap(api().GET('/api/v1/wanted', { params: { query: { kind } } })))
   }
-  const groups = kind === 'album' && entries ? artistGroups(entries, monitored) : []
+  const allGroups = kind === 'album' && entries ? artistGroups(entries, monitored) : []
+  const groups = matchingArtists(allGroups, query)
+  const shown = entries?.filter((e) => wantedMatches(e, query)) ?? []
   const artist = artistName ? groups.find((g) => g.name.toLocaleLowerCase() === artistName.toLocaleLowerCase()) : undefined
   useEffect(() => {
     setEntries(null)
@@ -179,26 +192,32 @@ export default function Wanted() {
         </div>
       </header>
 
-      <nav aria-label="Kind" className="flex gap-2">
-        {KINDS.map((k) => (
-          <Link
-            key={k.value}
-            to={{ search: `?kind=${k.value}` }}
-            className={cn('flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground', kind === k.value && 'bg-surface-raised text-foreground')}
-            aria-current={kind === k.value ? 'page' : undefined}
-          >
-            <k.icon className="size-4" /> {k.label}
-          </Link>
-        ))}
-      </nav>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <nav aria-label="Kind" className="flex gap-2">
+          {KINDS.map((k) => (
+            <Link
+              key={k.value}
+              to={{ search: withQuery(`?kind=${k.value}`) }}
+              className={cn('flex items-center gap-2 rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground', kind === k.value && 'bg-surface-raised text-foreground')}
+              aria-current={kind === k.value ? 'page' : undefined}
+            >
+              <k.icon className="size-4" /> {k.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="relative w-full sm:w-72">
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={(event) => filter(event.target.value)} type="search" aria-label="Search Wanted" placeholder="Search Wanted" enterKeyHint="search" className="pl-9" />
+        </div>
+      </div>
 
       {!entries ? (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-6">
           {[1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)}
         </div>
       ) : artist ? (
-        <ArtistView group={artist} onStopped={loadArtists} />
-      ) : !entries.length && !groups.length ? (
+        <ArtistView group={artist} onStopped={loadArtists} withQuery={withQuery} />
+      ) : !entries.length && !allGroups.length ? (
         <div className="flex max-w-md flex-col items-start gap-4">
           <p className="text-muted-foreground">
             {
@@ -220,10 +239,17 @@ export default function Wanted() {
             )}
           </div>
         </div>
+      ) : !(kind === 'album' ? groups.length : shown.length) ? (
+        <div className="flex max-w-md flex-col items-start gap-4">
+          <p className="text-muted-foreground">Nothing wanted matches “{query}”.</p>
+          <Button variant="secondary" onClick={() => filter('')}>
+            <X /> Clear search
+          </Button>
+        </div>
       ) : kind === 'album' ? (
-        <ArtistGrid groups={groups} />
+        <ArtistGrid groups={groups} withQuery={withQuery} />
       ) : (
-        <EntryGrid entries={entries} />
+        <EntryGrid entries={shown} />
       )}
 
       <WantedAddDialog open={adding} onOpenChange={setAdding} kind={kind} onAdded={(e) => void navigate(serverPath(key, `/wanted/${e.id}`))} />

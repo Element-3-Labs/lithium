@@ -2,7 +2,7 @@
 // artist from their page, whose new albums then join Wanted. Each shows on the Wanted page, music as
 // one artist tile each (opened, their wanted albums and their monitoring). He adds an album by an
 // artist of his library (its picture and page come along), then follows an artist who isn't in his
-// library (Justice), found on MusicBrainz from Add an artist.
+// library (Justice), found on MusicBrainz from Add an artist. The search above the list filters it.
 // Usage: BASE_URL=http://localhost:18802 ARTIST=… MUSICBRAINZ_PORT=<the server's MusicBrainz> OUT_DIR=… node tests/e2e/wanted-add.mjs
 // The server has a TMDB key, an `alex` owner, Movies, TV Shows and Music libraries, and the artist ARTIST
 // (Daft Punk) matched to MusicBrainz. TMDB and TVmaze are live; MusicBrainz is a stand-in served
@@ -124,6 +124,31 @@ try {
   await page.goBack()
   await page.getByRole('link', { name: 'All artists' }).click()
   await artists.waitFor()
+
+  step('the search above the list filters it as you type, kept in the address and across kinds')
+  await page.goto(`${wanted}?kind=movie`)
+  const search = page.getByRole('searchbox', { name: 'Search Wanted' })
+  await search.focus()
+  await page.keyboard.type('mat')
+  // Kept in the address, in place (no page load).
+  const address = (kind) => page.waitForFunction((kind) => new URLSearchParams(location.search).get('q') === 'mat' && new URLSearchParams(location.search).get('kind') === kind, kind)
+  await address('movie')
+  await page.getByRole('main').getByRole('link', { name: /^The Matrix\b/ }).waitFor()
+  await page.getByRole('navigation', { name: 'Kind' }).getByRole('link', { name: 'Shows' }).click()
+  await address('show')
+  await page.getByText('Nothing wanted matches “mat”.').waitFor()
+  await page.screenshot({ path: `${out}/wanted-add-search-none.png` })
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await page.getByRole('main').getByRole('link', { name: /^The Wire\b/ }).waitFor()
+  if (new URL(page.url()).searchParams.has('q')) throw new Error(`Clear search left the search in the address: ${page.url()}`)
+  // An artist is found by one of their albums.
+  await page.goto(`${wanted}?kind=album`)
+  await search.fill('homework')
+  await artists.getByRole('link', { name: /^Daft Punk\b/ }).waitFor()
+  await search.fill('zzz')
+  await page.getByText('Nothing wanted matches “zzz”.').waitFor()
+  await search.fill('')
+  await artists.getByRole('link', { name: /^Daft Punk\b/ }).waitFor()
 
   step('Add an artist on the Music tab: Justice, from MusicBrainz, new albums only')
   await page.getByRole('main').getByRole('button', { name: 'Add an artist' }).first().click()

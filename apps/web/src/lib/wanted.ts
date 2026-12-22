@@ -49,3 +49,22 @@ export function artistGroups(entries: Schemas['WantedEntry'][], monitored: Schem
   for (const g of groups.values()) g.poster ??= g.albums.filter((a) => a.poster_url).sort((a, b) => (b.year ?? 0) - (a.year ?? 0))[0]?.poster_url
   return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
+
+const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+
+/** Whether a wanted title matches Wanted's search (case and accents ignored): by title, or an album's artist. */
+export function wantedMatches(entry: Pick<Schemas['WantedEntry'], 'title' | 'artist'>, query: string): boolean {
+  const q = fold(query.trim())
+  return !q || [entry.title, entry.artist].some((text) => text && fold(text).includes(q))
+}
+
+/** The artists matching Wanted's search: by name, with all their albums; else with only their albums that match. */
+export function matchingArtists(groups: ArtistGroup[], query: string): ArtistGroup[] {
+  const q = fold(query.trim())
+  if (!q) return groups
+  return groups.flatMap((g) => {
+    if (fold(g.name).includes(q)) return [g]
+    const albums = g.albums.filter((a) => fold(a.title).includes(q))
+    return albums.length ? [{ ...g, albums }] : []
+  })
+}
