@@ -2,6 +2,33 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.9 — 2026-12-22
+
+### Home
+- **Continue watching keeps your shows between episodes:** finish S01E03 and the show stays there, "Next: S01E04", opening the show page with Play S1 · E4.
+- **Every row's "Show all" opens its own page** with the whole list, instead of unfolding the row.
+- **Albums name their artist** under their title, with the year.
+- **The playlists on Home come last**, below Rediscover.
+
+### Player
+- **The next episode, one click away:** when an episode ends, the player shows the next one, ready to play (it starts on its own after 10 seconds).
+- **Change the crossfades from the queue:** a Crossfade button sets the song and video crossfades where you're listening.
+- **A queue video you close plays on**, small in the music bar.
+- **Paused when the computer wakes up**, instead of playing again on its own.
+
+### Search and requests
+- **Music search finds artists first**, and asks MusicBrainz through your server.
+- **When MusicBrainz or TMDB doesn't answer**, the search says so, with Try again.
+- **Requests show when they were made**, date and time.
+- **Wanted has a search** that filters the list as you type.
+
+### TV and keyboard
+- **Holding Down in the sidebar** jumps to the playlists, then the profile menu.
+
+### Fixed
+- **A long queue scrolls to its end**: every entry can be reached.
+- **A new show TVmaze doesn't list yet** opens from TMDB instead of saying it may have been removed.
+
 ## 0.9.8 — 2026-12-22
 
 ### Discover
