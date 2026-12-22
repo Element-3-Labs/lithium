@@ -1,5 +1,5 @@
 // Home rows: Top watched with badges, Recently added (an album naming its artist), Continue watching (only what was really started, left once
-// the credits roll), Home settings, activity sharing, and Rediscover's own page.
+// the credits roll), Home settings, activity sharing, and each row's own page (Show all).
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/home.mjs
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
 import { execFileSync } from 'node:child_process'
@@ -200,18 +200,26 @@ async function run(name) {
   await page.getByRole('button', { name: /^Privacy/ }).click()
   await share.click()
 
-  step('Rediscover’s whole list is a page of its own')
-  await page.goto(`${base}/`)
+  step('each row’s Show all opens its own page with the whole list, and Back returns')
+  for (const [title, path] of [['Recently added', 'recent'], ['Top watched', 'top'], ['Rediscover', 'rediscover']]) {
+    await page.goto(`${base}/`)
+    await row('Recently added').waitFor()
+    if (await page.getByRole('button', { name: /^Show (all|less)$/ }).count()) throw new Error('a Home row still unfolds in place')
+    const onHome = await row(title).locator('[data-media]').count()
+    // Home links to the page once the row is full; a shorter row shows whole on Home.
+    const all = row(title).getByRole('link', { name: 'Show all' })
+    if (await all.count()) await all.click()
+    else await page.goto(`${base}/home/${path}`)
+    await page.waitForURL(`${base}/home/${path}`)
+    await shown(page)
+    await page.getByRole('heading', { level: 1, name: title }).waitFor()
+    if (onHome) await page.locator('main [data-media]').nth(onHome - 1).waitFor()
+    else await page.getByText(/right now|yet:/).waitFor()
+  }
+  await page.goBack()
   await row('Recently added').waitFor()
-  const onHome = await row('Rediscover').locator('[data-media]').count()
-  // Home links to the page once the row is full; fewer titles show whole on Home.
-  if (await row('Rediscover').getByRole('link', { name: 'Show all' }).count()) await row('Rediscover').getByRole('link', { name: 'Show all' }).click()
-  else await page.goto(`${base}/rediscover`)
-  await page.waitForURL(`${base}/rediscover`)
-  await shown(page)
-  await page.getByRole('heading', { level: 1, name: 'Rediscover' }).waitFor()
-  if (onHome) await page.locator('main [data-media]').nth(onHome - 1).waitFor()
-  else await page.getByText('Nothing to rediscover right now', { exact: false }).waitFor()
+  await page.goto(`${base}/home/nothing`)
+  await page.getByRole('heading', { name: 'This list doesn’t exist' }).waitFor()
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] home test passed`)

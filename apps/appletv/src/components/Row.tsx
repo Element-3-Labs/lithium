@@ -2,7 +2,7 @@ import { effects, motion } from '@lithium/tokens'
 import { type ReactNode, startTransition, useEffect, useState } from 'react'
 import { Text, TVFocusGuideView, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedReaction, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { Grid, TileHeight, TileWidth } from './Grid'
+import { TileHeight, TileWidth } from './Grid'
 import { useMain } from './Page'
 import { shownEnough } from '@/lib/bleedDim'
 import { useSettled } from '@/lib/scene'
@@ -13,10 +13,9 @@ import { lastScroll } from '@/lib/scrolling'
  * A titled row of tiles (web components/Row.tsx): poster-high tiles (10rem posters, square and wide ones as
  * high) 1.5rem apart, running side to side past the
  * page's padding to the screen edges (`.bleed`); tiles less than 98% inside the page are dimmed to 35%
- * (lib/bleedDim.ts). Focus entering it goes to the tile last focused there, else the first. Expanded
- * ("Show all"), it's a grid instead, followed by `end` (its next page).
+ * (lib/bleedDim.ts). Focus entering it goes to the tile last focused there, else the first.
  */
-export function Row({ title, tiles, more, width = layout.rowTile, expanded = false, end }: { title: string; tiles: ReactNode[]; more?: ReactNode; width?: number; expanded?: boolean; end?: ReactNode }) {
+export function Row({ title, tiles, more, width = layout.rowTile }: { title: string; tiles: ReactNode[]; more?: ReactNode; width?: number }) {
   const { pad, width: page } = useMain()
   // Where the row is scrolled, on the UI thread: the tiles' dimming follows it there, with no render.
   const scrolled = useSharedValue(0)
@@ -43,13 +42,7 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
         </Text>
         {more}
       </View>
-      {expanded ? (
-        <View style={{ gap: space[8] }}>
-          <Grid>{tiles}</Grid>
-          {end}
-        </View>
-      ) : (
-        <TileWidth.Provider value={width}>
+      <TileWidth.Provider value={width}>
           <TileHeight.Provider value={width * 1.5}>
           <TVFocusGuideView autoFocus style={{ marginHorizontal: -pad }}>
             <Animated.ScrollView
@@ -68,7 +61,6 @@ export function Row({ title, tiles, more, width = layout.rowTile, expanded = fal
           </TVFocusGuideView>
           </TileHeight.Provider>
         </TileWidth.Provider>
-      )}
     </View>
   )
 }

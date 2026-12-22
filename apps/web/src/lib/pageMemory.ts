@@ -30,8 +30,3 @@ export function useKeep<T>(page: string, data: T) {
   })
 }
 
-/** Whether `deps` are still what they were when the page mounted restored: its first load can be skipped. */
-export function useStillRestored(saved: unknown, ...deps: unknown[]): boolean {
-  const [first] = useState(() => JSON.stringify(deps))
-  return saved !== undefined && JSON.stringify(deps) === first
-}

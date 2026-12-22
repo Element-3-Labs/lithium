@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { isoDay, plural, unwrap } from '@lithium/core'
+import { isoDay, unwrap } from '@lithium/core'
 import { CalendarDays, Clapperboard, SlidersHorizontal } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useMaxAge } from '@/components/DiscoverGrid'
@@ -8,44 +8,35 @@ import { emptyShelf, kindNames } from '@/components/EmptyShelf'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
 import KindToggles from '@/components/KindToggles'
-import LoadMore from '@/components/LoadMore'
 import PosterTile, { PosterTileSkeleton } from '@/components/PosterTile'
 import Row from '@/components/Row'
 import { ServerDownNotice } from '@/components/ServerDown'
 import ServerWarnings from '@/components/ServerWarnings'
 import SetupBanner from '@/components/SetupBanner'
-import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { dayBadge, filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
-import { useKeep, useSaved, useStillRestored } from '@/lib/pageMemory'
-import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
+import { useKeep, useSaved } from '@/lib/pageMemory'
+import { homeStats, type ServerHome } from '@/lib/home'
+import { HOME_SECTIONS, type HomeRow, type HomeSection, markSeen as tellSeen, sectionTiles, type SectionTile } from '@/lib/homeRows'
 import { homeSections, PER_ROW, ROW_KINDS, setHomeSections } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { useComeback, useUnreachable } from '@/lib/reachability'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { Link } from '@/lib/nav'
-import { episodeCode } from '@/lib/overview'
 import { api, useServers } from '@/lib/servers'
 import { continueRows } from '@/lib/sources'
-import { childRef, type Source, titleRef } from '@/lib/titles'
+import { type Source, titleRef } from '@/lib/titles'
 import { watchStates } from '@/lib/watchState'
 import { cn } from '@/lib/utils'
 import PlaylistRows from '@/components/playlists/PlaylistRows'
 
 type Item = Schemas['Item']
-const SECTIONS = ['available', 'top', 'listened', 'recent', 'next', 'rediscover'] as const
-type Section = (typeof SECTIONS)[number]
-type Expandable = Section | 'continue'
 /** Titles per row asked of each server: the largest "Titles per row" choice, so changing it needs no reload. */
 const ROW = Math.max(...PER_ROW)
-/** Titles a Home section loads per server and page once expanded with "Show all". */
-const FULL = 40
-/** The furthest page offset the server serves (`/home`'s `offset`). */
-const MAX_OFFSET = 900
 const link = 'text-sm text-muted-foreground hover:text-foreground'
 
 type HomeMemory = {
@@ -54,9 +45,6 @@ type HomeMemory = {
   homesFor: string
   shelves: Record<string, Item[]>
   seen: Set<string>
-  expanded: Set<Expandable>
-  full: Partial<Record<Section, ServerHome[]>>
-  fullNext: Partial<Record<Section, Record<string, number>>>
   coming: Release[] | null
   comingArtists: Set<string>
 }
@@ -84,13 +72,6 @@ export default function Page() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** "Now available" titles dismissed or opened here (`server:request`). */
   const [seen, setSeen] = useState<Set<string>>(saved?.seen ?? new Set())
-  /** Rows expanded with "Show all", and the longer lists (per server) of Home sections once loaded. */
-  const [expanded, setExpanded] = useState<Set<Expandable>>(saved?.expanded ?? new Set())
-  const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>(saved?.full ?? {})
-  /** Per expanded section, the servers with more and the offset of their next page. */
-  const [fullNext, setFullNext] = useState<Partial<Record<Section, Record<string, number>>>>(saved?.fullNext ?? {})
-  const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
-  const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
   /** The next 7 days of the Calendar, before keeping what's here. */
   /** `null` while loading. */
   const [coming, setComing] = useState<Release[] | null>(saved?.coming ?? null)
@@ -102,12 +83,10 @@ export default function Page() {
   const back = useComeback(signedIn.map((s) => s.key))
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
-  const enabled = SECTIONS.filter((s) => sections[s]).join(',')
+  const enabled = HOME_SECTIONS.filter((s) => sections[s]).join(',')
   const kindsQuery = { top_kinds: sections.topKinds.join(','), recent_kinds: sections.recentKinds.join(',') }
   const homesKey = `${keys}|${enabled}|${kindsQuery.top_kinds}|${kindsQuery.recent_kinds}`
-  useKeep<HomeMemory>('home', { continueItems, homes, homesFor, shelves, seen, expanded, full, fullNext, coming, comingArtists })
-  // Rows shown as they were keep their longer lists: they reload only when their kinds change.
-  const sameKinds = useStillRestored(saved, kindsQuery.top_kinds, kindsQuery.recent_kinds)
+  useKeep<HomeMemory>('home', { continueItems, homes, homesFor, shelves, seen, coming, comingArtists })
 
   useEffect(() => {
     // Every server in parallel; one that fails is left out.
@@ -175,54 +154,6 @@ export default function Page() {
     // Only when the list of libraries changes, like the Vue watcher.
   }, [libraries, back])
 
-  /** Toggles "Show all"; a Home section loads its longer list the first time. */
-  function toggle(row: Expandable) {
-    const opening = !expanded.has(row)
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (opening) next.add(row)
-      else next.delete(row)
-      return next
-    })
-    if (!opening || row === 'continue' || full[row]) return
-    void loadFull(row, null)
-  }
-  /**
-   * The next page of an expanded section from the servers that have more (`from`), or the first
-   * from every server (`null`). A server failing the first page is left out; later, the page is retried.
-   */
-  async function loadFull(row: Section, from: Record<string, number> | null) {
-    const asked: [string, number][] = from ? Object.entries(from) : signedIn.map((s) => [s.key, 0])
-    setLoadingFull((current) => ({ ...current, [row]: true }))
-    setFullFailed((current) => ({ ...current, [row]: false }))
-    const pages = await Promise.all(asked.map(([server, offset]) => unwrap(api(server).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL, offset, ...kindsQuery } } })).catch(() => null)))
-    setLoadingFull((current) => ({ ...current, [row]: false }))
-    if (from && pages.some((p) => !p)) return setFullFailed((current) => ({ ...current, [row]: true }))
-    setFull((current) => {
-      const lists = from ? [...(current[row] ?? [])] : []
-      asked.forEach(([server], i) => {
-        const page = pages[i]
-        if (!page) return
-        const at = lists.findIndex((h) => h.server === server)
-        if (at < 0) lists.push({ server, home: page })
-        else lists[at] = { server, home: { ...lists[at]!.home, [row]: [...(lists[at]!.home[row] ?? []), ...(page[row] ?? [])] } }
-      })
-      return { ...current, [row]: lists }
-    })
-    const left = asked.flatMap(([server, offset], i): [string, number][] =>
-      pages[i] && pages[i]![row]?.length === FULL && offset + FULL <= MAX_OFFSET ? [[server, offset + FULL]] : [],
-    )
-    setFullNext((current) => ({ ...current, [row]: Object.fromEntries(left) }))
-  }
-  // Other kinds: an expanded row's pages are reloaded, a closed row's dropped.
-  function refreshFull(row: 'top' | 'recent') {
-    setFull((current) => ({ ...current, [row]: undefined }))
-    if (expanded.has(row)) void loadFull(row, null)
-  }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
-  useEffect(() => void (!sameKinds && refreshFull('top')), [kindsQuery.top_kinds])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
-  useEffect(() => void (!sameKinds && refreshFull('recent')), [kindsQuery.recent_kinds])
   /** A narrowed row's tiles: skeletons while loading, an empty shelf when none is left. */
   const narrowed = (tiles: ReactNode[], setting: 'topKinds' | 'recentKinds') =>
     tiles.length
@@ -230,31 +161,26 @@ export default function Page() {
       : homesFor !== homesKey
         ? SKELETONS
         : emptyShelf({ icon: Clapperboard, title: 'Nothing here yet', hint: `No ${kindNames(sections[setting])} in this row.`, action: { label: 'Show every kind', run: () => setHomeSections({ [setting]: [...ROW_KINDS[setting]] }) } })
-  /** What follows an expanded section: its next page as you scroll. */
-  const fullEnd = (row: Section) =>
-    expanded.has(row) && full[row] ? (
-      <LoadMore more={Object.keys(fullNext[row] ?? {}).length > 0} loading={!!loadingFull[row]} failed={!!fullFailed[row]} onMore={() => void loadFull(row, fullNext[row] ?? {})} />
+  /** A section's first titles, as many as a row shows. */
+  const tilesOf = (section: HomeSection) => (sections[section] ? sectionTiles(section, homes, sections.perRow) : [])
+  const poster = ({ server, item, tile }: SectionTile) => <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} {...tile} />
+  /** "Show all", to the row's own page, when the row may hold more than it shows. */
+  const more = (row: HomeRow, count: number) =>
+    count >= sections.perRow ? (
+      <Link to={`/home/${row}`} className={link}>
+        Show all
+      </Link>
     ) : undefined
-  /** A section's lists and length: the longer ones once "Show all" loaded them. */
-  const source = (row: Section): [ServerHome[], number] => (expanded.has(row) && full[row] ? [full[row], Infinity] : [homes, sections.perRow])
-  /** "Show all" / "Show less", when the row may hold more than it shows. */
-  const more = (row: Expandable, count: number) =>
-    expanded.has(row) || count >= sections.perRow ? (
-      <button type="button" className={link} aria-expanded={expanded.has(row)} onClick={() => toggle(row)}>
-        {expanded.has(row) ? 'Show less' : 'Show all'}
-      </button>
-    ) : undefined
-
-  const next = sections.next ? mergeNext(...source('next')) : []
-  const top = sections.top ? mergeTop(...source('top')) : []
-  const listened = sections.listened ? mergeTop(...source('listened'), 'listened') : []
-  const recent = sections.recent ? mergeRecent(...source('recent')) : []
-  const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
-  const available = sections.available ? mergeAvailable(...source('available')).filter((a) => !seen.has(`${a.server}:${a.request_id}`)) : []
+  const next = tilesOf('next')
+  const top = tilesOf('top')
+  const listened = tilesOf('listened')
+  const recent = tilesOf('recent')
+  const rediscover = tilesOf('rediscover')
+  const available = tilesOf('available').filter((a) => !seen.has(`${a.server}:${a.request_id}`))
   /** Hides arrived titles from "Now available" for good (on their server). */
   function markSeen(rows: { server: string; request_id: number }[]) {
     setSeen((current) => new Set([...current, ...rows.map((r) => `${r.server}:${r.request_id}`)]))
-    for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
+    tellSeen(rows)
   }
   // Kids profiles keep their libraries, as on the Calendar.
   const comingMine = sections.comingMine || maxAge !== null
@@ -267,7 +193,7 @@ export default function Page() {
     const now = changedStates[`${server}:${item.id}`]
     return !now || (!now.watched && now.position > 0)
   })
-  const continued = expanded.has('continue') ? stillStarted : stillStarted.slice(0, sections.perRow)
+  const continued = stillStarted.slice(0, sections.perRow)
   // Library shelves follow the sidebar: its order, without the libraries it hides.
   const shown = arrange(
     libraries.map((library) => ({ id: libraryEntry(library.server, library.id), library })),
@@ -302,20 +228,18 @@ export default function Page() {
         <Row
           id="available"
           title="Now available"
-          expanded={expanded.has('available')}
-          end={fullEnd('available')}
           more={
             <span className="flex items-baseline gap-5">
               {more('available', available.length)}
-              <button type="button" className={link} onClick={() => markSeen(available)}>
+              <button type="button" className={link} onClick={() => markSeen(available.map((a) => ({ server: a.server, request_id: a.request_id! })))}>
                 Dismiss
               </button>
             </span>
           }
           tiles={available.map((row) => (
             // Opening a title counts as having seen it arrive.
-            <div key={`${row.server}:${row.request_id}`} onClickCapture={() => markSeen([row])}>
-              <PosterTile item={row.item} server={row.server} subtitle="You asked for it" onFeature={feature} />
+            <div key={`${row.server}:${row.request_id}`} onClickCapture={() => markSeen([{ server: row.server, request_id: row.request_id! }])}>
+              {poster(row)}
             </div>
           ))}
         />
@@ -325,7 +249,6 @@ export default function Page() {
         <Row
           id="continue"
           title="Continue watching"
-          expanded={expanded.has('continue')}
           more={stillStarted.length > sections.perRow ? more('continue', stillStarted.length) : undefined}
           tiles={continued.map(({ server, item }) => (
             <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
@@ -337,19 +260,8 @@ export default function Page() {
         <Row
           id="next"
           title="New episodes for you"
-          expanded={expanded.has('next')}
-          end={fullEnd('next')}
           more={more('next', next.length)}
-          tiles={next.map(({ server, item, episode, season }) => (
-            <PosterTile
-              key={titleRef(item, server)}
-              item={item}
-              server={server}
-              reference={childRef(titleRef(item, server), season, episode.index_number ?? undefined)}
-              subtitle={`${episodeCode(season, episode.index_number)} · ${episode.title}`}
-              onFeature={feature}
-            />
-          ))}
+          tiles={next.map(poster)}
         />
       )}
 
@@ -400,27 +312,13 @@ export default function Page() {
         <Row
           id="top"
           title="Top watched"
-          expanded={expanded.has('top')}
-          end={fullEnd('top')}
           more={
             <span className="flex items-center gap-5">
               <KindToggles setting="topKinds" />
               {more('top', top.length)}
             </span>
           }
-          tiles={narrowed(
-            top.map(({ server, item, badges, viewers }) => (
-              <PosterTile
-                key={titleRef(item, server)}
-                item={item}
-                server={server}
-                showProgress={false}
-                badges={<ViewerBadges badges={badges} viewers={viewers} />}
-                onFeature={feature}
-              />
-            )),
-            'topKinds',
-          )}
+          tiles={narrowed(top.map(poster), 'topKinds')}
         />
       )}
 
@@ -428,19 +326,8 @@ export default function Page() {
         <Row
           id="listened"
           title="Top listened"
-          expanded={expanded.has('listened')}
-          end={fullEnd('listened')}
           more={more('listened', listened.length)}
-          tiles={listened.map(({ server, item, badges, viewers }) => (
-            <PosterTile
-              key={titleRef(item, server)}
-              item={item}
-              server={server}
-              showProgress={false}
-              badges={<ViewerBadges badges={badges} viewers={viewers} verb="Played" />}
-              onFeature={feature}
-            />
-          ))}
+          tiles={listened.map(poster)}
         />
       )}
 
@@ -448,20 +335,13 @@ export default function Page() {
         <Row
           id="recent"
           title="Recently added"
-          expanded={expanded.has('recent')}
-          end={fullEnd('recent')}
           more={
             <span className="flex items-center gap-5">
               <KindToggles setting="recentKinds" />
               {more('recent', recent.length)}
             </span>
           }
-          tiles={narrowed(
-            recent.map(({ server, item, new_episodes }) => (
-              <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined} onFeature={feature} />
-            )),
-            'recentKinds',
-          )}
+          tiles={narrowed(recent.map(poster), 'recentKinds')}
         />
       )}
 
@@ -503,16 +383,8 @@ export default function Page() {
         <Row
           id="rediscover"
           title="Rediscover"
-          more={
-            rediscover.length >= sections.perRow ? (
-              <Link to="/rediscover" className={link}>
-                Show all
-              </Link>
-            ) : undefined
-          }
-          tiles={rediscover.map(({ server, item }) => (
-            <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
-          ))}
+          more={more('rediscover', rediscover.length)}
+          tiles={rediscover.map(poster)}
         />
       )}
 

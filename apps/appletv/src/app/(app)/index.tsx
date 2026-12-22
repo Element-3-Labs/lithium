@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { arrange, childRef, continueRows, DEFAULT_SIDEBAR, episodeCode, homeStats, isoDay, libraryEntry, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, PER_ROW, plural, ROW_KINDS, type ServerHome, type Source, titleRef, unwrap } from '@lithium/core'
+import { arrange, continueRows, DEFAULT_SIDEBAR, homeStats, isoDay, libraryEntry, PER_ROW, ROW_KINDS, type ServerHome, type Source, titleRef, unwrap } from '@lithium/core'
 import { motion } from '@lithium/tokens'
 import { type Href, router, useFocusEffect } from 'expo-router'
 import { Play, SlidersHorizontal } from 'lucide-react-native'
@@ -12,7 +12,6 @@ import { DiscoverTile } from '@/components/DiscoverTile'
 import { Focusable } from '@/components/Focusable'
 import { HomeSettings } from '@/components/HomeSettings'
 import { KindToggles } from '@/components/KindToggles'
-import { LoadMore } from '@/components/LoadMore'
 import { Page, useToTop } from '@/components/Page'
 import { openTitle, watchChanged } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
@@ -20,10 +19,10 @@ import { Row } from '@/components/Row'
 import { ServerDownNotice } from '@/components/ServerDown'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, TextButton } from '@/components/ui'
-import { ViewerBadges } from '@/components/ViewerBadges'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { artistsOn } from '@/lib/calendar'
 import { useProviders, useTileStatus } from '@/lib/discover'
+import { HOME_SECTIONS, type HomeRow, type HomeSection, sectionTiles, type SectionTile } from '@/lib/homeRows'
 import { setHomeSections, useHomeSections } from '@/lib/homeSections'
 import { playlistHref, playPlaylist } from '@/lib/playlists'
 import { saving } from '@/lib/saving'
@@ -33,15 +32,8 @@ import { colors, layout, px, radius, space, type } from '@/theme'
 
 type Item = Schemas['Item']
 type Library = Schemas['Library']
-const SECTIONS = ['available', 'top', 'listened', 'recent', 'next', 'rediscover'] as const
-type Section = (typeof SECTIONS)[number]
-type Expandable = Section | 'continue'
 /** Titles per row asked of the server: the largest "Titles per row" choice, so changing it needs no reload. */
 const ROW = Math.max(...PER_ROW)
-/** Titles a Home section loads per page once expanded with "Show all". */
-const FULL = 40
-/** The furthest page offset the server serves (`/home`'s `offset`). */
-const MAX_OFFSET = 900
 
 const skeletons = () => [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} style={{ width: layout.rowTile, aspectRatio: 2 / 3, borderRadius: radius.lg }} />)
 /** A row's one line when nothing is left (`py-16 text-sm whitespace-nowrap`). */
@@ -54,24 +46,11 @@ const none = (text: string) => [
 /** A library shelf's id: libraries of different servers share numbers. */
 const shelfOf = (library: ServerLibrary) => `${library.server}:${library.id}`
 
-/** `pages` of section `row` (asked of the servers in `asked`) added to the lists loaded so far. */
-function addPages(lists: ServerHome[], row: Section, asked: [string, number][], pages: (Schemas['Home'] | null)[]): ServerHome[] {
-  const out = [...lists]
-  asked.forEach(([server], i) => {
-    const page = pages[i]
-    if (!page) return
-    const at = out.findIndex((h) => h.server === server)
-    if (at < 0) out.push({ server, home: page })
-    else out[at] = { server, home: { ...out[at]!.home, [row]: [...(out[at]!.home[row] ?? []), ...(page[row] ?? [])] } }
-  })
-  return out
-}
-
 /**
  * Home (web pages/index.tsx in TV mode), every server in use merged into each row, its rows in the web's order: the stats and Home settings, a
  * notice while the server doesn't answer, Now available, Continue watching, New episodes for you, Coming
  * this week, Top watched, Top listened, Recently added, the playlists on Home, a row per library (the sidebar's order),
- * Rediscover. "Show all" turns a row into a grid that pages by 40. The focused tile tints the page.
+ * Rediscover. "Show all" opens the row's own page (home/[section].tsx). The focused tile tints the page.
  * No setup checklist: that is server administration.
  */
 export default function Home() {
@@ -100,12 +79,6 @@ export default function Home() {
   const [error, setError] = useState('')
   /** "Now available" titles dismissed or opened here (`server:request`). */
   const [seen, setSeen] = useState<Set<string>>(new Set())
-  const [expanded, setExpanded] = useState<Set<Expandable>>(new Set())
-  /** Expanded sections' longer lists (per server), the servers with more and their next offset, loading and failure. */
-  const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>({})
-  const [fullNext, setFullNext] = useState<Partial<Record<Section, Record<string, number>>>>({})
-  const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
-  const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
   /** The next 7 days of the Calendar, before keeping what's here; the artists in the music libraries (albums are "here" by artist). */
   const [coming, setComing] = useState<Release[] | null>(null)
   const comingStatus = useTileStatus((coming ?? []).map((r) => r.title))
@@ -115,7 +88,7 @@ export default function Home() {
   // Menu on Home (or Home chosen again): the focus goes back to the first tile, as on arrival.
   useToTop(() => setArrived(false))
 
-  const enabled = SECTIONS.filter((s) => sections[s]).join(',')
+  const enabled = HOME_SECTIONS.filter((s) => sections[s]).join(',')
   const kindsQuery = { top_kinds: sections.topKinds.join(','), recent_kinds: sections.recentKinds.join(',') }
   const homeKey = `${serversKey}|${enabled}|${kindsQuery.top_kinds}|${kindsQuery.recent_kinds}`
 
@@ -222,61 +195,19 @@ export default function Home() {
     }
   }, [sections.coming, libraries, apiFor])
 
-  function toggle(row: Expandable) {
-    const opening = !expanded.has(row)
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (opening) next.add(row)
-      else next.delete(row)
-      return next
-    })
-    if (opening && row !== 'continue' && !full[row]) void loadFull(row, null)
-  }
-  /**
-   * The next page of an expanded section from the servers that have more (`from`), or the first from
-   * every server (`null`). A server failing the first page is left out; later, the page is tried again.
-   */
-  async function loadFull(row: Section, from: Record<string, number> | null) {
-    const asked: [string, number][] = from ? Object.entries(from) : keys.map((k) => [k, 0])
-    setLoadingFull((current) => ({ ...current, [row]: true }))
-    setFullFailed((current) => ({ ...current, [row]: false }))
-    const pages = await Promise.all(asked.map(([server, offset]) => unwrap(apiFor(server).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL, offset, ...kindsQuery } } })).catch(() => null)))
-    setLoadingFull((current) => ({ ...current, [row]: false }))
-    if (from && pages.some((p) => !p)) return setFullFailed((current) => ({ ...current, [row]: true }))
-    setFull((current) => ({ ...current, [row]: addPages(from ? (current[row] ?? []) : [], row, asked, pages) }))
-    const left = asked.flatMap(([server, offset], i): [string, number][] => (pages[i]?.[row]?.length === FULL && offset + FULL <= MAX_OFFSET ? [[server, offset + FULL]] : []))
-    setFullNext((current) => ({ ...current, [row]: Object.fromEntries(left) }))
-  }
-  // Other kinds: an expanded row's pages are reloaded, a closed row's dropped.
-  function refreshFull(row: 'top' | 'recent') {
-    setFull((current) => ({ ...current, [row]: undefined }))
-    if (expanded.has(row)) void loadFull(row, null)
-  }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
-  useEffect(() => refreshFull('top'), [kindsQuery.top_kinds])
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
-  useEffect(() => refreshFull('recent'), [kindsQuery.recent_kinds])
-
-  /** A section's lists and length: the longer ones once "Show all" loaded them. */
-  const source = (row: Section): [ServerHome[], number] => {
-    const loaded = full[row]
-    return expanded.has(row) && loaded ? [loaded, Infinity] : [homes, sections.perRow]
-  }
-  /** What follows an expanded section: its next page as the remote reaches it. */
-  const fullEnd = (row: Section) =>
-    expanded.has(row) && full[row] ? <LoadMore more={Object.keys(fullNext[row] ?? {}).length > 0} loading={!!loadingFull[row]} failed={!!fullFailed[row]} onMore={() => void loadFull(row, fullNext[row] ?? {})} /> : undefined
-  /** "Show all" / "Show less", when the row may hold more than it shows. */
-  const more = (row: Expandable, count: number) =>
-    expanded.has(row) || count >= sections.perRow ? <TextButton label={expanded.has(row) ? 'Show less' : 'Show all'} expanded={expanded.has(row)} onPress={() => toggle(row)} /> : undefined
   /** A narrowed row's tiles: skeletons while loading, a line when none is left. */
   const narrowed = (tiles: ReactNode[]) => (tiles.length ? tiles : homeFor !== homeKey ? skeletons() : none('Nothing of these.'))
 
-  const next = sections.next ? mergeNext(...source('next')) : []
-  const top = sections.top ? mergeTop(...source('top')) : []
-  const listened = sections.listened ? mergeTop(...source('listened'), 'listened') : []
-  const recent = sections.recent ? mergeRecent(...source('recent')) : []
-  const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
-  const available = sections.available ? mergeAvailable(...source('available')).filter((a) => !seen.has(`${a.server}:${a.request_id}`)) : []
+  /** A section's first titles, as many as a row shows. */
+  const tilesOf = (section: HomeSection) => (sections[section] ? sectionTiles(section, homes, sections.perRow) : [])
+  /** "Show all", to the row's own page, when the row may hold more than it shows. */
+  const more = (row: HomeRow, count: number) => (count >= sections.perRow ? <TextButton label="Show all" onPress={() => router.push(`/home/${row}` as Href)} /> : undefined)
+  const next = tilesOf('next')
+  const top = tilesOf('top')
+  const listened = tilesOf('listened')
+  const recent = tilesOf('recent')
+  const rediscover = tilesOf('rediscover')
+  const available = tilesOf('available').filter((a) => !seen.has(`${a.server}:${a.request_id}`))
   const playlists = homes.find((h) => h.server === primaryKey)?.home.playlists ?? []
   // Kids profiles keep their libraries, as on the Calendar.
   const comingMine = sections.comingMine || maxAge !== null
@@ -284,7 +215,7 @@ export default function Home() {
   // Until the week and what's here are known, skeletons: "nothing" would be wrong.
   const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
   const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
-  const continued = expanded.has('continue') ? continuing : continuing.slice(0, sections.perRow)
+  const continued = continuing.slice(0, sections.perRow)
 
   /** Hides arrived titles from "Now available" for good (on their server). */
   function markSeen(rows: { server: string; request_id: number }[]) {
@@ -319,8 +250,8 @@ export default function Home() {
   }
   // With several servers, a shelf says whose library it is (web "Movies · Friend's server").
   const shelfName = (library: ServerLibrary) => (inUse.length > 1 ? `${library.name} · ${inUse.find((s) => s.key === library.server)?.name ?? ''}` : library.name)
-  const tile = ({ server, item }: Source, i: number, extra: Partial<ComponentProps<typeof PosterTile>> = {}) => (
-    <PosterTile key={`${server}:${titleRef(item, server)}`} item={item} server={server} onFeature={onFeature} autoFocus={i === 0 && landing(item)} {...extra} />
+  const tile = ({ server, item, tile: shown }: Source & Partial<Pick<SectionTile, 'tile'>>, i: number, extra: Partial<ComponentProps<typeof PosterTile>> = {}) => (
+    <PosterTile key={`${server}:${titleRef(item, server)}`} item={item} server={server} onFeature={onFeature} autoFocus={i === 0 && landing(item)} {...shown} {...extra} />
   )
 
   return (
@@ -349,30 +280,26 @@ export default function Home() {
         {available.length > 0 && (
           <Row
             title="Now available"
-            expanded={expanded.has('available')}
-            end={fullEnd('available')}
             more={
               <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space[5] }}>
                 {more('available', available.length)}
-                <TextButton label="Dismiss" onPress={() => markSeen(available)} />
+                <TextButton label="Dismiss" onPress={() => markSeen(available.map((a) => ({ server: a.server, request_id: a.request_id! })))} />
               </View>
             }
             // Opening a title counts as having seen it arrive.
-            tiles={available.map((row, i) => tile(row, i, { subtitle: 'You asked for it', onPress: () => (markSeen([row]), open(row.server, row.item)) }))}
+            tiles={available.map((row, i) => tile(row, i, { onPress: () => (markSeen([{ server: row.server, request_id: row.request_id! }]), open(row.server, row.item)) }))}
           />
         )}
 
         {continued.length > 0 && (
-          <Row title="Continue watching" expanded={expanded.has('continue')} more={continuing.length > sections.perRow ? more('continue', continuing.length) : undefined} tiles={continued.map((row, i) => tile(row, i))} />
+          <Row title="Continue watching" more={continuing.length > sections.perRow ? more('continue', continuing.length) : undefined} tiles={continued.map((row, i) => tile(row, i))} />
         )}
 
         {next.length > 0 && (
           <Row
             title="New episodes for you"
-            expanded={expanded.has('next')}
-            end={fullEnd('next')}
             more={more('next', next.length)}
-            tiles={next.map((row, i) => tile(row, i, { subtitle: `${episodeCode(row.season, row.episode.index_number)} · ${row.episode.title}`, reference: childRef(titleRef(row.item, row.server), row.season, row.episode.index_number ?? undefined) }))}
+            tiles={next.map((row, i) => tile(row, i))}
           />
         )}
 
@@ -413,40 +340,34 @@ export default function Home() {
         {(top.length > 0 || sections.topKinds.length < ROW_KINDS.topKinds.length) && (
           <Row
             title="Top watched"
-            expanded={expanded.has('top')}
-            end={fullEnd('top')}
             more={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[5] }}>
                 <KindToggles setting="topKinds" />
                 {more('top', top.length)}
               </View>
             }
-            tiles={narrowed(top.map((row, i) => tile(row, i, { showProgress: false, badges: <ViewerBadges badges={row.badges} viewers={row.viewers} /> })))}
+            tiles={narrowed(top.map((row, i) => tile(row, i)))}
           />
         )}
 
         {listened.length > 0 && (
           <Row
             title="Top listened"
-            expanded={expanded.has('listened')}
-            end={fullEnd('listened')}
             more={more('listened', listened.length)}
-            tiles={listened.map((row, i) => tile(row, i, { showProgress: false, badges: <ViewerBadges badges={row.badges} viewers={row.viewers} verb="Played" /> }))}
+            tiles={listened.map((row, i) => tile(row, i))}
           />
         )}
 
         {(recent.length > 0 || sections.recentKinds.length < 3) && (
           <Row
             title="Recently added"
-            expanded={expanded.has('recent')}
-            end={fullEnd('recent')}
             more={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[5] }}>
                 <KindToggles setting="recentKinds" />
                 {more('recent', recent.length)}
               </View>
             }
-            tiles={narrowed(recent.map((row, i) => tile(row, i, { subtitle: row.new_episodes ? plural(row.new_episodes, 'new episode') : undefined })))}
+            tiles={narrowed(recent.map((row, i) => tile(row, i)))}
           />
         )}
 
@@ -488,7 +409,7 @@ export default function Home() {
             })}
 
         {rediscover.length > 0 && (
-          <Row title="Rediscover" expanded={expanded.has('rediscover')} end={fullEnd('rediscover')} more={more('rediscover', rediscover.length)} tiles={rediscover.map((row, i) => tile(row, i))} />
+          <Row title="Rediscover" more={more('rediscover', rediscover.length)} tiles={rediscover.map((row, i) => tile(row, i))} />
         )}
 
         {libraries?.length === 0 && (

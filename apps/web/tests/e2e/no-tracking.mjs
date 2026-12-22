@@ -127,7 +127,7 @@ try {
   step('every library, kind of title, list and people page')
   const found = async (title, kind) => (await alex.get(`/search/everything?q=${encodeURIComponent(title)}`)).items.map((h) => h.item).find((i) => i.kind === kind).id
   const titles = [await found('Heat', 'movie'), await found('Breaking Bad', 'show'), await found('Pilot', 'episode'), await found('Daft Punk', 'artist'), await found('Discovery', 'album')]
-  for (const path of [...(await alex.get('/libraries')).map((l) => `/libraries/${key}/${l.id}`), ...titles.map((id) => `/title/s-${key}-${id}`), '/search?q=Heat', '/calendar', '/playlists', '/requests', '/rediscover', '/profiles', '/you', '/about']) await visit(path)
+  for (const path of [...(await alex.get('/libraries')).map((l) => `/libraries/${key}/${l.id}`), ...titles.map((id) => `/title/s-${key}-${id}`), '/search?q=Heat', '/calendar', '/playlists', '/requests', '/home/rediscover', '/profiles', '/you', '/about']) await visit(path)
 
   step('a film plays, and nobody outside is told')
   await visit(`/title/s-${key}-${titles[0]}`)
