@@ -557,6 +557,12 @@ function Play() {
     return true
   }
   const leave = () => void (offerNext() || close())
+  /** Skip intro or credits: jumps without bringing up the controls (web MediaPlayer). */
+  function skipPast(to: number) {
+    seek(to, true)
+    clearTimeout(hideTimer.current)
+    setVisible(false)
+  }
   function playNext(episode = next, fade?: number) {
     if (autoNext.current || !episode) return
     autoNext.current = true
@@ -806,7 +812,7 @@ function Play() {
         <Pressable focusable hasTVPreferredFocus={!skip && !upNextShows} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} accessibilityHint="Shows the controls" onPress={toggle} style={StyleSheet.absoluteFill} />
       )}
 
-      {skip && !postPlay && <SkipButton label={skip.label} focus={!visible} onSkip={() => (skip.to !== 'next' ? seek(skip.to) : next ? playNext() : close())} />}
+      {skip && !postPlay && <SkipButton label={skip.label} focus={!visible} onSkip={() => (skip.to !== 'next' ? skipPast(skip.to) : next ? playNext() : close())} />}
       {upNextShows && next && !postPlay && <UpNext next={next} counting={!cancelled && !paused && !ended} onPlay={() => playNext()} onCancel={cancelled || ended ? undefined : () => setCancelled(true)} />}
 
       <SettingsPanel

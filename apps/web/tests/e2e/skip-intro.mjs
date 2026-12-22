@@ -36,6 +36,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
+  /** The controls faded out (they stay in the page, transparent). */
+  const controlsHidden = () => page.locator('[data-controls]').first().evaluate((el) => el.classList.contains('opacity-0'))
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(`${base}/login`)
@@ -55,7 +57,7 @@ try {
     await page.waitForFunction((at) => (document.querySelector('video')?.currentTime ?? 0) >= at, position, { timeout: 30_000 })
   }
 
-  step('inside the intro, "Skip intro" jumps past it')
+  step('inside the intro, "Skip intro" jumps past it, and the controls stay out of the picture')
   await resumeAt(first, 22)
   const skip = page.getByRole('button', { name: 'Skip intro' })
   await skip.waitFor({ timeout: 15_000 })
@@ -64,11 +66,20 @@ try {
   await page.waitForFunction(() => (document.querySelector('video')?.currentTime ?? 0) >= 44, null, { timeout: 15_000 })
   if ((await time()) > 60) throw new Error(`skipped too far: ${await time()}`)
   await skip.waitFor({ state: 'detached' })
+  if (!(await controlsHidden())) throw new Error('Skip intro brought up the controls')
+  await page.waitForTimeout(1_500)
+  if (!(await controlsHidden())) throw new Error('the controls came up after Skip intro')
 
   step('in the last episode’s credits, "Skip credits"')
   await page.keyboard.press('Escape')
   await resumeAt(last, 122)
-  await page.getByRole('button', { name: 'Skip credits' }).waitFor({ timeout: 15_000 })
+  const credits = page.getByRole('button', { name: 'Skip credits' })
+  await credits.waitFor({ timeout: 15_000 })
+
+  step('OK on "Skip credits" (keys), after the last episode, closes the player')
+  await credits.focus()
+  await page.keyboard.press('Enter')
+  await page.locator('[data-controls]').first().waitFor({ state: 'detached', timeout: 15_000 })
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   step('done')

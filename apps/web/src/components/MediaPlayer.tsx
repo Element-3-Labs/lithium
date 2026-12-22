@@ -392,7 +392,15 @@ export default function MediaPlayer(props: Props) {
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const postPlays = !audioOnly && !props.onEnded && !!next && !error
   const skipTo = skipAt(position, markers, upNextVisible)
-  const skip = skipTo && { label: skipTo.label, onSkip: () => (skipTo.to !== 'next' ? seek(skipTo.to) : next ? next.play() : close()) }
+  const skip = skipTo && { label: skipTo.label, onSkip: () => (skipTo.to !== 'next' ? skipPast(skipTo.to) : next ? next.play() : close()) }
+  /** Skip intro or credits: jumps without bringing up the controls (the picture is what's wanted), keys still on the player. */
+  function skipPast(to: number) {
+    seek(to, true)
+    // The player keeps the keys (Skip goes away); taking the focus shows the controls, so it comes first.
+    root.current?.focus({ preventScroll: true })
+    clearTimeout(hideTimer.current)
+    setControlsVisible(false)
+  }
 
   const hls = useRef<Hls | null>(null)
   // The chosen subtitle's <track>: shown once it is in the video, even where `default` isn't applied (Firefox,
@@ -1297,7 +1305,8 @@ export default function MediaPlayer(props: Props) {
     const state = { controlsVisible: controlsRef.current, tv: isTv(), panelOpen: !!panelRef.current, onControls }
     const action = playerAction(event.key, state)
     // A skip with the controls hidden leaves them hidden (its bubble shows); any other key shows them.
-    if (action !== 'back10' && action !== 'forward30') reveal()
+    const onSkip = (event.key === 'Enter' || event.key === ' ') && !!(event.target as Element).closest('[data-skip]')
+    if (action !== 'back10' && action !== 'forward30' && !onSkip) reveal()
     if (!action) return
     // Space plays or pauses even on a button; sliders move with arrows.
     if (event.key.startsWith('Arrow') && event.target instanceof HTMLInputElement) return
