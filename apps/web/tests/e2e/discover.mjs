@@ -63,8 +63,10 @@ async function run(name) {
   rita.on('requestfailed', (r) => r.url().includes('listenbrainz.org') && (listenBrainzRefused = true))
   // MusicBrainz refuses busy addresses too, then answers again a moment later.
   let musicBrainzRefused = false
-  rita.on('response', (r) => r.url().includes('musicbrainz.org') && r.status() >= 400 && (musicBrainzRefused = true))
-  rita.on('requestfailed', (r) => r.url().includes('musicbrainz.org') && r.failure()?.errorText !== 'net::ERR_ABORTED' && (musicBrainzRefused = true))
+  // Asked through the server, which answers 503 when MusicBrainz stays busy.
+  const fromMusicBrainz = (url) => url.includes('musicbrainz.org') || url.includes('/api/v1/musicbrainz')
+  rita.on('response', (r) => fromMusicBrainz(r.url()) && r.status() >= 400 && (musicBrainzRefused = true))
+  rita.on('requestfailed', (r) => fromMusicBrainz(r.url()) && r.failure()?.errorText !== 'net::ERR_ABORTED' && (musicBrainzRefused = true))
   // Refused calls are tried again after the wait ListenBrainz asks for (a few times), so its rows rarely miss.
   await context.route(/^https:\/\/api\.listenbrainz\.org\//, async (route) => {
     for (let i = 0; ; i++) {

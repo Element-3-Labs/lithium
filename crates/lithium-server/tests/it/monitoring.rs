@@ -180,7 +180,14 @@ fn sia() -> Value {
     json!({ "id": "a-sia", "name": "Sia", "score": 100, "disambiguation": "Australian singer" })
 }
 
+/// Searches for "A Perfect Circle" MusicBrainz answered: the server keeps answers.
+static CIRCLE_SEARCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 async fn mb_artist_search(Query(q): Q) -> Response {
+    if q.get("query").is_some_and(|q| q.contains("Perfect Circle")) {
+        CIRCLE_SEARCHES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        return axum::Json(json!({ "artists": [{ "id": "078a9376-3c04-4280-b7d7-b20e158f345d", "name": "A Perfect Circle" }] })).into_response();
+    }
     let found = if q.get("query").is_some_and(|q| q.contains("Sia")) {
         json!([sia()])
     } else {
@@ -378,6 +385,8 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/mb/release-group/{id}", get(mb_release_group_by_id))
         .route("/mb/artist", get(mb_artist_search))
         .route("/mb/artist/{id}", get(mb_artist))
+        // Always busy, with no wait asked: the server's retries run out at once.
+        .route("/mb/release", get(|| async { (StatusCode::SERVICE_UNAVAILABLE, [("retry-after", "0")]).into_response() }))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
         .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
         .route("/tmdb/discover/movie", get(tmdb_discover))
@@ -2762,6 +2771,49 @@ async fn discover_reads_tmdb_with_the_servers_key() {
     )
     .await;
     assert_eq!(movie.status(), StatusCode::NOT_FOUND);
+}
+
+/// The apps read MusicBrainz through the server: only its searches and lookups, for someone
+/// signed in, each answer kept and shared; busy past the retries is 503.
+#[tokio::test]
+async fn apps_read_musicbrainz_through_the_server() {
+    let f = fixture(false).await;
+    let search = "/api/v1/musicbrainz?path=/artist&query=A%20Perfect%20Circle&limit=8";
+    for _ in 0..2 {
+        let found = call(&f.app, Method::GET, search, Some(&f.token), None).await;
+        assert_eq!(found.status(), StatusCode::OK);
+        assert_eq!(json(found).await["artists"][0]["name"], "A Perfect Circle");
+    }
+    assert_eq!(CIRCLE_SEARCHES.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // MusicBrainz has nothing there: null, not an error.
+    let missing = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/musicbrainz?path=/artist/00000000-0000-0000-0000-000000000000&inc=genres",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::OK);
+    assert_eq!(json(missing).await, Value::Null);
+    let busy = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/musicbrainz?path=/release&release-group=078a9376-3c04-4280-b7d7-b20e158f345d",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(busy.status(), StatusCode::SERVICE_UNAVAILABLE);
+    for refused in [
+        "/api/v1/musicbrainz?path=/collection",
+        "/api/v1/musicbrainz?path=/artist&query=x&client=y",
+    ] {
+        let response = call(&f.app, Method::GET, refused, Some(&f.token), None).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{refused}");
+    }
+    let anonymous = call(&f.app, Method::GET, search, None, None).await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
 }
 
 /// Nothing left to get: a movie below its cutoff stays; a show stays while it runs, or while a

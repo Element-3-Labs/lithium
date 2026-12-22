@@ -1,6 +1,6 @@
 import { cached, type Detail, type Found, getJson, none, type Track, yearOf } from './cache'
 import { albumTracks } from './itunes'
-import { locale } from './tmdb'
+import { locale, musicbrainzViaServer } from './tmdb'
 
 const API = 'https://musicbrainz.org/ws/2'
 const COVERS = 'https://coverartarchive.org'
@@ -16,13 +16,16 @@ async function pace() {
 /** Tries of a request MusicBrainz answers busy (503) to: 2, 4, 8 then 16 s apart, half a minute in all. */
 const TRIES = 5
 /**
- * A MusicBrainz GET, paced. MusicBrainz answers 503 when it sheds load, or when this address (a
- * Lithium server matching music on the same network, say) went over its rate: then it's tried
- * again later, and every other call waits too.
+ * A MusicBrainz GET: through the signed-in server, which paces, retries and shares answers
+ * between devices; else (no server, or one too old) directly, paced. MusicBrainz answers 503 when
+ * it sheds load, or when this address went over its rate: then it's tried again later, and every
+ * other call waits too.
  */
-const musicbrainz = <T>(path: string, tries = TRIES) =>
-  cached(`mb ${path}`, async () => {
-    const url = `${API}${path}${path.includes('?') ? '&' : '?'}fmt=json`
+const musicbrainz = <T>(path: string, query: Record<string, string>, tries = TRIES) =>
+  cached(`mb ${path}?${new URLSearchParams(query)}`, async () => {
+    const viaServer = await musicbrainzViaServer(path, query)
+    if (viaServer !== undefined) return viaServer as T | null
+    const url = `${API}${path}?${new URLSearchParams({ ...query, fmt: 'json' })}`
     for (let attempt = 1; ; attempt++) {
       await pace()
       try {
@@ -63,22 +66,25 @@ export function parseAlbum(g: Group | null): Detail | null {
   }
 }
 
-/** Albums and artists matching a search, albums first. */
 /** Albums found per page; artists come with the first page only. */
 const MUSIC_PAGE = 20
 
+/** Artists and albums matching a search, artists first; one of the two answering is enough. */
 export async function searchMusic(query: string, page = 1): Promise<{ items: Found[]; more: boolean }> {
-  const q = encodeURIComponent(query)
-  const [groups, artists] = await Promise.all([
-    musicbrainz<{ 'release-groups'?: Group[]; count?: number }>(`/release-group?query=${q}&limit=${MUSIC_PAGE}&offset=${(page - 1) * MUSIC_PAGE}`),
-    page === 1 ? musicbrainz<{ artists?: Artist[] }>(`/artist?query=${q}&limit=8`) : null,
+  const [groupsAnswer, artistsAnswer] = await Promise.allSettled([
+    musicbrainz<{ 'release-groups'?: Group[]; count?: number }>('/release-group', { query, limit: String(MUSIC_PAGE), offset: String((page - 1) * MUSIC_PAGE) }),
+    page === 1 ? musicbrainz<{ artists?: Artist[] }>('/artist', { query, limit: '8' }) : null,
   ])
+  // MusicBrainz sheds searches when busy: show what answered, fail only when nothing did.
+  if (groupsAnswer.status === 'rejected' && (page > 1 || artistsAnswer.status === 'rejected')) throw groupsAnswer.reason
+  const groups = groupsAnswer.status === 'fulfilled' ? groupsAnswer.value : null
+  const artists = artistsAnswer.status === 'fulfilled' ? artistsAnswer.value : null
   const albums = (groups?.['release-groups'] ?? []).map((g) => {
     const [found] = parseAlbums([g])
     return { ...found!, subtitle: parseAlbum(g)?.artist ?? found!.subtitle }
   })
   const people: Found[] = (artists?.artists ?? []).map((a) => ({ kind: 'artist', ref: `mb-${a.id}`, providerId: a.id, title: a.name, subtitle: a.disambiguation || null, poster: null, rating: null }))
-  return { items: [...albums, ...people], more: (groups?.count ?? 0) > page * MUSIC_PAGE }
+  return { items: [...people, ...albums], more: (groups?.count ?? 0) > page * MUSIC_PAGE }
 }
 
 /** An artist's albums and EPs, newest first. */
@@ -109,19 +115,19 @@ export async function albumOrArtist(mbid: string): Promise<Detail | null> {
   // MusicBrainz answers 400, not 404, to what isn't one of its ids.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid)) return null
   const id = encodeURIComponent(mbid)
-  const album = parseAlbum(await musicbrainz<Group>(`/release-group/${id}?inc=genres+artist-credits`))
+  const album = parseAlbum(await musicbrainz<Group>(`/release-group/${id}`, { inc: 'genres artist-credits' }))
   if (album) {
     // iTunes' tracks come with previews; MusicBrainz's (a query it often refuses when busy) are
     // for albums iTunes doesn't sell.
     const tracks = await albumTracks(album.artist ?? '', album.title, locale().region)
     if (tracks.length) return { ...album, tracks }
     // Tried twice only: the album shows without its tracks rather than wait for them.
-    const releases = await musicbrainz<{ releases?: Release[] }>(`/release?release-group=${id}&inc=recordings&status=official&limit=10`, 2).catch(() => null)
+    const releases = await musicbrainz<{ releases?: Release[] }>('/release', { 'release-group': mbid, inc: 'recordings', status: 'official', limit: '10' }, 2).catch(() => null)
     return { ...album, tracks: parseTracks(releases?.releases ?? []) }
   }
-  const artist = await musicbrainz<Artist>(`/artist/${id}?inc=genres`)
+  const artist = await musicbrainz<Artist>(`/artist/${id}`, { inc: 'genres' })
   if (!artist) return null
-  const groups = await musicbrainz<{ 'release-groups'?: Group[] }>(`/release-group?artist=${id}&type=album|ep&limit=100`)
+  const groups = await musicbrainz<{ 'release-groups'?: Group[] }>('/release-group', { artist: mbid, type: 'album|ep', limit: '100' })
   const albums = parseAlbums(groups?.['release-groups'] ?? [])
   return {
     ...empty,

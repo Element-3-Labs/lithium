@@ -162,6 +162,42 @@ describe('MusicBrainz pacing', () => {
   })
 })
 
+describe('MusicBrainz through the server', () => {
+  it('asks the signed-in server, and MusicBrainz itself only when the server can’t', async () => {
+    vi.resetModules()
+    const { configureProviders } = await import('../src/discover/tmdb')
+    const { searchMusic } = await import('../src/discover/musicbrainz')
+    const asked: [string, Record<string, string>][] = []
+    configureProviders({
+      musicbrainz: async (path, query) => {
+        asked.push([path, query])
+        if (path === '/release-group') throw new Error('MusicBrainz answered 503')
+        return { artists: [{ id: 'a1', name: 'A Perfect Circle' }] }
+      },
+    })
+    const direct = serve({})
+    // The albums didn't answer; the artist did, and comes first.
+    const { items } = await searchMusic('A Perfect Circle')
+    expect(items.map((i) => [i.kind, i.title])).toEqual([['artist', 'A Perfect Circle']])
+    expect(asked).toContainEqual(['/artist', { query: 'A Perfect Circle', limit: '8' }])
+    expect(direct).toEqual([])
+
+    // A server too old to offer it: MusicBrainz is asked directly.
+    configureProviders({ musicbrainz: async () => undefined })
+    const fromMusicBrainz = serve({ 'musicbrainz.org/ws/2/artist': { artists: [] }, 'musicbrainz.org/ws/2/release-group': { 'release-groups': [] } })
+    await searchMusic('Tool')
+    expect(fromMusicBrainz.some((u) => u.includes('musicbrainz.org/ws/2/artist?query=Tool&limit=8&fmt=json'))).toBe(true)
+  })
+
+  it('fails only when neither albums nor artists answered', async () => {
+    vi.resetModules()
+    const { configureProviders } = await import('../src/discover/tmdb')
+    const { searchMusic } = await import('../src/discover/musicbrainz')
+    configureProviders({ musicbrainz: () => Promise.reject(new Error('MusicBrainz answered 503')) })
+    await expect(searchMusic('Nobody')).rejects.toThrow('503')
+  })
+})
+
 describe('Trailers', () => {
   it('takes an official YouTube trailer first', () => {
     expect(

@@ -1,9 +1,11 @@
 // Search's filters: a kind (only those the libraries have), a decade and a streaming service, kept in the address;
 // All finds albums and songs too, and a song found plays, naming its artist and album with links; Music has its own sections.
 // The pills and the year are used with the keyboard alone.
-// Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/search-filters.mjs
+// Usage: BASE_URL=http://localhost:18802 MUSICBRAINZ_PORT=<the server's MusicBrainz> OUT_DIR=… node tests/e2e/search-filters.mjs
 // The web build has a TMDB key. TMDB, which the page reads itself, is a stand-in here (context.route); every other outside host is closed.
+// MusicBrainz, which the page reads through the server, is a stand-in served here.
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { session } from './fixture.mjs'
 import { shown } from './lib/pages.mjs'
@@ -15,6 +17,22 @@ const step = (text) => console.log(`• ${text}`)
 const expect = (ok, message) => {
   if (!ok) throw new Error(message)
 }
+
+// ---- The stand-in MusicBrainz, which the server asks: it fails (502, not retried) until `musicbrainzUp` ----
+let musicbrainzUp = false
+const musicbrainzAsked = []
+const BAND = { id: '078a9376-3c04-4280-b7d7-b20e158f345d', name: 'A Perfect Circle' }
+const musicbrainz = createServer((request, response) => {
+  musicbrainzAsked.push(request.url)
+  const url = new URL(request.url, 'http://musicbrainz')
+  const json = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+  if (!musicbrainzUp) return json(502, { error: 'busy' })
+  const circle = (url.searchParams.get('query') ?? '').includes('Perfect Circle')
+  if (url.pathname.endsWith('/artist')) return json(200, { artists: circle ? [BAND] : [] })
+  const album = { id: '11111111-2222-4333-8444-555555555555', title: 'Mer de Noms', 'first-release-date': '2000-05-23', 'artist-credit': [{ name: BAND.name }] }
+  return json(200, { 'release-groups': circle ? [album] : [], count: circle ? 1 : 0 })
+})
+await new Promise((ok) => musicbrainz.listen(Number(process.env.MUSICBRAINZ_PORT), '127.0.0.1', ok))
 
 // ---- The stand-in TMDB: two services, Heat (in the library) on Netflix, Heat Wave (not) on Prime Video ----
 const NETFLIX = 8
@@ -105,15 +123,8 @@ await box.fill('Daft')
 await region('Artists').getByRole('link', { name: /Daft Punk/ }).waitFor()
 await page.screenshot({ path: `${out}/search-filters-music.png` })
 
-step('MusicBrainz not answering: the page says so, not "nothing matches"; Try again finds the band')
-// A stand-in MusicBrainz, failing first (502: a busy 503 would be retried for half a minute).
-let musicbrainzUp = false
-await context.route('https://musicbrainz.org/ws/2/**', (route) => {
-  const headers = { 'access-control-allow-origin': '*' }
-  if (!musicbrainzUp) return route.fulfill({ status: 502, json: { error: 'busy' }, headers })
-  const artists = new URL(route.request().url()).pathname.endsWith('/artist')
-  return route.fulfill({ status: 200, headers, json: artists ? { artists: [{ id: '078a9376-3c04-4280-b7d7-b20e158f345d', name: 'A Perfect Circle' }] } : { 'release-groups': [], count: 0 } })
-})
+step('MusicBrainz not answering: the page says so, not "nothing matches"; Try again finds the band, artists first')
+musicbrainzUp = false
 await box.fill('A Perfect Circle')
 await page.getByText('MusicBrainz didn’t answer (it’s busy right now), so titles you could add aren’t shown.').waitFor({ timeout: 20000 })
 expect(!(await page.getByText('Nothing matches “A Perfect Circle”.', { exact: true }).count()), 'said nothing matches while MusicBrainz didn’t answer')
@@ -122,6 +133,9 @@ musicbrainzUp = true
 await page.getByRole('button', { name: 'Try again' }).click()
 await page.getByRole('link', { name: /A Perfect Circle/ }).first().waitFor({ timeout: 20000 })
 expect(!(await page.getByText(/didn’t answer/).count()), 'still says MusicBrainz didn’t answer once it did')
+expect(musicbrainzAsked.every((url) => url.includes('fmt=json')), 'the server didn’t ask MusicBrainz for its JSON')
+const found = await page.getByRole('link', { name: /A Perfect Circle|Mer de Noms/ }).allInnerTexts()
+expect(/A Perfect Circle/.test(found[0] ?? '') && found.some((t) => /Mer de Noms/.test(t)), `the band isn’t listed before its albums: ${found.join(' | ')}`)
 await box.fill('Daft')
 
 step('Movies: the film in the library, and one more from TMDB')
@@ -181,3 +195,4 @@ expect(!(await own.count()), 'Heat kept with Prime Video')
 expect(!errors.length, `page errors:\n${errors.join('\n')}`)
 console.log('✓ search filters test passed')
 await browser.close()
+musicbrainz.close()

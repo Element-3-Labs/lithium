@@ -370,6 +370,9 @@ const SCRIPTS = {
   player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   'player-rotate': { servers: ['golden'] },
   'play-menu': { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
+  // MusicBrainz is the script's own stand-in, which the server asks for the page.
+  'no-tracking': { servers: ['golden'], serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn }), env: () => ({ MUSICBRAINZ_PORT: new URL(standIn).port }) },
+  'search-filters': { servers: ['golden'], serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn }), env: () => ({ MUSICBRAINZ_PORT: new URL(standIn).port }) },
   // MusicBrainz is the script's own stand-in (and routed in its browser).
   'artist-requests': { servers: ['golden'], serverEnv: () => ({ LITHIUM_MUSICBRAINZ_URL: standIn }), env: () => ({ MUSICBRAINZ_PORT: new URL(standIn).port }) },
   'wake-pause': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },

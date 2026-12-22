@@ -12,6 +12,7 @@ sections:
       - Trailers in Lithium's own player, 30-second album previews
       - Kids profiles only see titles for their age
       - Movies come through your server's TMDB key, with nothing to set up in each app
+      - Music searches go through your server, which shares MusicBrainz's answers between your devices
     diagram: DiscoverRows
   - heading: What's coming this week
     body: The calendar lists upcoming releases and episodes, for your libraries or for everything coming out, filtered by genre or network. Ask for a title right from it. On Home, Coming this week marks each title with its day, and shows your libraries or everything coming out with one switch.

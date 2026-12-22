@@ -16,10 +16,19 @@ const settings = {
   hasServer: (): boolean => false,
   /** A TMDB GET through that server: `null` when TMDB has nothing at `path`. */
   viaServer: (_path: string, _query: Record<string, string>): Promise<unknown> => Promise.reject(new Error('no TMDB key')),
+  /**
+   * A MusicBrainz GET through a signed-in server, which paces, retries and shares its answers:
+   * `undefined` when there's no server or it's too old to offer it, `null` when MusicBrainz has
+   * nothing at `path`.
+   */
+  musicbrainz: (_path: string, _query: Record<string, string>): Promise<unknown> => Promise.resolve(undefined),
 }
 export function configureProviders(given: Partial<typeof settings>) {
   Object.assign(settings, given)
 }
+
+/** A MusicBrainz GET through the signed-in server (see `settings.musicbrainz`). */
+export const musicbrainzViaServer = (path: string, query: Record<string, string>) => settings.musicbrainz(path, query)
 
 /** Whether Discover can read TMDB: the built-in key, else a server's. */
 export const tmdbReady = (): Promise<boolean> => (settings.tmdbKey() ? Promise.resolve(true) : settings.serverReady())

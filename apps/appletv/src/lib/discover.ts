@@ -40,6 +40,15 @@ async function viaServer(path: string, query: Record<string, string>): Promise<u
   return data
 }
 
+/** A MusicBrainz GET through the server; `undefined` without one, or one too old to offer it (web lib/discover/configure.ts). */
+async function musicbrainz(path: string, query: Record<string, string>): Promise<unknown> {
+  if (!server) return undefined
+  const { data, response } = await server.GET('/api/v1/musicbrainz', { params: { query: { path, ...query } } })
+  if (response.status === 404) return undefined
+  if (!response.ok) throw new Error(`MusicBrainz answered ${response.status}`)
+  return data ?? null
+}
+
 // The providers' code is shared (@lithium/core); this app gives it its TMDB key, the person's language and its server.
 configureProviders({
   tmdbKey: () => process.env.EXPO_PUBLIC_TMDB_KEY || undefined,
@@ -47,6 +56,7 @@ configureProviders({
   serverReady,
   hasServer: () => serverHas,
   viaServer,
+  musicbrainz,
 })
 
 /** The providers set for the signed-in person; their age limit, which Discover, Search and the Calendar keep to. */

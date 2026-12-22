@@ -37,6 +37,7 @@ pub(crate) mod me;
 pub mod media_downloads;
 mod models;
 pub(crate) mod monitoring;
+mod musicbrainz;
 mod my_plex;
 mod notifications;
 mod offline;
@@ -229,6 +230,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(radio::add_mix))
         .routes(routes!(radio::update_mix, radio::delete_mix))
         .routes(routes!(tmdb::get))
+        .routes(routes!(musicbrainz::get))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))
         .routes(routes!(notifications::update, notifications::delete))

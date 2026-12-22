@@ -13787,6 +13787,52 @@
         "x-scope": "read"
       }
     },
+    "/api/v1/musicbrainz": {
+      "get": {
+        "tags": [
+          "monitoring"
+        ],
+        "summary": "One MusicBrainz read for the apps: `path` (`/artist`, `/release-group/<mbid>`) and\nMusicBrainz's own parameters (`query`, `inc`, `limit`…). Its JSON comes back as it is, `null`\nwhen MusicBrainz has nothing there.",
+        "operationId": "musicbrainz_get",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "description": "The MusicBrainz path, e.g. /artist",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "MusicBrainz's JSON, null when it has nothing there"
+          },
+          "400": {
+            "description": "Not a MusicBrainz read the apps make",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "MusicBrainz is busy, past the server's retries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/network-shares": {
       "get": {
         "tags": [

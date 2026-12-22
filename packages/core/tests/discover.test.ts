@@ -274,8 +274,8 @@ describe('Discover search', () => {
     const music = searchTitles('music', 'ok computer', null)
     await vi.runAllTimersAsync()
     expect((await music).items.map((t) => [t.kind, t.title, t.subtitle])).toEqual([
-      ['album', 'OK Computer', 'Radiohead'],
       ['artist', 'Radiohead', null],
+      ['album', 'OK Computer', 'Radiohead'],
     ])
     expect((await music).more).toBe(false)
     vi.useRealTimers()

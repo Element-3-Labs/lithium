@@ -5,9 +5,11 @@
 // - Discover, a film and an album no server has: TMDB, TVmaze, ListenBrainz, MusicBrainz, iTunes and their pictures;
 // - only once pressed: the trailer (YouTube), "Check for updates" (GitHub), "Send" (lithium.stream).
 // What the server itself contacts isn't seen here: docs/networking lists it.
-// Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/no-tracking.mjs
-// The web build has a TMDB key (VITE_TMDB_KEY), and the server the fixture's libraries.
+// Usage: BASE_URL=http://localhost:18802 MUSICBRAINZ_PORT=<the server's MusicBrainz> OUT_DIR=… node tests/e2e/no-tracking.mjs
+// The web build has a TMDB key (VITE_TMDB_KEY), and the server the fixture's libraries. MusicBrainz, which the
+// apps read through the server, is answered here too.
 import { mkdirSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { chromium } from 'playwright-core'
 import { session } from './fixture.mjs'
 import { shown } from './lib/pages.mjs'
@@ -48,6 +50,12 @@ const answers = [
   [/^api\.tvmaze\.com|^api\.github\.com/, []],
   [/^lithium\.stream/, { ok: true }],
 ]
+/** The server's MusicBrainz: the same answers. */
+const musicbrainz = createServer((request, response) => {
+  const body = answers.find(([pattern]) => pattern.test(`musicbrainz.org/ws/2${request.url.split('?')[0]}`))?.[1] ?? {}
+  response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+})
+await new Promise((ok) => musicbrainz.listen(Number(process.env.MUSICBRAINZ_PORT), '127.0.0.1', ok))
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
 const alex = await session(base)
@@ -188,5 +196,6 @@ try {
   await page.screenshot({ path: `${out}/failed.png` }).catch(() => {})
   throw e
 } finally {
+  musicbrainz.close()
   await browser.close()
 }
