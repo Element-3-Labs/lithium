@@ -15,6 +15,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Change the crossfades from the queue:** a Crossfade button sets the song and video crossfades where you're listening.
 - **A queue video you close plays on**, small in the music bar.
 - **Paused when the computer wakes up**, instead of playing again on its own.
+- **Skip intro and Skip credits** leave the controls hidden.
 
 ### Search and requests
 - **Music search finds artists first**, and asks MusicBrainz through your server.
@@ -26,6 +27,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Holding Down in the sidebar** jumps to the playlists, then the profile menu.
 
 ### Fixed
+- **No more "Reconnecting…" when nothing is wrong:** a film with plenty loaded ahead plays on (the Apple TV reopened it), and "Reconnecting…" shows only once the server hasn't answered for 5 seconds.
 - **A long queue scrolls to its end**: every entry can be reached.
 - **A new show TVmaze doesn't list yet** opens from TMDB instead of saying it may have been removed.
 
