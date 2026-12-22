@@ -198,10 +198,16 @@ await page.getByRole('button', { name: 'Stop and close the player' }).click()
 step('a radio made of a genre, with the dial: the preview, then its mosaic tile, and it plays')
 const muse = (await owner('GET', `/libraries/${(await owner('GET', '/libraries')).find((l) => l.kind === 'music').id}/items?q=Muse`)).items.find((i) => i.kind === 'artist')
 const origin = (await owner('GET', `/items/${muse.id}/children`)).find((i) => i.kind === 'album')
-const rock = origin.genres[0]
-if (!rock) throw new Error('Muse’s album has no genre')
-// the dialog lists /radio/genres, which can lag behind the album's genres while metadata fills in
-for (let i = 0; i < 30 && !(await owner('GET', '/radio/genres')).includes(rock); i++) await page.waitForTimeout(1000)
+// The dialog lists /radio/genres: a track's own genres, else its album's, else its artist's. Pick
+// one Muse's tracks have there, waiting while metadata fills in.
+let rock
+for (let i = 0; i < 60 && !rock; i++) {
+  const [listed, album, tracks] = await Promise.all([owner('GET', '/radio/genres'), owner('GET', `/items/${origin.id}`), owner('GET', `/items/${origin.id}/children`)])
+  const theirs = new Set(tracks.flatMap((t) => (t.genres?.length ? t.genres : album.genres?.length ? album.genres : muse.genres ?? [])).map((g) => g.toLowerCase()))
+  rock = listed.find((g) => theirs.has(g.toLowerCase()))
+  if (!rock) await page.waitForTimeout(1000)
+}
+if (!rock) throw new Error(`no genre of Muse’s tracks among the radio genres: ${JSON.stringify(await owner('GET', '/radio/genres'))}`)
 await page.getByRole('button', { name: 'Make a radio' }).click()
 const make = page.getByRole('dialog')
 await make.getByRole('tab', { name: 'Make a radio', selected: true }).waitFor()
