@@ -26,7 +26,7 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
    | CI, before a release | Everything, plus `cargo test --doc` (nextest skips doctests); lithium-production also runs every e2e script in Chrome (lithium-e2e) and releases nothing unless they all pass |
 
    Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
-5. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
+5. **Disk space**: builds and caches only grow (Cargo never deletes a stale build). Keep them trimmed with `pnpm clean`: see **Disk space** under Housekeeping.
 
 ## Housekeeping (servers, apps, builds)
 Several sessions share one Mac: what one leaves running slows everyone's servers and tests.
@@ -35,8 +35,12 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - **Shared servers** (a server someone uses, e.g. on 8730): one session owns it at a time, and says so to the others. Run a **release build** (`cargo build --release -p lithium-server`); a debug build is several times slower. Back up the database (`sqlite3 lithium.db ".backup …"`) before replacing the binary.
 - **Desktop app** (`pnpm dev:desktop`): one instance. It keeps a Vite dev server running; close the app when done, and check that `vite` is gone too.
 - **Builds**: don't run two heavy builds or full test runs at once; they compete for the CPU with the servers. Check `pgrep -fl "rustc|cargo-nextest"` first.
-- **Build cache**: when `target/` passes about 40 GB (`du -sh target`), and no build is running, trim it with `cargo sweep --maxsize 15GB` (oldest artifacts first). `pnpm clean:rust` only drops what is older than 7 days.
-- **Scratch data**: copies of data folders, test media and screenshots go in the session's scratchpad; delete the big ones (data copies, offline caches) once their task is done.
+- **Disk space**: a full disk stops every session (no command runs, no build, no test). Keep it from filling:
+  - **When**: at the start of a session, check `df -h .`. Run `pnpm clean` when less than 50 GB is free, when `target/` passes about 40 GB (`du -sh target`), or when a week has passed since the last run. `pnpm clean --dry-run` only measures.
+  - **What it deletes** (all made again by a build or an install): Rust artifacts unused for 7 days or from removed toolchains, then the oldest down to 15 GB, and incremental caches untouched for 3 days, in `target/` and each Tauri app's `src-tauri/target/` (needs `cargo install cargo-sweep`; skipped while a build runs); Xcode's `DerivedData` for the iPhone app (`App-*`) untouched for 14 days; packages no project uses in the pnpm store; Homebrew's old versions; stale worktree records.
+  - **What it only lists**, for the owner to decide: simulators, Android emulators, Xcode archives, the Apple TV's `DerivedData`, worktrees. Agents never delete those, nor anything about the Apple TV, nor another session's files, nor the owner's data (databases, media, `~/Library` outside the caches above).
+  - **What each task deletes itself, once done**: copies of data folders, test media and screenshots (they go in the session's scratchpad, never in the repo); e2e homes (`E2E_HOME`); release worktrees and archives (`.xcarchive`, exports); downloaded artifacts and logs; a merged branch's worktree.
+  - **Never commit** build output, caches or media: if a new tool writes a folder in the repo, add it to `.gitignore` in the same change.
 - **Dev environment migration** (`scripts/dev-env.sh`, `scripts/Brewfile`, CONTRIBUTING.md): keep it complete, so a new Mac gets a working setup in one step. When a change adds a tool, SDK, app or global CLI the project needs, add it to `setup_tools` or the Brewfile. When it adds a file outside git that the dev setup needs (an env file, a key, a token, a data folder, a setting), add it to the lists at the top of the script. Remove what stops being needed. Never print or commit what the archive holds.
 - **At the end of a task**: stop what you started, and say what still runs and why.
 
