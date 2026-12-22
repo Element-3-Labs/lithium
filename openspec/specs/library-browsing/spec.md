@@ -62,11 +62,15 @@ Titles missing the sorted value (no year, no rating, never played) SHALL come la
 - **THEN** the response includes its overview, genres, external ids, `metadata_status` `matched` and a poster URL
 
 ### Requirement: Item details in responses
-Item responses SHALL include `runtime`, `tagline`, `studios` and `scores` (empty when unknown). Item details SHALL also include `credits`.
+Item responses SHALL include `runtime`, `tagline`, `studios` and `scores` (empty when unknown). Item details SHALL also include `credits`. An album's or a song's item SHALL include `artist_name`, its artist's name, wherever it's listed, and the apps SHALL show it in the album's tile caption with its year ("Artist · Year"), except on its artist's own page.
 
 #### Scenario: Show page data
 - **WHEN** a client gets a matched show
 - **THEN** the response has its TVmaze score, network and cast
+
+#### Scenario: An album names its artist
+- **WHEN** Home's Recently added lists Muse's album "Origin of Symmetry" (2001)
+- **THEN** its item has `artist_name` "Muse" and its tile reads "Muse · 2001"
 
 ### Requirement: Search across libraries
 `GET /api/v1/search?q=` SHALL return the top-level items (movies, shows, artists, other videos) whose title contains `q` (case-insensitive), from every library the user may see. Kids-profile age limits apply. Titles that start with `q` SHALL come first, then by sort title. `limit` SHALL default to 40, with at most 100, and `offset` (default 0) SHALL skip that many results for the next page. An empty query SHALL return an empty list.
