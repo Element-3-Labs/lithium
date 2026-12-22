@@ -25,6 +25,11 @@ export function formatDuration(seconds: number): string {
   return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
 }
 
+/** A moment as a date and time in the person's language: "Dec 22, 2026, 06:42 PM", "22 déc. 2026, 18:42". */
+export function formatDateTime(iso: string, locale?: string): string {
+  return new Date(iso).toLocaleString(locale, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
 /** "4 min ago", "2 days ago" */
 export function timeAgo(iso: string | null | undefined, now = Date.now()): string {
   if (!iso) return 'never'

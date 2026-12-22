@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { formatDateTime, unwrap } from '@lithium/core'
 import { useFocusEffect } from 'expo-router'
 import { Disc3, Film, MicVocal, Search, Tv } from 'lucide-react-native'
 import { useCallback, useState } from 'react'
@@ -208,6 +208,7 @@ function AskedRow({ request: r, server, first, onWithdraw }: { request: TitleReq
         </Text>
         {r.artist ? <Text style={[type.bodySm, { color: colors.muted }]}>{r.artist}</Text> : null}
         <Text style={[type.bodySm, { color: REQUEST_STATE[r.state].color }]}>{REQUEST_STATE[r.state].label}</Text>
+        <Text style={[type.bodySm, { color: colors.muted }]}>Requested {formatDateTime(r.created_at)}</Text>
         {r.state === 'refused' && r.reason ? <Text style={[type.bodySm, { color: colors.muted }]}>“{r.reason}”</Text> : null}
       </View>
       {r.item_id ? <Button autoFocus={first} label="Open" onPress={() => openTitle(`s-${server}-${r.item_id}`)} /> : r.state === 'pending' ? <Button ghost autoFocus={first} label="Withdraw" onPress={onWithdraw} /> : null}

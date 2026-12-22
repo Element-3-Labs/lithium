@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { formatDateTime, unwrap } from '@lithium/core'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -193,6 +193,9 @@ export default function Page() {
                   </p>
                   {r.artist && <p className="text-sm text-muted-foreground">{r.artist}</p>}
                   <p className={cn('text-sm', REQUEST_STATE[r.state].tone)}>{REQUEST_STATE[r.state].label}</p>
+                  <p className="text-sm text-muted-foreground">
+                    Requested <time dateTime={r.created_at}>{formatDateTime(r.created_at)}</time>
+                  </p>
                   {r.state === 'refused' && r.reason && <p className="text-sm text-muted-foreground">“{r.reason}”</p>}
                 </div>
                 {r.item_id ? (

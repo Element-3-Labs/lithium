@@ -43,7 +43,7 @@ async function run(name) {
   await signIn(admin, 'alex', 'a long password')
   await requester(admin)
 
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'en-US' })
   const rita = await context.newPage()
   rita.on('pageerror', (e) => errors.push(e.message))
   step('Rita searches for a show from the sidebar')
@@ -62,6 +62,16 @@ async function run(name) {
   await rita.screenshot({ path: `${out}/requests-${name}-dialog.png` })
   await rita.getByRole('button', { name: 'Send my request' }).click()
   await rita.getByText('Waiting for an answer').waitFor()
+  // When she asked: today's date and the time, in her language.
+  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+  const asked = async (page, where) => {
+    const when = page.locator('main time').first()
+    await when.waitFor()
+    const [text, at] = [await when.innerText(), await when.getAttribute('datetime')]
+    if (!text.startsWith(today) || !/\d{2}:\d{2}/.test(text) || Math.abs(Date.now() - Date.parse(at ?? '')) > 10 * 60_000) throw new Error(`${where}: the request's time reads "${text}" (${at})`)
+  }
+  await rita.getByText(/^Requested /).waitFor()
+  await asked(rita, 'Rita’s requests')
 
   step('the admin sees it waiting, with the count in the list')
   // Servers you manage are in the profile menu.
@@ -74,6 +84,7 @@ async function run(name) {
   if (!rows[rows.indexOf('Wanted') + 1]?.startsWith('Requests')) throw new Error(`Requests isn't under Wanted: ${rows.join(', ')}`)
   await sections.getByRole('link', { name: /Requests/ }).click()
   await admin.getByText('“The spy one, please”').waitFor()
+  await asked(admin, 'the admin’s pending requests')
   await admin.screenshot({ path: `${out}/requests-${name}-admin.png` })
 
   step('accepting with options puts it on the wanted list')
@@ -82,6 +93,7 @@ async function run(name) {
   await admin.getByRole('option', { name: 'Only new episodes, from now on' }).click()
   await admin.getByRole('dialog').getByRole('button', { name: 'Accept' }).click()
   await admin.getByRole('heading', { name: 'Answered' }).waitFor()
+  await asked(admin, 'the admin’s answered requests')
   const wanted = sql(`SELECT monitor FROM wanted WHERE provider = 'tvmaze' AND title = 'Slow Horses'`)
   if (wanted !== 'future') throw new Error(`wanted entry: ${wanted || 'missing'}`)
 

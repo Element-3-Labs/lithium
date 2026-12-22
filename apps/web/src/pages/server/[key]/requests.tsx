@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { plural, unwrap } from '@lithium/core'
+import { formatDateTime, plural, unwrap } from '@lithium/core'
 import { Check, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -95,7 +95,9 @@ export default function Page() {
                   </p>
                   <p className="mt-1 flex items-center gap-2 text-sm">
                     <UserAvatar name={r.user_name} seed={r.user_id} url={r.user_avatar_url} size="xs" server={key} />
-                    {r.user_name} · {new Date(r.created_at).toLocaleDateString()}
+                    <span>
+                      {r.user_name} · <time dateTime={r.created_at}>{formatDateTime(r.created_at)}</time>
+                    </span>
                   </p>
                   {r.message && <p className="mt-1 max-w-prose text-sm">“{r.message}”</p>}
                 </div>
@@ -141,7 +143,7 @@ export default function Page() {
                     {r.year && <span className="text-muted-foreground">{r.year}</span>}
                   </span>
                   <span className="block truncate text-sm text-muted-foreground">
-                    {r.user_name}
+                    {r.user_name} · <time dateTime={r.created_at}>{formatDateTime(r.created_at)}</time>
                     {r.reason && ` · “${r.reason}”`}
                   </span>
                 </span>

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextStep, setupSteps } from '../src/setup'
-import { formatBytes, formatDuration, plural, timeAgo } from '../src/format'
+import { formatBytes, formatDateTime, formatDuration, plural, timeAgo } from '../src/format'
 
 import { problemMessage } from '../src/api'
 
@@ -46,6 +46,10 @@ describe('format', () => {
     expect(timeAgo('2026-11-29T11:56:00Z', now)).toBe('4 min ago')
     expect(timeAgo('2026-11-27T12:00:00Z', now)).toBe('2 days ago')
     expect(timeAgo(null, now)).toBe('never')
+    // In this device's time zone, and the person's language.
+    const evening = new Date(2026, 11, 22, 18, 42).toISOString()
+    expect(formatDateTime(evening, 'en-GB')).toBe('22 Dec 2026, 18:42')
+    expect(formatDateTime(evening, 'en-US')).toBe('Dec 22, 2026, 06:42 PM')
   })
 })
 
