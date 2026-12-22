@@ -27,6 +27,11 @@ export function upNextAt(duration: number, creditsStart?: number): number {
   return creditsStart ?? Math.max(duration - 30, duration * 0.8)
 }
 
+/** Whether an episode counts as finished: past the point "Up next" shows. */
+export function episodeDone(position: number, duration: number, creditsStart?: number): boolean {
+  return duration > 0 && position >= upNextAt(duration, creditsStart)
+}
+
 /** How long a playing stream may load nothing more, with more to load, before its loading counts as stuck. */
 export const LOAD_STUCK_MS = 20_000
 

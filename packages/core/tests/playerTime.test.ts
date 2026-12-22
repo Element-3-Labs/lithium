@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bufferedRanges, endsAt, loadWatch, remaining, upNextAt } from '../src/playerTime'
+import { bufferedRanges, endsAt, episodeDone, loadWatch, remaining, upNextAt } from '../src/playerTime'
 
 describe('player time', () => {
   it('gives the time left, never below zero', () => {
@@ -47,5 +47,15 @@ describe('loadWatch', () => {
     watch.reset()
     t = 100_000
     expect(watch.stuck(0, 3000)).toBe(false)
+  })
+})
+
+describe('episodeDone', () => {
+  it('counts an episode finished from the point Up next shows', () => {
+    expect(episodeDone(3400, 3600, 3400)).toBe(true)
+    expect(episodeDone(3399, 3600, 3400)).toBe(false)
+    expect(episodeDone(3570, 3600)).toBe(true)
+    expect(episodeDone(3500, 3600)).toBe(false)
+    expect(episodeDone(0, 0)).toBe(false)
   })
 })

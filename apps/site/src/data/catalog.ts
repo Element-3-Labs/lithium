@@ -59,7 +59,7 @@ export const catalog: Group[] = [
       { title: 'Crossfade between videos', text: 'Music clips played one after another never fall silent: the next one’s sound rises under the end of the one playing, whose picture stays to its end. Set it in Settings or right from the queue.', href: '/features/streaming/' },
       { title: 'Plays through a bad connection', text: 'When the server drops out of reach or a stream stops loading, the player picks up where it was, often before its buffer runs out.', href: '/features/streaming/' },
       { title: 'Quality on request', text: 'Cap the quality yourself on a slow connection, from 20 down to 2 Mb/s.', href: '/features/streaming/' },
-      { title: 'Up next and episode list', text: 'The next episode counts down before the credits; every episode is a click away in the player.', href: '/shows/' },
+      { title: 'Up next and episode list', text: 'The next episode counts down before the credits, and waits one click away when an episode ends; every episode is a click away in the player.', href: '/shows/' },
       { title: 'Skip intro and credits', text: 'Lithium finds each episode’s intro and credits by listening to the season, or from chapter names, and offers to skip them.', href: '/features/streaming/' },
       { title: 'Watch together', text: 'Friends in other homes watch the same film in sync, each on their own screen: join with a code, pause for everyone.', href: '/features/streaming/' },
       { title: 'Resume anywhere', text: 'Stop on the TV, continue on the laptop, for every person separately.' },

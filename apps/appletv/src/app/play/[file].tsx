@@ -28,6 +28,7 @@ import {
   sameLanguage,
   languageName,
   upNextAt,
+  episodeDone,
   syncNotice,
   nextVideo,
 } from '@lithium/core'
@@ -38,6 +39,7 @@ import { artOf, useArtwork, useFeatured } from '@/lib/artwork'
 import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { Controls, IconButton } from '@/components/player/Controls'
 import { PauseOverlay, SkipBubble, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
+import { PostPlay } from '@/components/player/PostPlay'
 import { EpisodeList, SettingsPanel, StreamInfo } from '@/components/player/Panels'
 import { SubtitleSearch } from '@/components/player/SubtitleSearch'
 import { PlayOn } from '@/components/PlayOn'
@@ -165,6 +167,10 @@ function Play() {
   /** "Up next" was dismissed; and the episode played to its end. */
   const [cancelled, setCancelled] = useState(false)
   const [ended, setEnded] = useState(false)
+  /** The post-play screen (an episode done, the next one a press away); counting at the natural end only. */
+  const [postPlay, setPostPlay] = useState<{ counting: boolean } | null>(null)
+  const postPlayRef = useRef(postPlay)
+  postPlayRef.current = postPlay
   const autoNext = useRef(false)
   const [cues, setCues] = useState<Cue[]>([])
   const lastReport = useRef(0)
@@ -533,6 +539,20 @@ function Play() {
   const markers = session?.markers ?? undefined
   const upNextShows = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const skip = error ? null : skipAt(position, markers, upNextShows)
+  // An episode's next one (not a queue's next video, which plays on).
+  const postPlays = !!next && !queueNext && !grant && !error
+  /** Leaving once the episode counts as watched: the next one is offered first (leaving again leaves). */
+  function offerNext() {
+    if (!postPlays || postPlayRef.current || !episodeDone(positionRef.current, duration, markers?.credits?.start)) return false
+    pausedRef.current = true
+    setPaused(true)
+    openPanel(null)
+    clearTimeout(hideTimer.current)
+    setVisible(false)
+    setPostPlay({ counting: false })
+    return true
+  }
+  const leave = () => void (offerNext() || close())
   function playNext(episode = next, fade?: number) {
     if (autoNext.current || !episode) return
     autoNext.current = true
@@ -548,7 +568,7 @@ function Play() {
   // 10 s back or 30 s ahead (held: 30 s steps) without showing them, and Down shows them.
   // While they show, every press and swipe keeps them up (focus moves too: the root's `onFocus`).
   useTVEventHandler((event) => {
-    if (panelRef.current) return
+    if (panelRef.current || postPlayRef.current) return
     const kind = event.eventType
     if (kind === 'select' || kind === 'pan') {
       if (visibleRef.current) reveal()
@@ -572,11 +592,12 @@ function Play() {
   // Menu closes a panel first (the panels' own Menu closes them too), then hides the controls, else
   // leaves the player.
   useMenuKey(() => {
+    if (postPlayRef.current) return false
     if (panelRef.current) openPanel(null)
     else if (visibleRef.current && !error) {
       clearTimeout(hideTimer.current)
       setVisible(false)
-    } else return false
+    } else return offerNext()
     return true
   })
 
@@ -692,7 +713,8 @@ function Play() {
           onEnd={() => {
             report(true, true)
             setEnded(true)
-            if (next && !cancelled) playNext()
+            if (postPlays) setPostPlay({ counting: !cancelled })
+            else if (next && !cancelled) playNext()
             else if (!next) router.back()
             else reveal()
           }}
@@ -721,7 +743,7 @@ function Play() {
         </View>
       ) : null}
 
-      {paused && !visible && !loading && !error && session && <PauseOverlay title={title} subtitle={context?.subtitle} overview={context?.overview ?? detail?.overview} />}
+      {paused && !visible && !loading && !error && session && !postPlay && <PauseOverlay title={title} subtitle={context?.subtitle} overview={context?.overview ?? detail?.overview} />}
 
       {skipped && !error && <SkipBubble tally={skipped} />}
 
@@ -744,6 +766,8 @@ function Play() {
             <IconButton label="Close player" icon={ArrowLeft} iconSize={px(24)} onPress={close} />
           </View>
         </>
+      ) : postPlay && next ? (
+        <PostPlay finished={{ title, subtitle: context?.subtitle, poster: context?.poster ?? detail?.poster_url ?? null, server: key }} next={next} counting={postPlay.counting} onPlay={() => playNext()} onClose={close} />
       ) : visible ? (
         <Controls
           title={title}
@@ -758,7 +782,7 @@ function Play() {
           duration={duration}
           buffered={buffered}
           pending={skipped?.target ?? null}
-          onClose={close}
+          onClose={leave}
           onSeek={seek}
           onSkip={skipBy}
           onAdjusting={(on) => {
@@ -778,8 +802,8 @@ function Play() {
         <Pressable focusable hasTVPreferredFocus={!skip && !upNextShows} accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} accessibilityHint="Shows the controls" onPress={toggle} style={StyleSheet.absoluteFill} />
       )}
 
-      {skip && <SkipButton label={skip.label} focus={!visible} onSkip={() => (skip.to !== 'next' ? seek(skip.to) : next ? playNext() : close())} />}
-      {upNextShows && next && <UpNext next={next} counting={!cancelled && !paused && !ended} onPlay={() => playNext()} onCancel={cancelled || ended ? undefined : () => setCancelled(true)} />}
+      {skip && !postPlay && <SkipButton label={skip.label} focus={!visible} onSkip={() => (skip.to !== 'next' ? seek(skip.to) : next ? playNext() : close())} />}
+      {upNextShows && next && !postPlay && <UpNext next={next} counting={!cancelled && !paused && !ended} onPlay={() => playNext()} onCancel={cancelled || ended ? undefined : () => setCancelled(true)} />}
 
       <SettingsPanel
         open={panel === 'settings'}

@@ -2,7 +2,7 @@ import { holdLayout, volumeOnDevice } from '@/lib/phone'
 import { startsGesture, usePinch } from '@/hooks/useTrackpad'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, loadWatch, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
+import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, loadWatch, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, episodeDone, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -21,6 +21,7 @@ import SkipBubble from '@/components/player/SkipBubble'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
 import type { PlayerEpisodes, PlayerMarkers, PlayerMeta, PlayerNext } from '@/components/player/types'
+import PostPlay from '@/components/player/PostPlay'
 import UpNext from '@/components/player/UpNext'
 import SubtitleSearch from '@/components/SubtitleSearch'
 import TileBadge from '@/components/TileBadge'
@@ -259,6 +260,8 @@ export default function MediaPlayer(props: Props) {
   /** "Up next" was dismissed; and the episode played to its end. */
   const [cancelled, setCancelled] = useState(false)
   const [ended, setEnded] = useState(false)
+  /** The post-play screen (an episode done, the next one a click away); counting at the natural end only. */
+  const [postPlay, setPostPlay] = useState<{ counting: boolean } | null>(null)
   /** The next episode was started by the countdown or the end, so only once. */
   const autoNext = useRef(false)
   const [audioStream, setAudioStream, audioRef] = useLive<number | null>(props.initial?.audio ?? null)
@@ -387,6 +390,7 @@ export default function MediaPlayer(props: Props) {
   // The intro and credits the server found in the file (a caller may know them instead).
   const markers = props.markers ?? session?.markers ?? undefined
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
+  const postPlays = !audioOnly && !props.onEnded && !!next && !error
   const skipTo = skipAt(position, markers, upNextVisible)
   const skip = skipTo && { label: skipTo.label, onSkip: () => (skipTo.to !== 'next' ? seek(skipTo.to) : next ? next.play() : close()) }
 
@@ -1197,6 +1201,12 @@ export default function MediaPlayer(props: Props) {
   }
   /** Closes the full player: into the bar, playing on, for the queue's video (`onMinimize`); stopped otherwise. */
   function putAway() {
+    // Closed once the episode counts as watched: the next one is offered first (closing again closes).
+    if (postPlays && !postPlay && episodeDone(positionRef.current, duration, markers?.credits?.start)) {
+      media.current?.pause()
+      setPanel(null)
+      return setPostPlay({ counting: false })
+    }
     const minimize = latestProps.current.onMinimize
     if (!minimize) return close()
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -1265,6 +1275,14 @@ export default function MediaPlayer(props: Props) {
   function onKey(event: KeyboardEvent<HTMLDivElement>) {
     // Panels and the subtitle dialog render in portals: their keys aren't the player's.
     if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return
+    // Post-play takes only Back: its buttons take the rest.
+    if (postPlay) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        close()
+      }
+      return
+    }
     if (event.altKey || event.ctrlKey || event.metaKey) return
     // On the player or a control (hidden, they keep the focus), not on Skip or Up next over the picture.
     const onControls = event.target === root.current || !!(event.target as Element).closest('[data-controls]')
@@ -1516,7 +1534,7 @@ export default function MediaPlayer(props: Props) {
         media.current = null
       }
       if (latestProps.current.onEnded) latestProps.current.onEnded()
-      else if (!cancelled) playNextOnce()
+      else if (postPlays) setPostPlay({ counting: !cancelled })
     },
     onError: onMediaError,
     children: textSubtitle?.url && (
@@ -1640,7 +1658,7 @@ export default function MediaPlayer(props: Props) {
   return createPortal(
     <div
       ref={root}
-      className={mini ? dockedBar : cn('fixed inset-0 z-50 flex flex-col bg-black', !controlsVisible && 'cursor-none')}
+      className={mini ? dockedBar : cn('fixed inset-0 z-50 flex flex-col bg-black', !controlsVisible && !postPlay && 'cursor-none')}
       role={mini ? 'region' : 'dialog'}
       aria-modal={mini ? undefined : true}
       data-player={mini ? undefined : true}
@@ -1722,7 +1740,7 @@ export default function MediaPlayer(props: Props) {
         </p>
       )}
 
-      {paused && !controlsVisible && !loading && !error && session && (
+      {paused && !controlsVisible && !loading && !error && session && !postPlay && (
         <PauseOverlay title={title} subtitle={meta?.subtitle} overview={meta?.overview ?? item?.overview} />
       )}
 
@@ -1732,7 +1750,7 @@ export default function MediaPlayer(props: Props) {
             <X className="size-6" />
           </Button>
         </div>
-      ) : (
+      ) : postPlay ? null : (
         <Controls
           visible={controlsVisible}
           title={title}
@@ -1793,8 +1811,11 @@ export default function MediaPlayer(props: Props) {
       )}
 
       {skipped && !error && <SkipBubble tally={skipped} />}
-      {skip && !error && <SkipButton label={skip.label} onSkip={skip.onSkip} />}
-      {upNextVisible && next && (
+      {skip && !error && !postPlay && <SkipButton label={skip.label} onSkip={skip.onSkip} />}
+      {postPlay && next && (
+        <PostPlay finished={{ title, subtitle: meta?.subtitle, poster: meta?.poster ?? item?.poster_url, server: server ?? undefined }} next={{ ...next, play: playNextOnce }} counting={postPlay.counting} onClose={close} />
+      )}
+      {upNextVisible && next && !postPlay && (
         <UpNext next={{ ...next, play: playNextOnce }} counting={!cancelled && !paused} onCancel={cancelled || ended ? undefined : () => setCancelled(true)} />
       )}
 

@@ -6,7 +6,7 @@ order: 2
 builtOn: [ffmpeg, openh264, hlsjs, image, libwebp, quickXml, reqwest, sqlite]
 sections:
   - heading: Up next, without lifting a finger
-    body: Thirty seconds before the end, Up next shows the following episode and counts down from ten. At the end of a season, the next season starts on its own.
+    body: Thirty seconds before the end, Up next shows the following episode and counts down from ten. When an episode ends, or you go back once it's watched, the next one waits on screen, already selected, one click away. At the end of a season, the next season starts on its own.
     points:
       - Watched episodes and progress in the player's episode list
       - Continue watching on Home picks the right episode

@@ -1,4 +1,4 @@
-// The player, Plex-style: controls, settings, pause screen, shortcuts, the skip bubble, episodes, Up next and TV keys.
+// The player, Plex-style: controls, settings, pause screen, shortcuts, the skip bubble, episodes, Up next, post-play and TV keys.
 // Usage: BASE_URL=http://localhost:18802 MOVIE=1 BROWSERS=chrome,webkit,firefox OUT_DIR=… node tests/e2e/player.mjs
 // The server has "Breaking Bad" season 1 (three short sample episodes), the movie MOVIE with an English text
 // subtitle (cues at 1–5 s and 6–10 s), and an `alex` / "a long password" account.
@@ -176,12 +176,23 @@ async function run(name) {
   // Episodes take their season's or show's colours (the server's `colors`): the switch keeps them, never drops them.
   if (!pageAccent || episodeAccent !== pageAccent) throw new Error(`the accent went from ${pageAccent} to ${episodeAccent} for an episode of the same show`)
 
-  step('Up next shows near the end, then plays the next episode')
+  step('Up next shows near the end; at the end, the post-play screen counts down and plays the next episode')
   const upNext = page.getByRole('region', { name: 'Up next' })
   await upNext.waitFor({ timeout: 30_000 })
   await upNext.getByText('Up next · S01E03').waitFor()
   await upNext.getByRole('button', { name: 'Play now' }).waitFor()
   await page.screenshot({ path: `${out}/player-${name}-upnext.png` })
+  await page.evaluate(() => {
+    const v = document.querySelector('video')
+    v.currentTime = Math.max(0, v.duration - 0.5)
+  })
+  const postPlay = page.getByRole('region', { name: 'Episode finished' })
+  await postPlay.waitFor({ timeout: 10_000 })
+  const playNext = postPlay.getByRole('button', { name: /^Play S01E03 · / })
+  if (!(await playNext.evaluate((el) => el === document.activeElement))) throw new Error('the next episode is not focused after the episode')
+  await postPlay.getByText(/^Plays in \d+ s$/).waitFor()
+  await postPlay.getByText('Watched').waitFor()
+  await page.screenshot({ path: `${out}/player-${name}-post-play.png` })
   await player.getByRole('link', { name: "S01E03 · ...and the Bag's in the River", exact: true }).waitFor({ timeout: 30_000 })
   await playingPast(page, 0.5)
 
@@ -216,6 +227,24 @@ async function run(name) {
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
   if ((await accent(page)) !== pageAccent) throw new Error(`the page kept the player's accent ${await accent(page)}`)
+
+  step('Back once an episode counts as watched offers the next one, without a countdown; Back again closes')
+  await page.goto(`${base}/title/thetvdb-81189~1e1`)
+  await page.locator('main').getByRole('button', { name: /^(Resume|Play|From the start)\b/ }).first().click()
+  await playingPast(page, 0.5)
+  await page.evaluate(() => {
+    const v = document.querySelector('video')
+    v.currentTime = v.duration * 0.9
+  })
+  await upNext.waitFor({ timeout: 10_000 })
+  await page.keyboard.press('Escape')
+  await postPlay.waitFor()
+  if (!(await postPlay.getByRole('button', { name: /^Play S01E02 · / }).evaluate((el) => el === document.activeElement))) throw new Error('the next episode is not focused after Back')
+  if (await postPlay.getByText(/^Plays in/).count()) throw new Error('post-play counts down after Back')
+  if (!(await page.evaluate(() => document.querySelector('video')?.paused))) throw new Error('the episode plays on behind post-play')
+  await page.screenshot({ path: `${out}/player-${name}-post-play-back.png` })
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
 
   if (movie) {
     // Firefox applies `default` to the first <track> of a load only: one added later stayed disabled, unloaded.
