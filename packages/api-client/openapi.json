@@ -29536,7 +29536,7 @@
               "string",
               "null"
             ],
-            "description": "A song or album found by `GET /search` with a kind: its album's title (a song), and its\nartist's id and name. Null everywhere else."
+            "description": "A song or album found by `GET /search` with a kind: its album's title (a song), and its\nartist's id. Null everywhere else."
           },
           "artist_id": {
             "type": [
@@ -29549,7 +29549,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "An album's or a song's artist, wherever it's listed (a tile names them)."
           },
           "audio_channels": {
             "type": [

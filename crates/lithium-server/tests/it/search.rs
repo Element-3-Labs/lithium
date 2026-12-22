@@ -405,6 +405,10 @@ async fn search_narrows_by_kind_and_years_and_finds_albums_and_songs() {
     assert_eq!(songs[0]["artist_id"], artist);
     // Top-level results carry no music names.
     assert!(search("").await[0]["artist_name"].is_null());
+    // An album names its artist wherever it's listed (Home's rows, a library), not only in search.
+    let album_id = albums[0]["id"].as_i64().unwrap();
+    let album = get_json(&app, &format!("/api/v1/items/{album_id}"), &owner).await;
+    assert_eq!(album["artist_name"], "Daft Punk");
 
     // Years, inclusive; titles without a year are left out.
     assert_eq!(

@@ -1,4 +1,4 @@
-// Home rows: Top watched with badges, Recently added, Continue watching (only what was really started, left once
+// Home rows: Top watched with badges, Recently added (an album naming its artist), Continue watching (only what was really started, left once
 // the credits roll), Home settings, activity sharing, and Rediscover's own page.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/home.mjs
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
@@ -109,6 +109,9 @@ async function run(name) {
   )
   if (new Set(shapes.map((s) => s.shape)).size < 2) throw new Error(`Recently added should mix shapes: ${JSON.stringify(shapes)}`)
   if (new Set(shapes.map((s) => s.height)).size !== 1) throw new Error(`Recently added artwork heights differ: ${JSON.stringify(shapes)}`)
+  // An album names its artist under its title, with its year.
+  const album = await row('Recently added').locator('[data-shape=square]').first().innerText()
+  if (!/\n\S.* · \d{4}$/.test(album.trim())) throw new Error(`Recently added's album doesn't name its artist: ${album}`)
   // Every row alike (Coming this week's album covers among posters too).
   const uneven = await page.evaluate(() =>
     [...document.querySelectorAll('[data-nav-row]')]

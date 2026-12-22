@@ -63,10 +63,9 @@ pub async fn search(
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = query.offset.unwrap_or(0).max(0);
     let visible = item_visible("i", &current);
-    // A song's album and artist, an album's artist: what its row names and links.
+    // A song's album, its or an album's artist: what its row links (every item names its artist).
     let music = ", CASE i.kind WHEN 'track' THEN p.title END AS album_title,
-        CASE i.kind WHEN 'track' THEN g.id WHEN 'album' THEN p.id END AS artist_id,
-        CASE i.kind WHEN 'track' THEN g.title WHEN 'album' THEN p.title END AS artist_name";
+        CASE i.kind WHEN 'track' THEN g.id WHEN 'album' THEN p.id END AS artist_id";
     let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select_with(
         music,
         &format!(

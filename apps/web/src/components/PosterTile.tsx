@@ -80,7 +80,9 @@ function MediaTile({
     subtitle ??
     (asShow
       ? [episodeCode(item.season_number, item.index_number), item.title].filter(Boolean).join(' · ')
-      : item.year
+      : item.kind === 'album' && item.artist_name
+        ? [item.artist_name, item.year].filter(Boolean).join(' · ')
+        : item.year
         ? String(item.year)
         : item.child_count
           ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item')

@@ -8476,11 +8476,12 @@ export interface components {
             album_gain?: number | null;
             /**
              * @description A song or album found by `GET /search` with a kind: its album's title (a song), and its
-             *     artist's id and name. Null everywhere else.
+             *     artist's id. Null everywhere else.
              */
             album_title?: string | null;
             /** Format: int64 */
             artist_id?: number | null;
+            /** @description An album's or a song's artist, wherever it's listed (a tile names them). */
             artist_name?: string | null;
             /**
              * Format: int64

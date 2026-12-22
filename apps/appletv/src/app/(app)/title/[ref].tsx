@@ -544,7 +544,8 @@ export default function Title() {
               ) : (
                 <Grid rowGap={space[10]}>
                   {children.map((child) => (
-                    <PosterTile key={childLink(child)} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={childLink(child)} onFeature={feature} />
+                    // An artist's albums: their year, the artist being the page's (web pages/title/[ref].tsx).
+                    <PosterTile key={childLink(child)} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={childLink(child)} onFeature={feature} subtitle={child.sources[0]!.item.kind === 'album' ? String(child.sources[0]!.item.year ?? '') : undefined} />
                   ))}
                 </Grid>
               )}

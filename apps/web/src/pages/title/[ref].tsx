@@ -853,7 +853,8 @@ export default function Page() {
             <AlbumGrid>
               {children.map((child) => {
                 const link = childLink(child)
-                return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} onFeature={feature} />
+                // An artist's albums: their year, the artist being the page's.
+                return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} onFeature={feature} subtitle={child.sources[0]!.item.kind === 'album' ? String(child.sources[0]!.item.year ?? '') : undefined} />
               })}
             </AlbumGrid>
             <SelectionBar selection={selection} />

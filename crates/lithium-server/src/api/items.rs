@@ -118,11 +118,12 @@ pub struct Item {
     #[sqlx(default)]
     pub show_poster_url: Option<String>,
     /// A song or album found by `GET /search` with a kind: its album's title (a song), and its
-    /// artist's id and name. Null everywhere else.
+    /// artist's id. Null everywhere else.
     #[sqlx(default)]
     pub album_title: Option<String>,
     #[sqlx(default)]
     pub artist_id: Option<i64>,
+    /// An album's or a song's artist, wherever it's listed (a tile names them).
     #[sqlx(default)]
     pub artist_name: Option<String>,
     /// A radio station: the stream it plays (straight from the station), its homepage, its
@@ -579,6 +580,8 @@ fn item_columns() -> String {
     CASE WHEN i.kind = 'episode' THEN (SELECT coalesce((SELECT nullif(t.title, '') FROM item_translations t WHERE t.item_id = g.id AND t.language = {PERSON_LANGUAGE}), g.title)
         FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS show_title,
     CASE WHEN i.kind = 'episode' THEN (SELECT p.index_number FROM items p WHERE p.id = i.parent_id) END AS season_number,
+    CASE i.kind WHEN 'album' THEN (SELECT p.title FROM items p WHERE p.id = i.parent_id)
+        WHEN 'track' THEN (SELECT g.title FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS artist_name,
     CASE WHEN i.kind = 'episode' THEN (SELECT {} FROM items p WHERE p.id = i.parent_id) END AS show_poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL OR i.link_backdrop = 1
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,

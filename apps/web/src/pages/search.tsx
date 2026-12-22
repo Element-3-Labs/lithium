@@ -350,7 +350,7 @@ export default function Page() {
                 ) : (
                   <div className={grid}>
                     {lists![section.key]!.map(({ server, item }) => (
-                      <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={item.artist_name ?? undefined} onFeature={feature} />
+                      <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
                     ))}
                   </div>
                 )}

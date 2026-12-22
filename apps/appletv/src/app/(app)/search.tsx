@@ -281,7 +281,7 @@ export default function Search() {
                 ) : (
                   <Grid rowGap={space[10]}>
                     {lists![section.key]!.map(({ server, item }) => (
-                      <PosterTile key={`${server}:${titleRef(item, server)}`} item={item} server={server} subtitle={item.artist_name ?? undefined} onFeature={feature} />
+                      <PosterTile key={`${server}:${titleRef(item, server)}`} item={item} server={server} onFeature={feature} />
                     ))}
                   </Grid>
                 )}
