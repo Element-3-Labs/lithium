@@ -23,5 +23,9 @@ export function useProgressive(total: number, { minimum = 0, step = 150, root }:
   return { shown: Math.min(count, total), sentinel: setSentinel }
 }
 
-/** Rows off screen skip layout and paint (64 px rows until drawn). */
-export const LIGHT_ROW = '[content-visibility:auto] [contain-intrinsic-size:auto_64px]'
+/**
+ * Rows off screen skip layout and paint (64 px rows until drawn). They never shrink: undrawn, a row
+ * has no minimum height, and a flex column (the queue panel's) squeezed them to nothing, hiding the
+ * end of a long list.
+ */
+export const LIGHT_ROW = 'shrink-0 [content-visibility:auto] [contain-intrinsic-size:auto_64px]'

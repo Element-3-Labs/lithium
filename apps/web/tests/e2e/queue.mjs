@@ -423,6 +423,37 @@ async function run(name) {
     await page.waitForFunction(() => window.__mediaHandlers.play === null && navigator.mediaSession.metadata === null)
   }
 
+  step('a long queue (923 entries) scrolls to its very end, every row its own height')
+  const long = await page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('lithium-queue') ?? 'null')
+    if (!saved?.items?.length) return null
+    saved.items = Array.from({ length: 923 }, (_, i) => ({ ...saved.items[0], key: `long-${i}` }))
+    saved.index = 0
+    saved.original = undefined
+    return JSON.stringify(saved)
+  })
+  if (!long) throw new Error('no saved queue to make a long one from')
+  const longPage = await context.newPage()
+  // Before the app reads it; the page saves its own queue as it closes.
+  await longPage.addInitScript((value) => localStorage.setItem('lithium-queue', value), long)
+  await longPage.goto(`${base}/`)
+  await longPage.waitForTimeout(1500)
+  await longPage.keyboard.press('q')
+  const longList = longPage.getByRole('dialog', { name: 'Queue' }).getByRole('list', { name: 'Queue' })
+  await longList.waitFor()
+  for (let i = 0; i < 30; i++) {
+    await longList.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await longPage.waitForTimeout(150)
+  }
+  const end = await longList.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const rows = [...el.querySelectorAll('[data-queue-key]')]
+    const seen = rows.findLastIndex((row) => { const b = row.getBoundingClientRect(); return b.bottom > box.top && b.top < box.bottom })
+    return { rows: rows.length, last: seen, squeezed: rows.filter((row) => row.getBoundingClientRect().height < 40).length }
+  })
+  if (end.rows !== 923 || end.last !== 922 || end.squeezed) throw new Error(`a long queue's end can't be reached: ${JSON.stringify(end)}`)
+  await longPage.close()
+
   if (errors.length) throw new Error(errors.join('\n'))
   await browser.close()
   console.log(`✓ [${name}] queue`)
