@@ -80,6 +80,9 @@ function MediaTile({
     subtitle ??
     (asShow
       ? [episodeCode(item.season_number, item.index_number), item.title].filter(Boolean).join(' · ')
+      : item.up_next
+        ? // A show in Continue watching: the episode it's at.
+          `Next: ${[episodeCode(item.up_next.season, item.up_next.episode), item.up_next.title].filter(Boolean).join(' · ')}`
       : item.kind === 'album' && item.artist_name
         ? [item.artist_name, item.year].filter(Boolean).join(' · ')
         : item.year
@@ -87,7 +90,7 @@ function MediaTile({
         : item.child_count
           ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item')
           : '')
-  const rt = !subtitle && !asShow ? rtCaption(item.scores) : null
+  const rt = !subtitle && !asShow && !item.up_next ? rtCaption(item.scores) : null
   const captionLine = [caption, rt].filter(Boolean).join(' · ')
   const actions = useItemActions(item, server, ref)
   const streamOnly = useStreamOnly()

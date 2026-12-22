@@ -6,7 +6,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::api::items::{Item, item_select, visible_item};
+use crate::api::items::{Item, UpNext, item_select, visible_item};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::library::ItemKind;
@@ -390,14 +390,16 @@ pub async fn mark_unwatched(
     Ok(Json(set_watched(&state, &current, id, false).await?))
 }
 
-/// Items the signed-in user started but did not finish, most recent first. Not songs: they start over.
+/// Items the signed-in user started but did not finish, then each show they're following with
+/// the episode after the furthest one watched (`up_next`), most recently played first. Not songs:
+/// they start over.
 #[utoipa::path(get, path = "/me/continue", tag = "playback", responses((status = 200, body = Vec<Item>)))]
 pub async fn continue_watching(
     State(state): State<AppState>,
     current: CurrentUser,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     let visible = crate::library::item_visible("i", &current);
-    let items = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
+    let mut items: Vec<Item> = sqlx::query_as(sqlx::AssertSqlSafe(item_select(&format!(
         "WHERE {visible} AND s.position > 0 AND s.watched = 0 AND i.kind != 'track'
          ORDER BY s.last_played_at DESC, i.id LIMIT ?2"
     ))))
@@ -405,6 +407,19 @@ pub async fn continue_watching(
     .bind(CONTINUE_LIMIT)
     .fetch_all(&state.db)
     .await?;
+    // A started next episode is already above (`next` leaves those out): a show comes once.
+    for next in crate::api::home::next(&state, &current, CONTINUE_LIMIT, 0).await? {
+        let mut show = next.show;
+        show.up_next = Some(UpNext {
+            season: next.season,
+            episode: next.episode.index_number,
+            title: next.episode.title,
+        });
+        items.push(show);
+    }
+    // A show's `last_played_at` is its latest played episode's.
+    items.sort_by(|a, b| b.last_played_at.cmp(&a.last_played_at));
+    items.truncate(CONTINUE_LIMIT as usize);
     Ok(Json(items))
 }
 

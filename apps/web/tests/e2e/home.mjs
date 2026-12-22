@@ -1,5 +1,5 @@
 // Home rows: Top watched with badges, Recently added (an album naming its artist), Continue watching (only what was really started, left once
-// the credits roll), Home settings, activity sharing, and each row's own page (Show all).
+// the credits roll; a show by its next episode), Home settings, activity sharing, and each row's own page (Show all).
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/home.mjs
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
 import { execFileSync } from 'node:child_process'
@@ -146,6 +146,35 @@ async function run(name) {
   await page.reload()
   await row('Top watched').waitFor()
   if (await heat.count()) throw new Error('Heat stayed in Continue watching once watched')
+
+  step('a show watched to the end of an episode: Continue watching lists it by its next episode, and it opens the show page')
+  const first = await page.evaluate(async () => {
+    const json = async (url) => (await fetch(url)).json()
+    const found = await json('/api/v1/search?q=Breaking%20Bad')
+    const show = (found.items ?? found).find((i) => i.title === 'Breaking Bad')
+    const [season] = await json(`/api/v1/items/${show.id}/children`)
+    return (await json(`/api/v1/items/${season.id}/children`))[0].id
+  })
+  const watchedFirst = await page.evaluate(
+    async (id) => (await (await fetch(`/api/v1/items/${id}/progress`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ position: 19, duration: 20 }) })).json()).watched,
+    first,
+  )
+  if (!watchedFirst) throw new Error('S01E01 wasn’t marked watched')
+  await page.reload()
+  const following = row('Continue watching').getByRole('link', { name: /^Breaking Bad/ }).first()
+  await following.waitFor()
+  const caption = await following.locator('xpath=ancestor::*[@data-media][1]').innerText().catch(() => following.innerText())
+  if (!/Next: S01E02/.test(caption)) throw new Error(`Continue watching doesn’t say the next episode: ${caption}`)
+  await row('New episodes for you').getByRole('link', { name: /^Breaking Bad/ }).first().waitFor()
+  await following.click()
+  await page.waitForURL((url) => url.pathname.startsWith('/title/'))
+  await shown(page)
+  await page.getByRole('heading', { level: 1, name: 'Breaking Bad' }).waitFor()
+  await page.getByRole('button', { name: /^Play S1 · E2/ }).first().waitFor()
+  // Back as it was for the steps after.
+  await page.evaluate((id) => fetch(`/api/v1/items/${id}/watched`, { method: 'DELETE' }), first)
+  await page.goto(`${base}/`)
+  await row('Top watched').waitFor()
 
   step('Home settings (top right): Top watched off and 10 per row survive a reload')
   await page.getByRole('button', { name: 'Home settings' }).click()

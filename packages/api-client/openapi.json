@@ -10792,7 +10792,7 @@
         "tags": [
           "playback"
         ],
-        "summary": "Items the signed-in user started but did not finish, most recent first. Not songs: they start over.",
+        "summary": "Items the signed-in user started but did not finish, then each show they're following with\nthe episode after the furthest one watched (`up_next`), most recently played first. Not songs:\nthey start over.",
         "operationId": "continue_watching",
         "responses": {
           "200": {
@@ -29860,6 +29860,17 @@
             "format": "int64",
             "description": "For shows, seasons, artists and albums: playable items below not yet watched."
           },
+          "up_next": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UpNext",
+                "description": "A show in Continue watching (`GET /me/continue`): the episode after the furthest one\nwatched. Absent everywhere else."
+              }
+            ]
+          },
           "watched": {
             "type": "boolean",
             "description": "Whether the signed-in user watched (or listened to) this item."
@@ -38813,6 +38824,30 @@
           "language": {
             "type": "string",
             "description": "The language to translate into (ISO 639-2, e.g. `fre`; `fr` or `french` work too)."
+          }
+        }
+      },
+      "UpNext": {
+        "type": "object",
+        "description": "A show's next episode to watch: its season and episode numbers, and its title.",
+        "required": [
+          "season",
+          "title"
+        ],
+        "properties": {
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "season": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

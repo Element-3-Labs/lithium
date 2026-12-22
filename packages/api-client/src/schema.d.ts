@@ -2932,7 +2932,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Items the signed-in user started but did not finish, most recent first. Not songs: they start over. */
+        /**
+         * Items the signed-in user started but did not finish, then each show they're following with
+         *     the episode after the furthest one watched (`up_next`), most recently played first. Not songs:
+         *     they start over.
+         */
         get: operations["continue_watching"];
         put?: never;
         post?: never;
@@ -8629,6 +8633,7 @@ export interface components {
              * @description For shows, seasons, artists and albums: playable items below not yet watched.
              */
             unwatched_count?: number | null;
+            up_next?: null | components["schemas"]["UpNext"];
             /** @description Whether the signed-in user watched (or listened to) this item. */
             watched: boolean;
             /** Format: int64 */
@@ -11753,6 +11758,14 @@ export interface components {
         TranslateSubtitle: {
             /** @description The language to translate into (ISO 639-2, e.g. `fre`; `fr` or `french` work too). */
             language: string;
+        };
+        /** @description A show's next episode to watch: its season and episode numbers, and its title. */
+        UpNext: {
+            /** Format: int64 */
+            episode?: number | null;
+            /** Format: int64 */
+            season: number;
+            title: string;
         };
         /** @description A release coming out. */
         Upcoming: {

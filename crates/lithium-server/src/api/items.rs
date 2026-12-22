@@ -151,6 +151,19 @@ pub struct Item {
     #[sqlx(default)]
     #[schema(value_type = Option<crate::radio::mix::MixRules>)]
     pub mix_rules: Option<DbJson<crate::radio::mix::MixRules>>,
+    /// A show in Continue watching (`GET /me/continue`): the episode after the furthest one
+    /// watched. Absent everywhere else.
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub up_next: Option<UpNext>,
+}
+
+/// A show's next episode to watch: its season and episode numbers, and its title.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct UpNext {
+    pub season: i64,
+    pub episode: Option<i64>,
+    pub title: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

@@ -321,7 +321,7 @@ pub fn latest_per_show(rows: Vec<(i64, i64, i64, String)>) -> Vec<(i64, i64, i64
 
 /// For shows watched in the last 90 days, the episode after the latest one watched, when it
 /// exists and hasn't been started (one in progress is already in Continue watching).
-async fn next(
+pub(crate) async fn next(
     state: &AppState,
     current: &CurrentUser,
     limit: i64,

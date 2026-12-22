@@ -411,6 +411,50 @@ async fn continue_watching_lists_started_items() {
 }
 
 #[tokio::test]
+async fn continue_watching_lists_a_show_by_its_next_episode() {
+    let f = fixture().await;
+    for ep in 1..=4 {
+        f.write(&format!("Lost/Season 1/Lost S01E0{ep}.mkv"), b"x");
+    }
+    f.library("shows").await;
+    let episodes: Vec<(i64,)> =
+        sqlx::query_as("SELECT id FROM items WHERE kind = 'episode' ORDER BY index_number")
+            .fetch_all(&f.state.db)
+            .await
+            .unwrap();
+    let episode = |n: usize| json!({ "id": episodes[n].0 });
+    // E01 to E03 watched to their end: the show is listed, with E04 next.
+    for n in 0..3 {
+        report(&f, &episode(n), 5700.0).await;
+    }
+    let list = f.get_as(&f.token, "/api/v1/me/continue").await;
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    assert_eq!(
+        (list[0]["kind"].as_str(), list[0]["title"].as_str()),
+        (Some("show"), Some("Lost"))
+    );
+    assert_eq!(list[0]["up_next"]["season"], 1);
+    assert_eq!(list[0]["up_next"]["episode"], 4);
+    assert!(list[0]["up_next"]["title"].is_string());
+
+    // E04 started: the episode is listed, not the show as well.
+    report(&f, &episode(3), 1800.0).await;
+    let list = f.get_as(&f.token, "/api/v1/me/continue").await;
+    let kinds: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["episode"]);
+    assert!(list[0].get("up_next").is_none());
+
+    // Someone without the library sees neither.
+    let (_, kid) = create_user(&f.app, &f.token, "kid", "user").await;
+    assert_eq!(f.get_as(&kid, "/api/v1/me/continue").await, json!([]));
+}
+
+#[tokio::test]
 async fn a_look_leaves_no_resume_and_the_credits_mark_it_watched() {
     let f = fixture().await;
     for movie in ["Heat (1995)", "Alien (1979)"] {
