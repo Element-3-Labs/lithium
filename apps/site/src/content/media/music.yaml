@@ -27,6 +27,7 @@ sections:
     points:
       - Crossfade per device
       - "\"Not within an album\" keeps albums gapless"
+      - Change the crossfade right from the queue
     diagram: Crossfade
   - heading: A queue you control
     body: Play an album, add a song next, shuffle the whole queue or repeat one track. The music bar keeps playing as you browse, and songs and videos share the same queue.

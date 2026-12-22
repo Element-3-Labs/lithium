@@ -21,6 +21,11 @@ export function parseCrossfade(value: unknown): Crossfade {
 
 export const crossfade = createStore<Crossfade>(DEFAULTS)
 
+/** A crossfade's length, as its pickers say it. */
+export const secondsText = (seconds: number) => (seconds ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` : 'Off')
+/** The lengths a crossfade picker offers: Off, then 1 to 12 seconds. */
+export const CROSSFADE_LENGTHS = Array.from({ length: 13 }, (_, seconds) => ({ value: String(seconds), label: secondsText(seconds) }))
+
 /** Reads this TV's choice (once, at launch). */
 export async function loadCrossfade() {
   const raw = await storage.get(KEY).catch(() => null)

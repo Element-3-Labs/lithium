@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { Text, View } from 'react-native'
 import { CardGrid, Muted, SettingsCard, SettingsLayout, SwitchRow } from '@/components/settings/Settings'
 import { Button, Select } from '@/components/ui'
-import { crossfade, setCrossfade } from '@/lib/crossfade'
+import { CROSSFADE_LENGTHS, crossfade, secondsText, setCrossfade } from '@/lib/crossfade'
 import { type Equalizer, equalizers, presetOptions, useEqualizer } from '@/lib/equalizer'
 import { notice } from '@/lib/queue'
 import { remember, setRemember } from '@/lib/remember'
@@ -12,14 +12,12 @@ import { useSession } from '@/lib/session'
 import { colors, px, space, type } from '@/theme'
 
 const onOff = (on: boolean) => (on ? 'On' : 'Off')
-const secondsText = (seconds: number) => (seconds ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` : 'Off')
 const LEVELING: { value: Leveling; label: string; hint: string }[] = [
   { value: 'auto', label: 'Auto', hint: 'Album leveling while an album plays in order, so its quiet songs stay quiet; song by song otherwise.' },
   { value: 'track', label: 'Each song', hint: 'Every song at the same loudness.' },
   { value: 'album', label: 'Each album', hint: 'Albums at the same loudness, their songs as mastered.' },
   { value: 'off', label: 'Off', hint: 'Songs as they are.' },
 ]
-const CROSSFADE = Array.from({ length: 13 }, (_, seconds) => ({ value: String(seconds), label: secondsText(seconds) }))
 
 /**
  * web pages/settings/playback.tsx in TV mode. The TV leaves out Media keys (the Siri Remote always
@@ -38,7 +36,7 @@ export default function Screen() {
         <SettingsCard icon={Shuffle} title="Crossfade between songs" scope="everywhere" status={`${secondsText(seconds)} · Applies on your other devices`} description="The end of a song blends into the next." autoFocus>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[6] }}>
             <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>{secondsText(seconds)}</Text>
-            <Select label="Crossfade between songs" value={String(seconds)} options={CROSSFADE} onChange={(v) => setCrossfade({ seconds: Number(v) })} minWidth={px(176)} />
+            <Select label="Crossfade between songs" value={String(seconds)} options={CROSSFADE_LENGTHS} onChange={(v) => setCrossfade({ seconds: Number(v) })} minWidth={px(176)} />
           </View>
           <SwitchRow small title="Not within an album" hint="An album’s songs follow each other without a gap, as recorded." on={albums} onChange={(on) => setCrossfade({ albums: on })} />
           <Muted>Applies on your other devices: on Apple TV, each song starts when the one before ends.</Muted>
@@ -46,7 +44,7 @@ export default function Screen() {
         <SettingsCard icon={Clapperboard} title="Crossfade between videos" scope="everywhere" status={secondsText(videos)} description="Videos played one after another, like music clips: the sound of one blends into the next, and the picture switches at its end.">
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[6] }}>
             <Text style={[type.bodySm, { fontWeight: '500', color: colors.foreground }]}>{secondsText(videos)}</Text>
-            <Select label="Crossfade between videos" value={String(videos)} options={CROSSFADE} onChange={(v) => setCrossfade({ videos: Number(v) })} minWidth={px(176)} />
+            <Select label="Crossfade between videos" value={String(videos)} options={CROSSFADE_LENGTHS} onChange={(v) => setCrossfade({ videos: Number(v) })} minWidth={px(176)} />
           </View>
         </SettingsCard>
         <SettingsCard icon={AudioLines} title="Volume leveling" scope="everywhere" status={level.label} description="Songs play at the same loudness, from what your server measured, so a quiet album and a loud one sound even.">

@@ -8,6 +8,7 @@ import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
+import { CrossfadeButton } from '@/components/settings/DeviceControls'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { useDragToClose } from '@/hooks/useSwipe'
@@ -56,6 +57,7 @@ export default function QueuePanel() {
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)
   const items = state?.items ?? []
+  const playing = items[state?.index ?? 0]
   // A long queue builds its rows as they scroll near, from the top to past the playing one.
   const { shown, sentinel } = useProgressive(items.length, { minimum: (state?.index ?? 0) + 50, root: list })
   // The list mounts with the dialog, after it opens: followed as an element, not a ref read once.
@@ -166,6 +168,7 @@ export default function QueuePanel() {
           <DialogDescription>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</DialogDescription>
           <div className="flex flex-wrap items-center gap-1">
             <QueueButtons />
+            <CrossfadeButton video={!!playing && playing.item.kind !== 'track' && playing.item.kind !== 'station'} />
             <span className="flex-1" />
             {selected ? (
               <>

@@ -8,8 +8,9 @@ import Animated, { Easing, FadeIn, FadeOut, SlideInRight, SlideOutRight } from '
 import { Focusable } from '@/components/Focusable'
 import { addingToPlaylist, type MenuAction, openMenu, openTitle } from '@/components/ItemMenu'
 import { IconButton } from '@/components/player/Controls'
-import { Button } from '@/components/ui'
+import { Button, Select } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
+import { CROSSFADE_LENGTHS, crossfade, setCrossfade } from '@/lib/crossfade'
 import { floatingPanel, floatingUi } from '@/lib/floatingUi'
 import { useMenuKey } from '@/lib/menuKey'
 import { clearUpcoming, jump, move, nowPlaying, playFrom, queue, queuePanel, remove } from '@/lib/queue'
@@ -104,6 +105,7 @@ export function QueueSheet() {
           <Text style={[type.bodySm, { color: colors.muted }]}>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[1] }}>
             <QueueButtons />
+            <VideoCrossfade />
             <View style={{ flex: 1 }} />
             <Button small ghost label="Save" icon={<ListMusic size={px(16)} color={colors.foreground} />} onPress={save} />
             <Button small ghost label="Clear up next" disabled={!upcoming} icon={<X size={px(16)} color={colors.foreground} />} onPress={() => (clearUpcoming(), setSaid('Up next cleared.'))} />
@@ -195,6 +197,20 @@ function QueueRow({ entry, index, now, played, last, register, onPlay, onShift, 
       <IconButton ref={(view) => register('up', view)} label={`Move ${entry.item.title} up`} icon={ArrowUp} size={px(32)} iconSize={px(16)} disabled={index === 0} onPress={() => onShift(-1)} />
       <IconButton ref={(view) => register('down', view)} label={`Move ${entry.item.title} down`} icon={ArrowDown} size={px(32)} iconSize={px(16)} disabled={last} onPress={() => onShift(1)} />
       <IconButton ref={(view) => register('remove', view)} label={`Remove ${entry.item.title}`} icon={X} size={px(32)} iconSize={px(16)} onPress={onRemove} />
+    </View>
+  )
+}
+
+/**
+ * The videos' crossfade, changed while watching (as in Settings → Playback; web QueuePanel's
+ * Crossfade). Only videos: on the Apple TV, songs play one after another.
+ */
+function VideoCrossfade() {
+  const { videos } = crossfade.use()
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], marginLeft: space[2] }}>
+      <Text style={[type.bodySm, { color: colors.muted }]}>Crossfade</Text>
+      <Select label="Crossfade between videos" value={String(videos)} options={CROSSFADE_LENGTHS} onChange={(v) => setCrossfade({ videos: Number(v) })} minWidth={px(140)} height={px(36)} />
     </View>
   )
 }

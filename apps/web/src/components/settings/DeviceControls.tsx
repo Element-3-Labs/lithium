@@ -1,6 +1,11 @@
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import { Blend } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
+import { appleMobile } from '@/lib/capabilities'
+import { twoVideos } from '@/lib/nativePlayer'
 import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { crossfade, setCrossfade } from '@/lib/crossfade'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
@@ -227,3 +232,40 @@ export function MediaKeysSwitch() {
   return <Switch checked={on} onCheckedChange={setMediaKeys} aria-labelledby="media-keys-heading" />
 }
 
+/**
+ * This device's crossfades, changed while listening or watching (as in Settings → Playback): only
+ * those it can do (songs not on the iPhone, videos not where one video plays at a time).
+ */
+export function CrossfadeButton({ video }: { video: boolean }) {
+  const { seconds, videos } = crossfade.use()
+  const songsHere = !appleMobile
+  const videosHere = twoVideos()
+  if (!songsHere && !videosHere) return null
+  // The length that applies to what's playing.
+  const now = video && videosHere ? videos : songsHere ? seconds : videos
+  const said = now ? `${now} s` : 'Off'
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        {/* The icon and the length keep the queue's toolbar on one line; its name says what it is. */}
+        <Button variant="ghost" size="sm" aria-label={`Crossfade · ${said}`} title={`Crossfade · ${said}`}>
+          <Blend /> {said}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label="Crossfade" className="flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-5">
+        {songsHere && (
+          <section aria-labelledby="queue-crossfade-songs" className="flex flex-col gap-3">
+            <h3 id="queue-crossfade-songs" className="text-sm text-muted-foreground">Between songs</h3>
+            <CrossfadeSettings />
+          </section>
+        )}
+        {videosHere && (
+          <section aria-labelledby="queue-crossfade-videos" className="flex flex-col gap-3">
+            <h3 id="queue-crossfade-videos" className="text-sm text-muted-foreground">Between videos</h3>
+            <VideoCrossfadeSettings />
+          </section>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}

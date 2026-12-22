@@ -236,6 +236,33 @@ async function run(name) {
   await panel.getByRole('button', { name: 'Clear up next' }).click()
   if ((await queued()).length !== 1) throw new Error(`after clear: ${await queued()}`)
 
+  step('Crossfade from the queue, with the keyboard: the songs’ length, the same as in Settings → Playback')
+  const fade = panel.getByRole('button', { name: /^Crossfade · / })
+  await fade.focus()
+  await page.keyboard.press('Enter')
+  const fading = page.getByRole('dialog', { name: 'Crossfade' })
+  await fading.getByText('Between videos').waitFor()
+  // As every slider with the D-pad: OK to adjust it, the arrows, OK to apply.
+  await fading.getByRole('slider', { name: 'Crossfade between songs' }).focus()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await panel.getByRole('button', { name: 'Crossfade · 4 s' }).waitFor()
+  const settings = await context.newPage()
+  await settings.goto(`${base}/settings/playback`)
+  // The songs' card says it (the videos' says Off).
+  await settings.getByText('4 seconds', { exact: true }).first().waitFor()
+  await settings.close()
+  // Off again, for the steps after; Escape closes the popover, not the queue.
+  await fading.getByRole('slider', { name: 'Crossfade between songs' }).focus()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await panel.getByRole('button', { name: 'Crossfade · Off' }).waitFor()
+  await page.keyboard.press('Escape')
+  await fading.waitFor({ state: 'detached' })
+  if (!(await panel.isVisible())) throw new Error('Escape in the crossfade closed the queue too')
+
   step('Repeat one starts the song over at its end')
   await panel.getByRole('button', { name: /^Repeat/ }).click() // all
   await panel.getByRole('button', { name: /^Repeat/ }).click() // one
