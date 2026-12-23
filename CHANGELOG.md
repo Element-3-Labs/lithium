@@ -2,6 +2,13 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.10 — 2026-12-23
+
+### Player
+- **No more "Reconnecting…" near the end of an episode on Apple TV:** the player no longer drops a stream that's playing fine because it has already loaded the rest of the episode.
+- **"Reconnecting…" only when the server is really gone:** one slow answer from the server shows the spinner alone; the message comes once it hasn't answered for 5 seconds.
+- **The next episode starts with the controls hidden**, from Up next, the end screen or Skip credits, and Skip intro keeps them hidden while the picture settles.
+
 ## 0.9.9 — 2026-12-22
 
 ### Home
