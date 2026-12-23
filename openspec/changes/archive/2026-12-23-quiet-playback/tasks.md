@@ -10,4 +10,4 @@
 ## 3. Checks
 - [x] 3.1 e2e `apps/web/tests/e2e/player.mjs`: the next episode opens with the controls hidden (fails without the fix)
 - [x] 3.2 e2e `skip-intro.mjs`, `playback-stuck.mjs`, `playback-offline.mjs` pass
-- [ ] 3.3 Apple TV simulator: an episode plays to its end without a reopen; the next one opens with the controls hidden
+- [x] 3.3 Apple TV simulator: an episode plays to its end without a reopen; the next one opens with the controls hidden
