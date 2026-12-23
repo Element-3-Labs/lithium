@@ -12,6 +12,11 @@ export const SCRUB_STEP = 10
 export const SCRUB_HELD_STEP = 30
 /** Quiet time after the last arrow before the new position is applied (OK applies it at once). */
 export const SCRUB_SETTLE_MS = 800
+/**
+ * How long Skip intro, Skip credits or the next episode (Up next, the end screen) keep hidden
+ * controls hidden while the stream opens and settles: its loading and buffering don't show them.
+ */
+export const QUIET_MS = 15_000
 
 /** Seconds between seek preview frames: times snap to them, so the HTTP cache serves repeats. */
 export const FRAME_STEP = 10

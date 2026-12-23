@@ -15,8 +15,8 @@ import {
   hideAfter,
   initialSubtitle,
   isSubtitleSize,
-  loadWatch,
   parseVtt,
+  QUIET_MS,
   qualities,
   SCRUB_HELD_STEP,
   SCRUB_SETTLE_MS,
@@ -89,7 +89,7 @@ export default function Screen() {
 }
 
 function Play() {
-  const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string; quality?: string; subimage?: string; fade?: string }>()
+  const params = useLocalSearchParams<{ file: string; item: string; start: string; title: string; grant?: string; audio?: string; subtitle?: string; from?: string; quality?: string; subimage?: string; fade?: string; quiet?: string }>()
   const { grant } = params
   const fileId = grant ? undefined : Number(params.file)
   const itemId = Number(params.item)
@@ -146,7 +146,8 @@ function Play() {
   }
   /** How far the stream is loaded (seconds in the stream). */
   const [loaded, setLoaded] = useState(0)
-  const [visible, setVisible] = useState(true)
+  // Opened by "Up next", the end screen or Skip credits: the controls stay hidden as it starts.
+  const [visible, setVisible] = useState(params.quiet !== '1')
   const visibleRef = useRef(visible)
   visibleRef.current = visible
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -163,8 +164,9 @@ function Play() {
   }
   /** The scrubber is being adjusted: the controls stay up. */
   const adjusting = useRef(false)
-  /** Until when playing again (after a skip with the controls hidden) leaves them hidden. */
-  const quietUntil = useRef(0)
+  /** Until when the stream opening (the next episode, or reopened by a skip) leaves hidden controls hidden. */
+  const [quietAtStart] = useState(() => (params.quiet === '1' ? Date.now() + QUIET_MS : 0))
+  const quietUntil = useRef(quietAtStart)
   /** "Up next" was dismissed; and the episode played to its end. */
   const [cancelled, setCancelled] = useState(false)
   const [ended, setEnded] = useState(false)
@@ -177,6 +179,8 @@ function Play() {
   const lastReport = useRef(0)
   /** Since when the server can't be reached (0: it can); the retries so far; the next one (web MediaPlayer `recover`). */
   const trouble = useRef(0)
+  /** When the server first failed to answer, in this run of failures: "Reconnecting…" only after `RECONNECT_SHOWN_MS` of them. */
+  const unreachable = useRef(0)
   const attempts = useRef(0)
   const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [reconnecting, setReconnecting] = useState(false)
@@ -186,8 +190,7 @@ function Play() {
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pendingTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const held = useRef<ReturnType<typeof setInterval>>(undefined)
-  /** Whether the player still loads as it plays (see `loadWatch`), and the clock it last said. */
-  const loads = useRef(loadWatch())
+  /** The clock the player last said. */
   const lastTick = useRef(0)
 
   // Before the stream says, the file's known length.
@@ -227,12 +230,13 @@ function Play() {
         const status = e instanceof ApiError ? e.status : 0
         if (retryable(status) && Date.now() - trouble.current < GIVE_UP_MS) {
           // Only a server out of reach for a while says so: a blip, or a busy server, shows the spinner.
-          if (status === 0 && Date.now() - trouble.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
+          if (status === 0) outOfReach()
           clearTimeout(retryTimer.current)
           retryTimer.current = setTimeout(() => void startRef.current(at, audioStream), retryDelay(attempts.current++))
           return null
         }
         trouble.current = 0
+        unreachable.current = 0
         setReconnecting(false)
         setError((e as Error).message)
         setLoading(false)
@@ -249,8 +253,15 @@ function Play() {
     if (!trouble.current) return
     clearTimeout(retryTimer.current)
     trouble.current = 0
+    unreachable.current = 0
     attempts.current = 0
     setReconnecting(false)
+  }
+
+  /** The server didn't answer: "Reconnecting…" once it has failed to answer for a while, so twice in a row at least (one slow answer shows the spinner only). */
+  function outOfReach() {
+    unreachable.current ||= Date.now()
+    if (Date.now() - unreachable.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
   }
 
   /**
@@ -264,6 +275,7 @@ function Play() {
     trouble.current ||= Date.now()
     if (Date.now() - trouble.current > GIVE_UP_MS) {
       trouble.current = 0
+      unreachable.current = 0
       setReconnecting(false)
       setError(message)
       setLoading(false)
@@ -274,11 +286,12 @@ function Play() {
     const reached = await fetch(absolute(server, '/api/v1/health'), { signal: abort.signal }).then((r) => r.ok, () => false)
     clearTimeout(timer)
     if (!reached) {
-      // "Reconnecting…" once the server has been out of reach a while; a stream opened again shows the spinner only.
-      if (Date.now() - trouble.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
+      // A stream opened again shows the spinner only; "Reconnecting…" only for a server out of reach.
+      outOfReach()
       retryTimer.current = setTimeout(() => void recoverRef.current(message), retryDelay(attempts.current++))
       return
     }
+    unreachable.current = 0
     void start(positionRef.current, audioRef.current)
   }
   const recoverRef = useRef(recover)
@@ -292,9 +305,6 @@ function Play() {
     const wait = setTimeout(() => void recoverRef.current('Lost the connection to the server.'), 15_000)
     return () => clearTimeout(wait)
   }, [loading, paused, session])
-
-  // A new stream, or playing again after a pause: loading is watched from now.
-  useEffect(() => loads.current.reset(), [session, paused])
 
   // Paused, the session would end after a while unused: a light request keeps it while the player is open.
   useEffect(() => {
@@ -441,7 +451,7 @@ function Play() {
     setPosition(target)
     setEnded(false)
     group.seeked(target)
-    if (quiet) quietUntil.current = Date.now() + 5000
+    if (quiet) quietUntil.current = Date.now() + QUIET_MS
     else reveal()
   }
   const seekLatest = useRef(seek)
@@ -568,7 +578,7 @@ function Play() {
     autoNext.current = true
     // The queue moves to it, still put away (a closed queue doesn't open the title page again).
     if (queueNext && episode.id === queueNext.item.id) queue.set((state) => state && { ...state, index: queueTo!, closed: true, paused: true })
-    playInstead(apiFor(episode.server), episode.server, episode.id, fade ? { fade: String(fade) } : {}).catch((e: Error) => {
+    playInstead(apiFor(episode.server), episode.server, episode.id, { quiet: '1', ...(fade ? { fade: String(fade) } : {}) }).catch((e: Error) => {
       autoNext.current = false
       setError(e.message)
     })
@@ -683,13 +693,10 @@ function Play() {
           seekRef={seekRef}
           onTime={(t, playable) => {
             if (!paused) settled()
-            // A seek jumps the clock: what's loaded is watched from there.
-            if (Math.abs(t - lastTick.current) > 5) loads.current.reset()
+            // No watch on what's loaded ahead (as the web's `loadWatch`): AVPlayer's loaded range stops
+            // growing when it holds enough, which read as stuck and reopened healthy streams. A
+            // starved player shows as waiting, which the 15 s check above handles.
             lastTick.current = t
-            if (!paused && !loadingRef.current && played.current && loads.current.stuck(playable, duration - offset, t)) {
-              loads.current.reset()
-              void recoverRef.current('Lost the connection to the server.')
-            }
             setPosition(offset + t)
             setLoaded(playable)
             report()

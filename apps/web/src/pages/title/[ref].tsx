@@ -196,7 +196,9 @@ export default function Page() {
   const [children, setChildren] = useState<MergedChild[]>(saved?.children ?? [])
   /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
   const [childrenComing, setChildrenComing] = useState(0)
-  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null; initial?: Initial; paused?: boolean } | null>(null)
+  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null; initial?: Initial; paused?: boolean; quiet?: boolean } | null>(null)
+  // The next episode, from "Up next" or the end screen: its player opens with the controls hidden.
+  const quietNext = useRef(false)
   const [keeping, setKeeping] = useState(false)
   /** The copy whose tracks "Play with…" asks about. */
   const [playWith, setPlayWith] = useState<PageCopy | null>(null)
@@ -509,14 +511,16 @@ export default function Page() {
     // A streaming library's title has no file: it streams (see MediaPlayer `streams`).
     if (!file && !detail.stream) return void toast.error('This item has no file to play.')
     const position = group ? group.position : fromStart ? 0 : detail.position
-    setPlaying({ item: { ...detail, position }, fileId: file?.id, streams: !file, server: from, initial, paused: group && !group.playing })
+    setPlaying({ item: { ...detail, position }, fileId: file?.id, streams: !file, server: from, initial, paused: group && !group.playing, quiet: quietNext.current })
+    quietNext.current = false
     if (detail.kind !== 'episode') return
     const series = await seriesOf(from, detail).catch(() => null)
     setPlaying((current) => (current?.item.id === detail.id && current.server === from ? { ...current, series } : current))
   }
 
   /** Another episode from the player: this server's copy when it has one, else the usual choice. */
-  function playEpisode(child: MergedChild) {
+  function playEpisode(child: MergedChild, quiet = false) {
+    quietNext.current = quiet
     const here = child.sources.find((s) => s.server === playing?.server)
     if (here) void playSource(here)
     else play(child.sources)
@@ -1028,6 +1032,7 @@ export default function Page() {
           streams={playing.streams}
           initial={playing.initial}
           startPaused={playing.paused}
+          quiet={playing.quiet}
           server={playing.server}
           {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
           actions={
@@ -1049,7 +1054,7 @@ export default function Page() {
 const episodeRef = (child: MergedChild) => String(child.index ?? child.title)
 
 /** What the player shows about the title, and for an episode its season and the next one. */
-function playerContext(item: ItemDetail, server: string, series: Series | null | undefined, playEpisode: (child: MergedChild) => void): { meta: PlayerMeta; episodes?: PlayerEpisodes; next?: PlayerNext } {
+function playerContext(item: ItemDetail, server: string, series: Series | null | undefined, playEpisode: (child: MergedChild, quiet?: boolean) => void): { meta: PlayerMeta; episodes?: PlayerEpisodes; next?: PlayerNext } {
   const copy = (child: MergedChild) => child.sources.find((s) => s.server === server) ?? child.sources[0]!
   if (item.kind !== 'episode' || !series) {
     const subtitle = item.kind === 'episode' ? item.title : [item.year, formatRuntime(item.runtime)].filter(Boolean).join(' · ')
@@ -1083,7 +1088,7 @@ function playerContext(item: ItemDetail, server: string, series: Series | null |
           title: next.title,
           poster: copy(next).item.poster_url,
           server: copy(next).server,
-          play: () => playEpisode(next),
+          play: () => playEpisode(next, true),
         }
       : undefined,
   }

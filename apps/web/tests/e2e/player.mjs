@@ -176,7 +176,7 @@ async function run(name) {
   // Episodes take their season's or show's colours (the server's `colors`): the switch keeps them, never drops them.
   if (!pageAccent || episodeAccent !== pageAccent) throw new Error(`the accent went from ${pageAccent} to ${episodeAccent} for an episode of the same show`)
 
-  step('Up next shows near the end; at the end, the post-play screen counts down and plays the next episode')
+  step('Up next shows near the end; at the end, the post-play screen counts down and plays the next episode, the controls hidden')
   const upNext = page.getByRole('region', { name: 'Up next' })
   await upNext.waitFor({ timeout: 30_000 })
   await upNext.getByText('Up next · S01E03').waitFor()
@@ -195,6 +195,10 @@ async function run(name) {
   await page.screenshot({ path: `${out}/player-${name}-post-play.png` })
   await player.getByRole('link', { name: "S01E03 · ...and the Bag's in the River", exact: true }).waitFor({ timeout: 30_000 })
   await playingPast(page, 0.5)
+  // The next episode opens as it ends: the controls stay out of the picture.
+  if (!(await controlsHidden(player))) throw new Error('the next episode opened with the controls showing')
+  await page.waitForTimeout(1_500)
+  if (!(await controlsHidden(player))) throw new Error('the controls came up as the next episode started')
 
   step('a trackpad: two fingers left go back 10 s; a pinch out fills the screen, a pinch in fits the picture again')
   await page.mouse.move(720, 400)

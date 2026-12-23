@@ -2,7 +2,7 @@ import { holdLayout, volumeOnDevice } from '@/lib/phone'
 import { startsGesture, usePinch } from '@/hooks/useTrackpad'
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, isSubtitleSize, loadWatch, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, episodeDone, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
+import { BACK_STEP, bufferedRanges, type Capabilities, FORWARD_STEP, initialSubtitle, QUIET_MS, isSubtitleSize, loadWatch, qualities, SCRUB_SETTLE_MS, sameLanguage, skipAt, type SkipTally, skipTally, type SubtitleSize, syncNotice, episodeDone, trackLabel, unwrap, upNextAt, languageName } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -83,6 +83,8 @@ type Props = {
   episodes?: PlayerEpisodes
   /** The episode after this one, for "Up next". */
   next?: PlayerNext
+  /** Opened by "Up next", the end screen or Skip credits: the controls stay hidden as it starts. */
+  quiet?: boolean
   markers?: PlayerMarkers
   /** Music: the track before this one in the queue. */
   previous?: () => void
@@ -215,7 +217,7 @@ const DUCKED = 0.12
 /** Trackpad pixels per 5 s of scrubbing. */
 const SCRUB_PX = 40
 export default function MediaPlayer(props: Props) {
-  const { item, fileId, download, meta, episodes, next } = props
+  const { item, fileId, download, meta, episodes, next, quiet } = props
   const latestProps = useRef(props)
   latestProps.current = props
   const [server] = useState(() => props.server ?? activeKey())
@@ -250,7 +252,7 @@ export default function MediaPlayer(props: Props) {
   /** Position in the file (seconds), whatever the session's start. */
   const [position, setPosition, positionRef] = useLive(0)
   const [buffered, setBuffered] = useState<{ start: number; end: number }[]>([])
-  const [controlsVisible, setControlsVisible, controlsRef] = useLive(true)
+  const [controlsVisible, setControlsVisible, controlsRef] = useLive(!quiet)
   /** What a touch on the video does, decided as it starts (moving the finger already shows the controls). */
   const tap = useRef<'show' | 'hide' | null>(null)
   const [panel, setPanel, panelRef] = useLive<Panel | null>(null)
@@ -421,12 +423,16 @@ export default function MediaPlayer(props: Props) {
   const skippedRef = useRef<SkipTally | null>(null)
   const skipTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** Until when playing again (after a skip with the controls hidden) leaves them hidden. */
-  const quietUntil = useRef(0)
+  // Until then, the stream opening (or reopened by a skip) doesn't bring up hidden controls.
+  const [quietAtStart] = useState(() => (quiet ? Date.now() + QUIET_MS : 0))
+  const quietUntil = useRef(quietAtStart)
   const capabilities = useRef<Capabilities | null>(null)
   /** The original file failed to decode once: conversions from then on. */
   const convertInstead = useRef(false)
   /** Since when the player can't get data from the server (0: it can); the retries so far; the next one. */
   const troubleSince = useRef(0)
+  /** When the server first failed to answer, in this run of failures (see `outOfReach`). */
+  const unreachableSince = useRef(0)
   const attempt = useRef(0)
   const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** Trying to reach the server again while what was buffered plays: said so, not an error. */
@@ -707,15 +713,20 @@ export default function MediaPlayer(props: Props) {
     return Date.now() - troubleSince.current < GIVE_UP_MS
   }
 
-  /** The server didn't answer: "Reconnecting…" once that has lasted `RECONNECT_SHOWN_MS` (a blip shows the spinner only). */
+  /**
+   * The server didn't answer: "Reconnecting…" once it has failed to answer for `RECONNECT_SHOWN_MS`,
+   * so at least twice in a row (one slow answer shows the spinner only).
+   */
   function outOfReach() {
-    if (troubleSince.current && Date.now() - troubleSince.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
+    unreachableSince.current ||= Date.now()
+    if (Date.now() - unreachableSince.current >= RECONNECT_SHOWN_MS) setReconnecting(true)
   }
 
   /** Stops trying: the error, with Try again; a song in a queue gives way to the next one instead. */
   function giveUp(message: string) {
     clearTimeout(retryTimer.current)
     troubleSince.current = 0
+    unreachableSince.current = 0
     attempt.current = 0
     setReconnecting(false)
     setLoading(false)
@@ -735,6 +746,7 @@ export default function MediaPlayer(props: Props) {
     recordPlayer('recovered', { ms: troubleSince.current ? Date.now() - troubleSince.current : 0, attempts: attempt.current })
     clearTimeout(retryTimer.current)
     troubleSince.current = 0
+    unreachableSince.current = 0
     attempt.current = 0
     setReconnecting(false)
   }
@@ -778,6 +790,7 @@ export default function MediaPlayer(props: Props) {
     if (playingOn) setReconnecting(false)
     const reached = navigator.onLine && (await fetch(absolute('/api/v1/health', server), { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false))
     if (sessionRef.current !== current) return
+    if (reached) unreachableSince.current = 0
     if (!reached) {
       outOfReach()
       retryTimer.current = setTimeout(() => void recoverRef.current(reason, hint), retryDelay(attempt.current++))
@@ -939,7 +952,7 @@ export default function MediaPlayer(props: Props) {
       void open(target)
     }
     group.seeked(target)
-    if (quiet) quietUntil.current = Date.now() + 5000
+    if (quiet) quietUntil.current = Date.now() + QUIET_MS
     else reveal()
   }
 
@@ -1091,6 +1104,7 @@ export default function MediaPlayer(props: Props) {
   /** Try again, after an error: as from scratch (the wait counts anew). */
   function tryAgain() {
     troubleSince.current = 0
+    unreachableSince.current = 0
     attempt.current = 0
     void open(positionRef.current)
   }
@@ -1683,7 +1697,8 @@ export default function MediaPlayer(props: Props) {
       tabIndex={-1}
       onKeyDownCapture={mini ? undefined : onKey}
       onPointerMove={mini ? undefined : reveal}
-      onFocus={mini ? undefined : reveal}
+      // Not the focus landing in a player opened quietly ("Up next").
+      onFocus={mini ? undefined : () => Date.now() > quietUntil.current && reveal()}
     >
       <style>{`video::cue { font-size: ${subtitleSizes[size]}; line-height: 1.35; background: rgb(0 0 0 / 0.65); color: #fff; }`}</style>
       <div className={mini ? 'mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8' : 'contents'}>
