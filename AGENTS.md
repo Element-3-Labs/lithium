@@ -47,7 +47,7 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 ## Dependencies (kept current by agents)
 Agents keep every dependency up to date, without being asked.
 
-- **When**: at the start of a session, when the last check (below) is more than 7 days old; and at once when a security advisory names something we use. Then write today's date here. **Last check: none yet.**
+- **When**: at the start of a session, when the last check (below) is more than 7 days old; and at once when a security advisory names something we use. Then write today's date here. **Last check: 2026-12-24.**
 - **What to check**, in every lockfile:
   - Rust: `Cargo.lock`, `apps/desktop/src-tauri/Cargo.lock`, `apps/server-app/src-tauri/Cargo.lock`. Run `cargo update --dry-run --verbose` (compatible updates, and newer incompatible versions marked "available") and `cargo audit` (advisories).
   - JS: `pnpm outdated -r` and `pnpm audit`; `apps/raycast` on its own (`npm outdated`, `npm audit`).
