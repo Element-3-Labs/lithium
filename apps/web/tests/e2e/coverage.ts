@@ -57,6 +57,7 @@ export const coverage: Record<string, Coverage> = {
   'Crossfade between videos': ['video-crossfade'],
   'One queue for everything': ['queue', 'minimized-video'],
   'Synced lyrics': ['now-playing'],
+  'A cover that feels the beat': ['now-playing-membrane', 'iphone-membrane'],
   'Web radio': ['radio'],
   'Music radios': ['radio'],
   'Start radio': ['radio', 'sonic'],
