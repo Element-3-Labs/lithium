@@ -13,7 +13,7 @@
 
 - [x] 3.1 Add `apps/web/src/lib/membrane.ts` (per-device store in localStorage, off by default). In `MediaPlayer.tsx`, add `!membrane.get()` to the native-HLS condition and pass `audio` (and the iPhone app's native song id) to `NowPlaying` only for `kind === 'track'`. Verify: `pnpm typecheck`
 - [x] 3.2 `components/player/NowPlaying.tsx`: the "React to the music" switch (house `ui/switch`) at the bottom right of the playing cover, shown on hover, focus-within and touch screens with a 200 ms fade, and hidden without a level source. Add the rAF loop that writes the membrane scale to the playing cover only while open and on. Verify: new e2e `apps/web/tests/e2e/now-playing-membrane.mjs` (hover shows the switch; on → the scale varies while playing; pause → it returns to 1; reload → still on; reachable and togglable by keyboard; no switch for a video or while controlling another app) passes with `node tests/e2e/run.mjs now-playing-membrane now-playing now-playing-gestures`
-- [ ] 3.3 Run `/impeccable audit` and `polish` on the switch placement and fix what they find. Verify: the e2e scripts from 3.2 still pass
+- [x] 3.3 Run `/impeccable audit` and `polish` on the switch placement and fix what they find. Verify: the e2e scripts from 3.2 still pass
 
 ## 4. iPhone/iPad app
 

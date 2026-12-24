@@ -259,7 +259,8 @@ function MembraneSwitch() {
       title="React to the music"
     >
       <AudioLines className="size-4" aria-hidden />
-      <Switch data-np="membrane" aria-label="React to the music" checked={on} onCheckedChange={setMembrane} />
+      {/* Over any artwork: a light track and a white thumb read on the dark pill, off as well as on. */}
+      <Switch data-np="membrane" aria-label="React to the music" checked={on} onCheckedChange={setMembrane} className="data-[state=unchecked]:bg-white/30! [&_[data-slot=switch-thumb]]:bg-white!" />
     </label>
   )
 }
