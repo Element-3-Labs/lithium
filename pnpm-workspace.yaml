@@ -3,3 +3,5 @@ packages:
   # A Raycast extension stands alone (npm, its own lockfile): the Raycast Store builds it that way.
   - "!apps/raycast"
   - "packages/*"
+# A release is installed once it is 3 days old (in minutes): a bad or hijacked one is usually pulled by then (AGENTS.md, Dependencies).
+minimumReleaseAge: 4320
