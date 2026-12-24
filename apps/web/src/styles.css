@@ -157,6 +157,9 @@
    * outside or reach the close button: --modal-top/--modal-bottom are the gaps at each edge.
    */
   :root { --modal-top: calc(1.5rem + env(safe-area-inset-top)); --modal-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+  /* Where notes start in a narrow window (components/ui/sonner.tsx): below the status bar, or the Mac app's window buttons. */
+  :root { --toast-top: calc(env(safe-area-inset-top) + 1rem); }
+  :root.mac-app { --toast-top: 2.75rem; }
   /* 10-foot scale for TV (?tv=1). */
   html.tv { font-size: 150%; }
   @media (prefers-reduced-motion: reduce) {

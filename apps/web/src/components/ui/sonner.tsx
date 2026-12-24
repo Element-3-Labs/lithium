@@ -10,6 +10,8 @@ export function Toaster({ className, style, ...props }: ToasterProps) {
   return (
     <Sonner
       theme="dark"
+      // Narrow windows put notes full width along the top: clear of a phone's notch and of the Mac app's window buttons.
+      mobileOffset={{ top: "var(--toast-top)" }}
       className={cn("toaster group", className)}
       style={{
         "--normal-bg": "var(--popover)",

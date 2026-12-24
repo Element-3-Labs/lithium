@@ -3,14 +3,15 @@
 // Settings › Devices shows its version and checks on demand (up to date, a newer version offered in
 // a note, a failed check), About checks too and offers the update in a note and with its own
 // Install and restart button (a spinner on it until the app restarts), and the tray's "Check for Updates…" checks and answers in a note.
-// Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… node tests/e2e/desktop-updates.mjs
-import { chromium } from 'playwright-core'
+// Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… BROWSER=chrome|webkit node tests/e2e/desktop-updates.mjs
+import { chromium, webkit } from 'playwright-core'
 
 const server = process.env.SERVER ?? 'http://localhost:18802'
 const login = await (await fetch(`${server}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: process.env.USER_NAME, password: process.env.USER_PASSWORD }) })).json()
 const health = await (await fetch(`${server}/api/v1/health`)).json()
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+// WebKit is what the desktop app runs in on a Mac.
+const browser = process.env.BROWSER === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext()
 await context.addInitScript(([entry]) => {
   localStorage.setItem('lithium-servers', JSON.stringify([entry]))
@@ -74,6 +75,18 @@ await page.evaluate(() => sessionStorage.setItem('answer', JSON.stringify({ vers
 await page.reload()
 await page.waitForFunction(() => window.__checks >= 1, null, { timeout: 15_000 })
 await noteShown('0.6.0')
+
+step('narrowed to a phone, the note is a whole card on screen, its button inside it, below the Mac window buttons')
+// The window narrowed while the note shows: the app switches to its phone layout under it.
+await page.setViewportSize({ width: 390, height: 844 })
+const narrow = await noteShown('0.6.0')
+const card = await narrow.evaluate((el) => {
+  const box = el.getBoundingClientRect()
+  const button = el.querySelector('button[data-button]').getBoundingClientRect()
+  return { top: box.top, mac: document.documentElement.classList.contains('mac-app'), position: getComputedStyle(el).position, background: getComputedStyle(el).backgroundColor, width: box.width, inside: button.left >= box.left && button.right <= box.right && button.bottom <= box.bottom }
+})
+if (card.position !== 'absolute' || card.background === 'rgba(0, 0, 0, 0)' || card.width < 300 || !card.inside || card.top < (card.mac ? 44 : 16)) throw new Error(`the update note isn't a card on a phone: ${JSON.stringify(card)}`)
+await page.setViewportSize({ width: 1280, height: 720 })
 await page.evaluate(() => sessionStorage.removeItem('answer'))
 
 step('the app checks for updates when it opens, quietly when up to date')
