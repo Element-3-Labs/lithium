@@ -1,5 +1,6 @@
 import AVFoundation
 import MediaPlayer
+import MediaToolbox
 import UIKit
 import WebKit
 import Capacitor
@@ -543,6 +544,81 @@ class OfflinePlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 
+/**
+ * Listens to a song's bass for the full player's cover (web `lib/membrane.ts`): an audio tap that
+ * only reads what plays (a one-pole lowpass at 150 Hz, then the RMS ~60 times a second) and never
+ * changes it. The same code is in the Apple TV app (`apps/appletv/modules/bass-tap`): keep both alike.
+ * shortcut: AVPlayer gives a tap nothing for HLS (converted songs), so those don't move the cover; hearing them would need decoding the stream ourselves.
+ */
+final class BassTap {
+    private let heard: (Float) -> Void
+    private var float = false
+    private var coefficient: Float = 0
+    private var window = 1
+    private var low: Float = 0
+    private var sum: Float = 0
+    private var count = 0
+
+    private init(heard: @escaping (Float) -> Void) { self.heard = heard }
+
+    /** An audio mix that taps `track`, for its item's `audioMix`; nil if the tap can't be made. `heard` runs on the main thread. */
+    static func mix(for track: AVAssetTrack, heard: @escaping (Float) -> Void) -> AVAudioMix? {
+        let listener = Unmanaged.passRetained(BassTap(heard: heard))
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: listener.toOpaque(),
+            init: { _, clientInfo, storage in storage.pointee = clientInfo },
+            finalize: { tap in Unmanaged<BassTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).release() },
+            prepare: { tap, _, format in BassTap.of(tap).prepare(format.pointee) },
+            unprepare: nil,
+            process: { tap, frames, _, buffers, framesOut, flagsOut in
+                // The audio that plays, untouched: it's only read after.
+                guard MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, nil, framesOut) == noErr else { return }
+                BassTap.of(tap).listen(buffers, Int(framesOut.pointee))
+            }
+        )
+        var tap: MTAudioProcessingTap?
+        guard MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &tap) == noErr, let tap else {
+            listener.release()
+            return nil
+        }
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        parameters.audioTapProcessor = tap
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [parameters]
+        return mix
+    }
+
+    private static func of(_ tap: MTAudioProcessingTap) -> BassTap { Unmanaged<BassTap>.fromOpaque(MTAudioProcessingTapGetStorage(tap)).takeUnretainedValue() }
+
+    private func prepare(_ format: AudioStreamBasicDescription) {
+        float = format.mFormatFlags & kAudioFormatFlagIsFloat != 0 && format.mBitsPerChannel == 32
+        let rate = Float(max(format.mSampleRate, 8000))
+        coefficient = 1 - exp(-2 * .pi * 150 / rate)
+        window = max(1, Int(rate / 60))
+    }
+
+    private func listen(_ list: UnsafeMutablePointer<AudioBufferList>, _ frames: Int) {
+        // Not float samples (rare): no level, the cover stays still.
+        guard float, let buffer = UnsafeMutableAudioBufferListPointer(list).first, let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { return }
+        // The first channel is enough for the bass; interleaved or not.
+        let step = max(1, Int(buffer.mNumberChannels))
+        let samples = min(frames * step, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
+        for i in stride(from: 0, to: samples, by: step) {
+            low += coefficient * (data[i] - low)
+            sum += low * low
+            count += 1
+            if count >= window {
+                let level = (sum / Float(count)).squareRoot()
+                sum = 0
+                count = 0
+                let heard = self.heard
+                DispatchQueue.main.async { heard(level) }
+            }
+        }
+    }
+}
+
 /** One song the page loaded (web `playInApp`): its player, and what the page last asked of it. Main thread only. */
 final class Song {
     let id: Int
@@ -578,7 +654,24 @@ final class Song {
         clock = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in self?.tick(time.seconds) }
     }
 
+    /** Which `listen` call is current: a tap still being made for an older one is dropped. */
+    private var listening = 0
+
+    /** Taps the song's bass for `heard` (nil: stops). Nothing changes in what plays. */
+    func listen(_ heard: ((Float) -> Void)?) {
+        listening += 1
+        let asked = listening
+        guard let item = player.currentItem else { return }
+        guard let heard else { return item.audioMix = nil }
+        Task { @MainActor [weak self] in
+            // An HLS stream has no tracks here: nothing to tap.
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first, let self, self.listening == asked, self.player.currentItem === item else { return }
+            item.audioMix = BassTap.mix(for: track, heard: heard)
+        }
+    }
+
     func release() {
+        listen(nil)
         playing = false
         watches.removeAll()
         notes.forEach(NotificationCenter.default.removeObserver)
@@ -674,7 +767,7 @@ final class Song {
 class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NativeAudioPlugin"
     let jsName = "NativeAudio"
-    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop", "startBass", "stopBass"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var songs: [Int: Song] = [:]
     /** The last song asked to play: what the lock screen's Play and Pause act on. */
@@ -717,6 +810,35 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.songs[id]?.release()
             self.songs[id] = Song(id: id, load: load, turn: turn, url: source, muted: muted) { [weak self] song, type, facts in self?.heard(song, type, facts) }
+            // The song listened to loaded again (another song in its element): heard from the start.
+            if id == self.bassOf { self.songs[id]?.listen(self.bassHeard(id)) }
+            call.resolve()
+        }
+    }
+
+    // ---------- the bass, for the full player's cover ----------
+
+    /** The song whose bass the page listens to (one at a time). */
+    private var bassOf: Int?
+
+    private func bassHeard(_ id: Int) -> (Float) -> Void {
+        { [weak self] level in self?.notifyListeners("bass", data: ["id": id, "level": level]) }
+    }
+
+    @objc func startBass(_ call: CAPPluginCall) {
+        guard let id = call.getInt("id") else { return call.reject("an id is needed") }
+        DispatchQueue.main.async {
+            if let was = self.bassOf, was != id { self.songs[was]?.listen(nil) }
+            self.bassOf = id
+            self.songs[id]?.listen(self.bassHeard(id))
+            call.resolve()
+        }
+    }
+
+    @objc func stopBass(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let id = self.bassOf { self.songs[id]?.listen(nil) }
+            self.bassOf = nil
             call.resolve()
         }
     }
@@ -746,6 +868,7 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.songs.values.forEach { $0.release() }
             self.songs = [:]
+            self.bassOf = nil
             self.clearControls()
             call.resolve()
         }

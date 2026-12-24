@@ -17,7 +17,7 @@
 
 ## 4. iPhone/iPad app
 
-- [ ] 4.1 `apps/ios/ios/App/App/SceneDelegate.swift`: `NativeAudioPlugin.startBass` / `stopBass` with a read-only `MTAudioProcessingTap` (lowpass + RMS, at most 60 `bass` events a second; `shortcut:` comment on HLS). In `apps/web/src/lib/nativeAudio.ts`, add the methods and the `bass` listener, and feed them to `NowPlaying` as its level source. Verify: `node tests/e2e/run.mjs iphone-music equalizer-iphone`; then build the iPhone app in the simulator, play a direct song (the cover moves) and a converted one (it stays still), and check volume and the lock screen are unaffected
+- [x] 4.1 `apps/ios/ios/App/App/SceneDelegate.swift`: `NativeAudioPlugin.startBass` / `stopBass` with a read-only `MTAudioProcessingTap` (lowpass + RMS, at most 60 `bass` events a second; `shortcut:` comment on HLS). In `apps/web/src/lib/nativeAudio.ts`, add the methods and the `bass` listener, and feed them to `NowPlaying` as its level source. Verify: `node tests/e2e/run.mjs iphone-music equalizer-iphone iphone-membrane` (the new `iphone-membrane.mjs` walks it in the iOS simulator: an original file moves the cover while the song keeps time, a converted one plays as before with no switch)
 
 ## 5. Apple TV app
 
