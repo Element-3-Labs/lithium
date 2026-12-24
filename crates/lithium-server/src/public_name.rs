@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use hickory_resolver::proto::rr::RData;
 use serde::Serialize;
 use sqlx::SqlitePool;
 use utoipa::ToSchema;
@@ -37,15 +38,19 @@ impl TxtLookup for SystemDns {
     fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Result<Vec<String>>> {
         Box::pin(async move {
             // Built per lookup: lookups are rare, and this picks up network changes.
-            let resolver = hickory_resolver::TokioResolver::builder_tokio()?.build();
+            let resolver = hickory_resolver::TokioResolver::builder_tokio()?.build()?;
             match resolver.txt_lookup(format!("{name}.")).await {
                 Ok(lookup) => Ok(lookup
+                    .answers()
                     .iter()
-                    .map(|txt| {
-                        txt.txt_data()
-                            .iter()
-                            .map(|part| String::from_utf8_lossy(part))
-                            .collect()
+                    .filter_map(|record| match &record.data {
+                        RData::TXT(txt) => Some(
+                            txt.txt_data
+                                .iter()
+                                .map(|part| String::from_utf8_lossy(part))
+                                .collect(),
+                        ),
+                        _ => None,
                     })
                     .collect()),
                 Err(e) if e.is_no_records_found() || e.is_nx_domain() => Ok(Vec::new()),

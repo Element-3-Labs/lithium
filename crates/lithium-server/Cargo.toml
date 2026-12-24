@@ -13,16 +13,18 @@ base64 = "0.23.1"
 chacha20poly1305 = "=0.11.0"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 dirs = "7.0.0"
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 gethostname = "1.1.0"
 hyper = { version = "1.13.0", features = ["server", "client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
-hickory-resolver = "0.25.2"
+hickory-resolver = "0.26.4"
 iroh = "1.5.0"
 # The router's UPnP port forwarding (already built for iroh).
 igd-next = { version = "0.18.0", default-features = false, features = ["aio_tokio"] }
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp"] }
-lettre = { version = "=0.11.25", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+lettre = { version = "=0.11.26", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
+# shortcut: its librqbit-utp 0.7 keeps ringbuf 0.4.8 (RUSTSEC-2026-0293). Only an element whose Drop panics triggers it, and that
+# buffer holds u8. Take the first librqbit that moves to ringbuf >= 0.5.2.
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 libc = "0.2.191"
 lofty = "0.24.0"
