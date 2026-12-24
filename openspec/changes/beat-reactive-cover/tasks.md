@@ -26,7 +26,7 @@
 
 ## 6. Website
 
-- [ ] 6.1 Add a "React to the music" entry to `apps/site/src/data/catalog.ts` and a point to `apps/site/src/content/media/music.yaml`. Verify: `pnpm --filter site build`
+- [x] 6.1 Add a "React to the music" entry to `apps/site/src/data/catalog.ts` and a point to `apps/site/src/content/media/music.yaml`. Verify: `pnpm --filter site build`
 
 ## 7. Integration
 

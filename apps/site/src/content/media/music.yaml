@@ -45,6 +45,7 @@ sections:
       - Lyrics from your files, synced when they have timestamps (.lrc beside the song, or in its tags), or downloaded from LRCLIB when you open them and kept where the library keeps artwork
       - Sleep timer in minutes, at the end of the song or of the album
       - The whole app takes the album's colours while it plays
+      - "React to the music: the cover pulses with the bass like a speaker, on the web, the desktop and phone apps and the Apple TV (not for songs converted on an iPhone or Apple TV)"
   - heading: Radios that never end
     body: A radio plays your own music without end, picked by a few rules. Choose genres, years, favorites or songs you haven't played lately, and turn a dial from familiar to new to you. Or press Start radio on any artist, album or song for more like it.
     points:
