@@ -13,6 +13,7 @@ import Controls from '@/components/player/Controls'
 import MusicBar, { type MusicBarProps } from '@/components/player/MusicBar'
 import NowPlaying from '@/components/player/NowPlaying'
 import { openNowPlaying } from '@/lib/nowPlaying'
+import { membrane } from '@/lib/membrane'
 import { sleepGain, sleepTimer } from '@/lib/sleepTimer'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
@@ -589,8 +590,8 @@ export default function MediaPlayer(props: Props) {
         const id = current.session_id
         void wholeSong(url).then((blob) => blob && sessionRef.current?.session_id === id && (whole.current = { session: id, url: blob }))
       }
-    } else if (preferNativeHls(element) && (appleMobile || (!attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain))) {
-      // (With the equalizer on or a leveling gain, hls.js: Safari's own HLS gives Web Audio silence.)
+    } else if (preferNativeHls(element) && (appleMobile || (!attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain && !membrane.get()))) {
+      // (With the equalizer on, a leveling gain or the cover listening to the bass, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
       element.src = url
       // A converted session starts where it was asked (its time 0): Safari may join it further on.
@@ -1677,7 +1678,7 @@ export default function MediaPlayer(props: Props) {
         <MusicBar {...bar} barRef={root} cardId={songCardId} card={song && <SongCard id={songCardId} {...song} />} onExpand={openNowPlaying}>
           <AudioSlot element={audioElement!} media={mediaProps} />
         </MusicBar>
-        <NowPlaying {...bar} details={song && <SongFacts {...song} bare />} itemId={download ? undefined : item?.id} />
+        <NowPlaying {...bar} details={song && <SongFacts {...song} bare />} itemId={download ? undefined : item?.id} audio={item?.kind === 'track' ? audioElement : null} />
       </>
     )
   }

@@ -5,7 +5,7 @@
  * (a few milliseconds of silence each) and lent out from here.
  */
 
-import { wakeAudio } from '@/lib/equalizer'
+import { setVolume, wakeAudio } from '@/lib/equalizer'
 import { appleMobile } from '@/lib/capabilities'
 import { nativeAudio, playInApp } from '@/lib/nativeAudio'
 import { ignoreWhen, somethingPlays, track, untrack } from '@/lib/onePlaying'
@@ -91,7 +91,7 @@ export function takeAudio(): HTMLAudioElement {
 /** Gives an element back once its song is done (emptied first). */
 export function giveAudio(element: HTMLMediaElement) {
   empty(element)
-  element.volume = 1
+  setVolume(element, 1)
   element.muted = false
   delete element.dataset.fading
   element.hidden = false

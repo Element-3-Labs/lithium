@@ -52,8 +52,11 @@ export function setEqualizer(server: string, eq: Equalizer, onError?: (e: Error)
 
 // ---------- the audio graph ----------
 
-/** `level`: the volume, last: an element routed through Web Audio ignores its own `volume` in WebKit. */
-type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode }
+/**
+ * `level`: the volume, last: an element routed through Web Audio ignores its own `volume` in WebKit.
+ * `bass`: a branch off the filters that only listens (the full player's cover), never heard.
+ */
+type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode; bass?: AnalyserNode }
 let context: AudioContext | null = null
 const chains = new WeakMap<HTMLMediaElement, Chain>()
 
@@ -69,46 +72,89 @@ export function wakeAudio() {
 export const attached = (element: HTMLMediaElement) => chains.has(element)
 
 /**
- * Routes `element` through ten filters (once; it stays routed) and sets its curve, gliding over
- * 50 ms so a change doesn't click. A flat curve leaves an element that was never routed alone.
+ * Routes `element` through ten flat filters (once; it stays routed), sounding as before. Null
+ * where it can't be: no Web Audio, an iPhone or iPad (it stops when the screen locks), or Safari's
+ * own HLS playing (routed, it would go silent).
+ */
+function route(element: HTMLMediaElement): Chain | null {
+  const known = chains.get(element)
+  if (known) return known
+  if (typeof AudioContext === 'undefined' || appleMobile) return null
+  if (element.currentSrc.includes('.m3u8')) return null
+  if (!context) {
+    context = new AudioContext()
+    // Interrupted (sleep, another output): back as soon as the system lets it; when it refuses,
+    // the state doesn't change, so this doesn't loop.
+    context.addEventListener('statechange', wakeAudio)
+  }
+  // Whatever starts it (a click, a media key, the next song), playing wakes the audio.
+  element.addEventListener('play', wakeAudio)
+  const source = context.createMediaElementSource(element)
+  const preamp = context.createGain()
+  const filters = BANDS.map((frequency, i) => {
+    const filter = context!.createBiquadFilter()
+    filter.type = i === 0 ? 'lowshelf' : i === BANDS.length - 1 ? 'highshelf' : 'peaking'
+    filter.frequency.value = frequency
+    filter.Q.value = 1.41
+    filter.gain.value = 0
+    return filter
+  })
+  source.connect(preamp)
+  const level = context.createGain()
+  level.gain.value = element.muted ? 0 : element.volume
+  element.volume = 1
+  filters.reduce<AudioNode>((from, to) => (from.connect(to), to), preamp).connect(level)
+  level.connect(context.destination)
+  const chain: Chain = { preamp, filters, level }
+  chains.set(element, chain)
+  wakeAudio()
+  return chain
+}
+
+/**
+ * Sets `element`'s curve, gliding over 50 ms so a change doesn't click, routing it first. A flat
+ * curve leaves an element that was never routed alone.
  */
 export function applyCurve(element: HTMLMediaElement, curve: Curve) {
-  let chain = chains.get(element)
-  if (!chain) {
-    if (isFlat(curve)) return
-    if (typeof AudioContext === 'undefined' || appleMobile) return
-    // Playing Safari's own HLS: routed, it would go silent. Its next song gets the curve.
-    if (element.currentSrc.includes('.m3u8')) return
-    if (!context) {
-      context = new AudioContext()
-      // Interrupted (sleep, another output): back as soon as the system lets it; when it refuses,
-      // the state doesn't change, so this doesn't loop.
-      context.addEventListener('statechange', wakeAudio)
-    }
-    // Whatever starts it (a click, a media key, the next song), playing wakes the audio.
-    element.addEventListener('play', wakeAudio)
-    const source = context.createMediaElementSource(element)
-    const preamp = context.createGain()
-    const filters = BANDS.map((frequency, i) => {
-      const filter = context!.createBiquadFilter()
-      filter.type = i === 0 ? 'lowshelf' : i === BANDS.length - 1 ? 'highshelf' : 'peaking'
-      filter.frequency.value = frequency
-      filter.Q.value = 1.41
-      return filter
-    })
-    source.connect(preamp)
-    const level = context.createGain()
-    level.gain.value = element.muted ? 0 : element.volume
-    element.volume = 1
-    filters.reduce<AudioNode>((from, to) => (from.connect(to), to), preamp).connect(level)
-    level.connect(context.destination)
-    chain = { preamp, filters, level }
-    chains.set(element, chain)
-    wakeAudio()
-  }
+  if (!chains.has(element) && isFlat(curve)) return
+  const chain = route(element)
+  if (!chain) return
   const now = context!.currentTime
   chain.preamp.gain.setTargetAtTime(10 ** (curve.preamp / 20), now, 0.015)
   chain.filters.forEach((filter, i) => filter.gain.setTargetAtTime(curve.bands[i] ?? 0, now, 0.015))
+}
+
+/**
+ * Starts listening to `element`'s bass for the full player's cover (routing it, flat, if the
+ * equalizer hasn't). False where it can't be heard (see `route`). What plays doesn't change: the
+ * branch ends in an analyser, not the speakers.
+ */
+export function listenBass(element: HTMLMediaElement): boolean {
+  const chain = route(element)
+  if (!chain) return false
+  if (!chain.bass) {
+    const lowpass = context!.createBiquadFilter()
+    lowpass.type = 'lowpass'
+    lowpass.frequency.value = 150
+    lowpass.Q.value = 0.7
+    chain.bass = context!.createAnalyser()
+    chain.bass.fftSize = 1024
+    // Before the volume: turning it down doesn't calm the cover.
+    chain.filters.at(-1)!.connect(lowpass)
+    lowpass.connect(chain.bass)
+  }
+  return true
+}
+
+const samples = new Float32Array(1024)
+/** The bass playing in `element` now (RMS, 0 to about 1); null when nothing listens to it. */
+export function bassLevel(element: HTMLMediaElement): number | null {
+  const bass = chains.get(element)?.bass
+  if (!bass) return null
+  bass.getFloatTimeDomainData(samples)
+  let sum = 0
+  for (const sample of samples) sum += sample * sample
+  return Math.sqrt(sum / samples.length)
 }
 
 /**
@@ -120,4 +166,18 @@ export function setLevel(element: HTMLMediaElement, volume: number): boolean {
   if (!chain || !context) return false
   chain.level.gain.setTargetAtTime(volume, context.currentTime, 0.03)
   return true
+}
+
+/** `element`'s volume (0 to 1): its chain's when routed, its own otherwise. */
+export function volumeOf(element: HTMLMediaElement): number {
+  const chain = chains.get(element)
+  return chain ? chain.level.gain.value : element.volume
+}
+
+/** Sets `element`'s volume right away (a fade's steps): through its chain when routed, as WebKit ignores its own there. */
+export function setVolume(element: HTMLMediaElement, volume: number) {
+  const chain = chains.get(element)
+  if (!chain) return void (element.volume = volume)
+  chain.level.gain.value = volume
+  element.volume = 1
 }

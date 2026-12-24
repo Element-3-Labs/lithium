@@ -36,7 +36,12 @@ export type AudioPort = Pick<AndroidSessionPlugin, 'update' | 'stop'> & {
   release(options: { id: number }): Promise<void>
   /** Lets every song go: the page starts over. */
   reset(): Promise<void>
-  addListener: AndroidSessionPlugin['addListener'] & ((event: 'audio', listener: (event: AudioEvent) => void) => Promise<PluginListenerHandle>)
+  /** Starts sending song `id`'s bass (`bass` events), from its next load on too; one song at a time. */
+  startBass(options: { id: number }): Promise<void>
+  stopBass(): Promise<void>
+  addListener: AndroidSessionPlugin['addListener'] &
+    ((event: 'audio', listener: (event: AudioEvent) => void) => Promise<PluginListenerHandle>) &
+    ((event: 'bass', listener: (event: { id: number; level: number }) => void) => Promise<PluginListenerHandle>)
 }
 
 /** The app's own audio, in the iPhone and iPad app only. */
@@ -45,11 +50,34 @@ export const nativeAudio: AudioPort | null =
 
 const listeners = new Map<number, (event: AudioEvent) => void>()
 let last = 0
+/** Each element playing in the app, by its song id there. */
+const ids = new WeakMap<HTMLMediaElement, number>()
+/** The bass of the song listened to (see `nativeBass`), and when it came. */
+let bass = { id: 0, level: 0, at: 0 }
 
 if (nativeAudio) {
   void nativeAudio.reset()
   void nativeAudio.addListener('audio', (event) => listeners.get(event.id)?.(event))
+  void nativeAudio.addListener('bass', ({ id, level }) => void (bass = { id, level, at: performance.now() }))
 }
+
+/**
+ * Listens to the bass of `element` playing in the app (the full player's cover): its level now, or
+ * null while none comes. Null when it isn't played by the app, or streams as HLS: AVPlayer gives
+ * its audio tap nothing then.
+ */
+export function nativeBass(element: HTMLMediaElement, port = nativeAudio): { level: () => number | null; stop: () => void } | null {
+  const id = ids.get(element)
+  if (!port || !id || !canHearNative(element)) return null
+  void port.startBass({ id }).catch(() => {})
+  return {
+    // Stale after a quarter of a second (paused, or a song the tap can't hear).
+    level: () => (bass.id === id && performance.now() - bass.at < 250 ? bass.level : null),
+    stop: () => void port.stopBass().catch(() => {}),
+  }
+}
+/** Whether the app can hear `element`'s bass (it plays it, not as HLS). */
+export const canHearNative = (element: HTMLMediaElement) => ids.has(element) && !element.src.includes('.m3u8')
 
 const ranges = (end: number): TimeRanges => ({ length: end > 0 ? 1 : 0, start: () => 0, end: () => end })
 
@@ -61,6 +89,7 @@ const ranges = (end: number): TimeRanges => ({ length: end > 0 ? 1 : 0, start: (
 export function playInApp(element: HTMLAudioElement, port = nativeAudio): HTMLAudioElement {
   if (!port) return element
   const id = ++last
+  ids.set(element, id)
   let src = ''
   let load = 0
   let turn = 0

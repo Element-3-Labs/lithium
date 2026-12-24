@@ -7,6 +7,8 @@ const tick = () => new Promise((resolve) => setTimeout(resolve))
 describe('a song played by the app', () => {
   let sent: string[]
   let say: (event: Partial<AudioEvent>) => void
+  let bass: (event: { id: number; level: number }) => void
+  let nativeBass: typeof import('./nativeAudio').nativeBass
   let element: HTMLAudioElement
   let events: string[]
   beforeEach(async () => {
@@ -14,12 +16,15 @@ describe('a song played by the app', () => {
     vi.resetModules()
     const port = new Proxy({} as AudioPort, {
       get: (_, name: string) => async (options: unknown, listener?: (event: AudioEvent) => void) => {
-        if (name === 'addListener') say = (event) => listener!({ id: 1, load: 1, turn: 0, type: 'time', ...event })
+        if (name === 'addListener' && options === 'bass') bass = listener as never
+        else if (name === 'addListener') say = (event) => listener!({ id: 1, load: 1, turn: 0, type: 'time', ...event })
         else sent.push(`${name} ${JSON.stringify(options) ?? ''}`)
       },
     })
     window.lithiumShell = { platform: 'ios', tv: false, audio: port }
-    const { playInApp } = await import('./nativeAudio')
+    const module = await import('./nativeAudio')
+    const { playInApp } = module
+    nativeBass = module.nativeBass
     element = playInApp(new Audio())
     sent = []
     events = []
@@ -74,5 +79,24 @@ describe('a song played by the app', () => {
     element.removeAttribute('src')
     element.load()
     expect(sent.at(-1)).toBe('release {"id":1}')
+  })
+
+  it('listens to a song’s bass while asked, not an HLS one', async () => {
+    element.src = '/a.mp3'
+    const hearing = nativeBass(element)!
+    await tick()
+    expect(sent).toContain('startBass {"id":1}')
+    expect(hearing.level()).toBeNull()
+    bass({ id: 1, level: 0.3 })
+    expect(hearing.level()).toBe(0.3)
+    // Another song's bass isn't this one's.
+    bass({ id: 2, level: 0.9 })
+    expect(hearing.level()).toBeNull()
+    hearing.stop()
+    await tick()
+    expect(sent.at(-1)).toBe('stopBass ')
+    element.src = '/b.m3u8'
+    expect(nativeBass(element)).toBeNull()
+    expect(nativeBass(new Audio())).toBeNull()
   })
 })

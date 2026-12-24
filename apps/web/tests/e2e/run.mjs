@@ -344,6 +344,7 @@ const SCRIPTS = {
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'now-playing': golden1,
   'now-playing-gestures': golden1,
+  'now-playing-membrane': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   offline: golden1,
   'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   // MusicBrainz and the Cover Art Archive are the script's own stand-in.

@@ -1,16 +1,18 @@
-import { formatDuration, SLEEP_MINUTES } from '@lithium/core'
+import { createMembrane, formatDuration, SLEEP_MINUTES } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
+import { AudioLines, ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
+import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
 import { type Entry, entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
@@ -34,6 +36,7 @@ export default function NowPlaying(
     /** The song's facts (format, genres, equalizer). */ details?: ReactNode
     /** The library song, for its lyrics. */ itemId?: number
     /** Another app's queue, while this one controls it: its covers, no sleep timer, and the bar's top line. */ remote?: { items: Entry[]; index: number }
+    /** The song's element, for its cover to move with the bass: music played here only. */ audio?: HTMLMediaElement | null
   },
 ) {
   // Only the player of what plays now: this app's, or the controlled app's (both are drawn).
@@ -107,12 +110,13 @@ export default function NowPlaying(
                   )}
                 </div>
               ) : (
-                <div data-drag="cover" className="relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
+                <div data-drag="cover" className="group/cover relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
                   <div ref={strip} className="group/strip absolute inset-0">
                     {props.onPrevious && <Cover {...coverAt(previousAt)} className="-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
-                    <Cover server={server} poster={poster} />
+                    {props.audio && canHearBass(props.audio) ? <MembraneCover server={server} poster={poster} audio={props.audio} playing={!paused} /> : <Cover server={server} poster={poster} />}
                     {props.onNext && <Cover {...coverAt(nextAt)} className="translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
                   </div>
+                  {props.audio && canHearBass(props.audio) && <MembraneSwitch />}
                 </div>
               )}
               <div className="flex min-w-0 flex-col gap-5 short:gap-3">
@@ -201,15 +205,64 @@ export default function NowPlaying(
  * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
  * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
  */
-function Cover({ server, poster, className }: { server?: string; poster?: string | null; className?: string }) {
+function Cover({ server, poster, className, ref }: { server?: string; poster?: string | null; className?: string; ref?: RefObject<HTMLDivElement | null> }) {
   return (
-    <div className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
+    <div ref={ref} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
       <Music className="size-16 text-muted-foreground" aria-hidden="true" />
       {poster && <ServerImg server={server} src={poster} width={640} alt="" className="absolute inset-0 size-full object-cover" />}
     </div>
   )
 }
 
+/**
+ * The playing song's cover, moving like a loudspeaker membrane with its bass while "React to the
+ * music" is on (`createMembrane`: a spring, so it punches and settles, never jitters). It eases in
+ * and out when turned on or off, paused or played. Frames run only while it moves.
+ */
+function MembraneCover({ server, poster, audio, playing }: { server?: string; poster?: string | null; audio: HTMLMediaElement; playing: boolean }) {
+  const on = membrane.use()
+  const cover = useRef<HTMLDivElement>(null)
+  const [motion] = useState(createMembrane)
+  const hearing = useRef<ReturnType<typeof hearBass>>(null)
+  useEffect(() => {
+    const element = cover.current
+    if (!element) return
+    if (on) hearing.current ??= hearBass(audio)
+    let frame = 0
+    let last = performance.now()
+    const tick = (now: number) => {
+      const scale = motion.step(hearing.current?.level() ?? null, (now - last) / 1000, on && playing)
+      last = now
+      element.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(4)})`
+      // At rest, off or paused: no frames until that changes.
+      if ((!on || !playing) && Math.abs(scale - 1) < 1e-4) {
+        element.style.transform = ''
+        if (!on) (hearing.current?.stop(), (hearing.current = null))
+        return
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [on, playing, audio, motion])
+  // Gone (closed, the lyrics in its place, the next song): the app stops listening.
+  useEffect(() => () => (hearing.current?.stop(), void (hearing.current = null)), [])
+  return <Cover ref={cover} server={server} poster={poster} className="will-change-transform" />
+}
+
+/** "React to the music", at the cover's bottom right: shown on hover or focus (always on a touch screen). */
+function MembraneSwitch() {
+  const on = membrane.use()
+  return (
+    <label
+      className="absolute right-3 bottom-3 flex cursor-pointer items-center gap-2 rounded-full bg-black/55 py-1.5 pr-1.5 pl-2.5 text-white opacity-0 backdrop-blur transition-opacity duration-200 group-hover/cover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+      title="React to the music"
+    >
+      <AudioLines className="size-4" aria-hidden />
+      <Switch data-np="membrane" aria-label="React to the music" checked={on} onCheckedChange={setMembrane} />
+    </label>
+  )
+}
 
 /**
  * Down held (a key, a remote's ▼) puts the player away, as a swipe down does; a short press still
