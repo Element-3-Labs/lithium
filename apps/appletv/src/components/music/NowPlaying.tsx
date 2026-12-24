@@ -1,18 +1,20 @@
 import type { Schemas } from '@lithium/api-client'
-import { audioDetails, audioFormat, type Choice, currentLine, type Curve, formatDuration, MAX_GAIN, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
+import { audioDetails, audioFormat, type Choice, createMembrane, currentLine, type Curve, formatDuration, MAX_GAIN, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
 import { flatten } from '@lithium/tokens'
-import { ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
+import { AudioLines, ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
 import { router } from 'expo-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
-import Animated, { Easing, SlideInDown, SlideOutDown } from 'react-native-reanimated'
+import Animated, { Easing, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
+import { Switch } from '@/components/Switch'
 import { MenuItem } from '@/components/ItemMenu'
 import { IconButton, OtherAppsButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { Button } from '@/components/ui'
 import { useTheme } from '@/lib/artwork'
+import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { useMenuKey } from '@/lib/menuKey'
 import { nowPlaying, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
@@ -116,9 +118,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
                 )}
               </View>
             ) : (
-              <View style={{ borderRadius: radius.xl, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
-                <Cover poster={poster} size={cover} rounded={radius.xl} />
-              </View>
+              // A converted song (HLS) can't be tapped: no switch, as on the web.
+              <MembraneCover poster={poster} size={cover} playing={!paused} hearable={canHearBass && !props.converted} />
             )}
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
@@ -167,6 +168,67 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
       </TVFocusGuideView>
       {sleepMenu && <SleepMenu onClose={() => setSleepMenu(false)} />}
     </Animated.View>
+  )
+}
+
+/**
+ * The cover, moving like a loudspeaker membrane with the song's bass while "React to the music" is on
+ * (web MembraneCover: `createMembrane`'s spring, easing in and out). Its toggle sits at the cover's
+ * bottom right, dim until the remote reaches it.
+ */
+function MembraneCover({ poster, size, playing, hearable }: { poster?: string | null; size: number; playing: boolean; hearable: boolean }) {
+  const on = membrane.use() && hearable
+  const scale = useSharedValue(1)
+  const [motion] = useState(createMembrane)
+  useEffect(() => {
+    let level: number | null = null
+    let at = 0
+    const stop = on ? hearBass((heard) => ((level = heard), (at = Date.now()))) : () => {}
+    let frame = 0
+    let last = Date.now()
+    const tick = () => {
+      const now = Date.now()
+      // No bass for a quarter of a second (paused, a song the tap can't hear): none.
+      const value = motion.step(now - at < 250 ? level : null, (now - last) / 1000, on && playing)
+      last = now
+      scale.value = value
+      // At rest, off or paused: no frames until that changes.
+      if ((!on || !playing) && Math.abs(value - 1) < 1e-4) return void (scale.value = 1)
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => (cancelAnimationFrame(frame), stop())
+  }, [on, playing, motion, scale])
+  const moving = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
+  return (
+    <View>
+      <Animated.View style={[{ borderRadius: radius.xl, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }, moving]}>
+        <Cover poster={poster} size={size} rounded={radius.xl} />
+      </Animated.View>
+      {hearable && <MembraneToggle />}
+    </View>
+  )
+}
+
+/** "React to the music" (web MembraneSwitch): a pill with the wave and the switch, OK toggles it. */
+function MembraneToggle() {
+  const on = membrane.use()
+  return (
+    <Focusable
+      accessibilityRole="switch"
+      accessibilityLabel="React to the music"
+      accessibilityState={{ checked: on }}
+      radius={9999}
+      onPress={() => setMembrane(!on)}
+      style={{ position: 'absolute', right: space[3], bottom: space[3] }}
+    >
+      {({ focused }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.55)', paddingVertical: space[1.5], paddingLeft: space[2.5], paddingRight: space[1.5], opacity: focused ? 1 : 0.45 }}>
+          <AudioLines size={px(16)} color="#fff" />
+          <Switch on={on} />
+        </View>
+      )}
+    </Focusable>
   )
 }
 

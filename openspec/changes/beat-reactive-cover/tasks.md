@@ -21,7 +21,7 @@
 
 ## 5. Apple TV app
 
-- [ ] 5.1 Add the local Expo module `apps/appletv/modules/bass-tap` (an `RNVAVPlayerPlugin` that taps each player's current item while JS observes; an `onBass` event). Verify: `npx expo prebuild` and the tvOS simulator build succeed
+- [x] 5.1 Add the local Expo module `apps/appletv/modules/bass-tap` (an `RNVAVPlayerPlugin` that taps each player's current item while JS observes; an `onBass` event). Verify: `npx expo prebuild` and the tvOS simulator build succeed
 - [ ] 5.2 `apps/appletv/src/components/music/NowPlaying.tsx`: an `Animated.View` cover driven by `createMembrane()` from `onBass`, and a focusable house `Switch` at the bottom right of the cover (dim until focused), stored per device like `src/lib/navSound.ts`. Verify: `pnpm typecheck`; in the tvOS simulator, driven by app commands, toggle with the remote: the cover moves with a direct song, stays still with a converted one, and playback is unchanged
 
 ## 6. Website
