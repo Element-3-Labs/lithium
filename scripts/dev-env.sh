@@ -295,8 +295,8 @@ setup_tools() {
     'xcodebuild -downloadPlatform iOS && xcodebuild -downloadPlatform tvOS'
   step "Rust (rustup)" 'command -v rustup' \
     'curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y'
-  step "cargo-nextest and cargo-sweep" 'cargo nextest --version && cargo sweep --version' \
-    'cargo install cargo-nextest cargo-sweep --locked'
+  step "cargo-nextest, cargo-sweep and cargo-audit" 'cargo nextest --version && cargo sweep --version && cargo audit --version' \
+    'cargo install cargo-nextest cargo-sweep cargo-audit --locked'
   step "Node 22 or later" 'node -e "process.exit(+(process.versions.node.split(\".\")[0] < 22))"' 'brew install node'
   step "Global npm tools (${NPM_GLOBALS[*]%%:*})" npm_ok npm_install
   step "Android SDK (accepts the Android SDK licenses)" android_ok android_install

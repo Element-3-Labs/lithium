@@ -44,6 +44,24 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
 - **Dev environment migration** (`scripts/dev-env.sh`, `scripts/Brewfile`, CONTRIBUTING.md): keep it complete, so a new Mac gets a working setup in one step. When a change adds a tool, SDK, app or global CLI the project needs, add it to `setup_tools` or the Brewfile. When it adds a file outside git that the dev setup needs (an env file, a key, a token, a data folder, a setting), add it to the lists at the top of the script. Remove what stops being needed. Never print or commit what the archive holds.
 - **At the end of a task**: stop what you started, and say what still runs and why.
 
+## Dependencies (kept current by agents)
+Agents keep every dependency up to date, without being asked.
+
+- **When**: at the start of a session, when the last check (below) is more than 7 days old; and at once when a security advisory names something we use. Then write today's date here. **Last check: none yet.**
+- **What to check**, in every lockfile:
+  - Rust: `Cargo.lock`, `apps/desktop/src-tauri/Cargo.lock`, `apps/server-app/src-tauri/Cargo.lock`. Run `cargo update --dry-run --verbose` (compatible updates, and newer incompatible versions marked "available") and `cargo audit` (advisories).
+  - JS: `pnpm outdated -r` and `pnpm audit`; `apps/raycast` on its own (`npm outdated`, `npm audit`).
+  - Platforms: `npx expo install --check` in `apps/appletv` (Expo pins versions to its SDK: an SDK upgrade is one change on its own); Capacitor and Gradle in `apps/android`; Tauri's crates and `@tauri-apps/*` packages move together.
+  - Toolchains and CI: `rust-toolchain.toml`, `packageManager` in `package.json`, the actions in `.github/workflows/`.
+- **How to update**:
+  - Security fixes: right away, whatever version jump they need.
+  - Patches and minors: batched, one `chore(deps):` commit per ecosystem (Rust, JS, each platform). Take a release once it is 3 days old (a bad or hijacked release is usually pulled by then), except for a security fix.
+  - Majors: one at a time, each in its own commit, after reading its changelog or migration guide. A major that changes what people see or do starts as an OpenSpec change, like any behavior change.
+  - Versions pinned with `=` (e.g. `objc2-app-kit`, `tract-onnx`) stay pinned until their reason is gone: find it (`git log -S`) before moving them.
+  - A dependency that can't be updated yet (breaks a build, needs work) stays where it is: say why in the report, and add a `shortcut:` comment next to it if it stays behind for a while.
+- **Verify** before committing: the pre-commit checks, plus the e2e scripts of what the update touches (all of them for what every page uses: React, Vite, Tailwind, Radix, Sonner, the router). A platform dependency also needs its app built: Tauri → the desktop app, Capacitor → Android, Expo → the Apple TV simulator.
+- **Report** what moved, what stayed behind and why. Deploy only when asked.
+
 ## Code principles (ponytail)
 - Write the least code the task needs. No speculative abstractions, no unused options.
 - Never cut validation, error handling, security or accessibility to save lines.
