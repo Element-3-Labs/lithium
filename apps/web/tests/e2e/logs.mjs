@@ -131,10 +131,13 @@ try {
   step('signed out, the logs are refused; the owner’s token reads them')
   const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alex', password: 'a long password' }) })
   const { token } = await login.json()
+  // Each body is read: an unread one keeps its socket, and node, alive after the script ends.
   const anonymous = await fetch(`${base}/api/v1/server/logs`)
+  await anonymous.text()
   if (anonymous.status !== 401) throw new Error(`signed out: ${anonymous.status}`)
   const owner = await fetch(`${base}/api/v1/server/logs?after=0`, { headers: { authorization: `Bearer ${token}` } })
   if (!owner.ok) throw new Error(`owner: ${owner.status}`)
+  if (!(await owner.json()).some((l) => l.message === 'library watchers ready')) throw new Error('the owner’s lines lack the server’s start')
 
   step('in TV mode, the page starts on the day choice')
   const tv = await context.newPage()
