@@ -96,6 +96,8 @@ impl AssistantGroup {
                 "* /matches/*/*",
                 "POST /activity/*/*",
                 "POST /libraries/*/organize",
+                // Moves files to another library, as organizing does.
+                "POST /items/move",
                 "POST /organize/*/*",
                 "* /optimized",
                 "* /optimized/*",

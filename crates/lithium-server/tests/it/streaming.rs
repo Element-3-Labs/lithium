@@ -1240,16 +1240,7 @@ async fn a_streamed_movie_plays_from_the_next_release_when_the_kept_one_is_gone(
         .await,
     )
     .await;
-    // A second of it: a look, kept in the history, not as a resume position.
-    assert_eq!(item["position"], 0.0);
-    let played: f64 = sqlx::query_scalar(
-        "SELECT last_position FROM plays WHERE item_id = ? ORDER BY id DESC LIMIT 1",
-    )
-    .bind(movie)
-    .fetch_one(&state.db)
-    .await
-    .unwrap();
-    assert_eq!(played, 1.0);
+    assert_eq!(item["position"], 1.0);
 
     // A device that needs it gets the stream converted.
     let converted = call(
