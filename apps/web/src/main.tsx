@@ -12,6 +12,7 @@ import { installSmoothScroll } from './lib/smoothScroll'
 import { installFloatingUi } from './lib/floatingUi'
 import { installPageMemory } from './lib/remember'
 import { installCar } from './lib/car'
+import { connectLocalNetwork } from './lib/localNetwork'
 import { installOpenLinks } from './lib/openLink'
 import { installHome } from './lib/homeAddress'
 import '@fontsource/space-grotesk/500.css'
@@ -45,6 +46,8 @@ installBleedDim()
 installSmoothScroll()
 installFloatingUi()
 installPageMemory(router)
+// Android 17: the local network permission, asked when first needed (lib/localNetwork.ts).
+connectLocalNetwork()
 installCar()
 installOpenLinks((to) => void router.navigate(to))
 installHome()

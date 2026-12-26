@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import logo from '@/assets/logo.png'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import LocalNetworkExplanation from '@/components/LocalNetworkExplanation'
 import { Toaster } from '@/components/ui/sonner'
 
 export default function BareLayout({ children }: { children: ReactNode }) {
@@ -10,6 +11,7 @@ export default function BareLayout({ children }: { children: ReactNode }) {
       <img src={logo} alt="Lithium" className="size-16" />
       {children}
       <Toaster richColors position="top-right" />
+      <LocalNetworkExplanation />
     </div>
   )
 }

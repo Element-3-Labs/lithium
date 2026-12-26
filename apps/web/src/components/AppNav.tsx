@@ -83,7 +83,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
           {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
         </span>
         {isDown(library.server) ? (
-          <SideHint icon={<Unplug className="size-4 text-muted-foreground" aria-hidden="true" />} title={downText(serverName(library.server))} lines={said[library.server] ? [said[library.server]!] : []} spoken={[downText(serverName(library.server)), said[library.server] ?? '']} />
+          <SideHint icon={<Unplug className="size-4 text-muted-foreground" aria-hidden="true" />} title={downText(serverName(library.server), library.server)} lines={said[library.server] ? [said[library.server]!] : []} spoken={[downText(serverName(library.server), library.server), said[library.server] ?? '']} />
         ) : (
           // What a server is busy with is for the people who run it (owner and admins).
           activity(library) &&

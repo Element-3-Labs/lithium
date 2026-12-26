@@ -1,6 +1,7 @@
 import { registerPlugin } from '@capacitor/core'
 import { deviceName, shell } from './connection'
 import type { LinkedServer } from './link'
+import { localNetwork } from './localNetwork'
 
 /** Another Lithium app, or a server, found on the home network. */
 export type Found = { name: string; url: string; key?: string | null }
@@ -9,7 +10,10 @@ export type NearbyState = { device: string; address?: string | null; apps: Found
 /** Another device asking for this device's servers. */
 export type NearbyRequest = { id: number; device: string; code: string }
 
-type Backend = {
+/** Nearby devices, from the app (desktop: nearby.rs; Android: NearbyPlugin.java), or a test's stand-in on `window.lithiumShell`. */
+export type NearbyPort = {
+  /** Starts announcing and looking, once the app may use the local network (Android 17 asks first). */
+  start(): Promise<void>
   state(): Promise<NearbyState>
   setOffer(servers: string[]): Promise<void>
   /** `false` when the request is no longer waiting (expired): nothing was sent. */
@@ -20,9 +24,10 @@ type Backend = {
 }
 
 /** The desktop app (Rust, `nearby.rs`). */
-function desktop(): Backend {
+function desktop(): NearbyPort {
   const invoke = async <T,>(command: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(command, args)
   return {
+    start: async () => {},
     state: () => invoke<NearbyState>('nearby_state'),
     setOffer: (servers) => invoke('nearby_set_offer', { servers }),
     answer: (id, bundle) => invoke<boolean>('nearby_answer', { id, bundle }),
@@ -32,8 +37,9 @@ function desktop(): Backend {
 }
 
 /** The Android app (`NearbyPlugin.java`). */
-function android(): Backend {
+function android(): NearbyPort {
   type Plugin = {
+    start(): Promise<void>
     state(): Promise<NearbyState>
     setOffer(options: { servers: string[] }): Promise<void>
     answer(options: { id: number; bundle?: { servers: LinkedServer[] } }): Promise<{ ok: boolean }>
@@ -42,6 +48,7 @@ function android(): Backend {
   }
   const plugin = registerPlugin<Plugin>('Nearby')
   return {
+    start: () => plugin.start(),
     state: () => plugin.state(),
     setOffer: (servers) => plugin.setOffer({ servers }),
     answer: async (id, bundle) => (await plugin.answer(bundle ? { id, bundle } : { id })).ok,
@@ -56,9 +63,12 @@ function android(): Backend {
   }
 }
 
-const platform = shell()?.platform
+const here = shell()
 /** Nearby devices, in the desktop and Android apps only (browsers can't use the local network this way). */
-export const nearby: Backend | null = platform === 'desktop' ? desktop() : platform === 'android' ? android() : null
+export const nearby: NearbyPort | null = here?.nearby ?? (here?.platform === 'desktop' ? desktop() : here?.platform === 'android' ? android() : null)
+
+// Android 17: announcing and looking start once the app may use the local network, however it was allowed.
+if (nearby) localNetwork.subscribe(() => localNetwork.get() === 'granted' && void nearby!.start().catch(() => {}))
 
 /** The server names another app offers (names only). */
 export async function offerOf(app: Found): Promise<string[]> {

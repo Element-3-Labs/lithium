@@ -327,6 +327,7 @@ const SCRIPTS = {
   'plex-sync': golden1,
   'plex-import': { servers: ['golden'], serverEnv: () => ({ LITHIUM_PLEX_TV: standIn }), env: () => ({ PLEX_PORT: new URL(standIn).port }) },
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
+  'local-network': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'desktop-updates': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'discord-presence': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, LIBRARY: 'Music' }) },
   // The script stops its server, at the end.

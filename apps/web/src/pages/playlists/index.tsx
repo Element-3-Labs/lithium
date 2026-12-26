@@ -83,7 +83,7 @@ export default function Page() {
                     <Link to={playlistPath(server.key, p.id)} data-media className="group flex flex-col gap-3 rounded-lg outline-none">
                       <span className="relative block rounded-lg transition-transform group-hover:scale-[1.03] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid">
                         <PlaylistCover server={server.key} covers={p.covers} kind={p.kind} className={cn('w-full shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]', down && 'opacity-50 grayscale')} />
-                        {down && <UnplugMark label={downText(server.name)} />}
+                        {down && <UnplugMark label={downText(server.name, server.key)} />}
                         {p.unseen > 0 && <span className="absolute top-2 right-2 rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">{p.unseen} new</span>}
                       </span>
                       <span className="min-w-0 px-0.5">
@@ -99,7 +99,7 @@ export default function Page() {
                 ))}
               </ul>
             ) : (
-              <p className="text-muted-foreground">{down ? `${downText(server.name)}.` : query ? 'No playlist by that name.' : tab === 'shared' ? 'Nobody shares a playlist with you yet.' : 'No playlists yet.'}</p>
+              <p className="text-muted-foreground">{down ? `${downText(server.name, server.key)}.` : query ? 'No playlist by that name.' : tab === 'shared' ? 'Nobody shares a playlist with you yet.' : 'No playlists yet.'}</p>
             )}
           </section>
         )

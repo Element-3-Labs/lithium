@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiClient, createClient, normalizeAddress } from '@lithium/core'
 import { recordRequest } from './diagnosticsLog'
+import { ensureLocalNetwork, isLocalAddress, localNetwork } from './localNetwork'
 import { markReachable } from './reachability'
 import { createStore } from './store'
 
@@ -128,17 +129,30 @@ const reportingFetch =
   (input, init) => {
     const server = servers.get().find((s) => s.key === key)
     if (server?.disabled) return Promise.reject(new Error(`${server.name || 'This server'} is turned off on this device.`))
-    return pageFetch(input, init).then(
-      (response) => {
-        markReachable(key, true)
-        return response
-      },
-      (e: unknown) => {
-        if (!(e instanceof DOMException && e.name === 'AbortError')) markReachable(key, false)
-        return Promise.reject(e)
-      },
-    )
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    // Android 17: a server at home is reached once the app may use the local network (asked the first time).
+    const allowed = isLocalAddress(url) ? ensureLocalNetwork() : Promise.resolve(true)
+    return allowed.then((ok) => {
+      if (ok) return answered(key, input, init)
+      markReachable(key, false)
+      return Promise.reject(new Error(NOT_ALLOWED))
+    })
   }
+
+/** Why a server at home isn't reached: the person hasn't let the app use the local network. */
+export const NOT_ALLOWED = 'Lithium isn’t allowed to use this network.'
+
+const answered = (key: string, input: RequestInfo | URL, init?: RequestInit) =>
+  pageFetch(input, init).then(
+    (response) => {
+      markReachable(key, true)
+      return response
+    },
+    (e: unknown) => {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) markReachable(key, false)
+      return Promise.reject(e)
+    },
+  )
 
 const clients = new Map<string, ApiClient>()
 let active: string | null = null
@@ -208,6 +222,7 @@ export function removeServer(key: string) {
 
 /** What a Lithium server tells about itself, or an error if none answers at `base`. */
 export async function probeServer(base: string): Promise<{ key: string; name: string; needsSetup: boolean }> {
+  if (isLocalAddress(base) && !(await ensureLocalNetwork())) throw new Error(NOT_ALLOWED)
   try {
     const [health, setup] = await Promise.all(
       ['/api/v1/health', '/api/v1/setup'].map((path) => fetch(`${base}${path}`, { signal: AbortSignal.timeout(5000), credentials: base ? 'omit' : 'include' })),
@@ -253,3 +268,13 @@ export async function findOnThisComputer(probe: (base: string) => ReturnType<typ
     return null
   }
 }
+
+// Allowed at last (here or in Android's settings): servers at home are asked again, and their pages load.
+let wasAllowed = localNetwork.get() === 'granted'
+localNetwork.subscribe(() => {
+  const allowed = localNetwork.get() === 'granted'
+  const refusedBefore = !wasAllowed
+  wasAllowed = allowed
+  if (!allowed || !refusedBefore) return
+  for (const s of servers.get()) if (inUse(s) && isLocalAddress(s.url)) void api(s.key).GET('/api/v1/health').catch(() => null)
+})

@@ -42,6 +42,7 @@ import JobsPill from '@/components/JobsPill'
 import TorrentDrop from '@/components/TorrentDrop'
 import SystemNotifications from '@/components/SystemNotifications'
 import TabBar from '@/components/TabBar'
+import LocalNetworkExplanation from '@/components/LocalNetworkExplanation'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -235,6 +236,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <CopyToServerDialog />
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />
+      <LocalNetworkExplanation />
       <VoicePill />
       <AgentControl />
       <AssistantButton />

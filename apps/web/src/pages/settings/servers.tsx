@@ -56,7 +56,7 @@ export default function Page() {
 
   function status(server: ServerEntry): { text: string; tone: string } {
     if (server.disabled) return { text: 'Turned off: nothing from it shows until you turn it on', tone: 'text-muted-foreground' }
-    if (isDown(server.key)) return { text: `${downText(server.name)}.`, tone: 'text-muted-foreground' }
+    if (isDown(server.key)) return { text: `${downText(server.name, server.key)}.`, tone: 'text-muted-foreground' }
     if (server.user) return { text: `Signed in as ${server.user.display_name}`, tone: 'text-success' }
     return { text: 'Signed out', tone: 'text-muted-foreground' }
   }

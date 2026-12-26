@@ -58,7 +58,7 @@ export default function HubLibraries({ libraries }: { libraries: Library[] }) {
                 <span className="block truncate font-medium">{library.name}</span>
                 <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground tabular-nums">
                   {down && <Unplug className="size-3.5 flex-none" aria-hidden />}
-                  {down ? downText(serverName) : libraryCount(library)}
+                  {down ? downText(serverName, library.server) : libraryCount(library)}
                   {several && !down && ` · ${serverName}`}
                 </span>
               </span>

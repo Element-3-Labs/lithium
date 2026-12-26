@@ -7,6 +7,7 @@ import { casting, incoming } from './cast'
 import { browserCapabilities } from './capabilities'
 import { mode, shell } from './connection'
 import { cut, playerDiagnostics, recorded, withoutQuery } from './diagnosticsLog'
+import { isLocalAddress } from './localNetwork'
 import { feedbackPlatform } from './feedback'
 import { nativePlayer } from './nativePlayer'
 import { current, queue } from './queue'
@@ -40,9 +41,9 @@ function elementState(el: HTMLMediaElement | null) {
 export function addressKind(url: string): string {
   if (!url) return 'served'
   try {
-    const { hostname, protocol } = new URL(url)
+    const { protocol } = new URL(url)
     if (!protocol.startsWith('http')) return protocol.replace(':', '')
-    return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?fe80:|\[?fd|[^.]+\.local$)/i.test(hostname) ? 'lan' : 'remote'
+    return isLocalAddress(url) ? 'lan' : 'remote'
   } catch {
     return 'unknown'
   }

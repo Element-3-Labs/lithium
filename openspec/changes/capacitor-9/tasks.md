@@ -2,21 +2,21 @@
 
 ## 1. Local network access in the web UI (behind the fake port)
 
-- [ ] 1.1 `lib/localNetwork.ts`:
+- [x] 1.1 `lib/localNetwork.ts`:
   - `LocalNetworkPort` type and `Shell.localNetwork`.
   - `isLocalAddress(url)`, moved from `diagnostics.ts addressKind`, plus names without a dot. `addressKind` now uses it.
   - `ensureLocalNetwork()`, memoized, with a small store for the dialog's open state.
   - Verify: unit tests for `isLocalAddress` (each address kind, public addresses, single-label names) and for `ensureLocalNetwork` (no port, granted, prompt then continue, not now, denied, blocked, concurrent calls share one dialog), with `vitest run src/lib/localNetwork.test.ts`.
-- [ ] 1.2 The explanation dialog, mounted once in the app layout: "Find your servers on this network", "Continue" focused, "Not now".
+- [x] 1.2 The explanation dialog, mounted once in the app layout: "Find your servers on this network", "Continue" focused, "Not now".
   - Verify: typecheck, `/impeccable audit` on it in TV and phone modes, D-pad check in the e2e of 1.5.
-- [ ] 1.3 `servers.ts` awaits `ensureLocalNetwork()` before a local server's first request. When it isn't granted, the request fails with a "local network not allowed" reason, recorded like an unreachable server.
+- [x] 1.3 `servers.ts` awaits `ensureLocalNetwork()` before a local server's first request. When it isn't granted, the request fails with a "local network not allowed" reason, recorded like an unreachable server.
   - Verify: unit test that a local server's request waits for the answer and a public one doesn't.
-- [ ] 1.4 Where it shows:
+- [x] 1.4 Where it shows:
   - `ServerDown`'s "not allowed" variant, and "Allow local network" on "isn't answering" when the permission is missing.
   - The connect page and the welcome screen: "Find servers on this network", and the refused state in place of the nearby list.
   - `lib/nearby.ts` waits for `ensureLocalNetwork()`, then calls `start()`.
   - Verify: typecheck, `pnpm --filter web test`.
-- [ ] 1.5 e2e `apps/web/tests/e2e/local-network.mjs`, in Chrome with a fake Android shell (`window.lithiumShell` with a `localNetwork` port and a fake nearby backend), in TV mode. It walks:
+- [x] 1.5 e2e `apps/web/tests/e2e/local-network.mjs`, in Chrome with a fake Android shell (`window.lithiumShell` with a `localNetwork` port and a fake nearby backend), in TV mode. It walks:
   - First launch, where nothing asks.
   - "Find servers on this network": the explanation, with Continue focused.
   - Refuse, and the refused text shows.

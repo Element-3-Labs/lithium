@@ -1,7 +1,9 @@
-import { MonitorSmartphone, Server } from 'lucide-react'
+import { MonitorSmartphone, Server, Wifi } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { AllowLocalNetwork } from '@/components/LocalNetworkExplanation'
 import { addServers } from '@/lib/link'
+import { askAgain, ensureLocalNetwork, localNetwork } from '@/lib/localNetwork'
 import { askFor, type Found, nearby, newCode, offerOf } from '@/lib/nearby'
 import { useAllServers } from '@/lib/servers'
 
@@ -9,16 +11,26 @@ import { useAllServers } from '@/lib/servers'
  * Desktop and Android apps: Lithium apps and servers found on the home network. An app's servers
  * are requested (confirmed on that app with a matching code); a server is added like a typed one.
  */
-/** `className`: the section's frame, a top rule by default (set apart from a form above it). */
-export default function NearbyList({ onServer, onAdded, className = 'border-t pt-6' }: { onServer: (found: Found) => void; onAdded?: () => void; className?: string }) {
+/**
+ * `className`: the section's frame, a top rule by default (set apart from a form above it).
+ * `askWhen` (Android 17): `open` asks for the local network as the list shows; `button` waits for
+ * "Find servers on this network" (the first-launch welcome screen asks nothing by itself).
+ */
+export default function NearbyList({ onServer, onAdded, className = 'border-t pt-6', askWhen = 'open' }: { onServer: (found: Found) => void; onAdded?: () => void; className?: string; askWhen?: 'open' | 'button' }) {
   const known = useAllServers()
+  const access = localNetwork.use()
+  const allowed = access === 'granted'
   const [apps, setApps] = useState<(Found & { offer: string[] })[]>([])
   const [servers, setServers] = useState<Found[]>([])
   const [asking, setAsking] = useState<{ app: string; code: string } | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!nearby) return
+    if (nearby && askWhen === 'open') void ensureLocalNetwork()
+  }, [askWhen])
+
+  useEffect(() => {
+    if (!nearby || !allowed) return
     let live = true
     async function look() {
       const state = await nearby!.state().catch(() => null)
@@ -33,8 +45,30 @@ export default function NearbyList({ onServer, onAdded, className = 'border-t pt
       live = false
       clearInterval(timer)
     }
-  }, [])
+  }, [allowed])
 
+  if (nearby && !allowed && access !== null) {
+    if (askWhen === 'button' && access === 'prompt')
+      return (
+        <section className={className}>
+          <Button variant="secondary" className="w-full" onClick={() => void askAgain(true)}>
+            <Wifi aria-hidden />
+            Find servers on this network
+          </Button>
+        </section>
+      )
+    return (
+      <section className={`flex flex-col items-start gap-3 ${className}`} aria-labelledby="nearby-title">
+        <div>
+          <h2 id="nearby-title" className="font-semibold">
+            Nearby
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">Lithium may not look for servers on this network. Typing an address still works.</p>
+        </div>
+        <AllowLocalNetwork />
+      </section>
+    )
+  }
   if (!nearby || (apps.length === 0 && servers.length === 0)) return null
   const newServers = servers.filter((s) => !known.some((k) => k.key && k.key === s.key))
 

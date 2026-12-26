@@ -148,7 +148,7 @@ function MediaTile({
             </span>
           </div>
         )}
-        {down && <UnplugMark label={downText(serverName)} />}
+        {down && <UnplugMark label={downText(serverName, server)} />}
         {selecting && (
           <span
             aria-hidden

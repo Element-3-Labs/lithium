@@ -7,6 +7,10 @@ export type Shell = {
   car?: import('./car').CarPort
   /** The app's own audio, when the shell brings its own (see `lib/nativeAudio.ts`). */
   audio?: import('./nativeAudio').AudioPort
+  /** Android 17's local network permission (see `lib/localNetwork.ts`); a test brings its own. */
+  localNetwork?: import('./localNetwork').LocalNetworkPort
+  /** Nearby devices (see `lib/nearby.ts`); a test brings its own. */
+  nearby?: import('./nearby').NearbyPort
 }
 
 declare global {

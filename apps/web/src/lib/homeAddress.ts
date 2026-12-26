@@ -1,5 +1,6 @@
 import { findHome, healthKey } from '@lithium/core'
 import { lanAddress } from './castDevices'
+import { isLocalAddress, localNetwork } from './localNetwork'
 import { patchServer, servers } from './servers'
 
 /** Servers being checked now: one check at a time each. */
@@ -12,7 +13,9 @@ async function check(key: string) {
   if (!entry || entry.url === '' || !entry.token || entry.disabled || checking.has(key)) return
   checking.add(key)
   try {
-    const change = await findHome(entry, () => lanAddress(key), (base) => healthKey(base))
+    // Android 17: a home address isn't tried until the app may use the local network (it isn't asked for here).
+    const keyAt = (base: string) => (isLocalAddress(base) && localNetwork.get() !== 'granted' ? Promise.resolve(null) : healthKey(base))
+    const change = await findHome(entry, () => lanAddress(key), keyAt)
     if (change) patchServer(key, change)
   } finally {
     checking.delete(key)
@@ -35,6 +38,7 @@ export function installHome() {
     }
   })
   addEventListener('online', checkAll)
+  localNetwork.subscribe(() => localNetwork.get() === 'granted' && checkAll())
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkAll())
   ;(navigator as Navigator & { connection?: EventTarget }).connection?.addEventListener('change', checkAll)
 }
