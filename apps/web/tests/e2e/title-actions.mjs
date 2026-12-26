@@ -244,6 +244,10 @@ async function run(name) {
   step('a movie in progress: Resume plays from there, From the start is in Play’s menu')
   resumeAt(movie.id, 5, 10)
   await page.reload()
+  // The menu first: stopping the play below saves a few seconds, under the 2-minute bar, so the title starts over.
+  await button('More ways to play').click()
+  await page.getByRole('menuitem', { name: 'From the start' }).waitFor()
+  await page.keyboard.press('Escape')
   await button('Resume from 0:05').click()
   const player = page.getByRole('dialog', { name: /^Playing / })
   await player.waitFor()
@@ -253,9 +257,6 @@ async function run(name) {
   }, null, { timeout: 30_000 })
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
-  await button('More ways to play').click()
-  await page.getByRole('menuitem', { name: 'From the start' }).waitFor()
-  await page.keyboard.press('Escape')
 
   step('a started movie’s tile menu: Mark unwatched forgets where it was')
   // Playing a few seconds of the 10-second film above left no resume: started again, as after a longer play.
