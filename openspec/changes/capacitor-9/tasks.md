@@ -1,0 +1,78 @@
+# Tasks
+
+## 1. Local network access in the web UI (behind the fake port)
+
+- [ ] 1.1 `lib/localNetwork.ts`:
+  - `LocalNetworkPort` type and `Shell.localNetwork`.
+  - `isLocalAddress(url)`, moved from `diagnostics.ts addressKind`, plus names without a dot. `addressKind` now uses it.
+  - `ensureLocalNetwork()`, memoized, with a small store for the dialog's open state.
+  - Verify: unit tests for `isLocalAddress` (each address kind, public addresses, single-label names) and for `ensureLocalNetwork` (no port, granted, prompt then continue, not now, denied, blocked, concurrent calls share one dialog), with `vitest run src/lib/localNetwork.test.ts`.
+- [ ] 1.2 The explanation dialog, mounted once in the app layout: "Find your servers on this network", "Continue" focused, "Not now".
+  - Verify: typecheck, `/impeccable audit` on it in TV and phone modes, D-pad check in the e2e of 1.5.
+- [ ] 1.3 `servers.ts` awaits `ensureLocalNetwork()` before a local server's first request. When it isn't granted, the request fails with a "local network not allowed" reason, recorded like an unreachable server.
+  - Verify: unit test that a local server's request waits for the answer and a public one doesn't.
+- [ ] 1.4 Where it shows:
+  - `ServerDown`'s "not allowed" variant, and "Allow local network" on "isn't answering" when the permission is missing.
+  - The connect page and the welcome screen: "Find servers on this network", and the refused state in place of the nearby list.
+  - `lib/nearby.ts` waits for `ensureLocalNetwork()`, then calls `start()`.
+  - Verify: typecheck, `pnpm --filter web test`.
+- [ ] 1.5 e2e `apps/web/tests/e2e/local-network.mjs`, in Chrome with a fake Android shell (`window.lithiumShell` with a `localNetwork` port and a fake nearby backend), in TV mode. It walks:
+  - First launch, where nothing asks.
+  - "Find servers on this network": the explanation, with Continue focused.
+  - Refuse, and the refused text shows.
+  - Connect to the golden server at `127.0.0.1`: "Lithium isn't allowed to use this network".
+  - "Allow local network", then allow: the server's page loads.
+  - A remote-address server never asks.
+  - In the `blocked` state, the button opens settings (the fake records the call).
+  - Add it to `run.mjs`. Verify: `node tests/e2e/run.mjs local-network` passes.
+
+## 2. Android on Capacitor 9
+
+- [ ] 2.1 Capacitor 9.2.1 and `@capacitor/app` 9.0.3 in `apps/android`, `apps/ios` and `apps/web`.
+  - Run `npx cap migrate` in `apps/android`, then the guide's manual steps: `variables.gradle`, `gradle.properties`, `minSdkVersion = 26`, `compileSdkVersion = 37`, AGP 9.4.1, Gradle 9.8.2, google-services 4.5.0, the proguard file, the variable declarations at the top of `app/build.gradle`, and edge-to-edge in `MainActivity`.
+  - `SystemBars.insetsHandling: 'css'` in `capacitor.config.json` if the web UI still reads the injected variables.
+  - Verify: `./gradlew assembleDebug` and `assembleRelease` (R8 on) succeed.
+- [ ] 2.2 `LocalNetworkPlugin.java`, registered in `MainActivity`:
+  - `ACCESS_LOCAL_NETWORK` in the manifest.
+  - `state`, `request`, `openSettings`, and the `change` event on resume.
+  - The web side builds the port from the plugin when `window.lithiumShell.localNetwork` isn't set.
+  - Verify: in an API 37 emulator, Settings → Apps → Lithium shows the permission, and the flow of 1.5 works on the device: refuse, allow, and allow in settings while the app runs.
+- [ ] 2.3 `NearbyPlugin`: `load()` starts only when allowed (always below API 37), and a `start()` call, idempotent, starts it later.
+  - Verify: in the API 37 emulator, no `_lithium-app._tcp` is announced before allowing (`adb shell dumpsys`, or another Lithium app not seeing it), and it is announced right after.
+- [ ] 2.4 Below Android 17: the TV emulator (API 34) and the phone emulator (API 36) connect to a LAN server with no dialog, and `tests/e2e/android.mjs` passes.
+  - Update `apps/android/README.md`: Android 8.0+, the local network permission, and what was tested.
+
+## 3. iPhone on Capacitor 9 (needs Xcode 27 on this Mac)
+
+- [ ] 3.1 Run `npx cap migrate` in `apps/ios`:
+  - The SwiftUI entry point (`App.swift`, `CapacitorView.swift`, an empty `SceneDelegate`, the `AppDelegate` rewrite), iOS 16, and `Main.storyboard` removed.
+  - The custom code of the current `SceneDelegate.swift` and `AppDelegate.swift` (read once the other session's work on them has landed) moves to `.onOpenURL` / `.onContinueUserActivity` / `AppDelegate`.
+  - `Package.resolved` ignored, and `debug.xcconfig` removed.
+  - Verify: `pnpm --filter ios build` succeeds with Xcode 27.
+- [ ] 3.2 The iPhone app in the simulator:
+  - Opening a `lithium://` link and a universal link lands on its page.
+  - Music plays on with the app in the background.
+  - CarPlay and the Now Playing widget still work.
+  - Verify: `iphone-background`, `iphone-music` and `iphone-membrane` pass. Update `apps/ios/README.md`: iOS 16+.
+
+## 4. CI on Xcode 27
+
+- [ ] 4.1 `lithium-tv-apps.yml` and `lithium-release.yml`: the iPhone and Apple TV jobs use `runs-on: xcode-27` and select `Xcode_27*`.
+  - The Apple TV app also builds with Xcode 27 locally (Release, tvOS simulator), and is checked in the simulator: it launches, signs in, a film plays, music plays.
+  - Try the Appium scripts `appletv` and `appletv-parity` with Xcode 27: if XCUITest attaches now, they run.
+  - Verify: the workflow run on the branch builds every app.
+
+## 5. Website and release notes
+
+- [ ] 5.1 `apps/site`:
+  - `data/downloads.ts` notes: Android TV and Fire TV "Android 8.0 or later" (Fire TV: "Fire OS 7 or later"), iPhone "iOS 16 or later".
+  - The apps feature page mentions that Android 17 asks once to find servers at home.
+  - The catalog entry, if the feature list names platforms.
+  - Verify: `pnpm --filter site build` and the site's tests pass.
+- [ ] 5.2 Changelog entry: the new minimums, and the local network permission on Android 17.
+  - Verify: the entry renders on the site's changelog page.
+
+## 6. Checks before merging
+
+- [ ] 6.1 The pre-commit checks, `pnpm audit` (no more Capacitor CLI advisories), and the e2e scripts that touch the shells: `local-network`, `phone-apps`, `car`, `haptics`, `appmode`, `sign-in-code`, `nearby` scripts, `home-address`, `playback-offline`.
+  - Verify: all pass.
