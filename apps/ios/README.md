@@ -1,6 +1,6 @@
 # ios
 
-The Lithium app for iPhone and iPad: [Capacitor](https://capacitorjs.com) around the web UI (`apps/web`), with the phone layout (tabs along the bottom, the full-screen music player). It is not in the App Store: build it onto your own device from Xcode.
+The Lithium app for iPhone and iPad (iOS 16 or later): [Capacitor](https://capacitorjs.com) 9 around the web UI (`apps/web`), with the phone layout (tabs along the bottom, the full-screen music player). It is not in the App Store: build it onto your own device from Xcode.
 
 - **Same UI.** The web UI detects the iOS app (`platform: 'ios'`, never TV mode), asks for the server's address and signs in with a device token. Settings → Devices names it "iPhone" or "iPad".
 - **Servers at home.** `Info.plist` allows plain HTTP to local addresses and `.local` names (`NSAllowsLocalNetworking`) and, in the web view, to a server reached by a public IP (`NSAllowsArbitraryLoadsInWebContent`). iOS asks once for local network access (`NSLocalNetworkUsageDescription`).
@@ -10,7 +10,7 @@ The Lithium app for iPhone and iPad: [Capacitor](https://capacitorjs.com) around
 
 ## Build
 
-This needs Xcode 26 with the iOS platform (Xcode → Settings → Components, or `xcodebuild -downloadPlatform iOS`).
+This needs Xcode 27 (Capacitor 9's requirement; Xcode 26.5 still builds it for now) with the iOS platform (Xcode → Settings → Components, or `xcodebuild -downloadPlatform iOS`). Capacitor builds from source, from `node_modules`: run `pnpm install` and `cap sync ios` (the build script does) before Xcode resolves packages. The app keeps UIKit's lifecycle (`AppDelegate`, `SceneDelegate`) rather than Capacitor 9's SwiftUI template, for CarPlay's window (`openspec/changes/capacitor-9/design.md`).
 
 ```sh
 pnpm --filter ios sync     # web build → cap sync ios
@@ -51,6 +51,8 @@ At <https://developer.apple.com/contact/carplay/>, signed in with the team's App
 [store/review-notes.md](store/review-notes.md): the notes and the demo server for the reviewer, and the privacy answers. `PrivacyInfo.xcprivacy` declares the same ones: change both together.
 
 ## Tested
+
+On 2026-12-26, on Capacitor 9 (built with Xcode 26.5; CI builds with Xcode 27): `pnpm --filter ios build` succeeds, and in the simulator (iPhone 11, iOS 26.5) the e2e scripts `iphone-music` and `iphone-membrane` pass. `iphone-background` stops at "nothing in Now Playing" while the songs play on in the background, the same with the Capacitor 8 build, so it isn't the migration. Not checked: universal links (`lithium.stream/open`), which need a build signed with the associated domain; CarPlay.
 
 On 2026-12-10: `cap add ios` and `cap sync ios` succeed, and the e2e script `apps/web/tests/e2e/phone-apps.mjs` passes (the web UI with a fake iOS shell in Chrome's phone emulation: tab bar, no TV mode, signing in, "iPhone" in Settings → Devices).
 

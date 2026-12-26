@@ -57,7 +57,8 @@ The dialog uses the app's existing `Dialog` component. Its title is "Find your s
 ### Capacitor 9 migration
 - Run `npx cap migrate` in each app, then do by hand what it skips:
   - Android: `variables.gradle` values from the 9.0 guide, `gradle.properties` cleanups, `minSdkVersion = 26`, `compileSdkVersion = 37`, and edge-to-edge (`EdgeToEdge.enable`) in `MainActivity` and `PlayerActivity`. `PlayerActivity` is full screen already, so it is only checked.
-  - iPhone: the SwiftUI entry point, iOS 16, and the existing custom code in `SceneDelegate.swift`, which moves to `.onOpenURL` / `.onContinueUserActivity` or `AppDelegate` as the guide says.
+  - iPhone: iOS 16, Capacitor built from `node_modules` (`CapApp-SPM`, `Package.resolved` ignored), `debug.xcconfig` and `CAPACITOR_DEBUG` removed, and `@main` in place of `@UIApplicationMain`.
+  - The iPhone keeps its UIKit lifecycle (`AppDelegate`, `SceneDelegate`, `MainViewController` as a `CAPBridgeViewController`), not the guide's SwiftUI entry point. Capacitor 9's library still provides `CAPBridgeViewController` and the scene proxy, and the SwiftUI `App` is the new project template. Lithium moves its one page between the phone's window and CarPlay's (`PageWindow`), which a SwiftUI `WindowGroup` would own instead: the rewrite would put CarPlay and background music at risk for no change people see. Checked by building and running the iPhone e2e scripts on Capacitor 9. If a later Capacitor drops the UIKit path, the move is its own change.
 - `@capacitor/core` 9 in `apps/web`.
 - CI: the iPhone and Apple TV jobs move to `runs-on: xcode-27`, and their Xcode selection to `Xcode_27*`.
 

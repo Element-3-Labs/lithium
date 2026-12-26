@@ -110,8 +110,8 @@ jobs:
           if-no-files-found: error
 
   appletv:
-    # macOS 26: its Xcode 26.5 builds Expo's Swift for tvOS (macOS 15 stops at Xcode 26.3, which fails).
-    runs-on: macos-26
+    # Xcode 27, as the iPhone app (Capacitor 9 needs it).
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -120,12 +120,11 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - name: Xcode 26.5
-        # The version the app is built and tested with locally; else the newest Xcode 26 there.
+      - name: Xcode 27
+        # The newest Xcode 27 on the runner.
         run: |
-          xcode=/Applications/Xcode_26.5.app
-          [ -d "$xcode" ] || xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$xcode" ]; then echo "::error::No Xcode 26 on this runner"; exit 1; fi
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner"; exit 1; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
       - run: pnpm install --frozen-lockfile
@@ -157,8 +156,8 @@ jobs:
 
   ios:
     # The iPhone and iPad app (apps/ios), unsigned, for the iOS simulator. A device build needs a
-    # team picked in Xcode (apps/ios/README.md).
-    runs-on: macos-26
+    # team picked in Xcode (apps/ios/README.md). Capacitor 9 needs Xcode 27.
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -167,6 +166,13 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - name: Xcode 27
+        # The newest Xcode 27 on the runner.
+        run: |
+          xcode=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$xcode" ]; then echo "::error::No Xcode 27 on this runner"; exit 1; fi
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
       - run: pnpm install --frozen-lockfile
       # The web build, `cap sync ios`, then xcodebuild for the simulator (into apps/ios/build).
       - run: pnpm --filter ios build

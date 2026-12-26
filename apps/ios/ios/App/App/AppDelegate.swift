@@ -3,7 +3,7 @@ import UIKit
 import Capacitor
 import CarPlay
 
-@UIApplicationMain
+@main
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
     var window: UIWindow?

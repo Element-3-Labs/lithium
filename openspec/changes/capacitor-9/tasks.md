@@ -44,9 +44,8 @@
 
 ## 3. iPhone on Capacitor 9 (needs Xcode 27 on this Mac)
 
-- [ ] 3.1 Run `npx cap migrate` in `apps/ios`:
-  - The SwiftUI entry point (`App.swift`, `CapacitorView.swift`, an empty `SceneDelegate`, the `AppDelegate` rewrite), iOS 16, and `Main.storyboard` removed.
-  - The custom code of the current `SceneDelegate.swift` and `AppDelegate.swift` (read once the other session's work on them has landed) moves to `.onOpenURL` / `.onContinueUserActivity` / `AppDelegate`.
+- [x] 3.1 The guide's steps in `apps/ios` (`cap migrate` refuses a monorepo):
+  - iOS 16, `cap sync ios` (Capacitor built from `node_modules`), `@main`. The UIKit lifecycle stays (design.md: the SwiftUI entry point isn't adopted).
   - `Package.resolved` ignored, and `debug.xcconfig` removed.
   - Verify: `pnpm --filter ios build` succeeds with Xcode 27.
 - [ ] 3.2 The iPhone app in the simulator:
