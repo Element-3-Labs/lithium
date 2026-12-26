@@ -66,6 +66,20 @@ public class NearbyPlugin extends Plugin {
         device = name != null && !name.trim().isEmpty() ? name.trim() : Build.MODEL;
         instance = device + " " + Integer.toHexString((int) (System.nanoTime() & 0xffff));
         nsd = (NsdManager) context.getSystemService(Context.NSD_SERVICE);
+        // Android 17: nothing reaches the network until the local network is allowed; then start().
+        if (LocalNetworkPlugin.allowed(context)) begin();
+    }
+
+    /** Starts announcing and looking, once the local network is allowed (the web UI calls it then). */
+    @PluginMethod
+    public void start(PluginCall call) {
+        if (LocalNetworkPlugin.allowed(getContext())) begin();
+        call.resolve();
+    }
+
+    /** Once only: a second call does nothing. */
+    private synchronized void begin() {
+        if (listener != null) return;
         try {
             listener = new ServerSocket(0);
             new Thread(this::serve, "nearby-listener").start();

@@ -28,18 +28,18 @@
 
 ## 2. Android on Capacitor 9
 
-- [ ] 2.1 Capacitor 9.2.1 and `@capacitor/app` 9.0.3 in `apps/android`, `apps/ios` and `apps/web`.
+- [x] 2.1 Capacitor 9.2.1 and `@capacitor/app` 9.0.3 in `apps/android`, `apps/ios` and `apps/web`.
   - Run `npx cap migrate` in `apps/android`, then the guide's manual steps: `variables.gradle`, `gradle.properties`, `minSdkVersion = 26`, `compileSdkVersion = 37`, AGP 9.4.1, Gradle 9.8.2, google-services 4.5.0, the proguard file, the variable declarations at the top of `app/build.gradle`, and edge-to-edge in `MainActivity`.
   - `SystemBars.insetsHandling: 'css'` in `capacitor.config.json` if the web UI still reads the injected variables.
   - Verify: `./gradlew assembleDebug` and `assembleRelease` (R8 on) succeed.
-- [ ] 2.2 `LocalNetworkPlugin.java`, registered in `MainActivity`:
+- [x] 2.2 `LocalNetworkPlugin.java`, registered in `MainActivity`:
   - `ACCESS_LOCAL_NETWORK` in the manifest.
   - `state`, `request`, `openSettings`, and the `change` event on resume.
   - The web side builds the port from the plugin when `window.lithiumShell.localNetwork` isn't set.
   - Verify: in an API 37 emulator, Settings → Apps → Lithium shows the permission, and the flow of 1.5 works on the device: refuse, allow, and allow in settings while the app runs.
-- [ ] 2.3 `NearbyPlugin`: `load()` starts only when allowed (always below API 37), and a `start()` call, idempotent, starts it later.
+- [x] 2.3 `NearbyPlugin`: `load()` starts only when allowed (always below API 37), and a `start()` call, idempotent, starts it later.
   - Verify: in the API 37 emulator, no `_lithium-app._tcp` is announced before allowing (`adb shell dumpsys`, or another Lithium app not seeing it), and it is announced right after.
-- [ ] 2.4 Below Android 17: the TV emulator (API 34) and the phone emulator (API 36) connect to a LAN server with no dialog, and `tests/e2e/android.mjs` passes.
+- [x] 2.4 Below Android 17: the TV emulator (API 34) and the phone emulator (API 36) connect to a LAN server with no dialog, and `tests/e2e/android.mjs` passes.
   - Update `apps/android/README.md`: Android 8.0+, the local network permission, and what was tested.
 
 ## 3. iPhone on Capacitor 9 (needs Xcode 27 on this Mac)

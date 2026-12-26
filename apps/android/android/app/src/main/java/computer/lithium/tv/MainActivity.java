@@ -3,10 +3,13 @@ package computer.lithium.tv;
 import android.app.UiModeManager;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.webkit.WebView;
 import androidx.webkit.WebViewCompat;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.activity.OnBackPressedCallback;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
@@ -23,6 +26,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativePlayerPlugin.class);
+        registerPlugin(LocalNetworkPlugin.class);
         registerPlugin(NearbyPlugin.class);
         registerPlugin(CastPlugin.class);
         registerPlugin(SpeechPlugin.class);
@@ -30,6 +34,9 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CarPlugin.class);
         registerPlugin(OfflinePlugin.class);
         super.onCreate(savedInstanceState);
+        // Capacitor 9: SystemBars keeps the web view clear of the bars once edge-to-edge is on. Light
+        // icons whatever the system's theme: Lithium is always dark.
+        EdgeToEdge.enable(this, SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT));
         tv = isTv();
         tellShell();
         // A phone's Back (button or gesture): back in the UI; on Home, the app goes to the background.
