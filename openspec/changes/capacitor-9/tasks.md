@@ -64,13 +64,20 @@
 
 ## 5. Website and release notes
 
-- [ ] 5.1 `apps/site`:
+- [x] 5.1 `apps/site`:
   - `data/downloads.ts` notes: Android TV and Fire TV "Android 8.0 or later" (Fire TV: "Fire OS 7 or later"), iPhone "iOS 16 or later".
   - The apps feature page mentions that Android 17 asks once to find servers at home.
   - The catalog entry, if the feature list names platforms.
   - Verify: `pnpm --filter site build` and the site's tests pass.
-- [ ] 5.2 Changelog entry: the new minimums, and the local network permission on Android 17.
-  - Verify: the entry renders on the site's changelog page.
+- [x] 5.2 Changelog entry: the new minimums, and the local network permission on Android 17.
+  - `CHANGELOG.md` sections are written by the release commit (`## <version> — <date>`, docs/RELEASING.md), so the entry waits here, to go in the section of the release that ships this change:
+    ```
+    ### Apps
+    - **Android 17 asks before Lithium reaches devices at home:** Lithium asks once, the first time it looks for servers on your network or reaches one at a home address, and says why first. Refused, it shows why a server at home can't be reached, with "Allow local network". Servers on the internet never need it.
+    - **The Android and Fire TV apps need Android 8.0 or later** (Fire OS 7 or later); **the iPhone and iPad app, iOS 16 or later.** Older devices keep the last version they have.
+    - **Readable status bar on Android phones:** its icons stay light over Lithium's dark screens.
+    ```
+  - Verify: the entry renders on the site's changelog page, once the release adds it.
 
 ## 6. Checks before merging
 
