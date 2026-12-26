@@ -2,7 +2,7 @@ import { providerImage } from '@lithium/core'
 import type { Found } from '@lithium/core/src/discover/cache'
 import { Disc3, Film, Radio, Tv } from 'lucide-react-native'
 import { memo, useRef } from 'react'
-import { Text, View } from 'react-native'
+import { Text, View, type ViewInstance } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
@@ -19,7 +19,7 @@ const thumb = (poster: string) => providerImage(poster, 92)!.replace('/original_
  */
 export const CalendarEntry = memo(function CalendarEntry({ title, status, onFeature, autoFocus }: { title: Found; status: TileStatus; onFeature?: (title: Found, on: boolean) => void; autoFocus?: boolean }) {
   const theme = useTheme()
-  const self = useRef<View>(null)
+  const self = useRef<ViewInstance>(null)
   const actions = useTitleActions(title, status)
   const { here, request, stream } = status
   const badge = here ? 'Available' : stream ? (stream === 'stream' ? 'Stream' : 'Checking…') : request && request !== 'refused' ? 'Requested' : null

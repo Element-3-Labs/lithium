@@ -148,7 +148,7 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
       // The handle follows the finger: across the bar's width is the whole file.
       const { state: phase, x } = event.body
       if (phase === 'Began') panFrom.current = target.current ?? at
-      else if (panFrom.current != null && across > 0 && length > 0) {
+      else if (panFrom.current != null && x != null && across > 0 && length > 0) {
         clearTimeout(settle.current)
         target.current = nudge(panFrom.current, (x / across) * length, length)
         setScrubbing(target.current)

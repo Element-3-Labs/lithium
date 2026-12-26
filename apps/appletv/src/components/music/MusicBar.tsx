@@ -2,7 +2,8 @@ import { currentEntry, formatDuration, type Repeat as RepeatMode } from '@lithiu
 import { flatten } from '@lithium/tokens'
 import { ChevronUp, ListMusic, Music, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react-native'
 import { createRef, Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Text, TVFocusGuideView, View } from 'react-native'
+import { ActivityIndicator, Text, TVFocusGuideView, View, type ViewInstance } from 'react-native'
+import { requestTVFocus } from '@/lib/tvFocus'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { IconButton } from '@/components/player/Controls'
@@ -110,7 +111,7 @@ export function Names({ links, subtitle, source, style }: { links?: NameLink[]; 
 }
 
 /** The music bar's Play/Pause: holding Down anywhere brings the focus here (MusicPlayer). */
-export const barPlay = createRef<View>()
+export const barPlay = createRef<ViewInstance>()
 /** The bar's Play/Pause had the focus as its song's bar went (the next song's bar takes it back). */
 let barPlayHadFocus = false
 
@@ -124,7 +125,7 @@ export function PlayButton({ title, paused, loading, disabled, size, iconSize, a
   const focused = useRef(false)
   useEffect(() => {
     if (!bar) return
-    if (barPlayHadFocus) barPlay.current?.requestTVFocus()
+    if (barPlayHadFocus) requestTVFocus(barPlay.current)
     barPlayHadFocus = false
     return () => void (barPlayHadFocus = focused.current)
   }, [bar])

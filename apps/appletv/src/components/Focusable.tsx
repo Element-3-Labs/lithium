@@ -1,12 +1,12 @@
 import { type ReactNode, type Ref, useContext, useRef, useState } from 'react'
-import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from 'react-native'
+import { Pressable, type PressableProps, type StyleProp, View, type ViewInstance, type ViewStyle } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { tick } from '@/lib/navSound'
 import { blurred, focusedIn, SidebarPartContext } from '@/lib/sidebarFocus'
 import { layout, radius as radii } from '@/theme'
 
 type Props = Omit<PressableProps, 'style' | 'children'> & {
-  ref?: Ref<View>
+  ref?: Ref<ViewInstance>
   style?: StyleProp<ViewStyle>
   /** The corner radius the ring follows (the web's focus rule rounds to --radius-sm). */
   radius?: number

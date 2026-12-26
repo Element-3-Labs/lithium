@@ -2,7 +2,8 @@ import { settingsGroups, unwrap } from '@lithium/core'
 import { type Href, router, useLocalSearchParams, usePathname } from 'expo-router'
 import { ChevronDown, type LucideIcon } from 'lucide-react-native'
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from 'react'
-import { Text, TVFocusGuideView, View } from 'react-native'
+import { Text, TVFocusGuideView, View, type ViewInstance } from 'react-native'
+import { requestTVFocus } from '@/lib/tvFocus'
 import { Focusable } from '@/components/Focusable'
 import { Page, PageTitle } from '@/components/Page'
 import { Switch } from '@/components/Switch'
@@ -52,14 +53,14 @@ export function SettingsLayout({ title, description, cards, children }: { title:
   const several = PER_SERVER.includes(pathname) && inUse.length > 1
   const groups = settingsGroups(user)
   const choices = groupChoices.use()
-  const [hereRow, setHereRow] = useState<View | null>(null)
+  const [hereRow, setHereRow] = useState<ViewInstance | null>(null)
   // Once the page shows: before, it can't take focus, which would fall to the sidebar.
   const settled = useSettled()
   useEffect(() => {
     if (!hereRow || !settled || !fromList) return
     fromList = false
     // A moment after: tvOS gives the page its own first focus as it settles, and the last one wins.
-    const timer = setTimeout(() => hereRow.requestTVFocus(), 150)
+    const timer = setTimeout(() => requestTVFocus(hereRow), 150)
     return () => clearTimeout(timer)
   }, [hereRow, settled])
   const link = (to: string) => (several && PER_SERVER.includes(to) ? `${to}?server=${encodeURIComponent(current)}` : to)

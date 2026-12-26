@@ -3,7 +3,7 @@ import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, SOUND_KINDS,
 import { type Href, router } from 'expo-router'
 import { Check, Clock, Disc3, Ellipsis, Eye, EyeOff, Heart, LibraryBig, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, Radio, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
 import { Fragment, useRef, useState } from 'react'
-import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { Modal, Text, TVFocusGuideView, useWindowDimensions, View, type ViewInstance } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
@@ -32,7 +32,7 @@ export const watchChanged = createStore(0)
 export const addingToPlaylist = createStore<{ server: string; items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
 
 /** Opens `actions` by the view `at` (a ref's measured window frame). */
-export function openMenu(actions: MenuAction[], at: View | null) {
+export function openMenu(actions: MenuAction[], at: ViewInstance | null) {
   if (!actions.length || !at) return
   at.measureInWindow((x, y, width, height) => open.set({ actions, anchor: { x, y, width, height } }))
 }
@@ -114,7 +114,7 @@ export function MenuItem({ icon: Icon, label, count, first, color, disabled, onP
 
 /** The header's "⋯" (web ItemMenuButton size lg): a secondary button, its menu under it. */
 export function ItemMenuButton({ actions, label = 'More actions' }: { actions: MenuAction[]; label?: string }) {
-  const at = useRef<View>(null)
+  const at = useRef<ViewInstance>(null)
   if (!actions.length) return null
   return (
     <View ref={at} collapsable={false}>

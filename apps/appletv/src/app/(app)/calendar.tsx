@@ -4,7 +4,7 @@ import type { Found } from '@lithium/core/src/discover/cache'
 import { locale } from '@lithium/core/src/discover/tmdb'
 import { ChevronLeft, ChevronRight } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View, type ViewInstance } from 'react-native'
 import { CalendarEntry } from '@/components/CalendarEntry'
 import { Focusable } from '@/components/Focusable'
 import { Page, PageTitle, useMain } from '@/components/Page'
@@ -90,10 +90,10 @@ export default function Calendar() {
   const days = Array.from({ length: 7 }, (_, n) => addDays(start, n))
   const waiting = !loaded || (mine && (!checked || (needArtists && !artists)))
   /** The strip reaches the bottom of the screen; each day scrolls on its own. */
-  const strip = useRef<View>(null)
+  const strip = useRef<ViewInstance>(null)
   const [height, setHeight] = useState(px(320))
   const fit = () => strip.current?.measureInWindow((_x, y) => setHeight(Math.max(px(320), screen - y - layout.mainPadY)))
-  const scroller = useRef<ScrollView>(null)
+  const scroller = useRef<ScrollViewInstance>(null)
   // The strip starts on today.
   const todayAt = days.indexOf(today)
   useEffect(() => {
@@ -233,7 +233,7 @@ export default function Calendar() {
  * shorter day's would skip that day (web moveFocus takes the nearest).
  */
 function DayItems({ children }: { children: ReactNode }) {
-  const [last, setLast] = useState<View | null>(null)
+  const [last, setLast] = useState<ViewInstance | null>(null)
   return (
     <>
       {Array.isArray(children) ? (

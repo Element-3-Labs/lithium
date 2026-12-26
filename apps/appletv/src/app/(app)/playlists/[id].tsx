@@ -3,7 +3,7 @@ import { audioFormat, can, formatDuration, isCurrent, isMusic, KIND_LABELS, rule
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, Pause, Play, Shuffle, Trash2, X } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Text, View, type ViewInstance } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable, Ring } from '@/components/Focusable'
 import { ItemMenuButton, type MenuAction, openMenu, openTitle } from '@/components/ItemMenu'
@@ -263,9 +263,9 @@ const withCover = (entry: PlaylistEntry): PlaylistEntry => ({ ...entry, poster_u
  * when focused or playing), picture, line, who added it, format and length; the ring goes round the whole
  * row. Holding select opens its menu; X removes it.
  */
-function EntryRow({ entry, song, me, stream, editable, first, index, isNow, sounding, onPlay, onMenu, onRemove, onFeature }: { entry: PlaylistEntry; song?: Playable; me?: number; stream: boolean; editable: boolean; first: boolean; index: number; isNow: boolean; sounding: boolean; onPlay: () => void; onMenu: (at: View | null) => void; onRemove: () => void; onFeature: (item: PlaylistEntry, on: boolean) => void }) {
+function EntryRow({ entry, song, me, stream, editable, first, index, isNow, sounding, onPlay, onMenu, onRemove, onFeature }: { entry: PlaylistEntry; song?: Playable; me?: number; stream: boolean; editable: boolean; first: boolean; index: number; isNow: boolean; sounding: boolean; onPlay: () => void; onMenu: (at: ViewInstance | null) => void; onRemove: () => void; onFeature: (item: PlaylistEntry, on: boolean) => void }) {
   const theme = useTheme()
-  const self = useRef<View>(null)
+  const self = useRef<ViewInstance>(null)
   const [focused, setFocused] = useState(false)
   const line = [song?.artist, song?.album].filter(Boolean).join(' · ') || entry.year || null
   const by = entry.added_by !== me && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.entry_added_at)}` : null

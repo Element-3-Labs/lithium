@@ -4,7 +4,7 @@ import { flatten } from '@lithium/tokens'
 import { AudioLines, ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
 import { router } from 'expo-router'
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
@@ -334,7 +334,7 @@ function SongFacts({ item, converted, choice, curve }: { item: Schemas['ItemDeta
 function LyricsPanel({ lyrics, position, height, onSeek }: { lyrics: Lyrics; position: number; height: number; onSeek: (seconds: number) => void }) {
   const lines = lyrics.synced ?? []
   const now = currentLine(lines, position * 1000)
-  const list = useRef<ScrollView>(null)
+  const list = useRef<ScrollViewInstance>(null)
   const tops = useRef<number[]>([])
   const [box, setBox] = useState(0)
   useEffect(() => {

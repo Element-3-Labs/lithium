@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useState } from 'react'
-import { TVFocusGuideView, View } from 'react-native'
+import { TVFocusGuideView, View, type ViewInstance } from 'react-native'
 import { layout, space } from '@/theme'
 import { useMain } from './Page'
 
@@ -27,7 +27,7 @@ export function useGridColumns(min = layout.gridTile) {
 /** Tiles in the web's auto-fill grid; `rowGap` is gap-y-8 (rows) or gap-y-10 (libraries, people); `columnWidth` the minimum (9.5rem; playlists 10rem). */
 export function Grid({ children, rowGap = space[8], columnWidth }: { children: ReactNode[]; rowGap?: number; columnWidth?: number }) {
   const { tile, gap, columns } = useGridColumns(columnWidth)
-  const [last, setLast] = useState<View | null>(null)
+  const [last, setLast] = useState<ViewInstance | null>(null)
   // The last row's empty cells send Down to its last tile: tvOS only looks straight down, so it wouldn't move.
   const empty = children.length > columns ? (columns - (children.length % columns)) % columns : 0
   return (

@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Search, X } from 'lucide-react-native'
 import { type ReactNode, useRef, useState } from 'react'
-import { ActivityIndicator, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, type StyleProp, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Image, Modal, Platform, ScrollView, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, TVFocusGuideView, useWindowDimensions, View, type ViewInstance, type ViewStyle } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, logoFont, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from './Focusable'
@@ -94,7 +94,7 @@ export function TextButton({ label, onPress, accessibilityLabel, expanded }: { l
 export function Dialog({ open, onClose, title, description, width = px(512), children }: { open: boolean; onClose: () => void; title: string; description?: string; width?: number; children: ReactNode }) {
   const theme = useTheme()
   const { height } = useWindowDimensions()
-  const [close, setClose] = useState<View | null>(null)
+  const [close, setClose] = useState<ViewInstance | null>(null)
   return (
     <Modal transparent visible={open} animationType="fade" onRequestClose={onClose}>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.8)' }}>

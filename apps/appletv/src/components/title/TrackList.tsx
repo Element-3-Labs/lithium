@@ -1,6 +1,6 @@
 import { formatDuration } from '@lithium/core'
 import { Pause, Play } from 'lucide-react-native'
-import { Text, View } from 'react-native'
+import { Text, View, type ViewInstance } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from '../Focusable'
@@ -15,12 +15,12 @@ export type TrackRow = { key: string; number: number | null; title: string; leng
  * (the current one keeps its icon, Pause while it sounds); the format and length on the right; holding
  * select opens its menu.
  */
-export function TrackList({ rows, current = null, sounding = false, onActivate, onMenu }: { rows: TrackRow[]; current?: number | null; sounding?: boolean; onActivate: (index: number) => void; onMenu: (index: number, at: View | null) => void }) {
+export function TrackList({ rows, current = null, sounding = false, onActivate, onMenu }: { rows: TrackRow[]; current?: number | null; sounding?: boolean; onActivate: (index: number) => void; onMenu: (index: number, at: ViewInstance | null) => void }) {
   const theme = useTheme()
   return (
     <View accessibilityRole="list" style={{ gap: space[1] }}>
       {rows.map((row, index) => {
-        let self: View | null = null
+        let self: ViewInstance | null = null
         const isCurrent = current === index
         const playing = isCurrent && sounding
         const Icon = playing ? Pause : Play
@@ -28,7 +28,7 @@ export function TrackList({ rows, current = null, sounding = false, onActivate, 
         return (
           <Focusable
             key={row.key}
-            ref={(view: View | null) => void (self = view)}
+            ref={(view: ViewInstance | null) => void (self = view)}
             accessibilityRole="button"
             accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${row.title}${row.preview ? ' (preview)' : ''}`}
             accessibilityState={{ selected: isCurrent, disabled }}

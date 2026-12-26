@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { type Href, router } from 'expo-router'
 import { ArrowLeft, Info, ListVideo, type LucideIcon, MonitorSmartphone, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward } from 'lucide-react-native'
 import { type ReactNode, type Ref, useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, type ViewInstance } from 'react-native'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
@@ -48,7 +48,7 @@ type Props = {
 }
 
 /** An icon button of the player (the web's ghost `icon-lg`, or the round Play). */
-export function IconButton({ ref, label, icon: Icon, size = px(40), iconSize = px(20), primary, fill, autoFocus, disabled, active, text, onPress, onFocus }: { ref?: Ref<View>; label: string; icon: LucideIcon; size?: number; iconSize?: number; primary?: boolean; fill?: boolean; autoFocus?: boolean; disabled?: boolean; /** On (the web's `text-primary`): a toggle that's set. */ active?: boolean; /** Words beside the icon (the sleep timer's time left). */ text?: string; onPress: () => void; onFocus?: () => void }) {
+export function IconButton({ ref, label, icon: Icon, size = px(40), iconSize = px(20), primary, fill, autoFocus, disabled, active, text, onPress, onFocus }: { ref?: Ref<ViewInstance>; label: string; icon: LucideIcon; size?: number; iconSize?: number; primary?: boolean; fill?: boolean; autoFocus?: boolean; disabled?: boolean; /** On (the web's `text-primary`): a toggle that's set. */ active?: boolean; /** Words beside the icon (the sleep timer's time left). */ text?: string; onPress: () => void; onFocus?: () => void }) {
   const theme = useTheme()
   const color = primary ? theme.accentForeground : active ? theme.accent : colors.foreground
   return (

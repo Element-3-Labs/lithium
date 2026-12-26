@@ -3,7 +3,8 @@ import { arrange, avatarColor, initial, libraryEntry, tooOld, unwrap } from '@li
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
 import { Bug, CalendarDays, Gamepad2, ChevronDown, ChevronsUpDown, Compass, House, Inbox, Info, Library, Lightbulb, ListMusic, type LucideIcon, Mic, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Settings2, UsersRound } from 'lucide-react-native'
 import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react'
-import { Modal, ScrollView, Text, TVFocusGuideView, useTVEventHandler, useWindowDimensions, View } from 'react-native'
+import { Modal, ScrollView, Text, TVFocusGuideView, useTVEventHandler, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { requestTVFocus } from '@/lib/tvFocus'
 import { oklchToHex } from '@lithium/tokens'
 import Animated, { useAnimatedStyle, useReducedMotion } from 'react-native-reanimated'
 import { useLiveTheme, useTheme } from '@/lib/artwork'
@@ -66,24 +67,24 @@ export function Sidebar() {
   // The page in front, chosen again, goes back to its top (web AppNav).
   const go = (to: string) => () => (active(to) ? top() : router.navigate(to as Href))
 
-  const [entry, setEntry] = useState<View | null>(null)
+  const [entry, setEntry] = useState<ViewInstance | null>(null)
   // Holding Left, from anywhere in the app, comes here, at the first item (Home, or what the person put
   // first; web spatialNav): not over the full player, the queue or a dialog.
-  const first = useRef<View | null>(null)
+  const first = useRef<ViewInstance | null>(null)
   const hold = useRef<Hold>(null)
   useTVEventHandler((event) => {
     if (event.eventType !== 'longLeft') return
     const next = holdArrow(hold.current, event.eventKeyAction, () => (nowPlaying.get() || queuePanel.get() || addingToPlaylist.get() ? null : 'sidebar'))
     hold.current = next.hold
-    if (next.act === 'sidebar') first.current?.requestTVFocus()
+    if (next.act === 'sidebar') requestTVFocus(first.current)
   })
   // Holding Down here jumps a section (web `sidebarJump`): from above the playlists to their first one
   // (their heading when they're closed), from them or below to the profile menu; never to the player bar.
-  const playlistsHeading = useRef<View | null>(null)
-  const firstPlaylist = useRef<View | null>(null)
-  const profile = useRef<View | null>(null)
+  const playlistsHeading = useRef<ViewInstance | null>(null)
+  const firstPlaylist = useRef<ViewInstance | null>(null)
+  const profile = useRef<ViewInstance | null>(null)
   const downHold = useRef<Hold>(null)
-  const downTo = useRef<View | null>(null)
+  const downTo = useRef<ViewInstance | null>(null)
   useTVEventHandler((event) => {
     if (event.eventType !== 'longDown') return
     const next = holdArrow(downHold.current, event.eventKeyAction, () => {
@@ -93,7 +94,7 @@ export function Sidebar() {
       return downTo.current ? 'section' : null
     })
     downHold.current = next.hold
-    if (next.act === 'section') (downTo.current as (View & { requestTVFocus?: () => void }) | null)?.requestTVFocus?.()
+    if (next.act === 'section') requestTVFocus(downTo.current)
   })
   const listening = voice.use()?.phase === 'listening'
   const explore: { to: string; label: string; icon: LucideIcon; press?: () => void; on?: boolean }[] = [
@@ -106,13 +107,13 @@ export function Sidebar() {
   ]
   const togglePlaylists = () => saveSidebar(api, { ...prefs, playlists_open: !prefs.playlists_open })
   const pinned = inUse.flatMap((s) => (playlists[s.key] ?? []).filter((p) => p.pinned).map((p) => ({ ...p, server: s.key })))
-  const entries: { id: string; render: (ref?: Ref<View>) => ReactNode }[] = [
+  const entries: { id: string; render: (ref?: Ref<ViewInstance>) => ReactNode }[] = [
     { id: 'home', render: (ref) => <NavItem key="home" ref={ref} icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
     ...libraries.map((library) => {
       const to = `/libraries/${encodeURIComponent(library.server)}/${library.id}`
       const here = decodeURIComponent(pathname) === `/libraries/${library.server}/${library.id}`
       const id = libraryEntry(library.server, library.id)
-      return { id, render: (ref?: Ref<View>) => <NavItem key={id} ref={ref} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? top : () => router.navigate(to as Href)} /> }
+      return { id, render: (ref?: Ref<ViewInstance>) => <NavItem key={id} ref={ref} icon={libraryIcon(library)} label={library.name} suffix={several ? serverName(library.server) : undefined} current={here} onPress={here ? top : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
@@ -201,7 +202,7 @@ function Panel({ floating }: { floating: boolean }) {
 }
 
 /** One of the Explore row's links: the current one on the raised step, its icon in the accent. */
-function ExploreLink({ ref, link, on, onPress }: { ref?: Ref<View>; link: { label: string; icon: LucideIcon; press?: () => void }; on: boolean; onPress: () => void }) {
+function ExploreLink({ ref, link, on, onPress }: { ref?: Ref<ViewInstance>; link: { label: string; icon: LucideIcon; press?: () => void }; on: boolean; onPress: () => void }) {
   const theme = useTheme()
   return (
     <Focusable ref={ref} radius={radius.md} accessibilityRole={link.press ? 'button' : 'link'} accessibilityLabel={link.label} accessibilityState={link.press ? { selected: on } : undefined} onPress={onPress} style={{ flex: 1, height: px(36), alignItems: 'center', justifyContent: 'center', backgroundColor: on ? theme.surfaceRaised : undefined }}>
@@ -211,9 +212,9 @@ function ExploreLink({ ref, link, on, onPress }: { ref?: Ref<View>; link: { labe
 }
 
 /** A pinned playlist (web PlaylistNav): its covers in the icon's place, else its kind's icon; holding select opens its menu. */
-function PlaylistItem({ playlist, suffix, current, onPress, focusRef }: { playlist: Schemas['PlaylistSummary']; suffix?: string; current: boolean; onPress: () => void; focusRef?: Ref<View | null> }) {
+function PlaylistItem({ playlist, suffix, current, onPress, focusRef }: { playlist: Schemas['PlaylistSummary']; suffix?: string; current: boolean; onPress: () => void; focusRef?: Ref<ViewInstance | null> }) {
   const { actions, dialog } = usePlaylistMenu(playlist)
-  const self = useRef<View>(null)
+  const self = useRef<ViewInstance>(null)
   return (
     <>
       <NavItem
@@ -233,7 +234,7 @@ function PlaylistItem({ playlist, suffix, current, onPress, focusRef }: { playli
 }
 
 /** A sidebar link: muted at rest; the current one on the raised step, medium weight. */
-function NavItem({ ref, icon: Icon, cover, label, suffix, current, accentIcon, dot, onPress, onLongPress }: { ref?: Ref<View>; icon: LucideIcon; cover?: ReactNode; label: string; suffix?: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void; onLongPress?: () => void }) {
+function NavItem({ ref, icon: Icon, cover, label, suffix, current, accentIcon, dot, onPress, onLongPress }: { ref?: Ref<ViewInstance>; icon: LucideIcon; cover?: ReactNode; label: string; suffix?: string; current: boolean; accentIcon?: boolean; dot?: string; onPress: () => void; onLongPress?: () => void }) {
   const theme = useTheme()
   return (
     <Focusable
@@ -257,13 +258,13 @@ function NavItem({ ref, icon: Icon, cover, label, suffix, current, accentIcon, d
 }
 
 /** The person's menu, opening upward: their profile, settings and the app's own places. */
-function UserMenu({ user, focusRef }: { user: Schemas['User']; focusRef?: Ref<View | null> }) {
+function UserMenu({ user, focusRef }: { user: Schemas['User']; focusRef?: Ref<ViewInstance | null> }) {
   const { api, key } = useSession()
   const theme = useTheme()
   const [open, setOpen] = useState(false)
   const still = useReducedMotion()
   const [at, setAt] = useState({ x: 0, y: 0 })
-  const trigger = useRef<View>(null)
+  const trigger = useRef<ViewInstance>(null)
   const { height } = useWindowDimensions()
   const [canSwitch, setCanSwitch] = useState(false)
   const [others, setOthers] = useState(0)
@@ -283,13 +284,13 @@ function UserMenu({ user, focusRef }: { user: Schemas['User']; focusRef?: Ref<Vi
     setOpen(false)
   }
   const choose = (to: string) => after(() => router.navigate(to as Href))
-  const button = useRef<View>(null)
+  const button = useRef<ViewInstance>(null)
   // Closed without choosing (Menu): the focus goes back to the menu's button, as on the web.
   const opened = () => {
     const run = next.current
     next.current = null
     if (run) run()
-    else (button.current as (View & { requestTVFocus?: () => void }) | null)?.requestTVFocus?.()
+    else requestTVFocus(button.current)
   }
   return (
     <View style={{ paddingTop: space[3] }}>
@@ -352,8 +353,8 @@ const partOf = (index: number, at: number): SidebarPart => (at < 0 || index < at
 
 /** Sets two refs to one view. */
 const both =
-  (a: Ref<View | null> | undefined, b: Ref<View | null> | undefined) =>
-  (view: View | null): void => {
+  (a: Ref<ViewInstance | null> | undefined, b: Ref<ViewInstance | null> | undefined) =>
+  (view: ViewInstance | null): void => {
     for (const ref of [a, b]) {
       if (typeof ref === 'function') ref(view)
       else if (ref) ref.current = view

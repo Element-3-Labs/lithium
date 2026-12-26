@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import type { Found } from '@lithium/core/src/discover/cache'
 import { Disc3, ExternalLink, Film, Inbox, MicVocal, Radio, Tv } from 'lucide-react-native'
 import { memo, useRef } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View, type ViewInstance } from 'react-native'
 import { streamTargets, useLibraries } from '@/lib/libraries'
 import { tick } from '@/lib/navSound'
 import { canRequest } from '@/lib/requests'
@@ -45,7 +45,7 @@ export function useTitleActions(title: Found, { here, request, stream }: TileSta
  * It opens the title's page (the library's copy when here); holding select opens its menu.
  */
 export const DiscoverTile = memo(function DiscoverTile({ title, status, day, onFeature, autoFocus }: { title: Found; status: TileStatus; /** The day it comes out ("Today", "Wed"…), marked on the artwork. */ day?: string; onFeature?: (title: Found, on: boolean) => void; autoFocus?: boolean }) {
-  const self = useRef<View>(null)
+  const self = useRef<ViewInstance>(null)
   const look = useTileFocus()
   const actions = useTitleActions(title, status)
   const square = title.kind === 'album' || title.kind === 'artist'

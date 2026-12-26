@@ -3,6 +3,7 @@ import { absolute, afterEnd, APPLE_MUSIC, bufferedRanges, currentEntry, curveFor
 import { usePathname } from 'expo-router'
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useTVEventHandler, View } from 'react-native'
+import { requestTVFocus } from '@/lib/tvFocus'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Video, { type VideoRef } from 'react-native-video'
 import { addingToPlaylist, openTitle } from '@/components/ItemMenu'
@@ -190,7 +191,7 @@ export function MusicPlayer() {
     const next = holdArrow(holds.current[event.eventType] ?? null, event.eventKeyAction, decide)
     holds.current[event.eventType] = next.hold
     if (next.act === 'close') nowPlaying.set(false)
-    else if (next.act === 'focus') barPlay.current?.requestTVFocus()
+    else if (next.act === 'focus') requestTVFocus(barPlay.current)
     else if (next.act === 'queue') queuePanel.set(true)
   })
   // Music cast to a speaker comes first (web: Space plays or pauses what plays, here or cast).

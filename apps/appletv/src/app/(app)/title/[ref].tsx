@@ -36,7 +36,7 @@ import {
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Check, ChevronDown, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, Shuffle, UsersRound } from 'lucide-react-native'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Text, View, type ViewInstance } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { CastRow } from '@/components/CastRow'
 import { copyActions, CopyToServerButton } from '@/components/CopyToServer'
@@ -210,7 +210,7 @@ export default function Title() {
   const [playOnOpen, setPlayOnOpen] = useState(false)
   const [castable, setCastable] = useState(false)
   /** The Play button and its ▾: their menu opens under them. */
-  const playAt = useRef<View>(null)
+  const playAt = useRef<ViewInstance>(null)
 
   /** Plays a copy: file `fileId`, else its first (the best one the server can reach), from its place unless `fromStart`; `choices` from "Play with…". */
   async function playSource({ server: from, item: target }: Source, fromStart = false, fileId?: number, choices?: PlayChoices) {

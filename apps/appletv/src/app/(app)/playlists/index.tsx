@@ -4,7 +4,7 @@ import { effects, motion } from '@lithium/tokens'
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Plus } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View, type ViewInstance } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Ring } from '@/components/Focusable'
 import { Grid, useTileSize } from '@/components/Grid'
@@ -103,7 +103,7 @@ function PlaylistTile({ playlist: p, autoFocus, onFocus }: { playlist: Playlist;
   const width = useTileSize(1)
   const theme = useTheme()
   const { key } = useSession()
-  const self = useRef<View>(null)
+  const self = useRef<ViewInstance>(null)
   const { actions, dialog } = usePlaylistMenu(p)
   const [focused, setFocused] = useState(false)
   const grow = useSharedValue(1)

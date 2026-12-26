@@ -33,7 +33,7 @@ import {
   syncNotice,
   nextVideo,
 } from '@lithium/core'
-import { router, useLocalSearchParams, useNavigation } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { artOf, useArtwork, useFeatured } from '@/lib/artwork'
@@ -400,11 +400,11 @@ function Play() {
   )
 
   // Leaving: save where we are (a cast ends) and stop the server's conversion. The save starts as the
-  // screen is being removed, before the title page underneath reloads (it waits for `saving`).
+  // screen unmounts, before the title page underneath reloads (it waits for `saving`), and before the
+  // next effect's cleanup stops the session (cleanups run in order).
   const latestReport = useRef(report)
   latestReport.current = report
-  const navigation = useNavigation()
-  useEffect(() => navigation.addListener('beforeRemove', () => latestReport.current(true, true)), [navigation])
+  useEffect(() => () => latestReport.current(true, true), [])
   useEffect(() => {
     const id = session?.session_id
     return () => {

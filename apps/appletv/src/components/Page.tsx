@@ -1,7 +1,7 @@
 import { usePathname } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
 import { createContext, type ReactNode, useContext, useEffect, useRef } from 'react'
-import { ScrollView, Text, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { ScrollView, type ScrollViewInstance, Text, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { casting } from '@/lib/cast'
 import { floatingUi } from '@/lib/floatingUi'
 import { queue } from '@/lib/queue'
@@ -44,7 +44,7 @@ export function Page({ children, back = true, scroll = true, style }: { children
   const cast = casting.use()
   const playing = !!queued || !!cast
   const floating = floatingUi.use()
-  const scroller = useRef<ScrollView>(null)
+  const scroller = useRef<ScrollViewInstance>(null)
   useToTop(() => scroller.current?.scrollTo({ y: 0, animated: true }))
   const content = (
     <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(floating ? 144 : 128) : layout.mainPadY }, style]}>

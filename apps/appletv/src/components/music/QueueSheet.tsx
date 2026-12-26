@@ -2,7 +2,8 @@ import type { Entry } from '@lithium/core'
 import { entryLine, entryPoster, formatDuration, queueHeadings } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react-native'
 import { useRef, useState } from 'react'
-import { FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { requestTVFocus } from '@/lib/tvFocus'
 import { motion } from '@lithium/tokens'
 import Animated, { Easing, FadeIn, FadeOut, SlideInRight, SlideOutRight } from 'react-native-reanimated'
 import { Focusable } from '@/components/Focusable'
@@ -39,12 +40,12 @@ export function QueueSheet() {
   const before = (index: number) => headed.filter((i) => i < index).length
 
   /** Each row's buttons by entry, so the focus can follow a row (web QueuePanel `focusControl`). */
-  const controls = useRef(new Map<string, Partial<Record<Act, View | null>>>())
+  const controls = useRef(new Map<string, Partial<Record<Act, ViewInstance | null>>>())
   /** Focuses a row's button once drawn; a disabled one (or one not drawn) gives way to its Play. */
   const focusControl = (key: string, act: Act, enabled: boolean) =>
     requestAnimationFrame(() => {
       const row = controls.current.get(key)
-      ;((enabled && row?.[act]) || row?.play)?.requestTVFocus()
+      requestTVFocus((enabled && row?.[act]) || row?.play)
     })
   const shift = (entry: Entry, index: number, by: number, act: Act = 'play') => {
     const to = index + by
@@ -162,15 +163,15 @@ type Act = 'play' | 'up' | 'down' | 'remove'
 const HEADING = px(36)
 const ROW = px(48) + 2 * space[1.5] + 2 * space[1.5] + space[1]
 
-function QueueRow({ entry, index, now, played, last, register, onPlay, onShift, onRemove, onMenu }: { entry: Entry; index: number; now: boolean; played: boolean; last: boolean; register: (act: Act, view: View | null) => void; onPlay: () => void; onShift: (by: number) => void; onRemove: () => void; onMenu: (at: View | null) => void }) {
+function QueueRow({ entry, index, now, played, last, register, onPlay, onShift, onRemove, onMenu }: { entry: Entry; index: number; now: boolean; played: boolean; last: boolean; register: (act: Act, view: ViewInstance | null) => void; onPlay: () => void; onShift: (by: number) => void; onRemove: () => void; onMenu: (at: ViewInstance | null) => void }) {
   const theme = useTheme()
-  const self = useRef<View | null>(null)
+  const self = useRef<ViewInstance | null>(null)
   const line = entryLine(entry)
   const length = entry.item.length ?? 0
   return (
     <View style={{ height: ROW - space[1], marginBottom: space[1], flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: radius.lg, paddingVertical: space[1.5], paddingLeft: space[1], paddingRight: space[2], backgroundColor: now ? theme.surfaceRaised : undefined, opacity: played ? 0.6 : 1 }}>
       <Focusable
-        ref={(view: View | null) => {
+        ref={(view: ViewInstance | null) => {
           self.current = view
           register('play', view)
         }}

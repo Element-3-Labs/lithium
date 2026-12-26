@@ -3,7 +3,7 @@ import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, 
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FlatList, Platform, Text, TVFocusGuideView, View, type ViewToken } from 'react-native'
+import { FlatList, Platform, Text, TVFocusGuideView, View, type ViewInstance, type ListViewToken } from 'react-native'
 import { TileWidth } from '@/components/Grid'
 import { JumpBar } from '@/components/JumpBar'
 import { LibraryCollections } from '@/components/Collections'
@@ -88,7 +88,7 @@ function Library() {
   /** Whether a radio library's "Made for you" row has radios (null: not known yet): its first one takes the focus, not the grid's. */
   const [madeForYou, setMadeForYou] = useState<boolean | null>(null)
   const list = useRef<FlatList<Item | undefined>>(null)
-  const [lastTile, setLastTile] = useState<View | null>(null)
+  const [lastTile, setLastTile] = useState<ViewInstance | null>(null)
   useToTop(() => list.current?.scrollToOffset({ offset: 0, animated: true }))
 
   // Music and radio aren't "watched": no Unwatched filter there. Rotten Tomatoes scores movies and shows only.
@@ -195,16 +195,16 @@ function Library() {
   }, [api, id])
 
   // Pages load as their cells come near the screen (scrolling, the remote, or a jump); the letter column follows the top row.
-  const viewed = useRef((_: ViewToken<Item | undefined>[]) => {})
+  const viewed = useRef((_: ListViewToken[]) => {})
   viewed.current = (tokens) => {
-    const shown = tokens.flatMap((t) => (t.index === null ? [] : [t.index]))
+    const shown = tokens.flatMap((t) => (t.index == null ? [] : [t.index]))
     if (!shown.length) return
     const [low, high] = [Math.min(...shown), Math.max(...shown)]
     // About 800 px ahead, as the web's rootMargin.
     for (let n = Math.floor(low / PAGE); n <= Math.floor(Math.min(items.length - 1, high + columns * 3) / PAGE); n++) void loadPage(n)
     setCurrent(groupAt(index, Math.min(items.length - 1, low - (low % columns) + columns - 1)))
   }
-  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken<Item | undefined>[] }) => viewed.current(viewableItems)).current
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => viewed.current(viewableItems)).current
 
   /** Brings the title at `offset` into view, loads its page if needed, and focuses it. */
   function jump(offset: number) {
@@ -319,7 +319,7 @@ function Library() {
             contentContainerStyle={{ paddingHorizontal: main.pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(128) : layout.mainPadY, rowGap }}
             ListHeaderComponent={header}
             // Down from a column the short last row lacks lands on its last tile (tvOS only looks straight down).
-            ListFooterComponent={items.length % columns ? <TVFocusGuideView destinations={lastTile ? [lastTile] : []} style={{ height: px(8) }} /> : null}
+            ListFooterComponent={items.length % columns ? <TVFocusGuideView destinations={lastTile ? [lastTile] : []} style={{ height: px(8) }} /> : undefined}
             ListEmptyComponent={
               loading || !settled ? (
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>

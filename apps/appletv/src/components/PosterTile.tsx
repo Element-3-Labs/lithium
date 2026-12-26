@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { episodeCode, plural, rtCaption, titleRef, toEntries } from '@lithium/core'
 import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react-native'
 import { memo, type ReactNode, useRef } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View, type ViewInstance } from 'react-native'
 import { tick } from '@/lib/navSound'
 import { playNow, startRadio } from '@/lib/queue'
 import { colors, px, radius, space, type } from '@/theme'
@@ -74,7 +74,7 @@ function Tile({
   accessibilityLabel,
 }: TileProps) {
   const { api, key } = useSession()
-  const self = useRef<View>(null)
+  const self = useRef<ViewInstance>(null)
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${key}-${item.parent_id}` : titleRef(item, key))
   const look = useTileFocus()
 

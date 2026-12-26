@@ -1,6 +1,6 @@
 import { Check, Mic } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { useSession } from '@/lib/session'
 import { usePathname } from 'expo-router'
@@ -19,7 +19,7 @@ const SILENCE_MS = 1500
  */
 export function VoiceHost() {
   const { api, key } = useSession()
-  const input = useRef<TextInput>(null)
+  const input = useRef<TextInputInstance>(null)
   const words = useRef('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [value, setValue] = useState('')

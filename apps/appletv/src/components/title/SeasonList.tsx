@@ -1,11 +1,11 @@
 import { type ReactNode, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Text, View, type ViewInstance } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { Focusable } from '../Focusable'
 
 /** One episode row: number, an optional picture, title and a line under it, what opens it, then what's on its right. */
-export type EpisodeRow = { key: string; number: number | null; title: string; line?: string | null; lineColor?: string; picture?: ReactNode; onOpen?: () => void; onLongPress?: (at: View | null) => void; trailing?: ReactNode; first?: boolean }
+export type EpisodeRow = { key: string; number: number | null; title: string; line?: string | null; lineColor?: string; picture?: ReactNode; onOpen?: () => void; onLongPress?: (at: ViewInstance | null) => void; trailing?: ReactNode; first?: boolean }
 
 /**
  * Episodes (web components/title/SeasonList.tsx), the same in a library and for a title not here: with
@@ -44,13 +44,13 @@ export function SeasonList({ seasons }: { seasons: { label: string; rows: Episod
                 ) : null}
               </>
             )
-            let self: View | null = null
+            let self: ViewInstance | null = null
             return (
               <View key={row.key} accessible={!row.onOpen} accessibilityLabel={row.onOpen ? undefined : row.title} style={{ flexDirection: 'row', alignItems: 'center', gap: space[5], borderRadius: radius.lg, backgroundColor: withAlpha(theme.surface, 0.8), paddingHorizontal: space[5], paddingVertical: space[4] }}>
                 <Text style={[type.body, { width: space[8], textAlign: 'right', color: colors.muted }]}>{row.number}</Text>
                 {row.picture}
                 {row.onOpen ? (
-                  <Focusable ref={(view: View | null) => void (self = view)} accessibilityRole="link" accessibilityLabel={row.title} hasTVPreferredFocus={row.first} onPress={row.onOpen} onLongPress={() => row.onLongPress?.(self)} style={{ flex: 1, minWidth: 0 }}>
+                  <Focusable ref={(view: ViewInstance | null) => void (self = view)} accessibilityRole="link" accessibilityLabel={row.title} hasTVPreferredFocus={row.first} onPress={row.onOpen} onLongPress={() => row.onLongPress?.(self)} style={{ flex: 1, minWidth: 0 }}>
                     {title}
                   </Focusable>
                 ) : (
