@@ -2,6 +2,30 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.11 — 2026-12-26
+
+### Library
+- **Import media from your computer:** owners and admins upload files into a movie, show, music or home video library, from the desktop app or a browser. Each title is matched, joins its show or album, or is described by hand with a poster. Uploads go on after a cut or a reload, even with the dialog closed.
+- **Move titles between libraries:** admins move a film, a show or an album to another library of its kind (Movies → Kids), from its menu, its page or the selection bar, files and all. It stays watched and in your playlists.
+
+### Player
+- **Music plays on with the iPhone locked:** music no longer stops on iPhone and iPad when you leave the app or the screen locks: albums and playlists play on, song after song. The lock screen and Control Center always show the song that plays, and their buttons act at once.
+- **The cover that reacts to the music:** in the full player, "React to the music" makes the cover move with the bass, on the web, the desktop app, the iPhone and the Apple TV.
+- **Steadier playback on TVs and phones:** the Apple TV and iPhone apps load a film up to 10 minutes ahead, and the Android TV app holds more of it, so a dip in the network no longer shows a spinner.
+
+### Server
+- **Logs kept 14 days:** the server keeps each day's log on disk, and the Logs page reads a past day. When a player has to wait, the log says which file, where, and how much was loaded ahead.
+
+### Apps
+- **Android 17 asks before Lithium reaches devices at home:** Lithium asks once, the first time it looks for servers on your network or reaches one at a home address, and says why first. Refused, it shows why a server at home can't be reached, with "Allow local network". Servers on the internet never need it.
+- **The Android and Fire TV apps need Android 8.0 or later** (Fire OS 7 or later); **the iPhone and iPad app, iOS 16 or later.** Older devices keep the last version they have.
+- **Readable status bar on Android phones:** its icons stay light over Lithium's dark screens.
+
+### Fixed
+- **Notes and update messages keep their look in the desktop app:** they no longer show as bare text at the end of the page.
+- **Notes in a narrow window** clear the phone's status bar and the Mac app's window buttons.
+- **Security updates** of the server's and the apps' dependencies.
+
 ## 0.9.10 — 2026-12-23
 
 ### Player
