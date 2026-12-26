@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Release builds run R8 (Capacitor 9). Google Cast reads its options class by name from the manifest.
+-keep class computer.lithium.tv.CastOptionsProvider { *; }

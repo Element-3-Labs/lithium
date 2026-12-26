@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <application
+    <application android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -82,6 +82,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17+: servers and Lithium apps at home; asked the first time one is needed (LocalNetworkPlugin). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- A light tap felt when a tile is pressed (navigator.vibrate). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Dictation and voice commands; asked the first time the mic is held. -->

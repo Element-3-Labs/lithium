@@ -14,7 +14,7 @@
     "build:file": "tsc --noEmit && vite build --mode file"
   },
   "dependencies": {
-    "@capacitor/core": "^8.6.3",
+    "@capacitor/core": "^9.2.1",
     "@fontsource/space-grotesk": "5",
     "@lithium/api-client": "workspace:*",
     "@lithium/core": "workspace:*",

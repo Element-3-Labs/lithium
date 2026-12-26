@@ -1,4 +1,7 @@
 // Drives the Android app's WebView over its page DevTools socket (WebView has no browser target).
+// Usage (apps/android/README.md): the debug app running in an emulator, a server on the Mac's port 18800,
+// `adb forward tcp:9333 localabstract:webview_devtools_remote_<pid>`, then
+// ANDROID_SDK=<the emulator's API level> OUT=<folder> node tests/e2e/android.mjs
 import { writeFileSync } from 'node:fs'
 const [target] = (await (await fetch('http://localhost:9333/json')).json()).filter((t) => t.type === 'page')
 const ws = new WebSocket(target.webSocketDebuggerUrl)
@@ -27,12 +30,20 @@ const step = (s) => console.log('•', s)
 
 step('page ' + (await js('location.href')))
 step('Capacitor native: ' + (await js('!!window.Capacitor?.isNativePlatform()')) + ', TV mode: ' + (await js("document.documentElement.classList.contains('tv')")))
-await until(`document.body.innerText.includes('Where is your Lithium server?')`, 'connect screen')
+await until(`document.body.innerText.includes('Welcome to Lithium')`, 'welcome screen')
+// Below Android 17 the local network needs no permission: nothing asks, and 10.0.2.2 (a home address) connects.
+const sdk = Number(process.env.ANDROID_SDK ?? 0)
+const access = await js(`window.Capacitor.nativePromise('LocalNetwork', 'state', {}).then((r) => r.state)`)
+step(`local network: ${access}`)
+if (sdk && sdk < 37 && access !== 'granted') throw new Error(`asked for the local network below Android 17: ${access}`)
+await js(`[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('Connect to a server')).click()`)
+await until(`document.body.innerText.includes('Where is your server?')`, 'connect screen')
 await fill('Server address', '10.0.2.2:18800'); await click('Connect')
-await until(`document.body.innerText.includes('Sign in to Lithium')`, 'sign-in screen')
+await until(`document.body.innerText.includes('Sign in to') || !!document.querySelector('[role=dialog]')`, 'sign-in screen')
+if (await js(`!!document.querySelector('[role=dialog]')`)) throw new Error('the local network explanation opened below Android 17')
 step('connected to the host server')
 await fill('Username', 'alex'); await fill('Password', 'a long password'); await click('Sign in')
-await until(`location.pathname === '/' && !document.body.innerText.includes('Sign in to Lithium')`, 'home')
+await until(`location.pathname === '/' && !document.body.innerText.includes('Sign in to')`, 'home')
 step('signed in with a token')
 const caps = await js(`window.Capacitor.nativePromise('NativePlayer', 'capabilities', {})`)
 step(`native capabilities: video ${caps.video_codecs.join(',')} · audio ${caps.audio_codecs.join(',')} · hdr ${caps.hdr} · ${caps.max_height}p`)

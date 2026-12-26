@@ -12,7 +12,7 @@ import { normalizeAddress, withScheme } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
 import { session } from '@/lib/session'
-import { checkServer, findOnThisComputer, probeServer, putServer, useAllServers } from '@/lib/servers'
+import { checkServer, findOnThisComputer, NOT_ALLOWED, probeServer, putServer, useAllServers } from '@/lib/servers'
 
 export const layout = 'bare'
 
@@ -58,7 +58,9 @@ export default function Connect() {
     try {
       await add(await checkServer(address))
     } catch (e) {
-      setError(`${(e as Error).message} Check the address, and that this device can reach it.`)
+      const message = (e as Error).message
+      // Refused the local network: the address is fine, and the button below asks again.
+      setError(message === NOT_ALLOWED ? message : `${message} Check the address, and that this device can reach it.`)
     } finally {
       setBusy(null)
     }
