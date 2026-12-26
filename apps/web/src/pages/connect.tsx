@@ -125,6 +125,7 @@ export default function Connect() {
       >
         <NearbyList
           className=""
+          askWhen="button"
           // A server found at first launch: signing in to it, as under "Connect to a server".
           onServer={(found) =>
             void probeServer(found.url).then(
