@@ -72,7 +72,8 @@ async function listen(what, sound, seconds) {
   simctl('install', device, process.env.IOS_APP)
   for (const [key, value] of [['lithiumTestServer', base], ['lithiumTestToken', api.token], ['lithiumTestScript', script]]) simctl('spawn', device, 'defaults', 'write', id, key, '-string', value)
   beats.length = 0
-  simctl('launch', device, id)
+  // Prints "computer.lithium.app: <pid>".
+  const pid = simctl('launch', device, id).match(/: (\d+)$/)?.[1] ?? fail('the app has no process id')
   for (let i = 0; i < 90 && !(beats.at(-1)?.time > 3); i++) await wait(1)
   if (!(beats.at(-1)?.time > 3)) fail(`nothing plays: ${JSON.stringify(beats.at(-1) ?? 'the page never loaded')}`)
 
@@ -104,7 +105,8 @@ async function listen(what, sound, seconds) {
     if (before && before.song === beat.song && beat.time - before.time < 1) fail(`${beat.song} stood still at ${beat.time} s`)
   }
 
-  const shown = [...log(`process == "mediaremoted" AND eventMessage CONTAINS "${id}" AND eventMessage CONTAINS "setting nowPlayingItem from"`).matchAll(/to <item:<[^/]+\/([^/]+)\/.*?PlaybackRate: ([\d.]+)/g)].at(-1)
+  // iOS names the app there by its bundle id or (seen on iOS 26.5) by its display name: "App (<pid>)".
+  const shown = [...log(`process == "mediaremoted" AND (eventMessage CONTAINS "${id}" OR eventMessage CONTAINS "(${pid})") AND eventMessage CONTAINS "setting nowPlayingItem from"`).matchAll(/to <item:<[^/]+\/([^/]+)\/.*?PlaybackRate: ([\d.]+)/g)].at(-1)
   if (!shown) fail('nothing in Now Playing')
   if (shown[1] !== away.at(-1).song || Number(shown[2]) !== 1) fail(`Now Playing shows ${shown[1]} at rate ${shown[2]}, ${away.at(-1).song} plays`)
   console.log(`  ${songs.join(', ')}; never suspended`)
