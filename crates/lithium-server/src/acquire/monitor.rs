@@ -1144,6 +1144,7 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
             if cleaned > 0 {
                 info!(cleaned, "leftover files deleted from the downloads folder");
             }
+            crate::library::upload::clean(state).await?;
             let grabbed = rss(state).await?;
             if grabbed > 0 {
                 info!(grabbed, "RSS grabs");

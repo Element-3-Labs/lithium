@@ -427,15 +427,15 @@ async fn start_mock() -> (ProviderUrls, Mock) {
 
 // ---- fixture ----
 
-struct Fixture {
-    state: AppState,
-    app: Router,
-    token: String,
+pub struct Fixture {
+    pub state: AppState,
+    pub app: Router,
+    pub token: String,
     mock: Mock,
     data: TempDir,
 }
 
-async fn fixture() -> Fixture {
+pub async fn fixture() -> Fixture {
     let _ = tracing_subscriber::fmt()
         .with_test_writer()
         .with_env_filter("lithium_server=debug")
@@ -455,7 +455,7 @@ async fn fixture() -> Fixture {
 }
 
 impl Fixture {
-    async fn library(&self, kind: &str, files: &[&str]) -> (i64, TempDir) {
+    pub async fn library(&self, kind: &str, files: &[&str]) -> (i64, TempDir) {
         let media = tempfile::tempdir().unwrap();
         for file in files {
             let path = media.path().join(file);
@@ -476,16 +476,16 @@ impl Fixture {
         (id, media)
     }
 
-    async fn settle(&self, library: i64) {
+    pub async fn settle(&self, library: i64) {
         self.state.scanner.wait_idle(library).await;
         self.state.metadata.wait_idle().await;
     }
 
-    async fn get(&self, uri: &str) -> Value {
+    pub async fn get(&self, uri: &str) -> Value {
         json(call(&self.app, Method::GET, uri, Some(&self.token), None).await).await
     }
 
-    async fn top(&self, library: i64) -> Vec<Value> {
+    pub async fn top(&self, library: i64) -> Vec<Value> {
         self.get(&format!("/api/v1/libraries/{library}/items"))
             .await["items"]
             .as_array()
@@ -493,7 +493,7 @@ impl Fixture {
             .clone()
     }
 
-    async fn children(&self, id: &Value) -> Vec<Value> {
+    pub async fn children(&self, id: &Value) -> Vec<Value> {
         self.get(&format!("/api/v1/items/{id}/children"))
             .await
             .as_array()
@@ -501,7 +501,7 @@ impl Fixture {
             .clone()
     }
 
-    fn requests(&self, prefix: &str) -> usize {
+    pub fn requests(&self, prefix: &str) -> usize {
         self.mock
             .log
             .lock()
@@ -511,7 +511,7 @@ impl Fixture {
             .count()
     }
 
-    async fn set_tmdb_key(&self, key: &str) -> Value {
+    pub async fn set_tmdb_key(&self, key: &str) -> Value {
         let body = json!({ "tmdb_api_key": key });
         json(
             call(

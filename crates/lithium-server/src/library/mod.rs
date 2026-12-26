@@ -9,6 +9,7 @@ pub mod organize;
 pub mod parse;
 pub mod pictures;
 pub mod scan;
+pub mod upload;
 
 use std::path::Path;
 

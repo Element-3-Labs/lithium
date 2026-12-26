@@ -2,7 +2,7 @@
 title: "Connections: Plex, Jellyfin, Navidrome and the *arr apps"
 description: "Bring your watch history from Plex, your music favorites, plays and playlists from Jellyfin and Navidrome, and the titles Sonarr, Radarr and Lidarr follow, into Lithium."
 group: Looking after the library
-order: 4
+order: 5
 ---
 
 If you used Plex, Jellyfin, Navidrome, Sonarr, Radarr or Lidarr before, you don't have to start over. Lithium can bring in what they know. It only reads from them: it never changes anything in those apps.

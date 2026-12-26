@@ -24,8 +24,8 @@ pub(crate) const LOCKABLE: [&str; 8] = [
     "genres",
     "studios",
 ];
-const MAX_TEXT: usize = 500;
-const MAX_OVERVIEW: usize = 10_000;
+pub(crate) const MAX_TEXT: usize = 500;
+pub(crate) const MAX_OVERVIEW: usize = 10_000;
 const MAX_LIST: usize = 50;
 const MAX_WORD: usize = 100;
 
@@ -70,7 +70,12 @@ fn given<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Option::<T>::deserialize(d).map(Some)
 }
 
-fn text(name: &str, value: &str, max: usize, required: bool) -> Result<String, ApiError> {
+pub(crate) fn text(
+    name: &str,
+    value: &str,
+    max: usize,
+    required: bool,
+) -> Result<String, ApiError> {
     let value = value.trim();
     if (required && value.is_empty()) || value.chars().count() > max {
         let least = if required { 1 } else { 0 };
@@ -82,7 +87,7 @@ fn text(name: &str, value: &str, max: usize, required: bool) -> Result<String, A
 }
 
 /// Trimmed, without blanks or repeats (letter case ignored), in the order given.
-fn words(name: &str, list: &[String]) -> Result<Vec<String>, ApiError> {
+pub(crate) fn words(name: &str, list: &[String]) -> Result<Vec<String>, ApiError> {
     let mut out: Vec<String> = Vec::new();
     for word in list.iter().map(|w| w.trim()).filter(|w| !w.is_empty()) {
         if word.chars().count() > MAX_WORD {
@@ -240,6 +245,15 @@ pub async fn edit(
         .bind(id)
         .execute(&state.db)
         .await?;
+        // So does the NFO of a title described by hand when it was imported. The edit is saved
+        // here in any case: a disk that can't be written now doesn't undo it.
+        if let Err(e) = state.metadata.sync_added_nfo(id).await {
+            tracing::warn!(
+                item = id,
+                error = format!("{e:#}"),
+                "edit not saved in the NFO"
+            );
+        }
     }
     state.metadata.request();
     Ok(Json(visible_item(&state, &current, id).await?))

@@ -1,6 +1,8 @@
 import { FileUp } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { isImportable } from '@/lib/importFiles'
+import { canImport, importDialog, openImport } from '@/lib/mediaImport'
 import { useNav } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
 import { activeKey, entry, inUse, isAdminOf, servers } from '@/lib/servers'
@@ -14,8 +16,9 @@ function target(): string | null {
 }
 
 /**
- * Drop `.torrent` files anywhere: an overlay covers the window while they're dragged, and the drop
- * opens the Downloads page, which asks where they go before downloading. Admins only.
+ * Drop files anywhere: an overlay covers the window while they're dragged. `.torrent` files open the
+ * Downloads page, which asks where they go before downloading; videos and music open "Import media"
+ * (where it's offered). Admins only.
  */
 export default function TorrentDrop() {
   const [shown, setShown] = useState(false)
@@ -47,7 +50,11 @@ export default function TorrentDrop() {
       const key = target()
       if (!key) return
       const torrents = [...e.dataTransfer!.files].filter(isTorrent)
-      if (!torrents.length) return void toast.error('Drop a .torrent file.')
+      if (!torrents.length) {
+        const dropped = [...e.dataTransfer!.files]
+        if (canImport() && dropped.some((f) => isImportable(f.name))) return openImport(importDialog.get()?.server ?? key, importDialog.get()?.library, dropped)
+        return void toast.error(canImport() ? 'Drop a .torrent file, videos or music.' : 'Drop a .torrent file.')
+      }
       droppedTorrents.set((waiting) => [...waiting, ...torrents])
       navRef.current(serverPath(key, '/downloads'))
     }
@@ -70,7 +77,7 @@ export default function TorrentDrop() {
     <div className="pointer-events-none fixed inset-0 z-[100] bg-background/85 p-4 backdrop-blur-sm" aria-hidden="true">
       <div className="flex h-full items-center justify-center rounded-2xl border-2 border-dashed border-primary">
         <p className="flex items-center gap-3 text-xl font-medium">
-          <FileUp className="size-6 text-primary" /> Drop .torrent files to download them
+          <FileUp className="size-6 text-primary" /> {canImport() ? 'Drop media to import it, or .torrent files to download them' : 'Drop .torrent files to download them'}
         </p>
       </div>
     </div>

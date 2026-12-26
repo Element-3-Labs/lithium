@@ -30,6 +30,7 @@ import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FeedbackDialog from '@/components/FeedbackDialog'
 import CopyToServerDialog from '@/components/CopyToServerDialog'
+import ImportDialog from '@/components/import/ImportDialog'
 import MediaInfoDialog from '@/components/MediaInfoDialog'
 import ShareLinkDialog from '@/components/ShareLinkDialog'
 import SidebarDialog from '@/components/settings/SidebarDialog'
@@ -50,6 +51,7 @@ import RemoteBar from '@/components/RemoteBar'
 import RemotePanel from '@/components/RemotePanel'
 import { controlling } from '@/lib/remote'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
+import { canImport } from '@/lib/mediaImport'
 import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
 import { loadEqualizer } from '@/lib/equalizer'
@@ -233,6 +235,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <MediaInfoDialog />
       <ShareLinkDialog />
       <CopyToServerDialog />
+      {canImport() && <ImportDialog />}
       <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />
       <VoicePill />

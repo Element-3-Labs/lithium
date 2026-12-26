@@ -1,12 +1,12 @@
 // Dropping .torrent files: a file dragged in from outside shows the overlay and opens Downloads;
-// a poster or link dragged inside the app does nothing (no overlay, no "Drop a .torrent file").
+// a poster or link dragged inside the app does nothing (no overlay, no "Drop a .torrent file, videos or music").
 // Usage: BASE_URL=http://localhost:18802 node tests/e2e/torrent-drop.mjs (an admin `alex` / "a long password")
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const step = (text) => console.log(`• [chrome] ${text}`)
-const overlay = 'Drop .torrent files to download them'
+const overlay = 'Drop media to import it, or .torrent files to download them'
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -34,7 +34,7 @@ await page.mouse.down()
 await page.mouse.move(700, 500, { steps: 10 })
 await page.mouse.up()
 if (await page.getByText(overlay).isVisible()) throw new Error('the torrent overlay showed for a poster')
-if (await page.getByText('Drop a .torrent file.').isVisible()) throw new Error('a poster drop asked for a .torrent file')
+if (await page.getByText('Drop a .torrent file, videos or music.').isVisible()) throw new Error('a poster drop asked for a .torrent file')
 
 step('a .torrent file dragged in from outside: the overlay shows, the drop opens Downloads')
 const dataTransfer = await page.evaluateHandle(() => {

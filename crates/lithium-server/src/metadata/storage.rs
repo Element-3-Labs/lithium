@@ -320,6 +320,9 @@ pub async fn is_ours(db: &sqlx::SqlitePool, files: &crate::share::Shares, path: 
         .unwrap_or(false)
 }
 
+/// Heads the NFOs Lithium keeps up to date from the providers.
+const WRITTEN: &str = "<!-- written by Lithium -->";
+
 fn escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -488,6 +491,32 @@ impl Agent {
         Ok(())
     }
 
+    /// Rewrites the NFO of a title described by hand when it was imported ([`super::nfo::ADDED`])
+    /// from what Lithium knows now, so the disk follows an edit made in the app. Any other NFO is
+    /// left alone.
+    pub async fn sync_added_nfo(&self, item_id: i64) -> Result<()> {
+        let (kind, path): (ItemKind, Option<String>) =
+            sqlx::query_as("SELECT kind, local_nfo FROM items WHERE id = ?")
+                .bind(item_id)
+                .fetch_one(&self.db)
+                .await?;
+        let Some(path) = path else { return Ok(()) };
+        let now = self.shares.read(&path, super::nfo::MAX_SIZE).await?;
+        if !String::from_utf8_lossy(&now).contains(super::nfo::ADDED) {
+            return Ok(());
+        }
+        let xml = self.kodi_nfo(item_id, kind).await?;
+        let xml = xml.replacen(WRITTEN, super::nfo::ADDED, 1);
+        let end = xml.rfind("</").unwrap_or(xml.len());
+        let xml = format!(
+            "{}  <lockdata>true</lockdata>\n{}",
+            &xml[..end],
+            &xml[end..]
+        );
+        self.shares.write(&path, xml.as_bytes()).await?;
+        Ok(())
+    }
+
     async fn set_local_nfo(&self, item_id: i64, path: Option<&str>) -> Result<()> {
         sqlx::query("UPDATE items SET local_nfo = ? WHERE id = ?")
             .bind(path)
@@ -514,10 +543,11 @@ impl Agent {
             external_ids: String,
             index_number: Option<i64>,
             season: Option<i64>,
+            parent: Option<String>,
         }
         let row: Row = sqlx::query_as(
             "SELECT i.title, i.year, i.overview, i.tagline, i.runtime, i.content_rating, i.air_date,
-                    i.genres, i.studios, i.scores, i.external_ids, i.index_number, p.index_number AS season
+                    i.genres, i.studios, i.scores, i.external_ids, i.index_number, p.index_number AS season, p.title AS parent
              FROM items i LEFT JOIN items p ON p.id = i.parent_id WHERE i.id = ?",
         )
         .bind(item_id)
@@ -534,10 +564,11 @@ impl Agent {
             ItemKind::Show => "tvshow",
             ItemKind::Episode => "episodedetails",
             ItemKind::Video => "musicvideo",
+            ItemKind::Album => "album",
             _ => "movie",
         };
         let mut xml = format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<!-- written by Lithium -->\n<{root}>\n"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{WRITTEN}\n<{root}>\n"
         );
         let mut tag = |name: &str, value: Option<String>| {
             if let Some(value) = value.filter(|v| !v.is_empty()) {
@@ -562,6 +593,9 @@ impl Agent {
             tag("season", row.season.map(|s| s.to_string()));
             tag("episode", row.index_number.map(|e| e.to_string()));
         }
+        if kind == ItemKind::Album {
+            tag("artist", row.parent);
+        }
         for genre in serde_json::from_str::<Vec<String>>(&row.genres).unwrap_or_default() {
             tag("genre", Some(genre));
         }
@@ -570,13 +604,24 @@ impl Agent {
         }
         let ids: std::collections::BTreeMap<String, String> =
             serde_json::from_str(&row.external_ids).unwrap_or_default();
-        for (key, kodi) in [("tmdb", "tmdb"), ("imdb", "imdb"), ("thetvdb", "tvdb")] {
+        for (key, kodi) in [
+            ("tmdb", "tmdb"),
+            ("imdb", "imdb"),
+            ("thetvdb", "tvdb"),
+            ("tvmaze", "tvmaze"),
+        ] {
             if let Some(id) = ids.get(key) {
                 xml.push_str(&format!(
                     "  <uniqueid type=\"{kodi}\">{}</uniqueid>\n",
                     escape(id)
                 ));
             }
+        }
+        if let Some(id) = ids.get("musicbrainz").filter(|_| kind == ItemKind::Album) {
+            xml.push_str(&format!(
+                "  <musicbrainzreleasegroupid>{}</musicbrainzreleasegroupid>\n",
+                escape(id)
+            ));
         }
         let scores: Vec<super::details::Score> =
             serde_json::from_str(&row.scores).unwrap_or_default();

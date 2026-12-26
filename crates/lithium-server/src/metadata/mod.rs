@@ -286,11 +286,11 @@ pub(super) enum Phase {
 }
 
 /// Items the matching loop takes: pending, or failed an hour ago; movies only with a TMDB key
-/// (or an NFO); none a running scan of its library added. Binds: has a TMDB key, scans (JSON).
+/// (or an NFO), videos only for a new NFO; none a running scan of its library added. Binds: has a TMDB key, scans (JSON).
 const TO_MATCH: &str = "(metadata_status = 'pending'
         OR (metadata_status = 'failed'
             AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
-    AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
+    AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album', 'video')
     AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
     AND NOT EXISTS (SELECT 1 FROM json_each(?) s
         WHERE CAST(s.key AS INTEGER) = items.library_id
@@ -1140,7 +1140,14 @@ impl Agent {
             Some(id) => self.fetch_by_id(item.id, item.kind, &id, settings).await?,
             None => false,
         };
-        if !matched {
+        // Described by hand and locked, without an id: a search could only find another title.
+        let by_hand = item.provider_id.is_none()
+            && nfo.as_ref().is_some_and(|n| n.locked && n.ids().is_empty())
+            && matches!(
+                item.kind,
+                ItemKind::Movie | ItemKind::Show | ItemKind::Artist | ItemKind::Album
+            );
+        if !matched && !by_hand {
             self.match_item(item, settings, shows).await?;
         }
         if let Some(nfo) = &nfo {
@@ -1206,6 +1213,8 @@ impl Agent {
             "UPDATE items SET title = {}, sort_title = {SORT_TITLE},
                 year = {}, overview = {}, air_date = {},
                 genres = {},
+                tagline = CASE WHEN kind = 'video' THEN {} ELSE tagline END,
+                studios = CASE WHEN kind = 'video' THEN {} ELSE studios END,
                 external_ids = json_patch(?7, external_ids),
                 metadata_status = CASE WHEN metadata_status = 'matched' THEN 'matched' ELSE 'local' END,
                 details_status = 'pending', metadata_updated_at = {NOW}
@@ -1215,6 +1224,9 @@ impl Agent {
             unless_locked("overview", "coalesce(?4, overview)"),
             unless_locked("air_date", "coalesce(?5, air_date)"),
             unless_locked("genres", "CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END"),
+            // Movies and shows get these with their details; other videos have no such step.
+            unless_locked("tagline", "coalesce(?9, tagline)"),
+            unless_locked("studios", "CASE WHEN ?10 = '[]' THEN studios ELSE ?10 END"),
         )))
         .bind(&nfo.title)
         .bind(nfo.title.as_deref().map(parse::sort_title))
@@ -1224,6 +1236,8 @@ impl Agent {
         .bind(json!(nfo.genres).to_string())
         .bind(serde_json::Value::Object(ids).to_string())
         .bind(item_id)
+        .bind(&nfo.tagline)
+        .bind(json!(nfo.studios).to_string())
         .execute(&self.db)
         .await?;
         Ok(())

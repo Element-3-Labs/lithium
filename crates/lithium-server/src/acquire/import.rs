@@ -1091,7 +1091,7 @@ async fn transfer(
 }
 
 /// `dir/name`, or `name (2)`… when a different file holds it. A same-size file counts as imported already.
-async fn free_name(files: &Shares, dir: &Path, name: &str, size: u64) -> Result<PathBuf> {
+pub async fn free_name(files: &Shares, dir: &Path, name: &str, size: u64) -> Result<PathBuf> {
     let path = Path::new(name);
     let stem = path
         .file_stem()

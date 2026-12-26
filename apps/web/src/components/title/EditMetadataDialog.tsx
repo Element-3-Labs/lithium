@@ -1,12 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { Lock } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
+import MetadataFields from '@/components/title/MetadataFields'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/servers'
 
 type Item = Schemas['Item']
@@ -45,7 +44,7 @@ export default function EditMetadataDialog({ server, item, open, onOpenChange, o
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const start = fieldsOf(item)
-  const set = (name: keyof Fields) => (e: { target: { value: string } }) => setFields((f) => ({ ...f, [name]: e.target.value }))
+  const set = (name: keyof Fields) => (value: string) => setFields((f) => ({ ...f, [name]: value }))
 
   async function send(body: Edit) {
     setBusy(true)
@@ -88,26 +87,13 @@ export default function EditMetadataDialog({ server, item, open, onOpenChange, o
     setFields(fieldsOf(saved))
   }
 
-  /** A field, its label, and its lock when an admin set it by hand. */
-  const field = (name: keyof Fields, label: string, input: ReactNode, hint?: string) => {
-    const locked = !!item.locked?.includes(name)
-    return (
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor={`edit-${name}`} className="text-sm font-medium">
-            {label}
-          </label>
-          {locked && (
-            <Button type="button" variant="ghost" size="sm" className="-my-1 text-muted-foreground" disabled={busy} onClick={() => void unlock(name, label)} aria-label={`Unlock ${label}`} title="Set by hand: refreshes keep it. Unlock to take the providers’ again.">
-              <Lock /> Set by hand · Unlock
-            </Button>
-          )}
-        </div>
-        {input}
-        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-      </div>
+  /** The lock of a field an admin set by hand, which gives it back to the providers. */
+  const lock = (name: keyof Fields, label: string) =>
+    item.locked?.includes(name) && (
+      <Button type="button" variant="ghost" size="sm" className="-my-1 text-muted-foreground" disabled={busy} onClick={() => void unlock(name, label)} aria-label={`Unlock ${label}`} title="Set by hand: refreshes keep it. Unlock to take the providers’ again.">
+        <Lock /> Set by hand · Unlock
+      </Button>
     )
-  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -123,17 +109,7 @@ export default function EditMetadataDialog({ server, item, open, onOpenChange, o
             <DialogTitle className="text-xl">Edit info</DialogTitle>
             <DialogDescription>What you change here is kept: refreshing the info leaves it alone.</DialogDescription>
           </DialogHeader>
-          {field('title', 'Title', <Input id="edit-title" autoFocus value={fields.title} onChange={set('title')} maxLength={500} required className="h-11" />)}
-          {field('sort_title', 'Sort as', <Input id="edit-sort_title" value={fields.sort_title} onChange={set('sort_title')} maxLength={500} placeholder="From the title" className="h-11" />, 'Leave empty to sort by the title, without “The” or “A”.')}
-          <div className="grid gap-5 sm:grid-cols-2">
-            {field('year', 'Year', <Input id="edit-year" inputMode="numeric" pattern="\d{4}" value={fields.year} onChange={set('year')} className="h-11" />)}
-            {field('air_date', 'Release date', <Input id="edit-air_date" type="date" value={fields.air_date} onChange={set('air_date')} className="h-11" />)}
-          </div>
-          {field('tagline', 'Tagline', <Input id="edit-tagline" value={fields.tagline} onChange={set('tagline')} maxLength={500} className="h-11" />)}
-          {field('overview', 'Summary', <Textarea id="edit-overview" value={fields.overview} onChange={set('overview')} maxLength={10000} rows={5} />)}
-          {field('genres', 'Genres', <Input id="edit-genres" value={fields.genres} onChange={set('genres')} className="h-11" />, 'Separated by commas.')}
-          {field('studios', item.kind === 'show' ? 'Networks' : 'Studios', <Input id="edit-studios" value={fields.studios} onChange={set('studios')} className="h-11" />, 'Separated by commas.')}
-          {field('tags', 'Tags', <Input id="edit-tags" value={fields.tags} onChange={set('tags')} className="h-11" />, 'Your own labels, separated by commas. Providers never change them.')}
+          <MetadataFields id="edit" fields={fields} set={set} show={item.kind === 'show'} beside={lock} autoFocus />
           {error && (
             <p className="text-sm text-danger" role="alert">
               {error}

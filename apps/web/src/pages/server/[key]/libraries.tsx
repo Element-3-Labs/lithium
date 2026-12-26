@@ -1,5 +1,5 @@
 import { plural, unwrap } from '@lithium/core'
-import { ChevronDown, Plus, RefreshCw } from 'lucide-react'
+import { ChevronDown, Plus, RefreshCw, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -25,6 +25,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { type Library, libraries as libraryStore, refreshLibraries, useLibraries } from '@/lib/libraries'
+import { canImport, openImport } from '@/lib/mediaImport'
 import { useServerKey } from '@/lib/serverPaths'
 
 export default function Page() {
@@ -100,6 +101,11 @@ export default function Page() {
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          {canImport() && libraries.some((l) => l.kind !== 'radio' && l.source !== 'indexers') && (
+            <Button size="lg" variant="secondary" onClick={() => openImport(key)}>
+              <Upload /> Import media
+            </Button>
+          )}
           <Button size="lg" onClick={() => setAdding(true)}>
             <Plus /> Add library
           </Button>
@@ -121,6 +127,7 @@ export default function Page() {
               onEdit={() => setEditing(library)}
               onAccess={() => setSharing(library)}
               onRescan={() => void rescan(library)}
+              onImport={canImport() ? () => openImport(key, library.id) : undefined}
               onOrganize={() => setOrganizing(library)}
               onRefresh={(mode) => void refreshInfo(library, mode)}
               onDelete={() => setRemoving(library)}

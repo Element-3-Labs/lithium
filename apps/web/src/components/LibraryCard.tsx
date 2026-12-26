@@ -16,6 +16,7 @@ export default function LibraryCard({
   onAccess,
   onRescan,
   onOrganize,
+  onImport,
   onRefresh,
   onDelete,
 }: {
@@ -24,6 +25,7 @@ export default function LibraryCard({
   onAccess?: () => void
   onRescan?: () => void
   onOrganize?: () => void
+  onImport?: () => void
   onRefresh?: (mode: 'missing' | 'replace') => void
   onDelete?: () => void
 }) {
@@ -96,6 +98,7 @@ export default function LibraryCard({
               <DropdownMenuItem onSelect={onEdit}>{library.source === 'indexers' ? 'Edit' : 'Edit name and folders'}</DropdownMenuItem>
               <DropdownMenuItem onSelect={onAccess}>Who can see it</DropdownMenuItem>
               {library.source !== 'indexers' && <DropdownMenuItem onSelect={onRescan}>Look for new files</DropdownMenuItem>}
+              {onImport && library.kind !== 'radio' && library.source !== 'indexers' && <DropdownMenuItem onSelect={onImport}>Import media…</DropdownMenuItem>}
               {(library.kind === 'movies' || library.kind === 'shows') && library.source !== 'indexers' && <DropdownMenuItem onSelect={onOrganize}>Organize files…</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>

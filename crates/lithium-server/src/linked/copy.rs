@@ -569,7 +569,7 @@ fn why(server: &str, e: CallError) -> Stop {
 }
 
 /// The last part of a name from another server, safe as a file's name here.
-fn plain(name: &str) -> String {
+pub(crate) fn plain(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let path = Path::new(last);
     let extension: String = path
@@ -779,7 +779,7 @@ async fn naming_of(
 }
 
 /// The files `item` and what's in it have in `library`: path, library folder, season.
-async fn files_of(
+pub(crate) async fn files_of(
     state: &AppState,
     library: i64,
     item: i64,

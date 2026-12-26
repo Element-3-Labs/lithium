@@ -1337,6 +1337,99 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The imports not in a library yet (admins). */
+        get: operations["list_imports"];
+        put?: never;
+        /**
+         * Starts an import: its files are then uploaded one by one, and it is finished by saying what
+         *     they are (admins).
+         */
+        post: operations["create_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How far an import is (admins). */
+        get: operations["get_import"];
+        put?: never;
+        post?: never;
+        /** Cancels an import and deletes what was uploaded (admins). */
+        delete: operations["cancel_import"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/files/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Uploads the next piece of a file, streamed to disk (admins). A piece of any size: small ones
+         *     lose less when the connection is cut.
+         */
+        put: operations["upload_import_file"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Says what the uploaded files are, and puts them in the library in the background (admins). */
+        post: operations["finish_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{id}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets the poster (an album's cover) of what is being imported, kept next to the media (admins). */
+        put: operations["upload_import_poster"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers": {
         parameters: {
             query?: never;
@@ -8031,6 +8124,24 @@ export interface components {
             /** @description The first line of `ffmpeg -version`, or None when it doesn't run. */
             version?: string | null;
         };
+        /** @description What a file is in its show or album. */
+        FileInfo: {
+            /** Format: int64 */
+            disc?: number | null;
+            /** Format: int64 */
+            episode?: number | null;
+            /** @description The file's place in the import's list, from 0. */
+            file: number;
+            /**
+             * Format: int64
+             * @description Shows: required for each video.
+             */
+            season?: number | null;
+            /** @description The episode's or track's title. An episode of a matched show has the provider's. */
+            title?: string | null;
+            /** Format: int64 */
+            track?: number | null;
+        };
         /**
          * @description Which new titles are told. A field left out leaves the choice to the level above: a channel's
          *     to its person's, a person's to the defaults (every library, no genre skipped, [`Announce`]).
@@ -8041,6 +8152,20 @@ export interface components {
             libraries?: number[] | null;
             /** @description Genres whose titles aren't told (any case). */
             skip_genres?: string[] | null;
+        };
+        /** @description What the upload is: exactly one of `provider_id`, `item_id` and `details`. */
+        FinishImport: {
+            /** @description Albums: the artist (required by hand; else used when the provider names none). */
+            artist?: string | null;
+            details?: null | components["schemas"]["ImportDetails"];
+            files?: components["schemas"]["FileInfo"][];
+            /**
+             * Format: int64
+             * @description A show or an album already in the library, which these files join.
+             */
+            item_id?: number | null;
+            /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
+            provider_id?: string | null;
         };
         /** @description A run that ended in the last day. */
         Finished: {
@@ -8216,6 +8341,29 @@ export interface components {
             key: number;
             /** Format: int64 */
             library_id?: number | null;
+        };
+        /** @description A title as described by hand. */
+        ImportDetails: {
+            /** @description `YYYY-MM-DD`. */
+            air_date?: string | null;
+            genres?: string[];
+            overview?: string | null;
+            studios?: string[];
+            tagline?: string | null;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
+        ImportFile: {
+            name: string;
+            /**
+             * Format: int64
+             * @description Bytes received so far: where the upload goes on.
+             */
+            received: number;
+            /** Format: int64 */
+            size: number;
+            tags?: null | components["schemas"]["MusicTags"];
         };
         /** @description Where a download's files will go, each relative to its library's folder. */
         ImportPlan: {
@@ -9289,6 +9437,23 @@ export interface components {
             /** Format: int64 */
             width?: number | null;
         };
+        /** @description A media import, and how far its upload is. */
+        MediaImport: {
+            /** @description Why it failed; it can be finished again. */
+            error?: string | null;
+            files: components["schemas"]["ImportFile"][];
+            id: string;
+            /**
+             * Format: int64
+             * @description The title it became (the movie, video, show or album), once done.
+             */
+            item_id?: number | null;
+            /** Format: int64 */
+            library_id: number;
+            state: components["schemas"]["MediaImportState"];
+        };
+        /** @enum {string} */
+        MediaImportState: "uploading" | "importing" | "done" | "failed";
         MediaInfo: {
             audio: components["schemas"]["AudioStream"][];
             /**
@@ -9461,6 +9626,19 @@ export interface components {
              */
             next?: number | null;
         };
+        MusicTags: {
+            album?: string | null;
+            /** @description The album's artist, else the track's. */
+            artist?: string | null;
+            /** Format: int64 */
+            disc?: number | null;
+            genre?: string | null;
+            title?: string | null;
+            /** Format: int64 */
+            track?: number | null;
+            /** Format: int64 */
+            year?: number | null;
+        };
         /** @description The person's assistant: whether it's there, the models they may use and which one answers. */
         MyAssistant: {
             /** @description On, with a model to answer: the button and the voice fallback are shown. */
@@ -9585,6 +9763,15 @@ export interface components {
         NewDevice: {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
+        };
+        NewImport: {
+            /**
+             * @description One movie or video, a show's episodes, or an album's tracks, with the subtitles, lyrics and
+             *     covers that go with them.
+             */
+            files: components["schemas"]["UploadFile"][];
+            /** Format: int64 */
+            library_id: number;
         };
         /** @description A radio to make: its name and rules. */
         NewMix: {
@@ -12021,6 +12208,12 @@ export interface components {
              * @description Null goes back to the library's profile.
              */
             quality_profile_id?: number | null;
+        };
+        /** @description A file to upload: its name, and its size in bytes. */
+        UploadFile: {
+            name: string;
+            /** Format: int64 */
+            size: number;
         };
         /** @description The anonymous daily usage count (`crate::usage`). */
         UsageCount: {
@@ -15394,6 +15587,361 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_imports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaImport"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewImport"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaImport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not enough free space */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaImport"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It is being added to the library */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_import_file: {
+        parameters: {
+            query: {
+                /** @description Where this piece starts: the bytes received so far. */
+                offset: number;
+            };
+            header?: never;
+            path: {
+                /** @description Import id */
+                id: string;
+                /** @description The file's place in the import's list, from 0 */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not where the file is: ask the import how much was received */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    finish_import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishImport"];
+            };
+        };
+        responses: {
+            /** @description Being added; the import's `state` says when it's done */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The library has a title of that name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The provider can't be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_import_poster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description JPEG, PNG or WebP */
+        requestBody: {
+            content: {
+                "image/*": number[];
+            };
+        };
+        responses: {
+            /** @description Received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Larger than 10 MB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

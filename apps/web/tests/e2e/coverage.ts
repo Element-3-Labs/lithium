@@ -90,6 +90,7 @@ export const coverage: Record<string, Coverage> = {
   'Fix match in two clicks': ['matching'],
   'Media info': ['media-info'],
   'Your own artwork and NFO': ['own-artwork'],
+  'Import media': ['import-media'],
   'Rename and organize': ['organize'],
   'Library icons': ['library-icons'],
   'Content ratings': ['title-actions', 'smoke'],

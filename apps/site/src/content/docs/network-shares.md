@@ -2,7 +2,7 @@
 title: Libraries on network shares
 description: "Use folders on a NAS or another computer as a library, without setting anything up on the server's computer."
 group: Looking after the library
-order: 3
+order: 4
 builtOn: [smb2]
 ---
 

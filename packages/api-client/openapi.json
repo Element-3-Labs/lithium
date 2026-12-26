@@ -4295,6 +4295,495 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/imports": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The imports not in a library yet (admins).",
+        "operationId": "list_imports",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MediaImport"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Starts an import: its files are then uploaded one by one, and it is finished by saying what\nthey are (admins).",
+        "operationId": "create_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaImport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Not enough free space",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/imports/{id}": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "How far an import is (admins).",
+        "operationId": "get_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaImport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      },
+      "delete": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Cancels an import and deletes what was uploaded (admins).",
+        "operationId": "cancel_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It is being added to the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/imports/{id}/files/{n}": {
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Uploads the next piece of a file, streamed to disk (admins). A piece of any size: small ones\nlose less when the connection is cut.",
+        "operationId": "upload_import_file",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "description": "The file's place in the import's list, from 0",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Where this piece starts: the bytes received so far.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Received"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not where the file is: ask the import how much was received",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/imports/{id}/finish": {
+      "post": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Says what the uploaded files are, and puts them in the library in the background (admins).",
+        "operationId": "finish_import",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishImport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Being added; the import's `state` says when it's done"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The library has a title of that name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider can't be reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/imports/{id}/poster": {
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Sets the poster (an album's cover) of what is being imported, kept next to the media (admins).",
+        "operationId": "upload_import_poster",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Import id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "JPEG, PNG or WebP",
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Received"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 10 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
     "/api/v1/indexers": {
       "get": {
         "tags": [
@@ -28258,6 +28747,57 @@
           }
         }
       },
+      "FileInfo": {
+        "type": "object",
+        "description": "What a file is in its show or album.",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "episode": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "file": {
+            "type": "integer",
+            "description": "The file's place in the import's list, from 0.",
+            "minimum": 0
+          },
+          "season": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Shows: required for each video."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The episode's or track's title. An episode of a matched show has the provider's."
+          },
+          "track": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
       "Filters": {
         "type": "object",
         "description": "Which new titles are told. A field left out leaves the choice to the level above: a channel's\nto its person's, a person's to the defaults (every library, no genre skipped, [`Announce`]).",
@@ -28294,6 +28834,52 @@
             "description": "Genres whose titles aren't told (any case)."
           }
         }
+      },
+      "FinishImport": {
+        "type": "object",
+        "description": "What the upload is: exactly one of `provider_id`, `item_id` and `details`.",
+        "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Albums: the artist (required by hand; else used when the provider names none)."
+          },
+          "details": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImportDetails",
+                "description": "Described by hand: an NFO beside the media keeps it."
+              }
+            ]
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileInfo"
+            }
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A show or an album already in the library, which these files join."
+          },
+          "provider_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums)."
+          }
+        },
+        "additionalProperties": false
       },
       "Finished": {
         "type": "object",
@@ -28806,6 +29392,92 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "ImportDetails": {
+        "type": "object",
+        "description": "A title as described by hand.",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "air_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "studios": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tagline": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImportFile": {
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "received"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes received so far: where the upload goes on.",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tags": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MusicTags",
+                "description": "A music file's own tags, once it is all there."
+              }
+            ]
           }
         }
       },
@@ -31633,6 +32305,58 @@
           }
         }
       },
+      "MediaImport": {
+        "type": "object",
+        "description": "A media import, and how far its upload is.",
+        "required": [
+          "id",
+          "library_id",
+          "state",
+          "files"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed; it can be finished again."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportFile"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The title it became (the movie, video, show or album), once done."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MediaImportState"
+          }
+        }
+      },
+      "MediaImportState": {
+        "type": "string",
+        "enum": [
+          "uploading",
+          "importing",
+          "done",
+          "failed"
+        ]
+      },
       "MediaInfo": {
         "type": "object",
         "required": [
@@ -32112,6 +32836,57 @@
           }
         }
       },
+      "MusicTags": {
+        "type": "object",
+        "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album's artist, else the track's."
+          },
+          "disc": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "MyAssistant": {
         "type": "object",
         "description": "The person's assistant: whether it's there, the models they may use and which one answers.",
@@ -32504,6 +33279,26 @@
           "name": {
             "type": "string",
             "description": "How the device appears in the device list, e.g. \"Living room TV\"."
+          }
+        }
+      },
+      "NewImport": {
+        "type": "object",
+        "required": [
+          "library_id",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UploadFile"
+            },
+            "description": "One movie or video, a show's episodes, or an album's tracks, with the subtitles, lyrics and\ncovers that go with them."
+          },
+          "library_id": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -39672,6 +40467,24 @@
             ],
             "format": "int64",
             "description": "Null goes back to the library's profile."
+          }
+        }
+      },
+      "UploadFile": {
+        "type": "object",
+        "description": "A file to upload: its name, and its size in bytes.",
+        "required": [
+          "name",
+          "size"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },

@@ -2,7 +2,7 @@
 title: Requests
 description: "How people in your household ask for a movie, show or album, and how you answer."
 group: Looking after the library
-order: 2
+order: 3
 ---
 
 Requests let the people who use your server ask for a movie, a show or an album that isn't there yet. You decide what gets added. Once you accept, Lithium looks for it and downloads it, and the person sees when it's ready.

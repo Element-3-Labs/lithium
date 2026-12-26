@@ -1,5 +1,6 @@
 //! Kodi-format `.nfo` files (as written by Kodi, Jellyfin, Emby and tinyMediaManager): read, and
-//! for a match an admin fixed, written (`ids_nfo`) or updated in place (`set_ids`).
+//! for a match an admin fixed, written (`ids_nfo`) or updated in place (`set_ids`). A title added
+//! by hand gets one of its own (`write`).
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -9,6 +10,10 @@ use quick_xml::events::Event;
 use regex::Regex;
 
 use super::details::{Credit, CreditRole, Details, MAX_ACTORS, PersonIds, Score};
+
+/// Marks an NFO written for a title described by hand when it was imported. It counts as the
+/// owner's (read back, never replaced by a provider's info), and hand edits in the app update it.
+pub const ADDED: &str = "<!-- Added in Lithium -->";
 
 /// NFOs larger than this are not media info.
 pub const MAX_SIZE: u64 = 1024 * 1024;
@@ -47,6 +52,8 @@ pub struct Nfo {
     pub actors: Vec<Person>,
     pub directors: Vec<Person>,
     pub writers: Vec<Person>,
+    /// `lockdata`, as Jellyfin and Emby write it: no provider is to be asked about this title.
+    pub locked: bool,
 }
 
 /// Reads and parses an NFO; `None` (with a warning) when it can't be used.
@@ -177,6 +184,9 @@ pub fn parse(text: &str) -> Option<Nfo> {
                     [_, "plot"] => nfo.plot = value,
                     [_, "outline"] => nfo.plot = nfo.plot.take().or(value),
                     [_, "tagline"] => nfo.tagline = value,
+                    [_, "lockdata"] => {
+                        nfo.locked = value.is_some_and(|v| v.eq_ignore_ascii_case("true"))
+                    }
                     [_, "runtime"] => {
                         nfo.runtime = value.and_then(|v| v.parse().ok()).filter(|r| *r > 0)
                     }
@@ -385,6 +395,45 @@ pub fn ids_nfo(root: &str, title: &str, year: Option<i64>, ids: &[(String, Strin
     )
 }
 
+/// The NFO of a title described by hand: `nfo`'s texts, then `more` elements (an episode's
+/// numbers, an album's artist), locked so no provider replaces it. `root` as in [`ids_nfo`], or
+/// `episodedetails` or `musicvideo`.
+pub fn write(root: &str, nfo: &Nfo, more: &[(&str, String)]) -> String {
+    let mut lines: Vec<(&str, String)> = Vec::new();
+    let mut line = |name, value: Option<String>| {
+        if let Some(value) = value.filter(|v| !v.is_empty()) {
+            lines.push((name, value));
+        }
+    };
+    line("title", nfo.title.clone());
+    line("year", nfo.year.map(|y| y.to_string()));
+    line("plot", nfo.plot.clone());
+    line("tagline", nfo.tagline.clone());
+    let date = if root == "episodedetails" {
+        "aired"
+    } else {
+        "premiered"
+    };
+    line(date, nfo.date.clone());
+    for genre in &nfo.genres {
+        line("genre", Some(genre.clone()));
+    }
+    for studio in &nfo.studios {
+        line("studio", Some(studio.clone()));
+    }
+    for (name, value) in more {
+        line(name, Some(value.clone()));
+    }
+    line("lockdata", Some("true".into()));
+    let body: String = lines
+        .iter()
+        .map(|(name, value)| format!("  <{name}>{}</{name}>\n", escape(value)))
+        .collect();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{ADDED}\n<{root}>\n{body}</{root}>\n"
+    )
+}
+
 /// The owner's NFO with its top-level ids replaced by `ids`; every other byte as it was.
 /// `None` when it isn't NFO XML (a plain-text NFO, or unreadable): it is then left alone.
 pub fn set_ids(text: &str, ids: &[(String, String)]) -> Option<String> {
@@ -471,6 +520,26 @@ pub fn set_ids(text: &str, ids: &[(String, String)]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_written_reads_back() {
+        let nfo = Nfo {
+            title: Some("L'été <en> \"mer\" & co".into()),
+            year: Some(2019),
+            date: Some("2019-07-01".into()),
+            plot: Some("Line one\nline two & three".into()),
+            tagline: Some("À l'eau".into()),
+            genres: vec!["Documentary".into(), "Nature & sea".into()],
+            studios: vec!["Us".into()],
+            locked: true,
+            ..Nfo::default()
+        };
+        for root in ["movie", "tvshow", "episodedetails", "musicvideo", "album"] {
+            let xml = write(root, &nfo, &[("season", "1".into())]);
+            assert!(xml.contains(ADDED) && xml.contains("<season>1</season>"));
+            assert_eq!(parse(&xml).unwrap(), nfo, "{root}");
+        }
+    }
 
     const TINY_MEDIA_MANAGER: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!--created on 2025-03-03 21:44:15 by tinyMediaManager 5.1.3 for PLEX-->

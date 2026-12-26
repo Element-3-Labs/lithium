@@ -1,5 +1,7 @@
 import { formatEta } from '@lithium/core'
 import { LoaderCircle } from 'lucide-react'
+import { Fragment } from 'react'
+import ImportPill from '@/components/import/ImportPill'
 import { useJobs } from '@/lib/jobs'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
@@ -15,7 +17,10 @@ export default function JobsPill() {
   return (
     <div className="pointer-events-none fixed top-[calc(0.75rem+env(safe-area-inset-top))] right-4 left-4 md:top-16 z-40 flex flex-wrap justify-end gap-2 lg:top-3.5 lg:right-3.5 lg:left-[16rem]">
       {servers.map((s) => (
-        <ServerJobs key={s.key} server={s.key} />
+        <Fragment key={s.key}>
+          <ImportPill server={s.key} />
+          <ServerJobs server={s.key} />
+        </Fragment>
       ))}
     </div>
   )

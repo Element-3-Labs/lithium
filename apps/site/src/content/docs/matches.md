@@ -30,6 +30,8 @@ On any title page, open the **⋯** menu and choose **Fix match…**. Type the t
 
 Lithium also checks itself. **Look for wrong matches** on the Matches page compares each automatic match with the catalog's other results. Clearly wrong ones are added to the list. Nothing is changed until you decide.
 
+If no catalog has it, [describe it yourself](/docs/import-media/) when you import it, or choose **Edit info…** in the **⋯** menu.
+
 ## AI matches
 
 Some file names nothing can read. If you add an AI model, Lithium can ask it for a cleaner title and year. Then it searches the catalogs again and decides with its usual rules. The model suggests what to search; the catalogs still decide.

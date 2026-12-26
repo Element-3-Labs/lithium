@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, AudioLines, ListChecks, Play, Plus, Search, Shuffle } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, AudioLines, ListChecks, Play, Plus, Search, Shuffle, Upload } from 'lucide-react'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import { usePinch } from '@/hooks/useTrackpad'
 import { nextTileScale, tileScale } from '@/lib/tileScale'
@@ -26,6 +26,7 @@ import { RATING_SOURCES, ratingSource } from '@/lib/ratingPrefs'
 import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
 import { unreachable } from '@/lib/offline/progress'
+import { canImport, openImport } from '@/lib/mediaImport'
 import { playableOf, playNow, startRadio, toEntries } from '@/lib/queue'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { useKeep, useSaved } from '@/lib/pageMemory'
@@ -402,6 +403,11 @@ export default function Page() {
               </SelectContent>
             </Select>
           )}
+        {admin && !radio && !streaming && library && canImport() && (
+          <Button variant="secondary" className="h-11" onClick={() => openImport(server, id)}>
+            <Upload /> Import media
+          </Button>
+        )}
         {!radio && total > 0 && (
           <Button variant="secondary" className="h-11" aria-pressed={selection.selecting} onClick={selection.selecting ? selection.stop : selection.start}>
             <ListChecks /> {selection.selecting ? 'Done' : 'Select'}

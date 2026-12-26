@@ -223,6 +223,11 @@ const NEVER: &[&str] = &[
     "* /together/*",
     "* /together/*/*",
     "POST /sonic/path",
+    // It has no files to upload.
+    "* /imports",
+    "* /imports/*",
+    "* /imports/*/*",
+    "* /imports/*/*/*",
 ];
 
 /// Writes that only check or preview: they run without a card (their group still must be on).

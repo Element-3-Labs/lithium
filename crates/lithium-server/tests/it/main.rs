@@ -20,6 +20,7 @@ mod events;
 mod federation;
 mod frames;
 mod home;
+mod imports;
 mod indexer_catalog;
 mod indexers;
 mod invites;

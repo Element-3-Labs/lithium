@@ -391,6 +391,12 @@ pub const ACTIONS: &[Action] = &[
         "Undid a renaming",
         None,
     ),
+    action(
+        "POST /imports/{id}/finish",
+        Libraries,
+        "Imported media from a computer",
+        None,
+    ),
     // Downloads
     action("POST /downloads", Downloads, "Added a download", None),
     action(

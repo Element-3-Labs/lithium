@@ -208,6 +208,8 @@ const SCRIPTS = {
   'indexer-media': { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
   'library-indexers': { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
   home: golden1,
+  // Its server reads a stand-in TMDB, served by the script.
+  'import-media': { servers: ['golden'], serverEnv: () => ({ LITHIUM_TMDB_URL: process.env.E2E_TMDB_URL }), env: (c) => ({ TMDB_URL: process.env.E2E_TMDB_URL, MEDIA: c.fixture.media }) },
   'indexer-catalog': golden1,
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   history: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },

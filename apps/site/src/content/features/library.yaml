@@ -14,6 +14,13 @@ sections:
       - Edit any title's info by hand, locked so refreshes keep it, with your own tags
     shot: library
     alt: A movie library shown as a grid of posters
+  - heading: Add what no catalog knows
+    body: A documentary, a concert, a family film. Choose the files on your computer and the library they go to, in the desktop app or a browser. Match them online, or give them a name, a poster and a summary yourself. Lithium files them neatly and keeps your description beside the media.
+    points:
+      - Movies, episodes, albums and home videos, one or many at a time
+      - Your description saved in an NFO file that other media apps read
+      - Never mistaken for another film of the same name
+      - Drop files on the window to start; an upload that's cut goes on where it stopped
   - heading: AI match, when you want it
     body: Some file names nothing can read. If you add a model, Lithium asks it for a cleaner title and year, then searches again and decides with its usual scoring. A clear result is matched; anything unsure waits in Matches, marked "found by AI".
     points:

@@ -1,15 +1,14 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Check, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import MatchResults from '@/components/MatchResults'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/servers'
-import { cn } from '@/lib/utils'
-import { sizedSrc } from '@/lib/image'
 
 const PROVIDER: Record<string, string> = { movie: 'TMDB', show: 'TVmaze', artist: 'MusicBrainz', album: 'MusicBrainz' }
 const KIND: Record<string, string> = { movie: 'movie', show: 'show', artist: 'artist', album: 'album' }
@@ -233,44 +232,7 @@ export default function FixMatchDialog({
           {busy && !results?.length && <p className="text-sm text-muted-foreground">Searching…</p>}
           {results?.length === 0 && !error && !busy && <p className="text-sm text-muted-foreground">Nothing found. Try another title, or no year.</p>}
           {results && results.length > 0 && (
-            <ul id="match-results" role="listbox" aria-label="Results" className={cn('flex flex-col gap-2', busy && 'opacity-60')}>
-              {results.map((r, index) => (
-                <li
-                  key={r.provider_id}
-                  id={`match-result-${index}`}
-                  role="option"
-                  aria-selected={index === highlighted}
-                  // Before the field loses focus: the click chooses it.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onMouseEnter={() => setHighlighted(index)}
-                  onClick={() => void choose(r)}
-                  className={cn(
-                    'flex w-full cursor-pointer items-start gap-4 rounded-lg bg-surface p-3 text-left transition-colors',
-                    // Drawn inside the edge: the scrolling list would cut off an outline.
-                    index === highlighted && 'bg-foreground/10 outline-2 -outline-offset-2 outline-primary',
-                    r.current && 'ring-2 ring-inset ring-primary',
-                  )}
-                >
-                  {r.poster_url ? (
-                    <img src={sizedSrc(r.poster_url, 56)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-14 shrink-0 rounded object-cover" />
-                  ) : (
-                    <span className="aspect-[2/3] w-14 shrink-0 rounded bg-surface-raised" />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className="truncate font-medium">{r.title}</span>
-                      {r.year && <span className="shrink-0 text-muted-foreground">{r.year}</span>}
-                      {r.current && (
-                        <span className="ml-auto flex shrink-0 items-center gap-1 text-sm text-primary">
-                          <Check className="size-4" /> Current, looks right
-                        </span>
-                      )}
-                    </span>
-                    {r.overview && <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{r.overview}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <MatchResults results={results} highlighted={highlighted} busy={busy} onHighlight={setHighlighted} onChoose={(r) => void choose(r)} />
           )}
         </div>
 

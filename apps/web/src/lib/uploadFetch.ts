@@ -22,6 +22,7 @@ export function uploadFetch(body: Blob, onProgress: (fraction: number) => void) 
       }
       xhr.onerror = () => reject(new TypeError('Network request failed'))
       xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'))
+      request.signal.addEventListener('abort', () => xhr.abort())
       xhr.send(body)
     })
 }

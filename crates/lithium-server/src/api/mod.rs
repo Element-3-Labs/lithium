@@ -23,6 +23,7 @@ mod filesystem;
 mod health;
 mod home;
 mod hooks;
+mod imports;
 pub mod indexers;
 mod invites;
 pub(crate) mod items;
@@ -485,6 +486,15 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(cast::control))
         .routes(routes!(stream::status))
         .routes(routes!(filesystem::list))
+        .routes(routes!(imports::list, imports::create))
+        .routes(routes!(imports::get, imports::cancel))
+        .routes(routes!(imports::upload_file))
+        .routes(routes!(imports::finish))
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(imports::upload_poster))
+                .layer(DefaultBodyLimit::max(avatars::MAX_UPLOAD)),
+        )
         .routes(routes!(indexers::list, indexers::create))
         .routes(routes!(indexers::update, indexers::delete))
         .routes(routes!(indexers::test))
@@ -687,6 +697,13 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /network-shares",
     "GET /network-shares/{id}/folders",
     "GET /optimized",
+    "GET /imports",
+    "GET /imports/{id}",
+    "POST /imports",
+    "PUT /imports/{id}/files/{n}",
+    "PUT /imports/{id}/poster",
+    "POST /imports/{id}/finish",
+    "DELETE /imports/{id}",
     "GET /organize/{run}",
     "GET /quality-profiles",
     "GET /radio/search",
