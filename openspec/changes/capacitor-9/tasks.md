@@ -56,10 +56,11 @@
 
 ## 4. CI on Xcode 27
 
-- [ ] 4.1 `lithium-tv-apps.yml` and `lithium-release.yml`: the iPhone and Apple TV jobs use `runs-on: xcode-27` and select `Xcode_27*`.
+- [x] 4.1 `lithium-tv-apps.yml` and `lithium-release.yml`: the iPhone and Apple TV jobs use `runs-on: xcode-27` and select `Xcode_27*`.
   - The Apple TV app also builds with Xcode 27 locally (Release, tvOS simulator), and is checked in the simulator: it launches, signs in, a film plays, music plays.
   - Try the Appium scripts `appletv` and `appletv-parity` with Xcode 27: if XCUITest attaches now, they run.
   - Verify: the workflow run on the branch builds every app.
+  - Done (run 51980432642): every app builds, the iPhone and Apple TV apps with Xcode 27. The iPhone job's `iphone-background` step fails as it does on main. Not done here: the local Xcode 27 build and the Appium scripts (this Mac has Xcode 26.5).
 
 ## 5. Website and release notes
 
@@ -80,5 +81,5 @@
 
 ## 6. Checks before merging
 
-- [ ] 6.1 The pre-commit checks, `pnpm audit` (no more Capacitor CLI advisories), and the e2e scripts that touch the shells: `local-network`, `phone-apps`, `car`, `haptics`, `appmode`, `sign-in-code`, `nearby` scripts, `home-address`, `playback-offline`.
+- [x] 6.1 The pre-commit checks, `pnpm audit` (no more Capacitor CLI advisories), and the e2e scripts that touch the shells: `local-network`, `phone-apps`, `car`, `haptics`, `appmode`, `sign-in-code`, `nearby` scripts, `home-address`, `playback-offline`.
   - Verify: all pass.
