@@ -248,6 +248,11 @@ async function run(name) {
   await button('More ways to play').click()
   await page.getByRole('menuitem', { name: 'From the start' }).waitFor()
   await page.keyboard.press('Escape')
+  // The player's progress saves, counted until they're answered: the next step writes its own state after them.
+  let saving = 0
+  const isSave = (r) => r.method() === 'PUT' && /\/items\/\d+\/progress$/.test(r.url())
+  page.on('request', (r) => isSave(r) && saving++)
+  for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => isSave(r) && saving--)
   await button('Resume from 0:05').click()
   const player = page.getByRole('dialog', { name: /^Playing / })
   await player.waitFor()
@@ -257,6 +262,11 @@ async function run(name) {
   }, null, { timeout: 30_000 })
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
+  await page.waitForTimeout(500)
+  for (let i = 0; saving > 0; i++) {
+    if (i > 150) throw new Error('the player’s progress saves never answered')
+    await page.waitForTimeout(100)
+  }
 
   step('a started movie’s tile menu: Mark unwatched forgets where it was')
   // Playing a few seconds of the 10-second film above left no resume: started again, as after a longer play.
