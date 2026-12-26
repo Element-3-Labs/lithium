@@ -23,6 +23,7 @@ sections:
     points:
       - '"Start on this computer" or "Connect to a server", nothing else to decide'
       - Servers on your network show up by themselves
+      - On Android 17, Lithium asks once before it looks for servers at home, and says why first; servers on the internet never need it
   - heading: Always up to date
     body: The desktop apps for macOS, Windows and Linux find new versions and install them on their own. There's nothing to check and nothing to download by hand.
     points:

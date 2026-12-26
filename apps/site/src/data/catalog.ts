@@ -222,7 +222,7 @@ export const catalog: Group[] = [
       { title: 'Share and sponsor', text: 'Share Lithium with a friend from the profile menu, or sponsor it on GitHub from the web and desktop apps.', href: '/features/apps/' },
       { title: 'Several servers, one app', text: 'Every server you sign in to, its libraries side by side.' },
       { title: 'Turn a server off for a while', text: 'It stays signed in, out of sight, until you turn it back on.', href: '/docs/friends-servers/' },
-      { title: 'Found on your network', text: 'Servers at home show up on their own; no address to type.' },
+      { title: 'Found on your network', text: 'Servers at home show up on their own; no address to type. Android 17 asks once first, and Lithium says why.' },
       { title: 'Sign in with a code', text: 'Link a TV with a QR code or a 6-digit code, or approve it from a nearby app.' },
       { title: 'Remote access without ports', text: 'Your apps reach your server from anywhere, directly and encrypted, with no router setup, thanks to iroh (iroh.computer).', href: '/features/sharing/' },
       { title: 'Notifications where you are', text: 'Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, WhatsApp, email, a webhook or this device, each person choosing.', href: '/features/apps/' },
