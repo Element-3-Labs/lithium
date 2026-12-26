@@ -228,7 +228,12 @@ try {
   await tabTo(/^Documentaries|^Movies|^Home videos|^Clips/)
   await page.keyboard.press('Enter')
   await page.getByRole('option', { name: 'Home videos' }).waitFor()
-  for (let i = 0; i < 20 && (await focus()) !== 'Home videos'; i++) await page.keyboard.press('ArrowDown')
+  // The list takes the focus, then moves it, a moment after each key: on a slow machine, keys pressed before that are lost.
+  await until('the list has the focus', () => page.evaluate(() => document.activeElement?.getAttribute('role') === 'option'))
+  for (let i = 0, at; i < 20 && (at = await focus()) !== 'Home videos'; i++) {
+    await page.keyboard.press('ArrowDown')
+    await until(`the arrow moves on from ${at}`, async () => (await focus()) !== at)
+  }
   await page.keyboard.press('Enter')
   await until('Home videos is chosen', async () => (await dialog.getByRole('combobox').innerText()) === 'Home videos')
   await tabTo(/^Upload$/)
