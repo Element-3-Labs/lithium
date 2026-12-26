@@ -1,6 +1,7 @@
 //! The server's recent log lines, kept in memory: its warnings and errors for diagnostics
 //! (`GET /api/v1/diagnostics`), and every line from INFO up for the Logs page (`GET /api/v1/server/logs`).
-//! `tracing` layers next to the stdout one: nothing is written to disk.
+//! `tracing` layers next to the stdout one; the same INFO+ lines also go to the day files
+//! (`logfiles`).
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -209,6 +210,12 @@ where
             fields: cut(fields.rest),
             request_id,
         };
+        if level <= Level::INFO {
+            crate::logfiles::send(&LogLine {
+                fields: with_spans.clone(),
+                ..line.clone()
+            });
+        }
         for buffer in self.buffers.iter().filter(|b| level <= b.level) {
             let mut line = line.clone();
             if buffer.spans {

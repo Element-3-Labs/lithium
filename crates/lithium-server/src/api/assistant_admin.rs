@@ -225,6 +225,8 @@ const NEVER: &[&str] = &[
     "* /together/*",
     "* /together/*/*",
     "POST /sonic/path",
+    // Only the player reports what it waited for.
+    "POST /playback/*/waits",
     // It has no files to upload.
     "* /imports",
     "* /imports/*",

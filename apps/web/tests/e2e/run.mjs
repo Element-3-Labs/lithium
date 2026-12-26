@@ -160,6 +160,7 @@ const SCRIPTS = {
   // The simulator build: `pnpm --filter ios build`.
   'iphone-background': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-membrane': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
+  'iphone-video-read-ahead': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).
   memory: {
     servers: ['golden'],
@@ -269,7 +270,7 @@ const SCRIPTS = {
     env: () => ({ MANAGER_SECRET: 'e2e-launch' }),
     before: () => execFileSync('npx', ['vite', 'build', '--mode', 'server-app'], { cwd: join(repo, 'apps/web'), stdio: 'ignore' }),
   },
-  logs: golden1,
+  logs: { servers: ['golden'], env: (c) => ({ DATA_DIR: c.dirs[0] }) },
   languages: { servers: ['blank'] },
   'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },
   // Alex's server (golden) and Den, a friend's (blank) with Dusk and 60 more films, and their posters, in its "Films", and an album in its "Tunes". Sam sees Movies here.
@@ -420,6 +421,9 @@ const SCRIPTS = {
   // enough that a skipped one is still downloading.
   // Its segment requests are held unanswered by the script (a proxy that lost them).
   'playback-stuck': benchServer,
+  'player-waits': benchServer,
+  // The tvOS simulator build (see appletv); no Appium: signed in through the app's test defaults.
+  'appletv-read-ahead': { ...benchServer, skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : undefined, env: () => ({ APPLETV_APP: appletvApp }) },
   'home-address': { ...golden1, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'video-skip': {
     servers: ['golden'],

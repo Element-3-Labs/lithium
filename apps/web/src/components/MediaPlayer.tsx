@@ -36,7 +36,7 @@ import { nativePlayer, playsNatively } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { showOnly } from '@/lib/textTracks'
-import { ApiError, failureKind, GIVE_UP_MS, gainSplit, RECONNECT_SHOWN_MS, higherQuality, lowerQuality, retryable, retryDelay, STALL_MS, STEADY_MS, timeAgo, tooSlow } from '@lithium/core'
+import { ApiError, failureKind, GIVE_UP_MS, gainSplit, RECONNECT_SHOWN_MS, higherQuality, lowerQuality, retryable, retryDelay, STALL_MS, STEADY_MS, timeAgo, tooSlow, aheadOf, endWait, type Wait, waitKind } from '@lithium/core'
 import { onComeback } from '@/lib/reachability'
 import { toast } from 'sonner'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
@@ -53,6 +53,7 @@ import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConvert
 import { appleMobile } from '@/lib/capabilities'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
+import { readAheadUrl, stopReadAhead } from '@/lib/readAhead'
 import { session as userSession } from '@/lib/session'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { useEvents } from '@/lib/events'
@@ -459,6 +460,8 @@ export default function MediaPlayer(props: Props) {
   const lostServer = useRef(false)
   /** Playback waiting for data from the server: checked after a few seconds (see `onWaiting`). */
   const stall = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** The wait for data in progress, told to the server once it ends (`lib waits`: the Logs page shows it). */
+  const wait = useRef<Wait | null>(null)
   const endWatch = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** This song's end was handled (by `ended`, or by the clock stopping just before it). */
   const finished = useRef(false)
@@ -469,10 +472,23 @@ export default function MediaPlayer(props: Props) {
 
   const offset = () => (sessionRef.current?.method === 'direct' ? 0 : (sessionRef.current?.start ?? 0))
 
+  /** The wait in progress ended (played again, or the stream reopened): the server logs it. A video's only. */
+  function endOfWait(reopened: boolean) {
+    const current = wait.current
+    wait.current = null
+    const session = sessionRef.current
+    if (!current || !session || session.session_id === LOCAL_SESSION || audioOnly) return
+    const report = endWait(current, Date.now(), reopened)
+    if (!report) return
+    const url = absolute(`/api/v1/playback/${encodeURIComponent(session.session_id)}/waits`, server)
+    void fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report), keepalive: true }).catch(() => {})
+  }
+
   function stop(id: string | undefined) {
     // A copy played from this device has no session on the server.
     if (!id || id === stopped.current || id === LOCAL_SESSION) return
     stopped.current = id
+    stopReadAhead(id)
     // Offline (switching to this device's copy), the server never hears it: its sessions expire.
     void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: id } }, keepalive: true }).catch(() => {})
   }
@@ -486,6 +502,8 @@ export default function MediaPlayer(props: Props) {
   /** Starts (or restarts) playback at `at` seconds with the current choices; returns the new session. */
   async function open(at: number): Promise<PlaybackSession | null> {
     const run = ++generation.current
+    // Reopened while waiting: that wait is told, with the session it waited on.
+    if (wait.current) endOfWait(true)
     openedAt.current = performance.now()
     setLoading(true)
     setError('')
@@ -593,7 +611,8 @@ export default function MediaPlayer(props: Props) {
     } else if (preferNativeHls(element) && (appleMobile || (!attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain && !membrane.get()))) {
       // (With the equalizer on, a leveling gain or the cover listening to the bass, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
-      element.src = url
+      // The iPhone app: a video through its read-ahead cache (AVPlayer alone loads a minute ahead).
+      element.src = audioOnly ? url : readAheadUrl(url)
       // A converted session starts where it was asked (its time 0): Safari may join it further on.
       fromStart(element)
     } else {
@@ -847,6 +866,11 @@ export default function MediaPlayer(props: Props) {
     setLoading(true)
     group.buffering(true)
     clearTimeout(stall.current)
+    const waiting = media.current
+    if (waiting && !wait.current) {
+      const ranges = Array.from({ length: waiting.buffered.length }, (_, i) => ({ start: waiting.buffered.start(i), end: waiting.buffered.end(i) }))
+      wait.current = { since: Date.now(), kind: waitKind(started.current, waiting.seeking), position: positionRef.current, ahead: aheadOf(ranges, waiting.currentTime) }
+    }
     if (sessionRef.current?.session_id === LOCAL_SESSION || lostServer.current || heldWhole(media.current?.src)) return
     const element = media.current
     const since = Date.now()
@@ -1092,6 +1116,9 @@ export default function MediaPlayer(props: Props) {
     latestProps.current.next.play()
   }
   function onPlaying() {
+    // The first picture after an open is its start's wait (no `waiting` comes before it everywhere).
+    if (openedAt.current && !wait.current) wait.current = { since: Date.now() - (performance.now() - openedAt.current), kind: 'start', position: positionRef.current, ahead: 0 }
+    endOfWait(false)
     if (openedAt.current) recordPlayer('sounding', { ms: Math.round(performance.now() - openedAt.current), engine: engine.current })
     openedAt.current = 0
     started.current = true

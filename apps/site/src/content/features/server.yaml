@@ -45,11 +45,12 @@ sections:
       - A deletion still names what it deleted
       - Kept 90 days, for admins only
   - heading: Logs in the app
-    body: No terminal needed to see what went wrong. Logs shows what the server wrote since it started, newest first and live, each request with its address.
+    body: No terminal needed to see what went wrong. Logs shows what the server wrote since it started, newest first and live, each request with its address, and any of the last 14 days. When a film had to wait for data on a TV or a phone, the player says so, and the line names the file, how long it waited and how much was loaded ahead.
     points:
       - Filter by level, by area or by words
       - Copy or download the lines to send with a bug report
-      - Admins only, kept in memory, never written to disk
+      - Each day kept 14 days in the server's folder, for admins only
+      - A network share slow to answer leaves a line too
   - heading: Full control, from any app
     body: Every part of the server is a setting in the app, on a computer or on the TV, with a remote alone. Libraries, indexers, quality, downloads, subtitles, metadata, AI models, notifications, shares and remote access each have a working default, and every expert option is in plain view.
     points:

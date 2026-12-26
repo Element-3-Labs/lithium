@@ -871,3 +871,63 @@ async fn a_slow_conversion_answers_the_first_playlist_within_a_segment() {
     );
     assert!(index.contains("#EXTINF"), "{index}");
 }
+
+#[tokio::test]
+async fn a_player_reports_its_waits_and_a_stall_is_logged_as_a_warning() {
+    use lithium_server::logbuffer;
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    let _ = tracing_subscriber::registry()
+        .with(logbuffer::BufferLayer::new(&[logbuffer::recent()]))
+        .try_init();
+    let Some(f) = fixture(None).await else { return };
+    let mut caps = chrome();
+    caps["containers"] = json!(["mkv"]);
+    caps["audio_codecs"] = json!(["ac3"]);
+    let (_, session) = f.play(json!({ "capabilities": caps })).await;
+    let id = session["session_id"].as_str().unwrap();
+    let uri = format!("/api/v1/playback/{id}/waits");
+    let report = json!({ "kind": "stall", "waited_ms": 5200, "position": 61.4, "ahead": 0.5, "held": 0, "reopened": false });
+
+    // The session id is the authorization: no token.
+    let response = call(&f.app, Method::POST, &uri, None, Some(report.clone())).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let lines = logbuffer::recent().after(0);
+    let line = lines
+        .iter()
+        .find(|l| l.message == "playback stalled")
+        .expect("the stall line");
+    assert_eq!(line.level, "WARN");
+    for field in [
+        "waited_ms=5200",
+        "position=\"61\"",
+        "ahead=\"0\"",
+        "method=Direct",
+        "kind=Stall",
+    ] {
+        assert!(line.fields.contains(field), "{field} in {}", line.fields);
+    }
+
+    let seek = json!({ "kind": "seek", "waited_ms": 1500, "position": 10, "ahead": 0 });
+    let response = call(&f.app, Method::POST, &uri, None, Some(seek)).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert!(
+        logbuffer::recent()
+            .after(0)
+            .iter()
+            .any(|l| l.message == "playback waited" && l.level == "INFO")
+    );
+
+    let bad = json!({ "kind": "stall", "waited_ms": 10, "position": -1, "ahead": 0 });
+    let response = call(&f.app, Method::POST, &uri, None, Some(bad)).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let response = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/playback/nope/waits",
+        None,
+        Some(report),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}

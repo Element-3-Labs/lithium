@@ -16049,6 +16049,64 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/playback/{session}/waits": {
+      "post": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "A player says it had to wait for data: logged for the Logs page and issue reports, a stall as a\nwarning, a start or seek as an info line, with the session's file, person and method and the\naddress the device reached the server by. Authorized by the session id, like its stream.",
+        "operationId": "report_playback_wait",
+        "parameters": [
+          {
+            "name": "session",
+            "in": "path",
+            "description": "Session id (authorizes the request)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Logged"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/v1/playback/{session}/{name}": {
       "get": {
         "tags": [
@@ -19423,18 +19481,27 @@
         "tags": [
           "server"
         ],
-        "summary": "The server's recent log lines, oldest first: the last 5,000 from INFO up, kept in memory since\nit started (admins). Poll with `after` set to the last id seen to get only the new ones.",
+        "summary": "The server's log lines, oldest first. Without `day`: the last 5,000 from INFO up, kept in memory\nsince it started; poll with `after` set to the last id seen to get only the new ones. With `day`:\nthat day's lines from the files kept 14 days (its last 100,000), numbered from 1 (admins).",
         "operationId": "server_logs",
         "parameters": [
           {
             "name": "after",
             "in": "query",
-            "description": "Only the lines after this line id (0 or none: every line kept).",
+            "description": "Only the lines after this line id (0 or none: every line kept). Live lines only.",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int64",
               "minimum": 0
+            }
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "description": "A day kept on disk, `YYYY-MM-DD` (the server's local date): that day's lines from its file.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -19447,6 +19514,52 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/LogLine"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read",
+        "x-admin": true
+      }
+    },
+    "/api/v1/server/logs/days": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "The days whose log lines are kept on disk (14 at most), newest first, with their sizes (admins).",
+        "operationId": "server_log_days",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogDay"
                   }
                 }
               }
@@ -32078,6 +32191,24 @@
           }
         }
       },
+      "LogDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "day": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`, the server's local date."
+          }
+        }
+      },
       "LogLine": {
         "type": "object",
         "required": [
@@ -40925,6 +41056,59 @@
             "format": "int64"
           }
         }
+      },
+      "WaitKind": {
+        "type": "string",
+        "description": "Why a player waited for data.",
+        "enum": [
+          "start",
+          "seek",
+          "stall"
+        ]
+      },
+      "WaitReport": {
+        "type": "object",
+        "description": "One wait a player had, reported once it plays again (or reopened the stream).",
+        "required": [
+          "kind",
+          "waited_ms",
+          "position",
+          "ahead"
+        ],
+        "properties": {
+          "ahead": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds loaded past the position when it began."
+          },
+          "held": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Seconds the device's read-ahead cache held past the position, if it has one."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WaitKind"
+          },
+          "position": {
+            "type": "number",
+            "format": "double",
+            "description": "Position in the file when it began (seconds)."
+          },
+          "reopened": {
+            "type": "boolean",
+            "description": "The player gave up waiting and opened the stream again."
+          },
+          "waited_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it waited.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "WantedDownload": {
         "type": "object",

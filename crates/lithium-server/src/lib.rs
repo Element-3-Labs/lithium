@@ -21,6 +21,7 @@ pub mod library;
 pub mod linked;
 pub mod local_ai;
 pub mod logbuffer;
+pub mod logfiles;
 pub mod loudness;
 pub mod markers;
 pub mod mcp;
@@ -269,8 +270,9 @@ pub async fn server_name(config: &Config, new: Option<&str>) -> Result<String> {
     Ok(name)
 }
 
-/// Installs the global log subscriber: stdout (pretty or JSON lines), and the in-memory buffers
-/// of recent warnings and errors that diagnostics read, and of recent lines the Logs page reads.
+/// Installs the global log subscriber: stdout (pretty or JSON lines), the in-memory buffers
+/// of recent warnings and errors that diagnostics read, and of recent lines the Logs page reads,
+/// and the day files in `<data_dir>/logs` (kept `logfiles::KEPT_DAYS` days).
 pub fn init_logging(config: &Config) -> Result<()> {
     let filter = EnvFilter::try_new(&config.log)
         .with_context(|| format!("invalid log filter {:?}", config.log))?;
@@ -286,7 +288,12 @@ pub fn init_logging(config: &Config) -> Result<()> {
             logbuffer::recent(),
         ]))
         .try_init()
-        .map_err(|e| anyhow::anyhow!("cannot install logger: {e}"))
+        .map_err(|e| anyhow::anyhow!("cannot install logger: {e}"))?;
+    let dir = config.data_dir.join("logs");
+    if let Err(e) = logfiles::start(dir.clone()) {
+        tracing::warn!(dir = %dir.display(), error = %e, "log files are off: the folder can't be written");
+    }
+    Ok(())
 }
 
 /// Builds the HTTP application: the API, then the web UI (if any) for every other path.

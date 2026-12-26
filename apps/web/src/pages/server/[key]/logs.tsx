@@ -21,6 +21,9 @@ const LEVEL_STYLE: Record<string, string> = {
   INFO: 'text-muted-foreground',
 }
 
+/** A kept day (`YYYY-MM-DD`, the server's local date), as "Thursday 25 December". */
+const dayLabel = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
+
 const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
 /** Server → Logs: the server's recent lines, live, filtered by level, area and words; copied or downloaded for support. */
@@ -30,9 +33,28 @@ export default function Page() {
   const [level, setLevel] = useState<LevelFilter>('all')
   const [area, setArea] = useState('all')
   const [query, setQuery] = useState('')
+  /** 'live': the recent lines, polled; else a day kept on disk (`YYYY-MM-DD`), read once. */
+  const [day, setDay] = useState('live')
+  const [days, setDays] = useState<string[]>([])
   const last = useRef(0)
 
   useEffect(() => {
+    void unwrap(api().GET('/api/v1/server/logs/days')).then((kept) => setDays(kept.map((d) => d.day)), () => {})
+  }, [])
+
+  useEffect(() => {
+    setLines(null)
+    last.current = 0
+    if (day !== 'live') {
+      let current = true
+      void unwrap(api().GET('/api/v1/server/logs', { params: { query: { day } } })).then(
+        (read) => current && setLines(read),
+        (e: Error) => current && (setLines([]), toast.error(e.message)),
+      )
+      return () => {
+        current = false
+      }
+    }
     const load = () =>
       unwrap(api().GET('/api/v1/server/logs', { params: { query: { after: last.current } } })).then((fresh) => {
         last.current = fresh.at(-1)?.id ?? last.current
@@ -43,7 +65,7 @@ export default function Page() {
     void load().catch((e: Error) => toast.error(e.message))
     const timer = setInterval(() => void load().catch(() => {}), 3_000)
     return () => clearInterval(timer)
-  }, [])
+  }, [day])
 
   const areas = useMemo(() => [...new Set((lines ?? []).map((l) => l.target))].sort(), [lines])
   const matching = useMemo(() => (lines ?? []).filter((l) => shown(l, level, area, query.trim())), [lines, level, area, query])
@@ -63,13 +85,29 @@ export default function Page() {
       <header>
         <h2 className="text-2xl font-semibold tracking-tight">Logs</h2>
         <p className="mt-2 max-w-3xl text-muted-foreground">
-          What the server wrote since it started, newest first and updated live: its last {KEPT.toLocaleString()} lines. Copy or download them to send with a bug report.
+          {day === 'live'
+            ? `What the server wrote since it started, newest first and updated live: its last ${KEPT.toLocaleString()} lines.`
+            : `What the server wrote on ${dayLabel(day)}, newest first.`}{' '}
+          The server keeps each day’s lines for 14 days. Copy or download them to send with a bug report.
         </p>
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
+        <Select value={day} onValueChange={setDay}>
+          <SelectTrigger className="min-w-44 data-[size=default]:h-11" aria-label="Day" data-arrival>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="live">Live</SelectItem>
+            {days.map((d) => (
+              <SelectItem key={d} value={d}>
+                {dayLabel(d)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={level} onValueChange={(v) => setLevel(v as LevelFilter)}>
-          <SelectTrigger className="min-w-44 data-[size=default]:h-11" aria-label="Level" data-arrival>
+          <SelectTrigger className="min-w-44 data-[size=default]:h-11" aria-label="Level">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -119,7 +157,7 @@ export default function Page() {
             {matching.length > DRAWN && ` · the newest ${DRAWN.toLocaleString()} shown; the download has them all`}
           </p>
           {newestFirst.length === 0 ? (
-            <p className="rounded-xl border border-border p-6 text-muted-foreground">{lines.length ? 'No line matches these filters.' : 'Nothing written yet.'}</p>
+            <p className="rounded-xl border border-border p-6 text-muted-foreground">{lines.length ? 'No line matches these filters.' : day === 'live' ? 'Nothing written yet.' : 'Nothing was written that day.'}</p>
           ) : (
             <ol className="overflow-x-auto rounded-xl border border-border bg-surface font-mono text-xs leading-relaxed">
               {newestFirst.map((l) => (

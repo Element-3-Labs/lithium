@@ -4356,6 +4356,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/{session}/waits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A player says it had to wait for data: logged for the Logs page and issue reports, a stall as a
+         *     warning, a start or seek as an info line, with the session's file, person and method and the
+         *     address the device reached the server by. Authorized by the session id, like its stream.
+         */
+        post: operations["report_playback_wait"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playback/{session}/{name}": {
         parameters: {
             query?: never;
@@ -5236,10 +5257,28 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The server's recent log lines, oldest first: the last 5,000 from INFO up, kept in memory since
-         *     it started (admins). Poll with `after` set to the last id seen to get only the new ones.
+         * The server's log lines, oldest first. Without `day`: the last 5,000 from INFO up, kept in memory
+         *     since it started; poll with `after` set to the last id seen to get only the new ones. With `day`:
+         *     that day's lines from the files kept 14 days (its last 100,000), numbered from 1 (admins).
          */
         get: operations["server_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/logs/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The days whose log lines are kept on disk (14 at most), newest first, with their sizes (admins). */
+        get: operations["server_log_days"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9368,6 +9407,12 @@ export interface components {
             /** @description Whether local models run on this server's platform. */
             supported: boolean;
         };
+        LogDay: {
+            /** Format: int64 */
+            bytes: number;
+            /** @description `YYYY-MM-DD`, the server's local date. */
+            day: string;
+        };
         LogLine: {
             /** @description Other fields of the event, `name=value` separated by spaces. */
             fields: string;
@@ -12369,6 +12414,37 @@ export interface components {
             profile?: string | null;
             /** Format: int64 */
             width?: number | null;
+        };
+        /**
+         * @description Why a player waited for data.
+         * @enum {string}
+         */
+        WaitKind: "start" | "seek" | "stall";
+        /** @description One wait a player had, reported once it plays again (or reopened the stream). */
+        WaitReport: {
+            /**
+             * Format: double
+             * @description Seconds loaded past the position when it began.
+             */
+            ahead: number;
+            /**
+             * Format: double
+             * @description Seconds the device's read-ahead cache held past the position, if it has one.
+             */
+            held?: number | null;
+            kind: components["schemas"]["WaitKind"];
+            /**
+             * Format: double
+             * @description Position in the file when it began (seconds).
+             */
+            position: number;
+            /** @description The player gave up waiting and opened the stream again. */
+            reopened?: boolean;
+            /**
+             * Format: int64
+             * @description How long it waited.
+             */
+            waited_ms: number;
         };
         /** @description The download bringing a wanted target, as the Wanted pages show it. */
         WantedDownload: {
@@ -23911,6 +23987,47 @@ export interface operations {
             };
         };
     };
+    report_playback_wait: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id (authorizes the request) */
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WaitReport"];
+            };
+        };
+        responses: {
+            /** @description Logged */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     session_file: {
         parameters: {
             query?: never;
@@ -26261,8 +26378,10 @@ export interface operations {
     server_logs: {
         parameters: {
             query?: {
-                /** @description Only the lines after this line id (0 or none: every line kept). */
+                /** @description Only the lines after this line id (0 or none: every line kept). Live lines only. */
                 after?: number;
+                /** @description A day kept on disk, `YYYY-MM-DD` (the server's local date): that day's lines from its file. */
+                day?: string;
             };
             header?: never;
             path?: never;
@@ -26276,6 +26395,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogLine"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    server_log_days: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogDay"][];
                 };
             };
             403: {

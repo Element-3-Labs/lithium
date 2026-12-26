@@ -13,6 +13,7 @@ import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
 import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadMembrane } from '@/lib/membrane'
+import { startReadAhead } from '@/lib/readAhead'
 import { loadMinRating } from '@/lib/minRating'
 import { loadGroupChoices } from '@/lib/settingsGroups'
 import { loadFrameRates } from '@/lib/frameRates'
@@ -40,6 +41,7 @@ export default function Layout() {
     void loadFloatingUi()
     void loadMinRating()
     void loadMembrane()
+    void startReadAhead()
     void loadGroupChoices()
     void loadAssistantButton()
     void loadFrameRates()

@@ -34,6 +34,8 @@ const READERS: usize = 16;
 const IDLE: Duration = Duration::from_secs(10 * 60);
 /// Test connection and browsing answer within this.
 pub const TEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// A share open or read slower than this is logged: a NAS waking its disks, or every reader busy.
+const SLOW: Duration = Duration::from_secs(2);
 /// Bytes per write while copying onto a share.
 const CHUNK: usize = 1 << 20;
 
@@ -235,6 +237,8 @@ pub struct Shares {
 pub struct Reader {
     inner: smb2::FileReader,
     _slot: OwnedSemaphorePermit,
+    /// Its share path, for the slow-read log.
+    path: String,
 }
 
 impl Reader {
@@ -243,8 +247,19 @@ impl Reader {
     }
 
     pub async fn read_at(&self, offset: u64, len: u64) -> io::Result<Vec<u8>> {
-        self.inner.read_at(offset, len).await.map_err(io_error)
+        let started = Instant::now();
+        let read = self.inner.read_at(offset, len).await.map_err(io_error);
+        if let Some(ms) = slow(started) {
+            tracing::warn!(target: "lithium_server::share", path = %self.path, offset, len, ms, "share read slow");
+        }
+        read
     }
+}
+
+/// The milliseconds since `started`, if over [`SLOW`].
+fn slow(started: Instant) -> Option<u64> {
+    let took = started.elapsed();
+    (took > SLOW).then_some(took.as_millis() as u64)
 }
 
 /// An SMB error as an I/O error of the matching kind; never carries credentials.
@@ -627,11 +642,15 @@ impl Shares {
         let addr = Addr::parse(path)
             .filter(|_| is_share(path))
             .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "not a share path"))?;
+        let started = Instant::now();
         let conn = self.conn(&addr).await?;
+        let connected = started.elapsed();
         let slot = Arc::clone(&conn.readers)
             .acquire_owned()
             .await
             .map_err(io::Error::other)?;
+        // Waiting here means every reader slot of the share is taken.
+        let slotted = started.elapsed();
         let inner = self
             .with(&addr, |conn| {
                 let path = addr.path.clone();
@@ -658,7 +677,21 @@ impl Shares {
                 }
             })
             .await?;
-        Ok(Reader { inner, _slot: slot })
+        if let Some(ms) = slow(started) {
+            tracing::warn!(
+                target: "lithium_server::share",
+                path,
+                ms,
+                connect_ms = connected.as_millis() as u64,
+                slot_wait_ms = (slotted - connected).as_millis() as u64,
+                "share open slow"
+            );
+        }
+        Ok(Reader {
+            inner,
+            _slot: slot,
+            path: path.to_owned(),
+        })
     }
 
     /// Writes `data` to `path` safely: to a temporary name next to it, then renamed over it.
@@ -1120,6 +1153,13 @@ impl io::Seek for ShareFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_opens_and_reads_over_two_seconds_are_slow() {
+        assert_eq!(slow(Instant::now()), None);
+        let ms = slow(Instant::now() - Duration::from_secs(3)).unwrap();
+        assert!((3000..3500).contains(&ms));
+    }
 
     #[test]
     fn addresses_are_parsed_and_normalised() {

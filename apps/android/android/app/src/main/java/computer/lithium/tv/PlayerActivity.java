@@ -19,7 +19,12 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Locale;
 
 /** Full-screen ExoPlayer with the platform's own controls, driven by the remote. */
 @OptIn(markerClass = UnstableApi.class)
@@ -44,6 +49,18 @@ public class PlayerActivity extends AppCompatActivity {
 
     static Progress progress;
 
+    /** Starts and seeks shorter than this aren't told; every stall is (core `waits.ts`). */
+    private static final long REPORTED_WAIT_MS = 1_000;
+    /** Where the session's waits are told (`…/playback/{session}/waits`), or null for a stream without one. */
+    private String waitsUrl;
+    /** The wait for data in progress (0: none), and what the player had when it began. */
+    private long waitSince;
+    private String waitKind;
+    private double waitPosition;
+    private double waitAhead;
+    private boolean played;
+    private boolean seeking;
+
     private ExoPlayer player;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable report = new Runnable() {
@@ -63,6 +80,7 @@ public class PlayerActivity extends AppCompatActivity {
         setContentView(view);
 
         Intent intent = getIntent();
+        waitsUrl = waitsUrl(intent.getStringExtra(EXTRA_URL));
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(intent.getStringExtra(EXTRA_URL)));
         if (intent.getBooleanExtra(EXTRA_HLS, false)) item.setMimeType(MimeTypes.APPLICATION_M3U8);
         String subtitle = intent.getStringExtra(EXTRA_SUBTITLE);
@@ -75,9 +93,12 @@ public class PlayerActivity extends AppCompatActivity {
                     .build()));
         }
 
-        // A minute ahead, like the web players, so a slow conversion doesn't stall playback.
+        // Up to 10 minutes ahead, like the web's hls.js, so a pause on the way from the server (a NAS
+        // waking, a busy network) plays on from memory; within 200 MB, as a small Fire TV has little.
         DefaultLoadControl load = new DefaultLoadControl.Builder()
-            .setBufferDurationsMs(30_000, 60_000, 2_500, 5_000)
+            .setBufferDurationsMs(30_000, 600_000, 2_500, 5_000)
+            .setTargetBufferBytes(200 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .setBackBuffer(30_000, true)
             .build();
         player = new ExoPlayer.Builder(this).setLoadControl(load).build();
@@ -88,6 +109,23 @@ public class PlayerActivity extends AppCompatActivity {
             @Override
             public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_ENDED) close(true, null);
+                if (state == Player.STATE_BUFFERING && waitSince == 0) {
+                    waitSince = System.currentTimeMillis();
+                    waitKind = seeking ? "seek" : played ? "stall" : "start";
+                    waitPosition = player.getCurrentPosition() / 1000.0;
+                    waitAhead = Math.max(0, player.getBufferedPosition() - player.getCurrentPosition()) / 1000.0;
+                }
+                if (state == Player.STATE_READY) {
+                    if (waitSince > 0) tellWait(System.currentTimeMillis() - waitSince);
+                    waitSince = 0;
+                    played = true;
+                    seeking = false;
+                }
+            }
+
+            @Override
+            public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) seeking = true;
             }
 
             @Override
@@ -105,6 +143,44 @@ public class PlayerActivity extends AppCompatActivity {
                 close(false, null);
             }
         });
+    }
+
+    /** `…/playback/{session}/{name}` → `…/playback/{session}/waits` (the session id authorizes it). */
+    static String waitsUrl(String stream) {
+        if (stream == null) return null;
+        Uri uri = Uri.parse(stream);
+        java.util.List<String> parts = uri.getPathSegments();
+        int at = parts.indexOf("playback");
+        if (at < 0 || parts.size() < at + 3) return null;
+        Uri.Builder waits = uri.buildUpon().clearQuery().fragment(null).path("");
+        for (int i = 0; i <= at + 1; i++) waits.appendPath(parts.get(i));
+        return waits.appendPath("waits").build().toString();
+    }
+
+    /** The wait that just ended, told to the server off the main thread; a failure is ignored. */
+    private void tellWait(long waitedMs) {
+        if (waitsUrl == null || (!"stall".equals(waitKind) && waitedMs < REPORTED_WAIT_MS)) return;
+        String body = String.format(Locale.ROOT,
+            "{\"kind\":\"%s\",\"waited_ms\":%d,\"position\":%.1f,\"ahead\":%.1f}",
+            waitKind, waitedMs, Math.max(0, waitPosition), waitAhead);
+        String url = waitsUrl;
+        new Thread(() -> {
+            try {
+                HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(5_000);
+                connection.setReadTimeout(5_000);
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+                connection.getResponseCode();
+                connection.disconnect();
+            } catch (Exception ignored) {
+                // The report is a clue, not playback: lost when the server can't be reached.
+            }
+        }, "wait-report").start();
     }
 
     /** Back always leaves the player, whatever view has focus (remotes send it as a key). */

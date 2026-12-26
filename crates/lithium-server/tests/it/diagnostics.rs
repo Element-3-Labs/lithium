@@ -112,3 +112,82 @@ async fn admins_read_recent_lines_and_only_the_new_ones() {
     let refused = call(&app, Method::GET, "/api/v1/server/logs", Some(&user), None).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn admins_read_a_past_day_from_its_file() {
+    let (state, data) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (_, user) = create_user(&app, &owner, "mia", "user").await;
+    let logs = data.path().join("logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(
+        logs.join("lithium-2026-12-25.jsonl"),
+        concat!(
+            r#"{"time":"2026-12-25T21:09:00.000Z","level":"WARN","target":"lithium_server::playback","message":"playback stalled","fields":"waited_ms=5200","request_id":null}"#,
+            "\n",
+            r#"{"time":"2026-12-25T21:10:00.000Z","level":"INFO","target":"tower_http","message":"finished processing request","fields":"status=200","request_id":"r1"}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(logs.join("lithium-2026-12-24.jsonl"), "").unwrap();
+
+    let days = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/server/logs/days",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(days[0]["day"], "2026-12-25");
+    assert_eq!(days[1]["day"], "2026-12-24");
+    assert!(days[0]["bytes"].as_u64().unwrap() > 100);
+
+    let response = call(
+        &app,
+        Method::GET,
+        "/api/v1/server/logs?day=2026-12-25",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let lines = json(response).await;
+    assert_eq!(lines[0]["id"], 1);
+    assert_eq!(lines[0]["message"], "playback stalled");
+    assert_eq!(lines[1]["request_id"], "r1");
+
+    let none = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/server/logs?day=2026-11-01",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(none.as_array().unwrap().len(), 0);
+    let bad = call(
+        &app,
+        Method::GET,
+        "/api/v1/server/logs?day=yesterday",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    for uri in [
+        "/api/v1/server/logs?day=2026-12-25",
+        "/api/v1/server/logs/days",
+    ] {
+        let refused = call(&app, Method::GET, uri, Some(&user), None).await;
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    }
+}

@@ -93,6 +93,7 @@ class MainViewController: CAPBridgeViewController, WKScriptMessageHandler {
         bridge?.registerPluginInstance(OfflinePlugin())
         bridge?.registerPluginInstance(CarPlugin())
         bridge?.registerPluginInstance(NativeAudioPlugin())
+        bridge?.registerPluginInstance(ReadAheadPlugin())
         #if targetEnvironment(simulator)
         testSignIn()
         #endif
@@ -286,6 +287,30 @@ class PageSlidePlugin: CAPPlugin, CAPBridgedPlugin, UIGestureRecognizerDelegate 
         animator.addAnimations(change)
         animator.addCompletion { _ in done() }
         animator.startAnimation()
+    }
+}
+
+/** The read-ahead cache for converted video (`ReadAhead.swift`; web `lib/readAhead.ts`). */
+@objc(ReadAheadPlugin)
+class ReadAheadPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "ReadAheadPlugin"
+    let jsName = "ReadAhead"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "held", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnNone),
+    ]
+
+    @objc func start(_ call: CAPPluginCall) {
+        DispatchQueue.global().async { call.resolve(["port": Int(ReadAhead.shared.start())]) }
+    }
+
+    @objc func held(_ call: CAPPluginCall) {
+        call.resolve(["seconds": ReadAhead.shared.held(session: call.getString("session") ?? "", position: call.getDouble("position") ?? 0)])
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        ReadAhead.shared.stop(session: call.getString("session") ?? "")
     }
 }
 

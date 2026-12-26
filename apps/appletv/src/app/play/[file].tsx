@@ -32,6 +32,8 @@ import {
   episodeDone,
   syncNotice,
   nextVideo,
+  endWait,
+  type Wait,
 } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
@@ -60,6 +62,7 @@ import { storage } from '@/lib/storage'
 import { addedSubtitle } from '@/lib/subtitles'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { Player } from '@/player/Player'
+import { held as cacheHeld, readAheadUrl, stopReadAhead } from '@/lib/readAhead'
 import { colors, px, space, type } from '@/theme'
 import { crossfade } from '@/lib/crossfade'
 import { fadeGain, handover } from '@/lib/videoFade'
@@ -186,6 +189,9 @@ function Play() {
   const [reconnecting, setReconnecting] = useState(false)
   /** Playback has started since the last open (a wait before that is its own loading). */
   const played = useRef(false)
+  /** The wait for data in progress, told to the server once it ends (the Logs page shows it); a seek asked since the last play. */
+  const wait = useRef<Wait | null>(null)
+  const seeking = useRef(false)
   const seekRef = useRef<((seconds: number) => void) | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pendingTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -199,6 +205,8 @@ function Play() {
 
   const start = useCallback(
     async (at: number, audioStream: number | null): Promise<Schemas['PlaybackSession'] | null> => {
+      // Reopened while waiting: that wait is told, with the session it waited on.
+      if (wait.current) endOfWaitRef.current(true)
       setError('')
       setLoading(true)
       loadingRef.current = true
@@ -247,6 +255,20 @@ function Play() {
   )
   const startRef = useRef(start)
   startRef.current = start
+
+  /** The wait in progress ended (played again, or reopened): the server logs it (core `waits`). */
+  function endOfWait(reopened: boolean) {
+    const current = wait.current
+    wait.current = null
+    const session = sessionRef.current
+    if (!current || !session || !server) return
+    const report = endWait(current, Date.now(), reopened)
+    if (!report) return
+    const url = absolute(server, `/api/v1/playback/${encodeURIComponent(session.session_id)}/waits`)
+    void fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report) }).catch(() => {})
+  }
+  const endOfWaitRef = useRef(endOfWait)
+  endOfWaitRef.current = endOfWait
 
   /** Data flows again: the trouble is over. */
   const settled = () => {
@@ -408,6 +430,7 @@ function Play() {
   useEffect(() => {
     const id = session?.session_id
     return () => {
+      if (id) stopReadAhead(id)
       // Handed to the crossfade layer: it stops the session once its end has played.
       if (id && server && handedSession.current !== id) void fetch(absolute(server, `/api/v1/playback/${id}`), { method: 'DELETE' }).catch(() => {})
     }
@@ -446,6 +469,7 @@ function Play() {
     const current = sessionRef.current
     if (!current) return
     target = Math.max(0, Math.min(current.duration || target, target))
+    seeking.current = true
     if (current.method === 'direct') seekRef.current?.(target)
     else void start(target, audio)
     setPosition(target)
@@ -682,7 +706,7 @@ function Play() {
       {session && server && (
         <Player
           key={session.session_id}
-          url={absolute(server, session.url)}
+          url={readAheadUrl(absolute(server, session.url), session.method !== 'direct')}
           hls={session.method !== 'direct'}
           seekTo={session.method === 'direct' ? session.start : 0}
           paused={paused}
@@ -722,7 +746,16 @@ function Play() {
             // Playing again after a start or a wait shows the controls, as the web's `playing` event
             // (not after a skip with them hidden).
             if (!waiting && loadingRef.current && Date.now() > quietUntil.current) reveal()
-            if (!waiting) played.current = true
+            if (waiting && !wait.current) {
+              const kind = seeking.current ? 'seek' : played.current ? 'stall' : 'start'
+              const at = positionRef.current - offset
+              wait.current = { since: Date.now(), kind, position: positionRef.current, ahead: Math.max(0, loaded - at), held: cacheHeld(session.session_id, at) }
+            }
+            if (!waiting) {
+              played.current = true
+              seeking.current = false
+              endOfWait(false)
+            }
             loadingRef.current = waiting
             setLoading(waiting)
             group.buffering(waiting)

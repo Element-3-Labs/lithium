@@ -208,6 +208,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(trailers::file))
         .routes(routes!(stream::subtitles))
         .routes(routes!(stream::stop))
+        .routes(routes!(stream::report_wait))
         // Download links: the token is the authorization.
         .routes(routes!(media_downloads::download))
         // The webhook token is the authorization (throttled).
@@ -385,6 +386,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(activity::list))
         .routes(routes!(diagnostics::diagnostics))
         .routes(routes!(logs::list))
+        .routes(routes!(logs::days))
         .routes(routes!(activity_log::list))
         .routes(routes!(collections::list, collections::create))
         .routes(routes!(
@@ -718,6 +720,7 @@ const ADMIN_ONLY: &[&str] = &[
     "GET /server/channels",
     "GET /server/email",
     "GET /server/logs",
+    "GET /server/logs/days",
     "GET /server/update",
     "GET /server/usage",
     "GET /server/warnings",

@@ -1,8 +1,10 @@
 // Server → Logs: the server's recent lines, newest first and live; filtered by level, area and words;
 // copied for a bug report. Reached from the server's Settings menu, with the keyboard.
-// Usage: BASE_URL=http://localhost:18880 OUT_DIR=… node tests/e2e/logs.mjs
+// A past day, kept on disk 14 days, is read whole from the day choice.
+// Usage: BASE_URL=http://localhost:18880 DATA_DIR=<the server's data folder> OUT_DIR=… node tests/e2e/logs.mjs
 // The server's owner is `alex` ("a long password").
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { shown } from './lib/pages.mjs'
 
@@ -97,6 +99,35 @@ try {
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: true }).click()])
   if (!/^lithium-logs-.*\.txt$/.test(download.suggestedFilename())) throw new Error(`file name ${download.suggestedFilename()}`)
 
+  step('a past day kept on disk is chosen from Day: its lines, with the same filters, not live')
+  const past = new Date(Date.now() - 3 * 86_400_000)
+  const day = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, '0')}-${String(past.getDate()).padStart(2, '0')}`
+  const stored = (time, level, message, fields) => JSON.stringify({ time, level, target: 'lithium_server::playback', message, fields, request_id: null })
+  writeFileSync(
+    join(process.env.DATA_DIR, 'logs', `lithium-${day}.jsonl`),
+    [stored(`${day}T20:09:00.000Z`, 'WARN', 'playback stalled', 'kind=Stall waited_ms=5200 file="Evening (2020).mkv"'), stored(`${day}T20:10:00.000Z`, 'INFO', 'playback waited', 'kind=Seek waited_ms=1400')].join('\n') + '\n',
+  )
+  await page.reload()
+  await page.getByRole('heading', { name: 'Logs' }).waitFor()
+  const dayChoice = page.getByRole('combobox', { name: 'Day' })
+  if ((await dayChoice.innerText()).trim() !== 'Live') throw new Error(`the day starts on ${await dayChoice.innerText()}`)
+  await dayChoice.click()
+  const label = new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })
+  await page.getByRole('option', { name: label }).click()
+  await page.getByText('playback stalled').waitFor()
+  if ((await lines.count()) !== 2) throw new Error(`${await lines.count()} lines for ${day}`)
+  await page.getByRole('combobox', { name: 'Level' }).click()
+  await page.getByRole('option', { name: 'Warnings and errors' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('section[aria-label="Log lines"] li').length === 1)
+  await page.getByText(/lines for 14 days/).waitFor()
+  await page.screenshot({ path: `${out}/logs-past-day.png` })
+  // Back to live: the server's own lines again.
+  await dayChoice.click()
+  await page.getByRole('option', { name: 'Live' }).click()
+  await page.getByRole('combobox', { name: 'Level' }).click()
+  await page.getByRole('option', { name: 'Every level' }).click()
+  await page.getByText('library watchers ready').first().waitFor()
+
   step('signed out, the logs are refused; the owner’s token reads them')
   const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'alex', password: 'a long password' }) })
   const { token } = await login.json()
@@ -105,13 +136,13 @@ try {
   const owner = await fetch(`${base}/api/v1/server/logs?after=0`, { headers: { authorization: `Bearer ${token}` } })
   if (!owner.ok) throw new Error(`owner: ${owner.status}`)
 
-  step('in TV mode, the page starts on the level filter')
+  step('in TV mode, the page starts on the day choice')
   const tv = await context.newPage()
   tv.on('pageerror', (e) => errors.push(e.message))
   await tv.goto(`${base}/?tv=1`)
   await shown(tv)
   await tv.goto(`${base}/server/${encodeURIComponent(key)}/logs`)
-  await tv.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Level', null, { timeout: 10_000 })
+  await tv.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Day', null, { timeout: 10_000 })
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   step('done')

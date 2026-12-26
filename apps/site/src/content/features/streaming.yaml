@@ -68,9 +68,9 @@ sections:
     shot: home
     alt: Home with the Continue watching row
   - heading: Keeps playing through tunnels
-    body: The player loads about ten minutes ahead and holds the next song whole. When the connection drops, it plays what it has, shows Reconnecting…, and carries on where it was once your server answers again. On a slow link it lowers the quality on its own, then raises it back.
+    body: The player loads about ten minutes ahead and holds the next song whole, on the Apple TV, the iPhone and Android TV too, where the app keeps the film's next minutes on the device itself. When the connection drops, it plays what it has, shows Reconnecting…, and carries on where it was once your server answers again. On a slow link it lowers the quality on its own, then raises it back.
     points:
-      - Rides out tunnels, dead zones and a server that restarts
+      - Rides out tunnels, dead zones, a NAS waking up and a server that restarts
       - Where you stopped is saved, even while the server is out of reach
       - Tested on every release under slow, flaky and missing connections
   - heading: Take it with you

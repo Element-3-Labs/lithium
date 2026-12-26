@@ -929,6 +929,110 @@ pub async fn stop(
     }
 }
 
+/// Why a player waited for data.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum WaitKind {
+    /// Before the first picture.
+    Start,
+    /// After moving to another position.
+    Seek,
+    /// While playing: it ran out of data.
+    Stall,
+}
+
+/// One wait a player had, reported once it plays again (or reopened the stream).
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WaitReport {
+    pub kind: WaitKind,
+    /// How long it waited.
+    pub waited_ms: u64,
+    /// Position in the file when it began (seconds).
+    pub position: f64,
+    /// Seconds loaded past the position when it began.
+    pub ahead: f64,
+    /// Seconds the device's read-ahead cache held past the position, if it has one.
+    #[serde(default)]
+    pub held: Option<f64>,
+    /// The player gave up waiting and opened the stream again.
+    #[serde(default)]
+    pub reopened: bool,
+}
+
+/// A wait longer than a day is a clock gone wrong, not a wait.
+const MAX_WAIT_MS: u64 = 24 * 60 * 60 * 1000;
+
+/// A player says it had to wait for data: logged for the Logs page and issue reports, a stall as a
+/// warning, a start or seek as an info line, with the session's file, person and method and the
+/// address the device reached the server by. Authorized by the session id, like its stream.
+#[utoipa::path(
+    post,
+    path = "/playback/{session}/waits",
+    operation_id = "report_playback_wait",
+    tag = "playback",
+    security(()),
+    params(("session" = String, Path, description = "Session id (authorizes the request)")),
+    request_body = WaitReport,
+    responses((status = 204, description = "Logged"), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem))
+)]
+pub async fn report_wait(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<String>,
+    headers: axum::http::HeaderMap,
+    ApiJson(report): ApiJson<WaitReport>,
+) -> Result<StatusCode, ApiError> {
+    let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
+    let finite = |v: f64| v.is_finite() && v >= 0.0;
+    if report.waited_ms > MAX_WAIT_MS
+        || !finite(report.position)
+        || !finite(report.ahead)
+        || report.held.is_some_and(|h| !finite(h))
+    {
+        return Err(ApiError::Rejected(
+            StatusCode::BAD_REQUEST,
+            "Times and positions must be positive and finite.".into(),
+        ));
+    }
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let file = session
+        .input
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let held = report.held.map(|h| format!("{h:.0}")).unwrap_or_default();
+    macro_rules! wait_line {
+        ($level:ident, $message:literal) => {
+            tracing::$level!(
+                target: "lithium_server::playback",
+                session = %id,
+                kind = ?report.kind,
+                waited_ms = report.waited_ms,
+                position = format!("{:.0}", report.position),
+                ahead = format!("{:.0}", report.ahead),
+                held,
+                reopened = report.reopened,
+                method = ?session.method,
+                file_id = session.file_id,
+                file,
+                user_id = session.user_id,
+                device = session.device,
+                host,
+                $message
+            )
+        };
+    }
+    match report.kind {
+        WaitKind::Stall => wait_line!(warn, "playback stalled"),
+        WaitKind::Start | WaitKind::Seek => wait_line!(info, "playback waited"),
+    }
+    session.touch();
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TranscodingStatus {
     pub encoders: Encoders,
