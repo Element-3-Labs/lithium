@@ -247,6 +247,13 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
           </div>
         ))}
       </div>
+      <div className="flex flex-col gap-2">
+        <h4 className="text-sm font-medium">After each download</h4>
+        <label className="flex items-center justify-between gap-4 text-sm">
+          <span>Rescan Plex after each download</span>
+          <Switch checked={options.rescan !== false} onCheckedChange={(on) => void setOption('rescan', on)} aria-label="Rescan Plex after each download" />
+        </label>
+      </div>
       <Actions connection={connection} onChange={onChange} />
     </>
   )

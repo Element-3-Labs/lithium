@@ -632,6 +632,15 @@ async fn finish(
         }
     }
 
+    // Plex sees the same folders change, without holding up the import.
+    {
+        let (state, kind, folders) = (state.clone(), wanted.kind.clone(), touched.clone());
+        tokio::spawn(async move {
+            if let Err(e) = crate::connections::plex::rescan(&state, &kind, &folders).await {
+                warn!(error = format!("{e:#}"), "Plex wasn't asked to rescan");
+            }
+        });
+    }
     state.scanner.scan_dirs(wanted.library_id, touched).await?;
     match_item(state, wanted, &imported_videos[0].1).await?;
     for (_, video) in imported_videos.iter().filter(|_| wanted.kind != "album") {

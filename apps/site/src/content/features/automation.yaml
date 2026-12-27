@@ -54,6 +54,7 @@ sections:
     points:
       - A one-time import, then Lithium takes over
       - Import again and only what's new comes over
+      - Plex still running next to Lithium? Each download's folder is rescanned in Plex as soon as it's in your library
       - A Monitored switch on every movie, show, album and artist, and Monitor in its menu
       - Followed artists get their new albums
     diagram: ImportSuggest

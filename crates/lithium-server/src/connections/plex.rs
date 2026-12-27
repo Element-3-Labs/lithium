@@ -2,6 +2,7 @@
 //! libraries' collections. Read with each person's own token; nothing is written to Plex.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -39,6 +40,9 @@ pub struct Options {
     pub client_id: Option<String>,
     /// plex.tv's address (tests point it at a stub).
     pub plex_tv: Option<String>,
+    /// Asks Plex to rescan the folders each imported download touched (the server's connection).
+    #[serde(default = "yes")]
+    pub rescan: bool,
 }
 
 impl Default for Options {
@@ -162,6 +166,115 @@ pub async fn check(connection: &Connection) -> Result<String> {
             .unwrap_or("signed in"),
         list(&server, "Directory").len()
     ))
+}
+
+// ---------- rescan after an import ----------
+
+/// Plex's library type for a wanted title's kind.
+fn library_type(kind: &str) -> Option<&'static str> {
+    match kind {
+        "movie" => Some("movie"),
+        "show" => Some("show"),
+        "album" => Some("artist"),
+        _ => None,
+    }
+}
+
+/// What to ask Plex: (library key, folder to scan; None: the whole library). `sections` is
+/// `/library/sections`' `Directory` list. A folder inside one of a library's locations (by whole path
+/// components) is scanned alone there; the others make every library of `kind` rescan in full.
+fn rescans(sections: &[Value], kind: &str, folders: &[PathBuf]) -> Vec<(String, Option<String>)> {
+    let mut asks: Vec<(String, Option<String>)> = Vec::new();
+    let mut push = |ask: (String, Option<String>)| {
+        if !asks.contains(&ask) {
+            asks.push(ask);
+        }
+    };
+    for folder in folders {
+        let holder = sections.iter().find(|section| {
+            section["Location"].as_array().is_some_and(|locations| {
+                locations.iter().any(|l| {
+                    l["path"]
+                        .as_str()
+                        .is_some_and(|path| folder.starts_with(Path::new(path)))
+                })
+            })
+        });
+        match holder {
+            Some(section) => push((key_of(section), Some(folder.to_string_lossy().into_owned()))),
+            None => {
+                for section in sections
+                    .iter()
+                    .filter(|s| library_type(kind).is_some_and(|t| s["type"].as_str() == Some(t)))
+                {
+                    push((key_of(section), None));
+                }
+            }
+        }
+    }
+    asks
+}
+
+/// A library's key (Plex sends it as a string; a number is taken too).
+fn key_of(section: &Value) -> String {
+    match &section["key"] {
+        Value::String(key) => key.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// Asks the server's Plex (not a person's own) to rescan `folders`, the ones an import of a `kind`
+/// title touched, unless its "rescan" option is off.
+pub async fn rescan(state: &AppState, kind: &str, folders: &[PathBuf]) -> Result<()> {
+    let ids: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM app_connections WHERE kind = 'plex' AND owner_user_id IS NULL",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for id in ids {
+        let Some(connection) = super::load(state, id).await? else {
+            continue;
+        };
+        let options = Options::of(&connection);
+        if !options.rescan {
+            continue;
+        }
+        let client_id = options.client_id.as_deref().unwrap_or("lithium");
+        let sections = get(
+            &format!("{}/library/sections", connection.url),
+            &connection.secret,
+            client_id,
+        )
+        .await?;
+        for (key, folder) in rescans(&list(&sections, "Directory"), kind, folders) {
+            let mut url = reqwest::Url::parse(&format!(
+                "{}/library/sections/{key}/refresh",
+                connection.url
+            ))?;
+            if let Some(folder) = folder {
+                url.query_pairs_mut().append_pair("path", &folder);
+            }
+            send(url.as_str(), &connection.secret, client_id).await?;
+        }
+    }
+    Ok(())
+}
+
+/// A request to Plex whose answer has no body to read (a refresh answers 200, empty).
+async fn send(url: &str, token: &str, client_id: &str) -> Result<()> {
+    let response = client()
+        .get(url)
+        .header("X-Plex-Token", token)
+        .header("X-Plex-Client-Identifier", client_id)
+        .header("X-Plex-Product", "Lithium")
+        .send()
+        .await
+        .map_err(|e| anyhow!("Plex can't be reached: {e}"))?;
+    match response.status().as_u16() {
+        200..=299 => Ok(()),
+        401 | 403 => bail!("Plex refused the token: sign in with Plex again"),
+        status => bail!("Plex answered {status}"),
+    }
 }
 
 // ---------- sign-in (PIN link) ----------
@@ -1357,6 +1470,45 @@ async fn history(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn rescans_a_folder_in_its_library_or_every_library_of_its_kind() {
+        let sections = [
+            json!({ "key": "1", "type": "movie", "Location": [{ "path": "/media/Movies/" }] }),
+            json!({ "key": "2", "type": "movie", "Location": [{ "path": "/media/Movies2" }] }),
+            json!({ "key": "3", "type": "show", "Location": [{ "path": "/media/Shows" }] }),
+            json!({ "key": 4, "type": "show", "Location": [{ "path": "/other/Shows" }] }),
+            json!({ "key": "5", "type": "artist", "Location": [{ "path": "/media/Music" }] }),
+        ];
+        let matrix = PathBuf::from("/media/Movies/The Matrix (1999)");
+        // A trailing slash is the same folder; Movies2 isn't inside Movies.
+        assert_eq!(
+            rescans(&sections, "movie", &[matrix.clone(), matrix.clone()]),
+            [("1".into(), Some("/media/Movies/The Matrix (1999)".into()))]
+        );
+        assert_eq!(
+            rescans(
+                &sections,
+                "movie",
+                &[PathBuf::from("/media/Movies2/Heat (1995)")]
+            ),
+            [("2".into(), Some("/media/Movies2/Heat (1995)".into()))]
+        );
+        // Plex sees other paths: every show library, in full, once.
+        let elsewhere = [
+            PathBuf::from("/data/tv/Dark/Season 1"),
+            PathBuf::from("/data/tv/Dark/Season 2"),
+        ];
+        assert_eq!(
+            rescans(&sections, "show", &elsewhere),
+            [("3".into(), None), ("4".into(), None)]
+        );
+        assert_eq!(
+            rescans(&sections, "album", &[PathBuf::from("/x/Discovery")]),
+            [("5".into(), None)]
+        );
+        assert!(rescans(&sections, "other", &[PathBuf::from("/x")]).is_empty());
+    }
 
     #[test]
     fn plex_guids_name_lithium_ids() {

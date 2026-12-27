@@ -438,6 +438,7 @@ const SCRIPTS = {
   },
   remember: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'release-to-library': torrentServers,
+  'plex-rescan': torrentServers,
   remote: golden1,
   'remove-completed': golden1,
   'downloads-fix': golden1,

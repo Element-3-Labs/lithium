@@ -3010,3 +3010,137 @@ async fn an_artist_asked_for_is_followed_once_accepted() {
     .await;
     assert_eq!(found[0]["wanted"], true);
 }
+
+/// A Plex server as far as the rescan reads it: a Movies library at `movies` (a second one elsewhere,
+/// and a show library), recording each refresh asked, with the token that asked.
+async fn plex(movies: &str) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use axum::extract::RawQuery;
+    use axum::http::{HeaderMap, Uri};
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sections = json!({ "MediaContainer": { "Directory": [
+        { "key": "1", "type": "movie", "title": "Movies", "Location": [{ "path": movies }] },
+        { "key": "2", "type": "movie", "title": "Classics", "Location": [{ "path": "/plex/classics" }] },
+        { "key": "3", "type": "show", "title": "Shows", "Location": [{ "path": "/plex/shows" }] },
+    ] } });
+    let record = asked.clone();
+    let app = Router::new()
+        .route(
+            "/library/sections",
+            get(move || async move { axum::Json(sections) }),
+        )
+        .route(
+            "/library/sections/{key}/refresh",
+            get(
+                move |uri: Uri, headers: HeaderMap, RawQuery(_): RawQuery| async move {
+                    let token = headers
+                        .get("x-plex-token")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or_default();
+                    record.lock().unwrap().push(format!("{token} {uri}"));
+                },
+            ),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    (url, asked)
+}
+
+impl Fixture {
+    /// A Plex connection: the server's (`owner` None) or a person's own, with `options`.
+    async fn connect_plex(&self, url: &str, token: &str, owner: Option<i64>, options: Value) {
+        sqlx::query(
+            "INSERT INTO app_connections (kind, name, url, secret, options, created_at, owner_user_id)
+             VALUES ('plex', 'Claudy', ?, ?, ?, '2026-01-01', ?)",
+        )
+        .bind(url)
+        .bind(self.state.shares.secrets.seal(token).unwrap())
+        .bind(options.to_string())
+        .bind(owner)
+        .execute(&self.state.db)
+        .await
+        .unwrap();
+    }
+
+    /// The Matrix, downloaded and imported: the download as Downloads shows it.
+    async fn import_matrix(&self) -> Value {
+        let (_, movie) = self
+            .add(json!({ "library_id": self.movies, "kind": "movie", "provider_id": "603", "search": false }))
+            .await;
+        let name = "The.Matrix.1999.1080p.BluRay.x264-GRP";
+        let id = self
+            .finished(&movie, name, None, &[(&format!("{name}.mkv"), "the movie")])
+            .await;
+        self.import(id).await
+    }
+}
+
+/// What Plex was asked once the rescan (which doesn't hold up the import) had its time.
+async fn asked_of(
+    asked: &std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    expect: usize,
+) -> Vec<String> {
+    for _ in 0..50 {
+        if asked.lock().unwrap().len() >= expect {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    // A moment more: nothing else comes.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    asked.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn an_import_asks_the_servers_plex_to_rescan() {
+    // Plex sees the same folders: the movie's folder alone, in its library.
+    let f = fixture(true).await;
+    let movies = f.folder("movies");
+    let (url, asked) = plex(movies.to_str().unwrap()).await;
+    f.connect_plex(&url, "server-token", None, json!({})).await;
+    // A person's own Plex is never asked.
+    create_user(&f.app, &f.token, "sam", "user").await;
+    let sam: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'sam'")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    f.connect_plex(&url, "sam-token", Some(sam), json!({}))
+        .await;
+    assert!(f.import_matrix().await["import_error"].is_null());
+    let folder = movies.join("The Matrix (1999)");
+    let mut expected = reqwest::Url::parse("http://x/library/sections/1/refresh").unwrap();
+    expected
+        .query_pairs_mut()
+        .append_pair("path", folder.to_str().unwrap());
+    let path = format!("{}?{}", expected.path(), expected.query().unwrap());
+    assert_eq!(asked_of(&asked, 1).await, [format!("server-token {path}")]);
+
+    // Plex sees other paths: every movie library, in full; not the shows.
+    let f = fixture(true).await;
+    let (url, asked) = plex("/plex/movies").await;
+    f.connect_plex(&url, "server-token", None, json!({})).await;
+    assert!(f.import_matrix().await["import_error"].is_null());
+    assert_eq!(
+        asked_of(&asked, 2).await,
+        [
+            "server-token /library/sections/1/refresh",
+            "server-token /library/sections/2/refresh"
+        ]
+    );
+
+    // The option off: nothing.
+    let f = fixture(true).await;
+    let (url, asked) = plex(f.folder("movies").to_str().unwrap()).await;
+    f.connect_plex(&url, "server-token", None, json!({ "rescan": false }))
+        .await;
+    assert!(f.import_matrix().await["import_error"].is_null());
+    assert!(asked_of(&asked, 1).await.is_empty());
+
+    // Plex down: the import still succeeds.
+    let f = fixture(true).await;
+    f.connect_plex("http://127.0.0.1:9", "server-token", None, json!({}))
+        .await;
+    let download = f.import_matrix().await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert!(download["imported_at"].is_string());
+}
