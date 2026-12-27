@@ -2,6 +2,15 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.12 — 2026-12-27
+
+### Downloads
+- **Plex stays up to date:** running Plex next to Lithium? Each download's folder is rescanned in Plex as soon as it's in your library, so new titles show up there within seconds. On by default; turn it off on the Plex card in Server → Settings → Connections.
+
+### Fixed
+- **Play always plays:** in the iPhone app, pressing Play could do nothing when the phone's offline storage didn't open. The song now starts within 2 seconds, from the server.
+- **QR codes on the Apple TV:** on About, the codes below Share can be reached with the remote, and the page scrolls down to them.
+
 ## 0.9.11 — 2026-12-26
 
 ### Library
