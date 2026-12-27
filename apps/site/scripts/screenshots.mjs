@@ -22,6 +22,8 @@ const user = { username: 'demo', display_name: 'Alex', password: 'a long demo pa
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 const page = await context.newPage()
+// The demo media has no upcoming releases: an empty "Coming this week" would open Home.
+await context.addInitScript(() => localStorage.setItem('lithium-home', JSON.stringify({ ...JSON.parse(localStorage.getItem('lithium-home') ?? '{}'), coming: false })))
 await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) })) // no splash, no job pills in captures
 const step = (t) => console.log(`• ${t}`)
 const api = (path, method = 'GET', body) =>
