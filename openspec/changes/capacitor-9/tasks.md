@@ -48,11 +48,12 @@
   - iOS 16, `cap sync ios` (Capacitor built from `node_modules`), `@main`. The UIKit lifecycle stays (design.md: the SwiftUI entry point isn't adopted).
   - `Package.resolved` ignored, and `debug.xcconfig` removed.
   - Verify: `pnpm --filter ios build` succeeds with Xcode 27.
-- [ ] 3.2 The iPhone app in the simulator:
-  - Opening a `lithium://` link and a universal link lands on its page.
+- [x] 3.2 The iPhone app in the simulator:
+  - Opening a universal link (`lithium.stream/open`) lands on its page. (Not `lithium://`: the iPhone app has never registered it.)
   - Music plays on with the app in the background.
   - CarPlay and the Now Playing widget still work.
   - Verify: `iphone-background`, `iphone-music` and `iphone-membrane` pass. Update `apps/ios/README.md`: iOS 16+.
+  - Done on a Mac with Xcode 26.5, in the iOS 26.5 simulator (`apps/ios/README.md`, Tested). On CI, with Xcode 27, `iphone-background` still fails with "nothing plays", as it did before this change.
 
 ## 4. CI on Xcode 27
 

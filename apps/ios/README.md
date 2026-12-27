@@ -52,7 +52,13 @@ At <https://developer.apple.com/contact/carplay/>, signed in with the team's App
 
 ## Tested
 
-On 2026-12-26, on Capacitor 9 (built with Xcode 26.5; CI builds with Xcode 27): `pnpm --filter ios build` succeeds, and in the simulator (iPhone 11, iOS 26.5) the e2e scripts `iphone-music` and `iphone-membrane` pass. `iphone-background` stops at "nothing in Now Playing" while the songs play on in the background, the same with the Capacitor 8 build, so it isn't the migration. Not checked: universal links (`lithium.stream/open`), which need a build signed with the associated domain; CarPlay.
+On 2026-12-27, on Capacitor 9 (version 0.9.11, built on a Mac with Xcode 26.5; CI builds with Xcode 27), in the iOS 26.5 simulator:
+
+- The e2e scripts `iphone-background`, `iphone-music` and `iphone-membrane` pass.
+- A shared link (`https://lithium.stream/open#…`) opens its page, with the app open and with it closed. `lithium://` links don't open the iPhone app: it has never registered that scheme.
+- CarPlay: Lithium opened from the car, the artists with their covers, an album played, Next, Pause and Play, also with the phone on another app. Now Playing showed the right song. While the Mac was overloaded, the car's screen stayed at 0:00 with a Play button for several seconds, though iOS's log had the song playing; it kept up once the load dropped.
+
+Not checked: a build made with Xcode 27 running in a simulator, a real iPhone, a real car. On CI, `iphone-background` fails with "nothing plays" (iOS 27.2 simulator); it did before Capacitor 9 too, on iOS 26.5.
 
 On 2026-12-10: `cap add ios` and `cap sync ios` succeed, and the e2e script `apps/web/tests/e2e/phone-apps.mjs` passes (the web UI with a fake iOS shell in Chrome's phone emulation: tab bar, no TV mode, signing in, "iPhone" in Settings → Devices).
 
