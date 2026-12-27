@@ -181,7 +181,8 @@ describe('docs match the server', () => {
       total++
     }
     expect(Object.values(html).reduce((n, h) => n + (h.match(/data-operation/g)?.length ?? 0), 0)).toBe(total)
-  })
+    // Every operation looked for in every page: more than the default 5 s on a busy Mac.
+  }, 30_000)
 
   it('lands every API reference anchor on its target', () => {
     const cache = new Map<string, Set<string | undefined>>()

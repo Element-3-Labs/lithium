@@ -224,7 +224,8 @@ async fn back_up_api(app: &axum::Router, token: &str) -> String {
     )
     .await;
     assert_eq!(response.status(), StatusCode::ACCEPTED);
-    for _ in 0..400 {
+    // A minute: on a busy machine a backup takes more than 10 s.
+    for _ in 0..2400 {
         if !backup::running() {
             break;
         }
