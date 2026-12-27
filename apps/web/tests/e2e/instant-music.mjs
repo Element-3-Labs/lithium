@@ -1,5 +1,5 @@
 // Instant music: the queue's next song is ready before it's needed, and the one just left stays ready
-// (Next and Previous sound at once, with no new start, and no spinner while they play), a crossfade overlaps two songs then lets the first go, and an album stays gapless.
+// (Next and Previous sound at once, with no new start, and no spinner while they play), a crossfade overlaps two songs then lets the first go, an album stays gapless, and a device database that never opens doesn't hold a song.
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/instant-music.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 2+ songs of 10 s or more.
 import { chromium } from 'playwright-core'
@@ -13,12 +13,15 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-await page.goto(`${base}/login`)
-await page.getByLabel('Username').fill('alex')
-await page.getByLabel('Password').fill('a long password')
-await page.getByRole('button', { name: 'Sign in' }).click()
-await page.waitForURL(`${base}/`)
-await shown(page)
+const signIn = async (page) => {
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  await shown(page)
+}
+await signIn(page)
 const starts = []
 page.on('request', (r) => /\/files\/\d+\/playback/.test(r.url()) && starts.push(r.url()))
 const playing = () => page.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused && a.currentTime > 0.02).length)
@@ -83,6 +86,23 @@ for (const end = Date.now() + 18000; Date.now() < end; ) {
   await page.waitForTimeout(100)
 }
 if (most > 1) throw new Error('an album song overlapped the next')
+
+step('a device database that never opens (seen on iPhones): the song plays all the same')
+{
+  const stuck = await browser.newContext()
+  await stuck.addInitScript(() => {
+    const open = IDBFactory.prototype.open
+    IDBFactory.prototype.open = function (name, ...rest) {
+      return name === 'lithium-offline' ? {} : open.call(this, name, ...rest)
+    }
+  })
+  const other = await stuck.newPage()
+  await signIn(other)
+  await other.goto(page.url())
+  await other.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await other.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.5, null, { timeout: 15000 })
+  await stuck.close()
+}
 
 if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
 console.log('✓ [chrome] instant music')

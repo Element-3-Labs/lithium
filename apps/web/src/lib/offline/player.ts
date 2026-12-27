@@ -20,10 +20,17 @@ const typeOf = (item: { kind: string; audio_codec?: string | null }) =>
 /** The session id of a copy played from this device (no session on the server). */
 export const LOCAL_SESSION = 'local'
 
+let known: Promise<unknown> | null = null
+/**
+ * The catalog read, or 2 s gone (once per start): an iPhone's web view sometimes never opens its database,
+ * and the song would wait for it for ever. Read later, it counts from then on.
+ */
+const catalogKnown = () => (known ??= Promise.race([loadCatalog(), new Promise((resolve) => setTimeout(resolve, 2000))]))
+
 /** A playback session for item `itemId` of `server` from its copy on this device, or null when it has none. */
 export async function localSession(server: string, itemId: number): Promise<Schemas['PlaybackSession'] | null> {
   // The catalog may not be read yet (the app just started): asked before the server is.
-  if (offlineStore()) await loadCatalog()
+  if (offlineStore()) await catalogKnown()
   const leaf = readyLeaf(server, itemId)
   // Only a whole copy: one cut short (or gone) plays from the server, and the next sync fetches it again.
   const url = leaf ? await offlineStore()?.url(fileOf(leaf), leaf.item.size, typeOf(leaf.item)) : null
