@@ -58,7 +58,7 @@ On 2026-12-27, on Capacitor 9 (version 0.9.11, built on a Mac with Xcode 26.5; C
 - A shared link (`https://lithium.stream/open#…`) opens its page, with the app open and with it closed. `lithium://` links don't open the iPhone app: it has never registered that scheme.
 - CarPlay: Lithium opened from the car, the artists with their covers, an album played, Next, Pause and Play, also with the phone on another app. Now Playing showed the right song. While the Mac was overloaded, the car's screen stayed at 0:00 with a Play button for several seconds, though iOS's log had the song playing; it kept up once the load dropped.
 
-On CI, built with Xcode 27, `iphone-background` passed that day too (run 52030917605). Its failures there ("nothing plays", "says nothing about the app", "Now Playing shows Track 4 … Track 3 plays") came from the script losing races on a slow runner, not from the app.
+On CI, built with Xcode 27, `iphone-background` passes on some runs only (run 52030917605 passed). Most of its failures there came from the script on a very slow runner: reports late or out of order, iOS's log read too late. One was the app's: the web view's database of offline copies sometimes never opens, and Play waited for it for ever ("nothing plays", Track 1 at 0:00). A song now waits 2 s for it at most (`lib/offline/player.ts`).
 
 Not checked: a real iPhone, a real car.
 

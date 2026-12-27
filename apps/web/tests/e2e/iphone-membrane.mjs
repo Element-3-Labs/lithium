@@ -23,24 +23,27 @@ const artist = (found.items ?? found).find((i) => i.title === 'Bench Band') ?? f
 const albums = await api.get(`/items/${artist.id}/children`)
 const album = (albums.items ?? albums)[0] ?? fail('the bench album is missing')
 
-// The page says ten times a second how its cover and song are.
+// The page says ten times a second how its cover and song are, and when: reports can come in late, and not in order.
+// Those from the round before can still come in once the next one starts: only this round's count.
 const beats = []
+let round = 0
 const ear = createServer((request, response) => {
   let body = ''
   request.on('data', (d) => (body += d))
   request.on('end', () => {
-    if (body) beats.push({ at: Date.now(), ...JSON.parse(body) })
+    if (body && request.url === `/${round}`) beats.push(JSON.parse(body))
+    beats.sort((a, b) => a.at - b.at)
     response.writeHead(200, { 'access-control-allow-origin': '*' }).end()
   })
 }).listen(0, '127.0.0.1')
 await new Promise((ready) => ear.once('listening', ready))
-const script = `(() => {
+const script = () => `(() => {
   localStorage.setItem('lithium-membrane', 'on')
   setInterval(() => {
     const audio = document.querySelector('audio')
     const cover = document.querySelector('[role="dialog"] .will-change-transform')
     const scale = Number(cover?.style.transform.match(/scale\\(([\\d.]+)\\)/)?.[1] ?? 1)
-    fetch('http://127.0.0.1:${ear.address().port}/', { method: 'POST', body: JSON.stringify({ player: !!document.querySelector('[role="dialog"]'), toggle: !!document.querySelector('[role="switch"][aria-label="React to the music"]'), cover: !!cover, scale, paused: audio?.paused, time: audio?.currentTime }) }).catch(() => {})
+    fetch('http://127.0.0.1:${ear.address().port}/${round}', { method: 'POST', body: JSON.stringify({ at: Date.now(), player: !!document.querySelector('[role="dialog"]'), toggle: !!document.querySelector('[role="switch"][aria-label="React to the music"]'), cover: !!cover, scale, paused: audio?.paused, time: audio?.currentTime }) }).catch(() => {})
   }, 100)
   const start = setInterval(() => {
     const key = JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key
@@ -70,7 +73,8 @@ async function play(what, sound) {
     // Not there yet.
   }
   simctl('install', device, process.env.IOS_APP)
-  for (const [key, value] of [['lithiumTestServer', base], ['lithiumTestToken', api.token], ['lithiumTestScript', script]]) simctl('spawn', device, 'defaults', 'write', id, key, '-string', value)
+  round++
+  for (const [key, value] of [['lithiumTestServer', base], ['lithiumTestToken', api.token], ['lithiumTestScript', script()]]) simctl('spawn', device, 'defaults', 'write', id, key, '-string', value)
   beats.length = 0
   simctl('launch', device, id)
   // Playing for 3 s on end: a second launch in the same simulator may start the song over once,

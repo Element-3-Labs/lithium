@@ -158,8 +158,8 @@ const SCRIPTS = {
   'equalizer-iphone': benchServer,
   'iphone-music': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   // The simulator build: `pnpm --filter ios build`.
-  // 12 minutes on GitHub's Macs when all goes well.
-  'iphone-background': { ...benchServer, minutes: 25, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
+  // 12 minutes on GitHub's Macs when all goes well; more when the Mac is too slow and it tries again.
+  'iphone-background': { ...benchServer, minutes: 35, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-membrane': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-video-read-ahead': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).
