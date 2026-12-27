@@ -30,6 +30,8 @@ await login.close()
 const context = await browser.newContext({ viewport: size, storageState: state, recordVideo: { dir: raw, size } })
 // No splash, no job pills (the screenshots' rule).
 await context.addInitScript(() => addEventListener('DOMContentLoaded', () => { document.getElementById('splash')?.remove(); document.head.append(Object.assign(document.createElement('style'), { textContent: '[aria-label$=": open Jobs"] { display: none !important }' })) }))
+// The demo media has no upcoming releases: no empty "Coming this week" on Home (as in screenshots.mjs).
+await context.addInitScript(() => localStorage.setItem('lithium-home', JSON.stringify({ ...JSON.parse(localStorage.getItem('lithium-home') ?? '{}'), coming: false })))
 const page = await context.newPage()
 const pause = (ms) => page.waitForTimeout(ms)
 // No resume point left by the screenshots: Sintel starts from its page like a first watch.
@@ -42,6 +44,8 @@ if (sintel) await api(`/api/v1/items/${sintel.id}/progress`, 'PUT', { position: 
 await page.getByRole('link', { name: 'Movies', exact: true }).first().click()
 await page.waitForLoadState('networkidle')
 await pause(2500)
+// The wheel scrolls what is under the pointer: the grid, not the sidebar.
+await page.mouse.move(800, 500)
 await page.mouse.wheel(0, 400)
 await pause(1500)
 await page.mouse.wheel(0, -400)
