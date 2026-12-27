@@ -74,6 +74,8 @@ async function run(name) {
 
   step('the first arrow after the mouse focuses the first media on screen, not the sidebar')
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).first().click()
+  // Its rows load again: measured before, no tile is on screen yet.
+  await page.locator('main [data-media]').first().waitFor()
   await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' }))
   await page.waitForTimeout(300)
   const firstOnScreen = () =>
@@ -85,6 +87,7 @@ async function run(name) {
     )
   const focusedMedia = () => page.evaluate(() => [...document.querySelectorAll('main [data-media]')].indexOf(document.activeElement))
   const expected = await firstOnScreen()
+  if (expected < 0) throw new Error('no media on screen to focus')
   await page.keyboard.press('ArrowDown')
   if ((await focusedMedia()) !== expected) throw new Error(`Down focused media ${await focusedMedia()}, not the first on screen (${expected})`)
   // From there, Right goes to the row's next tile, and stays put at the row's end (never the buttons over it).
