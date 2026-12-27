@@ -26,21 +26,22 @@ const artist = (found.items ?? found).find((i) => i.title === 'Bench Band') ?? f
 const albums = await api.get(`/items/${artist.id}/children`)
 const album = (albums.items ?? albums)[0] ?? fail('the bench album is missing')
 
-// The page says each second what it plays.
+// The page says each second what it plays. Reports from the round before can still come in once the next one starts: only this round's count.
 const beats = []
+let round = 0
 const ear = createServer((request, response) => {
   let body = ''
   request.on('data', (d) => (body += d))
   request.on('end', () => {
-    if (body) beats.push({ at: Date.now(), ...JSON.parse(body) })
+    if (body && request.url === `/${round}`) beats.push({ at: Date.now(), ...JSON.parse(body) })
     response.writeHead(200, { 'access-control-allow-origin': '*' }).end()
   })
 }).listen(0, '127.0.0.1')
 await new Promise((ready) => ear.once('listening', ready))
-const script = `(() => {
+const script = () => `(() => {
   setInterval(() => {
     const audio = document.querySelector('audio')
-    fetch('http://127.0.0.1:${ear.address().port}/', { method: 'POST', body: JSON.stringify({ hidden: document.hidden, song: document.querySelector('[aria-label^="Now playing: "]')?.getAttribute('aria-label').slice(13), paused: audio?.paused, time: audio?.currentTime }) }).catch(() => {})
+    fetch('http://127.0.0.1:${ear.address().port}/${round}', { method: 'POST', body: JSON.stringify({ hidden: document.hidden, song: document.querySelector('[aria-label^="Now playing: "]')?.getAttribute('aria-label').slice(13), paused: audio?.paused, time: audio?.currentTime }) }).catch(() => {})
   }, 1000)
   const start = setInterval(() => {
     const key = JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key
@@ -70,11 +71,13 @@ async function listen(what, sound, seconds) {
     // Not there yet.
   }
   simctl('install', device, process.env.IOS_APP)
-  for (const [key, value] of [['lithiumTestServer', base], ['lithiumTestToken', api.token], ['lithiumTestScript', script]]) simctl('spawn', device, 'defaults', 'write', id, key, '-string', value)
+  round++
+  for (const [key, value] of [['lithiumTestServer', base], ['lithiumTestToken', api.token], ['lithiumTestScript', script()]]) simctl('spawn', device, 'defaults', 'write', id, key, '-string', value)
   beats.length = 0
   // Prints "computer.lithium.app: <pid>".
   const pid = simctl('launch', device, id).match(/: (\d+)$/)?.[1] ?? fail('the app has no process id')
-  for (let i = 0; i < 90 && !(beats.at(-1)?.time > 3); i++) await wait(1)
+  // GitHub's simulators can take minutes to show the app's page.
+  for (let i = 0; i < 300 && !(beats.at(-1)?.time > 3); i++) await wait(1)
   if (!(beats.at(-1)?.time > 3)) fail(`nothing plays: ${JSON.stringify(beats.at(-1) ?? 'the page never loaded')}`)
 
   step(`${what}: another app in front for ${seconds} s`)
@@ -84,14 +87,19 @@ async function listen(what, sound, seconds) {
   for (let i = 0; i < 60 && !beats.some((b) => b.at > launched && b.hidden); i++) await wait(1)
   const left = beats.find((b) => b.at > launched && b.hidden)?.at ?? fail(`the app never left the screen: ${JSON.stringify(beats.at(-1))}`)
   await wait(seconds)
-  const log = (predicate) => simctl('spawn', device, 'log', 'show', '--style', 'compact', '--info', '--last', `${Math.ceil((Date.now() - launched) / 1000) + 3}s`, '--predicate', predicate)
+  // A song that just started may not be in Now Playing yet.
+  for (let i = 0; i < 30 && !(beats.at(-1).time > 10); i++) await wait(1)
+  // The page's signs of life and iOS's log cover the same time: reading the log can take longer than a song on a slow Mac.
+  const away = beats.filter((b) => b.at > left + 5000)
+  const until = away.at(-1)?.at ?? Date.now()
+  const date = (at) => new Date(at).toISOString().replace('T', ' ').replace(/\..*/, '+0000')
+  const log = (predicate) => simctl('spawn', device, 'log', 'show', '--style', 'compact', '--info', '--start', date(launched - 3000), '--end', date(until), '--predicate', predicate)
 
   const states = [...log(`process == "runningboardd" AND eventMessage CONTAINS "${id}" AND eventMessage CONTAINS "Calculated state"`).matchAll(/^\S+ (\S+).*?Calculated state for (?:app|xpcservice)<([\w.]+).*?: (running-\w+)/gm)]
   if (!states.some(([, , name]) => name === id)) fail('iOS’s log says nothing about the app: this can’t tell whether it was suspended')
   const asleep = states.find(([, , name, state]) => state === 'running-suspended' && (name === id || name === 'com.apple.WebKit.WebContent'))
   if (asleep) fail(`iOS suspended ${asleep[2]} at ${asleep[1]} while music played`)
 
-  const away = beats.filter((b) => b.at > left + 5000)
   // A page out of sight has its timers slowed to one every 2 s.
   if (away.length < seconds / 3) fail(`the page slept: ${away.length} signs of life in ${seconds} s`)
   const shownAgain = away.filter((b) => !b.hidden)

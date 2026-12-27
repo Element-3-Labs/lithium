@@ -19,7 +19,7 @@ const one = browsers.split(',')[0]
 /**
  * What each script needs. `servers`: how many, each `golden` (the fixture) or `blank`; `env(ctx)`:
  * its variables; `after(ctx)`: once its servers stopped; `serverEnv()`: the servers' own; `app`: a separate web origin (a static server of the build) as APP_URL;
- * `skip`: why it can't run here.
+ * `skip`: why it can't run here; `minutes`: how long it may take (default: 15).
  */
 const golden1 = { servers: ['golden'] }
 /** Where a script's own stand-in for an outside service answers: the server is given it at its start, the script listens there. */
@@ -158,7 +158,8 @@ const SCRIPTS = {
   'equalizer-iphone': benchServer,
   'iphone-music': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   // The simulator build: `pnpm --filter ios build`.
-  'iphone-background': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
+  // 12 minutes on GitHub's Macs when all goes well.
+  'iphone-background': { ...benchServer, minutes: 25, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-membrane': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-video-read-ahead': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).
@@ -612,7 +613,7 @@ async function runOne(name, ui, fixture) {
       const script = createWriteStream(join(out, 'script.log'))
       child.stdout.pipe(script)
       child.stderr.pipe(script)
-      const timer = setTimeout(() => child.kill('SIGKILL'), 15 * 60_000)
+      const timer = setTimeout(() => child.kill('SIGKILL'), (spec.minutes ?? 15) * 60_000)
       child.on('exit', (c) => {
         clearTimeout(timer)
         ok(c)
