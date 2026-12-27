@@ -173,7 +173,16 @@ async function run(name) {
     await pageShown(page)
     await main.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 60000 })
     const album = main.locator('li a[href*="/title/mb-"]').first()
-    await album.waitFor({ timeout: 60000 })
+    // ListenBrainz lists nothing for a quiet week (New Year's): earlier weeks are looked at, as a person would.
+    for (let earlier = 0; ; earlier++) {
+      await album.or(main.getByText('Nothing found for this week.')).first().waitFor({ timeout: 60000 })
+      if (await album.isVisible()) break
+      if (earlier === 4) throw new Error('ListenBrainz lists no album for the last 5 weeks')
+      const before = page.url()
+      await page.getByRole('navigation', { name: 'Week' }).getByRole('link', { name: 'Previous week' }).click()
+      await page.waitForURL((u) => u.href !== before)
+      await main.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 60000 })
+    }
     // The week of every kind fades out first.
     await page
       .waitForFunction(() => [...document.querySelectorAll('main li a')].every((a) => a.getAttribute('href').includes('/title/mb-')), null, { timeout: 10000 })
