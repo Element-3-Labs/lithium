@@ -2,6 +2,8 @@
 //! Lithium's archive downloads the next release's archive (signed with Lithium's update key),
 //! swaps its files and starts again; the Lithium Server app is asked to update (it reads
 //! `manager/state`); the desktop app's server and a Docker container update with the app or image.
+//! The server starts again to update, which cuts what plays: it waits until nobody watches, unless
+//! the admin says now.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -9,13 +11,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
+use crate::analysis::{PlayingNow, playing_now};
 use crate::auth::Admin;
 use crate::error::ApiError;
 
@@ -31,8 +34,12 @@ const PROGRAM: &str = if cfg!(windows) {
     "lithium-server"
 };
 
-/// The Lithium Server app is asked to update now (`manager/state` says so).
-pub static REQUESTED: AtomicBool = AtomicBool::new(false);
+/// An update was asked for and isn't installed yet: it waits for a quiet moment (`due`).
+static REQUESTED: AtomicBool = AtomicBool::new(false);
+/// …and an admin chose not to wait.
+static NOW: AtomicBool = AtomicBool::new(false);
+/// How often a waiting update looks whether anyone still watches.
+const QUIET_CHECK: Duration = Duration::from_secs(2);
 /// The new files are in place: once stopped, the process starts the new program (`main`).
 static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// An update is downloading or being put in place: a second one waits for it.
@@ -48,15 +55,40 @@ pub struct ServerUpdate {
     /// `self` (it installs the release itself), `server-app` (the Lithium Server app installs it),
     /// `desktop` (it updates with the desktop app), `docker` (pull the new image) or `manual`.
     pub how: String,
+    /// An update was asked for and waits until nobody watches.
+    pub waiting: bool,
+    /// What plays now: updating stops it (the server starts again).
+    pub playing: Vec<PlayingNow>,
 }
 
 /// What `POST /server/update` started.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UpdateStarted {
-    /// `restarting` (installed, the server starts again on it) or `requested` (the Lithium Server app installs it).
+    /// `restarting` (installed, the server starts again on it), `requested` (the Lithium Server app
+    /// installs it) or `waiting` (it installs once nobody watches: `playing`).
     pub state: String,
     /// The version being installed.
     pub version: String,
+    /// What it waits for.
+    pub playing: Vec<PlayingNow>,
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct UpdateQuery {
+    /// Update now, even while someone watches (it stops for them until the server is back).
+    #[serde(default)]
+    pub now: bool,
+}
+
+/// Whether the update asked for may be installed now: nobody watches, or an admin chose not to wait.
+pub async fn due(state: &AppState) -> bool {
+    REQUESTED.load(Ordering::SeqCst) && (NOW.load(Ordering::SeqCst) || quiet(state).await)
+}
+
+/// Nothing plays. When that can't be told, something might.
+async fn quiet(state: &AppState) -> bool {
+    playing_now(state).await.is_ok_and(|p| p.is_empty())
 }
 
 #[derive(Deserialize)]
@@ -161,6 +193,8 @@ async fn found(state: &AppState) -> Result<ServerUpdate, ApiError> {
         version: version.into(),
         latest: newer(&newest, version).then_some(newest),
         how: how(state).into(),
+        waiting: REQUESTED.load(Ordering::SeqCst),
+        playing: playing_now(state).await.map_err(ApiError::Internal)?,
     })
 }
 
@@ -175,27 +209,48 @@ pub async fn check(
 }
 
 /// Installs the newest release: this server swaps in its signed archive and starts again on it,
-/// or asks the Lithium Server app to update. A desktop app's server or a container refuses (`409`).
+/// or asks the Lithium Server app to update. While someone watches, it waits until they're done,
+/// unless told `now`: only when the person asked to interrupt them. A desktop app's server or a
+/// container refuses (`409`).
 #[utoipa::path(operation_id = "start_server_update", post, path = "/server/update", tag = "server",
+    params(UpdateQuery),
     responses((status = 202, body = UpdateStarted), (status = 409, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn start(
     State(state): State<AppState>,
     _: Admin,
+    Query(query): Query<UpdateQuery>,
 ) -> Result<(StatusCode, Json<UpdateStarted>), ApiError> {
     let update = found(&state).await?;
     let Some(version) = update.latest else {
         return Err(ApiError::Conflict("the server is up to date".into()));
     };
+    let answer = |state: &str, playing: Vec<PlayingNow>| {
+        let body = UpdateStarted {
+            state: state.into(),
+            version: version.clone(),
+            playing,
+        };
+        Ok((StatusCode::ACCEPTED, Json(body)))
+    };
+    let waits = !query.now && !update.playing.is_empty();
     match update.how.as_str() {
         "server-app" => {
+            NOW.fetch_or(query.now, Ordering::SeqCst);
             REQUESTED.store(true, Ordering::SeqCst);
-            return Ok((
-                StatusCode::ACCEPTED,
-                Json(UpdateStarted {
-                    state: "requested".into(),
-                    version,
-                }),
-            ));
+            return if waits {
+                answer("waiting", update.playing)
+            } else {
+                answer("requested", vec![])
+            };
+        }
+        // Downloaded already, waiting for a quiet moment.
+        "self" if update.waiting => {
+            NOW.fetch_or(query.now, Ordering::SeqCst);
+            return if waits {
+                answer("waiting", update.playing)
+            } else {
+                answer("restarting", vec![])
+            };
         }
         "self" => {}
         "desktop" => {
@@ -219,31 +274,65 @@ pub async fn start(
             "an update is already being installed".into(),
         ));
     }
-    let installed = install(&state, &version).await;
+    let downloaded = download(&state, &version).await;
+    // Asked again after the download: someone may have started a film meanwhile.
+    let playing = match &downloaded {
+        Ok(_) if !query.now => playing_now(&state).await.map_err(ApiError::Internal),
+        _ => Ok(vec![]),
+    };
+    let (archive, playing) = match (downloaded, playing) {
+        (Ok(archive), Ok(playing)) => (archive, playing),
+        (Err(e), _) | (_, Err(e)) => {
+            BUSY.store(false, Ordering::SeqCst);
+            return Err(e);
+        }
+    };
+    if playing.is_empty() {
+        let installed = install(archive, &version).await;
+        BUSY.store(false, Ordering::SeqCst);
+        installed?;
+        restart(&state, &version);
+        return answer("restarting", vec![]);
+    }
+    NOW.store(false, Ordering::SeqCst);
+    REQUESTED.store(true, Ordering::SeqCst);
     BUSY.store(false, Ordering::SeqCst);
-    installed?;
+    tracing::info!(version, "update downloaded: waiting until nobody watches");
+    // shortcut: the archive (about 100 MB) waits in memory; on disk it would have to be checked again.
+    let waiting = version.clone();
+    tokio::spawn(async move {
+        while !due(&state).await {
+            tokio::time::sleep(QUIET_CHECK).await;
+        }
+        let installed = install(archive, &waiting).await;
+        REQUESTED.store(false, Ordering::SeqCst);
+        match installed {
+            Ok(()) => restart(&state, &waiting),
+            Err(e) => tracing::error!(error = ?e, "the waiting update couldn't be installed"),
+        }
+    });
+    answer("waiting", playing)
+}
+
+/// The new files are in place: the server stops, and `main` starts the new program.
+fn restart(state: &AppState, version: &str) {
     INSTALLED.store(true, Ordering::SeqCst);
     tracing::info!(version, "update installed: starting again");
-    // After this answer has left.
+    // After the answer has left.
     let shutdown = state.shutdown.clone();
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(500)).await;
         shutdown.notify_one();
     });
-    Ok((
-        StatusCode::ACCEPTED,
-        Json(UpdateStarted {
-            state: "restarting".into(),
-            version,
-        }),
-    ))
 }
 
-/// Downloads this platform's archive of `version` and its signature, checks it, and puts its
-/// files in place of the running ones (kept in `.update-old`).
-async fn install(state: &AppState, version: &str) -> Result<(), ApiError> {
-    let dir = install_dir()
-        .ok_or_else(|| ApiError::Conflict("a development build doesn't update".into()))?;
+/// Downloads this platform's archive of `version` and its signature, and checks it.
+async fn download(state: &AppState, version: &str) -> Result<axum::body::Bytes, ApiError> {
+    if install_dir().is_none() {
+        return Err(ApiError::Conflict(
+            "a development build doesn't update".into(),
+        ));
+    }
     let name = format!("lithium-server-{version}-{TARGET}");
     let url = format!("{}/download/v{version}/{name}.tar.gz", releases());
     let get = |url: String| async move {
@@ -270,6 +359,14 @@ async fn install(state: &AppState, version: &str) -> Result<(), ApiError> {
             format!("the update isn't signed by Lithium: {e}"),
         )
     })?;
+    Ok(archive)
+}
+
+/// Puts a downloaded archive's files in place of the running ones (kept in `.update-old`).
+async fn install(archive: axum::body::Bytes, version: &str) -> Result<(), ApiError> {
+    let dir = install_dir()
+        .ok_or_else(|| ApiError::Conflict("a development build doesn't update".into()))?;
+    let name = format!("lithium-server-{version}-{TARGET}");
     tokio::task::spawn_blocking(move || swap(&archive, &dir, &name))
         .await
         .map_err(|e| ApiError::Internal(e.into()))?

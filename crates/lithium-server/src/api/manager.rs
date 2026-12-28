@@ -79,7 +79,8 @@ pub struct Busy {
     pub transcodes: usize,
     /// Torrents downloading now.
     pub downloads: usize,
-    /// An admin asked for the update from About: the Lithium Server app installs it now.
+    /// An admin asked for the update from About, and it may be installed now (nobody watches, or
+    /// they chose not to wait): the Lithium Server app does.
     pub update_requested: bool,
 }
 
@@ -101,8 +102,7 @@ async fn busy(State(state): State<AppState>, request: Request) -> Response {
                 .iter()
                 .filter(|d| d.state == "downloading")
                 .count(),
-            update_requested: super::server_update::REQUESTED
-                .load(std::sync::atomic::Ordering::SeqCst),
+            update_requested: super::server_update::due(&state).await,
         })
         .into_response(),
         _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),

@@ -887,7 +887,7 @@ async fn a_player_reports_its_waits_and_a_stall_is_logged_as_a_warning() {
     let (_, session) = f.play(json!({ "capabilities": caps })).await;
     let id = session["session_id"].as_str().unwrap();
     let uri = format!("/api/v1/playback/{id}/waits");
-    let report = json!({ "kind": "stall", "waited_ms": 5200, "position": 61.4, "ahead": 0.5, "held": 0, "reopened": false });
+    let report = json!({ "kind": "stall", "waited_ms": 5200, "position": 61.4, "ahead": 0.5, "held": 0, "reopened": false, "cache_failed": 3, "cache_idle_ms": 1200 });
 
     // The session id is the authorization: no token.
     let response = call(&f.app, Method::POST, &uri, None, Some(report.clone())).await;
@@ -900,6 +900,8 @@ async fn a_player_reports_its_waits_and_a_stall_is_logged_as_a_warning() {
     assert_eq!(line.level, "WARN");
     for field in [
         "waited_ms=5200",
+        "cache_failed=3",
+        "cache_idle_ms=1200",
         "position=\"61\"",
         "ahead=\"0\"",
         "method=Direct",
@@ -926,8 +928,283 @@ async fn a_player_reports_its_waits_and_a_stall_is_logged_as_a_warning() {
         Method::POST,
         "/api/v1/playback/nope/waits",
         None,
-        Some(report),
+        Some(report.clone()),
     )
     .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    // The stream is gone (the server restarted under the player): logged all the same, once a
+    // second at most, as anyone can send one.
+    let gone = format!("/api/v1/playback/{}/waits", uuid::Uuid::new_v4().simple());
+    for _ in 0..3 {
+        let response = call(&f.app, Method::POST, &gone, None, Some(report.clone())).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+    let lines = logbuffer::recent().after(0);
+    let lost: Vec<_> = lines
+        .iter()
+        .filter(|l| l.message == "playback waited on a stream that was gone")
+        .collect();
+    assert_eq!(lost.len(), 1);
+    assert!(
+        lost[0].fields.contains("waited_ms=5200"),
+        "{}",
+        lost[0].fields
+    );
+}
+
+/// The server restarts under a film (an update): what was converted plays on from the same
+/// addresses; a conversion cut short is gone (its playlist would end the film early).
+#[tokio::test]
+#[cfg(unix)]
+async fn a_finished_stream_plays_on_after_the_server_restarts() {
+    let restarted = |root: &Path| {
+        Transcoder::new(
+            "ffmpeg".into(),
+            root.to_path_buf(),
+            HardwareAcceleration::None,
+            4,
+            Duration::from_millis(500),
+        )
+    };
+    let Some(mut f) = fixture(Some((4, Duration::from_secs(60)))).await else {
+        return;
+    };
+    let root = f._data.path().join("transcode");
+    let (_, session) = f
+        .play(json!({ "capabilities": chrome(), "start": 1.0 }))
+        .await;
+    let id = session["session_id"].as_str().unwrap().to_owned();
+    let url = format!("/api/v1/playback/{id}");
+    let mut playlist = String::new();
+    for _ in 0..100 {
+        playlist = String::from_utf8(f.get(&format!("{url}/index.m3u8")).await.1).unwrap();
+        if playlist.contains("#EXT-X-ENDLIST") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(playlist.contains("#EXT-X-ENDLIST"), "{playlist}");
+    // FFmpeg writes the end, then exits.
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    f.state.transcoder.shutdown();
+    f.state.transcoder = restarted(&root);
+    f.app = build_router(f.state.clone(), None);
+    let (status, again) = f.get(&format!("{url}/index.m3u8")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(String::from_utf8(again).unwrap(), playlist);
+    let segment = playlist.lines().find(|l| l.ends_with(".m4s")).unwrap();
+    assert_eq!(f.get(&format!("{url}/{segment}")).await.0, StatusCode::OK);
+    let kept = f.state.transcoder.active();
+    assert_eq!(
+        (kept.len(), kept[0].file_id, kept[0].start),
+        (1, f.file_id, 1.0)
+    );
+    // Its subtitles too, and nothing of what's kept about it is served.
+    let (status, vtt) = f.get(&format!("{url}/subtitles/2.vtt")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        String::from_utf8(vtt)
+            .unwrap()
+            .contains("Hello from Lithium")
+    );
+    assert_eq!(
+        f.get(&format!("{url}/.session.json")).await.0,
+        StatusCode::NOT_FOUND
+    );
+    // Nobody comes back for it: it goes like any other, its files too.
+    tokio::time::sleep(Duration::from_millis(5_300)).await;
+    f.state.transcoder.reap();
+    assert!(f.state.transcoder.active().is_empty());
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert!(!root.join(&id).exists());
+
+    // Still converting when the server stops.
+    let bin = tempfile::tempdir().unwrap();
+    f.state.transcoder = Transcoder::new(
+        ffmpeg_running(bin.path(), r#"ffmpeg "$@"; exec sleep 60"#),
+        root.clone(),
+        HardwareAcceleration::None,
+        4,
+        Duration::from_secs(60),
+    );
+    f.app = build_router(f.state.clone(), None);
+    let (status, session) = f.play(json!({ "capabilities": chrome() })).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let id = session["session_id"].as_str().unwrap();
+    f.state.transcoder.shutdown();
+    let next = restarted(&root);
+    assert!(next.get(id).is_none());
+    assert!(!root.join(id).exists());
+}
+
+/// Reading an embedded track takes the whole file (minutes on a slow disk): the cues around the
+/// position come at once, the track's timing doesn't wait for it, and the whole follows.
+#[tokio::test]
+#[cfg(unix)]
+async fn subtitles_show_before_the_whole_track_is_read() {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = tempfile::tempdir().unwrap();
+    let slow = bin.path().join("ffmpeg");
+    // Slow to read a whole track; quick for a part of it (`-t`).
+    let script =
+        "#!/bin/sh\ncase \"$*\" in *' -t '*) ;; *webvtt*) sleep 4;; esac\nexec ffmpeg \"$@\"\n";
+    std::fs::write(&slow, script).unwrap();
+    std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let Some(f) = fixture_with(&slow, None).await else {
+        return;
+    };
+    let (_, session) = f.play(json!({ "capabilities": chrome() })).await;
+    let id = session["session_id"].as_str().unwrap();
+    let track = format!("/api/v1/playback/{id}/subtitles/2");
+    let asked = std::time::Instant::now();
+    let part = call(
+        &f.app,
+        Method::GET,
+        &format!("{track}.vtt?at=2"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(part.status(), StatusCode::OK);
+    assert_eq!(part.headers()["x-lithium-partial"], "1");
+    let part = common::text(part).await;
+    assert!(part.contains("00:00:01.000 --> 00:00:03.000"), "{part}");
+    let timing = call(
+        &f.app,
+        Method::GET,
+        &format!("{track}/timing"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(timing.status(), StatusCode::OK);
+    let missing = format!("/api/v1/playback/{id}/subtitles/9/timing");
+    let missing = call(&f.app, Method::GET, &missing, Some(&f.token), None).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert!(
+        asked.elapsed() < Duration::from_secs(3),
+        "{:?}",
+        asked.elapsed()
+    );
+
+    // Without a position (every other app): the whole track, as always; then there's no part to give.
+    let whole = call(&f.app, Method::GET, &format!("{track}.vtt"), None, None).await;
+    assert!(whole.headers().get("x-lithium-partial").is_none());
+    assert_eq!(common::text(whole).await, part);
+    let ready = call(
+        &f.app,
+        Method::GET,
+        &format!("{track}.vtt?at=2"),
+        None,
+        None,
+    )
+    .await;
+    assert!(ready.headers().get("x-lithium-partial").is_none());
+}
+
+/// An episode's subtitles shown: the next episode's are read while it plays.
+#[tokio::test]
+async fn the_next_episodes_subtitles_are_read_ahead() {
+    let media = tempfile::tempdir().unwrap();
+    let season = media.path().join("Show/Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    if !sample_mkv(&season.join("Show S01E01.mkv")) {
+        return;
+    }
+    std::fs::copy(
+        season.join("Show S01E01.mkv"),
+        season.join("Show S01E02.mkv"),
+    )
+    .unwrap();
+    let (state, data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let library = common::create_library(&app, &token, "shows", media.path()).await;
+    state
+        .scanner
+        .wait_idle(library["id"].as_i64().unwrap())
+        .await;
+    let file = |name: &'static str| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT id FROM media_files WHERE path LIKE ?")
+                .bind(format!("%{name}%"))
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    let (first, second) = (file("S01E01").await, file("S01E02").await);
+    let uri = format!("/api/v1/files/{first}/playback");
+    let body = json!({ "capabilities": chrome() });
+    let session = json(call(&app, Method::POST, &uri, Some(&token), Some(body)).await).await;
+    let vtt = session["subtitle_tracks"][0]["url"].as_str().unwrap();
+    assert_eq!(
+        call(&app, Method::GET, vtt, None, None).await.status(),
+        StatusCode::OK
+    );
+    let cache = data.path().join("subtitles-cache");
+    let ahead = || {
+        std::fs::read_dir(&cache).unwrap().flatten().any(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with(&format!("{second}-")) && name.ends_with("-2.vtt")
+        })
+    };
+    for _ in 0..100 {
+        if ahead() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the next episode's track wasn't read");
+}
+
+/// The file goes away halfway (its NAS restarts): FFmpeg ends the playlist there and exits well.
+/// That isn't the film's end: the playlist stays open, and the stream isn't kept as a whole one.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_conversion_cut_short_never_ends_the_film() {
+    use std::os::unix::fs::PermissionsExt;
+    let Some(mut f) = fixture(Some((4, Duration::from_secs(60)))).await else {
+        return;
+    };
+    let script = f._data.path().join("cut-ffmpeg");
+    std::fs::write(
+        &script,
+        r##"#!/bin/sh
+for last; do :; done
+case "$last" in *.m3u8) ;; *) exit ;; esac
+dir=$(dirname "$last")
+printf '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=16x16\nindex.m3u8\n' > "$dir/master.m3u8"
+printf '#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:4.0,\nseg00000.m4s\n#EXT-X-ENDLIST\n' > "$dir/index.m3u8"
+echo '[in#0/matroska,webm @ 0x1] Error during demuxing: Input/output error' >&2
+"##,
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    f.state.transcoder = Transcoder::new(
+        script,
+        f._data.path().join("transcode-cut"),
+        HardwareAcceleration::None,
+        4,
+        Duration::from_secs(60),
+    );
+    f.app = build_router(f.state.clone(), None);
+    let (_, session) = f.play(json!({ "capabilities": chrome() })).await;
+    let id = session["session_id"].as_str().unwrap().to_owned();
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    let (status, playlist) = f.get(&format!("/api/v1/playback/{id}/index.m3u8")).await;
+    let playlist = String::from_utf8(playlist).unwrap();
+    assert_eq!(status, StatusCode::OK, "{playlist}");
+    assert!(playlist.contains("seg00000.m4s"), "{playlist}");
+    assert!(!playlist.contains("#EXT-X-ENDLIST"), "{playlist}");
+    f.state.transcoder.shutdown();
+    assert!(
+        !f._data
+            .path()
+            .join(format!("transcode-cut/{id}/.session.json"))
+            .exists()
+    );
 }

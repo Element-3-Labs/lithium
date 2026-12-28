@@ -194,7 +194,7 @@ impl Health {
 }
 
 /// Errors that say the share itself is out of reach (not, say, a missing file on it).
-fn unreachable(e: &io::Error) -> bool {
+pub(super) fn unreachable(e: &io::Error) -> bool {
     matches!(
         e.kind(),
         ErrorKind::TimedOut
@@ -239,6 +239,8 @@ pub struct Reader {
     _slot: OwnedSemaphorePermit,
     /// Its share path, for the slow-read log.
     path: String,
+    /// The share it reads.
+    share: i64,
 }
 
 impl Reader {
@@ -691,6 +693,7 @@ impl Shares {
             inner,
             _slot: slot,
             path: path.to_owned(),
+            share: conn.id,
         })
     }
 

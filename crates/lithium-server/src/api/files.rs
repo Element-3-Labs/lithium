@@ -51,6 +51,21 @@ pub(crate) async fn visible_file(
     })
 }
 
+/// A file for the server's own work, whoever may see it.
+pub(crate) async fn load(state: &AppState, id: i64) -> Result<File, ApiError> {
+    let (path, library_id, probe): (String, i64, Option<String>) =
+        sqlx::query_as("SELECT path, library_id, probe FROM media_files WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    Ok(File {
+        path: path.into(),
+        library_id,
+        probe,
+    })
+}
+
 /// The file's bytes, with HTTP range requests for seeking.
 #[utoipa::path(
     get,

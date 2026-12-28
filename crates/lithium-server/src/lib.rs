@@ -352,6 +352,7 @@ fn cors() -> tower_http::cors::CorsLayer {
             header::ACCEPT_RANGES,
             header::CONTENT_LENGTH,
             header::HeaderName::from_static("x-request-id"),
+            header::HeaderName::from_static(api::stream::PARTIAL),
         ])
         .max_age(Duration::from_secs(3600))
 }

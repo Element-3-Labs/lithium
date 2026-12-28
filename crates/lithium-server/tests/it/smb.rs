@@ -988,3 +988,70 @@ async fn the_start_of_a_coming_song_is_served_from_memory_byte_for_byte() {
     let (_, inside) = read(Some("bytes=10-19")).await;
     assert_eq!(inside, bytes[10..20]);
 }
+
+/// A cable to the NAS that can be pulled: connections on its port reach `to` until `cut`.
+struct Cable {
+    port: u16,
+    up: tokio::sync::watch::Sender<bool>,
+}
+
+impl Cable {
+    async fn plug(to: u16) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (up, state) = tokio::sync::watch::channel(true);
+        tokio::spawn(async move {
+            while let Ok((mut near, _)) = listener.accept().await {
+                let mut state = state.clone();
+                tokio::spawn(async move {
+                    if !*state.borrow_and_update() {
+                        return;
+                    }
+                    let mut far = tokio::net::TcpStream::connect(("127.0.0.1", to))
+                        .await
+                        .unwrap();
+                    tokio::select! {
+                        _ = tokio::io::copy_bidirectional(&mut near, &mut far) => {}
+                        _ = state.changed() => {}
+                    }
+                });
+            }
+        });
+        Self { port, up }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_being_read_survives_the_share_going_away() {
+    let Some(mut samba) = Samba::start() else {
+        return;
+    };
+    let cable = Cable::plug(samba.port).await;
+    samba.port = cable.port;
+    // Each 4 bytes their own position: a piece missed or read twice shows.
+    let bytes: Vec<u8> = (0u32..24 << 18).flat_map(u32::to_le_bytes).collect();
+    samba.put("Movies/Long (2024)/Long (2024).mp4", &bytes);
+    let f = fixture().await;
+    f.add_share(&samba).await;
+    let path = samba.url("Movies/Long (2024)/Long (2024).mp4");
+
+    let mut response = reqwest::get(f.state.shares.input(&path)).await.unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    let mut read = Vec::new();
+    let mut cut = false;
+    while let Some(chunk) = response.chunk().await.expect("the body never breaks") {
+        read.extend_from_slice(&chunk);
+        if !cut && read.len() > 4 << 20 {
+            cut = true;
+            cable.up.send(false).unwrap();
+            let up = cable.up.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(4)).await;
+                up.send(true).unwrap();
+            });
+        }
+    }
+    assert!(cut);
+    assert_eq!(read.len(), bytes.len());
+    assert!(read == bytes, "the bytes differ");
+}

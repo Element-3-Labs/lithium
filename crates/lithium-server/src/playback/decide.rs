@@ -441,7 +441,7 @@ fn video_fits(
     if let Some(cap) = cap {
         reasons.push(format!(
             "Converted to fit {} Mb/s, as requested.",
-            cap / 1_000_000
+            cap as f64 / 1_000_000.0
         ));
         return false;
     }
@@ -498,8 +498,14 @@ fn audio_plan(
     // shortcut: lossless music converted for the equalizer on Apple's player (FLAC in HLS plays
     // silent there) loses to AAC. ALAC in HLS would keep it lossless, but whether it plays with
     // sound couldn't be checked: FLAC in HLS loads and runs its clock too, in silence.
-    let channels = channels.min(6);
-    let bitrate = if channels > 2 { 512_000 } else { 192_000 };
+    // A low cap is for a slow connection: stereo, at a rate that leaves the picture its share.
+    let low = cap.filter(|&cap| cap <= 2_000_000);
+    let channels = channels.min(if low.is_some() { 2 } else { 6 });
+    let bitrate = match low {
+        Some(cap) => (cap / 8).clamp(96_000, 192_000),
+        None if channels > 2 => 512_000,
+        None => 192_000,
+    };
     reasons.push(format!(
         "Audio {from} converted to AAC {}.",
         layout(channels)
@@ -549,7 +555,7 @@ fn encode_plan(
                 Some((_, AudioPlan::Aac { bitrate, .. })) => *bitrate,
                 _ => 192_000,
             };
-            (cap * 85 / 100 - audio_bitrate).max(500_000)
+            (cap * 85 / 100 - audio_bitrate).max(300_000)
         }
         None => {
             let ceiling = if out_height > 1080 {
@@ -1027,6 +1033,39 @@ mod tests {
         let mut req = request(chrome());
         req.max_bitrate = Some(40_000_000);
         assert_eq!(decide(&file, &req).unwrap().method, Method::Direct);
+    }
+
+    #[test]
+    fn a_low_cap_holds_picture_and_sound_together() {
+        let file = info(
+            "mkv",
+            Some(video("hevc", 2160, false)),
+            vec![audio(1, "eac3", 6, true)],
+        );
+        let mut surround = chrome();
+        surround.max_audio_channels = Some(6);
+        for cap in [500_000, 1_000_000, 2_000_000] {
+            let mut req = request(surround.clone());
+            req.max_bitrate = Some(cap);
+            let d = decide(&file, &req).unwrap();
+            let (
+                Some((_, VideoPlan::Encode { bitrate, .. })),
+                Some((
+                    _,
+                    AudioPlan::Aac {
+                        channels: 2,
+                        bitrate: sound,
+                    },
+                )),
+            ) = (&d.video, &d.audio)
+            else {
+                panic!("{:?} {:?}", d.video, d.audio)
+            };
+            assert!(
+                bitrate + sound <= cap * 9 / 10,
+                "{cap}: {bitrate} + {sound}"
+            );
+        }
     }
 
     #[test]

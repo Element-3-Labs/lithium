@@ -3,7 +3,7 @@
 //! that expires in a day (see [`Shares::input`]).
 
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::Body;
@@ -21,6 +21,74 @@ use crate::acquire::streaming::{Unsatisfiable, content_type, parse_range};
 const PIECE: u64 = 1 << 20;
 /// Pieces read from the share at once, in order, while earlier ones are sent.
 const READ_AHEAD: usize = 4;
+/// How long a file being read waits for its share to answer again (a NAS that restarts or wakes up).
+const LOST: Duration = Duration::from_secs(180);
+
+/// A share file read in pieces, opened when first needed and again after its connection is lost: a
+/// cut halfway would otherwise end the film there (FFmpeg takes the end of its input for the film's).
+struct Source {
+    shares: Arc<Shares>,
+    path: String,
+    reader: tokio::sync::Mutex<Option<Arc<super::Reader>>>,
+}
+
+impl Source {
+    async fn reader(&self) -> std::io::Result<Arc<super::Reader>> {
+        let mut open = self.reader.lock().await;
+        if let Some(reader) = &*open {
+            return Ok(Arc::clone(reader));
+        }
+        let reader = Arc::new(self.shares.reader(&self.path).await?);
+        *open = Some(Arc::clone(&reader));
+        Ok(reader)
+    }
+
+    /// Reads once; a reader whose connection is lost isn't used again.
+    async fn try_read(&self, at: u64, len: u64) -> std::io::Result<Vec<u8>> {
+        let reader = self.reader().await?;
+        let read = reader.read_at(at, len).await;
+        if read.as_ref().is_err_and(super::unreachable) {
+            let mut open = self.reader.lock().await;
+            // The first piece to fail drops it; the others may already have a new one.
+            if open.as_ref().is_some_and(|r| Arc::ptr_eq(r, &reader)) {
+                *open = None;
+                self.shares.forget(reader.share).await;
+            }
+        }
+        read
+    }
+
+    async fn read(&self, at: u64, len: u64) -> std::io::Result<Vec<u8>> {
+        let mut lost: Option<Instant> = None;
+        let mut wait = Duration::from_millis(250);
+        loop {
+            match self.try_read(at, len).await {
+                // Shorter than it said: the body ends with an error rather than hanging.
+                Ok(bytes) if bytes.is_empty() => {
+                    return Err(std::io::ErrorKind::UnexpectedEof.into());
+                }
+                Ok(bytes) => {
+                    if let Some(since) = lost {
+                        tracing::info!(target: "lithium_server::share", path = %self.path, offset = at, lost_ms = since.elapsed().as_millis() as u64, "share file read again after a cut");
+                    }
+                    return Ok(bytes);
+                }
+                Err(e) if super::unreachable(&e) => {
+                    let since = *lost.get_or_insert_with(|| {
+                        tracing::warn!(target: "lithium_server::share", path = %self.path, offset = at, error = %e, "share lost while reading; trying again");
+                        Instant::now()
+                    });
+                    if since.elapsed() + wait > LOST {
+                        return Err(e);
+                    }
+                    tokio::time::sleep(wait).await;
+                    wait = (wait * 2).min(Duration::from_secs(5));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
 
 /// A `200`, `206` or `416` response streaming `path` (a share file), honouring `Range`.
 pub async fn respond(shares: &Arc<Shares>, path: &str, headers: &HeaderMap) -> Response {
@@ -79,19 +147,15 @@ pub async fn respond(shares: &Arc<Shares>, path: &str, headers: &HeaderMap) -> R
         .filter(|_| start < head_end)
         .map(|h| Ok::<_, std::io::Error>(h.bytes[start as usize..head_end as usize].to_vec()));
     let from = start.max(head_end);
-    let opened = Arc::new(tokio::sync::OnceCell::new_with(reader));
-    let (shares, path) = (Arc::clone(shares), path.to_owned());
+    let source = Arc::new(Source {
+        shares: Arc::clone(shares),
+        path: path.to_owned(),
+        reader: tokio::sync::Mutex::new(reader.map(Arc::new)),
+    });
     let pieces = futures_util::stream::iter((from..end).step_by(PIECE as usize))
         .map(move |at| {
-            let (opened, shares, path) = (Arc::clone(&opened), Arc::clone(&shares), path.clone());
-            async move {
-                let reader = opened.get_or_try_init(|| shares.reader(&path)).await?;
-                match reader.read_at(at, PIECE.min(end - at)).await? {
-                    // Shorter than it said: the body ends with an error rather than hanging.
-                    bytes if bytes.is_empty() => Err(std::io::ErrorKind::UnexpectedEof.into()),
-                    bytes => Ok(bytes),
-                }
-            }
+            let source = Arc::clone(&source);
+            async move { source.read(at, PIECE.min(end - at)).await }
         })
         .buffered(READ_AHEAD);
     let body = futures_util::stream::iter(kept).chain(pieces);

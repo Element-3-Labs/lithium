@@ -5356,7 +5356,9 @@ export interface paths {
         put?: never;
         /**
          * Installs the newest release: this server swaps in its signed archive and starts again on it,
-         *     or asks the Lithium Server app to update. A desktop app's server or a container refuses (`409`).
+         *     or asks the Lithium Server app to update. While someone watches, it waits until they're done,
+         *     unless told `now`: only when the person asked to interrupt them. A desktop app's server or a
+         *     container refuses (`409`).
          */
         post: operations["start_server_update"];
         delete?: never;
@@ -11199,8 +11201,12 @@ export interface components {
             how: string;
             /** @description The newest release when it's newer; none: up to date. */
             latest?: string | null;
+            /** @description What plays now: updating stops it (the server starts again). */
+            playing: components["schemas"]["PlayingNow"][];
             /** @description The running version. */
             version: string;
+            /** @description An update was asked for and waits until nobody watches. */
+            waiting: boolean;
         };
         /** @description A new device session. */
         Session: {
@@ -12228,7 +12234,12 @@ export interface components {
         };
         /** @description What `POST /server/update` started. */
         UpdateStarted: {
-            /** @description `restarting` (installed, the server starts again on it) or `requested` (the Lithium Server app installs it). */
+            /** @description What it waits for. */
+            playing: components["schemas"]["PlayingNow"][];
+            /**
+             * @description `restarting` (installed, the server starts again on it), `requested` (the Lithium Server app
+             *     installs it) or `waiting` (it installs once nobody watches: `playing`).
+             */
             state: string;
             /** @description The version being installed. */
             version: string;
@@ -12427,6 +12438,16 @@ export interface components {
              * @description Seconds loaded past the position when it began.
              */
             ahead: number;
+            /**
+             * Format: int64
+             * @description Files the device's cache failed to give the player since the stream opened.
+             */
+            cache_failed?: number | null;
+            /**
+             * Format: int64
+             * @description How long before the report the player last asked that cache for a file.
+             */
+            cache_idle_ms?: number | null;
             /**
              * Format: double
              * @description Seconds the device's read-ahead cache held past the position, if it has one.
@@ -23760,7 +23781,13 @@ export interface operations {
     };
     subtitles: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Position in the file (seconds). A track not read yet then answers at once with the cues of
+                 *     the next minutes, and the header `x-lithium-partial: 1`: ask again without it for them all.
+                 */
+                at?: number;
+            };
             header?: never;
             path: {
                 /** @description Session id */
@@ -26629,7 +26656,10 @@ export interface operations {
     };
     start_server_update: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Update now, even while someone watches (it stops for them until the server is back). */
+                now?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;

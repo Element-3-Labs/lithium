@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Json;
-use axum::extract::{Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
@@ -608,6 +608,13 @@ pub async fn session_file(
             .map_err(|_| ApiError::NotFound)?;
         let text = registered_codecs(&text);
         let text = if name == "index.m3u8" {
+            // The file went away halfway: its end isn't the film's. Left open, the player plays
+            // what's there, then asks for a new stream where it stopped.
+            let text = if session.cut.load(std::sync::atomic::Ordering::Relaxed) {
+                text.replace("#EXT-X-ENDLIST\n", "")
+            } else {
+                text
+            };
             start_at_beginning(&text)
         } else {
             text
@@ -652,13 +659,21 @@ pub async fn session_file(
     }
 }
 
+/// Where a subtitle track's text is.
+enum TrackText {
+    /// A file next to the video, or downloaded.
+    External(PathBuf),
+    /// A stream of the video.
+    Embedded(i64),
+}
+
 /// A session's subtitle track `name` (`x<n>`: the n-th external file, in the order the session
-/// listed them; else an embedded stream): its stored timing's key, and its cues as the file has them.
-pub(crate) async fn subtitle_track(
+/// listed them; else an embedded stream): its stored timing's key, and where its text is.
+async fn find_track(
     state: &AppState,
     session: &Session,
     name: &str,
-) -> Result<(String, String), ApiError> {
+) -> Result<(String, TrackText), ApiError> {
     let name = name.strip_suffix(".vtt").unwrap_or(name);
     if session.file_id <= 0 {
         return Err(ApiError::NotFound);
@@ -673,15 +688,92 @@ pub(crate) async fn subtitle_track(
         )
         .await?;
         let file = external.into_iter().nth(n).ok_or(ApiError::NotFound)?;
-        let vtt = extract(state, &file.path, 0.0, 0).await?;
         return Ok((
             crate::subtitles::timing::external_key(&file),
-            String::from_utf8_lossy(&vtt).into_owned(),
+            TrackText::External(file.path),
         ));
     }
     let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
-    let whole = embedded_track(state, session.file_id, session.source(), stream).await?;
-    Ok((crate::subtitles::timing::embedded_key(stream), whole))
+    Ok((
+        crate::subtitles::timing::embedded_key(stream),
+        TrackText::Embedded(stream),
+    ))
+}
+
+/// The key a track's timing is stored under: known at once, without reading its text (an embedded
+/// track's takes the whole file).
+pub(crate) async fn subtitle_key(
+    state: &AppState,
+    session: &Session,
+    name: &str,
+) -> Result<String, ApiError> {
+    let (key, text) = find_track(state, session, name).await?;
+    if let TrackText::Embedded(stream) = text {
+        let file = crate::api::files::load(state, session.file_id).await?;
+        let info = media_info(state, session.file_id, &file).await?;
+        if !info.subtitles.iter().any(|s| s.index == stream) {
+            return Err(ApiError::NotFound);
+        }
+    }
+    Ok(key)
+}
+
+/// A session's subtitle track: its stored timing's key, and its cues as the file has them.
+pub(crate) async fn subtitle_track(
+    state: &AppState,
+    session: &Session,
+    name: &str,
+) -> Result<(String, String), ApiError> {
+    let (key, text) = find_track(state, session, name).await?;
+    let vtt = match text {
+        TrackText::External(path) => {
+            let vtt = extract(state, &path, 0.0, None, 0).await?;
+            String::from_utf8_lossy(&vtt).into_owned()
+        }
+        TrackText::Embedded(stream) => {
+            embedded_track(state, session.file_id, session.source(), stream).await?
+        }
+    };
+    Ok((key, vtt))
+}
+
+/// Seconds of an embedded track served first, while the whole of it is still being read.
+const SUBTITLE_PART: f64 = 180.0;
+/// How long those may take: past it, the whole track is waited for.
+const SUBTITLE_PART_WAIT: Duration = Duration::from_secs(10);
+/// Says a track's answer holds only the cues around `at`: the whole is asked for next.
+pub const PARTIAL: &str = "x-lithium-partial";
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SubtitleQuery {
+    /// Position in the file (seconds). A track not read yet then answers at once with the cues of
+    /// the next minutes, and the header `x-lithium-partial: 1`: ask again without it for them all.
+    pub at: Option<f64>,
+}
+
+/// The cues of `stream` around `at` when the whole track isn't read yet (its reading starts now,
+/// or goes on), timed from the start of the file; `None` when it's there, or this takes too long.
+async fn first_cues(state: &AppState, session: &Session, stream: i64, at: f64) -> Option<String> {
+    let input = session.source();
+    let key = track_cache_key(state, session.file_id, stream).await.ok()?;
+    match kept_vtt(state, key, input, stream) {
+        KeptVtt::Pending => {}
+        KeptVtt::Ready(_) | KeptVtt::Failed => return None,
+    }
+    // A few seconds before: a cue already on screen shows too.
+    let from = (at - 10.0).max(0.0);
+    let part = extract(state, input, from, Some(SUBTITLE_PART), stream);
+    let vtt = tokio::time::timeout(SUBTITLE_PART_WAIT, part)
+        .await
+        .ok()?
+        .ok()?;
+    Some(command::shift_vtt(
+        &String::from_utf8_lossy(&vtt),
+        0.0,
+        from,
+        1.0,
+    ))
 }
 
 /// A text subtitle track as WebVTT, timed for the session's start.
@@ -690,42 +782,115 @@ pub(crate) async fn subtitle_track(
     path = "/playback/{session}/subtitles/{name}",
     tag = "playback",
     security(()),
-    params(("session" = String, Path, description = "Session id"), ("name" = String, Path, description = "`<stream index>.vtt`")),
+    params(("session" = String, Path, description = "Session id"), ("name" = String, Path, description = "`<stream index>.vtt`"), SubtitleQuery),
     responses((status = 200, description = "WebVTT", content_type = "text/vtt"), (status = 404, body = crate::error::Problem))
 )]
 pub async fn subtitles(
     State(state): State<AppState>,
     ApiPath((id, name)): ApiPath<(String, String)>,
+    Query(query): Query<SubtitleQuery>,
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
     let name = name.strip_suffix(".vtt").ok_or(ApiError::NotFound)?;
     // A download's session (no library file) has no stored timing: its tracks come as they are.
     if session.file_id <= 0 {
         let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
-        let vtt = extract(&state, &session.input, session.start, stream).await?;
+        let vtt = extract(&state, &session.input, session.start, None, stream).await?;
         return Ok(([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], vtt).into_response());
     }
-    let (track, whole) = subtitle_track(&state, &session, name).await?;
+    let embedded = name.parse::<i64>().ok();
+    let at = query.at.filter(|at| at.is_finite() && *at >= 0.0);
+    let part = match (embedded, at) {
+        (Some(stream), Some(at)) => first_cues(&state, &session, stream, at).await,
+        _ => None,
+    };
+    let partial = part.is_some();
+    let (track, whole) = match (part, embedded) {
+        (Some(part), Some(stream)) => (crate::subtitles::timing::embedded_key(stream), part),
+        _ => subtitle_track(&state, &session, name).await?,
+    };
+    if let (false, Some(stream)) = (partial, embedded) {
+        next_episode_track(&state, session.file_id, stream);
+    }
     let timing = crate::subtitles::timing::get(&state.db, session.file_id, &track).await?;
     let (offset, speed) = timing.map_or((0.0, 1.0), |t| (t.offset_ms as f64 / 1000.0, t.speed));
     let vtt = command::shift_vtt(&whole, session.start, offset, speed).into_bytes();
-    Ok(([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], vtt).into_response())
+    let mut response = ([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], vtt).into_response();
+    if partial {
+        let headers = response.headers_mut();
+        headers.insert(PARTIAL, header::HeaderValue::from_static("1"));
+        headers.insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("no-store"),
+        );
+    }
+    Ok(response)
+}
+
+/// Reads the same track (language, forced or not) of the next episode in the background, so its
+/// subtitles are there when it starts.
+fn next_episode_track(state: &AppState, file_id: i64, stream: i64) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        if let Err(e) = read_next_track(&state, file_id, stream).await {
+            tracing::debug!(file_id, error = ?e, "the next episode's subtitles weren't read ahead");
+        }
+    });
+}
+
+async fn read_next_track(state: &AppState, file_id: i64, stream: i64) -> Result<(), ApiError> {
+    let next: Option<i64> = sqlx::query_scalar(
+        "SELECT f.id FROM media_files playing
+         JOIN items e ON e.id = playing.item_id AND e.kind = 'episode'
+         JOIN items n ON n.parent_id = e.parent_id AND n.kind = 'episode'
+              AND n.index_number = e.index_number + 1
+         JOIN media_files f ON f.item_id = n.id
+         WHERE playing.id = ? ORDER BY f.id LIMIT 1",
+    )
+    .bind(file_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(next) = next else { return Ok(()) };
+    let playing = crate::api::files::load(state, file_id).await?;
+    let playing = media_info(state, file_id, &playing).await?;
+    let Some(chosen) = playing.subtitles.iter().find(|s| s.index == stream) else {
+        return Ok(());
+    };
+    let file = crate::api::files::load(state, next).await?;
+    let info = media_info(state, next, &file).await?;
+    let same = |s: &&crate::media::SubtitleStream| {
+        !is_image_subtitle(&s.codec) && s.language == chosen.language && s.forced == chosen.forced
+    };
+    // Several in that language (one for the hard of hearing): the one of the same name.
+    let track = info
+        .subtitles
+        .iter()
+        .filter(same)
+        .find(|s| s.title == chosen.title)
+        .or_else(|| info.subtitles.iter().find(same));
+    if let Some(track) = track {
+        let key = track_cache_key(state, next, track.index).await?;
+        kept_vtt(state, key, &file.path, track.index);
+    }
+    Ok(())
 }
 
 /// How long a subtitle request waits for FFmpeg.
 const SUBTITLE_WAIT: Duration = Duration::from_secs(120);
 
-/// Runs FFmpeg for a WebVTT track from `start` s; tied to the request.
+/// Runs FFmpeg for a WebVTT track from `start` s (`length` s of it at most); tied to the request.
 async fn extract(
     state: &AppState,
     input: &Path,
     start: f64,
+    length: Option<f64>,
     stream: i64,
 ) -> Result<Vec<u8>, ApiError> {
     let run = tokio::process::Command::new(&state.transcoder.ffmpeg)
         .args(command::webvtt_args(
             Path::new(&state.shares.input(&input.to_string_lossy())),
             start,
+            length,
             stream,
         ))
         .kill_on_drop(true)
@@ -759,6 +924,18 @@ fn not_text() -> ApiError {
 static EXTRACTING: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
     LazyLock::new(Default::default);
 
+/// An embedded track's name in the cache, after the file as it is now: `sweep_subtitle_cache`
+/// drops it once the file changes or goes.
+async fn track_cache_key(state: &AppState, file_id: i64, stream: i64) -> Result<String, ApiError> {
+    let (size, modified): (i64, i64) =
+        sqlx::query_as("SELECT size, modified_at FROM media_files WHERE id = ?")
+            .bind(file_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    Ok(format!("{file_id}-{size}-{modified}-{stream}"))
+}
+
 /// A library file's embedded text track as WebVTT from the file's start. Embedded tracks are
 /// spread through the whole file, so FFmpeg reads all of it: done once, then kept on disk.
 /// The extraction carries on when the request gives up, so a slow disk still finishes it.
@@ -768,14 +945,7 @@ async fn embedded_track(
     input: &Path,
     stream: i64,
 ) -> Result<String, ApiError> {
-    let (size, modified): (i64, i64) =
-        sqlx::query_as("SELECT size, modified_at FROM media_files WHERE id = ?")
-            .bind(file_id)
-            .fetch_optional(&state.db)
-            .await?
-            .ok_or(ApiError::NotFound)?;
-    // Named after the file as it is now: `sweep_subtitle_cache` drops it once the file changes or goes.
-    let key = format!("{file_id}-{size}-{modified}-{stream}");
+    let key = track_cache_key(state, file_id, stream).await?;
     let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
     let job = tokio::spawn(cached_vtt(
         state.transcoder.ffmpeg.clone(),
@@ -885,7 +1055,7 @@ async fn cached_vtt(
         return Ok(path);
     }
     let output = tokio::process::Command::new(&ffmpeg)
-        .args(command::webvtt_args(&input, 0.0, stream))
+        .args(command::webvtt_args(&input, 0.0, None, stream))
         .kill_on_drop(true)
         .output()
         .await
@@ -958,6 +1128,12 @@ pub struct WaitReport {
     /// The player gave up waiting and opened the stream again.
     #[serde(default)]
     pub reopened: bool,
+    /// Files the device's cache failed to give the player since the stream opened.
+    #[serde(default)]
+    pub cache_failed: Option<u64>,
+    /// How long before the report the player last asked that cache for a file.
+    #[serde(default)]
+    pub cache_idle_ms: Option<u64>,
 }
 
 /// A wait longer than a day is a clock gone wrong, not a wait.
@@ -982,7 +1158,6 @@ pub async fn report_wait(
     headers: axum::http::HeaderMap,
     ApiJson(report): ApiJson<WaitReport>,
 ) -> Result<StatusCode, ApiError> {
-    let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
     let finite = |v: f64| v.is_finite() && v >= 0.0;
     if report.waited_ms > MAX_WAIT_MS
         || !finite(report.position)
@@ -994,6 +1169,10 @@ pub async fn report_wait(
             "Times and positions must be positive and finite.".into(),
         ));
     }
+    let Some(session) = state.transcoder.get(&id) else {
+        lost_wait(&id, &report);
+        return Err(ApiError::NotFound);
+    };
     let host = headers
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())
@@ -1015,6 +1194,8 @@ pub async fn report_wait(
                 ahead = format!("{:.0}", report.ahead),
                 held,
                 reopened = report.reopened,
+                cache_failed = report.cache_failed,
+                cache_idle_ms = report.cache_idle_ms,
                 method = ?session.method,
                 file_id = session.file_id,
                 file,
@@ -1031,6 +1212,33 @@ pub async fn report_wait(
     }
     session.touch();
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A wait on a stream this server no longer has (it restarted, or the session ended): the very
+/// waits worth knowing about. Anyone can send one, so it logs numbers only, a line a second at most.
+fn lost_wait(id: &str, report: &WaitReport) {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    if uuid::Uuid::try_parse(id).is_err() {
+        return;
+    }
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if last.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        *last = Some(std::time::Instant::now());
+    }
+    tracing::warn!(
+        target: "lithium_server::playback",
+        session = %id,
+        kind = ?report.kind,
+        waited_ms = report.waited_ms,
+        position = format!("{:.0}", report.position),
+        ahead = format!("{:.0}", report.ahead),
+        held = report.held.map(|h| format!("{h:.0}")).unwrap_or_default(),
+        reopened = report.reopened,
+        "playback waited on a stream that was gone"
+    );
 }
 
 #[derive(Debug, Serialize, ToSchema)]

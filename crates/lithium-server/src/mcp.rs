@@ -469,6 +469,11 @@ pub(crate) async fn run(
     path: &str,
     body: Option<Value>,
 ) -> Result<String, String> {
+    // Not through the server's request log (it's called in-process): what an agent changed says so
+    // here, by path only (a query or a body may hold private text).
+    let changes = method != Method::GET;
+    let asked = path.split('?').next().unwrap_or(path).to_owned();
+    let verb = method.clone();
     let mut request = Request::builder()
         .method(method)
         .uri(format!("{PREFIX}{path}"))
@@ -489,6 +494,9 @@ pub(crate) async fn run(
         .await
         .map_err(|e| format!("{e}"))?;
     let status = response.status();
+    if changes {
+        tracing::info!(method = %verb, path = asked, status = status.as_u16(), "agent request");
+    }
     // Answers are capped: an agent reads them whole.
     let bytes = axum::body::to_bytes(response.into_body(), 4 << 20)
         .await

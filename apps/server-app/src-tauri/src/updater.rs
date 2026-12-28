@@ -90,7 +90,11 @@ async fn install_requested(app: &AppHandle) -> Result<(), String> {
     if find(app).await?.is_none() {
         return Err("no update found".into());
     }
-    install(app).await
+    // It may have downloaded for minutes: someone watching since then isn't cut (tried again shortly).
+    match app.state::<Server>().busy().await {
+        Some(busy) if !busy.update_requested => Ok(()),
+        _ => install(app).await,
+    }
 }
 
 /// "Check for updates": the newer version, now waiting to be installed, or None when the app is

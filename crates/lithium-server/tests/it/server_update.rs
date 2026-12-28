@@ -191,7 +191,7 @@ async fn a_signed_release_is_swapped_in_and_the_server_starts_again() {
             .unwrap();
         assert_eq!(
             found,
-            json!({ "version": env!("CARGO_PKG_VERSION"), "latest": NEXT, "how": "self" })
+            json!({ "version": env!("CARGO_PKG_VERSION"), "latest": NEXT, "how": "self", "waiting": false, "playing": [] })
         );
 
         // Signed with another key's signature: nothing changes.
@@ -214,7 +214,10 @@ async fn a_signed_release_is_swapped_in_and_the_server_starts_again() {
         let started = client.post(&url).bearer_auth(&token).send().await.unwrap();
         assert_eq!(started.status(), StatusCode::ACCEPTED);
         let started: Value = started.json().await.unwrap();
-        assert_eq!(started, json!({ "state": "restarting", "version": NEXT }));
+        assert_eq!(
+            started,
+            json!({ "state": "restarting", "version": NEXT, "playing": [] })
+        );
     };
     // The server stops by itself once the update is in place.
     let (result, ()) = tokio::time::timeout(Duration::from_secs(60), async {
@@ -292,7 +295,7 @@ async fn the_server_app_is_asked_and_the_desktop_apps_server_refuses() {
                 assert_eq!(started.status(), StatusCode::ACCEPTED);
                 assert_eq!(
                     started.json::<Value>().await.unwrap(),
-                    json!({ "state": "requested", "version": NEXT })
+                    json!({ "state": "requested", "version": NEXT, "playing": [] })
                 );
                 assert_eq!(busy["update_requested"], true);
             }
@@ -310,4 +313,160 @@ async fn the_server_app_is_asked_and_the_desktop_apps_server_refuses() {
         lithium_server::api::server_update::installed_program(),
         None
     );
+}
+
+/// A film playing on the server at `base`: its session's address.
+async fn film_playing(base: &str, token: &str, folder: &Path) -> String {
+    let client = reqwest::Client::new();
+    let library = json!({ "name": "Movies", "kind": "movies", "folders": [folder] });
+    let made: Value = client
+        .post(format!("{base}/libraries"))
+        .bearer_auth(token)
+        .json(&library)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let get = |path: String| {
+        let request = client.get(format!("{base}{path}")).bearer_auth(token);
+        async move { request.send().await.unwrap().json::<Value>().await.unwrap() }
+    };
+    for _ in 0..200 {
+        let items = get(format!("/libraries/{}/items", made["id"])).await;
+        if let Some(id) = items["items"][0]["id"].as_i64() {
+            let item = get(format!("/items/{id}")).await;
+            let playback = format!("{base}/files/{}/playback", item["files"][0]["id"]);
+            let caps = json!({ "containers": ["mkv", "mp4"], "video_codecs": ["h264"], "audio_codecs": ["ac3"], "max_height": 2160, "max_audio_channels": 6 });
+            let session: Value = client
+                .post(playback)
+                .bearer_auth(token)
+                .json(&json!({ "capabilities": caps }))
+                .send()
+                .await
+                .unwrap()
+                .json()
+                .await
+                .unwrap();
+            let id = session["session_id"].as_str();
+            return format!(
+                "{base}/playback/{}",
+                id.unwrap_or_else(|| panic!("{session}"))
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the film wasn't found");
+}
+
+/// While someone watches, an update asked for waits until they're done, or until an admin says now.
+#[tokio::test]
+async fn an_update_never_cuts_someone_watching_unless_told_to() {
+    let media = tempfile::tempdir().unwrap();
+    if !crate::transcode::sample_mkv(&media.path().join("Heat (1995).mkv")) {
+        return;
+    }
+    let key = Key(SigningKey::from_bytes(&[5; 32]));
+    let releases = releases(&key, Arc::default()).await;
+    let install = tempfile::tempdir().unwrap();
+    std::fs::write(install.path().join("lithium-server"), "old program").unwrap();
+    point_at(&releases, &key, install.path());
+    let program = || std::fs::read_to_string(install.path().join("lithium-server")).unwrap();
+
+    // The Lithium Server app is only told once nobody watches.
+    let data = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let base = format!("http://127.0.0.1:{port}/api/v1");
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server =
+        lithium_server::run_until(config(data.path(), port, DataDirSource::ServerApp), async {
+            let _ = stopped.await;
+        });
+    let check = async {
+        let token = owner(&base).await;
+        let playing = film_playing(&base, &token, media.path()).await;
+        let client = reqwest::Client::new();
+        let post = |query: &str| {
+            let url = format!("{base}/server/update{query}");
+            let request = client.post(url).bearer_auth(&token);
+            async move { request.send().await.unwrap().json::<Value>().await.unwrap() }
+        };
+        let told = || {
+            let url = format!("{base}/manager/state");
+            let request = client.get(url).bearer_auth(SECRET);
+            async move {
+                let state: Value = request.send().await.unwrap().json().await.unwrap();
+                state["update_requested"].as_bool().unwrap()
+            }
+        };
+        let answer = post("").await;
+        assert_eq!(answer["state"], "waiting", "{answer}");
+        assert_eq!(answer["playing"][0]["title"], "Heat");
+        assert!(!told().await);
+        client.delete(&playing).send().await.unwrap();
+        assert!(told().await, "nobody watches any more");
+
+        let _playing = film_playing(&base, &token, media.path()).await;
+        assert!(!told().await);
+        assert_eq!(post("?now=true").await["state"], "requested");
+        assert!(told().await, "asked for now");
+        let _ = stop.send(());
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(server, check)
+    })
+    .await
+    .expect("the server stops");
+    result.unwrap();
+    assert_eq!(program(), "old program");
+}
+
+/// A server that installs the update itself: downloaded and checked at once, put in place when the
+/// film ends.
+#[tokio::test]
+async fn a_server_updating_itself_waits_for_the_film_to_end() {
+    let media = tempfile::tempdir().unwrap();
+    if !crate::transcode::sample_mkv(&media.path().join("Heat (1995).mkv")) {
+        return;
+    }
+    let key = Key(SigningKey::from_bytes(&[6; 32]));
+    let releases = releases(&key, Arc::default()).await;
+    let install = tempfile::tempdir().unwrap();
+    std::fs::write(install.path().join("lithium-server"), "old program").unwrap();
+    point_at(&releases, &key, install.path());
+    let program = || std::fs::read_to_string(install.path().join("lithium-server")).unwrap();
+
+    let data = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let base = format!("http://127.0.0.1:{port}/api/v1");
+    let server = lithium_server::run_until(
+        config(data.path(), port, DataDirSource::Flag),
+        std::future::pending(),
+    );
+    let check = async {
+        let token = owner(&base).await;
+        let playing = film_playing(&base, &token, media.path()).await;
+        let client = reqwest::Client::new();
+        let url = format!("{base}/server/update");
+        for _ in 0..2 {
+            // Asked twice: still one update, waiting.
+            let request = client.post(&url).bearer_auth(&token);
+            let answer: Value = request.send().await.unwrap().json().await.unwrap();
+            assert_eq!(answer["state"], "waiting", "{answer}");
+        }
+        let request = client.get(&url).bearer_auth(&token);
+        let found: Value = request.send().await.unwrap().json().await.unwrap();
+        assert_eq!(found["waiting"], true, "{found}");
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(program(), "old program");
+        client.delete(&playing).send().await.unwrap();
+    };
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(server, check)
+    })
+    .await
+    .expect("the server stops once the film ended");
+    assert_eq!(result.unwrap(), lithium_server::Exit::Stopped);
+    assert_eq!(program(), "new program");
 }

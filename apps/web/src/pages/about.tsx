@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download, Heart, Loader2, RotateCw, Server, Share2 } from 'lucide-react'
 import logo from '@/assets/logo.png'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,8 @@ import { api, isAdminOf, type ServerEntry, useServers } from '@/lib/servers'
 import { openShare } from '@/lib/shareLithium'
 import { isNewer, latestVersion } from '@/lib/latestRelease'
 import { canShare, canSponsor, openSponsor } from '@/lib/sponsor'
+import { Link } from '@/lib/nav'
+import { titlePath } from '@/lib/requests'
 import { cn } from '@/lib/utils'
 
 const repo = 'https://github.com/Element-3-Labs/lithium'
@@ -171,9 +173,34 @@ function Updates() {
 type ServerCheck =
   | { state: 'idle' | 'checking' }
   | { state: 'found'; found: Schemas['ServerUpdate'] }
+  | { state: 'waiting'; version: string; playing: Schemas['PlayingNow'][] }
   | { state: 'updating'; version: string; by: 'self' | 'app' }
   | { state: 'updated'; version: string; running: string }
   | { state: 'failed'; message: string }
+
+/** Who an update waits for, by name, with what they watch. */
+function Waiting({ version, playing, server, name }: { version: string; playing: Schemas['PlayingNow'][]; server: string; name: string }) {
+  return (
+    <>
+      Lithium {version} installs once nobody is watching:{' '}
+      {playing.map((p, i) => (
+        <span key={`${p.user_id}-${p.item_id ?? p.title}`}>
+          {i > 0 && ', '}
+          {p.user} is watching{' '}
+          {p.item_id != null ? (
+            <Link to={titlePath(server, p.item_id)} className="text-foreground underline underline-offset-2">
+              {p.title}
+            </Link>
+          ) : (
+            p.title
+          )}
+          {p.device && ` on ${p.device}`}
+        </span>
+      ))}
+      . Updating now stops it until {name} is back.
+    </>
+  )
+}
 
 /** How long a server may take to come back on its new version (the Server app checks every minute). */
 const UPDATE_WAIT = 5 * 60 * 1000
@@ -181,33 +208,45 @@ const UPDATE_WAIT = 5 * 60 * 1000
 /**
  * A server's updates, for its owners and admins: "Check for updates", then "Update server" where
  * the server (or the Lithium Server app running it) installs the release itself; otherwise how it updates.
+ * While someone watches, the update waits for them; "Update now" doesn't, once the page says who.
  */
 function ServerUpdates({ server, named, onUpdated }: { server: ServerEntry; named: boolean; onUpdated: () => void }) {
   const [check, setCheck] = useState<ServerCheck>({ state: 'idle' })
   const name = named ? server.name || 'This server' : 'The server'
+  const inSentence = named && server.name ? server.name : name.toLowerCase()
   const client = api(server.key)
   const failed = (e: unknown) => setCheck({ state: 'failed', message: e instanceof Error ? e.message : String(e) })
+  /** Bumped by each action, and on leaving: the one before stops looking for the server's return. */
+  const run = useRef(0)
+  useEffect(() => () => void run.current++, [])
 
   async function find() {
+    run.current++
     setCheck({ state: 'checking' })
     try {
-      setCheck({ state: 'found', found: await unwrap(client.GET('/api/v1/server/update')) })
+      const found = await unwrap(client.GET('/api/v1/server/update'))
+      if (found.latest && found.waiting) return await update(false)
+      setCheck({ state: 'found', found })
     } catch (e) {
       failed(e)
     }
   }
 
-  async function update() {
+  async function update(now: boolean) {
+    const mine = ++run.current
     try {
       const boot = (await unwrap(client.GET('/api/v1/health'))).boot
-      const started = await unwrap(client.POST('/api/v1/server/update'))
-      setCheck({ state: 'updating', version: started.version, by: started.state === 'requested' ? 'app' : 'self' })
-      // Back once it answers from a new process.
-      const until = Date.now() + UPDATE_WAIT
+      const started = await unwrap(client.POST('/api/v1/server/update', { params: { query: { now } } }))
+      if (mine !== run.current) return
+      const waits = started.state === 'waiting'
+      setCheck(waits ? { state: 'waiting', version: started.version, playing: started.playing } : { state: 'updating', version: started.version, by: started.state === 'requested' ? 'app' : 'self' })
+      // Back once it answers from a new process: soon, or whenever they've finished watching.
+      const until = waits ? Infinity : Date.now() + UPDATE_WAIT
       while (Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2000))
+        if (mine !== run.current) return
         const health = await unwrap(client.GET('/api/v1/health')).catch(() => null)
-        if (health && health.boot !== boot) {
+        if (mine === run.current && health && health.boot !== boot) {
           setCheck({ state: 'updated', version: started.version, running: health.version })
           onUpdated()
           return
@@ -229,10 +268,11 @@ function ServerUpdates({ server, named, onUpdated }: { server: ServerEntry; name
   const status =
     check.state === 'checking' ? 'Checking for updates…'
     : check.state === 'failed' ? `Couldn’t update: ${check.message}`
-    : check.state === 'updating' ? (check.by === 'app' ? `The Lithium Server app is installing ${check.version}; ${name.toLowerCase()} starts again in a moment…` : `Installing ${check.version}; ${name.toLowerCase()} starts again in a moment…`)
+    : check.state === 'waiting' ? <Waiting version={check.version} playing={check.playing} server={server.key} name={inSentence} />
+    : check.state === 'updating' ? (check.by === 'app' ? `The Lithium Server app is installing ${check.version}; ${inSentence} starts again in a moment…` : `Installing ${check.version}; ${inSentence} starts again in a moment…`)
     : check.state === 'updated' ? (check.running === check.version ? `${name} is updated to ${check.version}.` : `${name} started again on ${check.running}, not ${check.version}: check its log.`)
     : found && !latest ? `${name} is up to date (${found.version}).`
-    : found && latest ? `Lithium ${latest} is available for ${name.toLowerCase()} (${found.version} now).${how[found.how] ?? ''}`
+    : found && latest ? `Lithium ${latest} is available for ${inSentence} (${found.version} now).${how[found.how] ?? ''}`
     : null
   const canInstall = !!latest && (found?.how === 'self' || found?.how === 'server-app')
   const working = check.state === 'checking' || check.state === 'updating'
@@ -241,9 +281,9 @@ function ServerUpdates({ server, named, onUpdated }: { server: ServerEntry; name
       <Button variant="secondary" disabled={working} onClick={() => void find()}>
         <RotateCw className={cn(check.state === 'checking' && 'motion-safe:animate-spin')} /> Check for server updates
       </Button>
-      {canInstall && (
-        <Button onClick={() => void update()}>
-          <Server /> Update server
+      {(canInstall || check.state === 'waiting') && (
+        <Button onClick={() => void update(check.state === 'waiting')}>
+          <Server /> {check.state === 'waiting' ? 'Update now' : 'Update server'}
         </Button>
       )}
       <p role="status" className={cn('text-sm text-muted-foreground', check.state === 'failed' && 'text-danger')}>

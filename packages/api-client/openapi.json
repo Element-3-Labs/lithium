@@ -15708,6 +15708,16 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "description": "Position in the file (seconds). A track not read yet then answers at once with the cues of\nthe next minutes, and the header `x-lithium-partial: 1`: ask again without it for them all.",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "format": "double"
+            }
           }
         ],
         "responses": {
@@ -19831,8 +19841,19 @@
         "tags": [
           "server"
         ],
-        "summary": "Installs the newest release: this server swaps in its signed archive and starts again on it,\nor asks the Lithium Server app to update. A desktop app's server or a container refuses (`409`).",
+        "summary": "Installs the newest release: this server swaps in its signed archive and starts again on it,\nor asks the Lithium Server app to update. While someone watches, it waits until they're done,\nunless told `now`: only when the person asked to interrupt them. A desktop app's server or a\ncontainer refuses (`409`).",
         "operationId": "start_server_update",
+        "parameters": [
+          {
+            "name": "now",
+            "in": "query",
+            "description": "Update now, even while someone watches (it stops for them until the server is back).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
         "responses": {
           "202": {
             "description": "",
@@ -37465,7 +37486,9 @@
         "description": "The server's version and the newer release, if any, with how this server updates.",
         "required": [
           "version",
-          "how"
+          "how",
+          "waiting",
+          "playing"
         ],
         "properties": {
           "how": {
@@ -37479,9 +37502,20 @@
             ],
             "description": "The newest release when it's newer; none: up to date."
           },
+          "playing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayingNow"
+            },
+            "description": "What plays now: updating stops it (the server starts again)."
+          },
           "version": {
             "type": "string",
             "description": "The running version."
+          },
+          "waiting": {
+            "type": "boolean",
+            "description": "An update was asked for and waits until nobody watches."
           }
         }
       },
@@ -40517,12 +40551,20 @@
         "description": "What `POST /server/update` started.",
         "required": [
           "state",
-          "version"
+          "version",
+          "playing"
         ],
         "properties": {
+          "playing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayingNow"
+            },
+            "description": "What it waits for."
+          },
           "state": {
             "type": "string",
-            "description": "`restarting` (installed, the server starts again on it) or `requested` (the Lithium Server app installs it)."
+            "description": "`restarting` (installed, the server starts again on it), `requested` (the Lithium Server app\ninstalls it) or `waiting` (it installs once nobody watches: `playing`)."
           },
           "version": {
             "type": "string",
@@ -41080,6 +41122,24 @@
             "type": "number",
             "format": "double",
             "description": "Seconds loaded past the position when it began."
+          },
+          "cache_failed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Files the device's cache failed to give the player since the stream opened.",
+            "minimum": 0
+          },
+          "cache_idle_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long before the report the player last asked that cache for a file.",
+            "minimum": 0
           },
           "held": {
             "type": [

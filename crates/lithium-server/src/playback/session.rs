@@ -6,7 +6,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Child;
 use tokio::sync::OnceCell;
@@ -37,12 +37,38 @@ pub struct Session {
     last_access: Mutex<Instant>,
     /// Last error line FFmpeg printed, if it failed.
     pub failure: Arc<Mutex<Option<String>>>,
+    /// The file stopped being readable on the way (its share or disk went): what's converted isn't
+    /// all of it, though FFmpeg exits well and ends the playlist there.
+    pub cut: Arc<std::sync::atomic::AtomicBool>,
     /// A converted song's length from its start (s): its playlist is given whole from the first segment.
     pub song_length: std::sync::OnceLock<f64>,
     /// The library file, when `input` is its optimized version: subtitles are read from it.
     pub original: std::sync::OnceLock<PathBuf>,
     /// Who listens on the linked server that opened it (`PlaybackRequest::listener`).
     pub listener: std::sync::OnceLock<String>,
+    /// Its conversion is finished and `KEPT` written: the next run takes the session up again.
+    kept: std::sync::atomic::AtomicBool,
+}
+
+/// A finished session, described in its folder: a restarted server serves it again, so the
+/// players reading it notice nothing. (A hidden file: the session's address never serves those.)
+const KEPT: &str = ".session.json";
+
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    user_id: i64,
+    device: i64,
+    file_id: i64,
+    start: f64,
+    method: Method,
+    input: PathBuf,
+    original: Option<PathBuf>,
+    song_length: Option<f64>,
+    listener: Option<String>,
+}
+
+fn once<T>(value: Option<T>) -> std::sync::OnceLock<T> {
+    value.map_or_else(std::sync::OnceLock::new, std::sync::OnceLock::from)
 }
 
 /// How many times the idle timeout a session with no FFmpeg running is kept.
@@ -97,7 +123,7 @@ impl Session {
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| StartError::Spawn(e.to_string()))?;
-        log_failures(&mut child, &self.id, &self.failure);
+        log_failures(&mut child, &self.id, &self.failure, &self.cut);
         let stdout = child
             .stdout
             .take()
@@ -111,6 +137,71 @@ impl Session {
         child
             .as_mut()
             .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    }
+
+    /// Writes `KEPT` once FFmpeg has finished well (never for a conversion cut short: its playlist
+    /// would end the film early). Whether the session is kept.
+    fn keep(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        if self.kept.load(Ordering::Relaxed) {
+            return true;
+        }
+        let Some(dir) = &self.dir else { return false };
+        let finished = {
+            let mut child = self.child.lock().expect("session lock");
+            child
+                .as_mut()
+                .is_some_and(|c| matches!(c.try_wait(), Ok(Some(status)) if status.success()))
+        };
+        if !finished || self.cut.load(Ordering::Relaxed) {
+            return false;
+        }
+        let kept = Kept {
+            user_id: self.user_id,
+            device: self.device,
+            file_id: self.file_id,
+            start: self.start,
+            method: self.method,
+            input: self.input.clone(),
+            original: self.original.get().cloned(),
+            song_length: self.song_length.get().copied(),
+            listener: self.listener.get().cloned(),
+        };
+        // Whole or not at all: a half-written one is left out by `restore`.
+        let written = serde_json::to_vec(&kept)
+            .map_err(std::io::Error::from)
+            .and_then(|json| std::fs::write(dir.join(KEPT), json));
+        if let Err(e) = written {
+            warn!(session = self.id, error = %e, "a finished stream couldn't be kept for a restart");
+            return false;
+        }
+        self.kept.store(true, Ordering::Relaxed);
+        true
+    }
+
+    /// The finished session a previous run left in `dir`.
+    fn restore(dir: &Path) -> Option<Self> {
+        let id = dir.file_name()?.to_str()?.to_owned();
+        let kept: Kept = serde_json::from_slice(&std::fs::read(dir.join(KEPT)).ok()?).ok()?;
+        Some(Self {
+            id,
+            user_id: kept.user_id,
+            device: kept.device,
+            file_id: kept.file_id,
+            start: kept.start,
+            method: kept.method,
+            input: kept.input,
+            dir: Some(dir.to_path_buf()),
+            ts_args: None,
+            child: Mutex::new(None),
+            last_access: Mutex::new(Instant::now()),
+            failure: Arc::default(),
+            cut: Arc::default(),
+            song_length: once(kept.song_length),
+            original: once(kept.original),
+            listener: once(kept.listener),
+            kept: true.into(),
+        })
     }
 
     fn stop(&self) {
@@ -128,15 +219,32 @@ impl Session {
     }
 }
 
-/// Logs FFmpeg's error lines, and keeps the last one for the client.
-fn log_failures(child: &mut Child, id: &str, failure: &Arc<Mutex<Option<String>>>) {
+/// Whether this line of FFmpeg's says its input stopped being readable (not that it's damaged).
+fn input_lost(line: &str) -> bool {
+    line.contains("Error during demuxing: ")
+        && ["Input/output error", "Connection", "timed out"]
+            .iter()
+            .any(|why| line.contains(why))
+}
+
+/// Logs FFmpeg's error lines, keeps the last one for the client, and notes an input lost (`cut`).
+fn log_failures(
+    child: &mut Child,
+    id: &str,
+    failure: &Arc<Mutex<Option<String>>>,
+    cut: &Arc<std::sync::atomic::AtomicBool>,
+) {
     if let Some(stderr) = child.stderr.take() {
         let failure = Arc::clone(failure);
+        let cut = Arc::clone(cut);
         let session_id = id.to_owned();
         tokio::spawn(async move {
             let mut lines = BufReader::new(stderr).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 warn!(session = session_id, "ffmpeg: {line}");
+                if input_lost(&line) {
+                    cut.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
                 *failure.lock().expect("failure lock") = Some(line);
             }
         });
@@ -177,7 +285,8 @@ pub struct Transcoder {
 }
 
 impl Transcoder {
-    /// Sessions write under `root`, which is emptied first (leftovers from a previous run).
+    /// Sessions write under `root`. Finished streams of a previous run are taken up again (unused,
+    /// they go like any idle session); its other leftovers are deleted.
     pub fn new(
         ffmpeg: PathBuf,
         root: PathBuf,
@@ -185,7 +294,17 @@ impl Transcoder {
         max: usize,
         idle: Duration,
     ) -> Arc<Self> {
-        let _ = std::fs::remove_dir_all(&root);
+        let mut sessions = HashMap::new();
+        for entry in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            match Session::restore(&entry.path()) {
+                Some(session) => {
+                    sessions.insert(session.id.clone(), Arc::new(session));
+                }
+                None => {
+                    let _ = std::fs::remove_dir_all(entry.path());
+                }
+            }
+        }
         Arc::new(Self {
             ffmpeg,
             root,
@@ -193,7 +312,7 @@ impl Transcoder {
             encoders: OnceCell::new(),
             max,
             idle,
-            sessions: Mutex::default(),
+            sessions: Mutex::new(sessions),
         })
     }
 
@@ -241,9 +360,11 @@ impl Transcoder {
             child: Mutex::new(None),
             last_access: Mutex::new(Instant::now()),
             failure: Arc::default(),
+            cut: Arc::default(),
             song_length: std::sync::OnceLock::new(),
             original: std::sync::OnceLock::new(),
             listener: std::sync::OnceLock::new(),
+            kept: false.into(),
         };
 
         if decision.method != Method::Direct {
@@ -283,7 +404,7 @@ impl Transcoder {
                 .kill_on_drop(true)
                 .spawn()
                 .map_err(|e| StartError::Spawn(e.to_string()))?;
-            log_failures(&mut child, &id, &session.failure);
+            log_failures(&mut child, &id, &session.failure, &session.cut);
             info!(session = id, method = ?decision.method, start, "playback session started");
             session.child = Mutex::new(Some(child));
             session.dir = Some(dir);
@@ -318,6 +439,14 @@ impl Transcoder {
     /// finished conversion, a file played as it is) costs nothing but its files: it stays ten times
     /// longer, so a player paused or out of reach a while (a tunnel) finds it again.
     pub fn reap(&self) {
+        // Finished ones are described on disk as soon as they are: a crash keeps them too.
+        let all: Vec<Arc<Session>> = {
+            let sessions = self.sessions.lock().expect("sessions lock");
+            sessions.values().cloned().collect()
+        };
+        for session in all {
+            session.keep();
+        }
         let expired: Vec<Arc<Session>> = {
             let mut sessions = self.sessions.lock().expect("sessions lock");
             let ids: Vec<String> = sessions
@@ -342,6 +471,13 @@ impl Transcoder {
 
     /// Checks for idle sessions every few seconds.
     pub fn spawn_reaper(self: &Arc<Self>) {
+        let kept = self.sessions.lock().expect("sessions lock").len();
+        if kept > 0 {
+            info!(
+                sessions = kept,
+                "finished streams kept from before the restart"
+            );
+        }
         let this = Arc::clone(self);
         tokio::spawn(async move {
             let mut tick = tokio::time::interval((this.idle / 4).max(Duration::from_millis(250)));
@@ -352,6 +488,7 @@ impl Transcoder {
         });
     }
 
+    /// The server stops: conversions under way end, finished streams stay for the next run.
     pub fn shutdown(&self) {
         let sessions: Vec<Arc<Session>> = self
             .sessions
@@ -360,7 +497,11 @@ impl Transcoder {
             .drain()
             .map(|(_, s)| s)
             .collect();
-        sessions.iter().for_each(|s| s.stop());
+        for session in sessions {
+            if !session.keep() {
+                session.stop();
+            }
+        }
     }
 
     /// How many play at once for account `user_id`, besides `listener`: a listener's sessions (a

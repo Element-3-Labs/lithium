@@ -5,9 +5,11 @@ use crate::events::{connect, next_json, serve};
 
 use axum::http::{Method, StatusCode};
 use futures_util::SinkExt;
-use lithium_server::build_router;
+use lithium_server::{build_router, logbuffer};
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 
 async fn token(app: &axum::Router, device: &str, scope: &str) -> String {
     let response = call(
@@ -191,6 +193,9 @@ async fn rpc(
 
 #[tokio::test]
 async fn mcp_tools_call_the_api_with_the_tokens_rights() {
+    let _ = tracing_subscriber::registry()
+        .with(logbuffer::BufferLayer::new(&[logbuffer::recent()]))
+        .try_init();
     let (state, _dir) = common::state().await;
     let app = build_router(state.clone(), None);
     let owner = common::setup_owner(&app).await;
@@ -273,8 +278,18 @@ async fn mcp_tools_call_the_api_with_the_tokens_rights() {
             .starts_with("403")
     );
     let (_, made) = rpc(&app, Some(&read), "tools/call",
-        json!({ "name": "api_call", "arguments": { "method": "POST", "path": "/playlists", "body": { "name": "Mix" } } })).await;
+        json!({ "name": "api_call", "arguments": { "method": "POST", "path": "/playlists?private=words", "body": { "name": "Mix" } } })).await;
     assert_eq!(made["result"]["isError"], true);
+    // What an agent asks to change is in the log: which request, not what it held.
+    let lines = logbuffer::recent().after(0);
+    let line = lines
+        .iter()
+        .rfind(|l| l.message == "agent request")
+        .expect("the agent's request");
+    for part in ["POST", "/playlists", "status=403"] {
+        assert!(line.fields.contains(part), "{part} in {}", line.fields);
+    }
+    assert!(!line.fields.contains("private") && !line.fields.contains("Mix"));
 
     let (_, ops) = rpc(
         &app,

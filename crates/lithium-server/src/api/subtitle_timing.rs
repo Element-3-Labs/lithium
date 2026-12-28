@@ -10,7 +10,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::api::stream::subtitle_track;
+use crate::api::stream::{subtitle_key, subtitle_track};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::playback::session::Session;
@@ -40,7 +40,7 @@ pub async fn get(
     ApiPath((id, name)): ApiPath<(String, String)>,
 ) -> Result<Json<Option<Timing>>, ApiError> {
     let session = own_session(&state, &current, &id)?;
-    let (track, _) = subtitle_track(&state, &session, &name).await?;
+    let track = subtitle_key(&state, &session, &name).await?;
     Ok(Json(timing::get(&state.db, session.file_id, &track).await?))
 }
 
@@ -68,7 +68,7 @@ pub async fn set(
         ));
     }
     let session = own_session(&state, &current, &id)?;
-    let (track, _) = subtitle_track(&state, &session, &name).await?;
+    let track = subtitle_key(&state, &session, &name).await?;
     let speed = timing::get(&state.db, session.file_id, &track)
         .await?
         .map_or(1.0, |t| t.speed);
@@ -92,7 +92,7 @@ pub async fn reset(
     ApiPath((id, name)): ApiPath<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let session = own_session(&state, &current, &id)?;
-    let (track, _) = subtitle_track(&state, &session, &name).await?;
+    let track = subtitle_key(&state, &session, &name).await?;
     timing::clear(&state.db, session.file_id, &track).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -119,10 +119,11 @@ pub async fn sync(
 ) -> Result<Json<Timing>, ApiError> {
     let again = body.again;
     let session = own_session(&state, &current, &id)?;
-    let (track, text) = subtitle_track(&state, &session, &name).await?;
+    let track = subtitle_key(&state, &session, &name).await?;
     if !again && let Some(timing) = timing::get(&state.db, session.file_id, &track).await? {
         return Ok(Json(timing));
     }
+    let (_, text) = subtitle_track(&state, &session, &name).await?;
     let timing = crate::subtitles::sync::sync_track(
         &state,
         session.file_id,

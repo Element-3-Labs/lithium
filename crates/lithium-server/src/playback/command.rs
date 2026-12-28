@@ -368,12 +368,16 @@ fn audio_args(
 }
 
 /// Arguments that print a text subtitle stream as WebVTT, timed from `start`.
-pub fn webvtt_args(input: &Path, start: f64, stream: i64) -> Vec<String> {
+/// `length`: at most this many seconds of it.
+pub fn webvtt_args(input: &Path, start: f64, length: Option<f64>, stream: i64) -> Vec<String> {
     let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin"]
         .map(s)
         .to_vec();
     if start > 0.0 {
         args.extend([s("-ss"), format!("{start:.3}")]);
+    }
+    if let Some(length) = length {
+        args.extend([s("-t"), format!("{length:.3}")]);
     }
     args.extend([
         s("-i"),
@@ -788,10 +792,15 @@ mod tests {
 
     #[test]
     fn webvtt_is_timed_from_the_session_start() {
-        let args = webvtt_args(Path::new("/m/a.mkv"), 90.5, 3).join(" ");
+        let args = webvtt_args(Path::new("/m/a.mkv"), 90.5, Some(180.0), 3).join(" ");
         assert_eq!(
             args,
-            "-hide_banner -loglevel error -nostdin -ss 90.500 -i /m/a.mkv -map 0:3 -f webvtt -"
+            "-hide_banner -loglevel error -nostdin -ss 90.500 -t 180.000 -i /m/a.mkv -map 0:3 -f webvtt -"
+        );
+        let whole = webvtt_args(Path::new("/m/a.mkv"), 0.0, None, 3).join(" ");
+        assert_eq!(
+            whole,
+            "-hide_banner -loglevel error -nostdin -i /m/a.mkv -map 0:3 -f webvtt -"
         );
     }
 
