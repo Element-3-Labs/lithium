@@ -7,8 +7,8 @@
 
 - [x] 2.1 `lib/areas.mjs` and `lib/select.mjs`: the scripts a change needs (`pnpm e2e`), with their tests
 - [x] 2.2 `lib/parallel.mjs`: slots, `--jobs`, `--shard`, `--retry`, `--report`
-- [ ] 2.3 Every script passes on GitHub through the new runner (lithium-e2e on this branch)
-- [ ] 2.4 Several scripts at once pass on a Mac
+- [x] 2.3 Every script passes on GitHub through the new runner (lithium-e2e on this branch)
+- [x] 2.4 Several scripts at once pass on a Mac
 
 ## 3. Periodic runs
 
