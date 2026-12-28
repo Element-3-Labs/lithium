@@ -12,6 +12,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 
 ### Fixed
 - **Music no longer turns silent after a long break:** in the Mac app, with the equalizer, volume leveling or "React to the music" on, songs could play without a sound once the window had been hidden and paused for a while, until Lithium was restarted.
+- **A job paused as its turn passed can be resumed:** in Server → Jobs, it could stay on "waiting" with no Resume button, and never go on.
 
 ## 0.9.14 — 2026-12-28
 
