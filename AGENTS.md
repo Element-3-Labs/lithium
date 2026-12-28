@@ -74,6 +74,7 @@ Agents keep every dependency up to date, without being asked.
 - **Simple by default, nothing hidden.** Every setting needs a working default. Every option shows: there is no "Advanced" toggle (removed on purpose; don't bring one back).
 - **TV-usable.** Every UI must work with a D-pad alone (visible focus, no hover-only actions).
 - **Names link to their page.** Wherever the app names a title, artist, album, track, show, season, episode, playlist or person, the name links to its page (their ids come with the data).
+- **Every action answers at once.** Whatever a person presses, clicks or selects shows a reaction immediately, in the place they acted: the button turns to its loading state (spinner, disabled) until the work is done, then the result or the error shows. Never a control that looks like nothing happened, or a note that closes while its work goes on. The feature's e2e script checks it.
 - **Keys land on content.** A page opened with the keyboard or a remote focuses its first item: mark media tiles `data-media`, or the place to start (a list, a form, the Play button) `data-arrival` (`lib/focusFirstMedia.ts`).
 
 ## Reminders for the owner
