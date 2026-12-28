@@ -178,7 +178,7 @@ pnpm dev:ui                      # the web UI, on :5180, proxying /api to the se
 pnpm dev:desktop                 # or: the desktop app
 ```
 
-Checks: `cargo nextest run`, `pnpm typecheck`, `pnpm test`. [AGENTS.md](AGENTS.md) explains the workflow, the checks to run before each commit, and the code principles.
+Checks: `cargo nextest run`, `pnpm typecheck`, `pnpm test`. [WORKFLOW.md](WORKFLOW.md) explains the workflow and when to run each check; [AGENTS.md](AGENTS.md) has the project's own rules and the code principles.
 
 <details>
 <summary><strong>Repository layout</strong></summary>

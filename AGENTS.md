@@ -11,22 +11,18 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 - `openspec/` — specs and change proposals.
 
 ## Workflow
+Follow [WORKFLOW.md](WORKFLOW.md) for worktrees, when each check runs, choosing tests, sharing builds and the machine. Read it before starting work. Below is only what is specific to Lithium.
+
 1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
    **Every feature is on the website** in the same change (`apps/site`): an entry in the `/features/` catalog (`src/data/catalog.ts`), and a point or section on its feature page (`src/content/features/*.yaml`) or media page (`src/content/media/*.yaml`). A changed feature updates its text, and "coming soon" goes once it ships.
    **Every feature ships with an e2e test**: a script in `apps/web/tests/e2e/` that walks the feature as a person would, in Chrome, and passes before the change merges. A change to an existing feature updates the script that covers it (add one if none does). The OpenSpec `tasks.md` lists that script. **No exceptions**: a unit or server test doesn't replace it, and a feature that needs an outside service (Plex, Jellyfin, an AI model…) is walked against a stub of it. If the script couldn't be run, say so: the change isn't done.
 2. **Branches and deploying**: work lands on `main`. `env/production` is what's released: a push to it runs every test, builds every app, publishes the release and deploys the website, each step only if the ones before passed (`docs/RELEASING.md`). **To deploy, force-push `main` into it: `git push --force origin main:env/production`.** Website only (no apps, no e2e): `gh workflow run lithium-site.yml --ref main`. Nothing is committed on `env/production` itself; deploy only when asked to.
 3. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
-4. **Checks**, by when (server tests run with `cargo nextest`: `cargo install cargo-nextest --locked`):
-
-   | When | Run |
-   |---|---|
-   | While coding | Only what the change touches: `cargo nextest run -E 'test(/^search::/)'` (a test module of `tests/it/`, or a `src/` module) and `pnpm --filter web exec vitest run <file>` |
-   | Before each commit, once | `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, then `pnpm typecheck && pnpm test` |
-   | The UI changed | The matching e2e scripts in `apps/web/tests/e2e/`, Chrome only, through the runner: `cd apps/web && node tests/e2e/run.mjs <script>…` (it builds the UI and a prepared server once, under `E2E_HOME`, and gives each script a fresh copy; no names runs them all) |
-   | CI, before a release | Everything, plus `cargo test --doc` (nextest skips doctests); lithium-production also runs every e2e script in Chrome (lithium-e2e) and releases nothing unless they all pass |
-
-   Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
-5. **Disk space**: builds and caches only grow (Cargo never deletes a stale build). Keep them trimmed with `pnpm clean`: see **Disk space** under Housekeeping.
+4. **Commands** for the checks (WORKFLOW.md says when each runs). `test:related` and `test:full` don't exist here yet: choose the related tests by hand, with WORKFLOW.md's table.
+   - Lint and types: `cargo fmt --check && cargo clippy --all-targets -- -D warnings`, `pnpm typecheck`.
+   - Server tests: `cargo nextest run` (`cargo install cargo-nextest --locked`); one area: `cargo nextest run -E 'test(/^search::/)'` (a test module of `tests/it/`, or a `src/` module). Integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
+   - JS tests: `pnpm test`; one file: `pnpm --filter web exec vitest run <file>`.
+   - e2e, when the UI changed (Chrome only): `cd apps/web && node tests/e2e/run.mjs <script>…` (it builds the UI and a prepared server once, under `E2E_HOME`, and gives each script a fresh copy; no names runs them all).
 
 ## Housekeeping (servers, apps, builds)
 Several sessions share one Mac: what one leaves running slows everyone's servers and tests.
