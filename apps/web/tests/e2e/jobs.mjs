@@ -60,8 +60,13 @@ async function run(name) {
   await recent.getByText(/Cancelled after/).first().waitFor({ timeout: 30_000 })
 
   step('resumed, it goes on')
-  await queuePaused()
-  await job.getByRole('button', { name: 'Resume' }).click()
+  // The small queue can end on the item under way as it's paused (or the pause meet the run just cancelled): queued again.
+  const resume = job.getByRole('button', { name: 'Resume' })
+  for (let i = 0; i < 5 && !(await resume.isVisible()); i++) {
+    await queuePaused()
+    await resume.waitFor({ timeout: 5000 }).catch(() => {})
+  }
+  await resume.click()
   await job.getByText(/^Paused/).waitFor({ state: 'detached', timeout: 30_000 })
 
   step('a film playing holds file reading back: Playing now names it, and the waiting job says so')

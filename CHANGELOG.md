@@ -20,6 +20,9 @@ Playback, start to end: this release is about films that play without a stop.
 - **Updates wait for whoever is watching:** About says who, and an admin can still choose "Update now". A film already converted plays on through a restart.
 - **A NAS that drops off for a moment no longer ends the film early:** the server waits for it, up to 3 minutes, and goes on from the same spot.
 
+### Fixed
+- **The heart always counts:** pressed right after a page opened, it could do nothing.
+
 ## 0.9.12 — 2026-12-27
 
 ### Downloads

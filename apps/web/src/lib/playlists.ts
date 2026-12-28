@@ -54,15 +54,23 @@ type Builtin = Schemas['BuiltinPlaylist']
 export const builtins = createStore<Record<string, Partial<Record<BuiltinKind, Builtin>>>>({})
 
 export function loadBuiltins(server: string) {
-  for (const kind of ['favorites', 'later'] as const) {
-    unwrap(api(server).GET('/api/v1/playlists/builtin/{kind}', { params: { path: { kind } } }))
-      .then((found) => {
-        builtins.set((all) => ({ ...all, [server]: { ...all[server], [kind]: found } }))
-        // Just made: the list loaded before it doesn't have it yet.
-        if (!playlists.get()[server]?.some((p) => p.id === found.id)) loadPlaylists(server)
-      })
-      .catch(() => {})
+  for (const kind of ['favorites', 'later'] as const) loadBuiltin(server, kind).catch(() => {})
+}
+
+let asked = 0
+/** Per server and kind, which request the list shown came from: an older one answered late changes nothing. */
+const shownFrom = new Map<string, number>()
+async function loadBuiltin(server: string, kind: BuiltinKind): Promise<Builtin> {
+  const turn = ++asked
+  const found = await unwrap(api(server).GET('/api/v1/playlists/builtin/{kind}', { params: { path: { kind } } }))
+  const key = `${server} ${kind}`
+  if (turn > (shownFrom.get(key) ?? 0)) {
+    shownFrom.set(key, turn)
+    builtins.set((all) => ({ ...all, [server]: { ...all[server], [kind]: found } }))
+    // Just made: the list loaded before it doesn't have it yet.
+    if (!playlists.get()[server]?.some((p) => p.id === found.id)) loadPlaylists(server)
   }
+  return found
 }
 
 /** The entry of `item` in the person's Favorites or Later on `server`, if it's there. */
@@ -70,9 +78,9 @@ export const builtinEntry = (server: string, kind: BuiltinKind, item: number) =>
 
 /** Adds `item` to Favorites or Later, or takes it out when it's there. */
 export async function toggleBuiltin(server: string, kind: BuiltinKind, item: number) {
-  const playlist = builtins.get()[server]?.[kind]
-  if (!playlist) return
-  const entry = builtinEntry(server, kind, item)
+  // Pressed before the list came (a slow server, a page just opened): it's asked for first.
+  const playlist = builtins.get()[server]?.[kind] ?? (await loadBuiltin(server, kind))
+  const entry = playlist.entries.find((e) => e.item_id === item)
   const path = { params: { path: { id: playlist.id } } }
   await unwrap(
     entry
