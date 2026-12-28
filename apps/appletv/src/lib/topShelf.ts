@@ -1,4 +1,4 @@
-import { absolute, type RecentRow, titleRef } from '@lithium/core'
+import { absolute, type RecentRow, splitThumbhash, titleRef } from '@lithium/core'
 import type { ServerEntry } from './servers'
 
 /** The Top Shelf's titles: how many, and the poster width fetched (tvOS draws them about 400 points wide, at 2×). */
@@ -15,7 +15,7 @@ export function shelfItems(rows: RecentRow[], servers: Pick<ServerEntry, 'key' |
   return rows
     .flatMap(({ server, item }) => {
       const at = servers.find((s) => s.key === server)
-      const poster = item.poster_url
+      const { url: poster } = splitThumbhash(item.poster_url)
       if (!at || !poster || !SHELF_KINDS.includes(item.kind)) return []
       const provider = /^https?:\/\//.test(poster)
       const headers: Record<string, string> = { Accept: 'image/jpeg,image/*' }

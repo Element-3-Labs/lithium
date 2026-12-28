@@ -21,6 +21,7 @@ export const projects = {
   lofty: { name: 'Lofty', url: 'https://github.com/Serial-ATA/lofty-rs', license: 'MIT or Apache 2.0', does: 'Reads music tags.' },
   image: { name: 'image', url: 'https://github.com/image-rs/image', license: 'MIT or Apache 2.0', does: 'Resizes posters and artwork.' },
   hlsjs: { name: 'hls.js', url: 'https://github.com/video-dev/hls.js', license: 'Apache 2.0', does: 'Plays streams in web browsers.' },
+  thumbhash: { name: 'ThumbHash', url: 'https://evanw.github.io/thumbhash/', license: 'MIT', does: 'The blurred copy of a picture shown while it loads.' },
   quickXml: { name: 'quick-xml', url: 'https://github.com/tafia/quick-xml', license: 'MIT', does: 'Reads NFO files and indexer feeds, and speaks DLNA.' },
   librqbit: { name: 'librqbit', url: 'https://github.com/ikatson/rqbit', license: 'Apache 2.0', does: 'The BitTorrent engine of the built-in download client.' },
   iroh: { name: 'iroh', url: 'https://www.iroh.computer/', license: 'MIT or Apache 2.0', does: 'Direct, encrypted connections between servers, at home or away.' },
@@ -54,7 +55,7 @@ export const projectIds = Object.keys(projects) as [ProjectId, ...ProjectId[]]
 /** The Credits page's sections. Every project is in one. */
 export const projectGroups: { title: string; ids: ProjectId[] }[] = [
   { title: 'The server', ids: ['rust', 'tokio', 'axum', 'hyper', 'reqwest', 'sqlite', 'sqlx', 'utoipa', 'notify', 'rustCrypto', 'dalek', 'sysinfo'] },
-  { title: 'Media and playback', ids: ['ffmpeg', 'openh264', 'libwebp', 'lofty', 'image', 'hlsjs', 'quickXml'] },
+  { title: 'Media and playback', ids: ['ffmpeg', 'openh264', 'libwebp', 'lofty', 'image', 'thumbhash', 'hlsjs', 'quickXml'] },
   { title: 'Downloads and networking', ids: ['librqbit', 'iroh', 'mdns', 'smb2', 'lettre', 'whatsappRust', 'igdNext', 'hickory'] },
   { title: 'Backups', ids: ['zip', 'rustyS3', 'russh'] },
   { title: 'The apps', ids: ['react', 'reactRouter', 'tailwind', 'shadcn', 'radix', 'lucide', 'sonner', 'spaceGrotesk', 'vite', 'tauri', 'capacitor', 'reactNativeTvos', 'expo'] },

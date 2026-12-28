@@ -19,6 +19,10 @@ describe('shelfItems', () => {
     })
   })
 
+  it('asks for the poster without its ThumbHash', () => {
+    expect(shelfItems([row(1, 'movie', '/api/v1/items/1/images/poster?v=3&h=3OcRJYB4')], servers)[0]!.image).toBe('http://10.0.0.2:8730/api/v1/items/1/images/poster?v=3&width=800')
+  })
+
   it("sends no token with a provider's poster, and skips a server it doesn't know", () => {
     const tmdb = row(5, 'movie', 'https://image.tmdb.org/t/p/w500/x.jpg')
     expect(shelfItems([tmdb], servers)[0]!.headers).toEqual({ Accept: 'image/jpeg,image/*' })

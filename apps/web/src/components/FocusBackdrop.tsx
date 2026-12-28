@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { splitThumbhash } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
 import { ServerImg } from '@/lib/image'
 import { cn } from '@/lib/utils'
@@ -44,7 +45,8 @@ export default function FocusBackdrop({
   const source = item?.backdrop_url ?? item?.poster_url
   const url = image ?? source ?? null
   // Two servers can use the same path for different images.
-  const id = url ? `${server ?? ''} ${url}` : null
+  const { url: address, hash } = splitThumbhash(url)
+  const id = url ? `${server ?? ''} ${address}` : null
   // One layer per image, each keeping its element and its loaded picture. The one showing stays
   // until the next has loaded, then they cross-fade: never a gap, never a picture loaded again.
   const [layers, setLayers] = useState<Layer[]>(() => (url && id ? [{ id, url, server }] : []))
@@ -67,8 +69,8 @@ export default function FocusBackdrop({
     }, FADE_MS + 50)
     return () => clearTimeout(timer)
   }, [settled, id])
-  // Until then the one shown last stays.
-  const showing = settled ? id : lastShown.current
+  // Until then the one shown last stays; with none, the new one's blur shows (ServerImg).
+  const showing = settled ? id : (lastShown.current ?? (hash ? id : null))
 
   return (
     <div data-backdrop={isFallback ? 'fallback' : 'page'} className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">

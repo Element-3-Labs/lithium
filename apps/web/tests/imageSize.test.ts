@@ -20,6 +20,9 @@ describe('sizedSrc', () => {
     expect(sizedSrc('/api/v1/items/1/images/poster?v=3', 48, 2)).toBe('/api/v1/items/1/images/poster?v=3&width=96')
     expect(sizedSrc('/api/v1/items/1/images/poster?v=3&width=640', 48, 1)).toBe('/api/v1/items/1/images/poster?v=3&width=48')
   })
+  it('leaves the ThumbHash out', () => {
+    expect(sizedSrc('/api/v1/items/1/images/poster?v=3&h=3OcRJYB4', 48, 2)).toBe('/api/v1/items/1/images/poster?v=3&width=96')
+  })
   it('adds a query to a URL without one', () => {
     expect(sizedSrc('/api/v1/people/4/photo', 96, 1)).toBe('/api/v1/people/4/photo?width=96')
     expect(sizedSrc('https://srv.example/api/v1/users/1/avatar?v=2', 20, 2)).toBe('https://srv.example/api/v1/users/1/avatar?v=2&width=48')

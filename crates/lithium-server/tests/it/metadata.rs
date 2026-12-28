@@ -2831,6 +2831,77 @@ async fn pictures_are_made_ahead_and_counted() {
     }
 }
 
+/// The average colour of the ThumbHash in a picture's URL (`h`), if it has one.
+fn url_hash(url: &Value) -> Option<(f32, f32, f32)> {
+    use base64::Engine;
+    let (_, hash) = url.as_str()?.split_once("&h=")?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(hash)
+        .unwrap();
+    let (r, g, b, _) = thumbhash::thumb_hash_to_average_rgba(&bytes).unwrap();
+    Some((r, g, b))
+}
+
+#[tokio::test]
+async fn pictures_carry_their_thumbhash_until_they_change() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let movie_dir = media.path().join("Alien (1979)");
+    std::fs::create_dir_all(&movie_dir).unwrap();
+    std::fs::write(movie_dir.join("Alien (1979).mkv"), "").unwrap();
+    std::fs::write(movie_dir.join("poster.jpg"), png_bytes(600, 900, 10)).unwrap();
+    std::fs::write(movie_dir.join("fanart.jpg"), png_bytes(1280, 720, 250)).unwrap();
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    assert!(url_hash(&f.top(id).await[0]["poster_url"]).is_none());
+    lithium_server::library::pictures::pass(&f.state)
+        .await
+        .unwrap();
+
+    // Each picture's own colours, in its URL, which still serves it.
+    let movie = f.top(id).await[0].clone();
+    let (r, _, b) = url_hash(&movie["poster_url"]).expect("a poster's hash");
+    assert!(r < 0.2 && b > 0.5, "a blue poster: {r} {b}");
+    let (r, _, b) = url_hash(&movie["backdrop_url"]).expect("a backdrop's hash");
+    assert!(r > 0.8 && b > 0.5, "a pink backdrop: {r} {b}");
+    let url = movie["poster_url"].as_str().unwrap();
+    let response = call(&f.app, Method::GET, url, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // Another picture in its place: the old one's hash is gone at once.
+    sqlx::query("UPDATE items SET local_mtime = local_mtime + 1")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let movie = f.top(id).await[0].clone();
+    assert!(url_hash(&movie["poster_url"]).is_none(), "{movie}");
+    assert!(url_hash(&movie["backdrop_url"]).is_none(), "{movie}");
+
+    // Served without one (as a picture the library doesn't store): made then.
+    let url = movie["poster_url"].as_str().unwrap();
+    call(&f.app, Method::GET, url, Some(&f.token), None).await;
+    for _ in 0..100 {
+        if url_hash(&f.top(id).await[0]["poster_url"]).is_some() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no hash after the picture was served");
+}
+
 #[tokio::test]
 async fn titles_with_a_poster_always_get_their_colors() {
     let f = fixture().await;

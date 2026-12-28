@@ -1,4 +1,4 @@
-import { absolute } from '@lithium/core'
+import { absolute, splitThumbhash } from '@lithium/core'
 import { Image, type ImageStyle } from 'expo-image'
 import { useEffect, useRef, useState } from 'react'
 import { PixelRatio, type StyleProp } from 'react-native'
@@ -13,10 +13,12 @@ const RETRIES = 2
  * An image from the server, which needs the session token (sent as a header, never in the URL).
  * `width` is the width it's drawn at (points): it's fetched at that × the screen's scale (capped at 2),
  * as WebP (tvOS 14+ reads it). `transition` cross-fades a new image over the one shown, once loaded.
+ * Until the first one has loaded, its ThumbHash shows, when `path` carries one.
  * A provider's image (an `https://` URL) goes without the token. A failed load is tried again, twice.
  */
-export function AuthImage({ path, width, style, transition, blurRadius, accessibilityLabel }: { path: string | null; width: number; style: StyleProp<ImageStyle>; transition?: number; blurRadius?: number; accessibilityLabel?: string }) {
+export function AuthImage({ path: given, width, style, transition, blurRadius, accessibilityLabel }: { path: string | null; width: number; style: StyleProp<ImageStyle>; transition?: number; blurRadius?: number; accessibilityLabel?: string }) {
   const { server, token } = useSession()
+  const { url: path, hash } = splitThumbhash(given)
   const [attempt, setAttempt] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => {
@@ -38,6 +40,8 @@ export function AuthImage({ path, width, style, transition, blurRadius, accessib
     <Image
       key={attempt}
       source={source}
+      placeholder={hash ? { thumbhash: hash } : null}
+      placeholderContentFit="cover"
       style={style}
       contentFit="cover"
       transition={transition}
