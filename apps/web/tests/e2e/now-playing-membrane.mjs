@@ -1,7 +1,8 @@
 // The full player's cover moving with the bass ("React to the music"): its switch at the cover's
 // bottom right shows on hover and on keyboard focus; on, the cover pushes out with the bass and the
 // song plays on without a gap, through Web Audio; paused, the cover rests; kept after a reload; the
-// equalizer still applies alongside it.
+// equalizer still applies alongside it. Once nothing plays, the page's audio sleeps (left running in a
+// window macOS freezes, it would silence every song after), and Play wakes it.
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/now-playing-membrane.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY).
 import { chromium, webkit } from 'playwright-core'
@@ -19,6 +20,13 @@ async function run(name) {
   // Counts the elements routed into Web Audio.
   await context.addInitScript(() => {
     window.__routed = 0
+    window.__contexts = []
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) {
+        super(...args)
+        window.__contexts.push(this)
+      }
+    }
     const create = AudioContext.prototype.createMediaElementSource
     AudioContext.prototype.createMediaElementSource = function (element) {
       window.__routed++
@@ -88,6 +96,18 @@ async function run(name) {
   step('paused: the cover eases back to rest')
   await player.getByRole('button', { name: /^Pause / }).click()
   await page.waitForFunction(() => document.querySelector('.will-change-transform')?.style.transform === '', null, { timeout: 3000 })
+
+  step('nothing plays: every audio context sleeps, the navigation tick’s too; Play wakes the song’s, and the cover moves')
+  const awake = () => page.evaluate(() => window.__contexts.filter((c) => c.state === 'running').length)
+  if ((await awake()) < 1) throw new Error('no audio context was running just after the pause')
+  await page.keyboard.press('ArrowRight')
+  await page.waitForFunction(() => window.__contexts.every((c) => c.state !== 'running'), null, { timeout: 45000 })
+  await player.getByRole('button', { name: /^Play / }).click()
+  await page.waitForFunction(() => window.__contexts.some((c) => c.state === 'running'), null, { timeout: 2000 })
+  await page.waitForFunction(() => /scale\(/.test(document.querySelector('.will-change-transform')?.style.transform ?? ''), null, { timeout: 5000 })
+  await page.waitForTimeout(7000)
+  if ((await awake()) < 1) throw new Error('the audio slept while a song plays')
+  await player.getByRole('button', { name: /^Pause / }).click()
 
   step('the keyboard reaches the switch: it shows, and Space turns it off and on')
   await page.mouse.move(5, 500)

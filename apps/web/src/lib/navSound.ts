@@ -43,6 +43,13 @@ function blip(audio: AudioContext) {
   tone.stop(at + 0.06)
 }
 
+/**
+ * How long after the last tick its context is suspended: left running in a hidden window that macOS
+ * freezes, it would silence the music too (see `restSoon` in `equalizer`).
+ */
+const REST_MS = 30_000
+let restTimer: ReturnType<typeof setTimeout> | undefined
+
 /** The tick: a short, quiet blip made on the spot (no file to load); at most one every 30 ms. */
 export function tick() {
   if (!navSound.get() || typeof AudioContext === 'undefined') return
@@ -51,6 +58,8 @@ export function tick() {
   last = now
   try {
     const audio = (context ??= new AudioContext())
+    clearTimeout(restTimer)
+    restTimer = setTimeout(() => void audio.suspend().catch(() => {}), REST_MS)
     if (audio.state === 'running') return blip(audio)
     // Suspended or interrupted (WebKit): its clock is stopped, so wait for it, and drop the tick if it's slow.
     void audio.resume().then(
