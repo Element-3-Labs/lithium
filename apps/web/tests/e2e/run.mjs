@@ -84,7 +84,16 @@ const SCRIPTS = {
   'server-update': {
     servers: ['golden'],
     serverEnv: updateRelease,
-    env: () => ({ RELEASES_PORT: new URL(standIn).port, UPDATE_DIR: updateDir }),
+    env: (c) => ({ RELEASES_PORT: new URL(standIn).port, UPDATE_DIR: updateDir, FILM: `s-${c.key}-${c.film}` }),
+    // Rita sees the films, and watches one while the server updates.
+    before: async (c) => {
+      const api = await session(c.urls[0])
+      const rita = (await api.get('/users')).find((u) => u.username === 'rita')
+      await api.put(`/users/${rita.id}/libraries`, { library_ids: (await api.get('/libraries')).map((l) => l.id) })
+      const found = await api.get('/search?q=Night%20Sky')
+      c.film = (found.items ?? found).find((i) => i.kind === 'movie').id
+      c.key = (await (await fetch(`${c.urls[0]}/api/v1/health`)).json()).public_key
+    },
     after: () => rmSync(updateDir, { recursive: true, force: true }),
   },
   'activity-log': { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
@@ -423,8 +432,10 @@ const SCRIPTS = {
   // Its segment requests are held unanswered by the script (a proxy that lost them).
   'playback-stuck': benchServer,
   'player-waits': benchServer,
+  'subtitles-ahead': golden1,
   // The tvOS simulator build (see appletv); no Appium: signed in through the app's test defaults.
   'appletv-read-ahead': { ...benchServer, skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : undefined, env: () => ({ APPLETV_APP: appletvApp }) },
+  'appletv-steady': { ...benchServer, skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : undefined, env: () => ({ APPLETV_APP: appletvApp }) },
   'home-address': { ...golden1, app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'video-skip': {
     servers: ['golden'],

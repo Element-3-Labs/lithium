@@ -195,7 +195,18 @@ for (const name of browsers) {
       } else await page.locator('main').getByRole('button', { name: /^(Play|Resume)\b/ }).first().click()
       await page.waitForFunction(() => window.__bench.samples.some((x) => !x.none && !x.paused && x.time > 0.3), null, { timeout: 60_000 })
       const started = await page.evaluate(() => window.__bench.samples.find((x) => !x.none && !x.paused && x.time > 0.3).t)
-      const result = (await s.run({ page, net, sessions })) ?? {}
+      // Where the film is, twice a second: it never moves faster than time (a stream opened again and joined further on).
+      let jumped = null
+      let was = null
+      const position = async () => Number(await page.evaluate(() => document.querySelector('input[aria-label="Position"], [aria-label="Position"] input')?.value ?? NaN).catch(() => NaN))
+      const follow = setInterval(async () => {
+        const at = await position()
+        const t = Date.now()
+        if (!Number.isFinite(at)) return
+        if (was && at - was.at > (t - was.t) / 1000 + 5) jumped ??= `the film jumped from ${Math.round(was.at)} to ${Math.round(at)} s`
+        was = { at, t }
+      }, 500)
+      const result = (await s.run({ page, net, sessions }).finally(() => clearInterval(follow))) ?? {}
       const back = result.back ?? started
       const recoverySeconds = await recovery(page, back, 60_000)
       const samples = await samplesSince(page, started)
@@ -207,16 +218,17 @@ for (const name of browsers) {
       // Leaving the player saves the position.
       await page.keyboard.press('Escape')
       await sleep(1500)
-      const position = (await api('GET', `/items/${film.id}`)).position
+      const saved = (await api('GET', `/items/${film.id}`)).position
       row = {
         ...row,
         firstFrameSeconds: Math.round((started - clicked) / 100) / 10,
         ...m,
         recoverySeconds,
         sessions: opens,
-        progressSaved: Math.abs(position - last) <= 15,
+        progressSaved: Math.abs(saved - last) <= 15,
       }
       row.failures = s.bar(m, { ...row, tail }).filter(Boolean)
+      if (s.name !== 'seek storm' && jumped) row.failures.push(jumped)
       if (errors.length) row.failures.push(`page errors: ${errors.slice(0, 2).join(' | ')}`)
     } catch (e) {
       row.failures.push(`did not run: ${e.message.split('\n')[0]}`)

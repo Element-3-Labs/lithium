@@ -128,6 +128,7 @@ public class NativePlayerPlugin extends Plugin {
         out.put("ended", data != null && data.getBooleanExtra(PlayerActivity.RESULT_ENDED, false));
         String error = data != null ? data.getStringExtra(PlayerActivity.RESULT_ERROR) : null;
         if (error != null) out.put("error", error);
+        out.put("lost", data != null && data.getBooleanExtra(PlayerActivity.RESULT_LOST, false));
         call.resolve(out);
     }
 }

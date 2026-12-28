@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import UIKit
 
 // The same file is in apps/ios/ios/App/App/ReadAhead.swift (the iPhone app): change both.
 
@@ -13,6 +14,11 @@ import Network
  * playlists' relative segment URLs resolve here with no rewriting. Playlists pass through (a growing
  * one changes); `init.mp4` and the segments come from the cache, or from the server once (stored).
  * When AVPlayer asks for a segment, the ones after it are loaded in order, two at a time.
+ *
+ * The system closes the listening socket of an app put away, without a word to it: whether it still
+ * answers is checked when the app comes back and before each film, and it listens again on the same
+ * port, so what was playing goes on. It may also delete files of the cache folder when it wants the
+ * room, while a film plays: a file gone is loaded again from the server.
  */
 final class ReadAhead {
   static let shared = ReadAhead()
@@ -30,6 +36,8 @@ final class ReadAhead {
   private var listener: NWListener?
   private var port: UInt16 = 0
   private var streams: [String: Stream] = [:]
+  /** One check or start at a time. */
+  private let starting = NSLock()
   private let root: URL
   private let http: URLSession
 
@@ -41,50 +49,113 @@ final class ReadAhead {
     http = URLSession(configuration: config)
     // What a crash or a kill left behind.
     try? FileManager.default.removeItem(at: root)
+    NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil) { [weak self] _ in
+      DispatchQueue.global(qos: .userInitiated).async { _ = self?.start() }
+    }
   }
 
-  /** The port it listens on, starting it the first time; 0 if it can't listen. */
+  /**
+   * The port it listens on, and answers on: started the first time, and again when it no longer
+   * answers; 0 if it can't listen. Takes milliseconds; not to be called on the main thread.
+   */
   func start() -> UInt16 {
+    starting.lock()
+    defer { starting.unlock() }
+    let current = queue.sync { port }
+    if current != 0, answers(current) { return current }
+    // The same port when it's free: the player's addresses stay good.
+    if current != 0 {
+      let again = listen(on: current)
+      if again != 0 { return again }
+    }
+    return listen(on: 0)
+  }
+
+  /** Whether the cache answers on `port` (a second at most). */
+  private func answers(_ port: UInt16) -> Bool {
+    guard let url = URL(string: "http://127.0.0.1:\(port)/ping") else { return false }
+    var request = URLRequest(url: url)
+    request.timeoutInterval = 1
+    let done = DispatchSemaphore(value: 0)
+    var ok = false
+    let task = http.dataTask(with: request) { _, response, _ in
+      ok = (response as? HTTPURLResponse)?.statusCode == 204
+      done.signal()
+    }
+    task.resume()
+    if done.wait(timeout: .now() + 1.5) == .timedOut {
+      task.cancel()
+      return false
+    }
+    return ok
+  }
+
+  /** Listens on `wanted` (0: any free port), in place of the listener before; the port, 0 if it can't. */
+  private func listen(on wanted: UInt16) -> UInt16 {
+    let closed = DispatchSemaphore(value: 0)
+    let had = queue.sync { () -> Bool in
+      port = 0
+      guard let old = listener else { return false }
+      listener = nil
+      old.stateUpdateHandler = { state in
+        if case .cancelled = state { closed.signal() }
+      }
+      old.cancel()
+      return true
+    }
+    // Its port is free once it's closed.
+    if had { _ = closed.wait(timeout: .now() + 1) }
     let ready = DispatchSemaphore(value: 0)
-    var result: UInt16 = 0
     queue.async {
-      if self.port != 0 {
-        result = self.port
+      let params = NWParameters.tcp
+      params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: wanted) ?? .any)
+      params.allowLocalEndpointReuse = true
+      guard let made = try? NWListener(using: params) else {
         ready.signal()
         return
       }
-      do {
-        let params = NWParameters.tcp
-        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: "127.0.0.1", port: .any)
-        params.allowLocalEndpointReuse = true
-        let listener = try NWListener(using: params)
-        listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
-        listener.stateUpdateHandler = { state in
-          switch state {
-          case .ready:
-            self.port = listener.port?.rawValue ?? 0
-            result = self.port
-            ready.signal()
-          case .failed, .cancelled:
-            self.port = 0
-            self.listener = nil
-            ready.signal()
-          default: break
-          }
+      made.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+      made.stateUpdateHandler = { [weak self, weak made] state in
+        guard let self, let made, self.listener === made else { return }
+        switch state {
+        case .ready:
+          self.port = made.port?.rawValue ?? 0
+          ready.signal()
+        case .failed, .cancelled:
+          self.port = 0
+          self.listener = nil
+          made.cancel()
+          ready.signal()
+        default: break
         }
-        self.listener = listener
-        listener.start(queue: self.queue)
-      } catch {
-        ready.signal()
       }
+      self.listener = made
+      made.start(queue: self.queue)
     }
-    _ = ready.wait(timeout: .now() + 3)
-    return result
+    _ = ready.wait(timeout: .now() + 2)
+    return queue.sync { port }
   }
 
   /** Seconds held, in order, past `position` (seconds in the stream). */
   func held(session: String, position: Double) -> Double {
     queue.sync { streams[session]?.held(from: position) ?? 0 }
+  }
+
+  /**
+   * What the server said of that session's stream: `gone`, it no longer has it (restarted, or the
+   * session ended): what's held still plays, the rest needs a new one; `ended`, all of it is
+   * converted and AVPlayer knows its whole length: seeks stay in it.
+   */
+  func state(session: String) -> (gone: Bool, ended: Bool) {
+    queue.sync { (streams[session]?.gone ?? false, streams[session]?.ended ?? false) }
+  }
+
+  /** For the server's log, when the player waits: the times that session's player got no file, and the seconds since it last asked for one. */
+  func answers(session: String) -> (failed: Int, idle: Double) {
+    queue.sync {
+      guard let stream = streams[session] else { return (0, 0) }
+      return (stream.failed, Date().timeIntervalSince(stream.askedAt))
+    }
   }
 
   /** The player closed: that session's downloads stop and its files go. */
@@ -124,6 +195,9 @@ final class ReadAhead {
     if parts.first == "OPTIONS" {
       return respond(connection, status: 204, body: Data(), type: "text/plain", head: true, extra: "Access-Control-Allow-Methods: GET, HEAD\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Max-Age: 86400\r\n")
     }
+    if parts.count >= 2, parts[1] == "/ping" {
+      return respond(connection, status: 204, body: Data(), type: "text/plain", head: true)
+    }
     guard parts.count >= 2, parts[0] == "GET" || parts[0] == "HEAD", let target = ReadAhead.upstream(String(parts[1])) else {
       return respond(connection, status: 400, body: Data(), type: "text/plain", head: false)
     }
@@ -141,17 +215,24 @@ final class ReadAhead {
       fetch(target.url) { result in
         switch result {
         case .success(let (data, type)):
-          stream.learn(playlist: String(decoding: data, as: UTF8.self))
+          stream.learn(playlist: data)
           self.respond(connection, status: 200, body: data, type: type ?? "application/vnd.apple.mpegurl", head: headOnly)
         case .failure(let failure):
+          if ReadAhead.isGone(failure.status) { stream.gone = true }
+          // The one it had, so what's held plays on whatever the server says.
+          if let last = stream.playlist {
+            return self.respond(connection, status: 200, body: last, type: "application/vnd.apple.mpegurl", head: headOnly)
+          }
           self.respond(connection, status: failure.status, body: Data(), type: "text/plain", head: headOnly)
         }
       }
       return
     }
+    stream.askedAt = Date()
     stream.file(name) { file in
       guard let file, let data = try? Data(contentsOf: file, options: .mappedIfSafe) else {
-        return self.respond(connection, status: 502, body: Data(), type: "text/plain", head: headOnly)
+        stream.failed += 1
+        return self.respond(connection, status: stream.gone ? 404 : 502, body: Data(), type: "text/plain", head: headOnly)
       }
       let type = name.hasSuffix(".mp4") || name.hasSuffix(".m4s") ? "video/mp4" : "application/octet-stream"
       if let range, let slice = ReadAhead.slice(data.count, range) {
@@ -210,6 +291,9 @@ final class ReadAhead {
           let url = URL(string: origin + String(trimmed[slash...])) else { return nil }
     return (url, origin)
   }
+
+  /** The server answers, and no longer has it: asking again changes nothing. */
+  static func isGone(_ status: Int) -> Bool { status == 404 || status == 410 }
 
   /** `…/api/v1/playback/{session}/{name}` → (session, name). */
   static func sessionFile(_ url: URL) -> (String, String)? {
@@ -276,6 +360,15 @@ final class Stream {
   private var bytes = 0
   private var asked = 0
   private var closed = false
+  /** The server no longer has this session: nothing more is asked of it. */
+  var gone = false
+  /** Its playlist has its end: the conversion is finished. */
+  private(set) var ended = false
+  /** Files the player asked for and didn't get, and when it last asked for one. */
+  var failed = 0
+  var askedAt = Date()
+  /** The last playlist the server gave. */
+  private(set) var playlist: Data?
 
   init(dir: URL, base: URL, query: String?, http: URLSession, queue: DispatchQueue) {
     self.dir = dir
@@ -286,9 +379,12 @@ final class Stream {
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
   }
 
-  func learn(playlist: String) {
-    let segments = ReadAhead.segments(playlist)
+  func learn(playlist data: Data) {
+    let text = String(decoding: data, as: UTF8.self)
+    let segments = ReadAhead.segments(text)
     guard !segments.isEmpty else { return }
+    playlist = data
+    ended = text.contains("#EXT-X-ENDLIST")
     list = segments
     index = Dictionary(segments.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
     fill()
@@ -301,16 +397,30 @@ final class Stream {
       evict()
     }
     defer { fill() }
+    if stored[name] != nil, !exists(name) { forgetDeleted() }
     if stored[name] != nil { return done(dir.appendingPathComponent(name)) }
     if loading[name] != nil {
       loading[name]?.append(done)
       return
     }
+    if gone { return done(nil) }
     load(name, waiting: done)
+  }
+
+  private func exists(_ name: String) -> Bool { FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path) }
+
+  /** The system deleted files (it wanted the room): no longer counted as held, so they're loaded again. */
+  private func forgetDeleted() {
+    for (name, size) in stored where !exists(name) {
+      stored[name] = nil
+      bytes -= size
+    }
   }
 
   /** Seconds held in order from the segment holding `position`. */
   func held(from position: Double) -> Double {
+    forgetDeleted()
+    defer { fill() }
     var start = 0.0
     var total = 0.0
     var counting = false
@@ -335,7 +445,7 @@ final class Stream {
 
   /** The next segments, in order, until 10 minutes past the one asked or 1 GB are held. */
   private func fill() {
-    guard !closed, !list.isEmpty else { return }
+    guard !closed, !gone, !list.isEmpty else { return }
     var seconds = 0.0
     var next = asked
     while next < list.count, seconds < ReadAhead.aheadSeconds, bytes < ReadAhead.maxBytes, loading.count < ReadAhead.parallel {
@@ -367,10 +477,13 @@ final class Stream {
     components?.percentEncodedQuery = query
     guard let url = components?.url else { return finish(name, nil) }
     http.downloadTask(with: url) { temp, response, _ in
-      let ok = (response as? HTTPURLResponse)?.statusCode == 200
+      let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      let ok = status == 200
       let target = self.dir.appendingPathComponent(name)
       var size = 0
       if ok, let temp {
+        // The folder too may have been deleted.
+        try? FileManager.default.createDirectory(at: self.dir, withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: target)
         if (try? FileManager.default.moveItem(at: temp, to: target)) != nil {
           size = (try? FileManager.default.attributesOfItem(atPath: target.path)[.size] as? Int) ?? 0
@@ -382,6 +495,10 @@ final class Stream {
           self.stored[name] = size
           self.bytes += size
           return self.finish(name, target)
+        }
+        if ReadAhead.isGone(status) {
+          self.gone = true
+          return self.finish(name, nil)
         }
         // Tried again with growing waits (1, 2, 4, 8 s): about 15 s before AVPlayer hears of it.
         guard attempt < 4 else { return self.finish(name, nil) }

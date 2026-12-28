@@ -7,15 +7,27 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
  * loaded from the server. Elsewhere (browsers, desktop, TVs: hls.js keeps 10 minutes itself) the
  * stream plays from the server.
  */
-type Port = { start(): Promise<{ port: number }>; stop(options: { session: string }): Promise<void> }
+type Port = {
+  start(): Promise<{ port: number }>
+  state(options: { session: string; position: number }): Promise<{ gone: boolean; held: number }>
+  stop(options: { session: string }): Promise<void>
+}
 
 const plugin = typeof window !== 'undefined' && Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('ReadAhead') ? registerPlugin<Port>('ReadAhead') : null
-let port = 0
 // Started at once, so it listens before the first film.
-void plugin?.start().then((r) => (port = r.port), () => {})
+void plugin?.start().catch(() => {})
 
-/** A converted stream's URL through the cache in the iPhone app; anything else as it is. */
-export const readAheadUrl = (url: string) => throughCache(url, port)
+/**
+ * A converted stream's URL through the cache in the iPhone app; anything else as it is. The cache is
+ * asked each time whether it answers: iOS closes its socket while the app is away.
+ */
+export async function readAheadUrl(url: string): Promise<string> {
+  const port = await plugin?.start().then((r) => r.port, () => 0)
+  return throughCache(url, port ?? 0)
+}
+
+/** Whether the server no longer has the stream, and the seconds past `position` that still play; null without the cache. */
+export const streamState = async (session: string, position: number) => (await plugin?.state({ session, position }).catch(() => null)) ?? null
 
 /** The player closed: that session's cached segments go. */
 export const stopReadAhead = (session: string) => void plugin?.stop({ session }).catch(() => {})

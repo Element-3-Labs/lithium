@@ -22,3 +22,21 @@ export const offsetLabel = (ms: number) => `${ms > 0 ? '+' : ms < 0 ? '−' : ''
 /** The notice while a sync runs, and after it. */
 export const syncNotice = (syncing: boolean, outcome: { source: string; offset_ms: number } | null) =>
   syncing ? 'Syncing subtitles to the voices…' : !outcome ? null : outcome.source === 'unmatched' ? 'Couldn’t match the subtitles to the voices' : `Subtitles synced to the voices (${offsetLabel(outcome.offset_ms)})`
+
+/**
+ * A text subtitle's WebVTT, given to `show`. A track inside the video takes the server a while to
+ * read the first time: the cues around `at` (seconds in the file) then come first, and all of them
+ * after. `signal` stops it, on the server's connection too.
+ */
+export async function loadSubtitle(url: string, at: number, signal: AbortSignal, show: (vtt: string) => void) {
+  const first = await fetch(`${url}${url.includes('?') ? '&' : '?'}at=${Math.max(0, Math.floor(at))}`, { signal })
+  if (!first.ok) return
+  const text = await first.text()
+  if (signal.aborted) return
+  show(text)
+  if (!first.headers.get('x-lithium-partial')) return
+  const whole = await fetch(url, { signal })
+  if (!whole.ok) return
+  const all = await whole.text()
+  if (!signal.aborted) show(all)
+}

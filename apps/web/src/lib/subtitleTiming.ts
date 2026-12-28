@@ -50,9 +50,12 @@ export function useSubtitleTiming(server: string | undefined, session: string | 
     setOutcome(null)
     clearTimeout(save.current)
     if (!at) return
+    const abort = new AbortController()
     // A file (downloaded, or next to the video) may be made for another release: synced once.
     if (track?.external) void sync(false)
-    else void unwrap(api(server).GET('/api/v1/playback/{session}/subtitles/{name}/timing', { params: { path: at } })).then(setTiming, () => {})
+    // Stopped with the track: a request left behind holds one of the few connections to the server.
+    else void unwrap(api(server).GET('/api/v1/playback/{session}/subtitles/{name}/timing', { params: { path: at }, signal: abort.signal })).then((found) => !abort.signal.aborted && setTiming(found), () => {})
+    return () => abort.abort()
   }, [key])
 
   useEffect(() => {

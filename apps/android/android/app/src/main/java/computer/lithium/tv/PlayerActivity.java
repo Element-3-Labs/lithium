@@ -40,6 +40,8 @@ public class PlayerActivity extends AppCompatActivity {
     static final String RESULT_POSITION = "position";
     static final String RESULT_ENDED = "ended";
     static final String RESULT_ERROR = "error";
+    /** The error is the stream's (the server didn't answer, or no longer has it), not the video's: it can be opened again. */
+    static final String RESULT_LOST = "lost";
     private static final long REPORT_EVERY_MS = 10_000;
 
     /** Receives the position (seconds) while playing; set by the plugin. */
@@ -60,6 +62,7 @@ public class PlayerActivity extends AppCompatActivity {
     private double waitAhead;
     private boolean played;
     private boolean seeking;
+    private boolean lost;
 
     private ExoPlayer player;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -130,6 +133,8 @@ public class PlayerActivity extends AppCompatActivity {
 
             @Override
             public void onPlayerError(PlaybackException error) {
+                // Media3's I/O errors (2xxx): the connection, or the server's answer.
+                lost = error.errorCode >= PlaybackException.ERROR_CODE_IO_UNSPECIFIED && error.errorCode < PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED;
                 close(false, "This video couldn’t be played.");
             }
         });
@@ -199,6 +204,7 @@ public class PlayerActivity extends AppCompatActivity {
         result.putExtra(RESULT_POSITION, player != null ? player.getCurrentPosition() / 1000.0 : 0);
         result.putExtra(RESULT_ENDED, ended);
         if (error != null) result.putExtra(RESULT_ERROR, error);
+        result.putExtra(RESULT_LOST, lost);
         setResult(RESULT_OK, result);
         finish();
     }

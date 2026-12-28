@@ -19,6 +19,49 @@ export function retryDelay(attempt: number): number {
   return Math.min(30_000, 1000 * 2 ** Math.max(0, attempt))
 }
 
+/**
+ * The wait before opening the stream again, after `failed` streams in a row that never played: none
+ * the first time, then growing (one opened again every second never gets to play either).
+ */
+export const reopenDelay = (failed: number) => (failed > 0 ? retryDelay(failed - 1) : 0)
+/** Whether the next stream goes through the read-ahead cache: not after two in a row that never played (it may be the cache that fails). */
+export const cacheTrusted = (failed: number) => failed < 2
+
+/** Seconds held on the device from which a waiting player has no reason to wait: the fault is on the device. */
+const HELD_ENOUGH_S = 3
+/** Seconds a player waits for data that isn't on the device before the stream is opened again. */
+const WAIT_S = 8
+/**
+ * A player waiting for data, asked each second with the seconds `held` past the position: `player`
+ * when it doesn't play what the device has held for 3 s, `server` after 8 s in all, else null.
+ */
+export function waitWatch() {
+  let waited = 0
+  let ready = 0
+  return (held: number): 'player' | 'server' | null => {
+    waited++
+    ready = held > HELD_ENOUGH_S ? ready + 1 : 0
+    return ready >= STALL_MS / 1000 ? 'player' : waited >= WAIT_S ? 'server' : null
+  }
+}
+
+/** A clock that stands still this long while it should play is a wait, whatever the player says. */
+export const FROZEN_MS = 1500
+/**
+ * Whether a skip asked at `since`, from `from` to `to`, is done, with the player's clock at `t`.
+ * Until then the clock says where it was, and going by it would undo the skip if the stream is
+ * opened again meanwhile. Given up after 15 s.
+ */
+export function skipLanded(skip: { from: number; to: number; since: number }, t: number, now: number): boolean {
+  if (Math.abs(t - skip.to) <= 2 || now - skip.since > 15_000) return true
+  return t < skip.from - 1 || t > skip.from + 12
+}
+
+/** Seconds of a lost stream still held when a new one is opened: enough to have it ready before they run out. */
+export const REOPEN_HELD_S = 15
+/** The server no longer has the stream: whether to open a new one now, with `held` seconds that still play and `left` until the end. */
+export const reopenNow = (held: number, left: number) => held <= REOPEN_HELD_S && held < left - 2
+
 /** What to do with a failure while playing from the server. */
 export type Failure = 'network' | 'gone' | 'decode'
 /**
@@ -55,11 +98,12 @@ const ladder = qualities.map((q) => q.value)
  */
 export function lowerQuality(current: number | null, bitrate: number, measured: number): number | null | undefined {
   const playing = current ?? bitrate
-  // The best that fits in the measured speed with room to spare, else one step down.
-  const fits = measured > 0 ? ladder.filter((v): v is number => v != null && v * 1.3 <= measured && v < playing) : []
-  if (fits.length) return Math.max(...fits)
   const lower = ladder.filter((v): v is number => v != null && v < playing)
-  return lower.length ? Math.max(...lower) : undefined
+  if (!lower.length) return undefined
+  // Speed unknown: one step down. Known: the best that fits with room to spare, else the lowest.
+  if (measured <= 0) return Math.max(...lower)
+  const fits = lower.filter((v) => v * 1.3 <= measured)
+  return fits.length ? Math.max(...fits) : Math.min(...lower)
 }
 
 /** One step up from `current` when the measured speed carries it with room to spare; undefined otherwise. */

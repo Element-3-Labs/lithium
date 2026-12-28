@@ -28,28 +28,34 @@ export async function benchFilm(base) {
 /**
  * The stand-in, on a free port of 127.0.0.1. `bitrate`: a film's playback request asks for it (the
  * person's "Play with…" choice), so the server converts it. WebSockets (the app's live events) pass through.
+ * `state`: the segments `asked`; `holding` them all, or those from `limit` on; the sessions `opened`, and
+ * those `gone` (404, as after a restart); the positions the player `saved` (every 10 s of real play).
  */
 export async function standIn(base, { bitrate } = {}) {
   const target = new URL(base)
-  const state = { asked: [], holding: false, held: [] }
+  const state = { asked: [], holding: false, limit: Infinity, held: [], opened: [], gone: new Set(), saved: [] }
   const proxy = createServer(async (req, res) => {
     const segment = req.url.match(/\/seg(\d+)\.m4s/)
     if (segment) state.asked.push({ at: Date.now(), n: Number(segment[1]), by: req.headers['user-agent'] ?? '' })
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     let body = chunks.length ? Buffer.concat(chunks) : undefined
+    if (body && req.method === 'PUT' && /^\/api\/v1\/items\/\d+\/progress$/.test(req.url)) state.saved.push({ at: Date.now(), position: JSON.parse(body).position })
     if (bitrate && body && req.method === 'POST' && /^\/api\/v1\/files\/\d+\/playback$/.test(req.url)) body = JSON.stringify({ ...JSON.parse(body), max_bitrate: bitrate })
     const forward = async () => {
+      if (state.gone.has(req.url.match(/\/playback\/([^/?]+)/)?.[1])) return res.writeHead(404).end()
       try {
         const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => k !== 'content-length'))
         const upstream = await fetch(`${target.origin}${req.url}`, { method: req.method, headers: { ...headers, host: target.host }, body })
         res.writeHead(upstream.status, Object.fromEntries([...upstream.headers].filter(([k]) => !['content-encoding', 'transfer-encoding', 'connection', 'content-length'].includes(k))))
-        res.end(Buffer.from(await upstream.arrayBuffer()))
+        const answer = Buffer.from(await upstream.arrayBuffer())
+        if (upstream.ok && req.method === 'POST' && /^\/api\/v1\/files\/\d+\/playback$/.test(req.url)) state.opened.push(JSON.parse(answer).session_id)
+        res.end(answer)
       } catch {
         res.writeHead(502).end()
       }
     }
-    if (segment && state.holding) state.held.push(forward)
+    if (segment && (state.holding || Number(segment[1]) >= state.limit)) state.held.push(forward)
     else await forward()
   })
   proxy.on('upgrade', (req, socket, head) => {
@@ -75,17 +81,22 @@ export async function openApp(api, pick) {
   }
 }
 
-/**
- * The film plays (started by the caller) through the cache: loaded minutes ahead within a minute,
- * then 60 s of play while the server holds every segment, and no stall logged. `shot(name)` takes a screenshot.
- */
-export async function playsOnFromTheCache({ api, app, stand, shot }) {
-  // A report is the position at `at`: while not paused, it runs on from there.
+/** What the app reports: a report is the position at `at`; while not paused, it runs on from there. */
+export function watching(api, app) {
   const report = async () => (await api('GET', '/apps')).find((a) => a.id === app.id)?.report
   const position = async () => {
     const p = (await report())?.playing
     return p ? p.position + (p.paused ? 0 : (Date.now() - p.at) / 1000) : 0
   }
+  return { report, position }
+}
+
+/**
+ * The film plays (started by the caller) through the cache: loaded minutes ahead within a minute,
+ * then 60 s of play while the server holds every segment, and no stall logged. `shot(name)` takes a screenshot.
+ */
+export async function playsOnFromTheCache({ api, app, stand, shot }) {
+  const { report, position } = watching(api, app)
   for (let i = 0; (await position()) < 2; i++) {
     if (i > 60) {
       shot('not-started')

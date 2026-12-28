@@ -34,12 +34,21 @@ import {
   nextVideo,
   endWait,
   type Wait,
+  cacheTrusted,
+  failureKind,
+  loadSubtitle,
+  reopenDelay,
+  reopenNow,
+  waitWatch,
+  skipLanded,
+  FROZEN_MS,
+  REOPEN_HELD_S,
 } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { artOf, useArtwork, useFeatured } from '@/lib/artwork'
-import { ActivityIndicator, Pressable, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, useTVEventHandler, View } from 'react-native'
 import { Controls, IconButton } from '@/components/player/Controls'
 import { PauseOverlay, SkipBubble, SkipButton, Subtitles, UpNext } from '@/components/player/Overlays'
 import { PostPlay } from '@/components/player/PostPlay'
@@ -62,7 +71,7 @@ import { storage } from '@/lib/storage'
 import { addedSubtitle } from '@/lib/subtitles'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { Player } from '@/player/Player'
-import { held as cacheHeld, readAheadUrl, stopReadAhead } from '@/lib/readAhead'
+import { cacheAnswers, held as cacheHeld, readAheadUrl, startReadAhead, stopReadAhead, streamState } from '@/lib/readAhead'
 import { colors, px, space, type } from '@/theme'
 import { crossfade } from '@/lib/crossfade'
 import { fadeGain, handover } from '@/lib/videoFade'
@@ -103,6 +112,10 @@ function Play() {
   const [session, setSession] = useState<Schemas['PlaybackSession'] | null>(null)
   const sessionRef = useRef(session)
   sessionRef.current = session
+  /** What the player opens: the session's stream, through the read-ahead cache. Kept as it was opened. */
+  const [url, setUrl] = useState('')
+  const urlRef = useRef(url)
+  urlRef.current = url
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
   // The colours of what plays: its own, else those of the screen it was started from (an episode's show).
   const startedOn = useRef(useFeatured()).current
@@ -192,39 +205,71 @@ function Play() {
   /** The wait for data in progress, told to the server once it ends (the Logs page shows it); a seek asked since the last play. */
   const wait = useRef<Wait | null>(null)
   const seeking = useRef(false)
+  /** Streams opened in a row that never played (`reopenDelay`, `cacheTrusted`). */
+  const failedOpens = useRef(0)
+  /** The lost stream a new one was asked for: once each (opening takes longer than a tick of the clock). */
+  const replacing = useRef('')
+  /** Waits while the cache held what's next: after two, the stream comes from the server itself. */
+  const cacheWaits = useRef(0)
+  const recovering = useRef(false)
+  /** Bumped by every open: one that answers after a newer one (a seek meanwhile) closes its session. */
+  const opens = useRef(0)
   const seekRef = useRef<((seconds: number) => void) | null>(null)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pendingTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const held = useRef<ReturnType<typeof setInterval>>(undefined)
   /** The clock the player last said. */
   const lastTick = useRef(0)
+  /** When that clock last moved. */
+  const movedAt = useRef(0)
+  /** Waiting because the clock stood still, though the player never said it waits: over once it moves. */
+  const frozen = useRef(false)
+  /** A skip in the stream under way: until the player is there, its clock still says where it was. */
+  const skipping = useRef<{ from: number; to: number; since: number } | null>(null)
 
   // Before the stream says, the file's known length.
   const duration = session?.duration ?? detail?.length ?? 0
   const offset = session?.method === 'direct' ? 0 : (session?.start ?? 0)
 
   const start = useCallback(
-    async (at: number, audioStream: number | null): Promise<Schemas['PlaybackSession'] | null> => {
+    // `behind`: the stream before plays on (from the cache) until this one is there.
+    async (at: number, audioStream: number | null, behind = false): Promise<Schemas['PlaybackSession'] | null> => {
       // Reopened while waiting: that wait is told, with the session it waited on.
       if (wait.current) endOfWaitRef.current(true)
       setError('')
-      setLoading(true)
-      loadingRef.current = true
+      if (!behind) {
+        setLoading(true)
+        loadingRef.current = true
+      }
       const previous = sessionRef.current
+      const run = ++opens.current
       try {
         // Image subtitles are drawn in by the server: asked for at once when chosen before playing ("Play with…").
         const image = previous ? previous.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image : params.subimage === '1'
         const body = { capabilities: APPLE, start: at, audio_stream: audioStream, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
+        const listening = startReadAhead()
         const next = await unwrap(
           grant
             ? api.POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant } }, body })
             : api.POST('/api/v1/files/{id}/playback', { params: { path: { id: Number(params.file) } }, body }),
         )
+        await listening
+        if (run !== opens.current) {
+          if (server) void fetch(absolute(server, `/api/v1/playback/${next.session_id}`), { method: 'DELETE' }).catch(() => {})
+          return null
+        }
+        const stream = server ? absolute(server, next.url) : ''
+        setUrl(readAheadUrl(stream, next.method !== 'direct' && cacheTrusted(failedOpens.current + cacheWaits.current)))
+        skipping.current = null
+        frozen.current = false
         setSession(next)
+        setLoading(true)
+        loadingRef.current = true
         played.current = false
         // Read at once by a subtitle just added (`subtitleAdded`), before the next render.
         sessionRef.current = next
         setAudio(next.audio_stream ?? null)
+        // Playing on meanwhile, it's further than when this was asked: a second seen again, never one missed.
         setPosition(at)
         if (!previous) {
           // First open: the caster's or "Play with…"'s choice ('off' for none), else the person's subtitle preference (forced by default).
@@ -233,6 +278,7 @@ function Play() {
         }
         return next
       } catch (e) {
+        if (run !== opens.current) return null
         // Out of reach, timed out, or the server busy: tried again, with growing waits, for a while.
         trouble.current ||= Date.now()
         const status = e instanceof ApiError ? e.status : 0
@@ -240,7 +286,7 @@ function Play() {
           // Only a server out of reach for a while says so: a blip, or a busy server, shows the spinner.
           if (status === 0) outOfReach()
           clearTimeout(retryTimer.current)
-          retryTimer.current = setTimeout(() => void startRef.current(at, audioStream), retryDelay(attempts.current++))
+          retryTimer.current = setTimeout(() => void startRef.current(at, audioStream, behind), retryDelay(attempts.current++))
           return null
         }
         trouble.current = 0
@@ -251,7 +297,7 @@ function Play() {
         return null
       }
     },
-    [api, params.file, grant],
+    [api, params.file, grant, server],
   )
   const startRef = useRef(start)
   startRef.current = start
@@ -265,7 +311,9 @@ function Play() {
     const report = endWait(current, Date.now(), reopened)
     if (!report) return
     const url = absolute(server, `/api/v1/playback/${encodeURIComponent(session.session_id)}/waits`)
-    void fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(report) }).catch(() => {})
+    const send = (body: object) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    // A server older than the app refuses what the cache says.
+    void send({ ...report, ...cacheAnswers(session.session_id) }).then((r) => (r.status === 204 || r.status === 404 ? r : send(report))).catch(() => {})
   }
   const endOfWaitRef = useRef(endOfWait)
   endOfWaitRef.current = endOfWait
@@ -277,6 +325,7 @@ function Play() {
     trouble.current = 0
     unreachable.current = 0
     attempts.current = 0
+    failedOpens.current = 0
     setReconnecting(false)
   }
 
@@ -288,11 +337,20 @@ function Play() {
 
   /**
    * The player failed or waited too long: the server is checked; out of reach, it waits (growing
-   * waits) and checks again; reachable, a new session from where it was. An error only after
-   * `GIVE_UP_MS` without the server.
+   * waits) and checks again; reachable, a new session from where it was, at once or, when the last
+   * ones never played, after growing waits. An error only after `GIVE_UP_MS` without playing.
    */
   async function recover(message: string) {
-    if (!server) return
+    if (!server || recovering.current) return
+    recovering.current = true
+    try {
+      await reopen(server, message)
+    } finally {
+      recovering.current = false
+    }
+  }
+  async function reopen(server: string, message: string) {
+    const current = sessionRef.current
     clearTimeout(retryTimer.current)
     trouble.current ||= Date.now()
     if (Date.now() - trouble.current > GIVE_UP_MS) {
@@ -307,6 +365,8 @@ function Play() {
     const timer = setTimeout(() => abort.abort(), 5000)
     const reached = await fetch(absolute(server, '/api/v1/health'), { signal: abort.signal }).then((r) => r.ok, () => false)
     clearTimeout(timer)
+    // Opened anew meanwhile (a seek, another quality).
+    if (sessionRef.current !== current) return
     if (!reached) {
       // A stream opened again shows the spinner only; "Reconnecting…" only for a server out of reach.
       outOfReach()
@@ -314,19 +374,77 @@ function Play() {
       return
     }
     unreachable.current = 0
-    void start(positionRef.current, audioRef.current)
+    if (current && !played.current) failedOpens.current++
+    const delay = reopenDelay(failedOpens.current)
+    const again = () => startRef.current(positionRef.current, audioRef.current, played.current && !loadingRef.current)
+    if (delay) retryTimer.current = setTimeout(() => void again(), delay)
+    else await again()
   }
   const recoverRef = useRef(recover)
   recoverRef.current = recover
+  /** The server no longer has this stream: a new one, asked for once (then `reopen` and `start` try again on their own). */
+  function replace(session: string) {
+    if (replacing.current === session) return
+    replacing.current = session
+    void recoverRef.current('Lost the connection to the server.')
+  }
   const audioRef = useRef(audio)
   audioRef.current = audio
 
-  // Waiting for data long after playing started (AVPlayer waits on its own a while): the server is checked.
+  // Waiting for data after playing started: opened again after 3 s when the TV holds what's next (its
+  // player is stuck: waiting longer changes nothing), after 8 s when it doesn't, and at once when the
+  // server is known not to have the stream any more.
   useEffect(() => {
-    if (!loading || !played.current || paused) return
-    const wait = setTimeout(() => void recoverRef.current('Lost the connection to the server.'), 15_000)
-    return () => clearTimeout(wait)
+    if (!loading || !played.current || paused || !session) return
+    // The cache may be what doesn't answer: it listens again, on the same address.
+    void startReadAhead()
+    const lost = 'Lost the connection to the server.'
+    const watch = waitWatch()
+    const wait = setInterval(() => {
+      const stuck = watch(cacheHeld(session.session_id, positionRef.current - (session.method === 'direct' ? 0 : session.start)) ?? 0)
+      if (!stuck) return
+      clearInterval(wait)
+      if (stuck === 'player') cacheWaits.current++
+      void recoverRef.current(lost)
+    }, 1000)
+    const gone = setInterval(() => streamState(session.session_id).gone && replace(session.session_id), 500)
+    return () => {
+      clearInterval(wait)
+      clearInterval(gone)
+    }
   }, [loading, paused, session])
+
+  // A clock that stands still while it should play is a wait too: AVPlayer doesn't always say so (after a
+  // skip whose data never comes, the picture just stays), and nothing would open the stream again.
+  useEffect(() => {
+    if (paused || ended || !session) return
+    movedAt.current = Date.now()
+    const watch = setInterval(() => {
+      const atEnd = session.duration != null && positionRef.current >= session.duration - 2
+      if (!played.current || loadingRef.current || atEnd || handedSession.current || Date.now() - movedAt.current < FROZEN_MS) return
+      frozen.current = true
+      onLoadingRef.current(true)
+    }, 500)
+    return () => clearInterval(watch)
+  }, [paused, ended, session])
+
+  // Back in the app: the cache answers again (tvOS closed it), and a stream that ended meanwhile (unused,
+  // or the server restarted) is opened anew where it was, paused as it was left: Play then plays.
+  useEffect(() => {
+    const listening = AppState.addEventListener('change', (state) => {
+      const current = sessionRef.current
+      if (state !== 'active' || !current || !server) return
+      void (async () => {
+        await startReadAhead()
+        const stream = absolute(server, current.url)
+        const status = await fetch(stream, { method: 'HEAD' }).then((r) => r.status, () => 0)
+        if (sessionRef.current !== current) return
+        const moved = urlRef.current !== stream && urlRef.current !== readAheadUrl(stream, true)
+        if (moved || failureKind({ status }) === 'gone') void startRef.current(positionRef.current, audioRef.current)
+      })()
+    })
+    return () => listening.remove()
+  }, [server])
 
   // Paused, the session would end after a while unused: a light request keeps it while the player is open.
   useEffect(() => {
@@ -375,16 +493,10 @@ function Play() {
     // A new timing keeps the cues shown until the retimed ones come.
     if (!timing.version) setCues([])
     if (!track?.url || !server) return
-    let live = true
-    fetch(absolute(server, track.url) + (timing.version ? `?v=${timing.version}` : ''))
-      .then((r) => (r.ok ? r.text() : ''))
-      .then(
-        (text) => live && setCues(parseVtt(text)),
-        () => {},
-      )
-    return () => {
-      live = false
-    }
+    const abort = new AbortController()
+    const url = absolute(server, track.url) + (timing.version ? `?v=${timing.version}` : '')
+    loadSubtitle(url, positionRef.current, abort.signal, (text) => setCues(parseVtt(text))).catch(() => {})
+    return () => abort.abort()
   }, [track?.url, server, session?.session_id, timing.version])
 
   const report = useCallback(
@@ -441,6 +553,8 @@ function Play() {
       clearTimeout(pendingTimer.current)
       clearTimeout(retryTimer.current)
       clearInterval(held.current)
+      // One still opening closes its session when it answers.
+      opens.current++
     },
     [],
   )
@@ -461,17 +575,45 @@ function Play() {
     group.playing(!pausedRef.current)
     reveal()
   }
+  /** The player waits for data, or plays (again). */
+  function onLoading(waiting: boolean) {
+    // Playing again after a start or a wait shows the controls, as the web's `playing` event
+    // (not after a skip with them hidden).
+    if (!waiting && loadingRef.current && Date.now() > quietUntil.current) reveal()
+    if (waiting && !wait.current) {
+      const kind = seeking.current ? 'seek' : played.current ? 'stall' : 'start'
+      const at = positionRef.current - offset
+      wait.current = { since: Date.now(), kind, position: positionRef.current, ahead: Math.max(0, loaded - at), held: session ? cacheHeld(session.session_id, at) : null }
+    }
+    if (!waiting) {
+      frozen.current = false
+      played.current = true
+      seeking.current = false
+      endOfWait(false)
+    }
+    loadingRef.current = waiting
+    setLoading(waiting)
+    group.buffering(waiting)
+  }
+  const onLoadingRef = useRef(onLoading)
+  onLoadingRef.current = onLoading
   /**
-   * Seeks in the file: a file in place; a conversion (a growing playlist AVPlayer treats as live)
-   * restarts there. `quiet` leaves hidden controls hidden.
+   * Seeks in the file: a file, or a conversion that's finished, in place; one still under way (a
+   * growing playlist AVPlayer treats as live) restarts there. `quiet` leaves hidden controls hidden.
    */
   function seek(target: number, quiet = false) {
     const current = sessionRef.current
     if (!current) return
     target = Math.max(0, Math.min(current.duration || target, target))
     seeking.current = true
-    if (current.method === 'direct') seekRef.current?.(target)
-    else void start(target, audio)
+    const local = target - current.start
+    const stream = streamState(current.session_id)
+    const inPlace = local >= 0 && played.current && stream.ended && (!stream.gone || (cacheHeld(current.session_id, local) ?? 0) > REOPEN_HELD_S)
+    if (current.method === 'direct' || inPlace) {
+      const to = current.method === 'direct' ? target : local
+      skipping.current = { from: lastTick.current, to, since: Date.now() }
+      seekRef.current?.(to)
+    } else void start(target, audio)
     setPosition(target)
     setEnded(false)
     group.seeked(target)
@@ -706,7 +848,7 @@ function Play() {
       {session && server && (
         <Player
           key={session.session_id}
-          url={readAheadUrl(absolute(server, session.url), session.method !== 'direct')}
+          url={url}
           hls={session.method !== 'direct'}
           seekTo={session.method === 'direct' ? session.start : 0}
           paused={paused}
@@ -716,18 +858,29 @@ function Play() {
           volume={grant ? volume : rise}
           seekRef={seekRef}
           onTime={(t, playable) => {
-            if (!paused) settled()
+            // The clock moves: it plays (a player that failed can still say 0).
+            // On what's left of a lost stream, the trouble goes on until the new one plays.
+            const gone = session.method !== 'direct' && streamState(session.session_id).gone
+            if (!paused && played.current && !gone && t !== lastTick.current) settled()
+            // The server lost the stream (it restarted): a new one, once little is left of what's held.
+            const left = duration - (offset + t)
+            if (gone && !paused && reopenNow(cacheHeld(session.session_id, t) ?? 0, left)) replace(session.session_id)
             // No watch on what's loaded ahead (as the web's `loadWatch`): AVPlayer's loaded range stops
             // growing when it holds enough, which read as stuck and reopened healthy streams. A
-            // starved player shows as waiting, which the 15 s check above handles.
+            // starved player shows as waiting, which the check above handles.
+            if (t !== lastTick.current) movedAt.current = Date.now()
             lastTick.current = t
+            // Still where the skip left from: the position stays where the person asked.
+            const skip = skipping.current
+            if (skip && !skipLanded(skip, t, Date.now())) return
+            skipping.current = null
+            if (frozen.current && movedAt.current >= Date.now() - 100) onLoading(false)
             setPosition(offset + t)
             setLoaded(playable)
             report()
             // A crossfade between the queue's videos: its last seconds go on in the layer above every
             // screen, its sound falling, while the next video opens under it, its sound rising.
             const overlap = Math.min(videoFade, duration / 2)
-            const left = duration - (offset + t)
             if (queueNext && overlap > 0 && !paused && !handedSession.current && left <= overlap && left > 1) {
               handedSession.current = session.session_id
               const stream = absolute(server, session.url)
@@ -742,24 +895,7 @@ function Play() {
               })
             }
           }}
-          onLoading={(waiting) => {
-            // Playing again after a start or a wait shows the controls, as the web's `playing` event
-            // (not after a skip with them hidden).
-            if (!waiting && loadingRef.current && Date.now() > quietUntil.current) reveal()
-            if (waiting && !wait.current) {
-              const kind = seeking.current ? 'seek' : played.current ? 'stall' : 'start'
-              const at = positionRef.current - offset
-              wait.current = { since: Date.now(), kind, position: positionRef.current, ahead: Math.max(0, loaded - at), held: cacheHeld(session.session_id, at) }
-            }
-            if (!waiting) {
-              played.current = true
-              seeking.current = false
-              endOfWait(false)
-            }
-            loadingRef.current = waiting
-            setLoading(waiting)
-            group.buffering(waiting)
-          }}
+          onLoading={onLoading}
           onEnd={() => {
             report(true, true)
             setEnded(true)

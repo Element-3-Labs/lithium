@@ -12,6 +12,8 @@ export type WaitReport = {
   ahead: number
   held?: number | null
   reopened?: boolean
+  cache_failed?: number
+  cache_idle_ms?: number
 }
 
 /** A wait in progress: when it began, and what the player had then. */

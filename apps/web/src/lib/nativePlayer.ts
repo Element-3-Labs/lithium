@@ -12,6 +12,8 @@ type NativePlayerPlugin = {
     position: number
     ended: boolean
     error?: string
+    /** The error is the stream's (no answer, or the server no longer has it): it can be opened again. */
+    lost?: boolean
   }>
   addListener(event: 'progress', listener: (event: { position: number }) => void): Promise<PluginListenerHandle>
 }

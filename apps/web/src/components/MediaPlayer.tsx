@@ -36,7 +36,7 @@ import { nativePlayer, playsNatively } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { showOnly } from '@/lib/textTracks'
-import { ApiError, failureKind, GIVE_UP_MS, gainSplit, RECONNECT_SHOWN_MS, higherQuality, lowerQuality, retryable, retryDelay, STALL_MS, STEADY_MS, timeAgo, tooSlow, aheadOf, endWait, type Wait, waitKind } from '@lithium/core'
+import { ApiError, failureKind, GIVE_UP_MS, gainSplit, RECONNECT_SHOWN_MS, higherQuality, lowerQuality, retryable, retryDelay, reopenDelay, reopenNow, cacheTrusted, STALL_MS, STEADY_MS, timeAgo, tooSlow, aheadOf, endWait, type Wait, waitKind } from '@lithium/core'
 import { onComeback } from '@/lib/reachability'
 import { toast } from 'sonner'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
@@ -53,7 +53,8 @@ import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConvert
 import { appleMobile } from '@/lib/capabilities'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
-import { readAheadUrl, stopReadAhead } from '@/lib/readAhead'
+import { readAheadUrl, stopReadAhead, streamState } from '@/lib/readAhead'
+import { useSubtitleUrl } from '@/lib/subtitleUrl'
 import { session as userSession } from '@/lib/session'
 import { assistantInfo, assistantReady } from '@/lib/assistant'
 import { useEvents } from '@/lib/events'
@@ -391,6 +392,7 @@ export default function MediaPlayer(props: Props) {
 
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
   const timing = useSubtitleTiming(server ?? undefined, session?.session_id, audioOnly ? null : textSubtitle)
+  const subtitleUrl = useSubtitleUrl(!textSubtitle?.url ? null : session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server) + (timing.version ? `?v=${timing.version}` : ''), session?.session_id === LOCAL_SESSION, () => positionRef.current)
   // The intro and credits the server found in the file (a caller may know them instead).
   const markers = props.markers ?? session?.markers ?? undefined
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
@@ -469,6 +471,18 @@ export default function MediaPlayer(props: Props) {
   const stopped = useRef<string | null>(null)
   /** Bumped by every open and by unmounting: an open that finishes after a newer one stops its session. */
   const generation = useRef(0)
+  /** When hls.js asked for the segment now on its way (0: none is). */
+  const segmentSince = useRef(0)
+  /** A stream was asked for and hasn't been answered: nothing else opens one meanwhile. */
+  const opening = useRef(false)
+  /** What hls.js knows of the connection's speed, in bits/s (0: nothing yet). */
+  const speed = useRef((): number => 0)
+  /** The stream plays through the iPhone's read-ahead cache. */
+  const cached = useRef(false)
+  /** Streams opened in a row that never played (`reopenDelay`, `cacheTrusted`). */
+  const failedOpens = useRef(0)
+  /** The video element, still here as the player unmounts (React clears `media` first). */
+  const video = useRef<HTMLMediaElement | null>(null)
 
   const offset = () => (sessionRef.current?.method === 'direct' ? 0 : (sessionRef.current?.start ?? 0))
 
@@ -508,6 +522,7 @@ export default function MediaPlayer(props: Props) {
     setLoading(true)
     setError('')
     const previous = sessionRef.current
+    opening.current = true
     teardown()
     let current: PlaybackSession
     try {
@@ -549,6 +564,7 @@ export default function MediaPlayer(props: Props) {
       )
     } catch (e) {
       if (run !== generation.current) return null
+      opening.current = false
       // Out of reach, timed out, or the server busy: tried again, with growing waits, for a while.
       // A streaming library's title already tried its releases on the server: its refusal is the answer.
       const status = e instanceof ApiError ? e.status : 0
@@ -566,8 +582,10 @@ export default function MediaPlayer(props: Props) {
       stop(current.session_id)
       return null
     }
+    opening.current = false
     setSession(current)
     started.current = false
+    cached.current = false
     loadStopped.current = false
     setAudioStream(current.audio_stream ?? null)
     if (!previous) {
@@ -612,7 +630,10 @@ export default function MediaPlayer(props: Props) {
       // (With the equalizer on, a leveling gain or the cover listening to the bass, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
       // The iPhone app: a video through its read-ahead cache (AVPlayer alone loads a minute ahead).
-      element.src = audioOnly ? url : readAheadUrl(url)
+      const stream = audioOnly || !cacheTrusted(failedOpens.current) ? url : await readAheadUrl(url)
+      if (run !== generation.current) return null
+      cached.current = stream !== url
+      element.src = stream
       // A converted session starts where it was asked (its time 0): Safari may join it further on.
       fromStart(element)
     } else {
@@ -650,7 +671,22 @@ export default function MediaPlayer(props: Props) {
         loadStopped.current = true
         void recover(`hls ${data.details}`, failureKind({ status }))
       })
+      let estimated = false
+      segmentSince.current = 0
+      speed.current = () => 0
+      player.on(HlsPlayer.Events.FRAG_LOADING, (_event, { frag }) => {
+        segmentSince.current = Date.now()
+        // A slow segment tells the speed itself, before it is whole; else hls.js's estimate, once it has one.
+        speed.current = () => {
+          const { loaded, loading } = frag.stats
+          const seconds = ((loading.end || performance.now()) - loading.first) / 1000
+          if (loading.first && seconds >= 1) return (loaded * 8) / seconds
+          return estimated && Number.isFinite(player.bandwidthEstimate) ? player.bandwidthEstimate : 0
+        }
+      })
+      player.on(HlsPlayer.Events.FRAG_BUFFERED, (_event, { frag }) => void (estimated ||= frag.sn !== 'initSegment'))
       player.on(HlsPlayer.Events.FRAG_LOADED, () => {
+        segmentSince.current = 0
         if (!loadStopped.current) return
         loadStopped.current = false
         settled()
@@ -701,6 +737,19 @@ export default function MediaPlayer(props: Props) {
       })
       if (run !== generation.current) return
       setPosition(origin + result.position)
+      // The server went away, or no longer has the stream (it restarted): opened again where it was,
+      // at once if it had played, else after growing waits (`open` waits for the server itself).
+      if (result.error && result.lost) {
+        if (origin + result.position > at + 1) {
+          failedOpens.current = 0
+          troubleSince.current = 0
+        } else failedOpens.current++
+        if (stillTrying()) {
+          recordPlayer('reopen', { reason: 'native player lost the stream', failed: failedOpens.current })
+          retryTimer.current = setTimeout(() => run === generation.current && void open(origin + result.position), reopenDelay(failedOpens.current))
+          return
+        }
+      }
       if (result.error) {
         setLoading(false)
         setError(result.error)
@@ -781,7 +830,7 @@ export default function MediaPlayer(props: Props) {
    */
   async function recover(reason: string, hint: 'network' | 'gone' | 'decode' = 'network') {
     const current = sessionRef.current
-    if (!current || current.session_id === LOCAL_SESSION) return
+    if (!current || current.session_id === LOCAL_SESSION || (opening.current && reason !== 'back')) return
     const playing = media.current
     // A song held whole in memory needs no server.
     if (playing && heldWhole(playing.src)) return
@@ -824,6 +873,19 @@ export default function MediaPlayer(props: Props) {
       return
     }
     const element = media.current
+    // As the person left it (the element itself may never have started: it had no data).
+    const reopen = () => {
+      if (!started.current) failedOpens.current++
+      const paused = pausedRef.current
+      void open(positionRef.current).then((next) => next && paused && media.current?.pause())
+    }
+    // The iPhone's read-ahead cache may be what failed (iOS closed it while the app was away), not
+    // the stream: opened again, then without the cache.
+    if (hint === 'decode' && status !== 404 && cached.current) {
+      recordPlayer('reopen', { reason: 'through the cache', failed: failedOpens.current })
+      reopen()
+      return
+    }
     // Chrome says "not supported" too when a file's first bytes never came (a dropped request): the
     // same file once more before deciding this browser can't read it.
     if (hint === 'decode' && status !== 404 && current.method === 'direct' && !decodeRetried.current) {
@@ -847,19 +909,27 @@ export default function MediaPlayer(props: Props) {
     if (status !== 404 && current.method === 'direct' && element && !element.error) return
     // Still there and hls.js still attached: it goes on loading where it stopped, the buffer kept.
     if (status !== 404 && hls.current && element && !element.error) {
-      hls.current.startLoad(-1)
+      // Nothing played yet: from its start, said outright (-1 would join a growing stream at its end, as live).
+      hls.current.startLoad(element.currentTime > 0 ? -1 : 0)
       // Checked again shortly: loading that fails again comes back here through hls.js's error.
       if (loadStopped.current) retryTimer.current = setTimeout(() => loadStopped.current && void recoverRef.current(reason, hint), retryDelay(attempt.current++) + 5000)
       return
     }
-    // As the person left it (the element itself may never have started: it had no data).
-    const paused = pausedRef.current
-    void open(positionRef.current).then((next) => next && paused && media.current?.pause())
+    // Streams that never play aren't opened one after the other: growing waits.
+    const delay = reopenDelay(failedOpens.current)
+    if (delay) retryTimer.current = setTimeout(() => sessionRef.current === current && reopen(), delay)
+    else reopen()
   }
   const recoverRef = useRef(recover)
   recoverRef.current = recover
   const reconnectingRef = useRef(false)
   reconnectingRef.current = reconnecting
+
+  /**
+   * A segment asked for a moment ago is on its way: loading again now would throw away what came of
+   * it, and on a slow link that happens each time. After 10 s it counts as lost.
+   */
+  const segmentComing = () => !!hls.current && !loadStopped.current && Date.now() - segmentSince.current < 10_000
 
   /** Playback ran dry: if it stays dry a moment, the server is checked (see `recover`) or the quality lowered. */
   function onWaiting() {
@@ -873,16 +943,31 @@ export default function MediaPlayer(props: Props) {
     }
     if (sessionRef.current?.session_id === LOCAL_SESSION || lostServer.current || heldWhole(media.current?.src)) return
     const element = media.current
-    const since = Date.now()
+    let since = Date.now()
+    const run = generation.current
     let first = true
     const check = async () => {
       if (!element || media.current !== element || element.paused || element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return
+      // Its stream is still being opened: the wait for its data starts then.
+      if (opening.current) {
+        since = Date.now()
+        stall.current = setTimeout(() => void check(), STALL_MS)
+        return
+      }
       const reached = navigator.onLine && (await fetch(absolute('/api/v1/health', server), { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false))
       if (media.current !== element || element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return
+      // Another check opened a stream meanwhile: that one gets its own.
+      if (run !== generation.current) return
       // The server answers but the data comes too slowly: a lower quality, when it's the player's to choose.
-      // (A file played as it is starts at once on a link that carries it: a slow start counts too.)
-      const counts = started.current || sessionRef.current?.method === 'direct'
+      // (A file played as it is starts at once on a link that carries it: a slow start counts too. So
+      // does a converted one's whose data comes slower than it plays, not one still being converted.)
+      const speed = measuredSpeed()
+      const counts = started.current || sessionRef.current?.method === 'direct' || (speed > 0 && speed < (qualityRef.current ?? latestProps.current.item?.bitrate ?? 0))
       if (reached && counts && !element.seeking && slowConnection(since)) return
+      if (reached && segmentComing()) {
+        stall.current = setTimeout(() => void check(), STALL_MS)
+        return
+      }
       if (first || !reached) void recover(reached ? 'stalled' : 'stalled, server out of reach')
       // A file whose load went quiet without an error (the browser waits on a dead connection): opened anew.
       else if (sessionRef.current?.method === 'direct' && Date.now() - since > 20_000) {
@@ -921,7 +1006,7 @@ export default function MediaPlayer(props: Props) {
   }
 
   /** The speed hls.js measured, in bits/s (0: unknown, as with a file played directly). */
-  const measuredSpeed = () => (hls.current && Number.isFinite(hls.current.bandwidthEstimate) ? hls.current.bandwidthEstimate : 0)
+  const measuredSpeed = () => (hls.current ? speed.current() : 0)
 
   /** Smooth for a while at a speed with room to spare: the quality goes back up a step (Auto only). */
   function smoothConnection() {
@@ -967,9 +1052,10 @@ export default function MediaPlayer(props: Props) {
     target = Math.max(0, Math.min(current.duration || target, target))
     const local = target - offset()
     const ready = element.seekable.length ? element.seekable.end(element.seekable.length - 1) : 0
-    // Apple's built-in player treats a growing playlist as live and jumps back after seeking
-    // inside it: there, every seek starts a new session at the target (hls.js seeks fine).
-    const growing = current.method !== 'direct' && !hls.current
+    // Apple's built-in player treats a growing playlist as live (its length: infinite) and jumps back
+    // after seeking inside it: there, a seek starts a new session at the target until the conversion
+    // is finished (hls.js seeks fine).
+    const growing = current.method !== 'direct' && !hls.current && !Number.isFinite(element.duration)
     if (current.method === 'direct' || (!growing && local >= 0 && local <= ready)) {
       element.currentTime = local
       setPosition(target)
@@ -1041,6 +1127,8 @@ export default function MediaPlayer(props: Props) {
 
   function onTime() {
     const element = media.current
+    // Between two streams the element says 0: not where the film is.
+    if (element?.readyState === HTMLMediaElement.HAVE_NOTHING) return
     // A crossfade: the end of this song overlaps the next one, which the queue starts now.
     const overlap = latestProps.current.crossfade ?? 0
     // A converted video lists only what's converted so far: its end is the session's.
@@ -1122,6 +1210,7 @@ export default function MediaPlayer(props: Props) {
     if (openedAt.current) recordPlayer('sounding', { ms: Math.round(performance.now() - openedAt.current), engine: engine.current })
     openedAt.current = 0
     started.current = true
+    failedOpens.current = 0
     decodeRetried.current = false
     clearTimeout(stall.current)
     setLoading(false)
@@ -1382,6 +1471,8 @@ export default function MediaPlayer(props: Props) {
     if (!session || session.session_id === LOCAL_SESSION) return
     let last = -1
     let still = 0
+    // Once a stop: `onWaiting` goes on checking.
+    let acted = false
     const loads = loadWatch()
     const watch = setInterval(() => {
       const element = media.current
@@ -1406,10 +1497,12 @@ export default function MediaPlayer(props: Props) {
       if (element.currentTime !== last) {
         last = element.currentTime
         still = 0
+        acted = false
         return
       }
       still += 1000
-      if (still === STALL_MS + 1000 && element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+      if (!acted && still > STALL_MS && !segmentComing() && element.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+        acted = true
         recordPlayer('clock stopped')
         void recoverRef.current('clock stopped')
       }
@@ -1425,6 +1518,23 @@ export default function MediaPlayer(props: Props) {
     window.addEventListener('offline', lost)
     return () => window.removeEventListener('offline', lost)
   }, [])
+
+  // The iPhone app: the server lost the stream (it restarted) while its cache plays on: a new one,
+  // once little is left of what's held.
+  useEffect(() => {
+    if (!session || audioOnly) return
+    const check = setInterval(async () => {
+      const element = media.current
+      if (!cached.current || !element || element.paused) return
+      const state = await streamState(session.session_id, element.currentTime)
+      const left = (session.duration ?? Infinity) - offset() - element.currentTime
+      if (!state?.gone || sessionRef.current !== session || !reopenNow(state.held, left)) return
+      // Once: asked again before the new one is open (a slow disk), it would start over each time.
+      clearInterval(check)
+      void recoverRef.current('stream gone', 'gone')
+    }, 3000)
+    return () => clearInterval(check)
+  }, [session])
 
   // Unmount handlers see the latest functions (they read refs only).
   const unmount = useRef(() => {})
@@ -1446,6 +1556,12 @@ export default function MediaPlayer(props: Props) {
     else {
       teardown()
       if (audioElement) giveAudio(audioElement)
+      // A video element left with its stream goes on asking for it (Safari's HLS, for minutes), on
+      // connections the next one needs.
+      else if (video.current) {
+        video.current.removeAttribute('src')
+        video.current.load()
+      }
     }
   }
   useEffect(() => {
@@ -1539,6 +1655,7 @@ export default function MediaPlayer(props: Props) {
   const mediaProps = {
     ref: (element: HTMLMediaElement | null) => {
       media.current = element
+      if (element) video.current = element
     },
     hidden: !!error,
     playsInline: true,
@@ -1596,9 +1713,9 @@ export default function MediaPlayer(props: Props) {
       else if (postPlays) setPostPlay({ counting: !cancelled })
     },
     onError: onMediaError,
-    children: textSubtitle?.url && (
-      // A new timing reloads it (a new element: shown again by `showTrack`), served retimed.
-      <track key={`${session?.session_id}-${textSubtitle.index}-${timing.version}`} kind="subtitles" src={session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server) + (timing.version ? `?v=${timing.version}` : '')} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default ref={showTrack} />
+    children: textSubtitle?.url && subtitleUrl && (
+      // A new timing, or the rest of its cues, reloads it (a new element: shown again by `showTrack`).
+      <track key={subtitleUrl} kind="subtitles" src={subtitleUrl} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default ref={showTrack} />
     ),
   }
 
