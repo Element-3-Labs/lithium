@@ -533,6 +533,8 @@ async fn item(
     title: &str,
     ids: Value,
 ) -> i64 {
+    // A new library's first scan removes titles without files, like these.
+    state.scanner.wait_idle(library).await;
     sqlx::query_scalar(
         "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, external_ids, metadata_status, added_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'matched', '2026-01-01T00:00:00Z') RETURNING id",

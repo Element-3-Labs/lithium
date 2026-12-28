@@ -783,6 +783,8 @@ async fn music_matches_artist_and_album_cover() {
     assert!(album["poster_url"].is_string());
     // MusicBrainz has no artist pictures: the artist shows its newest album's cover.
     assert_eq!(artist["poster_url"], album["poster_url"]);
+    // Read before the cover is served: serving it makes its hash, which changes its address.
+    let track = &f.children(&album["id"]).await[0];
     let cover = call(
         &f.app,
         Method::GET,
@@ -792,7 +794,6 @@ async fn music_matches_artist_and_album_cover() {
     )
     .await;
     assert_eq!(cover.status(), StatusCode::OK);
-    let track = &f.children(&album["id"]).await[0];
     assert_eq!(track["metadata_status"], "none");
     // A song has no cover of its own: it shows its album's, and takes its colours.
     assert_eq!(track["poster_url"], album["poster_url"]);
