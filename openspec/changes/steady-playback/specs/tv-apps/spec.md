@@ -48,3 +48,17 @@ When an Apple TV film should play and its clock stands still for 1.5 seconds, th
 #### Scenario: A skip whose data never comes
 - **WHEN** a person skips and the cache no longer answers
 - **THEN** the film plays from where they skipped to within a few seconds, instead of staying on a still picture
+
+### Requirement: A film opened before its conversion is finished plays to its end
+Apple's player stops loading such a stream once it has been open for as long as the last unfinished playlist it got. The read-ahead cache of the Apple TV and iPhone apps SHALL give it the whole playlist once without its end before giving the end, so that a film played without a pause never reaches that point.
+
+#### Scenario: Watched in one go
+- **WHEN** a film whose conversion takes a minute is watched from start to end on the Apple TV
+- **THEN** it never waits for data
+
+### Requirement: Long pauses don't stop a film
+The Apple TV and iPhone apps SHALL open a finished stream again, in the same session and at the same position, before Apple's player stops loading it. The Apple TV app SHALL do so during the first pause of 3 seconds or more after the conversion, without a spinner.
+
+#### Scenario: A pause longer than the film
+- **WHEN** a person pauses a film for longer than it lasts, and presses Play
+- **THEN** it plays on from there to its end, without a wait

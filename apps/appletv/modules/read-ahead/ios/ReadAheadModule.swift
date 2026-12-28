@@ -15,10 +15,10 @@ public class ReadAheadModule: Module {
     Function("held") { (session: String, position: Double) -> Double in
       ReadAhead.shared.held(session: session, position: position)
     }
-    /** `gone`: the server no longer has that session; `ended`: its stream is whole. */
+    /** `gone`: the server no longer has that session; `ended`: its stream is whole; `stale` and `due`: see `ReadAhead.state`. */
     Function("state") { (session: String) -> [String: Bool] in
       let state = ReadAhead.shared.state(session: session)
-      return ["gone": state.gone, "ended": state.ended]
+      return ["gone": state.gone, "ended": state.ended, "stale": state.stale, "due": state.due]
     }
     /** `failed`: files its player didn't get; `idle`: seconds since it last asked for one. */
     Function("answers") { (session: String) -> [String: Double] in

@@ -9,7 +9,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
  */
 type Port = {
   start(): Promise<{ port: number }>
-  state(options: { session: string; position: number }): Promise<{ gone: boolean; held: number }>
+  state(options: { session: string; position: number }): Promise<{ gone: boolean; stale: boolean; due: boolean; held: number }>
   stop(options: { session: string }): Promise<void>
 }
 
@@ -26,7 +26,7 @@ export async function readAheadUrl(url: string): Promise<string> {
   return throughCache(url, port ?? 0)
 }
 
-/** Whether the server no longer has the stream, and the seconds past `position` that still play; null without the cache. */
+/** Whether the server no longer has the stream, whether AVPlayer opened it before its conversion was finished (`stale`: opened again, it's an ordinary film) and is about to stop loading it (`due`, `ReadAhead.swift`), and the seconds past `position` that still play; null without the cache. */
 export const streamState = async (session: string, position: number) => (await plugin?.state({ session, position }).catch(() => null)) ?? null
 
 /** The player closed: that session's cached segments go. */

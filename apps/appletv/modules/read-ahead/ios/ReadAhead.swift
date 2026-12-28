@@ -144,10 +144,15 @@ final class ReadAhead {
   /**
    * What the server said of that session's stream: `gone`, it no longer has it (restarted, or the
    * session ended): what's held still plays, the rest needs a new one; `ended`, all of it is
-   * converted and AVPlayer knows its whole length: seeks stay in it.
+   * converted and AVPlayer knows its whole length: seeks stay in it. `stale`, the player opened it
+   * before it was finished, and its loader stops at some point (`Stream.forPlayer`): opened again,
+   * the same stream has no such limit; `due`, that point is about to come with segments left to load.
    */
-  func state(session: String) -> (gone: Bool, ended: Bool) {
-    queue.sync { (streams[session]?.gone ?? false, streams[session]?.ended ?? false) }
+  func state(session: String) -> (gone: Bool, ended: Bool, stale: Bool, due: Bool) {
+    queue.sync {
+      guard let stream = streams[session] else { return (false, false, false, false) }
+      return (stream.gone, stream.ended, stream.stale, stream.due)
+    }
   }
 
   /** For the server's log, when the player waits: the times that session's player got no file, and the seconds since it last asked for one. */
@@ -216,12 +221,12 @@ final class ReadAhead {
         switch result {
         case .success(let (data, type)):
           stream.learn(playlist: data)
-          self.respond(connection, status: 200, body: data, type: type ?? "application/vnd.apple.mpegurl", head: headOnly)
+          self.respond(connection, status: 200, body: headOnly ? data : stream.forPlayer(data), type: type ?? "application/vnd.apple.mpegurl", head: headOnly)
         case .failure(let failure):
           if ReadAhead.isGone(failure.status) { stream.gone = true }
           // The one it had, so what's held plays on whatever the server says.
           if let last = stream.playlist {
-            return self.respond(connection, status: 200, body: last, type: "application/vnd.apple.mpegurl", head: headOnly)
+            return self.respond(connection, status: 200, body: headOnly ? last : stream.forPlayer(last), type: "application/vnd.apple.mpegurl", head: headOnly)
           }
           self.respond(connection, status: failure.status, body: Data(), type: "text/plain", head: headOnly)
         }
@@ -362,8 +367,13 @@ final class Stream {
   private var closed = false
   /** The server no longer has this session: nothing more is asked of it. */
   var gone = false
-  /** Its playlist has its end: the conversion is finished. */
+  /** AVPlayer has the playlist with its end: the conversion is finished. */
   private(set) var ended = false
+  /** When AVPlayer first got an unfinished playlist, and the seconds the last one listed. */
+  private var openedAt: Date?
+  private var unfinishedSeconds = 0.0
+  /** It got every segment once with no end yet. */
+  private var wholeShown = false
   /** Files the player asked for and didn't get, and when it last asked for one. */
   var failed = 0
   var askedAt = Date()
@@ -384,10 +394,38 @@ final class Stream {
     let segments = ReadAhead.segments(text)
     guard !segments.isEmpty else { return }
     playlist = data
-    ended = text.contains("#EXT-X-ENDLIST")
     list = segments
     index = Dictionary(segments.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { first, _ in first })
     fill()
+  }
+
+  /**
+   * The playlist as AVPlayer gets it. Once it has the end of a playlist that grew, its loader stops
+   * for good when the stream has been open for as long as the last unfinished playlist it saw (an
+   * AVPlayer bug: a film whose conversion took 40 s then stopped after a minute or two). So it gets
+   * the whole list once without its end first: that moves the stop past the film's own length, which
+   * only pauses and steps back can reach (`due`).
+   */
+  func forPlayer(_ data: Data) -> Data {
+    let text = String(decoding: data, as: UTF8.self)
+    let whole = text.contains(Stream.end)
+    if whole, openedAt == nil || wholeShown {
+      ended = true
+      return data
+    }
+    openedAt = openedAt ?? Date()
+    wholeShown = whole
+    unfinishedSeconds = ReadAhead.segments(text).reduce(0) { $0 + $1.seconds }
+    return whole ? Data(text.replacingOccurrences(of: Stream.end, with: "").utf8) : data
+  }
+  private static let end = "#EXT-X-ENDLIST"
+
+  /** AVPlayer opened it unfinished, and it's finished now. */
+  var stale: Bool { ended && openedAt != nil }
+  /** Its loader is about to stop (15 s at most), and it hasn't asked for the last segment yet. */
+  var due: Bool {
+    guard stale, let openedAt else { return false }
+    return asked < list.count - 1 && Date().timeIntervalSince(openedAt) > unfinishedSeconds - 15
   }
 
   /** The file for `name`: from disk, the download under way, or a new one. Nil if the server failed. */

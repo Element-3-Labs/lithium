@@ -7,7 +7,8 @@ What changed in each release of Lithium, for the people who use it. A release's 
 Playback, start to end: this release is about films that play without a stop.
 
 ### Player
-- **No more long spinner on the Apple TV:** when the player stops although the next minutes are already on the device, the film goes on within seconds instead of 15. Files the system deleted to make room are loaded again.
+- **No more spinner a few minutes into a film on the Apple TV:** Apple's player stopped loading a film for good when it had started before the server finished preparing it, then ran dry minutes later. Films now play to their end, however long the pauses. The iPhone app has the same fix.
+- **Shorter waits when something does go wrong:** when the player stops although the next minutes are already on the device, the film goes on within seconds instead of 15. Files the system deleted to make room are loaded again.
 - **No more frozen picture on the Apple TV:** a skip could leave the film on a still picture, with no spinner and no way on. The app now notices, and the film plays from where you skipped to.
 - **Leave the app and come back:** on the Apple TV and the iPhone, Play goes on where you were. It could do nothing until the player was closed.
 - **Skips stay in the stream:** on Apple devices, skipping in a film the server has finished converting no longer opens it again.

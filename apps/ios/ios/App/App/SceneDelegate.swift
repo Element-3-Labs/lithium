@@ -310,10 +310,11 @@ class ReadAheadPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["seconds": ReadAhead.shared.held(session: call.getString("session") ?? "", position: call.getDouble("position") ?? 0)])
     }
 
-    /** `gone`: the server no longer has that session; `held`: seconds that still play past `position`. */
+    /** `gone`: the server no longer has that session; `stale` and `due`: see `ReadAhead.state`; `held`: seconds that still play past `position`. */
     @objc func state(_ call: CAPPluginCall) {
         let session = call.getString("session") ?? ""
-        call.resolve(["gone": ReadAhead.shared.state(session: session).gone, "held": ReadAhead.shared.held(session: session, position: call.getDouble("position") ?? 0)])
+        let state = ReadAhead.shared.state(session: session)
+        call.resolve(["gone": state.gone, "stale": state.stale, "due": state.due, "held": ReadAhead.shared.held(session: session, position: call.getDouble("position") ?? 0)])
     }
 
     @objc func stop(_ call: CAPPluginCall) {

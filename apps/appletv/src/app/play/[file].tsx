@@ -78,6 +78,8 @@ import { fadeGain, handover } from '@/lib/videoFade'
 
 /** How often progress is saved while playing; a cast reports its state more often, for the remote. */
 const REPORT_EVERY_MS = 10_000
+/** Seconds paused before a stream opened too early is opened again (`openFinished`): not at each short pause's start. */
+const SWAP_PAUSED_S = 3
 const CAST_REPORT_EVERY_MS = 2_000
 const SIZE_KEY = 'subtitleSize'
 
@@ -227,6 +229,11 @@ function Play() {
   /** A skip in the stream under way: until the player is there, its clock still says where it was. */
   const skipping = useRef<{ from: number; to: number; since: number } | null>(null)
 
+  /** The stream opened again in place, once finished (`openFinished`): the session it was, where it goes on, how many times. */
+  const [finished, setFinished] = useState({ session: '', at: 0, times: 0 })
+  /** Until that player shows its picture, its loading isn't a wait. */
+  const swapping = useRef(false)
+
   // Before the stream says, the file's known length.
   const duration = session?.duration ?? detail?.length ?? 0
   const offset = session?.method === 'direct' ? 0 : (session?.start ?? 0)
@@ -261,6 +268,7 @@ function Play() {
         const stream = server ? absolute(server, next.url) : ''
         setUrl(readAheadUrl(stream, next.method !== 'direct' && cacheTrusted(failedOpens.current + cacheWaits.current)))
         skipping.current = null
+        swapping.current = false
         frozen.current = false
         setSession(next)
         setLoading(true)
@@ -422,11 +430,36 @@ function Play() {
     const watch = setInterval(() => {
       const atEnd = session.duration != null && positionRef.current >= session.duration - 2
       if (!played.current || loadingRef.current || atEnd || handedSession.current || Date.now() - movedAt.current < FROZEN_MS) return
+      swapping.current = false
       frozen.current = true
       onLoadingRef.current(true)
     }, 500)
     return () => clearInterval(watch)
   }, [paused, ended, session])
+
+  /** The same stream in a new player, where it was: opened finished, AVPlayer loads it to its end. */
+  function openFinished(session: string) {
+    const at = lastTick.current
+    skipping.current = { from: 0, to: at, since: Date.now() }
+    swapping.current = true
+    frozen.current = false
+    setFinished((before) => ({ session, at, times: before.times + 1 }))
+  }
+  const openFinishedRef = useRef(openFinished)
+  openFinishedRef.current = openFinished
+  // AVPlayer stops loading, some time in, a stream it opened before its conversion was finished (`streamState`):
+  // it's opened again during a pause, where it doesn't show, or right before that time if none came.
+  useEffect(() => {
+    if (!session || session.method === 'direct' || ended || finished.session === session.session_id) return
+    let pausedFor = 0
+    const watch = setInterval(() => {
+      const stream = streamState(session.session_id)
+      if (!stream.stale || stream.gone || !played.current || loadingRef.current || skipping.current || handedSession.current) return
+      pausedFor = pausedRef.current ? pausedFor + 1 : 0
+      if (stream.due || pausedFor >= SWAP_PAUSED_S) openFinishedRef.current(session.session_id)
+    }, 1000)
+    return () => clearInterval(watch)
+  }, [session, ended, finished.session])
 
   // Back in the app: the cache answers again (tvOS closed it), and a stream that ended meanwhile (unused,
   // or the server restarted) is opened anew where it was, paused as it was left: Play then plays.
@@ -577,6 +610,11 @@ function Play() {
   }
   /** The player waits for data, or plays (again). */
   function onLoading(waiting: boolean) {
+    if (swapping.current) {
+      swapping.current = waiting
+      movedAt.current = Date.now()
+      return
+    }
     // Playing again after a start or a wait shows the controls, as the web's `playing` event
     // (not after a skip with them hidden).
     if (!waiting && loadingRef.current && Date.now() > quietUntil.current) reveal()
@@ -612,6 +650,8 @@ function Play() {
     if (current.method === 'direct' || inPlace) {
       const to = current.method === 'direct' ? target : local
       skipping.current = { from: lastTick.current, to, since: Date.now() }
+      // Being opened again (`openFinished`): that player starts there instead.
+      if (swapping.current) setFinished((before) => ({ ...before, at: to }))
       seekRef.current?.(to)
     } else void start(target, audio)
     setPosition(target)
@@ -847,10 +887,10 @@ function Play() {
     <View style={{ flex: 1, backgroundColor: 'black' }} onFocus={() => void (visibleRef.current && reveal())}>
       {session && server && (
         <Player
-          key={session.session_id}
+          key={`${session.session_id} ${finished.session === session.session_id ? finished.times : 0}`}
           url={url}
           hls={session.method !== 'direct'}
-          seekTo={session.method === 'direct' ? session.start : 0}
+          seekTo={session.method === 'direct' ? session.start : finished.session === session.session_id ? finished.at : 0}
           paused={paused}
           title={title}
           // Not the stop at the end, where the next episode follows.

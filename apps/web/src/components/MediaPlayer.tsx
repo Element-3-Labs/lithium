@@ -460,6 +460,8 @@ export default function MediaPlayer(props: Props) {
   const skipLocal = useRef(!!props.initial?.fromServer)
   /** The server was lost mid-play (a tunnel) while its copy finished downloading: the copy plays on. */
   const lostServer = useRef(false)
+  /** The iPhone app: its player opened this stream before the conversion was finished, and it's finished now. */
+  const stale = useRef(false)
   /** Playback waiting for data from the server: checked after a few seconds (see `onWaiting`). */
   const stall = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** The wait for data in progress, told to the server once it ends (`lib waits`: the Logs page shows it). */
@@ -1043,6 +1045,15 @@ export default function MediaPlayer(props: Props) {
     void recover('media error', failureKind({ mediaError: element.error.code }))
   }
 
+  /** The iPhone app: the same stream again, now finished: Apple's player then loads it to its end, and skips stay in it. */
+  function openFinished(element: HTMLMediaElement, at: number) {
+    stale.current = false
+    recordPlayer('opened again finished', { at: Math.round(at) })
+    element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
+    element.src = element.currentSrc
+    void element.play().catch(() => {})
+  }
+
   /** Seeks inside what is ready, else restarts the conversion at that point; `quiet` leaves hidden controls hidden. */
   function seek(target: number, quiet = false) {
     const element = media.current
@@ -1056,7 +1067,11 @@ export default function MediaPlayer(props: Props) {
     // after seeking inside it: there, a seek starts a new session at the target until the conversion
     // is finished (hls.js seeks fine).
     const growing = current.method !== 'direct' && !hls.current && !Number.isFinite(element.duration)
-    if (current.method === 'direct' || (!growing && local >= 0 && local <= ready)) {
+    // Finished since: it still says it's growing until it's opened again, there.
+    if (growing && stale.current && local >= 0 && !element.paused) {
+      openFinished(element, local)
+      setPosition(target)
+    } else if (current.method === 'direct' || (!growing && local >= 0 && local <= ready)) {
       element.currentTime = local
       setPosition(target)
     } else {
@@ -1520,14 +1535,19 @@ export default function MediaPlayer(props: Props) {
   }, [])
 
   // The iPhone app: the server lost the stream (it restarted) while its cache plays on: a new one,
-  // once little is left of what's held.
+  // once little is left of what's held. And a stream AVPlayer opened before its conversion was
+  // finished, which it's about to stop loading: the same one again, where it was (it now loads to its end).
   useEffect(() => {
     if (!session || audioOnly) return
+    stale.current = false
     const check = setInterval(async () => {
       const element = media.current
       if (!cached.current || !element || element.paused) return
       const state = await streamState(session.session_id, element.currentTime)
       const left = (session.duration ?? Infinity) - offset() - element.currentTime
+      if (sessionRef.current !== session) return
+      stale.current = !!state?.stale && !Number.isFinite(element.duration)
+      if (stale.current && state?.due) return openFinished(element, element.currentTime)
       if (!state?.gone || sessionRef.current !== session || !reopenNow(state.held, left)) return
       // Once: asked again before the new one is open (a slow disk), it would start over each time.
       clearInterval(check)

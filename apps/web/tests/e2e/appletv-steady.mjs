@@ -1,6 +1,7 @@
 // What went wrong on a real evening, on the Apple TV: the server loses the stream under a film (it
 // restarted), and the app is left and opened again. The film plays what the TV holds, goes on from a new
-// stream with no gap to speak of; a skip in a stream the server finished converting stays in it; and
+// stream with no gap to speak of; a skip in a stream the server finished converting stays in it; a
+// pause opens that stream again, finished, where it was (Apple's player stops loading one it opened before); and
 // after coming back to the app, Play plays, even when tvOS closed the read-ahead cache meanwhile. When
 // tvOS deletes the cache's files under the film, it plays on in the same stream.
 // The app runs in the tvOS simulator, driven by the server's app commands (see appletv-read-ahead.mjs).
@@ -117,6 +118,23 @@ try {
   await plays('after the skip')
   if (stand.state.opened.length !== 2) throw new Error('the skip opened a new stream')
   shot('skipped')
+
+  step('a pause: the finished stream is opened again where it was, and Play plays on')
+  const lists = stand.state.playlists
+  await api('POST', `/apps/${tv.id}/command`, { type: 'player', command: 'pause' })
+  await sleep(2000)
+  const paused = await position()
+  for (let i = 0; stand.state.playlists === lists; i++) {
+    if (i > 15) throw new Error('the stream was not opened again')
+    await sleep(1000)
+  }
+  await sleep(3000)
+  shot('paused')
+  if (Math.abs((await position()) - paused) > 1) throw new Error(`paused at ${paused} s, now at ${await position()}`)
+  await api('POST', `/apps/${tv.id}/command`, { type: 'player', command: 'play' })
+  const resumed = await plays('after the pause')
+  if (resumed.position < paused || resumed.position > paused + 40) throw new Error(`paused at ${paused} s, on at ${resumed.position}`)
+  if (stand.state.opened.length !== 2) throw new Error('the pause opened a new session')
 
   step('the app is left for the TV’s settings, its cache closed as tvOS does, and opened again: Play plays on')
   const left = await position()

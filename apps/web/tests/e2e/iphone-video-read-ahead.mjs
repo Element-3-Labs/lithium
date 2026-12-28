@@ -1,13 +1,14 @@
 // The iPhone app plays a converted film through its read-ahead cache (the app's ReadAhead plugin, in
 // front of the web view's own HLS player): it loads the stream minutes past the position, and when the
-// server stops answering for a minute the film plays on from what the cache holds.
+// server stops answering for a minute the film plays on from what the cache holds. Once it's converted,
+// skips stay in the same stream.
 // The app runs in a simulator made for the run (signed in through its test defaults, driven by the
 // server's app commands); a stand-in in front of the server forwards everything, can hold the stream's
 // segments, and makes the film's playback request ask for 2 Mb/s ("Play with…"), so the server converts it.
 // Usage (through the runner, with the bench films): BASE_URL OUT_DIR IOS_APP [IOS_RUNTIME]
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
-import { benchFilm, openApp, playsOnFromTheCache, sleep, standIn, step } from './lib/readAhead.mjs'
+import { benchFilm, openApp, playsOnFromTheCache, sleep, standIn, step, watching } from './lib/readAhead.mjs'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
@@ -46,6 +47,24 @@ try {
   const reply = await api('POST', `/apps/${phone.id}/command`, { type: 'action', id: play.id })
   if (reply.ok === false) throw new Error(`Play: ${reply.message}`)
   await playsOnFromTheCache({ api, app: phone, stand, shot: (name) => simctl('io', device, 'screenshot', `${out}/iphone-video-read-ahead-${name}.png`) })
+  step('once converted, skips stay in the same stream')
+  const { position } = watching(api, phone)
+  for (let i = 0; !(await (await fetch(`${base}/api/v1/playback/${stand.state.opened.at(-1)}/index.m3u8`)).text()).includes('#EXT-X-ENDLIST'); i++) {
+    if (i > 90) throw new Error('the film was not converted')
+    await sleep(1000)
+  }
+  // The player asks for its playlist again every few seconds until it has its end.
+  await sleep(15_000)
+  const opened = stand.state.opened.length
+  for (const by of [40, -25]) {
+    const target = Math.round(await position()) + by
+    await api('POST', `/apps/${phone.id}/command`, { type: 'player', command: 'seek', position: target })
+    await sleep(6000)
+    const at = await position()
+    console.log(`  asked for ${target} s, at ${Math.round(at)} s 6 s later`)
+    if (at < target + 1 || at > target + 9) throw new Error(`asked for ${target} s, at ${at}`)
+  }
+  if (stand.state.opened.length !== opened) throw new Error('a skip opened a new stream')
   step('done')
 } finally {
   stand.close()

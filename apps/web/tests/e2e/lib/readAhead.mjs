@@ -28,15 +28,16 @@ export async function benchFilm(base) {
 /**
  * The stand-in, on a free port of 127.0.0.1. `bitrate`: a film's playback request asks for it (the
  * person's "Play with…" choice), so the server converts it. WebSockets (the app's live events) pass through.
- * `state`: the segments `asked`; `holding` them all, or those from `limit` on; the sessions `opened`, and
+ * `state`: the segments `asked`, and how many `playlists`; `holding` them all, or those from `limit` on; the sessions `opened`, and
  * those `gone` (404, as after a restart); the positions the player `saved` (every 10 s of real play).
  */
 export async function standIn(base, { bitrate } = {}) {
   const target = new URL(base)
-  const state = { asked: [], holding: false, limit: Infinity, held: [], opened: [], gone: new Set(), saved: [] }
+  const state = { asked: [], playlists: 0, holding: false, limit: Infinity, held: [], opened: [], gone: new Set(), saved: [] }
   const proxy = createServer(async (req, res) => {
     const segment = req.url.match(/\/seg(\d+)\.m4s/)
     if (segment) state.asked.push({ at: Date.now(), n: Number(segment[1]), by: req.headers['user-agent'] ?? '' })
+    if (req.method === 'GET' && req.url.includes('/index.m3u8')) state.playlists++
     const chunks = []
     for await (const chunk of req) chunks.push(chunk)
     let body = chunks.length ? Buffer.concat(chunks) : undefined
