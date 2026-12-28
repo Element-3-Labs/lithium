@@ -3020,6 +3020,64 @@ async fn a_model_that_is_down_leaves_titles_unmatched() {
 }
 
 #[tokio::test]
+async fn matching_pauses_before_its_next_title_and_a_cancel_leaves_the_rest() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    // Fewer than a batch.
+    let names: Vec<String> = (0..40)
+        .map(|n| format!("Unknown Film {n} (1999).mkv"))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    f.library("movies", &names).await;
+    f.state.metadata.wait_idle().await;
+    sqlx::query("UPDATE items SET metadata_status = 'pending', provider_id = NULL")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let matching = || {
+        let jobs = f.state.jobs.list().jobs;
+        jobs.into_iter().find(|j| j.id == "matching")
+    };
+    f.state.metadata.request();
+    // Its batch is under way once a first title is done.
+    while !matching().is_some_and(|j| j.done > 0) {
+        assert!(f.state.metadata.is_running(), "it ended before the pause");
+        tokio::task::yield_now().await;
+    }
+    assert!(f.state.jobs.pause("matching", true));
+    // The titles under way finish, then nothing moves.
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let held = matching().expect("still there, paused");
+    assert_eq!(held.state, "paused");
+    assert!(held.left > 0);
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(matching().unwrap().left, held.left);
+
+    // Cancelled while paused: the titles it hadn't reached aren't looked up.
+    let stamps = || async {
+        sqlx::query_as::<_, (i64, Option<String>)>(
+            "SELECT id, metadata_updated_at FROM items ORDER BY id",
+        )
+        .fetch_all(&f.state.db)
+        .await
+        .unwrap()
+    };
+    let before = stamps().await;
+    let cancelled = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/activity/matching/cancel",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(cancelled.status(), StatusCode::OK);
+    f.state.metadata.wait_idle().await;
+    assert_eq!(stamps().await, before);
+    assert!(matching().is_none());
+}
+
+#[tokio::test]
 async fn jobs_report_matching_and_take_cancel_and_pause() {
     use lithium_server::jobs::Control;
     let f = fixture().await;

@@ -587,7 +587,16 @@ impl Agent {
                 let jobs: Vec<_> = wave
                     .iter()
                     .map(|item| async {
-                        self.process_or_fail(item, &settings, &shows).await?;
+                        // Before each title, not only each batch: a short queue is one batch.
+                        let job = if item.match_check {
+                            JOB_CHECKING
+                        } else {
+                            JOB_MATCHING
+                        };
+                        self.jobs.hold(job).await;
+                        if !self.taken_back(job, item.id).await? {
+                            self.process_or_fail(item, &settings, &shows).await?;
+                        }
                         anyhow::Ok(item.match_check)
                     })
                     .collect();
@@ -1103,6 +1112,19 @@ impl Agent {
 
     /// Matches an item (by its NFO's ids when it has one), then lets the NFO's info win.
     /// [`Agent::process`]; a lookup that fails marks the item `failed`.
+    /// Whether job `job` was cancelled and title `id` went back as it was, so it's left alone.
+    async fn taken_back(&self, job: &str, id: i64) -> Result<bool> {
+        if !self.jobs.cancelled(job) {
+            return Ok(false);
+        }
+        let status: Option<String> =
+            sqlx::query_scalar("SELECT metadata_status FROM items WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?;
+        Ok(matches!(status.as_deref(), Some("matched" | "unmatched")))
+    }
+
     async fn process_or_fail(
         &self,
         item: &Work,
