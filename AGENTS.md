@@ -43,6 +43,7 @@ Several sessions share one Mac: what one leaves running slows everyone's servers
   - **Never commit** build output, caches or media: if a new tool writes a folder in the repo, add it to `.gitignore` in the same change.
 - **Dev environment migration** (`scripts/dev-env.sh`, `scripts/Brewfile`, CONTRIBUTING.md): keep it complete, so a new Mac gets a working setup in one step. When a change adds a tool, SDK, app or global CLI the project needs, add it to `setup_tools` or the Brewfile. When it adds a file outside git that the dev setup needs (an env file, a key, a token, a data folder, a setting), add it to the lists at the top of the script. Remove what stops being needed. Never print or commit what the archive holds.
 - **At the end of a task**: stop what you started, and say what still runs and why.
+- **When the session's work is complete** (a feature, a fix, any task), end the last message with `**JOB COMPLETED**` on its own line. Only when nothing is left to do: not while a check fails or hasn't run, or while a question to the person (merge, release…) waits for an answer.
 
 ## Dependencies (kept current by agents)
 Agents keep every dependency up to date, without being asked.
