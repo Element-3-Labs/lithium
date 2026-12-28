@@ -2,6 +2,14 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.14 — 2026-12-28
+
+### Fixed
+- **A click no longer marks your music as paused:** on a Mac, clicking in Lithium while a song played could make Control Center and Bluetooth speakers believe it was paused, until the next song.
+- **Notes work over the full-screen player:** a click on "Install and restart", or on any note's button, went through to the player or the dialog behind it, and nothing happened.
+- **"Install and restart" answers at once:** the button in the desktop app's update note spins from the click until the download's progress shows.
+- **A black launch screen on the Apple TV:** it matches the animated logo that follows, with no change of color between the two.
+
 ## 0.9.13 — 2026-12-28
 
 Playback, start to end: this release is about films that play without a stop.
