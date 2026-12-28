@@ -44,7 +44,7 @@
         {
           "image": "./assets/images/splash-logo.png",
           "imageWidth": 250,
-          "backgroundColor": "#141518",
+          "backgroundColor": "#000000",
           "resizeMode": "contain"
         }
       ],
