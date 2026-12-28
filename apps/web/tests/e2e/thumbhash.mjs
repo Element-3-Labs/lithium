@@ -16,16 +16,10 @@ const step = (text) => console.log(`• ${text}`)
 const fail = (message) => {
   throw new Error(message)
 }
-const ff = (...args) => {
-  const make = () => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', ...args])
-  try {
-    make()
-  } catch (e) {
-    // Ubuntu's FFmpeg 6.1 (CI) crashes now and then on a picture it draws well the next time.
-    if (!e.signal) throw e
-    make()
-  }
-}
+const ff = (...args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', ...args])
+
+/** The full colour at `hue` degrees (0 red, 240 blue), as FFmpeg writes it. */
+const colour = (hue) => `0x${[0, 8, 4].map((n) => (n + hue / 30) % 12).map((k) => Math.round(255 * (0.5 - 0.5 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0')).join('')}`
 
 // 40 films, the first's poster red above and blue below, each other's in its own colours (no blur is shared), and one episode with a video to take a frame from.
 const films = join(out, 'blur-films')
@@ -38,7 +32,8 @@ for (let n = 1; n <= 40; n++) {
   mkdirSync(join(films, name))
   copyFileSync(clip, join(films, name, `${name}.mp4`))
   copyFileSync(join(out, 'fanart.jpg'), join(films, name, 'fanart.jpg'))
-  ff('-i', `color=c=red:s=300x225[a];color=c=blue:s=300x225[b];[a][b]vstack,hue=h=${(n - 1) * 9}`, '-frames:v', '1', join(films, name, 'poster.jpg'))
+  // Only a fill and a box: Ubuntu's FFmpeg 6.1 (CI) crashed stacking two pictures and turning their hue.
+  ff('-i', `color=c=${colour(n * 9 - 9)}:s=300x448,drawbox=y=224:h=224:color=${colour(n * 9 + 231)}:t=fill`, '-frames:v', '1', join(films, name, 'poster.jpg'))
 }
 const season = join(out, 'blur-shows', 'Green Hours', 'Season 1')
 mkdirSync(season, { recursive: true })
