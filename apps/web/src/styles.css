@@ -200,17 +200,28 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 @keyframes sheet-fade { from { opacity: 0; } }
 /*
  * The full player from one song to the next (NowPlaying): the covers slide a little (`--cover-way`, the
- * way the queue goes) and fade; the blurred cover behind and the artwork's colours cross-fade a little
- * longer. `translate`, not `transform`, which the cover moves with the bass. What leaves ends hidden
+ * way the queue goes) and fade; the blurred cover behind does the same, further (100 px) and a little
+ * longer, as the artwork's colours ease. `translate`, not `transform`, which the cover moves with the bass. What leaves ends hidden
  * without the animation too (reduced motion).
  */
 .cover-in { animation: cover-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .cover-out { opacity: 0; animation: cover-out 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.backdrop-in { animation: sheet-fade 500ms ease; }
-.backdrop-out { opacity: 0; animation: backdrop-out 500ms ease; }
+.backdrop-in { animation: backdrop-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.backdrop-out { opacity: 0; animation: backdrop-out 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Wider than the window by the slide, plus the 192 px where its blur (64 px) fades out: an edge never shows. */
+.backdrop-layer {
+  --over: calc(6.25rem + 192px);
+  position: fixed;
+  top: -192px;
+  left: calc(-1 * var(--over));
+  width: calc(100% + 2 * var(--over));
+  height: calc(100% + 384px);
+  max-width: none;
+}
 @keyframes cover-in { from { opacity: 0; translate: var(--cover-way); } }
 @keyframes cover-out { from { opacity: 1; translate: 0; } to { opacity: 0; translate: var(--cover-way); } }
-@keyframes backdrop-out { from { opacity: 0.35; } }
+@keyframes backdrop-in { from { opacity: 0; translate: var(--backdrop-way); } }
+@keyframes backdrop-out { from { opacity: 0.35; translate: 0; } to { opacity: 0; translate: var(--backdrop-way); } }
 /* Declared as colours, the artwork's can ease; only while the full player shows (elsewhere they follow the focus at once). */
 @property --art-bg { syntax: '<color>'; inherits: true; initial-value: #101114; }
 @property --art-accent { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }

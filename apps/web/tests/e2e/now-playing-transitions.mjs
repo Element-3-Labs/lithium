@@ -1,7 +1,7 @@
 // The full-screen music player from one song to the next: Next slides the covers to the left and
 // Previous to the right (20 px, with a fade), Repeat all's wrap and a song's end included; the blurred
-// cover behind cross-fades and the album's colours ease; the same cover stays still, one swiped in
-// doesn't slide again, lyrics closed later replay nothing, and reduced motion changes all at once.
+// cover behind does the same by 100 px, never showing an edge, and the album's colours ease; the same
+// cover stays still, one swiped in doesn't slide again, lyrics closed later replay nothing, and reduced motion changes all at once.
 // Chrome only.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/now-playing-transitions.mjs
 // The server has an `alex` owner account and a Music library with an album of 3 songs or more.
@@ -77,7 +77,7 @@ async function open(list, extra = {}) {
 const player = page.getByRole('dialog')
 const title = () => player.getByRole('heading').textContent()
 
-/** What each frame shows for a second after `act`: the covers' place and opacity, the backdrops', the ground's colour. */
+/** What each frame shows for a second after `act`: the covers' place and opacity, the backdrops' (and how far past the window they reach), the ground's colour. */
 async function watch(act) {
   // The change before is over.
   await page.waitForFunction(() => !document.querySelector('.cover-out, .cover-in, [data-backdrop="from"]'))
@@ -90,7 +90,9 @@ async function watch(act) {
         const dialog = document.querySelector('[role="dialog"]')
         const one = (selector) => {
           const el = dialog?.querySelector(selector)
-          return el ? { x: x(el), opacity: Number(getComputedStyle(el).opacity) } : null
+          if (!el) return null
+          const box = el.getBoundingClientRect()
+          return { x: x(el), opacity: Number(getComputedStyle(el).opacity), past: Math.min(-box.left, -box.top, box.right - innerWidth, box.bottom - innerHeight) }
         }
         window.frames_.push({
           leaving: one('.cover-out'),
@@ -117,18 +119,26 @@ function moved(frames, way, what) {
   check(mid(leaving).length && mid(arriving).length, `${what}: the covers didn’t fade`)
   check(mid(leaving).every((s) => Math.sign(s.x) === way && Math.abs(s.x) <= 20), `${what}: the old cover left the wrong way (${JSON.stringify(mid(leaving))})`)
   check(mid(arriving).every((s) => Math.sign(s.x) === -way && Math.abs(s.x) <= 20), `${what}: the new cover came from the wrong side (${JSON.stringify(mid(arriving))})`)
-  crossFaded(frames, what)
+  behindMoved(frames, way, what)
 }
-function crossFaded(frames, what) {
+/** The blurred covers behind went `way` too, up to 100 px, cross-fading, and covered the window all along. */
+function behindMoved(frames, way, what) {
   const half = (s) => s && s.opacity > 0.01 && s.opacity < 0.34
   check(frames.some((f) => half(f.behind) && half(f.backdrop)), `${what}: the backgrounds didn’t cross-fade`)
+  const seen = (list) => list.filter((s) => s && s.opacity > 0.01)
+  const leaving = seen(frames.map((f) => f.behind))
+  const arriving = seen(frames.map((f) => f.backdrop))
+  check(leaving.some((s) => s.x * way > 20) && leaving.every((s) => s.x * way >= 0 && Math.abs(s.x) <= 100), `${what}: the old background left the wrong way (${JSON.stringify(leaving)})`)
+  check(arriving.some((s) => s.x * -way > 20) && arriving.every((s) => s.x * -way >= 0 && Math.abs(s.x) <= 100), `${what}: the new background came from the wrong side (${JSON.stringify(arriving)})`)
+  // 3 times the blur (64 px): nearer, its faded edge would show.
+  check([...leaving, ...arriving].every((s) => s.past >= 191), `${what}: the background doesn’t cover the window`)
   check(new Set(frames.map((f) => f.ground)).size > 3, `${what}: the colours changed at once (${[...new Set(frames.map((f) => f.ground))]})`)
   const last = frames.at(-1)
   check(last.backdrop.opacity === 0.35 && !(last.behind?.opacity > 0), `${what}: the background didn’t settle`)
 }
 const press = (name) => () => player.getByRole('button', { name }).click()
 
-step('Next: out to the left, in from the right; the background and the colours cross-fade')
+step('Next: out to the left, in from the right, the background too; the colours ease')
 await open(items)
 check(!(await player.locator('.cover-in, .cover-out').count()), 'the covers move as the player opens')
 let was = await title()
@@ -150,7 +160,7 @@ await player.getByRole('button', { name: 'Lyrics' }).click()
 await player.locator('[data-drag="cover"]').waitFor()
 check(!(await player.locator('.cover-in, .cover-out').count()), 'the covers move as the lyrics close')
 
-step('a cover swiped in doesn’t slide again; the background still cross-fades')
+step('a cover swiped in doesn’t slide again; the background still follows')
 {
   const cdp = await context.newCDPSession(page)
   const box = await player.locator('[data-drag="cover"]').boundingBox()
@@ -163,7 +173,7 @@ step('a cover swiped in doesn’t slide again; the background still cross-fades'
     await touch('touchEnd')
   })
   check(!frames.some((f) => f.leaving || f.arriving), 'the swiped cover slid again')
-  check(frames.some((f) => f.behind), 'the background didn’t follow the swipe')
+  behindMoved(frames, -1, 'a swipe')
 }
 
 step('the same cover on the next song stays still')
@@ -177,6 +187,11 @@ step('Repeat all with two songs: Next wraps forward, Previous wraps back')
 await open(items.slice(0, 2), { index: 1, repeat: 'all' })
 moved(await watch(press('Next track')), -1, 'Next past the end')
 moved(await watch(press('Previous track')), 1, 'Previous past the start')
+
+step('on a phone the background covers the window too')
+await page.setViewportSize({ width: 390, height: 844 })
+moved(await watch(press('Next track')), -1, 'Next on a phone')
+await page.setViewportSize({ width: 1280, height: 800 })
 
 step('a song that ends: as Next')
 {
@@ -195,7 +210,7 @@ await open(items)
   const frames = await watch(press('Next track'))
   const partly = (s, full) => s && s.opacity > 0.01 && s.opacity < full - 0.01
   check(!frames.some((f) => partly(f.leaving, 1) || partly(f.arriving, 1) || partly(f.behind, 0.35) || partly(f.backdrop, 0.35)), 'something fades under reduced motion')
-  check(!frames.some((f) => f.arriving?.x), 'the cover slides under reduced motion')
+  check(!frames.some((f) => f.arriving?.x || f.behind?.x || f.backdrop?.x), 'the cover or the background slides under reduced motion')
   check(new Set(frames.map((f) => f.ground)).size <= 2, 'the colours ease under reduced motion')
 }
 

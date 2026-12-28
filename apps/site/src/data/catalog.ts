@@ -85,7 +85,7 @@ export const catalog: Group[] = [
       { title: 'One queue for everything', text: 'Play next or add to queue: what you add plays before the rest of the album. Repeat and shuffle, songs and videos together: a video you close plays on, small in the bar. The queue opens along the right edge.', href: '/music/' },
       { title: 'Synced lyrics', text: 'Lyrics from your files, or found on LRCLIB and kept; the line being sung lights up.', href: '/music/' },
       { title: 'A cover that feels the beat', text: 'Turn on “React to the music” on the full-screen player and the album cover pulses with the bass, like a speaker. What you hear stays the same.', href: '/music/' },
-      { title: 'Covers that follow the music', text: 'On the full-screen player, the next cover comes in from the right and the previous one from the left, while the background and colours melt from one album into the other.', href: '/music/' },
+      { title: 'Covers that follow the music', text: 'On the full-screen player, the next cover comes in from the right and the previous one from the left, while the blurred background drifts along and the colours melt from one album into the other.', href: '/music/' },
       { title: 'Web radio', text: 'A Radio library of stations, found in a directory of 50,000 or added by their address.', href: '/docs/radio/' },
       { title: 'Music radios', text: 'Endless music from your library, picked by rules: genres, years, favorites, and a dial from familiar to new.', href: '/docs/radio/#radios' },
       { title: 'Start radio', text: 'From any artist, album or song: music like it, without end. Plus radios made for each listener.', href: '/docs/radio/#radios' },

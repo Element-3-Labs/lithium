@@ -3,8 +3,8 @@ import { audioDetails, audioFormat, type Choice, createMembrane, currentLine, ty
 import { flatten, motion } from '@lithium/tokens'
 import { AudioLines, ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
 import { router } from 'expo-router'
-import { Fragment, useEffect, useRef, useState } from 'react'
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import Animated, { Easing, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
@@ -97,7 +97,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const openLink = (open: () => void) => () => (close(), open())
   return (
     <Animated.View entering={SlideInDown.duration(500).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={SlideOutDown.duration(300).easing(Easing.bezier(0.32, 0.72, 0, 1))} style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}>
-      {poster ? <AuthImage path={poster} width={96} blurRadius={64} transition={motion.artwork} style={[StyleSheet.absoluteFill, { opacity: 0.35, transform: [{ scale: 1.25 }] }]} /> : null}
+      <Backdrop poster={poster} />
       <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={title} style={{ flex: 1, width: '100%', maxWidth: px(1152), alignSelf: 'center', paddingHorizontal: space[8], paddingTop: space[3], paddingBottom: space[6] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
           <IconButton label="Close the player" icon={ChevronDown} iconSize={px(24)} onPress={close} />
@@ -211,40 +211,80 @@ function MembraneCover({ poster, size, playing, hearable }: { poster?: string | 
 }
 
 /**
- * The cover, and at a new song the one before leaving under it (web `cover-in`/`cover-out`): a short
- * slide the way the queue goes, with a fade. The same picture (the next song of an album) stays still.
+ * The cover drawn, the one it replaced and which way the queue went; and the covers either side, to
+ * load ahead, unseen: a skip slides in the picture, not its placeholder.
  */
-function CoverChange({ poster, size }: { poster?: string | null; size: number }) {
+function useCoverChange(poster?: string | null) {
   const [now, setNow] = useState<{ poster?: string | null; from?: { poster?: string | null }; way: number }>({ poster, way: 0 })
   if (now.poster !== poster) setNow({ poster, from: { poster: now.poster }, way: queue.get()?.back ? -1 : 1 })
-  // The covers either side are loaded ahead, unseen: a skip slides in the picture, not its placeholder.
   const { key: server } = useSession()
   const state = queue.use()
   const near = state ? [previousIndex(state), nextIndex(state)].flatMap((at) => (at == null ? [] : (state.items[at] ?? []))) : []
   const ahead = [...new Set(near.filter((entry) => entry.server === server).map(entryPoster))].filter((path) => path && path !== poster)
+  return { now, ahead }
+}
+
+/** The cover blurred behind everything; at a new song it slides and fades as the covers do, further and a little longer. */
+function Backdrop({ poster }: { poster?: string | null }) {
+  const { now, ahead } = useCoverChange(poster)
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0.35 }]}>
+      {ahead.map((path) => (
+        <BlurredCover key={path} poster={path} style={{ opacity: 0 }} />
+      ))}
+      {now.from && (
+        <Sliding key={`from ${now.from.poster} ${now.poster}`} to={-now.way} by={px(100)} duration={motion.artwork} style={StyleSheet.absoluteFill}>
+          <BlurredCover poster={now.from.poster} />
+        </Sliding>
+      )}
+      <Sliding key={`${now.poster}`} from={now.way} by={px(100)} duration={motion.artwork} style={StyleSheet.absoluteFill}>
+        <BlurredCover poster={now.poster} />
+      </Sliding>
+    </View>
+  )
+}
+
+/** Wider than the screen by more than the slide on each side: an edge never shows. */
+function BlurredCover({ poster, style }: { poster?: string | null; style?: { opacity: number } }) {
+  if (!poster) return null
+  return <AuthImage path={poster} width={96} blurRadius={64} transition={motion.base} style={[{ position: 'absolute', top: -px(90), bottom: -px(90), left: -px(160), right: -px(160) }, style]} />
+}
+
+/**
+ * The cover, and at a new song the one before leaving under it (web `cover-in`/`cover-out`): a short
+ * slide the way the queue goes, with a fade. The same picture (the next song of an album) stays still.
+ */
+function CoverChange({ poster, size }: { poster?: string | null; size: number }) {
+  const { now, ahead } = useCoverChange(poster)
   return (
     <View style={{ width: size, height: size }}>
       {ahead.map((path) => (
         <AuthImage key={path} path={path!} width={size} style={{ position: 'absolute', width: size, height: size, opacity: 0 }} />
       ))}
-      {now.from && <SlidingCover key={`from ${now.from.poster} ${now.poster}`} poster={now.from.poster} size={size} to={-now.way} />}
-      <SlidingCover key={`${now.poster}`} poster={now.poster} size={size} from={now.way} />
+      {now.from && (
+        <Sliding key={`from ${now.from.poster} ${now.poster}`} to={-now.way} by={px(20)} duration={motion.cover}>
+          <Cover poster={now.from.poster} size={size} rounded={radius.xl} />
+        </Sliding>
+      )}
+      <Sliding key={`${now.poster}`} from={now.way} by={px(20)} duration={motion.cover}>
+        <Cover poster={now.poster} size={size} rounded={radius.xl} />
+      </Sliding>
     </View>
   )
 }
 
-/** A cover coming `from` a side (1: the right, -1: the left, 0: already there), or leaving `to` one. */
-function SlidingCover({ poster, size, from, to }: { poster?: string | null; size: number; from?: number; to?: number }) {
+/** What comes `from` a side (1: the right, -1: the left, 0: already there) or leaves `to` one, over the distance `by`, with a fade. */
+function Sliding({ from, to, by, duration, style: box, children }: { from?: number; to?: number; by: number; duration: number; style?: StyleProp<ViewStyle>; children: ReactNode }) {
   // How far it is from its place: 0 in it, 1 gone. Still under Reduce Motion: withTiming then jumps to its end.
   const away = useSharedValue(from ? 1 : 0)
   useEffect(() => {
-    away.value = withTiming(to ? 1 : 0, { duration: motion.cover, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })
-  }, [away, to])
-  const way = (from || to || 0) * px(20)
+    away.value = withTiming(to ? 1 : 0, { duration, easing: Easing.bezier(0.2, 0.8, 0.2, 1) })
+  }, [away, to, duration])
+  const way = (from || to || 0) * by
   const style = useAnimatedStyle(() => ({ opacity: 1 - away.value, transform: [{ translateX: way * away.value }] }))
   return (
-    <Animated.View style={[{ position: 'absolute' }, style]}>
-      <Cover poster={poster} size={size} rounded={radius.xl} />
+    <Animated.View style={[{ position: 'absolute' }, box, style]}>
+      {children}
     </Animated.View>
   )
 }

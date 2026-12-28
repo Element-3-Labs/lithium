@@ -89,7 +89,7 @@ export default function NowPlaying(
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          <Backdrop key={`${server} ${poster}`} art={art} from={change?.from} />
+          <Backdrop key={`${server} ${poster}`} art={art} change={change} />
           <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
             <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
@@ -212,18 +212,19 @@ export default function NowPlaying(
 const arriving = (slide: CoverChange | null) => slide && cn('cover-in', slide.back ? '[--cover-way:-1.25rem]' : '[--cover-way:1.25rem]')
 
 /** The playing cover, blurred, over the whole player; the one before (`from`) stays until it has loaded, then they cross-fade. */
-function Backdrop({ art, from }: { art: Art; from?: Art }) {
+function Backdrop({ art, change }: { art: Art; change: CoverChange | null }) {
+  const from = change?.from
   const [ready, setReady] = useState(!art.poster)
   // A picture that doesn't come: the one before goes all the same.
   useEffect(() => {
     const late = setTimeout(() => setReady(true), 1000)
     return () => clearTimeout(late)
   }, [])
-  const layer = 'pointer-events-none fixed inset-0 size-full scale-125 transform-gpu object-cover blur-3xl'
+  const layer = 'backdrop-layer pointer-events-none transform-gpu object-cover blur-3xl'
   return (
     <>
-      {from?.poster && <ServerImg server={from.server} src={from.poster} width={96} alt="" aria-hidden data-backdrop="from" className={cn(layer, ready ? 'backdrop-out' : 'opacity-35')} />}
-      {art.poster && <ServerImg server={art.server} src={art.poster} width={96} alt="" aria-hidden data-backdrop="" onLoad={() => setReady(true)} className={cn(layer, from && !ready ? 'opacity-0' : 'opacity-35', from && ready && 'backdrop-in')} />}
+      {from?.poster && <ServerImg server={from.server} src={from.poster} width={96} alt="" aria-hidden data-backdrop="from" className={cn(layer, ready ? cn('backdrop-out', change?.back ? '[--backdrop-way:6.25rem]' : '[--backdrop-way:-6.25rem]') : 'opacity-35')} />}
+      {art.poster && <ServerImg server={art.server} src={art.poster} width={96} alt="" aria-hidden data-backdrop="" onLoad={() => setReady(true)} className={cn(layer, from && !ready ? 'opacity-0' : 'opacity-35', from && ready && cn('backdrop-in', change?.back ? '[--backdrop-way:-6.25rem]' : '[--backdrop-way:6.25rem]'))} />}
     </>
   )
 }
