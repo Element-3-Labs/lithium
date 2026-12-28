@@ -2,6 +2,17 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.15 — 2026-12-28
+
+### Music
+- **Covers follow the way you skip:** on the full-screen player, Next slides the cover out to the left as the new one comes in from the right, and Previous does the opposite. The blurred background drifts along, and the album's colors ease from one to the next. On the Apple TV too.
+
+### Pictures
+- **No more empty boxes while pictures load:** posters and backdrops show a blurred copy of themselves until the picture is there, in every app.
+
+### Fixed
+- **Music no longer turns silent after a long break:** in the Mac app, with the equalizer, volume leveling or "React to the music" on, songs could play without a sound once the window had been hidden and paused for a while, until Lithium was restarted.
+
 ## 0.9.14 — 2026-12-28
 
 ### Fixed
