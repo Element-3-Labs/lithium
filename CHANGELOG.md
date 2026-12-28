@@ -9,6 +9,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Notes work over the full-screen player:** a click on "Install and restart", or on any note's button, went through to the player or the dialog behind it, and nothing happened.
 - **"Install and restart" answers at once:** the button in the desktop app's update note spins from the click until the download's progress shows.
 - **A black launch screen on the Apple TV:** it matches the animated logo that follows, with no change of color between the two.
+- **Pause stops matching at the next title:** in Server → Jobs, pausing or canceling "Matching titles" could let up to 50 more titles through first, so a short run ended as if you hadn't pressed it.
 
 ## 0.9.13 — 2026-12-28
 

@@ -389,6 +389,8 @@ impl Jobs {
                 .filter(|l| l.job.controls.contains(&Control::Pause))
                 .map(|live| {
                     live.paused = paused;
+                    // Resumed after a long pause, it isn't stalled.
+                    live.heard = Instant::now();
                     if live.job.state != "waiting" {
                         live.job.state = if paused { "paused" } else { "running" }.into();
                     }
