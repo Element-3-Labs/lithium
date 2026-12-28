@@ -2,6 +2,23 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.13 — 2026-12-28
+
+Playback, start to end: this release is about films that play without a stop.
+
+### Player
+- **No more long spinner on the Apple TV:** when the player stops although the next minutes are already on the device, the film goes on within seconds instead of 15. Files the system deleted to make room are loaded again.
+- **No more frozen picture on the Apple TV:** a skip could leave the film on a still picture, with no spinner and no way on. The app now notices, and the film plays from where you skipped to.
+- **Leave the app and come back:** on the Apple TV and the iPhone, Play goes on where you were. It could do nothing until the player was closed.
+- **Skips stay in the stream:** on Apple devices, skipping in a film the server has finished converting no longer opens it again.
+- **Subtitles come at once:** the first lines show without waiting for the whole file to be read, and the next episode's are ready before it starts.
+- **On a slow connection, the film stays where it was:** in a browser and the desktop app, a stream opened again could jump ahead by a minute or more. The player goes straight to a quality the connection carries, and a new lowest step, 0.5 Mb/s, plays on a 1 Mb/s line.
+- **A film that can't start isn't opened again and again:** each try waits a little longer. On Android TV, a lost connection opens the film again instead of showing an error.
+
+### Server
+- **Updates wait for whoever is watching:** About says who, and an admin can still choose "Update now". A film already converted plays on through a restart.
+- **A NAS that drops off for a moment no longer ends the film early:** the server waits for it, up to 3 minutes, and goes on from the same spot.
+
 ## 0.9.12 — 2026-12-27
 
 ### Downloads

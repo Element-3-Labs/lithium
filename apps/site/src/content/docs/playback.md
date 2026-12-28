@@ -33,9 +33,9 @@ The server only converts what it must. It doesn't lower the resolution, drop HDR
 
 ## Choosing quality
 
-In the player, press **Settings**. Under **Quality**, choose **Original**, **20 Mb/s**, **8 Mb/s**, **4 Mb/s**, **2 Mb/s** or **1 Mb/s**.
+In the player, press **Settings**. Under **Quality**, choose **Original**, **20 Mb/s**, **8 Mb/s**, **4 Mb/s**, **2 Mb/s**, **1 Mb/s** or **0.5 Mb/s**.
 
-**Original** is the default and the best choice at home. When the connection can't keep up with it, the player lowers the quality on its own, one step at a time, until playback is smooth, and raises it again once the connection allows. A quality you pick yourself stays as you picked it. A lower quality always means converting. The video carries on from where you were.
+**Original** is the default and the best choice at home. When the connection can't keep up with it, the player lowers the quality on its own, to what the connection carries, and raises it again once the connection allows. A quality you pick yourself stays as you picked it. A lower quality always means converting. The video carries on from where you were.
 
 ## When the connection drops
 

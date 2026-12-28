@@ -9,7 +9,7 @@ sections:
     points:
       - Play takes the best copy you have; its ▾ holds the other ways to play
       - Direct play, direct stream or full conversion, decided for each file and screen
-      - Pick a lower quality on a slow connection, from 20 Mbps down to 2 Mbps
+      - Pick a lower quality on a slow connection, from 20 Mb/s down to 0.5 Mb/s
       - A stream that stops loading opens again where it was, before its buffer runs out
       - At home, the apps stream from the server over your network, not out to the internet and back
       - Music clips play back to back, their sound crossfading, the picture switching at the end
@@ -55,6 +55,7 @@ sections:
     body: Lithium uses the subtitles inside the file or next to it, and can search for more in the language you choose, right from the player.
     points:
       - Embedded and external subtitle tracks
+      - The first lines show at once, even from a slow disk, and the next episode's are ready before it starts
       - Search and download subtitles for any file you can play
       - Fetch subtitles automatically in the languages you pick
       - Synced to the voices, with a timing anyone can adjust from the player
@@ -71,6 +72,9 @@ sections:
     body: The player loads about ten minutes ahead and holds the next song whole, on the Apple TV, the iPhone and Android TV too, where the app keeps the film's next minutes on the device itself. When the connection drops, it plays what it has, shows Reconnecting…, and carries on where it was once your server answers again. On a slow link it lowers the quality on its own, then raises it back.
     points:
       - Rides out tunnels, dead zones, a NAS waking up and a server that restarts
+      - A film already converted plays on through a server update, from the same stream
+      - Leave the app and come back, and Play goes on where you were
+      - A NAS that drops off for a moment is waited for, and the film goes on from the same spot
       - Where you stopped is saved, even while the server is out of reach
       - Tested on every release under slow, flaky and missing connections
   - heading: Take it with you
