@@ -16,7 +16,16 @@ const step = (text) => console.log(`• ${text}`)
 const fail = (message) => {
   throw new Error(message)
 }
-const ff = (...args) => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', ...args])
+const ff = (...args) => {
+  const make = () => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', ...args])
+  try {
+    make()
+  } catch (e) {
+    // Ubuntu's FFmpeg 6.1 (CI) crashes now and then on a picture it draws well the next time.
+    if (!e.signal) throw e
+    make()
+  }
+}
 
 // 40 films, the first's poster red above and blue below, each other's in its own colours (no blur is shared), and one episode with a video to take a frame from.
 const films = join(out, 'blur-films')

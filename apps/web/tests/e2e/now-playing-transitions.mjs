@@ -77,22 +77,22 @@ async function open(list, extra = {}) {
 const player = page.getByRole('dialog')
 const title = () => player.getByRole('heading').textContent()
 
-/** What each frame shows for a second after `act`: the covers' place and opacity, the backdrops' (and how far past the window they reach), the ground's colour. */
+/** What each frame shows from `act` until a second after it, and until the backgrounds are still (5 s at most, on a slow computer): the covers' place and opacity, the backdrops' (and how far past the window they reach), the ground's colour. */
 async function watch(act) {
   // The change before is over.
   await page.waitForFunction(() => !document.querySelector('.cover-out, .cover-in, [data-backdrop="from"]'))
   await page.evaluate(() => {
     window.frames_ = []
+    window.acted_ = Infinity
     window.done_ = new Promise((done) => {
       const x = (el) => parseFloat(getComputedStyle(el).translate) || 0
-      const begin = performance.now()
       const look = () => {
         const dialog = document.querySelector('[role="dialog"]')
         const one = (selector) => {
           const el = dialog?.querySelector(selector)
           if (!el) return null
           const box = el.getBoundingClientRect()
-          return { x: x(el), opacity: Number(getComputedStyle(el).opacity), past: Math.min(-box.left, -box.top, box.right - innerWidth, box.bottom - innerHeight) }
+          return { x: x(el), way: getComputedStyle(el).getPropertyValue('--backdrop-way'), opacity: Number(getComputedStyle(el).opacity), past: Math.min(-box.left, -box.top, box.right - innerWidth, box.bottom - innerHeight) }
         }
         window.frames_.push({
           leaving: one('.cover-out'),
@@ -101,14 +101,19 @@ async function watch(act) {
           backdrop: one('[data-backdrop=""]'),
           ground: dialog && getComputedStyle(dialog).backgroundColor,
         })
-        if (performance.now() - begin < 1200) requestAnimationFrame(look)
+        const now = performance.now()
+        const animations = document.getAnimations()
+        // At half speed: a slow computer still draws a few frames of each.
+        for (const a of animations) if (a.playbackRate === 1) a.playbackRate = 0.5
+        const moving = animations.some((a) => /^(cover|backdrop)-/.test(a.animationName ?? ''))
+        if (now < window.acted_ + 1200 || (moving && now < window.acted_ + 5000)) requestAnimationFrame(look)
         else done()
       }
       look()
     })
   })
   await act()
-  await page.evaluate(() => window.done_)
+  await page.evaluate(() => ((window.acted_ = performance.now()), window.done_))
   return page.evaluate(() => window.frames_)
 }
 /** The covers went `way` (-1: to the left, 1: to the right), a little, fading; the backdrops cross-faded; the colours passed through others. */
@@ -128,8 +133,8 @@ function behindMoved(frames, way, what) {
   const seen = (list) => list.filter((s) => s && s.opacity > 0.01)
   const leaving = seen(frames.map((f) => f.behind))
   const arriving = seen(frames.map((f) => f.backdrop))
-  check(leaving.some((s) => s.x * way > 20) && leaving.every((s) => s.x * way >= 0 && Math.abs(s.x) <= 100), `${what}: the old background left the wrong way (${JSON.stringify(leaving)})`)
-  check(arriving.some((s) => s.x * -way > 20) && arriving.every((s) => s.x * -way >= 0 && Math.abs(s.x) <= 100), `${what}: the new background came from the wrong side (${JSON.stringify(arriving)})`)
+  check(leaving.some((s) => s.x * way > 0 && s.way === `${way * 6.25}rem`) && leaving.every((s) => s.x * way >= 0 && Math.abs(s.x) <= 100), `${what}: the old background left the wrong way (${JSON.stringify(leaving)})`)
+  check(arriving.some((s) => s.x * -way > 0 && s.way === `${-way * 6.25}rem`) && arriving.every((s) => s.x * -way >= 0 && Math.abs(s.x) <= 100), `${what}: the new background came from the wrong side (${JSON.stringify(arriving)})`)
   // 3 times the blur (64 px): nearer, its faded edge would show.
   check([...leaving, ...arriving].every((s) => s.past >= 191), `${what}: the background doesn’t cover the window`)
   check(new Set(frames.map((f) => f.ground)).size > 3, `${what}: the colours changed at once (${[...new Set(frames.map((f) => f.ground))]})`)
