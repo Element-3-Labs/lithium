@@ -184,7 +184,11 @@ async function run(name) {
     step('Music: rows render')
     await rita.goto(`${base}/discover`)
     await rita.getByRole('navigation', { name: 'Kind' }).getByRole('button', { name: 'Music' }).click()
-    await albums.waitFor({ timeout: 30000 })
+    // ListenBrainz can miss one answer and give the next: the page is loaded once more.
+    await albums.waitFor({ timeout: 30000 }).catch(async () => {
+      await rita.goto(`${base}/discover?kind=music`)
+      await albums.waitFor({ timeout: 30000 })
+    })
     await rita.getByRole('heading', { name: 'Top artists' }).waitFor()
     await covers(rita)
     await rita.screenshot({ path: `${out}/discover-${name}-music.png` })

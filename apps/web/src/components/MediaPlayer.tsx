@@ -662,7 +662,11 @@ export default function MediaPlayer(props: Props) {
       let mediaRecovered = 0
       player.on(HlsPlayer.Events.ERROR, (_event, data) => {
         recordPlayer('hls-error', { type: data.type, details: data.details, fatal: data.fatal, response: data.response?.code })
-        if (!data.fatal) return
+        // Refused, it's no longer on its way (hls.js asks again on its own, for up to half a minute).
+        if (data.frag && data.details !== HlsPlayer.ErrorDetails.INTERNAL_ABORTED) segmentSince.current = 0
+        // No stream there any more: asking again changes nothing.
+        const gone = failureKind({ status: data.response?.code }) === 'gone'
+        if (!data.fatal && !gone) return
         // Data that didn't decode: hls.js resets the decoder once in a while; again soon after, a new session.
         if (data.type === HlsPlayer.ErrorTypes.MEDIA_ERROR && Date.now() - mediaRecovered > 10_000) {
           mediaRecovered = Date.now()

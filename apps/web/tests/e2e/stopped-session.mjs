@@ -1,6 +1,6 @@
 // A converted song whose session the server stopped (unused for a minute: a song left paused, or
 // restored at start and played later) plays on: the player finds its session gone when the stream
-// stalls, and opens a new one from the same place, instead of a spinner forever. Here the browser
+// stalls, and opens a new one from the same place, at once, instead of a spinner. Here the browser
 // refuses MP3, so songs come converted (as on an iPhone with volume leveling), and the session is
 // stopped while the song's data is held back.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/stopped-session.mjs
@@ -61,7 +61,7 @@ const response = await page.request.delete(`${base}/api/v1/playback/${sessions[0
 if (!response.ok()) throw new Error(`the session couldn’t be stopped: ${response.status()}`)
 release = true
 for (const route of held.splice(0)) await route.continue().catch(() => {})
-await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1.5, null, { timeout: 30000 }).catch(async (e) => {
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1.5, null, { timeout: 10000 }).catch(async (e) => {
   const state = await page.evaluate(() => [...document.querySelectorAll('audio')].map((a) => ({ paused: a.paused, time: a.currentTime, ready: a.readyState, src: a.src.slice(0, 40), error: a.error?.code })))
   throw new Error(`the song didn’t play on: ${JSON.stringify(state)}, ${sessions.length} sessions (${e.message})`)
 })
