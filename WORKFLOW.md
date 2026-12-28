@@ -369,9 +369,9 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
 - When something takes time (more than a few minutes, or left running in the background), report how
-  far it is with `**PROGRESS n% - what is running - time left**` on its own line, one line for each
+  far it is with `**PROGRESS n%** - what is running - __time left__` on its own line, one line for each
   thing under way. In the middle, sum up in a few words the step that takes time, such as
-  `**PROGRESS 60% - Browser tests of the photo pages - about 4 min left**`, not the name of the
+  `**PROGRESS 60%** - Browser tests of the photo pages - __about 4 min left__`, not the name of the
   session's whole task; `n` is how far that step is, and the time left is for that step too. Estimate
   it from what has run so far (time spent, tests or files done out of the total) or from an earlier
   run, and correct it in each report. With nothing to base it on yet, write `time left unknown`
