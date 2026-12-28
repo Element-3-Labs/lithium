@@ -1,5 +1,5 @@
 // Instant music: the queue's next song is ready before it's needed, and the one just left stays ready
-// (Next and Previous sound at once, with no new start, and no spinner while they play), a crossfade overlaps two songs then lets the first go, an album stays gapless, and a device database that never opens doesn't hold a song.
+// (Next and Previous sound at once, with no new start, and no spinner while they play), a crossfade overlaps two songs then lets the first go, an album stays gapless, a click while a song plays starts no other player, and a device database that never opens doesn't hold a song.
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/instant-music.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 2+ songs of 10 s or more.
 import { chromium } from 'playwright-core'
@@ -39,6 +39,27 @@ const playAlbum = async () => {
   await shown(page)
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
 }
+
+step('a click while a song plays starts nothing else: macOS would take that player for the song, and say it is paused')
+await page.addInitScript(() => {
+  window.started = []
+  const play = HTMLMediaElement.prototype.play
+  HTMLMediaElement.prototype.play = function () {
+    window.started.push(this.src)
+    return play.call(this)
+  }
+})
+await page.reload()
+await playAlbum()
+// The next song is ready by then: the pool lent two players, which a click used to replace.
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 4, null, { timeout: 20000 })
+await page.evaluate(() => (window.started = []))
+await page.locator('main').click({ position: { x: 2, y: 2 } })
+await page.keyboard.press('Shift')
+await page.waitForTimeout(500)
+const extra = await page.evaluate(() => window.started)
+if (extra.length) throw new Error(`a click while a song plays started ${extra.length} other players: ${extra}`)
+if ((await playing()) !== 1) throw new Error('the song no longer plays after a click')
 
 step('Next, once the next song is ready: sound at once, without starting it again')
 await playAlbum()

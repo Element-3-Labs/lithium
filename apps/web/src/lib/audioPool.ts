@@ -6,7 +6,6 @@
  */
 
 import { setVolume, wakeAudio } from '@/lib/equalizer'
-import { appleMobile } from '@/lib/capabilities'
 import { nativeAudio, playInApp } from '@/lib/nativeAudio'
 import { ignoreWhen, somethingPlays, track, untrack } from '@/lib/onePlaying'
 
@@ -40,9 +39,10 @@ function unlock() {
   // Played by the app: nothing to unlock.
   if (nativeAudio) return
   wakeAudio()
-  // iPhone and iPad show the last element that played on the lock screen: a silent unlock there
-  // mid-song would show Play while the song plays. Their next song plays on in its element anyway.
-  if (appleMobile && somethingPlays()) return
+  // Not while something plays: the system (macOS, iOS) takes the last element that played for the one
+  // playing, and says it's paused, on the lock screen, in Control Center and to a Bluetooth speaker,
+  // for as long as the song goes on. The elements unlocked before it started are enough for what follows.
+  if (somethingPlays()) return
   while (free.length < SIZE) free.push(make())
   for (const element of free) {
     if (unlocked.has(element)) continue
