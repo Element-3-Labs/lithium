@@ -2,7 +2,7 @@
 // opens is offered in a note, on screen; the app checks when it opens,
 // Settings › Devices shows its version and checks on demand (up to date, a newer version offered in
 // a note, a failed check), About checks too and offers the update in a note and with its own
-// Install and restart button (a spinner on it until the app restarts), and the tray's "Check for Updates…" checks and answers in a note.
+// Install and restart button (a spinner on it until the app restarts), the note's button spins then gives way to the progress, and the tray's "Check for Updates…" checks and answers in a note.
 // Usage: SERVER=http://localhost:18802 USER_NAME=… USER_PASSWORD=… APP_URL=… BROWSER=chrome|webkit node tests/e2e/desktop-updates.mjs
 import { chromium, webkit } from 'playwright-core'
 
@@ -138,6 +138,49 @@ await page.getByRole('status').filter({ hasText: 'Installing Lithium 0.6.0… Li
 if (!(await install.isDisabled())) throw new Error('Install and restart is still enabled while installing')
 if (!(await install.locator('svg.motion-safe\\:animate-spin').count())) throw new Error('no spinner on Install and restart')
 if (!(await page.getByRole('button', { name: 'Check for updates' }).isDisabled())) throw new Error('Check for updates is enabled while installing')
+
+step('the note’s own button spins at once, then the note shows the download and the install, and stays')
+await page.goto(`${app}/`)
+await page.waitForFunction(() => window.__checks >= 1 && window.__fire['check-updates'], null, { timeout: 15_000 })
+await page.evaluate(() => (window.__answer = { version: '0.6.0', notes: null }))
+await page.evaluate(() => window.__fire['check-updates']())
+await (await noteShown('0.6.0')).getByRole('button', { name: 'Install and restart' }).click()
+const updating = page.locator('[data-sonner-toast]').filter({ hasText: 'Lithium 0.6.0' })
+await updating.getByRole('button', { name: 'Install and restart', disabled: true }).locator('svg[class*="animate-spin"]').waitFor({ timeout: 2000 })
+if (process.env.OUT_DIR) await updating.screenshot({ path: `${process.env.OUT_DIR}/update-starting.png` })
+await page.waitForFunction(() => window.__installs === 1)
+// Longer than a dismissed note takes to leave.
+await page.waitForTimeout(1500)
+if (!(await updating.isVisible())) throw new Error('the update note left after its button was clicked')
+await page.evaluate(() => window.__fire['update-progress']({ downloaded: 42_000_000, total: 100_000_000 }))
+await updating.getByText('42% ·').waitFor()
+if (await updating.getByRole('button', { name: 'Install and restart' }).count()) throw new Error('the button is still there next to the progress bar')
+await page.evaluate(() => window.__fire['update-installing']())
+await updating.getByText('Installing Lithium 0.6.0…').waitFor()
+if (process.env.OUT_DIR) await page.screenshot({ path: `${process.env.OUT_DIR}/update-installing.png` })
+
+step('over the full-screen player, the note’s button works, and the player stays open')
+await page.goto(`${app}/music`)
+await page.waitForFunction(() => window.__checks >= 1 && window.__fire['check-updates'], null, { timeout: 15_000 })
+await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()
+await page.waitForURL(/\/libraries\//)
+await page.locator('main a[href^="/title/"]:not([inert] a)').first().click()
+await page.waitForURL(/\/title\//)
+await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+const bar = page.getByRole('region', { name: /^Now playing/ })
+await bar.locator('button[aria-describedby]').click()
+const player = page.getByRole('dialog')
+await player.waitFor()
+await page.evaluate(() => (window.__answer = { version: '0.6.0', notes: null }))
+await page.evaluate(() => window.__fire['check-updates']())
+const over = await noteShown('0.6.0')
+if (process.env.OUT_DIR) await page.screenshot({ path: `${process.env.OUT_DIR}/update-over-player.png` })
+// Where a person clicks, whatever takes the click there.
+const at = await over.getByRole('button', { name: 'Install and restart' }).boundingBox()
+await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2)
+await updating.getByRole('button', { name: 'Install and restart', disabled: true }).locator('svg[class*="animate-spin"]').waitFor({ timeout: 2000 })
+await page.waitForFunction(() => window.__installs === 1, null, { timeout: 5000 })
+if (!(await player.isVisible())) throw new Error('the player closed when the note was clicked')
 
 step('the tray’s Check for Updates… answers in a note')
 await page.evaluate(() => (window.__answer = null))

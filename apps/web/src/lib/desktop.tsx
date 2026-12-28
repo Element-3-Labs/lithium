@@ -1,4 +1,5 @@
 import { formatBytes } from '@lithium/core'
+import { Loader2 } from 'lucide-react'
 import { createStore } from './store'
 
 /** Inside the Tauri desktop app (not a plain browser). */
@@ -103,7 +104,7 @@ export async function checkDesktopUpdate(manual = false) {
       toast(`Lithium ${found.version} is available`, {
         id: UPDATE_TOAST,
         duration: Infinity,
-        action: { label: 'Install and restart', onClick: () => void installDesktopUpdate(found.version) },
+        action: installAction('Install and restart', found.version),
       })
     } else if (!found && manual) toast.success('Lithium is up to date')
   } catch (e) {
@@ -114,31 +115,50 @@ export async function checkDesktopUpdate(manual = false) {
   }
 }
 
+/** The note's button. The note stays once it's pressed (Sonner closes one otherwise), to show what goes on. */
+const installAction = (label: string, version: string) => ({
+  label,
+  onClick: (event: React.MouseEvent) => {
+    event.preventDefault()
+    void installDesktopUpdate(version)
+  },
+})
+
 /** Installs the update with a progress bar in its note, then restarts the app. */
 export async function installDesktopUpdate(version: string) {
   if (desktopUpdate.get().state === 'installing') return
   // Stays "installing" until the app restarts: the About page's button shows a spinner meanwhile.
   desktopUpdate.set({ state: 'installing', version })
-  const [{ listen }, { invoke }, { toast }, { Progress }] = await Promise.all([
+  const { toast } = await import('sonner')
+  const id = UPDATE_TOAST
+  // At once, before anything loads or downloads: the button spins until the progress takes its place.
+  toast(`Lithium ${version} is available`, {
+    id,
+    duration: Infinity,
+    description: 'Starting the download…',
+    action: (
+      <button type="button" data-button disabled aria-busy className="gap-1.5 opacity-70">
+        <Loader2 className="size-3.5 motion-safe:animate-spin" /> Install and restart
+      </button>
+    ),
+  })
+  const [{ listen }, { invoke }, { Progress }] = await Promise.all([
     import('@tauri-apps/api/event'),
     import('@tauri-apps/api/core'),
-    import('sonner'),
     import('@/components/ui/progress'),
   ])
-  const id = UPDATE_TOAST
   const bar = (percent: number | null, line: string) => (
     <span className="mt-2 flex flex-col gap-1.5">
       <Progress value={percent ?? 0} aria-label={`Downloading Lithium ${version}`} />
       <span className="tabular-nums">{line}</span>
     </span>
   )
-  toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(0, 'Starting…'), action: undefined })
   const stops = await Promise.all([
     listen<{ downloaded: number; total: number | null }>('update-progress', ({ payload }) => {
       const { percent, line } = updateProgress(payload.downloaded, payload.total)
-      toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(percent, line) })
+      toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(percent, line), action: undefined })
     }),
-    listen('update-installing', () => toast.loading(`Installing Lithium ${version}…`, { id, duration: Infinity, description: 'Lithium restarts when it’s done.' })),
+    listen('update-installing', () => toast.loading(`Installing Lithium ${version}…`, { id, duration: Infinity, description: 'Lithium restarts when it’s done.', action: undefined })),
   ])
   try {
     await invoke('install_update')
@@ -148,7 +168,7 @@ export async function installDesktopUpdate(version: string) {
       id,
       duration: Infinity,
       description: undefined,
-      action: { label: 'Try again', onClick: () => void installDesktopUpdate(version) },
+      action: installAction('Try again', version),
     })
   } finally {
     for (const stop of stops) stop()
