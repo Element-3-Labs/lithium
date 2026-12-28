@@ -9,6 +9,7 @@ import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { type Art, type CoverChange, coverSlid, useCoverChange } from '@/hooks/useCoverChange'
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
@@ -64,6 +65,10 @@ export default function NowPlaying(
   // The other app says only where it is in its queue: the covers either side are its neighbours.
   const previousAt = props.remote ? props.remote.index - 1 : local && previousIndex(local)
   const nextAt = props.remote ? props.remote.index + 1 : local && nextIndex(local)
+  const art = { server, poster, index: (props.remote ?? local)?.index ?? 0 }
+  const change = useCoverChange(open, art, props.remote ? undefined : !!local?.back)
+  // Dragged there, the new cover is already in the middle.
+  const slide = change && !change.slid ? change : null
   // A new song redraws the player: the control that had focus keeps it.
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
 
@@ -84,7 +89,7 @@ export default function NowPlaying(
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 transform-gpu object-cover opacity-35 blur-3xl" />}
+          <Backdrop key={`${server} ${poster}`} art={art} from={change?.from} />
           <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
             <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
@@ -111,9 +116,11 @@ export default function NowPlaying(
                 </div>
               ) : (
                 <div data-drag="cover" className="group/cover relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
-                  <div ref={strip} className="group/strip absolute inset-0">
+                  {/* Another app's songs don't draw the player again: a new strip for each, in the middle. */}
+                  <div key={props.remote?.index} ref={strip} className="group/strip absolute inset-0">
+                    {slide && <Cover {...slide.from} className={cn('cover-out', slide.back ? '[--cover-way:1.25rem]' : '[--cover-way:-1.25rem]')} />}
                     {props.onPrevious && <Cover {...coverAt(previousAt)} className="-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
-                    {props.audio && canHearBass(props.audio) ? <MembraneCover server={server} poster={poster} audio={props.audio} playing={!paused} /> : <Cover server={server} poster={poster} />}
+                    {props.audio && canHearBass(props.audio) ? <MembraneCover server={server} poster={poster} audio={props.audio} playing={!paused} className={arriving(slide)} /> : <Cover server={server} poster={poster} className={arriving(slide)} />}
                     {props.onNext && <Cover {...coverAt(nextAt)} className="translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
                   </div>
                   {props.audio && canHearBass(props.audio) && <MembraneSwitch />}
@@ -201,11 +208,31 @@ export default function NowPlaying(
   )
 }
 
+/** The new cover comes in from the side the other one doesn't leave by: from the left going back, else from the right. */
+const arriving = (slide: CoverChange | null) => slide && cn('cover-in', slide.back ? '[--cover-way:-1.25rem]' : '[--cover-way:1.25rem]')
+
+/** The playing cover, blurred, over the whole player; the one before (`from`) stays until it has loaded, then they cross-fade. */
+function Backdrop({ art, from }: { art: Art; from?: Art }) {
+  const [ready, setReady] = useState(!art.poster)
+  // A picture that doesn't come: the one before goes all the same.
+  useEffect(() => {
+    const late = setTimeout(() => setReady(true), 1000)
+    return () => clearTimeout(late)
+  }, [])
+  const layer = 'pointer-events-none fixed inset-0 size-full scale-125 transform-gpu object-cover blur-3xl'
+  return (
+    <>
+      {from?.poster && <ServerImg server={from.server} src={from.poster} width={96} alt="" aria-hidden data-backdrop="from" className={cn(layer, ready ? 'backdrop-out' : 'opacity-35')} />}
+      {art.poster && <ServerImg server={art.server} src={art.poster} width={96} alt="" aria-hidden data-backdrop="" onLoad={() => setReady(true)} className={cn(layer, from && !ready ? 'opacity-0' : 'opacity-35', from && ready && 'backdrop-in')} />}
+    </>
+  )
+}
+
 /**
  * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
  * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
  */
-function Cover({ server, poster, className, ref }: { server?: string; poster?: string | null; className?: string; ref?: RefObject<HTMLDivElement | null> }) {
+function Cover({ server, poster, className, ref }: { server?: string; poster?: string | null; className?: string | null; ref?: RefObject<HTMLDivElement | null> }) {
   return (
     <div ref={ref} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
       <Music className="size-16 text-muted-foreground" aria-hidden="true" />
@@ -219,7 +246,7 @@ function Cover({ server, poster, className, ref }: { server?: string; poster?: s
  * music" is on (`createMembrane`: a spring, so it punches and settles, never jitters). It eases in
  * and out when turned on or off, paused or played. Frames run only while it moves.
  */
-function MembraneCover({ server, poster, audio, playing }: { server?: string; poster?: string | null; audio: HTMLMediaElement; playing: boolean }) {
+function MembraneCover({ server, poster, audio, playing, className }: { server?: string; poster?: string | null; audio: HTMLMediaElement; playing: boolean; className?: string | null }) {
   const on = membrane.use()
   const cover = useRef<HTMLDivElement>(null)
   const [motion] = useState(createMembrane)
@@ -247,7 +274,7 @@ function MembraneCover({ server, poster, audio, playing }: { server?: string; po
   }, [on, playing, audio, motion])
   // Gone (closed, the lyrics in its place, the next song): the app stops listening.
   useEffect(() => () => (hearing.current?.stop(), void (hearing.current = null)), [])
-  return <Cover ref={cover} server={server} poster={poster} className="will-change-transform" />
+  return <Cover ref={cover} server={server} poster={poster} className={cn('will-change-transform', className)} />
 }
 
 /** "React to the music", at the cover's bottom right: shown on hover or focus (always on a touch screen). */
@@ -359,7 +386,7 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
       const go = neighbour(g.d)
       // The next song draws the player again, its cover in the middle.
       // Skipping, the covers stay shown until the next song's player draws its own.
-      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(calc(${g.d < 0 ? '-100% - 2rem' : '100% + 2rem'}))`, go)
+      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(calc(${g.d < 0 ? '-100% - 2rem' : '100% + 2rem'}))`, () => (coverSlid(), go()))
       else settle(element, '', () => delete element.dataset.sliding)
     },
     onPointerCancel: () => {

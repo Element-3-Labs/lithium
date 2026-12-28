@@ -58,6 +58,7 @@ export const coverage: Record<string, Coverage> = {
   'One queue for everything': ['queue', 'minimized-video'],
   'Synced lyrics': ['now-playing'],
   'A cover that feels the beat': ['now-playing-membrane', 'iphone-membrane'],
+  'Covers that follow the music': ['now-playing-transitions'],
   'Web radio': ['radio'],
   'Music radios': ['radio'],
   'Start radio': ['radio', 'sonic'],

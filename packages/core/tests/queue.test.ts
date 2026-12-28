@@ -10,6 +10,7 @@ import {
   fromHere,
   insertNext,
   isCurrent,
+  jumpTo,
   moveEntry,
   nextIndex,
   nextVideo,
@@ -285,5 +286,28 @@ describe('nextVideo', () => {
     expect(nextVideo(at(videos, 0), 'b', 1)).toBeNull()
     expect(nextVideo(at(videos, 0), 'a', 2)).toBeNull()
     expect(nextVideo(null, 'a', 1)).toBeNull()
+  })
+})
+
+describe('which way the queue went', () => {
+  const list = entries(1, 2)
+  it('follows the index, unless told', () => {
+    expect(jumpTo(at(list, 0), 1)).toMatchObject({ index: 1, paused: false, closed: false, back: false })
+    expect(jumpTo(at(list, 1), 0).back).toBe(true)
+    // Repeat all: Next from the last wraps to the first, Previous from the first to the last.
+    expect(jumpTo(at(list, 1), 0, false).back).toBe(false)
+    expect(jumpTo(at(list, 0), 1, true).back).toBe(true)
+  })
+  it('stays where it is out of range', () => {
+    const state = at(list, 0)
+    expect(jumpTo(state, 2)).toBe(state)
+    expect(jumpTo(state, -1)).toBe(state)
+  })
+  it('goes forward when a song ends, wrapping included', () => {
+    expect(afterEnd({ ...at(list, 1, { repeat: 'all' }), back: true })).toMatchObject({ index: 0, back: false })
+  })
+  it('removing the current song goes to the one after it, back only at the end', () => {
+    expect(without({ ...at(list, 0), back: true }, [list[0]!.key])?.back).toBe(false)
+    expect(without(at(list, 1), [list[1]!.key])?.back).toBe(true)
   })
 })
