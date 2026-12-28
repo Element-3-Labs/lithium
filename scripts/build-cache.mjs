@@ -6,11 +6,11 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 
-export const repo = resolve(fileURLToPath(new URL('..', import.meta.url)))
+export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const cache = process.env.LITHIUM_CACHE ?? join(homedir(), '.cache/lithium')
 /** Builds of each kind kept, newest used first. */
 const KEEP = 5
@@ -35,6 +35,22 @@ export function sourceKey(root, paths, extra = []) {
   }
   for (const value of extra) add(String(value))
   return hash.digest('hex').slice(0, 20)
+}
+
+/** Where this checkout's work starts: the last commit it shares with main, here or on GitHub, whichever is nearer (other people's commits aren't its own). */
+export function branchPoint(root) {
+  const git = (...args) => {
+    try {
+      return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+    } catch {
+      return null
+    }
+  }
+  // On main itself, what isn't pushed yet is its work.
+  const mains = git('branch', '--show-current') === 'main' ? ['origin/main'] : ['origin/main', 'main']
+  const points = mains.map((ref) => git('merge-base', ref, 'HEAD')).filter(Boolean)
+  if (!points.length) throw new Error('no main branch to compare with')
+  return points.reduce((a, b) => (git('merge-base', '--is-ancestor', a, b) === null ? a : b))
 }
 
 /** Takes the lock `name` if it's free: returns what lets go of it, or null. Let go by itself when this process ends, however it ends. */

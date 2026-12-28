@@ -12,15 +12,34 @@ The e2e runner SHALL build the server and the web UI once for each distinct sour
 - **THEN** the next run builds again
 
 ### Requirement: A change runs the e2e scripts it needs
-`pnpm e2e` SHALL run the scripts of the areas the changed files belong to, and every script when a changed file is used everywhere or belongs to no area.
+`pnpm test:related` SHALL run the scripts of the areas the changed files belong to, the guard scripts when a changed file is used everywhere, and every script when a changed file can't be placed.
 
 #### Scenario: One page changed
 - **WHEN** only the calendar page changed
 - **THEN** the scripts that walk the calendar run, and the others don't
 
+#### Scenario: A part used everywhere
+- **WHEN** a layout, a `ui` component or a lockfile changed
+- **THEN** the guard scripts run, which walk every page, and the full run on `main` covers the rest
+
+#### Scenario: Only corners or colors
+- **WHEN** only the values of corners or colors changed in a file
+- **THEN** only the scripts that measure them run
+
 #### Scenario: An unknown file
 - **WHEN** a changed file has no area, itself or through the files that import it
 - **THEN** every script runs
+
+### Requirement: What passed isn't run again
+`pnpm test:related` SHALL skip a script that passed on code that differs only by files it isn't about, comparing with the code it really ran on. It SHALL NOT remember a pass when the script failed first, when the run was interrupted, or when the code was edited meanwhile. Nothing SHALL be skipped this way on GitHub.
+
+#### Scenario: The same command twice
+- **WHEN** every script passed and nothing changed
+- **THEN** the second run runs nothing, in any worktree
+
+#### Scenario: After a fix
+- **WHEN** one script failed and only what it's about was fixed
+- **THEN** only the scripts about that code run again
 
 ### Requirement: Periodic runs only when the code changed
 Every e2e script SHALL run periodically on `main`, and SHALL NOT run again on code already tested by a finished periodic run, passed or failed.

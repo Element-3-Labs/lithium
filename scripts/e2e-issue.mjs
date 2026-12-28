@@ -21,7 +21,7 @@ export function body(results, { outcome, since, sha, repository, run }) {
     `[The last run on main](${at}/actions/runs/${run}), changes tested: ${range}.`,
     ...part('Broken (failed twice)', failed.filter((r) => !r.unsteady)),
     ...part('Unsteady (passed the second time)', failed.filter((r) => r.unsteady)),
-    ...(failed.length ? [`Run them here: \`pnpm e2e ${failed.map((r) => r.name).join(' ')}\``] : ['The run stopped before its scripts gave a result: see its log.']),
+    ...(failed.length ? [`Run them here: \`pnpm test:related ${failed.map((r) => r.name).join(' ')}\``] : ['The run stopped before its scripts gave a result: see its log.']),
   ].join('\n\n').slice(0, 60_000)
 }
 

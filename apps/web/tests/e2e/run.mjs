@@ -1,8 +1,11 @@
 // Runs the e2e scripts, each against its own fresh server (a copy of the golden fixture, or a blank
 // one), with the variables it expects. Chrome only unless BROWSERS says otherwise.
-// Usage: node tests/e2e/run.mjs [options] [script …]   (none: all of them)
+// Usage: node tests/e2e/run.mjs [options] [script or word …]   (none: all of them; a word: the scripts with it in their name)
 //   --affected[=ref] only the scripts this checkout's changes need (lib/areas.mjs), since it left
-//                    origin/main, or since `ref`. `pnpm e2e` is this.
+//                    main, or since `ref`. `pnpm test:related` is this.
+//   --all            every script, with --affected too
+//   --force          also those that passed already: on this very code, or with --affected, on code
+//                    that differs only by files they aren't about (lib/passed.mjs; never looked at on GitHub)
 //   --list           says which scripts, and why, without running them
 //   --jobs=N         how many at once (default: 3; 1 with E2E_HOME). The timed ones (`alone`) run last, by themselves.
 //   --shard=I/N      the Ith (from 0) of N parts of the scripts, about as long as each other
@@ -12,7 +15,7 @@
 //   LITHIUM_BIN  a server binary to use instead
 //   E2E_UI       with E2E_UI_READY: a web build to use instead
 //   E2E_HOME     where the media, golden data and runs go, for one script at a time. By default they're
-//                in ~/.cache/lithium/e2e/slot-1 to 3, shared by all worktrees: never more than 3 scripts at once.
+//                in ~/Library/Caches/lithium-e2e/slot-1 to 3 (elsewhere than a Mac, the temp folder), shared by all worktrees: never more than 3 scripts at once.
 //   BROWSERS     chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'

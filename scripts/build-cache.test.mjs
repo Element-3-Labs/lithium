@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 
 const dir = mkdtempSync(join(tmpdir(), 'build-cache-'))
 process.env.LITHIUM_CACHE = join(dir, 'cache')
-const { cached, prune, sourceKey, tryLock, withLock } = await import('./build-cache.mjs')
+const { branchPoint, cached, prune, sourceKey, tryLock, withLock } = await import('./build-cache.mjs')
 after(() => rmSync(dir, { recursive: true, force: true }))
 
 const repo = join(dir, 'repo')
@@ -97,4 +97,23 @@ test('old builds of the kind go, the last used and the recent ones stay', () => 
   prune(builds, 'ui', 2)
   assert.deepEqual([1, 2, 3, 4].map((n) => existsSync(name('ui', n))), [true, true, false, false])
   assert.ok(existsSync(name('ui-no-tmdb', 1)))
+})
+
+test('a branch starts at the nearest main, and on main at what is pushed', () => {
+  const root = join(dir, 'branches')
+  mkdirSync(root)
+  const at = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, encoding: 'utf8' }).trim()
+  const commit = (name) => (at('commit', '-q', '--allow-empty', '-m', name), at('rev-parse', 'HEAD'))
+  at('init', '-q', '-b', 'main')
+  const pushed = commit('pushed')
+  at('update-ref', 'refs/remotes/origin/main', pushed)
+  const local = commit('merged by another session, not pushed')
+  assert.equal(branchPoint(root), pushed)
+  at('checkout', '-q', '-b', 'mine')
+  commit('mine')
+  assert.equal(branchPoint(root), local)
+  // A local main left behind.
+  at('update-ref', 'refs/remotes/origin/main', local)
+  at('branch', '-f', 'main', pushed)
+  assert.equal(branchPoint(root), local)
 })

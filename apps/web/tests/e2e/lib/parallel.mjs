@@ -2,21 +2,27 @@
 // for each source), and runs each script in a process and a slot of its own, a few at a time.
 import { fork } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { cache, repo, server, tryLock, ui } from '../../../../../scripts/build-cache.mjs'
-import { affectedHere, allScripts, shard } from './select.mjs'
+import { tmdbKey } from '../fixture.mjs'
+import { codeFiles, keyOf, passedScripts } from './passed.mjs'
+import { affectedHere, allScripts, named, picker, shard } from './select.mjs'
 
 const dir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 /** Scripts at once on this Mac, all worktrees together. */
 const SLOTS = 3
+/** The slots' folders. Not under ~/.cache: the scripts choose folders in Lithium's own browser, which skips names that start with a dot. */
+const caches = join(homedir(), 'Library/Caches')
+const homes = join(existsSync(caches) ? caches : tmpdir(), 'lithium-e2e')
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
 
 function options(argv) {
   // `--affected` takes a value or none: parseArgs wants to know which.
   const args = argv.map((a) => (a === '--affected' ? '--affected=' : a))
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { affected: { type: 'string' }, list: { type: 'boolean' }, jobs: { type: 'string' }, shard: { type: 'string' }, retry: { type: 'boolean' }, report: { type: 'string' } } })
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { affected: { type: 'string' }, list: { type: 'boolean' }, all: { type: 'boolean' }, force: { type: 'boolean' }, jobs: { type: 'string' }, shard: { type: 'string' }, retry: { type: 'boolean' }, report: { type: 'string' } } })
   const jobs = Number(values.jobs ?? (process.env.E2E_HOME ? 1 : SLOTS))
   if (!Number.isInteger(jobs) || jobs < 1) throw new Error('--jobs takes a number, 1 or more')
   if (process.env.E2E_HOME && jobs > 1) throw new Error('E2E_HOME holds one script at a time: leave it out to run several')
@@ -28,14 +34,12 @@ function options(argv) {
 /** Which scripts, and why each. */
 function choose(o) {
   const all = allScripts(dir)
-  const unknown = o.names.filter((name) => !all.includes(name))
-  if (unknown.length) throw new Error(`no such script: ${unknown.join(', ')}`)
-  let picked = new Map((o.names.length ? o.names : all).map((name) => [name, '']))
+  let picked = new Map((o.names.length ? named(o.names, all) : all).map((name) => [name, '']))
   // Scripts asked for by name are run, whatever changed.
-  if (o.affected !== undefined && !o.names.length) {
+  if (o.affected !== undefined && !o.names.length && !o.all) {
     const found = affectedHere(repo, dir, o.affected || undefined)
     if (found.all) {
-      console.log(`• every script: ${found.all} can change any of them`)
+      console.log(`• every script: ${found.all} has no line in lib/areas.mjs, so any of them may need it`)
       console.log('  (on GitHub instead, once pushed: gh workflow run lithium-e2e.yml --ref <branch>)')
     } else {
       picked = found.scripts
@@ -52,7 +56,7 @@ async function takeSlot() {
   for (let said = false; ; said = true) {
     for (let n = 1; n <= SLOTS; n++) {
       const release = tryLock(`slot-${n}`)
-      if (release) return { home: join(cache, 'e2e', `slot-${n}`), slot: String(n), release }
+      if (release) return { home: join(homes, `slot-${n}`), slot: String(n), release }
     }
     if (!said) console.log('• waiting: 3 scripts already run on this Mac')
     await sleep(1000)
@@ -71,10 +75,29 @@ function tail(r) {
   return readFileSync(r.log, 'utf8').split('\n').filter((l) => l.trim() && !/^\s+at /.test(l)).slice(-8).join('\n').slice(-1500)
 }
 
+/**
+ * The memory of what passed, or null: on GitHub, where every script asked for runs, and with a server
+ * or a web build given by hand, which may not be this code's.
+ */
+function memory() {
+  if (process.env.CI || process.env.LITHIUM_BIN || process.env.E2E_UI) return null
+  // As files, so that another value runs every script again.
+  const code = () => codeFiles(repo, { 'env/BROWSERS': process.env.BROWSERS ?? 'chrome', 'env/TMDB': tmdbKey() ? 'yes' : 'no' })
+  const passed = passedScripts(join(cache, 'e2e-passed'), code())
+  return { ...passed, unchanged: () => keyOf(code()) === passed.key }
+}
+
 /** Runs what the command line asks for; returns the exit code. */
 export async function runAll(specs, usual) {
   const o = options(process.argv.slice(2))
   const picked = choose(o)
+  const passed = memory()
+  if (passed && !o.force) {
+    const names = [...picked.keys()]
+    const skipped = o.affected !== undefined && !o.names.length && !o.all ? passed.still(names, picker(repo, dir)) : passed.same(names)
+    if (skipped.length) console.log(`• passed already, nothing they're about changed since (--force runs them): ${skipped.join(' ')}`)
+    for (const name of skipped) picked.delete(name)
+  }
   const results = []
   const finish = () => o.report && writeFileSync(o.report, `${JSON.stringify(results, null, 2)}\n`)
   if (o.list) {
@@ -151,6 +174,11 @@ export async function runAll(specs, usual) {
   for (const name of todo.filter((name) => spec(name).alone)) if (!stopping) await run(name)
 
   finish()
+  // A script that needs more than the code (a device, a simulator's build) says so with `skip`: its pass isn't this code's.
+  if (passed && !stopping) {
+    if (passed.unchanged()) passed.add(results.filter((r) => r.result === 'passed' && !('skip' in spec(r.name))).map((r) => r.name))
+    else console.log('• the code was edited meanwhile: what passed isn\'t remembered')
+  }
   const count = (r) => results.filter((x) => x.result === r).length
   console.log(`\n${count('passed')} passed, ${count('failed')} failed, ${count('skipped')} skipped`)
   const failed = results.filter((r) => r.result === 'failed').map((r) => r.name)

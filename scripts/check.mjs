@@ -1,11 +1,11 @@
-// The checks before a commit, for what changed since this checkout left origin/main (committed or not):
+// The checks before a commit, for what changed since this checkout left main (committed or not):
 // `pnpm check`. Rust's only when Rust changed, each package's only when it or one it uses did. What
 // passed once isn't run again on the same code, in any worktree. `--all`: everything, whatever changed.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SERVER, cache, heavy, repo, sourceKey } from './build-cache.mjs'
+import { SERVER, branchPoint, cache, heavy, repo, sourceKey } from './build-cache.mjs'
 
 const RUST = [...SERVER, '.config']
 
@@ -25,7 +25,7 @@ export function needs(changed) {
 
 function changedFiles() {
   const list = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean)
-  const from = execFileSync('git', ['merge-base', 'origin/main', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()
+  const from = branchPoint(repo)
   return [...list('diff', '-z', '--name-only', '--no-renames', from), ...list('ls-files', '-z', '--others', '--exclude-standard')]
 }
 
@@ -71,6 +71,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (passed && need.scripts) passed = run('node', '--test', ...readdirSync(join(repo, 'scripts')).filter((f) => f.endsWith('.test.mjs')).map((f) => `scripts/${f}`))
   if (passed && need.rust)
     passed = await once('rust', () => sourceKey(repo, RUST, [version()]), () => run('cargo', 'fmt', '--check') && run('cargo', 'clippy', '--all-targets', '--', '-D', 'warnings') && run('cargo', 'nextest', 'run'))
-  console.log(passed ? '\n✓ Checks passed. The UI or the server changed? pnpm e2e' : '\n✗ Checks failed')
+  console.log(passed ? '\n✓ Checks passed. The UI or the server changed? pnpm test:related' : '\n✗ Checks failed')
   process.exit(passed ? 0 : 1)
 }

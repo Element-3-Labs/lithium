@@ -11,7 +11,7 @@ test('broken and unsteady scripts apart, with their logs, which stay in their bl
   assert.match(text, /Broken[\s\S]*\*\*home\*\*[\s\S]*Unsteady[\s\S]*\*\*queue\*\*/)
   assert.match(text, /x ''' y/)
   assert.match(text, /compare\/a{40}\.\.\.b{40}/)
-  assert.match(text, /pnpm e2e home queue/)
+  assert.match(text, /pnpm test:related home queue/)
 })
 
 test('a run that stopped early is said too', () => assert.match(body([], run), /stopped before/))

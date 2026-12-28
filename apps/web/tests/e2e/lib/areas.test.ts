@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 // @ts-expect-error plain JavaScript, run by node as it is
-import { AREAS, affected, changedEntries, importers, matches, onlyVersion } from './areas.mjs'
+import { AREAS, GUARDS, LOOKS, affected, changedEntries, importers, matches, onlyLooks, onlyVersion } from './areas.mjs'
 // @ts-expect-error plain JavaScript, run by node as it is
-import { allScripts, helpers, shard } from './select.mjs'
+import { allScripts, helpers, named, shard } from './select.mjs'
 
 const dir = join(process.cwd(), 'tests/e2e')
 const repo = resolve(process.cwd(), '../..')
@@ -40,8 +40,40 @@ test('a file with no area takes those of the files that import it', () => {
   expect(pick('apps/web/src/lib/backups.ts')).not.toBe('all')
 })
 
-test('what is used everywhere, or new, runs every script', () => {
-  for (const file of ['apps/web/src/router.tsx', 'apps/web/src/lib/session.ts', 'apps/web/src/components/ui/button.tsx', 'apps/web/src/layouts/Default.tsx', 'pnpm-lock.yaml', 'crates/lithium-server/src/auth.rs', 'crates/lithium-server/migrations/9999_new.sql', 'crates/lithium-server/src/brand_new.rs', 'apps/web/src/pages/brand-new.tsx', 'apps/web/tests/e2e/fixture.mjs', 'apps/web/tests/e2e/lib/parallel.mjs']) expect(pick('docs/PRD.md', file), file).toBe('all')
+test('what is used everywhere runs the guards, and not every script', () => {
+  expect(GUARDS.filter((name: string) => !scripts.includes(name))).toEqual([])
+  for (const file of ['apps/web/src/router.tsx', 'apps/web/src/lib/session.ts', 'apps/web/src/components/ui/button.tsx', 'apps/web/src/layouts/Default.tsx', 'pnpm-lock.yaml', 'crates/lithium-server/src/auth.rs', 'crates/lithium-server/migrations/9999_new.sql', 'apps/web/tests/e2e/fixture.mjs', 'apps/web/tests/e2e/lib/parallel.mjs']) {
+    expect(pick(file), file).toEqual(expect.arrayContaining(GUARDS))
+    expect(pick(file), file).not.toContain('calendar')
+  }
+  // No line of its own, and most pages show it.
+  expect(pick('apps/web/src/components/TileBadge.tsx')).toEqual([...GUARDS].sort())
+})
+
+test('what the picker can’t place runs every script', () => {
+  for (const file of ['crates/lithium-server/src/brand_new.rs', 'apps/web/src/pages/brand-new.tsx', 'apps/web/src/lib/brandNew.ts', 'packages/core/src/brandNew.ts', 'brand-new/file']) expect(pick('docs/PRD.md', file), file).toBe('all')
+})
+
+test('only corners run nothing, only colors the scripts that measure them; a class more or less is no change of looks', () => {
+  const before = '<div className="rounded-md bg-surface p-2 text-foreground/80" />'
+  expect(onlyLooks(before, before.replace('rounded-md', 'rounded-xl'))).toBe('corners')
+  expect(onlyLooks(before, before.replace('bg-surface', 'bg-card').replace('rounded-md', 'rounded-full'))).toBe('colors')
+  for (const [from, to] of [['rounded-md ', ''], ['p-2', 'p-4'], ['/80', '/0'], ['bg-surface', 'bg-destructive'], ['<div', '<p'], ['bg-surface', 'hidden']] as [string, string][]) expect(onlyLooks(before, before.replace(from, to)), to).toBeNull()
+  expect(onlyLooks('a { border-radius: 4px; }', 'a { border-radius: var(--radius); }')).toBe('corners')
+  expect(onlyLooks(':root { --art-bg: #101114; }', ':root { --art-bg: #111; }')).toBe('colors')
+  expect(onlyLooks(':root { --danger: #ff6b5e; }', ':root { --danger: #ff0000; }')).toBeNull()
+
+  const file = 'apps/web/src/pages/calendar.tsx'
+  const changed = (to: string) => [...affected([file], { ...context, before: () => before, now: () => to }).scripts.keys()]
+  expect(changed(before.replace('rounded-md', 'rounded-xl'))).toEqual([])
+  expect(changed(before.replace('bg-surface', 'bg-card'))).toEqual(LOOKS)
+  expect(changed(before.replace('p-2', 'p-4'))).toContain('calendar')
+})
+
+test('scripts are named in full, or by a word', () => {
+  expect(named(['music'], scripts)).toEqual(['music'])
+  expect(named(['equalizer', 'iphone'], scripts)).toEqual(expect.arrayContaining(['equalizer', 'equalizer-iphone', 'iphone-music']))
+  expect(() => named(['music', 'nothing-like-it'], scripts)).toThrow('nothing-like-it')
 })
 
 test('a release’s version bump runs nothing; another package’s version does', () => {

@@ -1,7 +1,8 @@
-// Which e2e scripts a change needs (`pnpm e2e`). AREAS says which scripts walk each part of the code.
-// A web file with no line here takes the lines of the files that import it, up to the pages. What is
-// used everywhere (the router, the layouts, the ui parts, the session…) or is new has no line on the
-// way up: then every script runs. A gap here means more tests, never fewer.
+// Which e2e scripts a change needs (`pnpm test:related`). AREAS says which scripts walk each part of
+// the code. A web file with no line here takes the lines of the files that import it, up to the pages;
+// past MANY of them it's shared by the whole app, and the GUARDS walk that. A file the picker can't
+// place (a new page, a new server module) runs every script: a gap here means more tests, never fewer.
+// What the guards miss, the full run on main finds (lithium-e2e-periodic): add the missing line here then.
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 
@@ -26,6 +27,14 @@ const agents = ['agents', 'mcp-sign-in', 'open-api', 'palette-catalog', 'remote'
 const iphone = ['iphone-background', 'iphone-membrane', 'iphone-video-read-ahead']
 const appletv = ['appletv', 'appletv-parity', 'appletv-read-ahead', 'appletv-steady']
 const none = []
+/** What a change to a shared part can break, on every page: setup and the libraries, the keyboard and the TV mode, a phone's width, every settings page, signing in. */
+export const GUARDS = ['smoke', 'keyboard-focus', 'phone-shell', 'settings-nav', 'signout']
+const account = [...GUARDS, 'profiles', 'multiserver', 'sign-in-code', 'server-off', 'server-down', 'user-sync']
+const artwork = ['recent-ui', 'radio', 'now-playing', 'your-settings', 'smoke', 'player']
+/** The scripts that measure a color of the page itself (not of an artwork). None measures corners. */
+export const LOOKS = ['desktop-updates', 'splash']
+/** Lines a shared file may reach before it counts as used everywhere. */
+const MANY = 4
 
 /** Path (`*`: anything, folders too) → the scripts that walk it. All the lines that match count. */
 export const AREAS = {
@@ -174,6 +183,23 @@ export const AREAS = {
   'apps/web/src/components/AppNav.tsx': ['sidebar', 'library-icons', 'genres', 'hubs-profiles', 'multiserver', 'server-down', 'server-off', 'keyboard-focus', 'playlists', 'later', 'settings-nav', 'about', 'share', 'sponsor', 'feedback', 'requests', 'home', 'smoke', 'shortcuts', 'phone-shell', 'palette', 'splash'],
   'apps/web/src/components/SideNav.tsx': ['settings-nav', 'phone-settings', 'sidebar', 'server-settings', 'your-settings', 'keyboard-focus'],
 
+  // Used everywhere: the guards, and the scripts about the thing itself.
+  'apps/web/src/main.tsx': GUARDS, 'apps/web/src/router.tsx': [...GUARDS, 'back-history', 'phone-page-stack'], 'apps/web/src/styles.css': [...GUARDS, ...LOOKS], 'apps/web/src/layouts/*': [...GUARDS, 'back-history', 'phone-page-stack', 'now-playing', 'splash'],
+  'apps/web/src/components/ui/*': GUARDS, 'apps/web/src/components/ui/sonner.tsx': ['notifications', 'desktop-updates', 'feedback'], 'apps/web/src/components/ServerLayout.tsx': ['overview', 'server-settings'],
+  'apps/web/index.html': [...GUARDS, 'splash'], 'apps/web/public/*': ['splash', 'smoke'], 'apps/web/src/assets/*': ['splash', 'smoke'],
+  'apps/web/package.json': GUARDS, 'apps/web/tsconfig.json': GUARDS, 'apps/web/vite.config.ts': GUARDS, 'apps/web/tsconfig.tsbuildinfo': none,
+  'package.json': GUARDS, 'pnpm-lock.yaml': GUARDS, 'pnpm-workspace.yaml': GUARDS, 'patches/react-native-tvos.patch': appletv,
+  'packages/*/package.json': GUARDS, 'packages/*/tsconfig.json': GUARDS, 'packages/tokens/src/*': [...GUARDS, ...artwork], 'packages/api-client/src/index.ts': GUARDS,
+  'apps/web/src/lib/session.ts': account, 'apps/web/src/lib/sessionMap.ts': account, 'apps/web/src/lib/servers.ts': account, 'apps/web/src/lib/guard.ts': account, 'apps/web/src/lib/connection.ts': account, 'apps/web/src/lib/reachability.ts': account, 'apps/web/src/pages/login.tsx': account,
+  'apps/web/src/lib/back.ts': ['back-history', 'phone-page-stack', 'keyboard-focus'], 'apps/web/src/lib/pageStack.ts': ['phone-page-stack', 'back-history'], 'apps/web/src/lib/focus*.ts': ['keyboard-focus', 'back-history'],
+  'apps/web/src/lib/artworkColors.ts': artwork, 'apps/web/src/hooks/useArtworkTheme.ts': artwork, 'apps/web/src/hooks/useFocusArtwork.ts': artwork,
+  'apps/web/src/lib/ratingPrefs.ts': ['scores', 'your-settings'], 'apps/web/src/lib/selection.ts': ['select-many', 'move-library', 'grab'], 'apps/web/src/lib/longPress.ts': ['phone-actions', 'select-many', 'haptics'],
+  'apps/web/src/lib/watchState.ts': ['title-actions', 'user-sync', 'home', 'multiserver', 'history'], 'apps/web/src/lib/monitoring.ts': wanted, 'apps/web/src/lib/sources.ts': playback, 'apps/web/src/lib/stream.ts': playback, 'apps/web/src/lib/nativePlayer.ts': playback,
+  'apps/web/src/components/title/TrackList.tsx': [...music, 'select-many', 'search-filters'], 'apps/web/src/hooks/useScrollMemory.ts': ['back-history', 'phone-page-stack', 'remember'],
+  // How the scripts are run, by all of them. Which ones are picked changes nothing in what they do.
+  'apps/web/tests/e2e/run.mjs': GUARDS, 'apps/web/tests/e2e/fixture.mjs': GUARDS, 'apps/web/tests/e2e/lib/parallel.mjs': GUARDS, 'apps/web/tests/e2e/lib/pages.mjs': GUARDS,
+  'apps/web/tests/e2e/lib/areas.mjs': none, 'apps/web/tests/e2e/lib/select.mjs': none, 'apps/web/tests/e2e/lib/passed.mjs': none,
+
   // The code shared with the Apple TV. index.ts only lists the others: a name gone from it fails the typecheck.
   'packages/core/src/index.ts': none,
   'packages/core/src/car.ts': ['car'], 'packages/core/src/channels.ts': notify, 'packages/core/src/equalizer.ts': ['equalizer', 'equalizer-iphone', 'appletv'], 'packages/core/src/feedback.ts': ['feedback'],
@@ -186,8 +212,16 @@ export const AREAS = {
   'packages/core/src/playMenu.ts': ['play-menu', 'optimized-versions', 'multiserver'], 'packages/core/src/mediaInfo.ts': ['media-info'], 'packages/core/src/homeAddress.ts': ['home-address', 'phone-apps'], 'packages/core/src/homeSections.ts': home, 'packages/core/src/home.ts': home,
   'packages/core/src/player.ts': playback, 'packages/core/src/playback.ts': playback, 'packages/core/src/playerTime.ts': playback, 'packages/core/src/readAhead.ts': playback, 'packages/core/src/recovery.ts': playback, 'packages/core/src/stream.ts': playback, 'packages/core/src/queue.ts': playback, 'packages/core/src/tracks.ts': playback,
 
+  'packages/core/src/address.ts': account, 'packages/core/src/api.ts': account, 'packages/core/src/format.ts': GUARDS, 'packages/core/src/settings.ts': GUARDS, 'packages/core/src/titles.ts': title, 'packages/core/src/titlePage.ts': title,
+  'packages/core/src/avatar.ts': ['profiles', 'hubs-profiles'], 'packages/core/src/languages.ts': ['languages', 'description-language', 'subtitles'], 'packages/core/src/linkedCopies.ts': ['linked-servers', 'multiserver'],
+  'packages/core/src/mediaLinks.ts': ['share-links', 'search-people'], 'packages/core/src/notifications.ts': notify, 'packages/core/src/syncResult.ts': connections,
+
   // The server
+  'Cargo.toml': GUARDS, 'Cargo.lock': GUARDS, 'rust-toolchain.toml': GUARDS, '.cargo/*': GUARDS, 'crates/lithium-server/Cargo.toml': GUARDS, 'crates/lithium-server/build.rs': GUARDS,
+  'crates/lithium-server/ffmpeg.sha256': playback, 'crates/lithium-server/llama.sha256': ['local-models'], 'crates/lithium-server/migrations/*': [...GUARDS, 'backups'],
   ...server({
+    'lib.rs': GUARDS, 'main.rs': [...GUARDS, 'configuration'], 'db.rs': [...GUARDS, 'backups'], 'error.rs': GUARDS, 'events.rs': GUARDS, 'ui.rs': GUARDS, 'config.rs': [...GUARDS, 'configuration'], 'identity.rs': account, 'auth.rs': [...account, 'users-roles', 'agents'],
+    'api/mod.rs': GUARDS, 'api/session.rs': account, 'api/me.rs': [...account, 'your-settings'], 'api/health.rs': ['server-down', 'overview', 'multiserver'], 'api/system.rs': ['overview', 'server-update'], 'api/settings.rs': ['server-settings', 'settings-nav'], 'api/server_settings.rs': ['server-settings', 'settings-nav', 'usage-count'], 'acquire/mod.rs': [...wanted, ...downloads],
     'acquire/access.rs': [...indexers, 'agents'], 'acquire/artists.rs': ['artist-requests', 'wanted-add'], 'acquire/availability.rs': wanted, 'acquire/budget.rs': indexers, 'acquire/cardigann*': indexers, 'acquire/catalog.rs': indexers, 'acquire/confidence.rs': ['release-to-library', 'grab', 'wanted-episodes'],
     'acquire/decide.rs': ['release-to-library', 'grab', 'wanted-episodes', 'streaming'], 'acquire/import.rs': [...downloads, 'organize', 'plex-rescan', 'new-titles'], 'acquire/indexer.rs': indexers, 'acquire/monitor.rs': wanted, 'acquire/naming.rs': ['organize', 'release-to-library', 'import-media'],
     'acquire/ports.rs': ['torrent-client', 'streaming'], 'acquire/quality.rs': ['release-to-library', 'grab'], 'acquire/release.rs': [...wanted, 'streaming', 'one-of-each'], 'acquire/stream_cache.rs': ['streaming', 'torrent-client'], 'acquire/streaming.rs': ['streaming', 'torrent-client'], 'acquire/torrents.rs': downloads,
@@ -260,28 +294,38 @@ export function affected(changed, { scripts, uses, importedBy, before = () => nu
   const pick = (names, why) => {
     for (const name of names) if (!picked.has(name)) picked.set(name, why)
   }
-  /** The scripts of a web file with no line: those of the files that import it. Null: every script. */
-  const through = (file, seen = new Set()) => {
+  /** The lines a web file with none of its own reaches, through the files that import it: Map of file → scripts. Null: it can't be placed. */
+  const lines = (file, found = new Map(), seen = new Set()) => {
     const area = areaOf(file, areas)
-    if (area) return area
-    if (seen.has(file)) return []
+    if (area) return found.set(file, area)
+    if (seen.has(file)) return found
     seen.add(file)
     const parents = importedBy.get(file)
-    if (!parents?.length) return null
-    const found = parents.map((parent) => through(parent, seen))
-    return found.includes(null) ? null : found.flat()
+    // The router imports every page: a page without a line is a new one.
+    if (!parents?.length || file.startsWith('apps/web/src/pages/')) return null
+    return parents.every((parent) => lines(parent, found, seen)) ? found : null
+  }
+  const through = (file) => {
+    const found = lines(file)
+    return found && (found.size > MANY ? GUARDS : [...found.values()].flat())
   }
   for (const file of changed) {
     const own = /^apps\/web\/tests\/e2e\/([^/]+)\.mjs$/.exec(file)?.[1]
-    const [was, is] = /^(Cargo\.(toml|lock)|apps\/web\/tests\/e2e\/run\.mjs)$/.test(file) ? [before(file), now(file)] : []
+    const [was, is] = /^(Cargo\.(toml|lock)|apps\/web\/tests\/e2e\/run\.mjs|apps\/web\/src\/.+\.(tsx|css))$/.test(file) ? [before(file), now(file)] : []
     if (was && is && file.startsWith('Cargo.') && onlyVersion(was, is)) continue
-    const lines = was && is && own === 'run' && changedEntries(was, is)
+    const looks = was && is && file.startsWith('apps/web/src/') && onlyLooks(was, is)
+    if (looks) {
+      pick(looks === 'colors' ? LOOKS : none, `${file}: only its ${looks}`)
+      continue
+    }
+    const entry = was && is && own === 'run' && changedEntries(was, is)
     const helper = /^apps\/web\/tests\/e2e\/(lib\/[^/]+\.mjs)$/.exec(file)?.[1]
     if (own && scripts.includes(own)) pick([own], 'the script itself')
-    else if (lines) pick(lines.filter((name) => scripts.includes(name)), 'its line in run.mjs')
+    else if (entry) pick(entry.filter((name) => scripts.includes(name)), 'its line in run.mjs')
     // A script that was deleted.
     else if (own && own !== 'run' && own !== 'fixture') continue
-    else if (helper && scripts.some((name) => uses(name).includes(helper))) pick(scripts.filter((name) => uses(name).includes(helper)), helper)
+    // One most scripts use has its line.
+    else if (helper && !areaOf(file, areas) && scripts.some((name) => uses(name).includes(helper))) pick(scripts.filter((name) => uses(name).includes(helper)), helper)
     else {
       const names = file.startsWith('apps/web/src/') ? through(file) : areaOf(file, areas)
       if (!names) return { all: file }
@@ -300,6 +344,18 @@ export function onlyVersion(before, after) {
   // In a lock file, the package above the version is one of ours; in Cargo.toml it's the workspace's.
   const ours = (i) => (a.includes('[[package]]') ? /^name = "lithium-/.test(a[i - 1]) : true)
   return a.length === b.length && changed.length === 1 && changed.every((i) => version.test(a[i]) && version.test(b[i]) && ours(i))
+}
+
+const CORNERS = /\brounded(?:-(?:[trblse]{1,2}|tl|tr|bl|br))?-(?:none|xs|sm|md|lg|xl|[234]xl|full|\[[\d.]+(?:px|rem)\])(?![\w/-])|(?<=\b(?:border-radius|--radius(?:-\w+)?):)[^;{}]+(?=;)/g
+// Not transparency, which hides, nor the colors that mean something (destructive, warning…).
+const COLORS = /(?<=[\s"'`:](?:bg|text|border|ring|fill|stroke|from|via|to|outline|accent|caret|decoration)-)(?:background|foreground|surface(?:-raised)?|card|popover|primary|secondary|muted|accent|border|input|ring)(?:-foreground)?(?![\w-])|(?<=--(?!info|warning|danger|success|destructive)[\w-]+:\s*)#(?:[\da-f]{3}|[\da-f]{6})(?=;)/gi
+
+/** What alone changed between two texts: the value of 'corners', or of 'colors' (and maybe corners); null when anything else did. A class added or taken away is something else. */
+export function onlyLooks(before, after) {
+  const corners = (text) => text.replace(CORNERS, '◜')
+  const colors = (text) => corners(text).replace(COLORS, '◉')
+  if (before === after) return null
+  return corners(before) === corners(after) ? 'corners' : colors(before) === colors(after) ? 'colors' : null
 }
 
 /** run.mjs's own lines for each script (its entry of SCRIPTS), and the rest. */
