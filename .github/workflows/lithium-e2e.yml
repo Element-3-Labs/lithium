@@ -2,12 +2,21 @@ name: lithium-e2e
 
 # Every e2e script of apps/web/tests/e2e/ against a real server, through its runner (run.mjs): a
 # release build of the server, the web UI, and a prepared server (generated media, matched with TMDB
-# and MusicBrainz) copied for each script. Called by lithium-production before anything is released.
-# Split across 4 runners, which share one build of the server.
-# Skipped by the runner itself: android (needs a device) and shares (needs an SMB share).
+# and MusicBrainz) copied for each script.
+# Split across 8 runners by how long each script takes (tests/e2e/lib/durations.json), which share
+# one build of the server.
+# Skipped by the runner itself: android (needs a device), shares (needs an SMB share), and the iPhone
+# and Apple TV ones (the Mac's nightly run has them: scripts/e2e-nightly.mjs).
+#
+# Called by lithium-production before anything is released, and by lithium-e2e-periodic on main.
 
 on:
   workflow_call:
+    inputs:
+      retry:
+        description: Run a failed script once more, to tell a broken one from an unsteady one (both fail)
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       scripts:
@@ -34,7 +43,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # The scripts, split across runners by name (every 4th): each shard prepares its own fixture.
+  # The scripts, split across runners: each shard prepares its own fixture.
   e2e:
     needs: server
     runs-on: ubuntu-latest
@@ -42,9 +51,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
       E2E_HOME: ${{ github.workspace }}/e2e-home
+      LITHIUM_BIN: ${{ github.workspace }}/target/release/lithium-server
+      LITHIUM_CACHE: ${{ github.workspace }}/lithium-cache
       TMDB_KEY: ${{ secrets.TMDB_KEY }}
       VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
       BROWSERS: chrome
@@ -76,15 +87,17 @@ jobs:
           SHARD: ${{ matrix.shard }}
           # The playback benchmarks' timings are a developer Mac's; here they're recorded, and only what a person would notice fails.
           BENCH_TIMING: report
-        run: |
-          # Scripts asked for by hand all run on the first shard.
-          if [ -n "$SCRIPTS" ]; then
-            if [ "$SHARD" = 0 ]; then node tests/e2e/run.mjs $SCRIPTS; fi
-            exit 0
-          fi
-          names=$(ls tests/e2e/*.mjs | xargs -n1 basename | sed 's/\.mjs$//' | grep -vxE 'run|fixture' | sort | awk -v s="$SHARD" '(NR - 1) % 4 == s')
-          echo "$names" | tr '\n' ' '; echo
-          node tests/e2e/run.mjs $names
+          # Only lithium-e2e-periodic asks for it.
+          RETRY: ${{ inputs.retry == true && '--retry' || '' }}
+        run: node tests/e2e/run.mjs "--shard=$SHARD/8" --report=../../e2e-results.json $RETRY $SCRIPTS
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-${{ matrix.shard }}
+          path: e2e-results.json
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Playback benchmark results
         if: always()
         uses: actions/upload-artifact@v4

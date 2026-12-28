@@ -1,8 +1,8 @@
 // The e2e fixture: generated media (movies, shows, music with tags, covers and lyrics, clips) and a
 // "golden" server data folder built from it once (accounts, libraries, matched metadata). Each script
-// then runs on its own copy (see run.mjs). Everything lives under E2E_HOME (default: the system's temp folder).
+// then runs on its own copy (see run.mjs). Everything lives under E2E_HOME.
 import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -16,6 +16,8 @@ export const serverFfmpeg = process.env.LITHIUM_FFMPEG ?? (existsSync(ffmpegFull
 export const PASSWORD = 'a long password'
 /** Bump when the media or the golden setup changes: both are made again. */
 const VERSION = 2
+/** Golden data folders kept, one per last migration: branches with different ones take turns. */
+const GOLDENS = 3
 
 /** The TMDB key: TMDB_KEY, else the web build's VITE_TMDB_KEY in apps/web/.env.local (never printed). */
 export function tmdbKey() {
@@ -106,6 +108,9 @@ export async function freePort() {
   })
 }
 
+/** The servers running now: run.mjs stops them if it's told to stop itself. */
+export const running = new Set()
+
 /** Starts a server on `dataDir`; resolves once it answers. `restart`: started again on exit code 75. */
 export async function startServer(dataDir, uiDir, { port, log, restart = false, tries = 3, env } = {}) {
   // A port picked here can be taken before the server binds it: then another one is tried.
@@ -123,9 +128,11 @@ export async function startServer(dataDir, uiDir, { port, log, restart = false, 
     server.process.on('exit', (code) => restart && code === 75 && !server.stopped && launch())
   }
   launch()
+  running.add(server)
   server.stop = () =>
     new Promise((ok) => {
       server.stopped = true
+      running.delete(server)
       if (server.process.exitCode !== null) return ok()
       server.process.on('exit', ok)
       server.process.kill('SIGTERM')
@@ -189,11 +196,17 @@ export async function waitIdle(api, { timeout = 600_000, tmdb = true, metadata =
  */
 export async function golden(uiDir, log) {
   const media = join(home, `media-v${VERSION}`)
-  const data = join(home, `golden-v${VERSION}`)
-  const meta = join(data, 'e2e.json')
   const migration = readdirSync(join(repo, 'crates/lithium-server/migrations')).sort().at(-1)
-  const kept = existsSync(meta) && JSON.parse(readFileSync(meta, 'utf8'))
-  if (kept?.migration === migration) return { media, data, ...kept }
+  const key = tmdbKey()
+  const data = join(home, `golden-v${VERSION}-${migration.replace(/\W+/g, '-')}${key ? '' : '-no-tmdb'}`)
+  const meta = join(data, 'e2e.json')
+  if (existsSync(meta)) {
+    utimesSync(meta, new Date(), new Date())
+    return { media, data, ...JSON.parse(readFileSync(meta, 'utf8')) }
+  }
+  const used = (dir) => statSync(join(home, dir, 'e2e.json'), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  const others = readdirSync(home).filter((dir) => dir.startsWith('golden-v')).sort((a, b) => used(b) - used(a))
+  for (const old of others.slice(GOLDENS - 1)) rmSync(join(home, old), { recursive: true, force: true })
   if (!existsSync(join(media, '.done'))) {
     rmSync(media, { recursive: true, force: true })
     makeMedia(media)
@@ -205,7 +218,6 @@ export async function golden(uiDir, log) {
   try {
     await setupOwner(server.url)
     const api = await session(server.url)
-    const key = tmdbKey()
     if (key) await api.put('/settings/metadata', { tmdb_api_key: key })
     for (const [username, display_name] of [['rita', 'Rita'], ['sam', 'Sam']]) await api.post('/users', { username, display_name, password: PASSWORD })
     for (const [name, kind, folder] of [['Movies', 'movies', 'Movies'], ['TV Shows', 'shows', 'TV Shows'], ['Music', 'music', 'Music'], ['Clips', 'other', 'Clips']]) {

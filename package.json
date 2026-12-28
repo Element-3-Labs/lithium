@@ -17,6 +17,11 @@
     "dev:server-app": "pnpm --filter server-app dev",
     "build:server-app": "./scripts/desktop-sidecar.sh server-app && pnpm --filter server-app build",
     "build:android": "pnpm --filter android build",
+    "worktree": "bash scripts/worktree.sh",
+    "check": "node --disable-warning=ExperimentalWarning scripts/check.mjs",
+    "e2e": "node --disable-warning=ExperimentalWarning apps/web/tests/e2e/run.mjs --affected",
+    "e2e:all": "node --disable-warning=ExperimentalWarning apps/web/tests/e2e/run.mjs",
+    "e2e:nightly": "node --disable-warning=ExperimentalWarning scripts/e2e-nightly.mjs",
     "clean": "bash scripts/clean.sh"
   },
   "pnpm": {

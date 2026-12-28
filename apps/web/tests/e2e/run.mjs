@@ -1,16 +1,26 @@
 // Runs the e2e scripts, each against its own fresh server (a copy of the golden fixture, or a blank
 // one), with the variables it expects. Chrome only unless BROWSERS says otherwise.
-// Usage: node tests/e2e/run.mjs [script …]   (none: all of them)
-//   E2E_HOME   where the media, golden data and runs go (default: the system's temp folder)
-//   LITHIUM_BIN the server binary (default: target/release/lithium-server; build it first)
-//   E2E_UI     where the web build goes (default: E2E_HOME/ui), built from this checkout at each run
-//              unless E2E_UI_READY is set
-//   BROWSERS   chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
+// Usage: node tests/e2e/run.mjs [options] [script …]   (none: all of them)
+//   --affected[=ref] only the scripts this checkout's changes need (lib/areas.mjs), since it left
+//                    origin/main, or since `ref`. `pnpm e2e` is this.
+//   --list           says which scripts, and why, without running them
+//   --jobs=N         how many at once (default: 3; 1 with E2E_HOME). The timed ones (`alone`) run last, by themselves.
+//   --shard=I/N      the Ith (from 0) of N parts of the scripts, about as long as each other
+//   --retry          runs a failed script once more, to tell a broken one from an unsteady one: both count as failed
+//   --report=FILE    writes the results there, as JSON
+// The server and the web UI are built once for each source, for every worktree (scripts/build-cache.mjs):
+//   LITHIUM_BIN  a server binary to use instead
+//   E2E_UI       with E2E_UI_READY: a web build to use instead
+//   E2E_HOME     where the media, golden data and runs go, for one script at a time. By default they're
+//                in ~/.cache/lithium/e2e/slot-1 to 3, shared by all worktrees: never more than 3 scripts at once.
+//   BROWSERS     chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
-import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, sweepMedia, waitIdle } from './fixture.mjs'
+import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, running, sweepMedia, tmdbKey, waitIdle } from './fixture.mjs'
+import { runAll } from './lib/parallel.mjs'
+import { withLock } from '../../../../scripts/build-cache.mjs'
 
 const web = join(repo, 'apps/web')
 const browsers = process.env.BROWSERS ?? 'chrome'
@@ -19,12 +29,14 @@ const one = browsers.split(',')[0]
 /**
  * What each script needs. `servers`: how many, each `golden` (the fixture) or `blank`; `env(ctx)`:
  * its variables; `after(ctx)`: once its servers stopped; `serverEnv()`: the servers' own; `app`: a separate web origin (a static server of the build) as APP_URL;
- * `skip`: why it can't run here; `minutes`: how long it may take (default: 15).
+ * `skip`: why it can't run here; `minutes`: how long it may take (default: 15); `alone`: it measures
+ * time, so nothing else runs meanwhile.
  */
 const golden1 = { servers: ['golden'] }
 /** Where a script's own stand-in for an outside service answers: the server is given it at its start, the script listens there. */
 const standIn = `http://127.0.0.1:${await freePort()}`
 const benchServer = {
+  alone: true,
   servers: ['golden'],
   // The bench films play for seconds: their progress counts without the real 2-minute threshold.
   serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }),
@@ -539,24 +551,6 @@ async function sidebarFixture(c) {
   }
 }
 
-async function buildUi() {
-  const out = process.env.E2E_UI ?? join(home, 'ui')
-  if (process.env.E2E_UI && process.env.E2E_UI_READY) return out
-  execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], { cwd: web, stdio: 'ignore' })
-  return out
-}
-
-/** The web build without Lithium's TMDB key (an empty VITE_TMDB_KEY wins over .env.local). */
-let keyless = null
-function keylessUi() {
-  keyless ??= (() => {
-    const out = join(home, 'ui-no-tmdb')
-    execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], { cwd: web, stdio: 'ignore', env: { ...process.env, VITE_TMDB_KEY: '' } })
-    return out
-  })()
-  return keyless
-}
-
 /** A web origin of its own serving the build (as the TV and desktop shells do); other paths get the app. */
 async function preview(ui) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
@@ -575,6 +569,7 @@ async function dav(dir) {
   const port = await freePort()
   mkdirSync(join(dir, 'lithium'), { recursive: true })
   const child = spawn('rclone', ['serve', 'webdav', dir, '--addr', `127.0.0.1:${port}`], { stdio: 'ignore' })
+  children.add(child)
   await new Promise((r) => setTimeout(r, 1500))
   return { url: `http://127.0.0.1:${port}/lithium`, stop: () => child.kill() }
 }
@@ -583,7 +578,7 @@ async function runOne(name, ui, fixture) {
   // Not listed: the golden fixture and the usual variables.
   const spec = SCRIPTS[name] ?? golden1
   if (spec.skip) return { name, result: 'skipped', note: spec.skip }
-  if (spec.keylessUi) ui = keylessUi()
+  if (spec.keylessUi) ui = process.env.E2E_UI_NO_TMDB
   const out = join(home, 'runs', name)
   rmSync(out, { recursive: true, force: true })
   mkdirSync(out, { recursive: true })
@@ -622,17 +617,19 @@ async function runOne(name, ui, fixture) {
     const started_at = Date.now()
     const code = await new Promise((ok) => {
       const child = spawn('node', [join('tests/e2e', `${name}.mjs`)], { cwd: web, env, stdio: ['ignore', 'pipe', 'pipe'] })
+      children.add(child)
       const script = createWriteStream(join(out, 'script.log'))
       child.stdout.pipe(script)
       child.stderr.pipe(script)
       const timer = setTimeout(() => child.kill('SIGKILL'), (spec.minutes ?? 15) * 60_000)
       child.on('exit', (c) => {
         clearTimeout(timer)
+        children.delete(child)
         ok(c)
       })
     })
     const seconds = Math.round((Date.now() - started_at) / 1000)
-    return { name, result: code === 0 ? 'passed' : 'failed', note: `${seconds}s, logs in ${out}`, log: join(out, 'script.log') }
+    return { name, result: code === 0 ? 'passed' : 'failed', seconds, note: `${seconds}s, logs in ${out}`, log: join(out, 'script.log') }
   } catch (e) {
     return { name, result: 'failed', note: `setup: ${e.message}` }
   } finally {
@@ -643,8 +640,22 @@ async function runOne(name, ui, fixture) {
   }
 }
 
-if (!existsSync(bin)) throw new Error(`no server binary at ${bin}: cargo build --release -p lithium-server`)
-const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(join(web, 'tests/e2e')).filter((f) => f.endsWith('.mjs') && !['run.mjs', 'fixture.mjs'].includes(f)).map((f) => basename(f, '.mjs'))
+// Started by a person: says what to run, and starts this file again for each script, in a slot of its own.
+if (!process.env.E2E_SCRIPT) process.exit(await runAll(SCRIPTS, golden1))
+
+// Told to stop, or the runner is gone: nothing started here stays behind.
+const children = new Set()
+const quit = () => {
+  for (const child of children) child.kill('SIGKILL')
+  for (const server of running) {
+    server.stopped = true
+    server.process.kill('SIGKILL')
+  }
+  process.exit(1)
+}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, quit)
+process.on('disconnect', quit)
+
 /**
  * A fake LRCLIB for every server started here (they inherit LITHIUM_LRCLIB_URL), never the real
  * one: it knows the fixture's "Aerodynamic" (synced), nothing else.
@@ -987,31 +998,16 @@ async function fakeSpeaker() {
 await fakeSpeaker()
 // Never the real WhatsApp: every server started here links a stand-in number and sends nothing.
 process.env.LITHIUM_FAKE_WHATSAPP = '1'
-console.log('• building the web UI')
-const ui = await buildUi()
-console.log('• preparing the fixture (the first time takes a few minutes)')
 mkdirSync(home, { recursive: true })
-const fixture = await golden(ui, createWriteStream(join(home, 'golden.log')))
-fixture.tmdbKey = (await import('./fixture.mjs')).tmdbKey()
-/** A failed script as a GitHub annotation, readable on the run's page without signing in: its last lines, no stack. */
-function annotation(r) {
-  let tail = r.note ?? ''
-  try {
-    tail = readFileSync(r.log, 'utf8').split('\n').filter((l) => l.trim() && !/^\s+at /.test(l)).slice(-8).join('\n')
-  } catch {
-    // No log: the setup failed, and the note says why.
-  }
-  const escape = (t) => t.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
-  return `::error title=e2e ${r.name} failed::${escape(tail.slice(-1500))}`
+let result
+try {
+  // One golden fixture made at a time: each asks MusicBrainz and TMDB for the same titles.
+  const make = () => golden(process.env.E2E_UI, createWriteStream(join(home, 'golden.log')))
+  const fixture = process.env.E2E_HOME_SLOT ? await withLock('golden', make) : await make()
+  fixture.tmdbKey = tmdbKey()
+  result = await runOne(process.env.E2E_SCRIPT, process.env.E2E_UI, fixture)
+} catch (e) {
+  result = { name: process.env.E2E_SCRIPT, result: 'failed', note: `setup: ${e.message}` }
 }
-const results = []
-for (const name of names) {
-  process.stdout.write(`• ${name} … `)
-  const r = await runOne(name, ui, fixture)
-  console.log(`${r.result}${r.note ? ` (${r.note})` : ''}`)
-  if (r.result === 'failed' && process.env.GITHUB_ACTIONS) console.log(annotation(r))
-  results.push(r)
-}
-const count = (r) => results.filter((x) => x.result === r).length
-console.log(`\n${count('passed')} passed, ${count('failed')} failed, ${count('skipped')} skipped`)
-process.exit(count('failed') ? 1 : 0)
+process.off('disconnect', quit)
+process.send(result, () => process.exit(0))

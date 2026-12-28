@@ -312,6 +312,8 @@ setup_project() {
     'echo "sdk.dir=$ANDROID_HOME" >"$REPO/apps/android/android/local.properties"'
   step "impeccable hooks (.claude/settings.local.json)" '[[ -f $REPO/.claude/settings.local.json ]]' \
     'cd "$REPO" && npx impeccable install --project --providers=claude -y'
+  step "Nightly e2e of the iPhone and Apple TV apps (LaunchAgent, 3:30)" \
+    '[[ -f ~/Library/LaunchAgents/com.lithium.e2e-nightly.plist ]]' 'node "$REPO/scripts/e2e-nightly.mjs" install'
   step "GitHub login (gh)" 'gh auth status' 'gh auth login'
   step "Cloudflare login (wrangler)" 'pnpm -C "$REPO" --filter site exec wrangler whoami | grep -q "You are logged in"' \
     'pnpm -C "$REPO" --filter site exec wrangler login'

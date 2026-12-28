@@ -1,0 +1,84 @@
+name: lithium-e2e-periodic
+
+# Every e2e script (lithium-e2e) on main, every 6 hours, but only when the code they test changed since
+# the last such run finished, whether it passed or not: the same code is never tested twice here.
+# What fails goes to one issue ("e2e failing on main"), closed once all pass. Releases don't look at
+# this: lithium-production always runs every script itself.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: lithium-e2e-periodic-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  needed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+      since: ${{ steps.check.outputs.since }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The last periodic run that ran the scripts to their end (not one that found nothing to do).
+          since=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=e2e-tested&per_page=100" \
+            --jq "[.artifacts[] | select(.workflow_run.head_branch == \"$GITHUB_REF_NAME\" and .workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .workflow_run.head_sha // empty")
+          echo "since=$since" >> "$GITHUB_OUTPUT"
+          if [ -n "$since" ] && git cat-file -e "$since^{commit}" 2>/dev/null \
+            && git diff --quiet "$since" HEAD -- apps/web packages crates patches Cargo.toml Cargo.lock rust-toolchain.toml pnpm-lock.yaml .github/workflows/lithium-e2e.yml; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing these scripts test changed since ${since:0:9}: not run again." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e:
+    needs: needed
+    if: needs.needed.outputs.run == 'true'
+    uses: ./.github/workflows/lithium-e2e.yml
+    with:
+      retry: true
+    secrets: inherit
+
+  # The issue that says what fails on main (never from another branch), and the mark that this code was tested.
+  report:
+    needs: [needed, e2e]
+    if: always() && needs.needed.outputs.run == 'true' && needs.e2e.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: e2e-results-*
+          path: results
+      - name: The issue "e2e failing on main"
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ needs.needed.outputs.since }}
+          OUTCOME: ${{ needs.e2e.result }}
+        run: node scripts/e2e-issue.mjs results
+      - run: echo "$GITHUB_SHA" > tested
+      - uses: actions/upload-artifact@v4
+        with:
+          name: e2e-tested
+          path: tested
+          retention-days: 90

@@ -16,7 +16,7 @@ echo "Free before: $(free)"
 if pgrep -qf "rustc|cargo-nextest|cargo build"; then
   echo "• Rust: skipped, a build is running"
 elif command -v cargo-sweep >/dev/null; then
-  for target in . apps/desktop/src-tauri apps/server-app/src-tauri; do
+  for target in . apps/desktop/src-tauri apps/server-app/src-tauri .claude/worktrees/*; do
     [ -d "$target/target" ] || continue
     echo "• Rust $target/target ($(size "$target/target"))"
     # shortcut: cargo-sweep 0.8 fails on a profile without `build/`, which this Cargo no longer makes; drop this once cargo-sweep handles it.
@@ -37,6 +37,13 @@ derived=~/Library/Developer/Xcode/DerivedData
 if [ -d "$derived" ]; then
   echo "• Xcode DerivedData ($(size "$derived")): App-* untouched for 14 days"
   find "$derived" -mindepth 1 -maxdepth 1 -name 'App-*' -mtime +14 -print0 | while IFS= read -r -d '' d; do run rm -rf "$d"; done
+fi
+
+# Builds shared by the worktrees (scripts/build-cache.mjs) and marks of passed checks, unused for 7 days.
+shared=${LITHIUM_CACHE:-$HOME/.cache/lithium}
+if [ -d "$shared/builds" ]; then
+  echo "• Shared builds ($(size "$shared/builds")): unused for 7 days"
+  find "$shared/builds" "$shared/passed" -mindepth 1 -maxdepth 1 -mtime +7 -print0 2>/dev/null | while IFS= read -r -d '' d; do run rm -rf "$d"; done
 fi
 
 # Packages no project uses any more.

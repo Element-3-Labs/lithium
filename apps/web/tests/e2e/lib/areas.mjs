@@ -1,0 +1,330 @@
+// Which e2e scripts a change needs (`pnpm e2e`). AREAS says which scripts walk each part of the code.
+// A web file with no line here takes the lines of the files that import it, up to the pages. What is
+// used everywhere (the router, the layouts, the ui parts, the session…) or is new has no line on the
+// way up: then every script runs. A gap here means more tests, never fewer.
+import { readFileSync, readdirSync } from 'node:fs'
+import { dirname, join, normalize } from 'node:path'
+
+const music = ['music', 'now-playing', 'now-playing-gestures', 'now-playing-membrane', 'queue', 'instant-music', 'one-at-a-time', 'remember', 'iphone-music', 'car', 'stopped-session', 'wake-pause', 'tray-player', 'minimized-video', 'playback-audio', 'volume-leveling', 'equalizer', 'equalizer-iphone', 'iphone-background', 'iphone-membrane', 'discord-presence', 'notifications']
+const video = ['player', 'playback-direct', 'playback-converted', 'playback-stuck', 'playback-offline', 'player-waits', 'player-rotate', 'subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'skip-intro', 'play-menu', 'title-actions', 'video-skip', 'video-crossfade', 'minimized-video', 'together', 'cast', 'wake-pause', 'languages', 'iphone-video-read-ahead', 'appletv-read-ahead', 'appletv-steady']
+const playback = [...new Set([...music, ...video, 'smoke', 'offline', 'optimized-versions', 'streaming', 'radio'])]
+const title = ['title-actions', 'play-menu', 'player', 'media-info', 'edit-metadata', 'trailer', 'collections', 'scores', 'own-artwork', 'later', 'select-many', 'wanted-add', 'phone-actions', 'search-people', 'share-links', 'sonic', 'music', 'multiserver', 'discover', 'artist-requests', 'together', 'keyboard-focus', 'subtitle-timing', 'downloads', 'optimized-versions', 'parental-controls', 'recap-translate', 'description-language', 'linked-servers', 'back-history', 'appletv-parity']
+const library = ['library', 'streaming', 'select-many', 'memory', 'collections', 'scores', 'genres', 'move-library', 'import-media', 'organize', 'radio', 'shares', 'keyboard-focus', 'queue', 'search-filters', 'smoke', 'minimized-video']
+const libraries = ['smoke', 'library-icons', 'library-indexers', 'linked-servers', 'streaming', 'shares', 'import-media', 'move-library', 'first-launch', 'plex-sync', 'server-app-jobs', 'radio', 'collections']
+const downloads = ['downloads', 'downloads-fix', 'downloads-keys', 'downloads-organize', 'downloads-queue', 'download-plan', 'download-rules', 'torrent-client', 'torrent-drop', 'grab', 'remove-completed', 'release-to-library', 'wanted-episodes', 'indexer-sharing', 'streaming', 'smoke', 'assistant-admin', 'subtitles']
+const wanted = ['wanted-add', 'wanted-episodes', 'grab', 'release-to-library', 'select-many', 'arr-import', 'requests', 'artist-requests', 'smoke', 'calendar']
+const indexers = ['indexer-catalog', 'indexer-media', 'indexer-sharing', 'library-indexers', 'grab', 'release-to-library', 'wanted-episodes', 'streaming', 'smoke', 'server-settings']
+const discover = ['discover', 'discover-server-key', 'because-you-watched', 'calendar', 'requests', 'artist-requests', 'hubs-profiles', 'search-filters', 'music', 'wanted-add', 'assistant-answers', 'no-tracking']
+const matching = ['matches', 'matching', 'ai-matches', 'lossless-covers', 'own-artwork', 'edit-metadata', 'one-of-each', 'smoke', 'import-media', 'search-people', 'scores', 'recent-ui', 'description-language', 'discover-server-key', 'new-titles', 'collections', 'no-tracking']
+const notify = ['notification-channels', 'new-titles', 'server-channels', 'whatsapp', 'notifications', 'download-rules']
+const assistant = ['assistant', 'assistant-admin', 'assistant-answers', 'recap-translate', 'models', 'local-models', 'ai-matches', 'matching', 'voice']
+const home = ['home', 'recent-ui', 'server-warnings', 'keyboard-focus', 'back-history', 'smoke', 'multiserver', 'hubs-profiles', 'sidebar', 'phone-shell', 'server-down', 'server-off', 'playlists', 'later', 'appletv-parity']
+const connections = ['plex-sync', 'plex-import', 'plex-rescan', 'arr-import', 'music-imports', 'server-settings']
+const sync = ['user-sync', 'watch-history', 'home', 'title-actions', 'later', 'multiserver', 'profiles', 'remember', 'history']
+const people = ['users-roles', 'profiles', 'hubs-profiles', 'parental-controls', 'delete-account', 'activity-log', 'history', 'your-settings', 'smoke', 'first-launch', 'mcp-sign-in', 'sign-in-code', 'signout', 'downloads']
+const agents = ['agents', 'mcp-sign-in', 'open-api', 'palette-catalog', 'remote']
+const iphone = ['iphone-background', 'iphone-membrane', 'iphone-video-read-ahead']
+const appletv = ['appletv', 'appletv-parity', 'appletv-read-ahead', 'appletv-steady']
+const none = []
+
+/** Path (`*`: anything, folders too) → the scripts that walk it. All the lines that match count. */
+export const AREAS = {
+  // Nothing an e2e script of the web UI would see.
+  'docs/*': none, 'openspec/*': none, 'assets/*': none, 'integrations/*': none, 'packaging/*': none, 'docker/*': none, '.claude/*': none, '.impeccable/*': none, 'scripts/*': none, '.github/*': none, '.config/*': none,
+  '*.md': none, 'LICENSE': none, 'NOTICE': none, '.gitignore': none, '.editorconfig': none,
+  'apps/site/*': none, 'apps/desktop/*': none, 'apps/server-app/*': none, 'apps/tizen/*': none, 'apps/webos/*': none, 'apps/xbox/*': none, 'apps/raycast/*': none,
+  'apps/android/*': ['android'], 'apps/ios/*': iphone, 'apps/appletv/*': appletv,
+  'crates/lithium-server/tests/*': none, 'packages/*.test.ts': none, 'apps/web/*.test.ts': none, 'apps/web/tests/*.test.tsx': none, 'apps/web/.gitignore': none, 'apps/web/src/env.d.ts': none, 'apps/web/tests/e2e/coverage.ts': none, 'apps/web/tests/e2e/lib/durations.json': none,
+  // Types made from the server's API: what changed is in the server.
+  'packages/api-client/openapi.json': ['open-api'], 'packages/api-client/src/schema.d.ts': none,
+
+  // Pages
+  'apps/web/src/pages/about.tsx': ['about', 'desktop-updates', 'server-update', 'share', 'sponsor', 'feedback'],
+  'apps/web/src/pages/calendar.tsx': ['calendar', 'phone-shell', 'sidebar', 'hubs-profiles'],
+  'apps/web/src/pages/collections/*': ['collections', 'matching'],
+  'apps/web/src/pages/connect-agent.tsx': ['mcp-sign-in'],
+  'apps/web/src/pages/connect.tsx': ['sign-in-code', 'multiserver', 'profiles', 'server-off', 'user-sync', 'appmode', 'filemode', 'signout', 'phone-apps', 'local-network', 'home-address'],
+  'apps/web/src/pages/discover*': discover,
+  'apps/web/src/pages/home/*': home,
+  'apps/web/src/pages/index.tsx': home,
+  'apps/web/src/pages/items/*': ['back-history', 'palette', 'title-actions', 'share-links'],
+  'apps/web/src/pages/join/*': ['users-roles'],
+  'apps/web/src/pages/libraries/*': library,
+  'apps/web/src/pages/music.tsx': ['hubs-profiles', 'now-playing', 'now-playing-gestures', 'phone-shell', 'phone-page-stack'],
+  'apps/web/src/pages/offline.tsx': ['offline', 'playback-offline'],
+  'apps/web/src/pages/people/*': ['search-people', 'share-links'],
+  'apps/web/src/pages/playlists/*': ['playlists', 'later', 'plex-sync', 'phone-actions', 'sidebar', 'open-api', 'keyboard-focus', 'assistant', 'collections'],
+  'apps/web/src/pages/profiles.tsx': ['hubs-profiles', 'profiles', 'first-launch', 'because-you-watched'],
+  'apps/web/src/pages/requests.tsx': ['requests', 'artist-requests'],
+  'apps/web/src/pages/search.tsx': ['search-people', 'search-filters', 'select-many', 'phone-page-stack', 'streaming', 'multiserver', 'agents', 'server-off', 'palette'],
+  'apps/web/src/pages/setup.tsx': ['first-launch', 'setup-skip', 'smoke', 'languages', 'backups'],
+  'apps/web/src/pages/title/*': title,
+  'apps/web/src/pages/tray.tsx': ['tray-player', 'splash'],
+  'apps/web/src/pages/video.tsx': ['hubs-profiles', 'back-history', 'phone-shell'],
+  'apps/web/src/pages/voice.tsx': ['voice'],
+  'apps/web/src/pages/you.tsx': ['hubs-profiles', 'phone-shell', 'phone-settings'],
+  'apps/web/src/pages/server/index.tsx': ['overview', 'phone-settings', 'settings-nav'],
+  'apps/web/src/pages/server/[[]key]/index.tsx': ['overview', 'history', 'phone-settings', 'server-update', 'player-waits'],
+  'apps/web/src/pages/server/[[]key]/requests.tsx': ['requests', 'artist-requests'],
+  'apps/web/src/pages/server/[[]key]/libraries.tsx': libraries,
+  'apps/web/src/pages/server/[[]key]/logs.tsx': ['logs', 'player-waits'],
+  'apps/web/src/pages/server/[[]key]/downloads.tsx': downloads,
+  'apps/web/src/pages/server/[[]key]/ai-matches.tsx': ['ai-matches', 'matching'],
+  'apps/web/src/pages/server/[[]key]/matches.tsx': ['matches', 'matching', 'models'],
+  'apps/web/src/pages/server/[[]key]/jobs.tsx': ['jobs', 'genres', 'volume-leveling', 'optimized-versions'],
+  'apps/web/src/pages/server/[[]key]/users.tsx': people,
+  'apps/web/src/pages/server/[[]key]/activity-log.tsx': ['activity-log'],
+  'apps/web/src/pages/server/[[]key]/people/*': ['history'],
+  'apps/web/src/pages/server/[[]key]/wanted/*': wanted,
+  'apps/web/src/pages/server/[[]key]/settings/*': ['server-settings', 'settings-nav', 'phone-settings'],
+  'apps/web/src/pages/server/[[]key]/settings/backups.tsx': ['backups'],
+  'apps/web/src/pages/server/[[]key]/settings/server.tsx': ['usage-count', 'server-warnings', 'configuration', 'downloads', 'smoke'],
+  'apps/web/src/pages/server/[[]key]/settings/email.tsx': ['server-channels'],
+  'apps/web/src/pages/server/[[]key]/settings/shares.tsx': ['shares'],
+  'apps/web/src/pages/server/[[]key]/settings/models.tsx': assistant,
+  'apps/web/src/pages/server/[[]key]/settings/metadata.tsx': ['scores', 'discover-server-key', 'smoke'],
+  'apps/web/src/pages/server/[[]key]/settings/subtitles.tsx': ['subtitles'],
+  'apps/web/src/pages/server/[[]key]/settings/connections.tsx': connections,
+  'apps/web/src/pages/server/[[]key]/settings/downloads.tsx': ['download-rules', 'torrent-client', 'organize', 'wanted-episodes', 'smoke'],
+  'apps/web/src/pages/server/[[]key]/settings/notifications.tsx': ['server-channels', 'whatsapp'],
+  'apps/web/src/pages/server/[[]key]/settings/linked.tsx': ['linked-servers'],
+  'apps/web/src/pages/server/[[]key]/settings/quality.tsx': ['release-to-library'],
+  'apps/web/src/pages/server/[[]key]/settings/indexers.tsx': indexers,
+  'apps/web/src/pages/server/[[]key]/settings/optimized.tsx': ['optimized-versions'],
+  'apps/web/src/pages/settings/*': ['settings-nav', 'phone-settings', 'your-settings'],
+  'apps/web/src/pages/settings/servers.tsx': ['multiserver', 'server-off', 'sign-in-code', 'signout', 'user-sync', 'home-address', 'linked-servers', 'local-network'],
+  'apps/web/src/pages/settings/languages.tsx': ['languages', 'description-language', 'subtitles', 'keyboard-focus'],
+  'apps/web/src/pages/settings/music-apps.tsx': ['music-apps', 'scrobbling'],
+  'apps/web/src/pages/settings/assistant.tsx': ['assistant'],
+  'apps/web/src/pages/settings/account.tsx': ['delete-account', 'profiles'],
+  'apps/web/src/pages/settings/agents.tsx': agents,
+  'apps/web/src/pages/settings/devices.tsx': ['cast', 'agents', 'desktop-updates', 'phone-apps', 'remote'],
+  'apps/web/src/pages/settings/watch-history.tsx': ['watch-history', 'plex-import'],
+  'apps/web/src/pages/settings/notifications.tsx': notify,
+  'apps/web/src/pages/settings/playback.tsx': ['equalizer', 'equalizer-iphone', 'video-crossfade', 'volume-leveling', 'queue', 'remember', 'recent-ui', 'discord-presence', 'tray-player', 'instant-music'],
+  'apps/web/src/pages/settings/appearance.tsx': ['haptics', 'scores', 'sidebar', 'recent-ui', 'appletv-parity'],
+  'apps/web/src/pages/settings/sidebar.tsx': ['sidebar'],
+  'apps/web/src/pages/settings/profiles.tsx': ['profiles', 'hubs-profiles'],
+  'apps/web/src/pages/settings/voice.tsx': ['voice', 'dictation'],
+  'apps/web/src/server-app/*': ['server-app-jobs'], 'apps/web/server-app.html': ['server-app-jobs'],
+
+  // Parts the layouts show on every page: the scripts that use them, not all.
+  'apps/web/src/components/CommandPalette.tsx': ['palette', 'palette-catalog', 'voice', 'feedback', 'keyboard-focus', 'search-filters'],
+  'apps/web/src/components/AgentControl.tsx': agents,
+  'apps/web/src/components/assistant/*': assistant,
+  'apps/web/src/components/CastBar.tsx': ['cast', 'cast-speaker'], 'apps/web/src/components/CastButton.tsx': ['cast', 'cast-speaker'], 'apps/web/src/components/CastReceiver.tsx': ['cast', 'remote'], 'apps/web/src/components/CastRow.tsx': ['cast', 'cast-speaker'],
+  'apps/web/src/components/Remote*.tsx': ['remote', 'cast', 'cast-speaker', 'agents'],
+  'apps/web/src/components/DownloadDetails.tsx': downloads, 'apps/web/src/components/DownloadStats.tsx': downloads, 'apps/web/src/components/DownloadLeftovers.tsx': downloads,
+  'apps/web/src/components/FeedbackDialog.tsx': ['feedback'],
+  'apps/web/src/components/ShareDialog.tsx': ['share'], 'apps/web/src/components/SponsorDialog.tsx': ['sponsor', 'share'], 'apps/web/src/components/Confetti.tsx': ['sponsor'],
+  'apps/web/src/components/ShareLinkDialog.tsx': ['share-links'],
+  'apps/web/src/components/ShortcutsDialog.tsx': ['shortcuts'],
+  'apps/web/src/components/ItemMenu.tsx': [...title, ...library, 'queue', 'home', 'playlists', 'recent-ui', 'downloads', 'offline', 'share-links', 'edit-metadata', 'matching'],
+  'apps/web/src/components/SelectionBar.tsx': ['select-many', 'move-library', 'collections'],
+  'apps/web/src/components/JobsPill.tsx': ['jobs', 'genres', 'import-media'], 'apps/web/src/components/JobsView.tsx': ['jobs', 'server-app-jobs', 'overview'],
+  'apps/web/src/components/import/*': ['import-media'],
+  'apps/web/src/components/Nearby*.tsx': ['nearby-prompt', 'sign-in-code', 'linked-servers'],
+  'apps/web/src/components/LocalNetworkExplanation.tsx': ['local-network'],
+  'apps/web/src/components/TorrentDrop.tsx': ['torrent-drop', 'torrent-client'],
+  'apps/web/src/components/VoicePill.tsx': ['voice', 'dictation'],
+  'apps/web/src/components/Together*.tsx': ['together'],
+  'apps/web/src/components/ServerWarnings.tsx': ['server-warnings', 'home'],
+  'apps/web/src/components/ServerDown.tsx': ['server-down', 'server-off'],
+  'apps/web/src/components/SystemNotifications.tsx': ['notifications', 'new-titles', 'desktop-updates'],
+  'apps/web/src/components/PageStack.tsx': ['phone-page-stack', 'phone-shell', 'phone-settings', 'phone-actions', 'back-history', 'hubs-profiles', 'now-playing'],
+  'apps/web/src/components/TabBar.tsx': ['phone-shell', 'hubs-profiles', 'phone-page-stack', 'haptics'],
+  'apps/web/src/components/MediaPlayer.tsx': playback, 'apps/web/src/components/QueuePlayer.tsx': playback, 'apps/web/src/components/QueuePanel.tsx': music,
+  'apps/web/src/components/player/*': playback,
+  'apps/web/src/components/player/LyricsPanel.tsx': ['now-playing', 'music'],
+  'apps/web/src/components/playlists/*': ['playlists', 'later', 'sidebar', 'home', 'select-many', 'phone-actions'],
+  'apps/web/src/components/radio/*': ['radio', 'sonic'],
+  'apps/web/src/components/settings/SidebarDialog.tsx': ['sidebar', 'settings-nav'],
+
+  // What the player and the layouts are made of, one feature each.
+  'apps/web/src/lib/fader.ts': ['video-crossfade', 'instant-music', 'queue'], 'apps/web/src/lib/crossfade.ts': ['video-crossfade', 'instant-music', 'queue'],
+  'apps/web/src/lib/equalizer.ts': ['equalizer', 'equalizer-iphone', 'volume-leveling', 'now-playing-membrane', 'music'],
+  'apps/web/src/lib/membrane.ts': ['now-playing-membrane', 'iphone-membrane', 'now-playing'],
+  'apps/web/src/lib/readAhead.ts': ['playback-direct', 'playback-converted', 'playback-audio', 'playback-stuck', 'iphone-video-read-ahead'],
+  'apps/web/src/lib/nativeAudio.ts': ['iphone-music', 'car', 'now-playing', 'iphone-background', 'iphone-membrane'],
+  'apps/web/src/lib/car.ts': ['car'],
+  'apps/web/src/lib/discordPresence.ts': ['discord-presence'],
+  'apps/web/src/lib/haptics.ts': ['haptics'],
+  'apps/web/src/lib/sleepTimer.ts': ['player', 'now-playing', 'queue'],
+  'apps/web/src/lib/wake.ts': ['wake-pause'],
+  'apps/web/src/lib/together.ts': ['together'],
+  'apps/web/src/lib/remember.ts': ['remember', 'wake-pause'],
+  'apps/web/src/lib/offline/*': ['offline', 'playback-offline', 'downloads'],
+  'apps/web/src/lib/userSync.ts': sync,
+  'apps/web/src/lib/agentControl.ts': agents, 'apps/web/src/lib/commandPalette.ts': ['palette', 'palette-catalog', 'voice', 'dictation'],
+  'apps/web/src/lib/spatialNav.ts': ['keyboard-focus', 'settings-nav', 'sidebar', 'now-playing', 'smoke', 'player', 'palette', 'recent-ui'],
+
+  'apps/web/src/lib/playlists.ts': ['playlists', 'later', 'sidebar', 'home', 'select-many', 'now-playing', 'queue', 'music', 'palette', 'multiserver', 'user-sync', 'phone-actions'],
+  'apps/web/src/lib/queue.ts': playback, 'apps/web/src/lib/nowPlaying.ts': playback, 'apps/web/src/lib/mediaSession.ts': playback,
+  'apps/web/src/lib/moveTitles.ts': ['move-library', 'select-many'], 'apps/web/src/components/MoveDialog.tsx': ['move-library', 'select-many'],
+  'apps/web/src/lib/mediaImport.ts': ['import-media', 'torrent-drop'], 'apps/web/src/lib/importFiles.ts': ['import-media', 'torrent-drop'], 'apps/web/src/lib/uploadFetch.ts': ['import-media'],
+  'apps/web/src/lib/libraryIcons.ts': ['library-icons', 'sidebar', 'hubs-profiles'], 'apps/web/src/lib/sidebar.ts': ['sidebar', 'home', 'later', 'hubs-profiles', 'playlists'],
+  'apps/web/src/lib/nearby.ts': ['nearby-prompt', 'sign-in-code', 'linked-servers'], 'apps/web/src/lib/localNetwork.ts': ['local-network', 'phone-apps', 'sign-in-code'],
+  'apps/web/src/lib/cast*.ts': ['cast', 'cast-speaker', 'remote'], 'apps/web/src/lib/remote.ts': ['remote', 'cast', 'agents'], 'apps/web/src/lib/controlling.ts': ['remote', 'cast', 'agents'],
+  'apps/web/src/lib/*oice.ts': ['voice', 'dictation', 'languages'], 'apps/web/src/lib/assistant.ts': assistant, 'apps/web/src/lib/aiConsent.ts': assistant,
+  'apps/web/src/lib/feedback.ts': ['feedback'], 'apps/web/src/lib/sponsor.ts': ['sponsor', 'share'], 'apps/web/src/lib/shareLithium.ts': ['share'], 'apps/web/src/lib/shortcuts.ts': ['shortcuts', 'palette'],
+  'apps/web/src/lib/notifications.ts': ['notifications', 'new-titles'], 'apps/web/src/lib/homeAddress.ts': ['home-address', 'phone-apps', 'multiserver'], 'apps/web/src/lib/requests.ts': ['requests', 'artist-requests', 'discover', 'calendar', 'hubs-profiles'],
+  'apps/web/src/lib/discover/*': discover, 'apps/web/src/lib/desktop*': ['desktop-updates', 'nearby-prompt', 'tray-player', 'discord-presence'], 'apps/web/src/lib/playerKeys.ts': playback,
+  'apps/web/src/components/MediaInfoDialog.tsx': ['media-info', 'title-actions'], 'apps/web/src/components/CopyToServerDialog.tsx': ['linked-servers', 'downloads', 'multiserver'],
+  // On every page: these walk what it does, and any other script would only pass by it.
+  'apps/web/src/components/AppNav.tsx': ['sidebar', 'library-icons', 'genres', 'hubs-profiles', 'multiserver', 'server-down', 'server-off', 'keyboard-focus', 'playlists', 'later', 'settings-nav', 'about', 'share', 'sponsor', 'feedback', 'requests', 'home', 'smoke', 'shortcuts', 'phone-shell', 'palette', 'splash'],
+  'apps/web/src/components/SideNav.tsx': ['settings-nav', 'phone-settings', 'sidebar', 'server-settings', 'your-settings', 'keyboard-focus'],
+
+  // The code shared with the Apple TV. index.ts only lists the others: a name gone from it fails the typecheck.
+  'packages/core/src/index.ts': none,
+  'packages/core/src/car.ts': ['car'], 'packages/core/src/channels.ts': notify, 'packages/core/src/equalizer.ts': ['equalizer', 'equalizer-iphone', 'appletv'], 'packages/core/src/feedback.ts': ['feedback'],
+  'packages/core/src/commands/*': ['palette', 'palette-catalog', 'agents', 'voice', 'mcp-sign-in'], 'packages/core/src/assistant.ts': assistant, 'packages/core/src/discover/*': [...discover, 'appletv-parity'],
+  'packages/core/src/membrane.ts': ['now-playing-membrane', 'iphone-membrane'], 'packages/core/src/parental.ts': ['parental-controls', 'profiles'], 'packages/core/src/invite.ts': ['users-roles'],
+  'packages/core/src/jumpBar.ts': ['library'], 'packages/core/src/librarySort.ts': ['library', 'scores'], 'packages/core/src/leveling.ts': ['volume-leveling'], 'packages/core/src/playlists.ts': ['playlists', 'later', 'appletv-parity'],
+  'packages/core/src/searchFilters.ts': ['search-filters'], 'packages/core/src/searchSections.ts': ['search-people', 'search-filters'], 'packages/core/src/serverAbout.ts': ['overview', 'server-update'], 'packages/core/src/setup.ts': ['first-launch', 'setup-skip'],
+  'packages/core/src/share.ts': ['share', 'share-links'], 'packages/core/src/sidebar.ts': ['sidebar', 'later'], 'packages/core/src/sonic.ts': ['sonic'], 'packages/core/src/sponsor.ts': ['sponsor', 'about'], 'packages/core/src/subtitleTiming.ts': ['subtitle-timing'],
+  'packages/core/src/together.ts': ['together'], 'packages/core/src/tracking.ts': ['watch-history'], 'packages/core/src/voice*.ts': ['voice', 'languages'], 'packages/core/src/waits.ts': ['player-waits', 'appletv-steady'], 'packages/core/src/wanted.ts': wanted,
+  'packages/core/src/playMenu.ts': ['play-menu', 'optimized-versions', 'multiserver'], 'packages/core/src/mediaInfo.ts': ['media-info'], 'packages/core/src/homeAddress.ts': ['home-address', 'phone-apps'], 'packages/core/src/homeSections.ts': home, 'packages/core/src/home.ts': home,
+  'packages/core/src/player.ts': playback, 'packages/core/src/playback.ts': playback, 'packages/core/src/playerTime.ts': playback, 'packages/core/src/readAhead.ts': playback, 'packages/core/src/recovery.ts': playback, 'packages/core/src/stream.ts': playback, 'packages/core/src/queue.ts': playback, 'packages/core/src/tracks.ts': playback,
+
+  // The server
+  ...server({
+    'acquire/access.rs': [...indexers, 'agents'], 'acquire/artists.rs': ['artist-requests', 'wanted-add'], 'acquire/availability.rs': wanted, 'acquire/budget.rs': indexers, 'acquire/cardigann*': indexers, 'acquire/catalog.rs': indexers, 'acquire/confidence.rs': ['release-to-library', 'grab', 'wanted-episodes'],
+    'acquire/decide.rs': ['release-to-library', 'grab', 'wanted-episodes', 'streaming'], 'acquire/import.rs': [...downloads, 'organize', 'plex-rescan', 'new-titles'], 'acquire/indexer.rs': indexers, 'acquire/monitor.rs': wanted, 'acquire/naming.rs': ['organize', 'release-to-library', 'import-media'],
+    'acquire/ports.rs': ['torrent-client', 'streaming'], 'acquire/quality.rs': ['release-to-library', 'grab'], 'acquire/release.rs': [...wanted, 'streaming', 'one-of-each'], 'acquire/stream_cache.rs': ['streaming', 'torrent-client'], 'acquire/streaming.rs': ['streaming', 'torrent-client'], 'acquire/torrents.rs': downloads,
+    'ai.rs': assistant, 'local_ai.rs': ['local-models', 'models'], 'analysis.rs': ['skip-intro', 'volume-leveling', 'sonic', 'subtitle-timing'], 'audit.rs': ['activity-log'], 'backup/*': ['backups'], 'connections/*': [...connections, 'playlists'],
+    'dlna.rs': ['cast-speaker'], 'discovery.rs': ['sign-in-code', 'linked-servers', 'server-warnings'], 'jellyfin/*': ['music-apps'], 'subsonic/*': ['music-apps'], 'music_api/*': ['music-apps', 'scrobbling'],
+    'library/*': [...library, ...matching, 'new-titles', 'shares', 'media-info', 'playlists'], 'library/genres.rs': ['genres', 'equalizer', 'library'], 'library/lyrics.rs': ['now-playing', 'music'], 'library/organize.rs': ['organize', 'release-to-library'], 'library/upload.rs': ['import-media'], 'library/move_title.rs': ['move-library'],
+    'linked*': ['linked-servers', 'user-sync', 'downloads', 'overview', 'playlists'], 'logbuffer.rs': ['logs', 'player-waits'], 'logfiles.rs': ['logs', 'feedback', 'player-waits'], 'loudness.rs': ['volume-leveling'], 'markers.rs': ['skip-intro', 'player'],
+    'mcp.rs': agents, 'oauth.rs': ['mcp-sign-in', 'agents'], 'metadata/*': [...matching, 'calendar', 'discover', 'artist-requests', 'wanted-add', 'scrobbling', 'search-filters', 'genres'], 'metadata/omdb.rs': ['scores'], 'metadata/ratings.rs': ['scores', 'your-settings', 'library'], 'metadata/translations.rs': ['description-language'],
+    'notify/*': notify, 'optimized.rs': ['optimized-versions', 'play-menu'], 'parental.rs': ['parental-controls', 'profiles', 'title-actions', 'smoke'], 'playback/*': playback, 'playback/offline.rs': ['offline', 'playback-offline', 'downloads'], 'public_name.rs': ['server-warnings', 'configuration', 'smoke'], 'radio/*': ['radio', 'sonic'],
+    'remote.rs': ['linked-servers', 'home-address', 'sign-in-code'], 'scrobble/*': ['scrobbling'], 'share/*': ['shares', 'smoke'], 'sonic.rs': ['sonic', 'radio'], 'subtitles/*': ['subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'player'], 'sync.rs': sync, 'together.rs': ['together'], 'tracking/*': ['watch-history'], 'trailers.rs': ['trailer', 'discover'], 'usage.rs': ['usage-count', 'no-tracking'], 'zip.rs': ['downloads', 'backups', 'server-update'],
+    'tools.rs': [...playback, 'configuration'], 'jobs.rs': ['jobs', 'genres', 'server-app-jobs', 'overview', 'volume-leveling', 'optimized-versions'],
+    'api/activity.rs': ['overview', 'history'], 'api/activity_log.rs': ['activity-log'], 'api/apps.rs': ['cast', 'remote', 'agents', 'your-settings'], 'api/artwork.rs': ['edit-metadata', 'own-artwork', 'smoke', 'lossless-covers'], 'api/assistant*': assistant, 'api/avatars.rs': ['your-settings', 'users-roles'], 'api/backups.rs': ['backups', 'setup-skip'], 'api/calendar.rs': ['calendar'],
+    'api/cast*': ['cast', 'cast-speaker', 'remote'], 'api/collections.rs': ['collections', 'matching'], 'api/connections.rs': connections, 'api/my_plex.rs': ['plex-import'], 'api/diagnostics.rs': ['feedback', 'player-waits'], 'api/downloads.rs': downloads, 'api/edits.rs': ['edit-metadata'], 'api/equalizer.rs': ['equalizer', 'equalizer-iphone'], 'api/federation.rs': ['linked-servers', 'user-sync'], 'api/linked*': ['linked-servers', 'user-sync', 'downloads'], 'api/links.rs': ['sign-in-code', 'share-links'],
+    'api/files.rs': ['media-info', 'title-actions', 'downloads-organize'], 'api/filesystem.rs': ['smoke', 'first-launch', 'organize'], 'api/home.rs': home, 'api/hooks.rs': ['plex-rescan', 'server-settings', 'arr-import'], 'api/imports.rs': ['import-media'], 'api/indexers.rs': indexers, 'api/invites.rs': ['users-roles', 'first-launch'], 'api/libraries.rs': [...libraries, ...library], 'api/logs.rs': ['logs'], 'api/manager.rs': ['server-app-jobs'], 'api/matches.rs': matching, 'api/media_downloads.rs': ['downloads', 'offline', 'linked-servers'], 'api/models.rs': assistant,
+    'api/monitoring.rs': wanted, 'api/wanted.rs': wanted, 'api/requests.rs': ['requests', 'artist-requests', 'discover', 'hubs-profiles'], 'api/musicbrainz.rs': ['artist-requests', 'search-filters', 'no-tracking', 'wanted-add'], 'api/tmdb.rs': discover, 'api/notifications.rs': notify, 'api/offline.rs': ['offline', 'playback-offline'], 'api/optimized.rs': ['optimized-versions'], 'api/organize.rs': ['organize'], 'api/people.rs': ['search-people', 'share-links'], 'api/playback.rs': playback, 'api/stream*.rs': playback,
+    'api/playlists.rs': ['playlists', 'later', 'plex-sync', 'sidebar', 'agents', 'open-api', 'select-many', 'assistant', 'music-imports'], 'api/profiles.rs': ['profiles', 'hubs-profiles', 'first-launch'], 'api/quality_profiles.rs': ['release-to-library', 'server-settings'], 'api/radio.rs': ['radio'], 'api/scores.rs': ['scores'], 'api/scrobblers.rs': ['scrobbling'], 'api/search.rs': ['search-people', 'search-filters', 'palette', 'voice', 'agents', 'multiserver'], 'api/server_about.rs': ['overview', 'about'], 'api/server_update.rs': ['server-update'], 'api/shares.rs': ['shares'], 'api/sidebar.rs': ['sidebar'], 'api/sonic.rs': ['sonic', 'radio'], 'api/stats.rs': ['overview', 'history', 'home'], 'api/subsonic.rs': ['music-apps'],
+    'api/subtitle*': ['subtitles', 'subtitle-timing', 'subtitles-ahead', 'recap-translate'], 'api/sync.rs': sync, 'api/together.rs': ['together'], 'api/items.rs': [...home, ...title, ...library, 'smoke', 'remember', 'agents', 'palette', 'user-sync', 'multiserver', 'offline', 'now-playing', 'instant-music', 'genres'], 'media.rs': [...playback, 'media-info', 'library', 'subtitles', 'lossless-covers', 'torrent-client'],
+    'api/tokens.rs': [...agents, 'your-settings'], 'api/tracking.rs': ['watch-history'], 'api/trailers.rs': ['trailer'], 'api/users.rs': people, 'api/warnings.rs': ['server-warnings', 'home'],
+  }),
+}
+
+/** The server's own files, under src/. */
+function server(files) {
+  return Object.fromEntries(Object.entries(files).map(([path, scripts]) => [`crates/lithium-server/src/${path}`, scripts]))
+}
+
+/** `*` is anything, folders too; `[[]` is a plain bracket (page names have some); the rest is as written. */
+const patterns = new Map()
+export function matches(pattern, path) {
+  if (!patterns.has(pattern)) patterns.set(pattern, toRegExp(pattern))
+  return patterns.get(pattern).test(path)
+}
+function toRegExp(pattern) {
+  const source = pattern.replaceAll('[[]', '[').split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+  return new RegExp(`^${source}$`)
+}
+
+/** The scripts of the lines that match `path`, or null when none does. */
+export function areaOf(path, areas = AREAS) {
+  const lines = Object.entries(areas).filter(([pattern]) => matches(pattern, path))
+  return lines.length ? [...new Set(lines.flatMap(([, scripts]) => scripts))] : null
+}
+
+/** Who imports each file of apps/web/src: Map of file → files, as repo paths. */
+export function importers(repo) {
+  const src = 'apps/web/src'
+  const files = readdirSync(join(repo, src), { recursive: true }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => join(src, f))
+  const known = new Set(files)
+  const by = new Map()
+  for (const file of files) {
+    const text = readFileSync(join(repo, file), 'utf8')
+    for (const [, to] of text.matchAll(/(?:from|import)\s*\(?\s*['"]((?:@\/|\.)[^'"]+)['"]/g)) {
+      const path = to.startsWith('@/') ? join(src, to.slice(2)) : normalize(join(dirname(file), to))
+      const found = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`, `${path}/index.tsx`].find((p) => known.has(p))
+      // Files that aren't code (styles, images) have importers too.
+      const target = found ?? path
+      by.set(target, [...(by.get(target) ?? []), file])
+    }
+  }
+  return by
+}
+
+/**
+ * What `changed` (repo paths) needs: `{ all: why }` for every script, or `{ scripts: Map of script → why }`.
+ * `scripts`: every script there is; `uses(script)`: the helpers (`lib/x.mjs`) it imports, also through
+ * others; `before(file)`, `now(file)`: its text at the two ends of the change.
+ */
+export function affected(changed, { scripts, uses, importedBy, before = () => null, now = () => null, areas = AREAS }) {
+  const picked = new Map()
+  const pick = (names, why) => {
+    for (const name of names) if (!picked.has(name)) picked.set(name, why)
+  }
+  /** The scripts of a web file with no line: those of the files that import it. Null: every script. */
+  const through = (file, seen = new Set()) => {
+    const area = areaOf(file, areas)
+    if (area) return area
+    if (seen.has(file)) return []
+    seen.add(file)
+    const parents = importedBy.get(file)
+    if (!parents?.length) return null
+    const found = parents.map((parent) => through(parent, seen))
+    return found.includes(null) ? null : found.flat()
+  }
+  for (const file of changed) {
+    const own = /^apps\/web\/tests\/e2e\/([^/]+)\.mjs$/.exec(file)?.[1]
+    const [was, is] = /^(Cargo\.(toml|lock)|apps\/web\/tests\/e2e\/run\.mjs)$/.test(file) ? [before(file), now(file)] : []
+    if (was && is && file.startsWith('Cargo.') && onlyVersion(was, is)) continue
+    const lines = was && is && own === 'run' && changedEntries(was, is)
+    const helper = /^apps\/web\/tests\/e2e\/(lib\/[^/]+\.mjs)$/.exec(file)?.[1]
+    if (own && scripts.includes(own)) pick([own], 'the script itself')
+    else if (lines) pick(lines.filter((name) => scripts.includes(name)), 'its line in run.mjs')
+    // A script that was deleted.
+    else if (own && own !== 'run' && own !== 'fixture') continue
+    else if (helper && scripts.some((name) => uses(name).includes(helper))) pick(scripts.filter((name) => uses(name).includes(helper)), helper)
+    else {
+      const names = file.startsWith('apps/web/src/') ? through(file) : areaOf(file, areas)
+      if (!names) return { all: file }
+      pick(names, file)
+    }
+  }
+  return { scripts: new Map([...picked].sort(([a], [b]) => a.localeCompare(b))) }
+}
+
+/** Whether Cargo's or a package's file (its texts before and after) only has another version of Lithium: what a release changes. */
+export function onlyVersion(before, after) {
+  const a = before.split('\n')
+  const b = after.split('\n')
+  const changed = a.flatMap((line, i) => (line === b[i] ? [] : [i]))
+  const version = /^version = "[^"]+"$/
+  // In a lock file, the package above the version is one of ours; in Cargo.toml it's the workspace's.
+  const ours = (i) => (a.includes('[[package]]') ? /^name = "lithium-/.test(a[i - 1]) : true)
+  return a.length === b.length && changed.length === 1 && changed.every((i) => version.test(a[i]) && version.test(b[i]) && ours(i))
+}
+
+/** run.mjs's own lines for each script (its entry of SCRIPTS), and the rest. */
+function entries(text) {
+  const start = text.indexOf('\nconst SCRIPTS = {\n')
+  const end = text.indexOf('\n}\n', start)
+  if (start < 0 || end < 0) return null
+  const found = new Map()
+  let name = null
+  let above = ''
+  for (const line of text.slice(start, end).split('\n').slice(2)) {
+    const key = /^ {2}'?([\w-]+)'?:/.exec(line)?.[1]
+    if (key) {
+      name = key
+      found.set(name, above + line)
+      above = ''
+    } else if (/^ {2}\/\//.test(line)) above += `${line}\n`
+    else if (name) found.set(name, `${found.get(name)}\n${line}`)
+  }
+  return { found, rest: text.slice(0, start) + text.slice(end) }
+}
+
+/** The scripts whose entry in run.mjs changed, when nothing else in it did; null otherwise. */
+export function changedEntries(before, after) {
+  const [a, b] = [entries(before), entries(after)]
+  if (!a || !b || a.rest !== b.rest) return null
+  return [...new Set([...a.found.keys(), ...b.found.keys()])].filter((name) => a.found.get(name) !== b.found.get(name))
+}
