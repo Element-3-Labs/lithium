@@ -208,14 +208,18 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 .cover-out { opacity: 0; animation: cover-out 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .backdrop-in { animation: backdrop-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .backdrop-out { opacity: 0; animation: backdrop-out 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-/* Wider than the window by the slide, plus the 192 px where its blur (64 px) fades out: an edge never shows. */
+/* Wider than the window by the slide, plus the 192 px where its blur (64 px) fades out: an edge never shows.
+   Drawn and blurred at an eighth of its size, then enlarged: the same look, for a 64th of the pixels to blur. */
 .backdrop-layer {
   --over: calc(6.25rem + 192px);
+  filter: blur(8px);
+  scale: 8;
+  transform-origin: 0 0;
   position: fixed;
   top: -192px;
   left: calc(-1 * var(--over));
-  width: calc(100% + 2 * var(--over));
-  height: calc(100% + 384px);
+  width: calc((100% + 2 * var(--over)) / 8);
+  height: calc((100% + 384px) / 8);
   max-width: none;
 }
 @keyframes cover-in { from { opacity: 0; translate: var(--cover-way); } }

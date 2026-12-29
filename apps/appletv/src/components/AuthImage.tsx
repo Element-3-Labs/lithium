@@ -16,7 +16,7 @@ const RETRIES = 2
  * Until the first one has loaded, its ThumbHash shows, when `path` carries one.
  * A provider's image (an `https://` URL) goes without the token. A failed load is tried again, twice.
  */
-export function AuthImage({ path: given, width, style, transition, blurRadius, accessibilityLabel }: { path: string | null; width: number; style: StyleProp<ImageStyle>; transition?: number; blurRadius?: number; accessibilityLabel?: string }) {
+export function AuthImage({ path: given, width, style, transition, blurRadius, accessibilityLabel, onLoad }: { path: string | null; width: number; style: StyleProp<ImageStyle>; transition?: number; blurRadius?: number; accessibilityLabel?: string; onLoad?: () => void }) {
   const { server, token } = useSession()
   const { url: path, hash } = splitThumbhash(given)
   const [attempt, setAttempt] = useState(0)
@@ -48,6 +48,7 @@ export function AuthImage({ path: given, width, style, transition, blurRadius, a
       blurRadius={blurRadius}
       cachePolicy="memory-disk"
       accessibilityLabel={accessibilityLabel}
+      onLoad={onLoad}
       onError={() => {
         if (attempt < RETRIES) timer.current = setTimeout(() => setAttempt((n) => n + 1), 1000 * (attempt + 1))
       }}

@@ -11,7 +11,7 @@ import CastButton, { castPickerOpen } from '@/components/CastButton'
 import AppPicker from '@/components/AppPicker'
 import Controls from '@/components/player/Controls'
 import MusicBar, { type MusicBarProps } from '@/components/player/MusicBar'
-import NowPlaying from '@/components/player/NowPlaying'
+import NowPlaying, { type NowPlayingProps } from '@/components/player/NowPlaying'
 import { openNowPlaying } from '@/lib/nowPlaying'
 import { membrane } from '@/lib/membrane'
 import { sleepGain, sleepTimer } from '@/lib/sleepTimer'
@@ -123,6 +123,8 @@ type Props = {
   gain?: number
   /** Music: where the song is, as it plays. */
   onPosition?: (seconds: number) => void
+  /** Music: given what the full-screen player shows, at each change; that player is then the caller's (one for every song). */
+  onSong?: (song: NowPlayingProps) => void
   /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
   actions?: ReactNode
   /** Cast to this screen: plays through the grant as the caster, and reports state instead of progress. */
@@ -1841,12 +1843,13 @@ export default function MediaPlayer(props: Props) {
           </>
         ),
     }
+    const full: NowPlayingProps = { ...bar, details: song && <SongFacts {...song} bare />, itemId: download ? undefined : item?.id, audio: item?.kind === 'track' ? audioElement : null }
     return (
       <>
         <MusicBar {...bar} barRef={root} cardId={songCardId} card={song && <SongCard id={songCardId} {...song} />} onExpand={openNowPlaying}>
           <AudioSlot element={audioElement!} media={mediaProps} />
         </MusicBar>
-        <NowPlaying {...bar} details={song && <SongFacts {...song} bare />} itemId={download ? undefined : item?.id} audio={item?.kind === 'track' ? audioElement : null} />
+        {props.onSong ? <TellSong to={props.onSong} song={full} /> : <NowPlaying {...full} />}
       </>
     )
   }
@@ -2122,6 +2125,12 @@ function CurveMiniature({ curve }: { curve: Curve }) {
 }
 
 /** The playing song's card on the music bar: what it is, its genres and sound, its equalizer, and how often it was played. */
+/** Hands the full-screen player's props to whoever draws it, before the page is painted: it and the bar change together. */
+export function TellSong({ to, song }: { to: (song: NowPlayingProps) => void; song: NowPlayingProps }) {
+  useLayoutEffect(() => to(song))
+  return null
+}
+
 type Song = { item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; /** Played from this device's copy. */ offline: boolean; equalizer: Equalizer }
 
 function SongCard({ id, ...song }: Song & { id: string }) {

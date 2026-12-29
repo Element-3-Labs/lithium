@@ -13,7 +13,8 @@ import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Radio, Repeat, Repeat1
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { createStore } from '@/lib/store'
 import { toast } from 'sonner'
-import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
+import MediaPlayer, { isBoolean, isVolume, remembered, TellSong } from '@/components/MediaPlayer'
+import NowPlaying, { type NowPlayingProps } from '@/components/player/NowPlaying'
 import VideoLoading from '@/components/VideoLoading'
 import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
@@ -79,6 +80,17 @@ export function QueueButtons() {
 /** Plays the queue's current entry: a track in the bar along the bottom, a video full screen. */
 /** The queue entry whose song has started sounding (the next one is prepared only then). */
 const soundingKey = createStore<string | null>(null)
+
+/** The song the full-screen player shows, told by whatever plays or loads it. */
+const songShown = createStore<NowPlayingProps | null>(null)
+/**
+ * The full-screen player, one for every song: each song has a player of its own (or a loading bar
+ * first), and drawing this one again with it cut its transitions short.
+ */
+function FullPlayer() {
+  const song = songShown.use()
+  return song && <NowPlaying {...song} />
+}
 
 export default function QueuePlayer() {
   const state = queue.use()
@@ -239,6 +251,7 @@ export default function QueuePlayer() {
       <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', away && 'hidden', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
         {playerFor(view.state, view.entry, view.detail, failed ? () => (resume(), setAttempt((n) => n + 1)) : undefined, mini)}
       </div>
+      {view.entry.item.kind === 'track' && !view.entry.preview && <FullPlayer />}
       <QueuePanel />
     </>
   )
@@ -287,12 +300,15 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   // Still loading: a track's bar stays, with its title and cover; a video's black screen stays.
-  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} retry={retry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : <VideoLoading title={entry.item.title} onClose={closePlayer} />
+  const songKey = `${entry.key}-${state.round ?? 0}`
+  const onSong = (song: NowPlayingProps) => songShown.set({ ...song, queue: state, songKey })
+  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} onSong={onSong} paused={!!state.paused} retry={retry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : <VideoLoading title={entry.item.title} onClose={closePlayer} />
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
   return (
     <MediaPlayer
-      key={`${entry.key}-${state.round ?? 0}`}
+      key={songKey}
+      onSong={onSong}
       item={detail}
       fileId={detail.files[0]?.id}
       streams={!detail.files[0] && !!detail.stream}
@@ -301,8 +317,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
         title: detail.title,
         subtitle: entryLine(entry),
         poster: entryPoster(entry),
-        album: entry.albumId != null && entry.album ? { name: entry.album, to: `/title/s-${entry.server}-${entry.albumId}` } : undefined,
-        artist: entry.artistId != null && entry.artist ? { name: entry.artist, to: `/title/s-${entry.server}-${entry.artistId}` } : undefined,
+        ...entryLinks(entry),
         source: state.radio && `Radio · ${state.radio.title}`,
       }}
       next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
@@ -602,15 +617,51 @@ function loadDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
   return found
 }
 
+/** A song's artist and album, each with its page. */
+const entryLinks = (entry: Entry) => ({
+  album: entry.albumId != null && entry.album ? { name: entry.album, to: `/title/s-${entry.server}-${entry.albumId}` } : undefined,
+  artist: entry.artistId != null && entry.artist ? { name: entry.artist, to: `/title/s-${entry.server}-${entry.artistId}` } : undefined,
+})
+
 /**
  * A song whose details are loading: drawn like the music bar (same places, its length, the volume), with a spinner for play, so nothing jumps or blinks.
  * Once they failed to load (`retry`), Play loads them again and plays.
  */
-function LoadingBar({ entry, retry, canPrevious, canNext }: { entry: Entry; retry?: () => void; canPrevious: boolean; canNext: boolean }) {
+function LoadingBar({ entry, onSong, paused, retry, canPrevious, canNext }: { entry: Entry; onSong: (song: NowPlayingProps) => void; paused: boolean; retry?: () => void; canPrevious: boolean; canNext: boolean }) {
   const poster = entryPoster(entry)
   const volume = remembered('lithium-muted', false, isBoolean) ? 0 : remembered('lithium-volume', 1, isVolume)
+  const { artist, album } = entryLinks(entry)
+  // The full-screen player stays, on this song, until it can play.
+  const song: NowPlayingProps = {
+    label: `Now playing: ${entry.item.title}`,
+    title: entry.item.title,
+    poster,
+    server: entry.server,
+    links: [artist, album].filter((part) => !!part),
+    subtitle: entryLine(entry),
+    itemId: entry.item.id,
+    paused: !!retry || paused,
+    loading: !retry && !paused,
+    position: 0,
+    duration: entry.item.length ?? 0,
+    buffered: [],
+    volume,
+    muted: !volume,
+    onPrevious: canPrevious ? () => step(-1) : undefined,
+    onNext: canNext ? () => step(1) : undefined,
+    // Paused before it could start: it loads, and waits.
+    onToggle: retry ?? (() => setPaused(!paused)),
+    // Nothing to seek in or turn down yet.
+    onSeek: () => {},
+    onVolume: () => {},
+    onMute: () => {},
+    onClose: stop,
+    closeLabel: 'Stop and close the player',
+    actions: <QueueButtons />,
+  }
   return (
     <div role="region" aria-label={`${retry ? 'Now playing' : 'Loading'}: ${entry.item.title}`} aria-busy={!retry} className={dockedBar}>
+      <TellSong to={onSong} song={song} />
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">

@@ -1,7 +1,8 @@
 // The full-screen music player from one song to the next: Next slides the covers to the left and
 // Previous to the right (20 px, with a fade), Repeat all's wrap and a song's end included; the blurred
 // cover behind does the same by 100 px, never showing an edge, and the album's colours ease; the same
-// cover stays still, one swiped in doesn't slide again, lyrics closed later replay nothing, and reduced motion changes all at once.
+// cover stays still, one swiped in doesn't slide again, lyrics closed later replay nothing; skipping faster than songs and covers load keeps the
+// player up and slides in no empty cover; and reduced motion changes all at once.
 // Chrome only.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/now-playing-transitions.mjs
 // The server has an `alex` owner account and a Music library with an album of 3 songs or more.
@@ -29,14 +30,19 @@ const ART = [
   { poster: '/e2e-cover-1.svg', fill: '#2471a3', background: '#08233a', accent: '#80c8ff' },
   { poster: '/e2e-cover-2.svg', fill: '#1e8449', background: '#08301a', accent: '#80ffb0' },
 ]
-await page.route('**/e2e-cover-*.svg*', (route) => {
+/** How late the server answers (ms): the covers, and a song's details. */
+const late = { covers: 0, details: 0 }
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+await page.route('**/e2e-cover-*.svg*', async (route) => {
+  await sleep(late.covers)
   const { fill } = ART[Number(route.request().url().match(/cover-(\d)/)[1])]
-  return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="${fill}"/><circle cx="200" cy="200" r="120" fill="#fff" opacity=".5"/></svg>` })
+  return route.fulfill({ contentType: 'image/svg+xml', headers: { 'cache-control': 'no-store' }, body: `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="${fill}"/><circle cx="200" cy="200" r="120" fill="#fff" opacity=".5"/></svg>` })
 })
 const artOf = new Map()
 await page.route(/\/api\/v1\/items\/\d+$/, async (route) => {
   const art = artOf.get(Number(route.request().url().match(/(\d+)$/)[1]))
   if (!art || route.request().method() !== 'GET') return route.fallback()
+  await sleep(late.details)
   const response = await route.fetch()
   return route.fulfill({ response, json: { ...(await response.json()), poster_url: art.poster, colors: { background: art.background, accent: art.accent, text: '#000000' } } })
 })
@@ -83,6 +89,7 @@ async function watch(act) {
   await page.waitForFunction(() => !document.querySelector('.cover-out, .cover-in, [data-backdrop="from"]'))
   await page.evaluate(() => {
     window.frames_ = []
+    const player = document.querySelector('[role="dialog"]')
     window.acted_ = Infinity
     window.done_ = new Promise((done) => {
       const x = (el) => parseFloat(getComputedStyle(el).translate) || 0
@@ -92,9 +99,12 @@ async function watch(act) {
           const el = dialog?.querySelector(selector)
           if (!el) return null
           const box = el.getBoundingClientRect()
-          return { x: x(el), way: getComputedStyle(el).getPropertyValue('--backdrop-way'), opacity: Number(getComputedStyle(el).opacity), past: Math.min(-box.left, -box.top, box.right - innerWidth, box.bottom - innerHeight) }
+          const img = el.matches('img') ? el : el.querySelector('img')
+          return { drawn: !!img?.complete && img.naturalWidth > 0, x: x(el), way: getComputedStyle(el).getPropertyValue('--backdrop-way'), opacity: Number(getComputedStyle(el).opacity), past: Math.min(-box.left, -box.top, box.right - innerWidth, box.bottom - innerHeight) }
         }
         window.frames_.push({
+          same: !!dialog && dialog === player,
+          loading: !!document.querySelector('[role="region"][aria-busy="true"]'),
           leaving: one('.cover-out'),
           arriving: one('.cover-in'),
           behind: one('[data-backdrop="from"]'),
@@ -154,6 +164,40 @@ await page.screenshot({ path: `${out}/now-playing-transitions.png` })
 step('Previous: the opposite')
 moved(await watch(press('Previous track')), 1, 'Previous')
 check((await title()) === was, 'Previous didn’t play the song before')
+
+step('skipping faster than songs and covers load: the player stays, and no empty cover slides in')
+await open(items)
+Object.assign(late, { covers: 300, details: 300 })
+{
+  const frames = await watch(async () => {
+    await press('Next track')()
+    await press('Next track')()
+  })
+  Object.assign(late, { covers: 0, details: 0 })
+  check(frames.some((f) => f.loading), 'the song was not still loading: nothing tested')
+  check(frames.every((f) => f.same), `the player went away or was drawn again (${frames.filter((f) => !f.same).length} of ${frames.length} frames)`)
+  for (const part of ['arriving', 'backdrop']) {
+    const empty = frames.filter((f) => f[part] && f[part].opacity > 0.01 && !f[part].drawn)
+    check(!empty.length, `${part}: slid in without its picture (${empty.length} frames)`)
+  }
+  moved(frames, -1, 'Next twice')
+}
+
+step('Pause pressed while a song loads: it waits, paused')
+await open(items)
+await player.getByRole('button', { name: /^Play / }).click()
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.2)
+late.details = 1000
+await press('Next track')()
+await press('Next track')()
+await page.locator('[role="region"][aria-busy="true"]').waitFor({ state: 'attached' })
+await player.getByRole('button', { name: /^Pause / }).click()
+await player.getByRole('button', { name: /^Play / }).waitFor({ timeout: 500 })
+late.details = 0
+await page.locator('[role="region"][aria-busy="true"]').waitFor({ state: 'detached' })
+await page.waitForTimeout(1000)
+check(await page.evaluate(() => [...document.querySelectorAll('audio')].every((a) => a.paused)), 'the song paused as it loaded plays all the same')
+await open(items)
 
 step('once over, nothing is left of the song before; closing the lyrics replays nothing')
 await page.waitForFunction(() => !document.querySelector('.cover-out, .cover-in, [data-backdrop="from"]'))

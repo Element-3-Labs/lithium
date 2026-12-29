@@ -210,27 +210,40 @@ function MembraneCover({ poster, size, playing, hearable }: { poster?: string | 
   )
 }
 
+/** How long a new cover may take to load before it slides in all the same. */
+const WAIT_MS = 800
+
 /**
  * The cover drawn, the one it replaced and which way the queue went; and the covers either side, to
- * load ahead, unseen: a skip slides in the picture, not its placeholder.
+ * load ahead, unseen. A new cover waits until it has loaded (`arrived`), or a moment at most: what
+ * slides in is the picture, not its placeholder, even skipping faster than covers load.
  */
 function useCoverChange(poster?: string | null) {
   const [now, setNow] = useState<{ poster?: string | null; from?: { poster?: string | null }; way: number }>({ poster, way: 0 })
-  if (now.poster !== poster) setNow({ poster, from: { poster: now.poster }, way: queue.get()?.back ? -1 : 1 })
+  const [there, setThere] = useState<ReadonlySet<string>>(new Set())
+  const [late, setLate] = useState<string | null>(null)
+  const waiting = now.poster !== poster
+  if (waiting && (!poster || there.has(poster) || late === poster)) setNow({ poster, from: { poster: now.poster }, way: queue.get()?.back ? -1 : 1 })
+  useEffect(() => {
+    if (!waiting || !poster) return
+    const timer = setTimeout(() => setLate(poster), WAIT_MS)
+    return () => (clearTimeout(timer), setLate(null))
+  }, [waiting, poster])
+  const arrived = (path: string) => setThere((was) => (was.has(path) ? was : new Set(was).add(path)))
   const { key: server } = useSession()
   const state = queue.use()
   const near = state ? [previousIndex(state), nextIndex(state)].flatMap((at) => (at == null ? [] : (state.items[at] ?? []))) : []
-  const ahead = [...new Set(near.filter((entry) => entry.server === server).map(entryPoster))].filter((path) => path && path !== poster)
-  return { now, ahead }
+  const ahead = [...new Set([poster, ...near.filter((entry) => entry.server === server).map(entryPoster)])].filter((path): path is string => !!path && path !== now.poster)
+  return { now, ahead, arrived }
 }
 
 /** The cover blurred behind everything; at a new song it slides and fades as the covers do, further and a little longer. */
 function Backdrop({ poster }: { poster?: string | null }) {
-  const { now, ahead } = useCoverChange(poster)
+  const { now, ahead, arrived } = useCoverChange(poster)
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0.35 }]}>
       {ahead.map((path) => (
-        <BlurredCover key={path} poster={path} style={{ opacity: 0 }} />
+        <BlurredCover key={path} poster={path} style={{ opacity: 0 }} onLoad={() => arrived(path)} />
       ))}
       {now.from && (
         <Sliding key={`from ${now.from.poster} ${now.poster}`} to={-now.way} by={px(100)} duration={motion.artwork} style={StyleSheet.absoluteFill}>
@@ -245,9 +258,9 @@ function Backdrop({ poster }: { poster?: string | null }) {
 }
 
 /** Wider than the screen by more than the slide on each side: an edge never shows. */
-function BlurredCover({ poster, style }: { poster?: string | null; style?: { opacity: number } }) {
+function BlurredCover({ poster, style, onLoad }: { poster?: string | null; style?: { opacity: number }; onLoad?: () => void }) {
   if (!poster) return null
-  return <AuthImage path={poster} width={96} blurRadius={64} transition={motion.base} style={[{ position: 'absolute', top: -px(90), bottom: -px(90), left: -px(160), right: -px(160) }, style]} />
+  return <AuthImage path={poster} width={96} blurRadius={64} transition={motion.base} onLoad={onLoad} style={[{ position: 'absolute', top: -px(90), bottom: -px(90), left: -px(160), right: -px(160) }, style]} />
 }
 
 /**
@@ -255,11 +268,11 @@ function BlurredCover({ poster, style }: { poster?: string | null; style?: { opa
  * slide the way the queue goes, with a fade. The same picture (the next song of an album) stays still.
  */
 function CoverChange({ poster, size }: { poster?: string | null; size: number }) {
-  const { now, ahead } = useCoverChange(poster)
+  const { now, ahead, arrived } = useCoverChange(poster)
   return (
     <View style={{ width: size, height: size }}>
       {ahead.map((path) => (
-        <AuthImage key={path} path={path!} width={size} style={{ position: 'absolute', width: size, height: size, opacity: 0 }} />
+        <AuthImage key={path} path={path} width={size} onLoad={() => arrived(path)} style={{ position: 'absolute', width: size, height: size, opacity: 0 }} />
       ))}
       {now.from && (
         <Sliding key={`from ${now.from.poster} ${now.poster}`} to={-now.way} by={px(20)} duration={motion.cover}>
