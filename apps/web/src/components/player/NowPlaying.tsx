@@ -450,7 +450,7 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
   const on = useRef(props)
   on.current = props
   const drag = useRef<{ id: number; x: number; y: number; cover: boolean; axis?: 'x' | 'y'; d: number; v: number; t: number } | null>(null)
-  // When a drag last ended: the click that follows it isn't a tap.
+  // When a drag last ended: the click that follows it, on what was dragged, isn't a tap. One on a button is.
   const ended = useRef(0)
   const target = (axis: 'x' | 'y') => (axis === 'x' ? strip : sheet).current
   const neighbour = (d: number) => (d < 0 ? on.current.onNext : on.current.onPrevious)
@@ -512,7 +512,7 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
       if (element) settle(element, '', () => delete element.dataset.sliding)
     },
     onClickCapture: (event: MouseEvent) => {
-      if (event.timeStamp - ended.current < 400) (event.preventDefault(), event.stopPropagation())
+      if (event.timeStamp - ended.current < 400 && (event.target as Element).closest('[data-drag]')) (event.preventDefault(), event.stopPropagation())
     },
   }
 }
