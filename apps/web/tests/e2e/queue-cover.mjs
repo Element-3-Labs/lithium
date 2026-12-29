@@ -2,7 +2,7 @@
 // cover's square, the playing song large. Kept after a reload; Next marks the next song and slides the
 // list to it; a song pressed plays, those before it kept; the playing one pauses; the keyboard alone
 // does it all; the lyrics take its place while open. A long queue opens at its playing song, a queue of
-// one says nothing follows. Then another app is controlled: its queue shows, a song pressed there shows
+// one says nothing follows; it fits a phone and a TV. Then another app is controlled: its queue shows, a song pressed there shows
 // a spinner until that app plays it.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/queue-cover.mjs
 // The server has an `alex` owner account and a Music library with 3 songs or more.
@@ -60,7 +60,7 @@ const settled = (page, n) =>
     if (!row?.hasAttribute('data-now')) return false
     const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top
     const end = list.scrollTop + list.clientHeight >= list.scrollHeight - 1
-    return Math.abs(top - (n ? 64 : 0)) < 2 || (end && top > 0 && top + row.clientHeight <= list.clientHeight)
+    return Math.abs(top - (row.previousElementSibling?.clientHeight ?? 0)) < 2 || (end && top > 0 && top + row.clientHeight <= list.clientHeight)
   }, n)
 const pick = async (page, name) => {
   await parts(page).pill.click()
@@ -123,7 +123,7 @@ await open(page, ten, 1)
 await settled(page, 1)
 await player.locator('[data-np="play"]').focus()
 for (let i = 0; i < 6 && !(await page.evaluate(() => !!document.activeElement.closest('[data-queue-cover]'))); i++) await page.keyboard.press('ArrowLeft')
-const at = () => page.evaluate(() => [...document.querySelector('[data-queue-cover]').children].indexOf(document.activeElement.closest('li')))
+const at = () => page.evaluate(() => [...document.querySelector('[data-queue-cover]').children].indexOf(document.activeElement?.closest('li')))
 const from = await at()
 check(from >= 0, 'the arrows don’t reach the list')
 await page.keyboard.press('ArrowDown')
@@ -163,6 +163,19 @@ for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['landsc
 }
 await page.setViewportSize({ width: 1280, height: 800 })
 await page.emulateMedia({ reducedMotion: 'no-preference' })
+
+step('on a TV: the arrows bring the focus to a song, all of it in view')
+await page.setViewportSize({ width: 1920, height: 1080 })
+await page.evaluate(() => sessionStorage.setItem('lithium-tv', '1'))
+await open(page, ten, 2)
+await settled(page, 2)
+await player.locator('[data-np="play"]').focus()
+for (let i = 0; i < 6 && (await at()) < 0; i++) await page.keyboard.press('ArrowLeft')
+await page.keyboard.press('ArrowDown')
+check(await list.evaluate((el) => { const [box, row] = [el.getBoundingClientRect(), document.activeElement.getBoundingClientRect()]; return el.contains(document.activeElement) && row.top >= box.top - 1 && row.bottom <= box.bottom + 1 }), 'the focused song isn’t in view')
+await page.screenshot({ path: join(out, 'queue-cover-tv.png') })
+await page.evaluate(() => sessionStorage.removeItem('lithium-tv'))
+await page.setViewportSize({ width: 1280, height: 800 })
 
 step('another app controlled: its queue; a song pressed there shows a spinner until that app plays it')
 await open(page, songs.slice(0, 3).map((song, n) => ({ ...song, key: `desk-${n}` })), 0, 'one')
