@@ -47,6 +47,7 @@ sections:
       - The whole app takes the album's colours while it plays
       - Covers slide with a fade the way you skip, and the blurred background drifts along with them
       - "No cover? The Lithium logo bounces in its place, like on an old DVD player, or your own logo if you add one; or choose it for every song"
+      - "Audio spectrum: the seekbar runs to the edge of the screen and bends with the music, in the song's colour; add Glow and it crackles like a current"
       - "React to the music: the cover pulses with the bass like a speaker, on the web, the desktop and phone apps and the Apple TV (not for songs converted on an iPhone or Apple TV)"
   - heading: Radios that never end
     body: A radio plays your own music without end, picked by a few rules. Choose genres, years, favorites or songs you haven't played lately, and turn a dial from familiar to new to you. Or press Start radio on any artist, album or song for more like it.
