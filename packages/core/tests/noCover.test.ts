@@ -67,6 +67,7 @@ describe('smokeColors', () => {
 describe('coverAnimationOf', () => {
   it('keeps a known choice, else the covers', () => {
     expect(coverAnimationOf('dvd')).toBe('dvd')
+    expect(coverAnimationOf('queue')).toBe('queue')
     expect(coverAnimationOf('spectrum')).toBe('spectrum')
     expect(coverAnimationOf(null)).toBe('covers')
     expect(coverAnimationOf('from-a-later-version')).toBe('covers')
@@ -77,6 +78,7 @@ describe('animationHas', () => {
   it('gives each animation its own options', () => {
     expect(animationHas('covers', 'react')).toBe(true)
     expect(animationHas('dvd', 'react')).toBe(true)
+    expect(animationHas('queue', 'react')).toBe(false)
     expect(animationHas('spectrum', 'react')).toBe(false)
     expect(animationHas('spectrum', 'glow')).toBe(true)
   })

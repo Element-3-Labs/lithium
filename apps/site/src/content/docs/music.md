@@ -106,6 +106,8 @@ When a song has none of its own, opening **Lyrics** asks your server to find the
 
 Songs show their album's cover. An album or artist with no picture at all, in its files or from MusicBrainz, gets a drawn cover with its name, so no tile is ever blank. In the full player, the Lithium logo bounces in its place instead, like on an old DVD player, and stops when you pause. To see it for every song, choose **DVD-like logo** at the bottom left of the cover; **Covers** goes back. Each device keeps its own choice.
 
+Choose **Queue** in the same place to see the queue instead of the cover: the playing song is large, the one before it above, the next ones under it, and the list slides to each new song. Press a song to play it (the ones before it stay in the queue), or the playing one to pause. To reorder or remove songs, open the queue with its button. In the Android TV app, music plays without a cover, so there is no such choice.
+
 With **Audio spectrum**, the seekbar moves to the middle of the screen and its line runs on to the edge, bending with the music in the song's colour. Turn on **Glow**, at the bottom right, to make it crackle like an electric current. Songs converted while they stream on an iPhone or Apple TV, and music on another device you control, get a slow wave instead: the app can't hear those.
 
 To use your own logo there, open the server's **Settings → Server → Player logo** and pick a JPEG, PNG or WebP picture (up to 10 MB). A transparent background looks best. Everyone who plays music from this server sees it; **Use Lithium’s** goes back.

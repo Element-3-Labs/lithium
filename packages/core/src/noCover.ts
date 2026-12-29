@@ -66,6 +66,8 @@ export const COVER_ANIMATIONS = [
   { id: 'covers', label: 'Covers', options: ['react'] },
   /** The bouncing logo, always. */
   { id: 'dvd', label: 'DVD-like logo', options: ['react'] },
+  /** The queue as a list, the playing song large. */
+  { id: 'queue', label: 'Queue', options: [] },
   /** The seekbar's line, going on to the screen's edge as the sound's spectrum. */
   { id: 'spectrum', label: 'Audio spectrum', options: ['glow'] },
 ] as const satisfies readonly { id: string; label: string; options: readonly AnimationOption[] }[]

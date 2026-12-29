@@ -6,6 +6,7 @@ import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefO
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import { BouncingMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
+import QueueCover from '@/components/player/QueueCover'
 import Scrubber from '@/components/player/Scrubber'
 import SpectrumLine from '@/components/player/SpectrumLine'
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,7 @@ import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
-import { type Entry, entryPoster, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
+import { type Entry, entryPoster, jump, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
 import { cn } from '@/lib/utils'
@@ -42,7 +43,7 @@ type Picked = Pick<Art, 'server' | 'poster'>
 export type NowPlayingProps = MusicBarProps & {
     /** The song's facts (format, genres, equalizer). */ details?: ReactNode
     /** The library song, for its lyrics. */ itemId?: number
-    /** Another app's queue, while this one controls it: its covers, no sleep timer, and the bar's top line. */ remote?: { items: Entry[]; index: number }
+    /** Another app's queue, while this one controls it: its covers, no sleep timer, and the bar's top line. `onJump` plays another of its songs. */ remote?: { items: Entry[]; index: number; onJump: (index: number) => Promise<void> }
     /** The song's element, for its cover to move with the bass: music played here only. */ audio?: HTMLMediaElement | null
     /** The queue as this song plays in it, and what tells one play from the next. One player stays for them all. */ queue?: Queue
     songKey?: string
@@ -92,11 +93,11 @@ export default function NowPlaying(props: NowPlayingProps) {
   // Dragged there, the new cover is already in the middle.
   const slide = change && !change.slid ? change : null
   const showsLyrics = panel === 'lyrics' && props.itemId != null
-  /** What the cover's square shows. */
-  const shows: CoverAnimation = animation === 'spectrum' ? 'spectrum' : art.poster ? 'covers' : 'dvd'
+  /** What the square shows: another app's queue not known yet has its cover. */
+  const shows: CoverAnimation = animation === 'spectrum' ? 'spectrum' : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
   const spectrum = shows === 'spectrum'
   const room = useRef<HTMLDivElement>(null)
-  const { moving, arrived } = useArrival(change, art, slide && !showsLyrics && !spectrum ? ['cover', 'backdrop'] : ['backdrop'])
+  const { moving, arrived } = useArrival(change, art, slide && !showsLyrics && shows !== 'queue' && !spectrum ? ['cover', 'backdrop'] : ['backdrop'])
   // The logo's colours, not the page's under the player, nor the album's.
   const logo = usePlayerLogo(server)
   useArtworkTheme(open && !art.poster ? (logo?.colors ?? OWN_COLORS) : undefined, true)
@@ -139,6 +140,12 @@ export default function NowPlaying(props: NowPlayingProps) {
       <div ref={strip} className="absolute inset-0" />
       <AnimationMenu />
       <OptionSwitch name="glow" label="Glow" icon={Zap} on={glow} onChange={setCoverGlow} />
+    </div>
+  ) : shows === 'queue' ? (
+    // No drags here: a finger scrolls the list. The choice has its own strip, clear of the songs.
+    <div className={cn(SQUARE, 'flex flex-col overflow-hidden rounded-xl bg-surface/70 p-2 pb-14 backdrop-blur')}>
+      <QueueCover items={q!.items} index={q!.index} paused={paused} loading={props.loading && !props.error} onToggle={props.onToggle} onPlay={props.remote?.onJump ?? jump} />
+      <AnimationMenu always />
     </div>
   ) : (
     <div data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
@@ -404,7 +411,7 @@ const PILL = 'absolute bottom-3 flex cursor-pointer items-center gap-2 rounded-f
 let picked = false
 
 /** What shows in the cover's square, chosen at its bottom left. */
-function AnimationMenu() {
+function AnimationMenu({ always }: { /** Shown without hover or focus. */ always?: boolean }) {
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (picked) button.current?.focus()
@@ -413,7 +420,7 @@ function AnimationMenu() {
   const label = COVER_ANIMATIONS.find((a) => a.id === chosen)!.label
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm')}>
+      <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm', always && 'opacity-100')}>
         {label}
         <ChevronUp className="size-4" aria-hidden />
       </DropdownMenuTrigger>
