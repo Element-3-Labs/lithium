@@ -1,6 +1,6 @@
 # A fast and safe development workflow
 
-> **Last updated:** 2026-12-28 (progress reports: percentage only, time left measured from the pace; OVERALL line)\
+> **Last updated:** 2026-12-29 (progress lines are mandatory in every task, from its first step)\
 > **Applies to:** any stack, with several people or AI agents on one machine\
 > **Reference implementation:** the Homy repository, `scripts/e2e-related.mjs`, `server-related.mjs`,
 > `passed-tests.mjs`, `heavy.mjs` and `e2e-full.mjs`
@@ -350,6 +350,12 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 
 ```markdown
 ## Development workflow
+- **Always show progress. This is mandatory in every task, whatever its size or length.** Write a
+  `**PROGRESS n%**` line in every message until the task is done, from the first one: while reading
+  and writing code too, not only during builds and tests. For a task with several steps, write the
+  `**OVERALL n%**` line when it starts as well. The formats are below.
+- Never go more than about 30 seconds without a message. Run any command that may take longer in the
+  background, wait for it 30 seconds at a time, and report in between.
 - Work in your own worktree and branch, not in the main checkout. Exception: a quick change of looks
   or words (corners, colors, a label) goes straight in the main checkout with lint, types and a look
   in the app, without slow tests; commit only your own files. Before editing a shared file,
@@ -368,10 +374,7 @@ Copy this into `CLAUDE.md` or `AGENTS.md`, with the project's own commands.
 - When a check is slow, find out why and fix that. Don't skip it.
 - Once the checks pass, merge into the main branch without asking. Check that it holds your commits,
   then remove your worktree and its branch.
-- When something takes time (more than a few minutes, or left running in the background), never go
-  more than about 30 seconds without a message: wait for it 30 seconds at a time and report in
-  between, instead of ending the turn in silence.
-- Each report is one short line for each thing under way: `**PROGRESS n%** - <step in a few words>`,
+- Each progress report is one short line for each thing under way: `**PROGRESS n%** - <step in a few words>`,
   such as `**PROGRESS 60%** - Browser tests of the photo pages`. Name the step that takes time, not
   the session's whole task; `n` is how far that step is. Base `n` on countable work (tests or files
   done out of the total), so that the pace can be measured. Add ` - __about <time> left__` only with
