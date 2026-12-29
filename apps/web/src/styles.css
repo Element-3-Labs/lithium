@@ -198,6 +198,39 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 @keyframes sheet-in { from { transform: var(--sheet-from); } }
 @keyframes sheet-out { to { transform: var(--sheet-from); } }
 @keyframes sheet-fade { from { opacity: 0; } }
+/*
+ * The full player from one song to the next (NowPlaying): the covers slide a little (`--cover-way`, the
+ * way the queue goes) and fade; the blurred cover behind does the same, further (100 px) and a little
+ * longer, as the artwork's colours ease. `translate`, not `transform`, which the cover moves with the bass. What leaves ends hidden
+ * without the animation too (reduced motion).
+ */
+.cover-in { animation: cover-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cover-out { opacity: 0; animation: cover-out 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.backdrop-in { animation: backdrop-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.backdrop-out { opacity: 0; animation: backdrop-out 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* Wider than the window by the slide, plus the 192 px where its blur (64 px) fades out: an edge never shows.
+   Drawn and blurred at an eighth of its size, then enlarged: the same look, for a 64th of the pixels to blur. */
+.backdrop-layer {
+  --over: calc(6.25rem + 192px);
+  filter: blur(8px);
+  scale: 8;
+  transform-origin: 0 0;
+  position: fixed;
+  top: -192px;
+  left: calc(-1 * var(--over));
+  width: calc((100% + 2 * var(--over)) / 8);
+  height: calc((100% + 384px) / 8);
+  max-width: none;
+}
+@keyframes cover-in { from { opacity: 0; translate: var(--cover-way); } }
+@keyframes cover-out { from { opacity: 1; translate: 0; } to { opacity: 0; translate: var(--cover-way); } }
+@keyframes backdrop-in { from { opacity: 0; translate: var(--backdrop-way); } }
+@keyframes backdrop-out { from { opacity: 0.35; translate: 0; } to { opacity: 0; translate: var(--backdrop-way); } }
+/* Declared as colours, the artwork's can ease; only while the full player shows (elsewhere they follow the focus at once). */
+@property --art-bg { syntax: '<color>'; inherits: true; initial-value: #101114; }
+@property --art-accent { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
+@property --art-accent-fg { syntax: '<color>'; inherits: true; initial-value: #1a1300; }
+:root[data-now-playing] { transition: --art-bg 500ms ease, --art-accent 500ms ease, --art-accent-fg 500ms ease; }
 /* Volume and crossfade: the seek bar's handle on a track filled up to the level (--fill, set on the input); the rest of the rail in the text color, faint. */
 .player-volume::-webkit-slider-runnable-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), color-mix(in srgb, currentColor 20%, transparent) var(--fill, 0%)); }
 .player-volume::-moz-range-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), color-mix(in srgb, currentColor 20%, transparent) var(--fill, 0%)); }

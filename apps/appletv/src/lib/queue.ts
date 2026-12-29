@@ -8,6 +8,7 @@ import {
   fromHere,
   insertNext,
   isCurrent,
+  jumpTo,
   moveEntry,
   nextIndex,
   previousIndex,
@@ -103,13 +104,13 @@ export const shuffleQueue = () => queue.set((state) => state && shuffleAll(state
 export const unshuffleQueue = () => queue.set((state) => state && unshuffle(state))
 export const setRepeat = (repeat: Repeat) => queue.set((state) => state && { ...state, repeat })
 export const playFrom = (index: number) => queue.set((state) => (state && index >= 0 && index < state.items.length ? fromHere(state, index) : state))
-export const jump = (index: number) => queue.set((state) => (state && index >= 0 && index < state.items.length ? { ...state, index, paused: false, closed: false } : state))
+export const jump = (index: number, back?: boolean) => queue.set((state) => state && jumpTo(state, index, back))
 /** Next or previous; false at either end (Repeat all wraps). */
 export function step(delta: 1 | -1): boolean {
   const state = queue.get()
   const to = state && (delta > 0 ? nextIndex(state) : previousIndex(state))
   if (state == null || to == null) return false
-  jump(to)
+  jump(to, delta < 0)
   return true
 }
 export const ended = () => queue.set((state) => state && afterEnd(state))

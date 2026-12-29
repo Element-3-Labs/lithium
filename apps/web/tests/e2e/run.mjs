@@ -379,6 +379,7 @@ const SCRIPTS = {
   notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   'now-playing': golden1,
   'now-playing-gestures': golden1,
+  'now-playing-transitions': golden1,
   'now-playing-membrane': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   offline: golden1,
   'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
@@ -495,6 +496,7 @@ const SCRIPTS = {
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   'setup-skip': { servers: ['blank'] },
   splash: golden1,
+  thumbhash: golden1,
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
   streaming: { servers: ['golden'], serverEnv: torrentServers.serverEnv, env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },

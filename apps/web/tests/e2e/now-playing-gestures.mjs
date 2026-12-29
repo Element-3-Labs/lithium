@@ -118,11 +118,11 @@ if ((await title()) !== first) throw new Error('a short drag changed the song')
 near((await translate(strip)).e, 0, 'the cover after snapping back')
 
 step('a drag left past a quarter slides the next cover in and plays the next song')
-const next = cover.locator('> div > div').last()
+const next = cover.locator('[data-cover=next]')
 await drag(at, { x: at.x - 160, y: at.y }, {
   during: async () => {
     // Whole covers slide: the playing one with its frame, the next one 2rem (32 px) behind, shown.
-    const [frame, incoming, playing] = [at.box, await next.boundingBox(), await cover.locator('> div > div').nth(-2).boundingBox()]
+    const [frame, incoming, playing] = [at.box, await next.boundingBox(), await cover.locator('[data-cover=now]').boundingBox()]
     near(playing.x, frame.x - 160, 'the playing cover leaving')
     near(incoming.x, frame.x + frame.width + 32 - 160, 'the next cover sliding in')
     if ((await next.evaluate((el) => getComputedStyle(el).visibility)) !== 'visible') throw new Error('the next cover is hidden while it slides in')

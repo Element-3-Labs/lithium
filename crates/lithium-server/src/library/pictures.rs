@@ -1,7 +1,11 @@
 //! Pictures made ahead: once an item's artwork is known (found next to its media, embedded in
 //! its tracks, or stored from a provider), its usual sizes are made in the background, so no
 //! one waits for a resize. Items wait with `images_pending` set; libraries count them.
+//! Each picture's ThumbHash (what the apps draw until it has loaded) is made here too, or when a
+//! picture the server doesn't store is first served.
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use tracing::warn;
 
 use crate::AppState;
@@ -68,7 +72,7 @@ pub async fn queue_missing_colors(state: &AppState) -> anyhow::Result<()> {
 }
 
 /// Makes the usual sizes (WebP, and the JPEG it's made from) of every waiting item's poster and
-/// backdrop, and its colours when it has none. Resumable: each item is cleared once done.
+/// backdrop, their hashes, and its colours when it has none. Resumable: each item is cleared once done.
 pub async fn pass(state: &AppState) -> anyhow::Result<()> {
     loop {
         let left: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE images_pending != 0")
@@ -111,11 +115,18 @@ pub async fn pass(state: &AppState) -> anyhow::Result<()> {
                 );
             for (kind, width) in sizes {
                 // Made as a side effect; a picture that can't be read is skipped, not retried.
-                if let Err(e) =
-                    crate::api::items::image_file(state, id, kind, Some(width), true).await
-                {
-                    warn!(item_id = id, kind, error = ?e, "cannot make picture");
-                    break;
+                match crate::api::items::image_file(state, id, kind, Some(width), true).await {
+                    // The smallest of each is plenty for its hash.
+                    Ok(Some((bytes, _)))
+                        if width == POSTER_WIDTHS[0] || width == BACKDROP_WIDTHS[0] =>
+                    {
+                        save_hash(state, id, kind, bytes).await;
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        warn!(item_id = id, kind, error = ?e, "cannot make picture");
+                        break;
+                    }
                 }
             }
             sqlx::query("UPDATE items SET images_pending = 0 WHERE id = ?")
@@ -172,4 +183,73 @@ async fn colors(state: &AppState, id: i64) {
             "cannot read poster colours"
         ),
     }
+}
+
+/// The ThumbHash of a picture's bytes, as base64url.
+fn thumbhash(bytes: &[u8]) -> anyhow::Result<String> {
+    // At most 100×100, as the format asks.
+    let small = image::load_from_memory(bytes)?
+        .thumbnail(100, 100)
+        .to_rgba8();
+    let hash = thumbhash::rgba_to_thumb_hash(
+        small.width() as usize,
+        small.height() as usize,
+        small.as_raw(),
+    );
+    Ok(URL_SAFE_NO_PAD.encode(hash))
+}
+
+/// Keeps the hash of an item's `kind` picture (`poster` or `backdrop`), made from its `bytes`.
+async fn save_hash(state: &AppState, id: i64, kind: &str, bytes: Vec<u8>) {
+    let made = tokio::task::spawn_blocking(move || thumbhash(&bytes))
+        .await
+        .map_err(anyhow::Error::from)
+        .and_then(|h| h);
+    let saved = match made {
+        Ok(hash) => sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE items SET {kind}_hash = ? WHERE id = ?"
+        )))
+        .bind(hash)
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .map(|_| ())
+        .map_err(anyhow::Error::from),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = saved {
+        warn!(
+            item_id = id,
+            kind,
+            error = format!("{e:#}"),
+            "cannot make a picture's hash"
+        );
+    }
+}
+
+/// Hashes made at the same time for pictures being served: a season's frames ask for many.
+static HASHES: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+
+/// Hashes a picture being served (`bytes`) when its item has no hash of it yet: a video's frame,
+/// or a picture the library doesn't store. In the background: the picture doesn't wait for it.
+pub async fn hash_served(
+    state: &AppState,
+    id: i64,
+    kind: &'static str,
+    bytes: &[u8],
+) -> sqlx::Result<()> {
+    let missing: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {kind}_hash IS NULL FROM items WHERE id = ?"
+    )))
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    if missing {
+        let (state, bytes) = (state.clone(), bytes.to_vec());
+        tokio::spawn(async move {
+            let _permit = HASHES.acquire().await;
+            save_hash(&state, id, kind, bytes).await;
+        });
+    }
+    Ok(())
 }

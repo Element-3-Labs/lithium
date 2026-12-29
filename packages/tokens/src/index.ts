@@ -88,6 +88,10 @@ export const motion = {
   page: 220,
   /** The backdrop cross-fade. */
   backdrop: 250,
+  /** The full player from one song to the next: the covers' short slide and fade… */
+  cover: 300,
+  /** …while the blurred cover behind slides and fades (and the colours ease, on the web) a little longer. */
+  artwork: 500,
   sheetIn: 320,
   sheetOut: 220,
   /** A focused tile is featured after this settle… */

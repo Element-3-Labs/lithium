@@ -490,22 +490,24 @@ pub(crate) const NEWEST: &str =
 /// The poster URL of item alias `i`. An artist without a picture of its own shows the cover of
 /// its newest album (MusicBrainz has no artist images); a season, its show's poster; a track, its
 /// album's cover; an episode or a clip, a frame of its newest file; music with no picture at all, a drawn
-/// cover ([`drawn_cover`]) (made on request, see [`image_file`]).
+/// cover ([`drawn_cover`]) (made on request, see [`image_file`]). `h` is the picture's ThumbHash, once
+/// made (`library::pictures`): what the apps draw until it has loaded.
 pub(crate) fn poster_url(i: &str) -> String {
+    let own = format!("coalesce('&h=' || {i}.poster_hash, '')");
     format!(
         "coalesce(
             CASE WHEN coalesce({i}.local_poster, {i}.poster, {i}.poster_remote) IS NOT NULL OR {i}.link_poster = 1
-                 THEN '/api/v1/items/' || {i}.id || '/images/poster?v=' || {i}.local_mtime || '-' || coalesce({i}.metadata_updated_at, '') END,
+                 THEN '/api/v1/items/' || {i}.id || '/images/poster?v=' || {i}.local_mtime || '-' || coalesce({i}.metadata_updated_at, '') || {own} END,
             CASE WHEN {i}.kind = 'artist' THEN (
-                SELECT '/api/v1/items/' || a.id || '/images/poster?v=' || a.local_mtime || '-' || coalesce(a.metadata_updated_at, '')
+                SELECT '/api/v1/items/' || a.id || '/images/poster?v=' || a.local_mtime || '-' || coalesce(a.metadata_updated_at, '') || coalesce('&h=' || a.poster_hash, '')
                 FROM items a
                 WHERE a.parent_id = {i}.id AND (coalesce(a.local_poster, a.poster, a.poster_remote) IS NOT NULL OR a.link_poster = 1)
                 ORDER BY coalesce(a.air_date, a.year || '') DESC, a.id DESC LIMIT 1) END,
             CASE WHEN {i}.kind IN ('season', 'track') THEN (
-                SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '')
+                SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '') || coalesce('&h=' || g.poster_hash, '')
                 FROM items g WHERE g.id = {i}.parent_id AND (coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL OR g.link_poster = 1)) END,
             CASE WHEN {i}.kind IN ('episode', 'video') THEN (
-                SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id
+                SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id || {own}
                 FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END,
             -- Music without any picture: a drawn cover (a song, its album's).
             CASE WHEN {i}.kind IN ('artist', 'album')
@@ -597,7 +599,7 @@ fn item_columns() -> String {
         WHEN 'track' THEN (SELECT g.title FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS artist_name,
     CASE WHEN i.kind = 'episode' THEN (SELECT {} FROM items p WHERE p.id = i.parent_id) END AS show_poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL OR i.link_backdrop = 1
-         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
+         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') || coalesce('&h=' || i.backdrop_hash, '') END AS backdrop_url,
     CASE WHEN i.kind = 'episode' THEN coalesce(
         (SELECT p.colors FROM items p WHERE p.id = i.parent_id),
         (SELECT g.colors FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id))
@@ -1331,6 +1333,10 @@ pub async fn image(
     let (bytes, content_type) = image_file(&state, id, kind, query.width, webp)
         .await?
         .ok_or(ApiError::NotFound)?;
+    // A drawn cover is no picture to blur.
+    if content_type != "image/svg+xml" {
+        crate::library::pictures::hash_served(&state, id, kind, &bytes).await?;
+    }
     Ok((
         [
             (header::CONTENT_TYPE, content_type),

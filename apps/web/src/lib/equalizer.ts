@@ -3,6 +3,7 @@ import { api } from '@/lib/servers'
 import { createStore } from '@/lib/store'
 import { synced } from '@/lib/userSync'
 import { appleMobile } from '@/lib/capabilities'
+import { somethingPlays } from '@/lib/onePlaying'
 
 // The presets and how a song's curve is chosen are shared with the Apple TV app.
 export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, equalizerPicks, FLAT, genrePreset, MAX_GAIN, OFF, pickEqualizer, PRESETS, presetCurve, presetName, styleMatches, toggleEqualizer } from '@lithium/core'
@@ -65,7 +66,29 @@ const chains = new WeakMap<HTMLMediaElement, Chain>()
  * sleeps or the output changes. Routed music would then play in silence.
  */
 export function wakeAudio() {
-  if (context && context.state !== 'running' && context.state !== 'closed') void context.resume().catch(() => {})
+  if (!context || context.state === 'closed') return
+  resting = false
+  if (context.state !== 'running') void context.resume().catch(() => {})
+  restSoon()
+}
+
+/** How long nothing plays before the audio context rests: longer than the gap between two songs. */
+const REST_MS = 5_000
+let resting = false
+let restTimer: ReturnType<typeof setTimeout> | undefined
+/**
+ * Suspends the audio context once nothing plays. macOS freezes the page of a hidden, silent window:
+ * a context left running then loses WebKit's link to the speakers for good, and every song after it
+ * is silent while the context still says `running` (nothing in the page can tell). The same goes for
+ * any other context in the page: see `navSound`.
+ */
+function restSoon() {
+  clearTimeout(restTimer)
+  restTimer = setTimeout(() => {
+    if (somethingPlays()) return restSoon()
+    resting = true
+    void context?.suspend().catch(() => {})
+  }, REST_MS)
 }
 
 /** Whether `element` goes through an equalizer (then native HLS is avoided: Safari gives Web Audio silence from it). */
@@ -85,7 +108,7 @@ function route(element: HTMLMediaElement): Chain | null {
     context = new AudioContext()
     // Interrupted (sleep, another output): back as soon as the system lets it; when it refuses,
     // the state doesn't change, so this doesn't loop.
-    context.addEventListener('statechange', wakeAudio)
+    context.addEventListener('statechange', () => !resting && context?.state !== 'running' && wakeAudio())
   }
   // Whatever starts it (a click, a media key, the next song), playing wakes the audio.
   element.addEventListener('play', wakeAudio)

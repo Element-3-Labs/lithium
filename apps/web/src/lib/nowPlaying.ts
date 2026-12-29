@@ -33,9 +33,12 @@ export function leaveNowPlaying() {
   nowPlaying.set(false)
 }
 
-if (typeof window !== 'undefined')
+if (typeof window !== 'undefined') {
   addEventListener('popstate', () => {
     if (!pushed) return
     pushed = false
     nowPlaying.set(false)
   })
+  // The artwork's colours ease from song to song while it shows (styles.css).
+  nowPlaying.subscribe(() => document.documentElement.toggleAttribute('data-now-playing', nowPlaying.get()))
+}

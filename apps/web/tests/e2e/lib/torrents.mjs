@@ -65,7 +65,8 @@ export async function swarm() {
   return Object.assign(state, {
     url,
     feed: `${url}/api`,
-    close: () => server.close(),
+    /** The servers' connections too: kept open by their announces, the script would never end. */
+    close: () => (server.close(), server.closeAllConnections()),
     /** The torrent of one file. */
     torrent(path) {
       const content = readFileSync(path)

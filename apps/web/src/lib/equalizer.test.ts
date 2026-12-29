@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLAT } from '@lithium/core'
 
 vi.mock('./servers', () => ({ api: () => ({}) }))
@@ -23,12 +23,24 @@ function node(kind: string): Node {
   return n
 }
 const destination = node('destination')
+let context: FakeContext
 class FakeContext {
   state = 'running'
+  changed = () => {}
+  constructor() {
+    context = this
+  }
   currentTime = 0
   destination = destination
-  addEventListener() {}
-  resume = async () => {}
+  addEventListener(_: string, listener: () => void) {
+    this.changed = listener
+  }
+  set(state: string) {
+    this.state = state
+    this.changed()
+  }
+  resume = async () => this.set('running')
+  suspend = async () => this.set('suspended')
   createMediaElementSource = () => node('source')
   createGain = () => node('gain')
   createBiquadFilter = () => node('filter')
@@ -36,7 +48,7 @@ class FakeContext {
 }
 beforeAll(() => void Object.assign(globalThis, { AudioContext: FakeContext }))
 
-const { applyCurve, attached, bassLevel, listenBass, setVolume, volumeOf } = await import('./equalizer')
+const { applyCurve, attached, bassLevel, listenBass, setVolume, volumeOf, wakeAudio } = await import('./equalizer')
 const audio = () => Object.assign(document.createElement('audio'), { volume: 0.4 })
 /** Every node `from` reaches. */
 const reach = (from: Node, seen = new Set<Node>()): Set<Node> => (from.to.forEach((n) => !seen.has(n) && (seen.add(n), reach(n, seen))), seen)
@@ -82,5 +94,52 @@ describe('equalizer graph', () => {
     setVolume(plain, 0.2)
     expect(plain.volume).toBeCloseTo(0.2)
     expect(volumeOf(plain)).toBeCloseTo(0.2)
+  })
+})
+
+describe('the audio context rests while nothing plays', () => {
+  let element: HTMLAudioElement
+  let paused = true
+  beforeEach(() => {
+    vi.useFakeTimers()
+    element = audio()
+    Object.defineProperty(element, 'paused', { get: () => paused })
+    document.body.append(element)
+    listenBass(element)
+    wakeAudio()
+  })
+  afterEach(() => {
+    element.remove()
+    paused = true
+    vi.useRealTimers()
+  })
+  const play = () => {
+    paused = false
+    element.dispatchEvent(new Event('play'))
+  }
+
+  it('stays awake while a song plays, sleeps after it, and wakes with the next', () => {
+    play()
+    vi.advanceTimersByTime(60_000)
+    expect(context.state).toBe('running')
+    paused = true
+    vi.advanceTimersByTime(10_000)
+    expect(context.state).toBe('suspended')
+    play()
+    expect(context.state).toBe('running')
+  })
+
+  it('a click that plays nothing lets it sleep again', () => {
+    vi.advanceTimersByTime(10_000)
+    wakeAudio()
+    expect(context.state).toBe('running')
+    vi.advanceTimersByTime(10_000)
+    expect(context.state).toBe('suspended')
+  })
+
+  it('stopped by the system while a song plays, it comes back at once', () => {
+    play()
+    context.set('interrupted')
+    expect(context.state).toBe('running')
   })
 })

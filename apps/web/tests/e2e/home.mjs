@@ -76,8 +76,6 @@ async function run(name) {
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).first().click()
   // Its rows load again: measured before, no tile is on screen yet.
   await page.locator('main [data-media]').first().waitFor()
-  await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' }))
-  await page.waitForTimeout(300)
   const firstOnScreen = () =>
     page.evaluate(() =>
       [...document.querySelectorAll('main [data-media]')].findIndex((el) => {
@@ -86,7 +84,15 @@ async function run(name) {
       }),
     )
   const focusedMedia = () => page.evaluate(() => [...document.querySelectorAll('main [data-media]')].indexOf(document.activeElement))
-  const expected = await firstOnScreen()
+  // Scrolled there, and the same tile first for a second: rows still loading move the others.
+  let expected = -1
+  for (let i = 0, same = 0; i < 50 && same < 5; i++) {
+    await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' }))
+    await page.waitForTimeout(200)
+    const first = await firstOnScreen()
+    same = first >= 0 && first === expected ? same + 1 : 0
+    expected = first
+  }
   if (expected < 0) throw new Error('no media on screen to focus')
   await page.keyboard.press('ArrowDown')
   if ((await focusedMedia()) !== expected) throw new Error(`Down focused media ${await focusedMedia()}, not the first on screen (${expected})`)

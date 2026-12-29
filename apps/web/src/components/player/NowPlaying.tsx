@@ -2,25 +2,26 @@ import { createMembrane, formatDuration, SLEEP_MINUTES } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { AudioLines, ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { type Art, type CoverChange, coverSlid, keyed, useArrival, useCoverChange } from '@/hooks/useCoverChange'
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
-import { type Entry, entryPoster, nextIndex, previousIndex, queue, queuePanel } from '@/lib/queue'
+import { type Entry, entryPoster, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
 import { cn } from '@/lib/utils'
 
-/** Which control had focus when the player was redrawn for the next song, to keep it there. */
+/** Which control had focus when the player went (a preview between two songs), to give it back. */
 let lastFocus: string | undefined
 /** The panel open under the controls, kept for the next song. */
 let lastPanel: 'details' | 'lyrics' | null = null
@@ -31,14 +32,16 @@ let lastPanel: 'details' | 'lyrics' | null = null
  * or the chevron put it away. Drags follow the finger: down (from the top row, the cover or the title)
  * closes, sideways on the cover skips, up opens the queue.
  */
-export default function NowPlaying(
-  props: MusicBarProps & {
+export type NowPlayingProps = MusicBarProps & {
     /** The song's facts (format, genres, equalizer). */ details?: ReactNode
     /** The library song, for its lyrics. */ itemId?: number
     /** Another app's queue, while this one controls it: its covers, no sleep timer, and the bar's top line. */ remote?: { items: Entry[]; index: number }
     /** The song's element, for its cover to move with the bass: music played here only. */ audio?: HTMLMediaElement | null
-  },
-) {
+    /** The queue as this song plays in it, and what tells one play from the next. One player stays for them all. */ queue?: Queue
+    songKey?: string
+}
+
+export default function NowPlaying(props: NowPlayingProps) {
   // Only the player of what plays now: this app's, or the controlled app's (both are drawn).
   const held = !!controlling.use()
   const open = nowPlaying.use() && !!props.remote === held
@@ -58,13 +61,36 @@ export default function NowPlaying(
   const strip = useRef<HTMLDivElement>(null)
   const drag = useDrag(sheet, strip, props)
   // The covers either side in the queue, slid in by a sideways drag.
-  const local = queue.use()
+  const live = queue.use()
+  // The one the song came with: a change of both is drawn at once.
+  const local = props.queue ?? live
   const q = props.remote ?? local
   const coverAt = (index: number | null) => (q && index != null && q.items[index] ? { server: q.items[index].server, poster: entryPoster(q.items[index]) } : {})
   // The other app says only where it is in its queue: the covers either side are its neighbours.
   const previousAt = props.remote ? props.remote.index - 1 : local && previousIndex(local)
   const nextAt = props.remote ? props.remote.index + 1 : local && nextIndex(local)
-  // A new song redraws the player: the control that had focus keeps it.
+  const art = { server, poster, index: (props.remote ?? local)?.index ?? 0 }
+  const change = useCoverChange(open, art, props.remote ? undefined : !!local?.back)
+  // Dragged there, the new cover is already in the middle.
+  const slide = change && !change.slid ? change : null
+  const showsLyrics = panel === 'lyrics' && props.itemId != null
+  const { moving, arrived } = useArrival(change, art, slide && !showsLyrics ? ['cover', 'backdrop'] : ['backdrop'])
+  // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
+  const song = props.songKey ?? props.remote?.index
+  useLayoutEffect(() => {
+    const element = strip.current
+    if (!element) return
+    element.style.transition = element.style.transform = ''
+    delete element.dataset.sliding
+  }, [song])
+  const hearable = !!props.audio && canHearBass(props.audio)
+  const covers = keyed([
+    { ...art, role: 'now' as const },
+    ...(slide ? [{ ...slide.from, role: 'from' as const }] : []),
+    ...(props.onNext ? [{ ...coverAt(nextAt), role: 'next' as const }] : []),
+    ...(props.onPrevious ? [{ ...coverAt(previousAt), role: 'previous' as const }] : []),
+  ])
+  // Taken away for a while: the control that had focus gets it back.
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
 
   return (
@@ -84,7 +110,7 @@ export default function NowPlaying(
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 transform-gpu object-cover opacity-35 blur-3xl" />}
+          <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} />
           <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
             <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
@@ -97,7 +123,7 @@ export default function NowPlaying(
               </Button>
             </div>
             <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3">
-              {panel === 'lyrics' && props.itemId != null ? (
+              {showsLyrics ? (
                 // The lyrics take the cover's place while open.
                 <div className="rounded-xl bg-surface/70 p-3 backdrop-blur">
                   {lyrics ? (
@@ -112,11 +138,13 @@ export default function NowPlaying(
               ) : (
                 <div data-drag="cover" className="group/cover relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
                   <div ref={strip} className="group/strip absolute inset-0">
-                    {props.onPrevious && <Cover {...coverAt(previousAt)} className="-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
-                    {props.audio && canHearBass(props.audio) ? <MembraneCover server={server} poster={poster} audio={props.audio} playing={!paused} /> : <Cover server={server} poster={poster} />}
-                    {props.onNext && <Cover {...coverAt(nextAt)} className="translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible" />}
+                    <Membrane audio={hearable ? props.audio! : null} playing={!paused}>
+                      {covers.map(({ key, role, ...cover }) => (
+                        <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} className={placeOf(role, slide, moving)} />
+                      ))}
+                    </Membrane>
                   </div>
-                  {props.audio && canHearBass(props.audio) && <MembraneSwitch />}
+                  {hearable && <MembraneSwitch />}
                 </div>
               )}
               <div className="flex min-w-0 flex-col gap-5 short:gap-3">
@@ -202,31 +230,82 @@ export default function NowPlaying(
 }
 
 /**
+ * Where a cover of the strip is: the playing one in the middle, the ones either side out of sight until
+ * a drag. At a new song the old one stays until the new one is ready, then leaves by a side as the
+ * new one comes from the other: to the right going back, else to the left.
+ */
+function placeOf(role: 'now' | 'from' | 'next' | 'previous', slide: CoverChange | null, moving: boolean) {
+  if (role === 'previous') return '-translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible'
+  if (role === 'next') return 'translate-x-[calc(100%+2rem)] invisible group-data-sliding/strip:visible'
+  if (role === 'from') return moving && cn('cover-out', slide?.back ? '[--cover-way:1.25rem]' : '[--cover-way:-1.25rem]')
+  return cn('z-1', slide && (moving ? cn('cover-in', slide.back ? '[--cover-way:-1.25rem]' : '[--cover-way:1.25rem]') : 'opacity-0'))
+}
+
+/**
+ * The playing cover, blurred, over the whole player. At a new song the one before stays until the new
+ * one is ready, then they slide and cross-fade. The ones `near` in the queue load ahead, unseen.
+ */
+function Backdrop({ art, change, moving, onReady, near }: { art: Art; change: CoverChange | null; moving: boolean; onReady: () => void; near: Pick<Art, 'server' | 'poster'>[] }) {
+  const layers = keyed([{ ...art, role: 'now' }, ...(change ? [{ ...change.from, role: 'from' }] : []), ...near.map((cover) => ({ ...cover, role: 'near' }))])
+  const back = change?.back
+  return layers.map(({ key, role, server, poster }) => (
+    <Picture
+      key={key}
+      server={server}
+      src={poster}
+      // Blurred this much, a tiny picture looks the same.
+      width={48}
+      aria-hidden
+      data-backdrop={role === 'now' ? '' : role}
+      onReady={role === 'now' ? onReady : undefined}
+      className={cn(
+        'pointer-events-none object-cover',
+        role === 'near' ? 'fixed top-0 left-0 size-px opacity-0' : 'backdrop-layer',
+        role === 'from' && (moving ? cn('backdrop-out', back ? '[--backdrop-way:6.25rem]' : '[--backdrop-way:-6.25rem]') : 'opacity-35'),
+        role === 'now' && (change && !moving ? 'opacity-0' : 'opacity-35'),
+        role === 'now' && change && moving && cn('backdrop-in', back ? '[--backdrop-way:-6.25rem]' : '[--backdrop-way:6.25rem]'),
+      )}
+    />
+  ))
+}
+
+/** A server picture that says when it can be drawn (decoded, or failed): `onReady`, at once if it already is. */
+function Picture({ onReady, src, ...props }: { onReady?: () => void; src?: string | null; server?: string; width: number; className?: string; 'aria-hidden'?: boolean; 'data-backdrop'?: string }) {
+  const [ready, setReady] = useState(!src)
+  // Each render: the picture may have come before it was asked about.
+  useLayoutEffect(() => {
+    if (ready) onReady?.()
+  })
+  const done = () => setReady(true)
+  return src ? <ServerImg {...props} src={src} alt="" onLoad={(event) => void event.currentTarget.decode().then(done, done)} onError={done} /> : null
+}
+
+/**
  * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
  * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
  */
-function Cover({ server, poster, className, ref }: { server?: string; poster?: string | null; className?: string; ref?: RefObject<HTMLDivElement | null> }) {
+function Cover({ role, server, poster, className, onReady }: { role: string; server?: string; poster?: string | null; className?: string | false | null; onReady?: () => void }) {
   return (
-    <div ref={ref} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
+    <div data-cover={role} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
       <Music className="size-16 text-muted-foreground" aria-hidden="true" />
-      {poster && <ServerImg server={server} src={poster} width={640} alt="" className="absolute inset-0 size-full object-cover" />}
+      <Picture server={server} src={poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} />
     </div>
   )
 }
 
 /**
- * The playing song's cover, moving like a loudspeaker membrane with its bass while "React to the
- * music" is on (`createMembrane`: a spring, so it punches and settles, never jitters). It eases in
- * and out when turned on or off, paused or played. Frames run only while it moves.
+ * Moves the covers like a loudspeaker membrane with the song's bass while "React to the music" is on
+ * (`createMembrane`: a spring, so it punches and settles, never jitters). It eases in and out when
+ * turned on or off, paused or played. Frames run only while it moves. Without `audio`, still.
  */
-function MembraneCover({ server, poster, audio, playing }: { server?: string; poster?: string | null; audio: HTMLMediaElement; playing: boolean }) {
+function Membrane({ audio, playing, children }: { audio: HTMLMediaElement | null; playing: boolean; children: ReactNode }) {
   const on = membrane.use()
   const cover = useRef<HTMLDivElement>(null)
   const [motion] = useState(createMembrane)
   const hearing = useRef<ReturnType<typeof hearBass>>(null)
   useEffect(() => {
     const element = cover.current
-    if (!element) return
+    if (!element || !audio) return
     if (on) hearing.current ??= hearBass(audio)
     let frame = 0
     let last = performance.now()
@@ -245,9 +324,20 @@ function MembraneCover({ server, poster, audio, playing }: { server?: string; po
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [on, playing, audio, motion])
-  // Gone (closed, the lyrics in its place, the next song): the app stops listening.
-  useEffect(() => () => (hearing.current?.stop(), void (hearing.current = null)), [])
-  return <Cover ref={cover} server={server} poster={poster} className="will-change-transform" />
+  // Gone (closed, the lyrics in its place), or another song's element: the app stops listening to this one.
+  useEffect(
+    () => () => {
+      hearing.current?.stop()
+      hearing.current = null
+      if (cover.current) cover.current.style.transform = ''
+    },
+    [audio],
+  )
+  return (
+    <div ref={cover} data-membrane className={cn('absolute inset-0', audio && 'will-change-transform')}>
+      {children}
+    </div>
+  )
 }
 
 /** "React to the music", at the cover's bottom right: shown on hover or focus (always on a touch screen). */
@@ -357,9 +447,8 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
         return settle(element, '')
       }
       const go = neighbour(g.d)
-      // The next song draws the player again, its cover in the middle.
-      // Skipping, the covers stay shown until the next song's player draws its own.
-      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(calc(${g.d < 0 ? '-100% - 2rem' : '100% + 2rem'}))`, go)
+      // Skipping, the covers stay where they slid until the next song puts the strip back in the middle.
+      if (go && goesThrough(g.d, v, element.clientWidth)) settle(element, `translateX(calc(${g.d < 0 ? '-100% - 2rem' : '100% + 2rem'}))`, () => (coverSlid(), go()))
       else settle(element, '', () => delete element.dataset.sliding)
     },
     onPointerCancel: () => {

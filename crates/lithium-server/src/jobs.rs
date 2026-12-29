@@ -259,7 +259,7 @@ impl Jobs {
         let same = {
             let inner = self.inner.lock().expect("jobs lock");
             inner.live.get(id).is_some_and(|l| {
-                l.job.state == "waiting"
+                l.job.state == if l.paused { "paused" } else { "waiting" }
                     && l.job.behind.as_deref() == Some(behind)
                     && l.job.left == left
             })
@@ -270,7 +270,10 @@ impl Jobs {
         self.start(id, name, left, controls);
         self.with(true, |inner| {
             if let Some(live) = inner.live.get_mut(id) {
-                live.job.state = "waiting".into();
+                // Paused, it says so: the page then offers Resume.
+                if !live.paused {
+                    live.job.state = "waiting".into();
+                }
                 live.job.behind = Some(behind.to_owned());
             }
         });
@@ -389,9 +392,14 @@ impl Jobs {
                 .filter(|l| l.job.controls.contains(&Control::Pause))
                 .map(|live| {
                     live.paused = paused;
-                    if live.job.state != "waiting" {
-                        live.job.state = if paused { "paused" } else { "running" }.into();
+                    // Resumed after a long pause, it isn't stalled.
+                    live.heard = Instant::now();
+                    live.job.state = match (paused, &live.job.behind) {
+                        (true, _) => "paused",
+                        (false, Some(_)) => "waiting",
+                        (false, None) => "running",
                     }
+                    .into();
                 })
                 .is_some()
         })
@@ -536,6 +544,29 @@ mod tests {
         assert!(listed.jobs.is_empty());
         assert_eq!(listed.finished[0].outcome, "done");
         assert_eq!((listed.finished[0].done, listed.finished[0].left), (12, 0));
+    }
+
+    #[test]
+    fn a_job_paused_while_it_waits_says_so_until_resumed() {
+        let jobs = Jobs::new(EventBus::default());
+        let state = || jobs.list().jobs[0].state.clone();
+        let wait = || jobs.wait("matching", "Matching", "Details", 3, &[Control::Pause]);
+        wait();
+        assert_eq!(state(), "waiting");
+        assert!(jobs.pause("matching", true));
+        assert_eq!(state(), "paused");
+        // Told again that it waits, then its turn comes: still paused.
+        wait();
+        assert_eq!(state(), "paused");
+        jobs.start("matching", "Matching", 3, &[Control::Pause]);
+        assert_eq!(state(), "paused");
+        assert!(jobs.pause("matching", false));
+        assert_eq!(state(), "running");
+        // Resumed before its turn: it waits again.
+        wait();
+        jobs.pause("matching", true);
+        jobs.pause("matching", false);
+        assert_eq!(state(), "waiting");
     }
 
     /// Job `id`'s run as if it had started `seconds` ago.

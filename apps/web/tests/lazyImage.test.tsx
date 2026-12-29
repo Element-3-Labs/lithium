@@ -78,3 +78,49 @@ describe('ServerImg from a token server', () => {
     expect(revoked).not.toContain(shown)
   })
 })
+
+describe('ServerImg with a ThumbHash', () => {
+  const HASH = '3OcRJYB4d3h_iIeHeEh3eIhw-j2w'
+  const render = async (id: number, hash = HASH) => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver)
+    const box = document.createElement('div')
+    act(() => createRoot(box).render(<ServerImg server="other" src={`/api/v1/items/${id}/images/poster?v=1&h=${hash}`} width={160} alt="" />))
+    return box
+  }
+  const frame = () => new Promise<void>((ok) => requestAnimationFrame(() => ok()))
+  const blur = (box: HTMLElement) => (box.firstElementChild as HTMLElement | null)?.style.backgroundImage
+
+  it('shows the blur while the picture is fetched and loads, then the picture alone', async () => {
+    let answer = (_: unknown) => {}
+    GET.mockImplementationOnce(() => new Promise((ok) => (answer = ok as typeof answer)))
+    const box = await render(901)
+    // Far from the screen: not worked out.
+    expect(blur(box)).toBe('')
+    await act(async () => reach())
+    await act(frame)
+    expect(box.querySelector('img')).toBeNull()
+    expect(blur(box)).toContain('data:image/png')
+    // The hash isn't part of what's asked: the picture keeps its address in the caches.
+    expect((GET.mock.calls as unknown[][])[0]![0]).toBe('/api/v1/items/901/images/poster?v=1&width=160')
+    await act(async () => answer({ data: new Blob(['x']), response: { ok: true } }))
+    const img = box.querySelector('img')!
+    expect(blur(box)).toContain('data:image/png')
+    await act(async () => void img.dispatchEvent(new Event('load')))
+    expect(blur(box)).toBe('')
+  })
+
+  it('makes no blur for a picture that is there first', async () => {
+    const box = await render(903, '1QcSHQRnh493V4dIh4eXh1h4kJUI')
+    await act(async () => reach())
+    await act(async () => void box.querySelector('img')!.dispatchEvent(new Event('load')))
+    await act(frame)
+    expect(blur(box)).toBe('')
+  })
+
+  it('goes when the picture can’t be had', async () => {
+    GET.mockImplementationOnce(async () => ({ data: new Blob(), response: { ok: false } }))
+    const box = await render(902)
+    await act(async () => reach())
+    expect(box.childElementCount).toBe(0)
+  })
+})

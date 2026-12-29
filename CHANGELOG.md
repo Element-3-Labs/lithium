@@ -2,6 +2,18 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.15 — 2026-12-28
+
+### Music
+- **Covers follow the way you skip:** on the full-screen player, Next slides the cover out to the left as the new one comes in from the right, and Previous does the opposite. The blurred background drifts along, and the album's colors ease from one to the next. On the Apple TV too.
+
+### Pictures
+- **No more empty boxes while pictures load:** posters and backdrops show a blurred copy of themselves until the picture is there, in every app.
+
+### Fixed
+- **Music no longer turns silent after a long break:** in the Mac app, with the equalizer, volume leveling or "React to the music" on, songs could play without a sound once the window had been hidden and paused for a while, until Lithium was restarted.
+- **A job paused as its turn passed can be resumed:** in Server → Jobs, it could stay on "waiting" with no Resume button, and never go on.
+
 ## 0.9.14 — 2026-12-28
 
 ### Fixed
@@ -9,6 +21,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Notes work over the full-screen player:** a click on "Install and restart", or on any note's button, went through to the player or the dialog behind it, and nothing happened.
 - **"Install and restart" answers at once:** the button in the desktop app's update note spins from the click until the download's progress shows.
 - **A black launch screen on the Apple TV:** it matches the animated logo that follows, with no change of color between the two.
+- **Pause stops matching at the next title:** in Server → Jobs, pausing or canceling "Matching titles" could let up to 50 more titles through first, so a short run ended as if you hadn't pressed it.
 
 ## 0.9.13 — 2026-12-28
 

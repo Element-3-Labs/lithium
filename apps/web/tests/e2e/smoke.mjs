@@ -20,7 +20,9 @@ const context = await browser.newContext({ viewport: { width: 1440, height: 900 
 const page = await context.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errors.push(m.text()))
+// Not an outside service's bad answer (ListenBrainz now and then leaves out the header a browser needs).
+const outside = /^Access to fetch at 'https:\/\/api\.listenbrainz\.org\//
+page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && !outside.test(m.text()) && errors.push(m.text()))
 page.on('response', (r) => r.status() === 404 && errors.push(`404 ${new URL(r.url()).pathname}`))
 const step = (name) => console.log(`• ${name}`)
 

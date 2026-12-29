@@ -178,6 +178,8 @@ async function run(name) {
   await onBar()
   await page.mouse.wheel(0, 80)
   await player.waitFor()
+  // In its place first: still sliding up, its header is lower, or not in the window yet.
+  await player.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
   // Over its header: in the queue or the lyrics, scrolled down, two fingers down scroll back first.
   const close = await player.getByRole('button', { name: 'Close the player' }).first().boundingBox()
   await page.mouse.move(close.x + close.width / 2, close.y + close.height / 2)

@@ -451,3 +451,44 @@ In the desktop app and in a browser on a computer, admins SHALL be able to open 
 #### Scenario: No TMDB key
 - **WHEN** the server has no TMDB key
 - **THEN** the dialog links to where it is set, and movies can still be described by hand
+
+### Requirement: Blurred picture while artwork loads
+Every app SHALL draw a picture's ThumbHash in its place, at its size, until the picture has loaded, then show the picture alone. Without a hash, or when the picture fails, what is behind it SHALL show as before. Changing from one backdrop to the next SHALL keep the one shown until the next has loaded.
+
+#### Scenario: A slow connection
+- **WHEN** a library opens and its posters haven't arrived
+- **THEN** each tile shows a blurred version of its poster, replaced by the poster once loaded
+
+#### Scenario: A picture that fails
+- **WHEN** a poster can't be loaded
+- **THEN** the blur goes and the tile's own background shows
+
+### Requirement: Blurs don't slow the page
+Making the blurs SHALL hold no frame for more than a few milliseconds, whatever the number of pictures. None SHALL be made for a picture far from the screen, or one that has loaded first.
+
+#### Scenario: A large grid on a slow TV
+- **WHEN** a page with dozens of posters opens
+- **THEN** their blurs are made a few per frame, in the page's order, and the page keeps answering keys
+
+### Requirement: Full-screen player song transitions
+When the song changes in the open full-screen music player and its cover differs, the cover SHALL slide out about 20 px while fading out and the new one SHALL slide in about 20 px while fading in, following the queue's direction: going forward (Next, a song's end, a later song picked) the old one leaves to the left and the new one comes from the right; going back, the opposite. Once the new one has loaded, the blurred cover behind SHALL slide about 100 px the same way while cross-fading, and SHALL cover the whole window throughout, with no edge showing; the artwork's colours SHALL ease over the same time. A cover brought in by a drag SHALL NOT slide again; the blurred cover behind still SHALL. Under reduced motion everything SHALL change at once.
+
+#### Scenario: Next
+- **WHEN** someone presses Next and the next song has another cover
+- **THEN** the cover leaves to the left as the new one comes in from the right, both fading, the background slides and cross-fades the same way, and the colours ease
+
+#### Scenario: Previous
+- **WHEN** someone presses Previous and that song has another cover
+- **THEN** the cover leaves to the right as the new one comes in from the left
+
+#### Scenario: Next from the last song with Repeat all
+- **WHEN** Next wraps from the last song to the first
+- **THEN** the covers move as for any Next
+
+#### Scenario: Same album
+- **WHEN** the next song has the same cover
+- **THEN** the cover and the background stay still
+
+#### Scenario: The background covers the window
+- **WHEN** the background slides, on a phone or a wide window
+- **THEN** no edge of it shows

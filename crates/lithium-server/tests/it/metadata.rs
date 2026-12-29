@@ -783,6 +783,8 @@ async fn music_matches_artist_and_album_cover() {
     assert!(album["poster_url"].is_string());
     // MusicBrainz has no artist pictures: the artist shows its newest album's cover.
     assert_eq!(artist["poster_url"], album["poster_url"]);
+    // Read before the cover is served: serving it makes its hash, which changes its address.
+    let track = &f.children(&album["id"]).await[0];
     let cover = call(
         &f.app,
         Method::GET,
@@ -792,7 +794,6 @@ async fn music_matches_artist_and_album_cover() {
     )
     .await;
     assert_eq!(cover.status(), StatusCode::OK);
-    let track = &f.children(&album["id"]).await[0];
     assert_eq!(track["metadata_status"], "none");
     // A song has no cover of its own: it shows its album's, and takes its colours.
     assert_eq!(track["poster_url"], album["poster_url"]);
@@ -2831,6 +2832,77 @@ async fn pictures_are_made_ahead_and_counted() {
     }
 }
 
+/// The average colour of the ThumbHash in a picture's URL (`h`), if it has one.
+fn url_hash(url: &Value) -> Option<(f32, f32, f32)> {
+    use base64::Engine;
+    let (_, hash) = url.as_str()?.split_once("&h=")?;
+    let bytes = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(hash)
+        .unwrap();
+    let (r, g, b, _) = thumbhash::thumb_hash_to_average_rgba(&bytes).unwrap();
+    Some((r, g, b))
+}
+
+#[tokio::test]
+async fn pictures_carry_their_thumbhash_until_they_change() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let movie_dir = media.path().join("Alien (1979)");
+    std::fs::create_dir_all(&movie_dir).unwrap();
+    std::fs::write(movie_dir.join("Alien (1979).mkv"), "").unwrap();
+    std::fs::write(movie_dir.join("poster.jpg"), png_bytes(600, 900, 10)).unwrap();
+    std::fs::write(movie_dir.join("fanart.jpg"), png_bytes(1280, 720, 250)).unwrap();
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    assert!(url_hash(&f.top(id).await[0]["poster_url"]).is_none());
+    lithium_server::library::pictures::pass(&f.state)
+        .await
+        .unwrap();
+
+    // Each picture's own colours, in its URL, which still serves it.
+    let movie = f.top(id).await[0].clone();
+    let (r, _, b) = url_hash(&movie["poster_url"]).expect("a poster's hash");
+    assert!(r < 0.2 && b > 0.5, "a blue poster: {r} {b}");
+    let (r, _, b) = url_hash(&movie["backdrop_url"]).expect("a backdrop's hash");
+    assert!(r > 0.8 && b > 0.5, "a pink backdrop: {r} {b}");
+    let url = movie["poster_url"].as_str().unwrap();
+    let response = call(&f.app, Method::GET, url, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    // Another picture in its place: the old one's hash is gone at once.
+    sqlx::query("UPDATE items SET local_mtime = local_mtime + 1")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let movie = f.top(id).await[0].clone();
+    assert!(url_hash(&movie["poster_url"]).is_none(), "{movie}");
+    assert!(url_hash(&movie["backdrop_url"]).is_none(), "{movie}");
+
+    // Served without one (as a picture the library doesn't store): made then.
+    let url = movie["poster_url"].as_str().unwrap();
+    call(&f.app, Method::GET, url, Some(&f.token), None).await;
+    for _ in 0..100 {
+        if url_hash(&f.top(id).await[0]["poster_url"]).is_some() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no hash after the picture was served");
+}
+
 #[tokio::test]
 async fn titles_with_a_poster_always_get_their_colors() {
     let f = fixture().await;
@@ -3017,6 +3089,64 @@ async fn a_model_that_is_down_leaves_titles_unmatched() {
     )
     .await;
     assert_eq!(run.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn matching_pauses_before_its_next_title_and_a_cancel_leaves_the_rest() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    // Fewer than a batch.
+    let names: Vec<String> = (0..40)
+        .map(|n| format!("Unknown Film {n} (1999).mkv"))
+        .collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    f.library("movies", &names).await;
+    f.state.metadata.wait_idle().await;
+    sqlx::query("UPDATE items SET metadata_status = 'pending', provider_id = NULL")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let matching = || {
+        let jobs = f.state.jobs.list().jobs;
+        jobs.into_iter().find(|j| j.id == "matching")
+    };
+    f.state.metadata.request();
+    // Its batch is under way once a first title is done.
+    while !matching().is_some_and(|j| j.done > 0) {
+        assert!(f.state.metadata.is_running(), "it ended before the pause");
+        tokio::task::yield_now().await;
+    }
+    assert!(f.state.jobs.pause("matching", true));
+    // The titles under way finish, then nothing moves.
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    let held = matching().expect("still there, paused");
+    assert_eq!(held.state, "paused");
+    assert!(held.left > 0);
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    assert_eq!(matching().unwrap().left, held.left);
+
+    // Cancelled while paused: the titles it hadn't reached aren't looked up.
+    let stamps = || async {
+        sqlx::query_as::<_, (i64, Option<String>)>(
+            "SELECT id, metadata_updated_at FROM items ORDER BY id",
+        )
+        .fetch_all(&f.state.db)
+        .await
+        .unwrap()
+    };
+    let before = stamps().await;
+    let cancelled = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/activity/matching/cancel",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(cancelled.status(), StatusCode::OK);
+    f.state.metadata.wait_idle().await;
+    assert_eq!(stamps().await, before);
+    assert!(matching().is_none());
 }
 
 #[tokio::test]

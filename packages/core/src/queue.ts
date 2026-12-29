@@ -39,6 +39,8 @@ export type Queue = {
   radio?: QueueRadio
   /** A radio's last track ended before more came: the next one appended plays at once. */
   waiting?: boolean
+  /** The last change of entry went back (Previous, an earlier one picked): the full player's cover slides that way. */
+  back?: boolean
 }
 /** Where the current song was: `{ key, seconds }` of its entry. */
 export type QueuePosition = { key: string; seconds: number }
@@ -114,14 +116,14 @@ export function without(state: Queue, keys: string[]): Queue | null {
   const current = state.items[state.index]!
   if (!drop.has(current.key)) return { ...state, items, index: items.indexOf(current) }
   const after = state.items.slice(state.index + 1).find((e) => !drop.has(e.key))
-  return { ...state, items, index: after ? items.indexOf(after) : items.length - 1, paused: !after || state.paused }
+  return { ...state, items, index: after ? items.indexOf(after) : items.length - 1, paused: !after || state.paused, back: !after }
 }
 
 /** Plays the entry at `index` and drops everything before it (the unshuffle order keeps the rest). */
 export function fromHere(state: Queue, index: number): Queue {
   const items = state.items.slice(index)
   const kept = new Set(items.map((e) => e.key))
-  return { ...state, items, index: 0, paused: false, closed: false, original: state.original?.filter((e) => kept.has(e.key)) }
+  return { ...state, items, index: 0, paused: false, closed: false, back: false, original: state.original?.filter((e) => kept.has(e.key)) }
 }
 
 /** Moves the entry `key` to `to` (clamped); the current entry stays current. */
@@ -183,7 +185,12 @@ export function afterEnd(state: Queue): Queue {
   if (state.repeat === 'one') return { ...state, round: (state.round ?? 0) + 1, paused: false }
   const next = nextIndex(state)
   if (next == null) return state.radio ? { ...state, waiting: true } : { ...state, paused: true }
-  return { ...state, index: next, paused: false }
+  return { ...state, index: next, paused: false, back: false }
+}
+
+/** Plays the entry at `index` (out of range: no change). Next and Previous say which way they go: Repeat all wraps. */
+export function jumpTo(state: Queue, index: number, back = index < state.index): Queue {
+  return index >= 0 && index < state.items.length ? { ...state, index, paused: false, closed: false, back } : state
 }
 
 // Radios.
@@ -207,7 +214,7 @@ export function refilled(state: Queue, entries: Entry[]): Queue {
   if (!entries.length) return state.waiting ? { ...state, waiting: false, paused: true } : state
   const items = [...state.items, ...entries]
   // Waiting at its last track (not moved back since): on to the first new one.
-  return state.waiting && state.index === state.items.length - 1 ? { ...state, items, index: state.items.length, paused: false, waiting: false } : { ...state, items }
+  return state.waiting && state.index === state.items.length - 1 ? { ...state, items, index: state.items.length, paused: false, waiting: false, back: false } : { ...state, items }
 }
 
 /**

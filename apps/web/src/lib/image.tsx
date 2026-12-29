@@ -1,4 +1,6 @@
-import { type ComponentProps, forwardRef, useCallback, useEffect, useState } from 'react'
+import { splitThumbhash } from '@lithium/core'
+import { type ComponentProps, type CSSProperties, forwardRef, useCallback, useEffect, useState } from 'react'
+import { thumbHashToDataURL } from 'thumbhash'
 import { api, entry } from './servers'
 import { cn } from './utils'
 
@@ -32,7 +34,8 @@ export function sizedSrc<T extends string | null | undefined>(src: T, css: numbe
   const caa = src.match(/^(https:\/\/coverartarchive\.org\/.*\/front)(?:-\d+)?$/)
   if (caa) return `${caa[1]}-${pixels <= 250 ? 250 : pixels <= 500 ? 500 : 1200}` as T
   if (!src.includes('/api/v1/')) return src
-  const [path, query = ''] = src.split('?', 2)
+  // Without its ThumbHash: the same picture keeps the same address, whoever asks.
+  const [path, query = ''] = splitThumbhash<string>(src).url.split('?', 2)
   const params = new URLSearchParams(query)
   params.set('width', String(imageWidth(css, density)))
   return `${path}?${params}` as T
@@ -109,7 +112,8 @@ function tokenPath(src: string, key: string | undefined): string | null {
 
 /**
  * The URL to give an `<img>` for an image of server `server` (default: the active one): as is on
- * the page's own server (its cookie), a blob fetched with the token from any other.
+ * the page's own server (its cookie), a blob fetched with the token from any other; empty when
+ * that one can't be had.
  */
 export function useImageSrc(src: string | null | undefined, server?: string): string | undefined {
   const [resolved, setResolved] = useState<string | undefined>(() => {
@@ -129,7 +133,7 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
     let live = true
     fetchImage(entry(server)!.key, path).then(
       (blob) => live && setResolved(blob),
-      () => live && setResolved(undefined),
+      () => live && setResolved(''),
     )
     return () => {
       live = false
@@ -139,16 +143,59 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
   return resolved
 }
 
+/** Blurs made lately (data URLs of about 4 kB), by hash. */
+const blurs = new Map<string, string>()
+const BLURS = 200
+/** Blurs asked for and not made yet, in the page's order. */
+const wanted = new Map<symbol, { hash: string; done: (url: string) => void }>()
+/** How long blurs may hold a frame (ms): one takes 0.2 ms on a computer, 3 on a TV, and a page has dozens. */
+const SLICE = 4
+
+function makeBlurs() {
+  const end = performance.now() + SLICE
+  for (const [key, { hash, done }] of wanted) {
+    wanted.delete(key)
+    let url = blurs.get(hash)
+    if (url === undefined) {
+      try {
+        url = thumbHashToDataURL(Uint8Array.from(atob(hash), (c) => c.charCodeAt(0)))
+      } catch {
+        url = ''
+      }
+      blurs.set(hash, url)
+      if (blurs.size > BLURS) blurs.delete(blurs.keys().next().value!)
+    }
+    done(url)
+    if (performance.now() >= end) break
+  }
+  if (wanted.size) requestAnimationFrame(makeBlurs)
+}
+
+/** A ThumbHash (base64) as a data URL, a few per frame; `null` (the picture is there, or far) asks for none. */
+function useBlur(hash: string | null): string | undefined {
+  const [made, setMade] = useState<{ hash: string; url: string } | null>(null)
+  useEffect(() => {
+    if (!hash || blurs.has(hash)) return
+    const key = Symbol()
+    if (!wanted.size) requestAnimationFrame(makeBlurs)
+    wanted.set(key, { hash, done: (url) => setMade({ hash, url }) })
+    return () => void wanted.delete(key)
+  }, [hash])
+  return (hash && (blurs.get(hash) ?? (made?.hash === hash ? made.url : ''))) || undefined
+}
+
 /**
  * An `<img>` for server artwork and avatars; `server` is the key of the server it comes from.
  * `width` is the CSS width it's drawn at, so the image is fetched at that size for this screen;
  * `"fill"` measures the box it fills (grids, backdrops) and loads once it has a size.
- * Renders nothing until it loads from a token server, or once it fails: what's behind it shows.
+ * Until it has loaded, its ThumbHash shows in its place, when `src` carries one (else nothing); once
+ * it fails, nothing: what's behind it shows.
  */
 export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string; width?: number | 'fill' }>(function ServerImg(
-  { src, server, width, onError, onLoad, ...props },
+  { src: given, server, width, onError, onLoad, ...props },
   ref,
 ) {
+  const { url: src, hash } = splitThumbhash(given)
   const id = `${server ?? ''} ${src ?? ''}`
   // Shown lately: drawn at once at its last size (see `shown`).
   const [seen] = useState(() => shown.get(id))
@@ -171,6 +218,8 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   // scroll through a large library took the iPhone's web view to 1.5 GB, and iOS killed it. Pages kept
   // out of sight (the phone's page stack) are far from the screen too.
   const [near, setNear] = useState(seen !== undefined)
+  /** The picture drawn (its `resolved` URL): its blur is no longer needed. */
+  const [loaded, setLoaded] = useState<string | undefined>(undefined)
   /** The box the picture had when let go of: its placeholder keeps it, so nothing moves. */
   const [held, setHeld] = useState<{ width: number; height: number } | null>(null)
   const watching = typeof IntersectionObserver !== 'undefined'
@@ -183,6 +232,7 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
         if (!entry) return
         if (!entry.isIntersecting && element instanceof HTMLImageElement) setHeld({ width: entry.boundingClientRect.width, height: entry.boundingClientRect.height })
         setNear(entry.isIntersecting)
+        if (!entry.isIntersecting) setLoaded(undefined)
       }, options)
       observer.observe(element)
       return () => observer.disconnect()
@@ -210,10 +260,14 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
     },
     [observe, watch],
   )
-  if (failed && failed === resolved) return null
-  // Measuring, or waiting to come near: an empty box takes the image's place. Not an <img>: one
-  // without a picture gets a white border in Safari and the desktop app (WebKit).
-  if (!resolved) return (width === 'fill' && !css) || waiting ? <span ref={placeholder} aria-hidden className={cn('block', props.className)} style={held ? { ...props.style, ...held } : props.style} /> : null
+  // Only near the screen, and only while the picture isn't there: one that loads first costs nothing.
+  const blurUrl = useBlur(waiting || (!!resolved && loaded === resolved) ? null : hash)
+  // Fills its box, like the `object-cover` picture to come.
+  const blur: CSSProperties | undefined = blurUrl ? { backgroundImage: `url(${blurUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined
+  if (resolved === '' || (failed && failed === resolved)) return null
+  // Measuring, waiting to come near, or fetching: a box (its blur, or empty) takes the image's place.
+  // Not an <img>: one without a picture gets a white border in Safari and the desktop app (WebKit).
+  if (!resolved) return (width === 'fill' && !css) || waiting || blur ? <span ref={placeholder} aria-hidden data-thumbhash={blur && ''} className={cn('block', props.className)} style={{ ...props.style, ...held, ...blur }} /> : null
   return (
     <img
       ref={measure}
@@ -224,6 +278,9 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
       decoding={seen === undefined ? 'async' : 'auto'}
       onLoad={(event) => {
         if (src) remember(id, width === 'fill' ? box : 0)
+        // The blur goes once the picture can be drawn, not a frame before.
+        const drawn = () => setLoaded(resolved)
+        if (hash) (event.currentTarget.decode?.() ?? Promise.resolve()).then(drawn, drawn)
         onLoad?.(event)
       }}
       onError={(event) => {
@@ -231,6 +288,8 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
         onError?.(event)
       }}
       {...props}
+      data-thumbhash={blur && ''}
+      style={{ ...props.style, ...blur }}
     />
   )
 })
