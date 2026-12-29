@@ -58,14 +58,16 @@ export function smokeColors(palette?: { background: string; accent: string } | n
   return { ground: mix(background, '#000000', 0.35), smoke: mix(background, accent, 0.18), light: mix(accent, '#000000', Math.max(0, 1 - 0.62 / bright)) }
 }
 
-/** What an animation can be set to do, shown at the cover's bottom right while it plays. `react`: "React to the music", each in its own way (the covers pulse with the bass, the logo bounces on the beat). */
-export type AnimationOption = 'react'
+/** What an animation can be set to do, shown at the cover's bottom right while it plays. `react`: "React to the music", each in its own way (the covers pulse with the bass, the logo bounces on the beat). `glow`: the spectrum's line crackles like a current. */
+export type AnimationOption = 'react' | 'glow'
 /** What the full-screen player can show in the cover's square, the default first, each with its own `options`. One more: an entry here, and its drawing in each app's player. */
 export const COVER_ANIMATIONS = [
   /** The covers; the bouncing logo for music without one. */
   { id: 'covers', label: 'Covers', options: ['react'] },
   /** The bouncing logo, always. */
   { id: 'dvd', label: 'DVD-like logo', options: ['react'] },
+  /** The seekbar's line, going on to the screen's edge as the sound's spectrum. */
+  { id: 'spectrum', label: 'Audio spectrum', options: ['glow'] },
 ] as const satisfies readonly { id: string; label: string; options: readonly AnimationOption[] }[]
 export type CoverAnimation = (typeof COVER_ANIMATIONS)[number]['id']
 /** The choice kept on a device; the default for none, or one this version doesn't know. */

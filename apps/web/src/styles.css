@@ -327,6 +327,24 @@ html.tv .glow { animation: none; }
 /* Paused with the song, all together (`!important`: over each one's `animation`), or across and down would drift apart. */
 [data-no-cover='still'] *, [data-smoke='still'] > * { animation-play-state: paused !important; }
 
+/*
+ * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is
+ * above and below it (what doesn't fit below scrolls; the bar doesn't move for it). `room` is the cover's square, which the line passes:
+ * beside the names on a wide screen, over them on an upright phone.
+ */
+.spectrum-page { height: 100%; padding-block: calc(4.75rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
+.spectrum-top { position: absolute; z-index: 1; top: calc(0.75rem + env(safe-area-inset-top)); left: 0; right: 0; padding-inline: inherit; }
+:root.mac-app .spectrum-top { top: 2.5rem; }
+.spectrum-grid { position: relative; display: grid; min-height: 0; flex: 1; grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr); }
+.spectrum-room { position: relative; width: 100%; min-height: 0; flex: 1; }
+@media (min-width: 48rem), (orientation: landscape) and (max-height: 32rem) {
+  .spectrum-grid { padding-left: calc(50% + 1.5rem); }
+  .spectrum-room { position: absolute; top: 50%; left: calc(25% - 0.75rem); width: calc(50% - 1.5rem); max-width: min(36rem, 72dvh); aspect-ratio: 1; flex: none; transform: translate(-50%, -50%); }
+}
+@media (orientation: landscape) and (max-height: 32rem) {
+  .spectrum-page { padding-block: calc(3.25rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
+}
+
 /* A phone page kept under the one shown (PageStack): still mounted and running, so Back shows it at once
    with nothing to load again, drawn as nothing and taking no room. Not `display: none` (React's Activity):
    that stopped its effects (each page loaded everything again on Back) and lets iOS drop its decoded pictures. */

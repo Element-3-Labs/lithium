@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import MediaPlayer
 import MediaToolbox
@@ -578,13 +579,85 @@ class OfflinePlugin: CAPPlugin, CAPBridgedPlugin {
 
 
 /**
+ * The bands of what plays, for the full player's spectrum, about 30 times a second: the same as core `spectrumBands`
+ * (32, evenly spaced to the ear from 40 Hz to 12 kHz, the loudest of each). Its room is made once: nothing is
+ * allocated on the audio thread but the list it sends. The same code is in the other app: keep both alike.
+ */
+final class SoundBands {
+    private static let size = 4096
+    private static let count = 32
+    private let log = vDSP_Length(12)
+    private let setup: FFTSetup
+    private var window = [Float](repeating: 0, count: size)
+    /** The last samples heard, round and round. */
+    private var ring = [Float](repeating: 0, count: size)
+    private var at = 0
+    private var fresh = 0
+    private let every: Int
+    private var ranges: [Range<Int>] = []
+    private var ordered = [Float](repeating: 0, count: size)
+    private var real = [Float](repeating: 0, count: size / 2)
+    private var imaginary = [Float](repeating: 0, count: size / 2)
+    private var power = [Float](repeating: 0, count: size / 2)
+
+    init?(rate: Float) {
+        guard let setup = vDSP_create_fftsetup(log, FFTRadix(kFFTRadix2)) else { return nil }
+        self.setup = setup
+        every = max(1, Int(rate / 30))
+        vDSP_hann_window(&window, vDSP_Length(Self.size), Int32(vDSP_HANN_DENORM))
+        let bin = rate / Float(Self.size)
+        let last = Self.size / 2
+        let edge = { (band: Int) in min(last, Int((40 * pow(300, Float(band) / Float(Self.count)) / bin).rounded())) }
+        // A low band may be narrower than a bin: the nearest one. One above what the sound holds has none.
+        ranges = (0..<Self.count).map { edge($0)..<min(last, max(edge($0) + 1, edge($0 + 1))) }
+    }
+
+    deinit { vDSP_destroy_fftsetup(setup) }
+
+    /** One more sample; the bands when they're due. */
+    func hear(_ sample: Float) -> [Float]? {
+        ring[at] = sample
+        at = (at + 1) & (Self.size - 1)
+        fresh += 1
+        guard fresh >= every else { return nil }
+        fresh = 0
+        return bands()
+    }
+
+    private func bands() -> [Float] {
+        for i in 0..<Self.size { ordered[i] = ring[(at + i) & (Self.size - 1)] * window[i] }
+        let half = vDSP_Length(Self.size / 2)
+        real.withUnsafeMutableBufferPointer { real in
+            imaginary.withUnsafeMutableBufferPointer { imaginary in
+                var split = DSPSplitComplex(realp: real.baseAddress!, imagp: imaginary.baseAddress!)
+                ordered.withUnsafeBytes { vDSP_ctoz($0.bindMemory(to: DSPComplex.self).baseAddress!, 2, &split, 1, half) }
+                vDSP_fft_zrip(setup, &split, 1, log, FFTDirection(FFT_FORWARD))
+                vDSP_zvmags(&split, 1, &power, 1, half)
+            }
+        }
+        return ranges.map { range in
+            var most: Float = 0
+            for bin in range { most = max(most, power[bin]) }
+            return most.squareRoot() / Float(Self.size / 2)
+        }
+    }
+}
+
+/** What a tap listens for: the bass's level, or the bands of all the sound. */
+enum Ear {
+    case bass((Float) -> Void)
+    case bands(([Float]) -> Void)
+}
+
+/**
  * Listens to a song's bass for the full player's cover (web `lib/membrane.ts`): an audio tap that
  * only reads what plays (a one-pole lowpass at 150 Hz, then the RMS ~60 times a second) and never
  * changes it. The same code is in the Apple TV app (`apps/appletv/modules/bass-tap`): keep both alike.
  * shortcut: AVPlayer gives a tap nothing for HLS (converted songs), so those don't move the cover; hearing them would need decoding the stream ourselves.
  */
 final class BassTap {
-    private let heard: (Float) -> Void
+    private let ear: Ear
+    private var sound: SoundBands?
     private var float = false
     private var coefficient: Float = 0
     private var window = 1
@@ -592,11 +665,11 @@ final class BassTap {
     private var sum: Float = 0
     private var count = 0
 
-    private init(heard: @escaping (Float) -> Void) { self.heard = heard }
+    private init(ear: Ear) { self.ear = ear }
 
-    /** An audio mix that taps `track`, for its item's `audioMix`; nil if the tap can't be made. `heard` runs on the main thread. */
-    static func mix(for track: AVAssetTrack, heard: @escaping (Float) -> Void) -> AVAudioMix? {
-        let listener = Unmanaged.passRetained(BassTap(heard: heard))
+    /** An audio mix that taps `track`, for its item's `audioMix`; nil if the tap can't be made. The `ear` is told on the main thread. */
+    static func mix(for track: AVAssetTrack, ear: Ear) -> AVAudioMix? {
+        let listener = Unmanaged.passRetained(BassTap(ear: ear))
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: listener.toOpaque(),
@@ -629,6 +702,7 @@ final class BassTap {
         let rate = Float(max(format.mSampleRate, 8000))
         coefficient = 1 - exp(-2 * .pi * 150 / rate)
         window = max(1, Int(rate / 60))
+        if case .bands = ear { sound = SoundBands(rate: rate) }
     }
 
     private func listen(_ list: UnsafeMutablePointer<AudioBufferList>, _ frames: Int) {
@@ -637,6 +711,13 @@ final class BassTap {
         // The first channel is enough for the bass; interleaved or not.
         let step = max(1, Int(buffer.mNumberChannels))
         let samples = min(frames * step, Int(buffer.mDataByteSize) / MemoryLayout<Float>.size)
+        if case .bands(let heard) = ear {
+            for i in stride(from: 0, to: samples, by: step) {
+                if let bands = sound?.hear(data[i]) { DispatchQueue.main.async { heard(bands) } }
+            }
+            return
+        }
+        guard case .bass(let heard) = ear else { return }
         for i in stride(from: 0, to: samples, by: step) {
             low += coefficient * (data[i] - low)
             sum += low * low
@@ -645,7 +726,6 @@ final class BassTap {
                 let level = (sum / Float(count)).squareRoot()
                 sum = 0
                 count = 0
-                let heard = self.heard
                 DispatchQueue.main.async { heard(level) }
             }
         }
@@ -690,16 +770,16 @@ final class Song {
     /** Which `listen` call is current: a tap still being made for an older one is dropped. */
     private var listening = 0
 
-    /** Taps the song's bass for `heard` (nil: stops). Nothing changes in what plays. */
-    func listen(_ heard: ((Float) -> Void)?) {
+    /** Taps the song for `ear` (nil: stops). Nothing changes in what plays. */
+    func listen(_ ear: Ear?) {
         listening += 1
         let asked = listening
         guard let item = player.currentItem else { return }
-        guard let heard else { return item.audioMix = nil }
+        guard let ear else { return item.audioMix = nil }
         Task { @MainActor [weak self] in
             // An HLS stream has no tracks here: nothing to tap.
             guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first, let self, self.listening == asked, self.player.currentItem === item else { return }
-            item.audioMix = BassTap.mix(for: track, heard: heard)
+            item.audioMix = BassTap.mix(for: track, ear: ear)
         }
     }
 
@@ -800,7 +880,7 @@ final class Song {
 class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NativeAudioPlugin"
     let jsName = "NativeAudio"
-    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop", "startBass", "stopBass"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop", "startBass", "stopBass", "startSpectrum", "stopSpectrum"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var songs: [Int: Song] = [:]
     /** The last song asked to play: what the lock screen's Play and Pause act on. */
@@ -844,37 +924,49 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             self.songs[id]?.release()
             self.songs[id] = Song(id: id, load: load, turn: turn, url: source, muted: muted) { [weak self] song, type, facts in self?.heard(song, type, facts) }
             // The song listened to loaded again (another song in its element): heard from the start.
-            if id == self.bassOf { self.songs[id]?.listen(self.bassHeard(id)) }
+            if let heard = self.heard, heard.id == id { self.songs[id]?.listen(self.ear(id, heard.hearing)) }
             call.resolve()
         }
     }
 
-    // ---------- the bass, for the full player's cover ----------
+    // ---------- the bass or the whole sound, for the full player's cover ----------
 
-    /** The song whose bass the page listens to (one at a time). */
-    private var bassOf: Int?
+    private enum Hearing { case bass, spectrum }
+    /** The song the page listens to, and for what (one at a time). */
+    private var heard: (id: Int, hearing: Hearing)?
 
-    private func bassHeard(_ id: Int) -> (Float) -> Void {
-        { [weak self] level in self?.notifyListeners("bass", data: ["id": id, "level": level]) }
+    private func ear(_ id: Int, _ hearing: Hearing) -> Ear {
+        switch hearing {
+        case .bass: return .bass { [weak self] level in self?.notifyListeners("bass", data: ["id": id, "level": level]) }
+        case .spectrum: return .bands { [weak self] levels in self?.notifyListeners("spectrum", data: ["id": id, "levels": levels]) }
+        }
     }
 
-    @objc func startBass(_ call: CAPPluginCall) {
+    private func start(_ hearing: Hearing, _ call: CAPPluginCall) {
         guard let id = call.getInt("id") else { return call.reject("an id is needed") }
         DispatchQueue.main.async {
-            if let was = self.bassOf, was != id { self.songs[was]?.listen(nil) }
-            self.bassOf = id
-            self.songs[id]?.listen(self.bassHeard(id))
+            if let was = self.heard, was.id != id { self.songs[was.id]?.listen(nil) }
+            self.heard = (id, hearing)
+            self.songs[id]?.listen(self.ear(id, hearing))
             call.resolve()
         }
     }
 
-    @objc func stopBass(_ call: CAPPluginCall) {
+    private func stop(_ hearing: Hearing, _ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            if let id = self.bassOf { self.songs[id]?.listen(nil) }
-            self.bassOf = nil
+            // Asked for the other one since: that goes on.
+            if let heard = self.heard, heard.hearing == hearing {
+                self.songs[heard.id]?.listen(nil)
+                self.heard = nil
+            }
             call.resolve()
         }
     }
+
+    @objc func startBass(_ call: CAPPluginCall) { start(.bass, call) }
+    @objc func stopBass(_ call: CAPPluginCall) { stop(.bass, call) }
+    @objc func startSpectrum(_ call: CAPPluginCall) { start(.spectrum, call) }
+    @objc func stopSpectrum(_ call: CAPPluginCall) { stop(.spectrum, call) }
 
     @objc func play(_ call: CAPPluginCall) { on(call) { self.start($0) } }
     @objc func pause(_ call: CAPPluginCall) { on(call) { $0.pause(); self.rest() } }
@@ -901,7 +993,7 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.songs.values.forEach { $0.release() }
             self.songs = [:]
-            self.bassOf = nil
+            self.heard = nil
             self.clearControls()
             call.resolve()
         }

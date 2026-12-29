@@ -1,5 +1,5 @@
 import { FRAME_SETTLE_MS, formatDuration, framePath, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useImageSrc } from '@/lib/image'
 
 type Props = {
@@ -11,6 +11,8 @@ type Props = {
   /** The file whose frames to preview, and its server (none for a downloaded copy). */
   fileId?: number
   server?: string
+  /** Something else draws the bar's played part (the full player's spectrum line): told where the handle is (0 to 1), at each change. */
+  onHandle?: (fraction: number) => void
 }
 
 /** Width of the preview frame in CSS pixels; the bubble is that wide with it. */
@@ -51,7 +53,7 @@ function Preview({ path, server }: { path: string | null; server?: string }) {
 }
 
 /** The position slider: what is loaded behind the handle, and the time under the pointer or at the handle while focused. */
-export default function Scrubber({ position, duration, buffered, onSeek, fileId, server }: Props) {
+export default function Scrubber({ position, duration, buffered, onSeek, fileId, server, onHandle }: Props) {
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
@@ -97,17 +99,20 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
     }
   }, [])
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
+  const played = fraction(value)
+  useLayoutEffect(() => onHandle?.(played), [onHandle, played])
   const tip = hover ?? (focused || scrubbing != null ? value : null)
   const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
   const half = fileId != null ? PREVIEW / 2 + 4 : TIP_HALF
 
   return (
     <div className="relative flex h-6 items-center">
-      <div className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20">
+      {/* What is drawn elsewhere, up to the handle's middle, stays clear: this would pale it. */}
+      <div className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20" style={onHandle && { clipPath: `inset(0 0 0 calc(8px + (100% - 16px) * ${played}))` }}>
         {buffered.map((range) => (
           <div key={range.start} className="absolute inset-y-0 bg-white/35" style={{ left: `${range.start * 100}%`, width: `${(range.end - range.start) * 100}%` }} />
         ))}
-        <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${fraction(value) * 100}%` }} />
+        {!onHandle && <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${played * 100}%` }} />}
       </div>
       {tip != null && duration > 0 && (
         <span

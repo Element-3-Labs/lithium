@@ -39,9 +39,13 @@ export type AudioPort = Pick<AndroidSessionPlugin, 'update' | 'stop'> & {
   /** Starts sending song `id`'s bass (`bass` events), from its next load on too; one song at a time. */
   startBass(options: { id: number }): Promise<void>
   stopBass(): Promise<void>
+  /** The same for all of its sound, as bands (`spectrum` events, core `spectrum.ts`). An older app has neither. */
+  startSpectrum(options: { id: number }): Promise<void>
+  stopSpectrum(): Promise<void>
   addListener: AndroidSessionPlugin['addListener'] &
     ((event: 'audio', listener: (event: AudioEvent) => void) => Promise<PluginListenerHandle>) &
-    ((event: 'bass', listener: (event: { id: number; level: number }) => void) => Promise<PluginListenerHandle>)
+    ((event: 'bass', listener: (event: { id: number; level: number }) => void) => Promise<PluginListenerHandle>) &
+    ((event: 'spectrum', listener: (event: { id: number; levels: number[] }) => void) => Promise<PluginListenerHandle>)
 }
 
 /** The app's own audio, in the iPhone and iPad app only. */
@@ -54,11 +58,14 @@ let last = 0
 const ids = new WeakMap<HTMLMediaElement, number>()
 /** The bass of the song listened to (see `nativeBass`), and when it came. */
 let bass = { id: 0, level: 0, at: 0 }
+/** The same for its bands (see `nativeSound`). */
+let sound: { id: number; levels: number[]; at: number } = { id: 0, levels: [], at: 0 }
 
 if (nativeAudio) {
   void nativeAudio.reset()
   void nativeAudio.addListener('audio', (event) => listeners.get(event.id)?.(event))
   void nativeAudio.addListener('bass', ({ id, level }) => void (bass = { id, level, at: performance.now() }))
+  void nativeAudio.addListener('spectrum', ({ id, levels }) => void (sound = { id, levels, at: performance.now() }))
 }
 
 /**
@@ -74,6 +81,16 @@ export function nativeBass(element: HTMLMediaElement, port = nativeAudio): { lev
     // Stale after a quarter of a second (paused, or a song the tap can't hear).
     level: () => (bass.id === id && performance.now() - bass.at < 250 ? bass.level : null),
     stop: () => void port.stopBass().catch(() => {}),
+  }
+}
+/** The same for all of its sound, as bands. An older app says none: the line then has its calm wave. */
+export function nativeSound(element: HTMLMediaElement, port = nativeAudio): { bands: () => number[] | null; stop: () => void } | null {
+  const id = ids.get(element)
+  if (!port || !id || !canHearNative(element)) return null
+  void port.startSpectrum({ id }).catch(() => {})
+  return {
+    bands: () => (sound.id === id && performance.now() - sound.at < 250 ? sound.levels : null),
+    stop: () => void port.stopSpectrum().catch(() => {}),
   }
 }
 /** Whether the app can hear `element`'s bass (it plays it, not as HLS). */

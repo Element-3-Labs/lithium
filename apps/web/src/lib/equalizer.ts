@@ -1,4 +1,4 @@
-import { BANDS, type Curve, curveFor, type Equalizer, isFlat, OFF, unwrap } from '@lithium/core'
+import { BANDS, type Curve, curveFor, type Equalizer, isFlat, OFF, spectrumBands, unwrap } from '@lithium/core'
 import { api } from '@/lib/servers'
 import { createStore } from '@/lib/store'
 import { synced } from '@/lib/userSync'
@@ -56,8 +56,9 @@ export function setEqualizer(server: string, eq: Equalizer, onError?: (e: Error)
 /**
  * `level`: the volume, last: an element routed through Web Audio ignores its own `volume` in WebKit.
  * `bass`: a branch off the filters that only listens (the full player's cover), never heard.
+ * `sound`: another, of all of it (the full player's spectrum).
  */
-type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode; bass?: AnalyserNode }
+type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode; bass?: AnalyserNode; sound?: AnalyserNode }
 let context: AudioContext | null = null
 const chains = new WeakMap<HTMLMediaElement, Chain>()
 
@@ -178,6 +179,29 @@ export function bassLevel(element: HTMLMediaElement): number | null {
   let sum = 0
   for (const sample of samples) sum += sample * sample
   return Math.sqrt(sum / samples.length)
+}
+
+/** Starts listening to all of `element`'s sound for the full player's spectrum, as `listenBass` does to its bass. */
+export function listenSound(element: HTMLMediaElement): boolean {
+  const chain = route(element)
+  if (!chain) return false
+  if (!chain.sound) {
+    chain.sound = context!.createAnalyser()
+    // Fine enough to tell the bass's bands apart; the line does its own smoothing.
+    chain.sound.fftSize = 4096
+    chain.sound.smoothingTimeConstant = 0
+    chain.filters.at(-1)!.connect(chain.sound)
+  }
+  return true
+}
+
+const bins = new Float32Array(2048)
+/** The bands of what plays in `element` now (core `spectrumBands`); null when nothing listens to it. */
+export function soundBands(element: HTMLMediaElement): number[] | null {
+  const sound = chains.get(element)?.sound
+  if (!sound) return null
+  sound.getFloatFrequencyData(bins)
+  return spectrumBands(bins, sound.context.sampleRate)
 }
 
 /**

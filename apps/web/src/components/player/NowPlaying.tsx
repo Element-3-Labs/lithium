@@ -1,12 +1,13 @@
 import { animationHas, createMembrane, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { AudioLines, ChevronDown, ChevronUp, Info, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
+import { AudioLines, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import { BouncingMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
 import Scrubber from '@/components/player/Scrubber'
+import SpectrumLine from '@/components/player/SpectrumLine'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -15,6 +16,7 @@ import { type Art, type CoverChange, coverSlid, keyed, pictureOf, useArrival, us
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
+import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
@@ -77,8 +79,10 @@ export default function NowPlaying(props: NowPlayingProps) {
   }, [open])
   const onFail = (cover: Picked) => setFailed((was) => (was.has(pictureOf(cover)) ? was : new Set(was).add(pictureOf(cover))))
   const animation = coverAnimation.use()
+  const glow = coverGlow.use()
+  const reactsOn = membrane.use()
   /** Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at all: the mark takes its place, the same from song to song. So does all music when that's the animation chosen. */
-  const own = <T extends Picked>(cover: T): T => (animation === 'covers' && hasCover(cover.poster) && !failed.has(pictureOf(cover)) ? cover : { ...cover, poster: null })
+  const own = <T extends Picked>(cover: T): T => (animation !== 'dvd' && hasCover(cover.poster) && !failed.has(pictureOf(cover)) ? cover : { ...cover, poster: null })
   const coverAt = (index: number | null): Picked => (q && index != null && q.items[index] ? own({ server: q.items[index].server, poster: entryPoster(q.items[index]) }) : {})
   // The other app says only where it is in its queue: the covers either side are its neighbours.
   const previousAt = props.remote ? props.remote.index - 1 : local && previousIndex(local)
@@ -88,7 +92,11 @@ export default function NowPlaying(props: NowPlayingProps) {
   // Dragged there, the new cover is already in the middle.
   const slide = change && !change.slid ? change : null
   const showsLyrics = panel === 'lyrics' && props.itemId != null
-  const { moving, arrived } = useArrival(change, art, slide && !showsLyrics ? ['cover', 'backdrop'] : ['backdrop'])
+  /** What the cover's square shows. */
+  const shows: CoverAnimation = animation === 'spectrum' ? 'spectrum' : art.poster ? 'covers' : 'dvd'
+  const spectrum = shows === 'spectrum'
+  const room = useRef<HTMLDivElement>(null)
+  const { moving, arrived } = useArrival(change, art, slide && !showsLyrics && !spectrum ? ['cover', 'backdrop'] : ['backdrop'])
   // The logo's colours, not the page's under the player, nor the album's.
   const logo = usePlayerLogo(server)
   useArtworkTheme(open && !art.poster ? (logo?.colors ?? OWN_COLORS) : undefined, true)
@@ -101,7 +109,7 @@ export default function NowPlaying(props: NowPlayingProps) {
     delete element.dataset.sliding
   }, [song])
   // The options are those of the animation on screen: the logo in a missing cover's place has the logo's.
-  const reacts = animationHas(art.poster ? 'covers' : 'dvd', 'react') && !!props.audio && canHearBass(props.audio)
+  const reacts = animationHas(shows, 'react') && !!props.audio && canHearBass(props.audio)
   const heard = reacts ? props.audio! : null
   const covers = keyed([
     { ...art, role: 'now' as const },
@@ -111,6 +119,42 @@ export default function NowPlaying(props: NowPlayingProps) {
   ])
   // Taken away for a while: the control that had focus gets it back.
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
+
+  const square = showsLyrics ? (
+    // The lyrics take the cover's place while open, and its square: nothing around them moves.
+    <div data-lyrics className={cn(spectrum ? 'spectrum-room' : SQUARE, 'rounded-xl bg-surface/70 backdrop-blur')}>
+      <div className="absolute inset-3">
+        {lyrics ? (
+          <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
+        ) : (
+          <p role="status" className="flex h-full items-center justify-center text-center text-lg text-balance text-muted-foreground">
+            {lyricsNote(lyricsStatus)}
+          </p>
+        )}
+      </div>
+    </div>
+  ) : spectrum ? (
+    // Nothing in it: the seekbar's line passes there. A sideways swipe still skips.
+    <div ref={room} data-drag="cover" className="spectrum-room group/cover touch-none">
+      <div ref={strip} className="absolute inset-0" />
+      <AnimationMenu />
+      <OptionSwitch name="glow" label="Glow" icon={Zap} on={glow} onChange={setCoverGlow} />
+    </div>
+  ) : (
+    <div data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
+      <div ref={strip} className="group/strip absolute inset-0">
+        <Membrane audio={art.poster ? heard : null} playing={!paused}>
+          {covers.map(({ key, role, ...cover }) => (
+            <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
+              {!cover.poster && <BouncingMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
+            </Cover>
+          ))}
+        </Membrane>
+      </div>
+      <AnimationMenu />
+      {reacts && <OptionSwitch name="membrane" label="React to the music" icon={AudioLines} on={reactsOn} onChange={setMembrane} />}
+    </div>
+  )
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(value) => !value && closeNowPlaying()}>
@@ -130,9 +174,11 @@ export default function NowPlaying(props: NowPlayingProps) {
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
           <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />
-          <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
+            // The seekbar in the very middle: as much above as below, and the top row out of the way.
+            spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
-            <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
+            <div data-tauri-drag-region data-drag className={cn('flex touch-none items-center justify-between gap-2', spectrum && 'spectrum-top')}>
               <Button variant="ghost" size="icon" aria-label="Close the player" title="Close the player (the music goes on)" data-np="close" onClick={closeNowPlaying}>
                 <ChevronDown className="size-6" />
               </Button>
@@ -141,36 +187,11 @@ export default function NowPlaying(props: NowPlayingProps) {
                 <Square className="size-3.5 fill-current" aria-hidden /> Stop
               </Button>
             </div>
-            <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3">
-              {showsLyrics ? (
-                // The lyrics take the cover's place while open, and its square: nothing around them moves.
-                <div data-lyrics className={cn(SQUARE, 'rounded-xl bg-surface/70 backdrop-blur')}>
-                  <div className="absolute inset-3">
-                    {lyrics ? (
-                      <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
-                    ) : (
-                      <p role="status" className="flex h-full items-center justify-center text-center text-lg text-balance text-muted-foreground">
-                        {lyricsNote(lyricsStatus)}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
-                  <div ref={strip} className="group/strip absolute inset-0">
-                    <Membrane audio={art.poster ? heard : null} playing={!paused}>
-                      {covers.map(({ key, role, ...cover }) => (
-                        <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
-                          {!cover.poster && <BouncingMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
-                        </Cover>
-                      ))}
-                    </Membrane>
-                  </div>
-                  <AnimationMenu />
-                  {reacts && <MembraneSwitch />}
-                </div>
-              )}
-              <div className="flex min-w-0 flex-col gap-5 short:gap-3">
+            <div className={spectrum ? 'spectrum-grid' : 'grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3'}>
+              {!spectrum && square}
+              <div className={spectrum ? 'contents' : 'flex min-w-0 flex-col gap-5 short:gap-3'}>
+                <div className={spectrum ? 'flex min-h-0 min-w-0 flex-col justify-end gap-4 pb-3 short:gap-2 short:pb-1' : 'contents'}>
+                {spectrum && square}
                 <div data-drag className="min-w-0 touch-none">
                   <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{title}</DialogPrimitive.Title>
                   {props.links?.length ? (
@@ -189,20 +210,26 @@ export default function NowPlaying(props: NowPlayingProps) {
                     props.subtitle && <p className="mt-1 text-lg text-muted-foreground short:text-base">{props.subtitle}</p>
                   )}
                 </div>
+                </div>
                 {props.error ? (
                   <p className="flex flex-wrap items-center gap-3 text-sm" role="alert">
                     {props.error}
                   </p>
                 ) : (
                   // Taller than it looks, for fingers.
-                  <div className="flex flex-col gap-1 py-2 text-sm text-muted-foreground tabular-nums">
-                    <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
-                    <div className="flex justify-between">
+                  <div className={cn('flex flex-col gap-1 text-sm text-muted-foreground tabular-nums', spectrum ? 'relative' : 'py-2')}>
+                    {spectrum ? (
+                      <SpectrumLine position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} playing={open && !paused} audio={props.audio} song={song} room={room} taken={showsLyrics} />
+                    ) : (
+                      <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
+                    )}
+                    <div className={cn('flex justify-between', spectrum && 'absolute inset-x-0 top-full')}>
                       <span>{formatDuration(position)}</span>
                       <span>{formatDuration(duration)}</span>
                     </div>
                   </div>
                 )}
+                <div className={spectrum ? 'flex min-w-0 flex-col gap-5 pt-9 pb-6 short:gap-2 short:pt-6' : 'contents'}>
                 <div className="flex items-center justify-center gap-4 md:justify-start">
                   <Button variant="ghost" size="icon" className="size-12" aria-label="Previous track" data-np="previous" disabled={!props.onPrevious} onClick={props.onPrevious}>
                     <SkipBack className="size-6 fill-current" />
@@ -243,6 +270,7 @@ export default function NowPlaying(props: NowPlayingProps) {
                     {props.details}
                   </div>
                 )}
+                </div>
               </div>
             </div>
           </div>
@@ -372,18 +400,29 @@ const SQUARE = 'relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dv
 /** A pill over the cover's bottom corner: shown on hover or focus (always on a touch screen), and while its menu is open. */
 const PILL = 'absolute bottom-3 flex cursor-pointer items-center gap-2 rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition-opacity duration-200 group-hover/cover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
 
+/** An animation was just picked: its menu, drawn anew with what it chose, takes the focus back. */
+let picked = false
+
 /** What shows in the cover's square, chosen at its bottom left. */
 function AnimationMenu() {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (picked) button.current?.focus()
+  }, [])
   const chosen = coverAnimation.use()
   const label = COVER_ANIMATIONS.find((a) => a.id === chosen)!.label
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm')}>
+      <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm')}>
         {label}
         <ChevronUp className="size-4" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="z-[60]">
-        <DropdownMenuRadioGroup value={chosen} onValueChange={(id) => setCoverAnimation(id as CoverAnimation)}>
+        <DropdownMenuRadioGroup value={chosen} onValueChange={(id) => {
+          picked = true
+          setTimeout(() => (picked = false), 200)
+          setCoverAnimation(id as CoverAnimation)
+        }}>
           {COVER_ANIMATIONS.map(({ id, label }) => (
             <DropdownMenuRadioItem key={id} value={id}>
               {label}
@@ -395,17 +434,13 @@ function AnimationMenu() {
   )
 }
 
-/** "React to the music", at the cover's bottom right: shown on hover or focus (always on a touch screen). */
-function MembraneSwitch() {
-  const on = membrane.use()
+/** The option of what shows ("React to the music", "Glow"), at the cover's bottom right: shown on hover or focus (always on a touch screen). */
+function OptionSwitch({ name, label, icon: Icon, on, onChange }: { name: string; label: string; icon: LucideIcon; on: boolean; onChange: (on: boolean) => void }) {
   return (
-    <label
-      className={cn(PILL, 'right-3 py-1.5 pr-1.5 pl-2.5')}
-      title="React to the music"
-    >
-      <AudioLines className="size-4" aria-hidden />
+    <label className={cn(PILL, 'right-3 py-1.5 pr-1.5 pl-2.5')} title={label}>
+      <Icon className="size-4" aria-hidden />
       {/* Over any artwork: a light track and a white thumb read on the dark pill, off as well as on. */}
-      <Switch data-np="membrane" aria-label="React to the music" checked={on} onCheckedChange={setMembrane} className="data-[state=unchecked]:bg-white/30! [&_[data-slot=switch-thumb]]:bg-white!" />
+      <Switch data-np={name} aria-label={label} checked={on} onCheckedChange={onChange} className="data-[state=unchecked]:bg-white/30! [&_[data-slot=switch-thumb]]:bg-white!" />
     </label>
   )
 }

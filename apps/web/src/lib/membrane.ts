@@ -1,6 +1,6 @@
 import { appleMobile } from './capabilities'
-import { attached, bassLevel, listenBass } from './equalizer'
-import { canHearNative, nativeAudio, nativeBass } from './nativeAudio'
+import { attached, bassLevel, listenBass, listenSound, soundBands } from './equalizer'
+import { canHearNative, nativeAudio, nativeBass, nativeSound } from './nativeAudio'
 import { createStore } from './store'
 
 /** The full player's cover moving with the bass ("React to the music"): off unless turned on on this device. */
@@ -36,4 +36,11 @@ export function hearBass(element: HTMLMediaElement): { level: () => number | nul
   if (nativeAudio) return nativeBass(element)
   // The Web Audio branch stays once built (an element stays routed): reading it is what costs.
   return listenBass(element) ? { level: () => bassLevel(element), stop: () => {} } : null
+}
+
+/** Listens to all of `element`'s sound, for the spectrum: its bands now (null: none come), until `stop`. Null where it can't be heard. */
+export function hearSpectrum(element: HTMLMediaElement): { bands: () => number[] | null; stop: () => void } | null {
+  if (!canHearBass(element)) return null
+  if (nativeAudio) return nativeSound(element)
+  return listenSound(element) ? { bands: () => soundBands(element), stop: () => {} } : null
 }
