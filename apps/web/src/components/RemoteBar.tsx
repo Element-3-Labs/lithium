@@ -40,6 +40,12 @@ export default function RemoteBar() {
   if (!app) return null
 
   const send = (body: AppCommand) => tell(command(app.id, body))
+  /** Plays another song of its queue; over once it answered, its new state drawn. */
+  const jumpThere = async (index: number) => {
+    const answer = command(app.id, { type: 'player', command: 'jump', index })
+    tell(answer)
+    await answer.catch(() => {})
+  }
   const volume = level ?? playing?.volume ?? 1
   const changeVolume = (value: number) => {
     setLevel(value)
@@ -114,7 +120,7 @@ export default function RemoteBar() {
     <>
       <MusicBar {...bar} onExpand={playing ? openNowPlaying : undefined} />
       {/* shortcut: no song facts (format, equalizer): they describe how it plays there, which the report doesn't say. */}
-      <NowPlaying {...bar} itemId={entry?.item.id} remote={remoteQueue ?? { items: [], index: 0 }} />
+      <NowPlaying {...bar} itemId={entry?.item.id} remote={{ ...(remoteQueue ?? { items: [], index: 0 }), onJump: jumpThere }} />
     </>
   )
 }

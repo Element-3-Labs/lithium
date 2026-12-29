@@ -66,6 +66,8 @@ export const COVER_ANIMATIONS = [
   { id: 'covers', label: 'Covers', options: ['react'] },
   /** The bouncing logo, always. */
   { id: 'dvd', label: 'DVD-like logo', options: ['react'] },
+  /** The queue as a list, the playing song large. */
+  { id: 'queue', label: 'Queue', options: [] },
 ] as const satisfies readonly { id: string; label: string; options: readonly AnimationOption[] }[]
 export type CoverAnimation = (typeof COVER_ANIMATIONS)[number]['id']
 /** The choice kept on a device; the default for none, or one this version doesn't know. */

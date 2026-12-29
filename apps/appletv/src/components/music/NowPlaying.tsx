@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
+import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, type CoverAnimation, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
 import { flatten, motion } from '@lithium/tokens'
 import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
 import { router } from 'expo-router'
@@ -21,6 +21,7 @@ import { nowPlaying, queue, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { BouncingMark, Smoke, useFlashes, usePlayerLogo } from './NoCover'
+import { QueueCover } from './QueueCover'
 import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
 
 type Lyrics = Schemas['Lyrics']
@@ -94,9 +95,11 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   // all: the mark takes its place, the same from song to song (web NowPlaying). So does all music when that's the animation chosen.
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const onFail = (path: string) => setFailed((was) => new Set(was).add(path))
-  const poster = animation === 'covers' && hasCover(props.poster) && !failed.has(props.poster) ? props.poster : null
+  const poster = animation !== 'dvd' && hasCover(props.poster) && !failed.has(props.poster) ? props.poster : null
+  const state = queue.use()
+  const shows: CoverAnimation = animation === 'queue' && state ? 'queue' : poster ? 'covers' : 'dvd'
   // A converted song (HLS) can't be tapped: no switch, as on the web.
-  const hearable = animationHas(poster ? 'covers' : 'dvd', 'react') && canHearBass && !props.converted
+  const hearable = animationHas(shows, 'react') && canHearBass && !props.converted
   const flashes = useFlashes()
   const logo = usePlayerLogo()
   const close = () => nowPlaying.set(false)
@@ -131,6 +134,12 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
                     {lyricsNote(lyricsStatus)}
                   </Text>
                 )}
+              </View>
+            ) : shows === 'queue' ? (
+              // The choice has its own strip under the list, clear of the songs (web NowPlaying).
+              <View style={{ width: cover, height: cover, overflow: 'hidden', borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), paddingTop: space[2] }}>
+                <QueueCover items={state!.items} index={state!.index} height={cover - space[2] - px(56)} paused={paused} onToggle={props.onToggle} />
+                <AnimationButton onPress={() => setAnimationMenu(true)} />
               </View>
             ) : (
               <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} url={props.url} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />

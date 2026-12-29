@@ -1,21 +1,20 @@
 import { useSmoothScroll } from '@/lib/smoothScroll'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { formatDuration } from '@lithium/core'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, Info, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, Info, ListChecks, ListMusic, Play, Trash2, X } from 'lucide-react'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
 import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
-import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
+import { EntryFace, placesOf } from '@/components/QueueEntry'
+import { QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
 import { CrossfadeButton } from '@/components/settings/DeviceControls'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { useDragToClose } from '@/hooks/useSwipe'
-import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
 import { askPlaylist } from '@/lib/playlists'
-import { clearUpcoming, type Entry, entryLine, entryPoster, jump, move, playFrom, queue, queueHeadings, queuePanel, remove } from '@/lib/queue'
+import { clearUpcoming, type Entry, entryLine, jump, move, playFrom, queue, queueHeadings, queuePanel, remove } from '@/lib/queue'
 import { type AppCommand, refOf } from '@/lib/agentControl'
 import { command, controlling, tell, useControlled, useRemoteQueue } from '@/lib/remote'
 import { isTv } from '@/lib/tv'
@@ -102,22 +101,13 @@ export default function QueuePanel() {
     edit.playFrom(index)
     setSaid(index ? `Playing ${entry.item.title}; the ones before it were removed.` : `Playing ${entry.item.title}.`)
   }
-  const go = (id: number | null | undefined, server: string) => () => {
-    queuePanel.set(false)
-    navigate(`/title/s-${server}-${id}`)
-  }
   const actionsOf = (entry: Entry, index: number): MenuAction[] => [
     { label: 'Play from here', icon: Play, onSelect: () => playHere(entry, index) },
     ...(held ? [] : [{ label: 'Play, keeping the ones before', icon: Play, onSelect: () => edit.jump(index) }]),
     { label: 'Move up', icon: ArrowUp, onSelect: () => shift(entry, index, -1), group: true },
     { label: 'Move down', icon: ArrowDown, onSelect: () => shift(entry, index, 1) },
     { label: 'Remove', icon: Trash2, onSelect: () => dropOne(entry, index) },
-    ...(entry.preview
-      ? [{ label: 'Go to album', icon: Disc3, onSelect: () => (queuePanel.set(false), navigate(`/title/${entry.preview!.ref}`)), group: true }]
-      : entry.albumId
-        ? [{ label: 'Go to album', icon: Disc3, onSelect: go(entry.albumId, entry.server), group: true }]
-        : []),
-    ...(entry.artistId ? [{ label: 'Go to artist', icon: MicVocal, onSelect: go(entry.artistId, entry.server) }] : []),
+    ...placesOf(entry, (to) => (queuePanel.set(false), navigate(to))),
     // A preview from the catalog has no file of its own.
     ...(entry.preview ? [] : [{ label: 'Media info', icon: Info, onSelect: () => showMediaInfo(entry.server, entry.item.id), group: true }]),
   ]
@@ -207,8 +197,6 @@ export default function QueuePanel() {
           className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
           {items.slice(0, shown).map((entry, index) => {
             const now = index === state?.index
-            const poster = entryPoster(entry)
-            const length = entry.item.length ?? 0
             const floating = drag?.key === entry.key
             // Where the dragged row would land: a gap of its height, before this row or after the last.
             const at = gapAt(entry.key, index, items.length)
@@ -263,17 +251,7 @@ export default function QueuePanel() {
                     onKeyDown={onKey(entry, index)}
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md p-1.5 pr-3 text-left outline-none focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]"
                   >
-                    <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-                      {poster && <ServerImg server={entry.server} src={poster} width={48} alt="" className="size-full object-cover" />}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-2">
-                        <span className={cn('truncate font-medium', now && 'text-primary')}>{entry.item.title}</span>
-                        {entry.preview && <PreviewTag />}
-                      </span>
-                      {entryLine(entry) && <span className="block truncate text-sm text-muted-foreground">{entryLine(entry)}</span>}
-                    </span>
-                    {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
+                    <EntryFace entry={entry} now={now} />
                   </button>
                 </ItemContextMenu>
                 {tv && (
