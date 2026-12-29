@@ -87,6 +87,7 @@ describe('a song played by the app', () => {
 
   it('listens to all of a song’s sound while asked, not an HLS one', async () => {
     element.src = '/a.mp3'
+    await tick()
     const hearing = nativeSound(element)!
     expect(sent).toContain('startSpectrum {"id":1}')
     expect(hearing.bands()).toBeNull()
