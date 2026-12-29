@@ -114,7 +114,13 @@ function writeJson(path, value) {
 
 /** The jobs waiting in `dir`; the files of processes that are gone are deleted. */
 function waitingIn(dir) {
-  return readdirSync(dir).filter((f) => f.endsWith('.json')).flatMap((f) => {
+  const files = readdirSync(dir)
+  // What writeJson left when it was killed before its rename.
+  for (const f of files) {
+    const pid = /\.json\.(\d+)$/.exec(f)?.[1]
+    if (pid && !alive(Number(pid))) rmSync(join(dir, f), { force: true })
+  }
+  return files.filter((f) => f.endsWith('.json')).flatMap((f) => {
     const job = readJson(join(dir, f))
     if (job && alive(job.pid)) return [job]
     if (job) rmSync(join(dir, f), { force: true })

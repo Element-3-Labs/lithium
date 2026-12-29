@@ -135,6 +135,8 @@ test('a short job passes a long one that came first; one killed while it waits b
   while (!readdirSync(join(process.env.LITHIUM_CACHE, 'queue/q')).some((f) => f.startsWith(`${killed.pid}-`))) await new Promise((ok) => setTimeout(ok, 20))
   killed.kill('SIGKILL')
   await new Promise((ok) => killed.once('exit', ok))
+  // Killed in the middle of writing its file.
+  writeFileSync(join(process.env.LITHIUM_CACHE, 'queue/q', `${killed.pid}-1.json.${killed.pid}`), '')
   const order = []
   const job = async (what, expected) => {
     const { release } = await takePlace('q', ['q-1'], { what, expected })
