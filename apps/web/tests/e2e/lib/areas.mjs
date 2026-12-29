@@ -157,6 +157,7 @@ export const AREAS = {
   // What the player and the layouts are made of, one feature each.
   'apps/web/src/lib/fader.ts': ['video-crossfade', 'instant-music', 'queue'], 'apps/web/src/lib/crossfade.ts': ['video-crossfade', 'instant-music', 'queue'],
   'apps/web/src/lib/equalizer.ts': ['equalizer', 'equalizer-iphone', 'volume-leveling', 'now-playing-membrane', 'music'],
+  'apps/web/src/lib/songDrums.ts': ['no-cover-player'],
   'apps/web/src/lib/membrane.ts': ['now-playing-membrane', 'iphone-membrane', 'now-playing'],
   'apps/web/src/lib/coverAnimation.ts': ['no-cover-player', 'now-playing'],
   'apps/web/src/lib/readAhead.ts': ['playback-direct', 'playback-converted', 'playback-audio', 'playback-stuck', 'iphone-video-read-ahead'],
@@ -211,7 +212,7 @@ export const AREAS = {
   'packages/core/src/index.ts': none,
   'packages/core/src/thumbhash.ts': ['thumbhash', 'smoke', 'appletv-parity'], 'packages/core/src/car.ts': ['car'], 'packages/core/src/channels.ts': notify, 'packages/core/src/equalizer.ts': ['equalizer', 'equalizer-iphone', 'appletv'], 'packages/core/src/feedback.ts': ['feedback'],
   'packages/core/src/commands/*': ['palette', 'palette-catalog', 'agents', 'voice', 'mcp-sign-in'], 'packages/core/src/assistant.ts': assistant, 'packages/core/src/discover/*': [...discover, 'appletv-parity'],
-  'packages/core/src/membrane.ts': ['now-playing-membrane', 'iphone-membrane'], 'packages/core/src/noCover.ts': ['no-cover-player'], 'packages/core/src/beat.ts': ['no-cover-player'], 'packages/core/src/parental.ts': ['parental-controls', 'profiles'], 'packages/core/src/invite.ts': ['users-roles'],
+  'packages/core/src/membrane.ts': ['now-playing-membrane', 'iphone-membrane'], 'packages/core/src/noCover.ts': ['no-cover-player'], 'packages/core/src/beat.ts': ['no-cover-player'], 'packages/core/src/drums.ts': ['no-cover-player'], 'packages/core/src/drumsNet.ts': ['no-cover-player'], 'packages/core/src/parental.ts': ['parental-controls', 'profiles'], 'packages/core/src/invite.ts': ['users-roles'],
   'packages/core/src/jumpBar.ts': ['library'], 'packages/core/src/librarySort.ts': ['library', 'scores'], 'packages/core/src/leveling.ts': ['volume-leveling'], 'packages/core/src/playlists.ts': ['playlists', 'later', 'appletv-parity'],
   'packages/core/src/searchFilters.ts': ['search-filters'], 'packages/core/src/searchSections.ts': ['search-people', 'search-filters'], 'packages/core/src/serverAbout.ts': ['overview', 'server-update'], 'packages/core/src/setup.ts': ['first-launch', 'setup-skip'],
   'packages/core/src/share.ts': ['share', 'share-links'], 'packages/core/src/sidebar.ts': ['sidebar', 'later'], 'packages/core/src/sonic.ts': ['sonic'], 'packages/core/src/sponsor.ts': ['sponsor', 'about'], 'packages/core/src/subtitleTiming.ts': ['subtitle-timing'],

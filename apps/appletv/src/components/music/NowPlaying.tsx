@@ -78,7 +78,7 @@ function lyricsNote(status: LyricsStatus): string {
  * behind everything at 35%, the cover large beside its names, the timeline and every control, Play
  * focused. "About this song" and "Lyrics" open under the controls. Menu or the chevron put it away.
  */
-export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'] | null; converted: boolean; itemId?: number; /** The preset it plays with, and its curve (null until known). */ equalizer: Choice | null; curve: Curve | null }) {
+export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'] | null; converted: boolean; /** The song's file, as it plays. */ url: string | null; itemId?: number; /** The preset it plays with, and its curve (null until known). */ equalizer: Choice | null; curve: Curve | null }) {
   const theme = useTheme()
   const { width, height } = useWindowDimensions()
   const [panel, setPanelHere] = useState(lastPanel)
@@ -133,7 +133,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
                 )}
               </View>
             ) : (
-              <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />
+              <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} url={props.url} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />
             )}
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>

@@ -13,7 +13,11 @@ public class BassTapModule: Module {
     Name("BassTap")
     Events("onBass")
     OnCreate {
-      BassPlayers.shared.heard = { [weak self] level in self?.sendEvent("onBass", ["level": level]) }
+      BassPlayers.shared.heard = { [weak self] level, place in self?.sendEvent("onBass", ["level": level, "place": place]) }
+    }
+    /** How much each 10 ms of the song at `url` sounds like a bass drum and like a snare, and how loud it is: see `SongReader`. */
+    AsyncFunction("read") { (url: URL, weights: Data, edges: [Int], layers: [[Int]]) async -> Data? in
+      await SongReader.read(url, DrumsNet(weights: weights, edges: edges, layers: layers))
     }
     OnStartObserving { DispatchQueue.main.async { BassPlayers.shared.listening = true } }
     OnStopObserving { DispatchQueue.main.async { BassPlayers.shared.listening = false } }
@@ -31,7 +35,8 @@ public class BassTapAppDelegate: ExpoAppDelegateSubscriber {
 /** react-native-video's players, and the song tapped while the page listens. Main thread only. */
 final class BassPlayers: RNVAVPlayerPlugin {
   static let shared = BassPlayers()
-  var heard: ((Float) -> Void)?
+  /** The level, and where the song is (s). */
+  var heard: ((Float, Double) -> Void)?
   var listening = false { didSet { if listening != oldValue { retap() } } }
 
   private var watches: [ObjectIdentifier: [NSKeyValueObservation]] = [:]
@@ -78,7 +83,9 @@ final class BassPlayers: RNVAVPlayerPlugin {
     Task { @MainActor [weak self] in
       // An HLS stream has no tracks here: nothing to tap.
       guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first, let self, self.asked == call, self.listening, self.current?.currentItem === item else { return }
-      item.audioMix = BassTap.mix(for: track) { [weak self] level in if self?.listening == true { self?.heard?(level) } }
+      item.audioMix = BassTap.mix(for: track) { [weak self, weak item] level in
+        if let self, let item, self.listening { self.heard?(level, item.currentTime().seconds) }
+      }
       self.tapped = item
     }
   }
@@ -86,7 +93,7 @@ final class BassPlayers: RNVAVPlayerPlugin {
 
 /**
  * An audio tap that only reads what plays (a one-pole lowpass at 150 Hz, then the RMS ~60 times a
- * second) and never changes it. The same code is in the iPhone app (`apps/ios/.../SceneDelegate.swift`):
+ * second) and never changes it. The same tap is in the iPhone app (`apps/ios/.../SceneDelegate.swift`):
  * keep both alike.
  * shortcut: AVPlayer gives a tap nothing for HLS (converted songs), so those don't move the cover; hearing them would need decoding the stream ourselves.
  */

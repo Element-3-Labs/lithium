@@ -1,52 +1,89 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Beat, BOUNCE, bounceAt, bounceStart, createBeatFinder, LITHIUM_MARK, markSize, paceToBeat, smokeColors, unwrap } from '@lithium/core'
+import { type Beat, BOUNCE, type Bounce, bounceAt, bounceStart, bounceToBeat, createBeatFinder, lightAt, lightPush, LITHIUM_MARK, markSize, smokeColors, unwrap, USUAL } from '@lithium/core'
 import { Image } from 'expo-image'
 import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, measure, type SharedValue, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
-import { hearBass, membrane } from '@/lib/membrane'
+import { hearBass, membrane, songDrums } from '@/lib/membrane'
 import { useSession } from '@/lib/session'
 
+/** The drums of the song playing, and what to add to `Date.now()` (s) to be on their clock. */
+interface Drums {
+  beat: SharedValue<Beat | null>
+  ahead: SharedValue<number>
+}
 /**
- * "React to the music" (web useBeat): the beat of the song playing, for the UI thread, while `on`; null without a clear one.
+ * "React to the music" (web useBeat): the drums of the song playing (`url`), for the UI thread, while
+ * `on`; null without any known. The song is read ahead for them; where it can't be, they're learned as it plays.
  */
-function useBeat(on: boolean, song: string): SharedValue<Beat | null> {
+function useBeat(on: boolean, song: string, url: string | null): Drums {
   const beat = useSharedValue<Beat | null>(null)
+  const ahead = useSharedValue(0)
   useEffect(() => {
     if (!on) return
     const finder = createBeatFinder()
     let said: Beat | null = null
-    const stop = hearBass((level) => {
-      finder.hear(level, Date.now() / 1000)
-      const now = finder.beat()
-      if (now !== said) beat.value = said = now
+    /** The song's own, once read; null: it can't be. */
+    let drums: Beat | null | undefined
+    let live = true
+    void (url ? songDrums(url) : Promise.resolve(null)).then((read) => live && (drums = read))
+    const stop = hearBass((level, place) => {
+      const now = Date.now() / 1000
+      if (drums) {
+        // Said about 60 times a second, now and then late: smoothed, but for a jump in the song.
+        const off = place - now
+        ahead.value = said !== drums || Math.abs(off - ahead.value) > 0.1 ? off : ahead.value + (off - ahead.value) * 0.05
+        if (said !== drums) beat.value = said = drums
+        return
+      }
+      if (drums === undefined) return
+      finder.hear(level, now)
+      const heard = finder.beat()
+      if (heard !== said) beat.value = said = heard
     })
-    return () => (stop(), void (beat.value = null))
-  }, [on, song, beat])
-  return beat
+    return () => {
+      live = false
+      stop()
+      beat.value = null
+      ahead.value = 0
+    }
+  }, [on, song, url, beat, ahead])
+  return useMemo(() => ({ beat, ahead }), [beat, ahead])
 }
 
-/** Seconds into the mark's path, kept on the UI thread: it goes on only while `playing`, at the pace that touches each side on a `beat`. */
-function useMarkClock(from: number, playing: boolean, beat: SharedValue<Beat | null>): SharedValue<number> {
-  const at = useSharedValue(from)
-  const pace = useSharedValue(1)
-  const checked = useSharedValue(0)
+/** Seconds into the mark's path, how fast it came to the last side and how hard that drum hit (core `Bounce`), kept on the UI thread: it goes on only while `playing`, touching a side at every drum known. */
+function useMarkClock(start: number, playing: boolean, { beat, ahead }: Drums): { at: SharedValue<number>; hit: SharedValue<Pick<Bounce, 'pace' | 'power' | 'snare'>> } {
+  const at = useSharedValue(start)
+  const hit = useSharedValue<Pick<Bounce, 'pace' | 'power' | 'snare'>>({ pace: 1, power: USUAL, snare: null })
+  const from = useSharedValue(-1)
+  const aim = useSharedValue(0)
+  const before = useSharedValue(0)
   const clock = useFrameCallback((frame) => {
-    const was = at.value
-    at.value += ((frame.timeSincePreviousFrame ?? 0) / 1000) * pace.value
-    const now = Date.now() / 1000
-    const touched = Math.floor(at.value / BOUNCE.x) !== Math.floor(was / BOUNCE.x) || Math.floor(at.value / BOUNCE.y) !== Math.floor(was / BOUNCE.y)
-    // At each side, and a few times on the way: the beat is known better and better.
-    if (!touched && now - checked.value < 0.25) return
-    checked.value = now
-    pace.value = paceToBeat(at.value, touched ? 1 : pace.value, beat.value, now)
+    const dt = Math.min((frame.timeSincePreviousFrame ?? 0) / 1000, 0.1)
+    // No longer known: it still ends the way it's on, then goes at its own speed.
+    if (!beat.value && !aim.value) {
+      from.value = -1
+      if (hit.value.pace !== 1) hit.value = { pace: 1, power: USUAL, snare: null }
+      at.value += dt
+      return
+    }
+    const now = Date.now() / 1000 + ahead.value
+    // A jump in the song: on to its next drum from there.
+    if (Math.abs(now - before.value) > 0.3) from.value = -1
+    before.value = now
+    const then = bounceToBeat({ path: at.value, from: from.value, aim: aim.value, ...hit.value }, beat.value ?? { bar: Infinity, kicks: [] }, now, dt)
+    if (then.pace !== hit.value.pace || then.power !== hit.value.power || then.snare !== hit.value.snare) hit.value = { pace: then.pace, power: then.power, snare: then.snare }
+    // A hair past the side it's on: its turn has begun.
+    at.value = then.aim !== aim.value && aim.value ? then.path + 1e-5 : then.path
+    from.value = then.from
+    aim.value = then.aim
   }, false)
   useEffect(() => {
     clock.setActive(playing)
     return () => clock.setActive(false)
   }, [clock, playing])
-  return at
+  return useMemo(() => ({ at, hit }), [at, hit])
 }
 
 /** Seconds since the start of something, kept on the UI thread: it goes on only while `playing`. */
@@ -62,22 +99,23 @@ function useClock(from: number, playing: boolean): SharedValue<number> {
   return at
 }
 
-/** A flash in the smoke: where the mark touched a side (on the screen), the way it was going (length 1), whether in a corner, and how far it is (0 to 1: over). */
+/** A flash in the smoke: where the mark touched a side (on the screen), the way it was going (length 1), whether in a corner, its speed (a second), how long it lasts (s) and what the hit gives it (core `lightPush`), and how far it is (0 to 1: over). */
 interface Flash {
-  at: SharedValue<{ x: number; y: number; dx: number; dy: number; corner: boolean }>
+  at: SharedValue<{ x: number; y: number; dx: number; dy: number; corner: boolean; speed: number; life: number; bright: number; rise: number; size: number }>
   done: SharedValue<number>
 }
-/** One flash for each way the mark moves: a hit on the side doesn't cut short the one on the top. */
-export type Flashes = { x: Flash; y: Flash }
+/** The lights, each used in its `turn`: on the drums, several fade at once. */
+export type Flashes = { all: Flash[]; turn: SharedValue<number>; last: SharedValue<number> }
 function useFlash(): Flash {
-  const at = useSharedValue({ x: 0, y: 0, dx: 0, dy: 0, corner: false })
+  const at = useSharedValue({ x: 0, y: 0, dx: 0, dy: 0, corner: false, speed: 0, life: 1, bright: 1, rise: 0.1, size: 1 })
   const done = useSharedValue(1)
   return useMemo(() => ({ at, done }), [at, done])
 }
 export function useFlashes(): Flashes {
-  const x = useFlash()
-  const y = useFlash()
-  return useMemo(() => ({ x, y }), [x, y])
+  const [a, b, c, d, e, f, g, h] = [useFlash(), useFlash(), useFlash(), useFlash(), useFlash(), useFlash(), useFlash(), useFlash()]
+  const turn = useSharedValue(0)
+  const last = useSharedValue(0)
+  return useMemo(() => ({ all: [a, b, c, d, e, f, g, h], turn, last }), [a, b, c, d, e, f, g, h, turn, last])
 }
 
 /** Each server's own logo, as it was last seen: shown at once the next time. */
@@ -102,12 +140,12 @@ export function usePlayerLogo() {
  * In a missing cover's place (web BouncingMark): the Lithium mark, or the server's own logo, bounces
  * in its square while `playing`, seen through to the smoke; `flashes` tells it where a side is touched. Under Reduce Motion it rests in the middle.
  */
-export function BouncingMark({ start, size, playing, position, hearable, flashes }: { start: string; size: number; playing: boolean; position: number; /** Its bass can be heard: "React to the music" makes it bounce on the beat. */ hearable: boolean; flashes: Flashes }) {
+export function BouncingMark({ start, size, playing, position, hearable, url, flashes }: { start: string; size: number; playing: boolean; position: number; /** Its bass can be heard: "React to the music" makes it bounce on the drums. */ hearable: boolean; /** The song's file. */ url: string | null; flashes: Flashes }) {
   const still = useReducedMotion()
   // Where it starts, once: from then on its clock keeps the time.
   const [from] = useState(() => bounceStart(start) + position)
-  const beat = useBeat(membrane.use() && hearable && playing && !still, start)
-  const at = useMarkClock(from, playing && !still, beat)
+  const drums = useBeat(membrane.use() && hearable && playing && !still, start, url)
+  const { at, hit } = useMarkClock(from, playing && !still, drums)
   const logo = usePlayerLogo()
   const [broken, setBroken] = useState<string>()
   const own = logo && logo.url !== broken ? logo : null
@@ -130,17 +168,24 @@ export function BouncingMark({ start, size, playing, position, hearable, flashes
       const turnY = now.y !== was.y ? was.y : now.y
       const [goX, goY] = [((turnX % 2 ? -1 : 1) * room.x) / BOUNCE.x, ((turnY % 2 ? -1 : 1) * room.y) / BOUNCE.y]
       const speed = Math.hypot(goX, goY) || 1
-      const start = (flash: Flash, px: number, py: number) => {
+      const start = (px: number, py: number) => {
         'worklet'
-        flash.at.value = { x: box.pageX + px, y: box.pageY + py, dx: goX / speed, dy: goY / speed, corner }
+        // Quick drums: three full lights a second at most, more could harm people sensitive to flashes. A soft one for those between.
+        const time = Date.now()
+        const power = time - flashes.last.value < 334 ? 0 : hit.value.power
+        if (power) flashes.last.value = time
+        const flash = flashes.all[flashes.turn.value++ % flashes.all.length]!
+        const push = lightPush({ ...hit.value, power })
+        const life = (corner ? 3.2 : 2.4) * push.time
+        flash.at.value = { x: box.pageX + px, y: box.pageY + py, dx: goX / speed, dy: goY / speed, corner, speed: speed * hit.value.pace, life, bright: push.bright, rise: push.rise, size: push.size }
         flash.done.value = 0
-        flash.done.value = withTiming(1, { duration: corner ? 3200 : 2400, easing: Easing.out(Easing.quad) })
+        flash.done.value = withTiming(1, { duration: life * 1000, easing: Easing.linear })
       }
       const [middleX, middleY] = [room.x * x + (size - room.x) / 2, room.y * y + (size - room.y) / 2]
       const [sideX, sideY] = [x > 0.5 ? size : 0, y > 0.5 ? size : 0]
-      if (now.x !== was.x) start(flashes.x, sideX, corner ? sideY : middleY)
+      if (now.x !== was.x) start(sideX, corner ? sideY : middleY)
       // In a corner both ways turn: one flash for the two.
-      if (now.y !== was.y && !corner) start(flashes.y, middleX, sideY)
+      if (now.y !== was.y && !corner) start(middleX, sideY)
     },
   )
   return (
@@ -160,15 +205,16 @@ export function BouncingMark({ start, size, playing, position, hearable, flashes
 function FlashLight({ flash, color }: { flash: Flash; color: string }) {
   const size = useWindowDimensions().width
   const style = useAnimatedStyle(() => {
-    const { x, y, dx, dy, corner } = flash.at.value
-    // It goes on the way the mark was going, about about a sixth of its size far, swelling and fading.
+    const { x, y, dx, dy, corner, speed, life, bright, rise, size: larger } = flash.at.value
+    // It goes on the way the mark was going and as fast, slowing down, as it swells and fades.
     const done = flash.done.value
-    const large = corner ? 1.4 : 1
-    const far = done * large * size * 0.18
-    return { opacity: (corner ? 0.3 : 0.25) * Math.min(1, done / 0.2) * (1 - done), transform: [{ translateX: x - size / 2 + dx * far }, { translateY: y - size / 2 + dy * far }, { scale: large * (0.4 + 0.6 * done) }] }
+    const large = (corner ? 1.4 : 1) * larger
+    const far = lightAt(speed, life, 0.8 * size, done * life)
+    return { opacity: (corner ? 0.11 : 0.09) * bright * Math.min(1, done / rise) * (1 - done) ** 1.5, transform: [{ translateX: x - size / 2 + dx * far }, { translateY: y - size / 2 + dy * far }, { scale: large * (0.95 + 0.35 * done) }] }
   })
+  // Light adds up: it glows over the smoke, and where two meet.
   return (
-    <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size }, style]}>
+    <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size, mixBlendMode: 'plus-lighter' }, style]}>
       <Image source={require('../../../assets/images/no-cover-glow.webp')} tintColor={color} style={StyleSheet.absoluteFill} contentFit="fill" />
     </Animated.View>
   )
@@ -192,15 +238,16 @@ export function Smoke({ playing, flashes }: { playing: boolean; flashes: Flashes
   })
   const layer = { position: 'absolute', top: '-25%', bottom: '-25%', left: '-25%', right: '-25%' } as const
   return (
-    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: colors.ground }]}>
+    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden', isolation: 'isolate', backgroundColor: colors.ground }]}>
       <Animated.View style={[layer, body]}>
         <Image source={require('../../../assets/images/no-cover-smoke.webp')} tintColor={colors.smoke} style={StyleSheet.absoluteFill} contentFit="fill" />
       </Animated.View>
       <Animated.View style={[layer, light]}>
         <Image source={require('../../../assets/images/no-cover-light.webp')} tintColor={colors.light} style={StyleSheet.absoluteFill} contentFit="fill" />
       </Animated.View>
-      <FlashLight flash={flashes.x} color={colors.light} />
-      <FlashLight flash={flashes.y} color={colors.light} />
+      {flashes.all.map((flash, n) => (
+        <FlashLight key={n} flash={flash} color={colors.light} />
+      ))}
     </View>
   )
 }

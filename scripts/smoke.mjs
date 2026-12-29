@@ -56,7 +56,7 @@ picture('light', (x, y) => [255, 255, 255, 140 * step(0.48, 0.95, light(x, y)) *
 const glow = Buffer.alloc(256 * 256 * 4)
 for (let i = 0; i < 256 * 256; i++) {
   const r = Math.min(1, Math.hypot((i % 256) - 127.5, Math.floor(i / 256) - 127.5) / 127.5) ** 2
-  glow.set([255, 255, 255, Math.round(255 * Math.exp(-4.5 * r) * (1 - r))], i * 4)
+  glow.set([255, 255, 255, Math.round(204 * Math.exp(-1.6 * r) * (1 - r) ** 2)], i * 4)
 }
 execFileSync('magick', ['-size', '256x256', '-depth', '8', 'rgba:-', '-quality', '100', join(tv, 'no-cover-glow.webp')], { input: glow })
 

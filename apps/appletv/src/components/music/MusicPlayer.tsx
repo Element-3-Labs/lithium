@@ -432,7 +432,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
     actions: preview ? undefined : <SpeakersButton title={detail?.title ?? entry.item.title} start={() => positionRef.current} />,
   }
   // The full player shows this song (it stays drawn from one song to the next, so it doesn't slide in again).
-  useEffect(() => playing.set({ ...bar, detail, converted: !!session && session.method !== 'direct', itemId: preview ? undefined : detail?.id, equalizer: choice, curve }))
+  useEffect(() => playing.set({ ...bar, detail, converted: !!session && session.method !== 'direct', url, itemId: preview ? undefined : detail?.id, equalizer: choice, curve }))
   return (
     <>
       <Animated.View style={barStyle}>

@@ -14,6 +14,13 @@ export type Prepared = { key: string; server: string; session: PlaybackSession; 
 
 /** Ready songs by queue entry key: the next one, and the one just left (for Previous). */
 const ready = new Map<string, Prepared & { timer?: ReturnType<typeof setTimeout>; alive?: ReturnType<typeof setInterval> }>()
+const watchers = new Set<(element: HTMLAudioElement) => void>()
+/** Gives `see` the element of each ready song, now and as they become so. Returns its end. */
+export function onReadySong(see: (element: HTMLAudioElement) => void): () => void {
+  watchers.add(see)
+  for (const { element } of ready.values()) see(element)
+  return () => void watchers.delete(see)
+}
 /** At most this many ready songs: the next and the previous, plus one being replaced. */
 const MOST = 3
 /** A song just left stays ready this long: within the server's idle time for its session. */
@@ -122,6 +129,7 @@ function keep(prepared: Prepared, forMs?: number) {
     timer: forMs ? setTimeout(() => release(prepared.key), forMs) : undefined,
     alive: url ? setInterval(() => void fetch(url, { method: 'HEAD' }).catch(() => {}), ALIVE_MS) : undefined,
   })
+  for (const see of watchers) see(prepared.element)
   // Oldest first: the one before the last kept goes.
   while (ready.size > MOST) release(ready.keys().next().value!)
 }

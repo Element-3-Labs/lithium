@@ -1,3 +1,4 @@
+import { type Beat, DRUMS_EDGES, DRUMS_LAYERS, drumsWeights, pickDrums } from '@lithium/core'
 import { requireOptionalNativeModule } from 'expo'
 import { storage } from './storage'
 import { createStore } from './store'
@@ -8,7 +9,7 @@ import { createStore } from './store'
  * Expo Go, and on Android TV, where music plays elsewhere).
  */
 const KEY = 'membrane'
-const native = requireOptionalNativeModule<{ addListener(event: 'onBass', listener: (event: { level: number }) => void): { remove(): void } }>('BassTap')
+const native = requireOptionalNativeModule<{ addListener(event: 'onBass', listener: (event: { level: number; place: number }) => void): { remove(): void }; read?(url: string, weights: Uint8Array, edges: number[], layers: number[][]): Promise<Uint8Array | null> }>('BassTap')
 
 export const membrane = createStore(false)
 /** Whether this TV can hear a song's bass. */
@@ -23,8 +24,25 @@ export function setMembrane(on: boolean) {
   void storage.set(KEY, on ? 'on' : 'off').catch(() => {})
 }
 
-/** Listens to the playing song's bass (its RMS, any scale) until the returned function is called. */
-export function hearBass(heard: (level: number) => void): () => void {
-  const subscription = native?.addListener('onBass', ({ level }) => heard(level))
+/** Listens to the playing song's bass (its RMS, any scale), with where the song is (s), until the returned function is called. */
+export function hearBass(heard: (level: number, place: number) => void): () => void {
+  const subscription = native?.addListener('onBass', ({ level, place }) => heard(level, place))
   return () => subscription?.remove()
+}
+
+/** The last song read: playing on after a pause, or the player opened again, doesn't read it anew. */
+let read: { url: string; drums: Promise<Beat | null> } | null = null
+/** When each drum of the song at `url` falls, and how hard (web lib/songDrums.ts): the TV reads it once, natively. Null when it can't. */
+export function songDrums(url: string): Promise<Beat | null> {
+  if (read?.url === url) return read.drums
+  const layers = DRUMS_LAYERS.map(({ from, to, wide, apart }) => [from, to, wide, apart])
+  const drums = (native?.read?.(url, new Uint8Array(drumsWeights().buffer), DRUMS_EDGES, layers) ?? Promise.resolve(null))
+    // Heard natively (core `hearDrums`, as 32-bit numbers): too long for JavaScript here.
+    .then((bytes) => bytes && pickDrums(new Float32Array(bytes.slice().buffer), () => new Promise((done) => setTimeout(done))))
+    .catch(() => {
+      if (read?.url === url) read = null
+      return null
+    })
+  read = { url, drums }
+  return drums
 }

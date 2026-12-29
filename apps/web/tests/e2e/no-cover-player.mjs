@@ -152,9 +152,10 @@ const goTo = async (seconds) => {
 }
 /** The `way` flash once it shows: where it starts, against the cover's square, and which way it goes (1: right, down). */
 const flashOf = async (way) => {
-  await page.waitForFunction((w) => document.querySelector(`[data-flash="${w}"]`).getAnimations().length > 0, way, { polling: 'raf', timeout: 5000 })
+  await page.waitForFunction((w) => [...document.querySelectorAll(`[data-flash="${w}"]`)].some((el) => el.getAnimations().length), way, { polling: 'raf', timeout: 5000 })
   return page.evaluate((w) => {
-    const [flash, screen] = [`[data-flash="${w}"]`, '[data-cover="now"] .bounce'].map((s) => document.querySelector(s))
+    const flash = [...document.querySelectorAll(`[data-flash="${w}"]`)].find((el) => el.getAnimations().length)
+    const screen = document.querySelector('[data-cover="now"] .bounce')
     const box = screen.getBoundingClientRect()
     const [move] = flash.getAnimations()
     move.pause()
@@ -228,32 +229,101 @@ await page.getByRole('menuitemradio', { name: 'Covers' }).click()
 await cover.locator('img[src*="e2e-cover"]').waitFor()
 await page.waitForFunction(() => !document.querySelector('[data-cover="now"] [data-no-cover]'))
 
-step('“React to the music”: the mark touches the sides on the beat; off, it goes at its own speed again')
-// Every song is a kick drum at 120 a minute for this step.
+step('“React to the music”: the mark touches a side at every bass drum, quick ones too, and at the snares that aren’t in a quick run; off, it goes at its own speed again')
+// Every song is this one for this step: a bar of 2 s, its bass drums uneven and some close together, a snare on its own and three in a run, over a bass line.
+const [bar, kicks, snare, run] = [2, [0, 0.2, 1, 1.4], 0.6, [1.6, 1.7, 1.8]]
+const hit = (at, sound) => `${sound.replaceAll('T', `mod(t-${at}+${bar},${bar})`)}`
 const drum = join(out, 'e2e-drum.wav')
-execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.8*sin(2*PI*60*t)*exp(-14*mod(t,0.5))':s=22050:d=60", drum])
+const sound = [
+  ...kicks.map((at) => hit(at, '0.6*sin(2*PI*(50*T+3*(1-exp(-T/0.02))))*exp(-12*T)')),
+  ...[snare, ...run].map((at) => hit(at, '(0.25*sin(2*PI*190*T)+0.3*(random(0)*2-1))*exp(-18*T)')),
+  '0.08*sin(2*PI*65*t)*min(1,mod(t,0.5)/0.03)',
+].join('+')
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${sound}':s=22050:d=60`, drum])
 const isSong = /\/playback\/[^/]+\/file/
-await page.route(isSong, (route) => route.fulfill({ path: drum, contentType: 'audio/wav' }))
+const asked = new Set()
+await page.route(isSong, (route) => (asked.add(route.request().url()), route.fulfill({ path: drum, contentType: 'audio/wav' })))
 await open()
 await player.getByRole('switch', { name: 'React to the music' }).focus()
 await page.keyboard.press('Space')
 await player.getByRole('button', { name: /^Play/ }).first().click()
-const touches = await page.evaluate(async () => {
-  const at = []
+const { touches, lights, from, to } = await page.evaluate(async () => {
+  const touches = []
   const audio = document.querySelector('audio')
-  document.addEventListener('no-cover-hit', () => audio.currentTime > 8 && at.push(audio.currentTime))
-  await new Promise((done) => setTimeout(done, 26000))
-  return at
+  // The song is read as it starts: a second or two.
+  while (audio.currentTime < 4) await new Promise(requestAnimationFrame)
+  const from = audio.currentTime
+  const lights = []
+  // Where the logo is at each frame, for its speed as it hits.
+  const places = []
+  const mark = document.querySelector('[data-cover="now"] .bounce-mark')
+  requestAnimationFrame(function look(now) {
+    const { x, y } = mark.getBoundingClientRect()
+    places.push({ now, x, y })
+    if (places.length > 4) places.shift()
+    requestAnimationFrame(look)
+  })
+  document.addEventListener('no-cover-hit', () => {
+    touches.push(audio.currentTime)
+    // The light it has just lit.
+    const newest = [...document.querySelectorAll('[data-flash]')].flatMap((el) => el.getAnimations()).filter((a) => (a.currentTime ?? 0) === 0)[0]
+    if (!newest || places.length < 3) return
+    const long = newest.effect.getTiming().duration
+    const [first, second, ...rest] = newest.effect.getKeyframes()
+    const move = new DOMMatrix(second.transform)
+    const [a, b] = places.slice(-3)
+    lights.push({
+      at: performance.now(),
+      time: audio.currentTime,
+      long,
+      bright: Math.max(...newest.effect.getKeyframes().map((frame) => Number(frame.opacity))),
+      size: new DOMMatrix(rest.at(-1).transform).a,
+      corner: newest.effect.target.dataset.flash === 'corner',
+      speed: Math.hypot(move.e, move.f) / ((second.computedOffset - first.computedOffset) * long),
+      logo: Math.hypot(b.x - a.x, b.y - a.y) / (b.now - a.now),
+    })
+  })
+  await new Promise((done) => setTimeout(done, 16000))
+  return { touches, lights, from, to: audio.currentTime }
 })
-const late = touches.map((at) => Math.abs(at / 0.5 - Math.round(at / 0.5)) * 0.5).sort((a, b) => a - b)
-check(touches.length >= 5, `it touched only ${touches.length} sides`)
-// By chance, half of them would be over 125 ms away.
-check(late[Math.floor(late.length / 2)] < 0.07, `it doesn’t touch the sides on the beat (s away): ${late.map((s) => s.toFixed(3))}`)
+const drums = Array.from({ length: 30 }, (_, n) => [...kicks, snare].map((at) => n * bar + at)).flat().filter((at) => at > from + 0.1 && at < to - 0.1)
+const away = (list, at) => Math.min(...list.map((other) => Math.abs(other - at)))
+const caught = drums.filter((at) => away(touches, at) < 0.07).length
+const stray = touches.filter((at) => at > from + 0.1 && at < to - 0.1 && away(drums, at) > 0.07)
+// A few may be missed on a busy machine.
+check(caught > drums.length * 0.9, `only ${caught} of ${drums.length} drums caught`)
+check(stray.length < drums.length * 0.1, `${stray.length} sides touched away from a drum: ${stray.map((at) => (at % bar).toFixed(2))}`)
+const long = lights.map((light) => light.long)
+check(long.length > 10 && Math.max(...long) > 1.3 * Math.min(...long), `the lights don’t follow the logo’s speed: ${long.map(Math.round)}`)
+const ratios = lights.map((light) => light.speed / light.logo).sort((a, b) => a - b)
+// The logo is measured a frame or two before it hits, while it still gathers speed: a little under.
+check(Math.abs(ratios[Math.floor(ratios.length / 2)] - 1.1) < 0.35, `the lights don’t leave at the logo’s speed: ${ratios.map((r) => r.toFixed(2))}`)
+// The quick run's are neither: one that's let through is a snare too.
+const sizes = [[snare], kicks].map((beats) => lights.filter((light) => !light.corner && away([...beats, ...beats.map((at) => at + bar)], light.time % bar) < 0.08).map((light) => light.size))
+check(sizes[0].length > 2 && Math.min(...sizes[0]) > Math.max(...sizes[1]), `a snare’s light isn’t larger than a bass drum’s: ${sizes.map((s) => s.map((n) => n.toFixed(1))).join(' / ')}`)
+check(lights.length > touches.length * 0.9, `only ${lights.length} lights for ${touches.length} sides touched`)
+const full = lights.filter((light) => light.bright > 0.067)
+check(full.length > 10 && full.every((light, i) => !i || light.at - full[i - 1].at > 300), 'more than three full lights a second')
 check((await drift()) < 1, `across and down drifted apart as the pace changed: ${await drift()} ms apart`)
+// The next song was read while this one played (the first since the page was opened): its first drums count too.
+check(asked.size === 2, `${asked.size} songs asked for before the change, not this one and the next`)
+await page.evaluate(() => {
+  window.first_ = []
+  document.addEventListener('no-cover-hit', () => {
+    const playing = [...document.querySelectorAll('audio')].find((audio) => !audio.paused)
+    if (playing) window.first_.push(playing.currentTime)
+  })
+})
+await player.getByRole('button', { name: 'Next track' }).click()
+await player.getByRole('heading', { name: items[1].item.title }).waitFor()
+await page.waitForTimeout(3500)
+const first = (await page.evaluate(() => window.first_)).filter((at) => at < 3)
+const opening = [0.6, 1, 1.4, 2].filter((at) => away(first, at) < 0.08).length
+check(opening >= 3, `the next song’s first drums were missed: sides touched at ${first.map((at) => at.toFixed(2))}`)
 await player.getByRole('switch', { name: 'React to the music' }).focus()
 await page.keyboard.press('Space')
 await page.waitForFunction(() => document.querySelector('[data-cover="now"] .bounce').getAnimations({ subtree: true }).every((a) => a.playbackRate === 1))
-console.log(`  ${touches.length} sides, ${(late[Math.floor(late.length / 2)] * 1000).toFixed(0)} ms from the beat`)
+console.log(`  ${caught} of ${drums.length} drums caught, ${stray.length} sides touched elsewhere; lights leave at ${ratios[Math.floor(ratios.length / 2)].toFixed(2)} times the logo’s speed; ${sizes[0].length} snare lights, ${sizes[1].length} bass drum ones`)
 await page.unroute(isSong)
 
 step('reduced motion: all still, the mark in the middle')
