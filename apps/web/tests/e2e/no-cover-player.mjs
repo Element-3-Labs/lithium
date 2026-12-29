@@ -195,7 +195,6 @@ step('one with a cover: its cover and colours, no mark, no smoke')
 await player.getByRole('button', { name: 'Next track' }).click()
 await player.getByRole('heading', { name: items[2].item.title }).waitFor()
 await cover.locator('img[src*="e2e-cover"]').waitFor()
-// An option of the covers, not of the logo.
 await player.getByRole('switch', { name: 'React to the music' }).waitFor()
 await page.waitForFunction(() => !document.querySelector('[data-smoke]') && !document.querySelector('[data-cover="now"] [data-no-cover]'))
 await page.waitForFunction((own) => getComputedStyle(document.documentElement).getPropertyValue('--art-accent').trim() !== own, OWN)
@@ -221,7 +220,6 @@ await open(2)
 await screen.locator('img').waitFor()
 await page.waitForTimeout(500)
 check((await accent()) === OWN, 'the album’s colours show with the logo')
-check((await player.getByRole('switch', { name: 'React to the music' }).count()) === 0, 'the logo has the covers’ “React to the music”')
 check((await cover.locator('img[src*="e2e-cover"]').count()) === 0, 'the cover still shows')
 
 step('back to “Covers”: the cover again')
@@ -229,6 +227,34 @@ await pill.click()
 await page.getByRole('menuitemradio', { name: 'Covers' }).click()
 await cover.locator('img[src*="e2e-cover"]').waitFor()
 await page.waitForFunction(() => !document.querySelector('[data-cover="now"] [data-no-cover]'))
+
+step('“React to the music”: the mark touches the sides on the beat; off, it goes at its own speed again')
+// Every song is a kick drum at 120 a minute for this step.
+const drum = join(out, 'e2e-drum.wav')
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.8*sin(2*PI*60*t)*exp(-14*mod(t,0.5))':s=22050:d=60", drum])
+const isSong = /\/playback\/[^/]+\/file/
+await page.route(isSong, (route) => route.fulfill({ path: drum, contentType: 'audio/wav' }))
+await open()
+await player.getByRole('switch', { name: 'React to the music' }).focus()
+await page.keyboard.press('Space')
+await player.getByRole('button', { name: /^Play/ }).first().click()
+const touches = await page.evaluate(async () => {
+  const at = []
+  const audio = document.querySelector('audio')
+  document.addEventListener('no-cover-hit', () => audio.currentTime > 8 && at.push(audio.currentTime))
+  await new Promise((done) => setTimeout(done, 26000))
+  return at
+})
+const late = touches.map((at) => Math.abs(at / 0.5 - Math.round(at / 0.5)) * 0.5).sort((a, b) => a - b)
+check(touches.length >= 5, `it touched only ${touches.length} sides`)
+// By chance, half of them would be over 125 ms away.
+check(late[Math.floor(late.length / 2)] < 0.07, `it doesn’t touch the sides on the beat (s away): ${late.map((s) => s.toFixed(3))}`)
+check((await drift()) < 1, `across and down drifted apart as the pace changed: ${await drift()} ms apart`)
+await player.getByRole('switch', { name: 'React to the music' }).focus()
+await page.keyboard.press('Space')
+await page.waitForFunction(() => document.querySelector('[data-cover="now"] .bounce').getAnimations({ subtree: true }).every((a) => a.playbackRate === 1))
+console.log(`  ${touches.length} sides, ${(late[Math.floor(late.length / 2)] * 1000).toFixed(0)} ms from the beat`)
+await page.unroute(isSong)
 
 step('reduced motion: all still, the mark in the middle')
 await page.emulateMedia({ reducedMotion: 'reduce' })

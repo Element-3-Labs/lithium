@@ -10,6 +10,7 @@
 - [x] 2.5 Web and Apple TV: lyrics and their messages keep the cover's square, messages centred
 - [x] 2.6 Server, web and Apple TV: the player takes the colours of the logo in use
 - [x] 2.7 Core, web and Apple TV: each animation declares its own options
+- [x] 2.8 Core, web and Apple TV: "React to the music" makes the logo bounce on the beat, found in the player
 - [ ] 3.2 Apple TV: checked in the simulator
 - [x] 4.1 e2e: `no-cover-player.mjs`; `now-playing`, `now-playing-gestures`, `now-playing-transitions`, `now-playing-membrane`, `radio` and `server-settings` still pass
 - [x] 5.1 Website: catalog entry, a point on the music page, the music guide; DESIGN.md

@@ -35,15 +35,15 @@ Settings → Server SHALL let admins replace the logo that bounces in the full-s
 - **THEN** the Lithium logo bounces again
 
 ### Requirement: Full-screen player animation choice
-The full-screen music player SHALL offer, at the bottom left of the cover, a choice of what shows there: "Covers" (the default) or "DVD-like logo". It SHALL show when "React to the music" does: on hover or focus, and always on a touch screen. With "Covers", covers show, and the bouncing logo takes the place of a missing one. With "DVD-like logo", the bouncing logo, its smoke and its colours SHALL show for every song. Each animation SHALL have its own options, shown at the bottom right of the cover only while it is the one on screen: "React to the music" for the covers, none for the logo, also when it stands in for a missing cover. The choice SHALL apply at once and be remembered on that device.
+The full-screen music player SHALL offer, at the bottom left of the cover, a choice of what shows there: "Covers" (the default) or "DVD-like logo". It SHALL show when "React to the music" does: on hover or focus, and always on a touch screen. With "Covers", covers show, and the bouncing logo takes the place of a missing one. With "DVD-like logo", the bouncing logo, its smoke and its colours SHALL show for every song. Each animation SHALL have its own options, shown at the bottom right of the cover only while it is the one on screen. Both have "React to the music", one choice for the two, off by default: the covers pulse with the bass, and the logo, going the same way, changes its speed after each side so that it touches the next one on a beat, between half and twice its own speed. The beat SHALL be found in the player as the song plays, with no analysis on the server. Off, or while there is no clear beat, the logo SHALL go at its own constant speed. The choice SHALL apply at once and be remembered on that device.
 
 #### Scenario: Always the logo
 - **WHEN** someone picks "DVD-like logo" while a song with a cover plays
 - **THEN** the bouncing logo replaces the cover at once, and still does for the next songs and after the app restarts
 
 #### Scenario: Each its options
-- **WHEN** "React to the music" is on and the bouncing logo takes the cover's place
-- **THEN** its switch goes and the logo doesn't move with the bass; back on a cover, the switch is there, still on
+- **WHEN** "React to the music" is on and a song with a steady beat plays with the bouncing logo
+- **THEN** within about 8 seconds the logo touches the sides on the beat; turned off, it goes at its own speed again
 
 #### Scenario: Keyboard and remote
 - **WHEN** someone moves focus to the choice with the keyboard or a remote

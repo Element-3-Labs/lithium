@@ -102,6 +102,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   }, [song])
   // The options are those of the animation on screen: the logo in a missing cover's place has the logo's.
   const reacts = animationHas(art.poster ? 'covers' : 'dvd', 'react') && !!props.audio && canHearBass(props.audio)
+  const heard = reacts ? props.audio! : null
   const covers = keyed([
     { ...art, role: 'now' as const },
     ...(slide ? [{ ...slide.from, role: 'from' as const }] : []),
@@ -157,10 +158,10 @@ export default function NowPlaying(props: NowPlayingProps) {
               ) : (
                 <div data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
                   <div ref={strip} className="group/strip absolute inset-0">
-                    <Membrane audio={reacts ? props.audio! : null} playing={!paused}>
+                    <Membrane audio={art.poster ? heard : null} playing={!paused}>
                       {covers.map(({ key, role, ...cover }) => (
                         <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
-                          {!cover.poster && <BouncingMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
+                          {!cover.poster && <BouncingMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
                         </Cover>
                       ))}
                     </Membrane>

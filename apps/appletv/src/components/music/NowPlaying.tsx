@@ -95,6 +95,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const onFail = (path: string) => setFailed((was) => new Set(was).add(path))
   const poster = animation === 'covers' && hasCover(props.poster) && !failed.has(props.poster) ? props.poster : null
+  // A converted song (HLS) can't be tapped: no switch, as on the web.
+  const hearable = animationHas(poster ? 'covers' : 'dvd', 'react') && canHearBass && !props.converted
   const flashes = useFlashes()
   const logo = usePlayerLogo()
   const close = () => nowPlaying.set(false)
@@ -131,8 +133,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
                 )}
               </View>
             ) : (
-              // A converted song (HLS) can't be tapped: no switch, as on the web.
-              <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={animationHas(poster ? 'covers' : 'dvd', 'react') && canHearBass && !props.converted} onAnimation={() => setAnimationMenu(true)} />
+              <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />
             )}
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
@@ -192,7 +193,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
  * bottom right, dim until the remote reaches it.
  */
 function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimation }: { poster?: string | null; /** In place of a missing cover. */ mark: ReactNode; onFail: (path: string) => void; size: number; playing: boolean; hearable: boolean; onAnimation: () => void }) {
-  const on = membrane.use() && hearable
+  // The logo reacts in its own way (BouncingMark).
+  const on = membrane.use() && hearable && !!poster
   const scale = useSharedValue(1)
   const [motion] = useState(createMembrane)
   useEffect(() => {

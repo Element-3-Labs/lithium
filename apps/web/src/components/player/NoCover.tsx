@@ -1,10 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
-import { BOUNCE, bounceAt, bounceStart, LITHIUM_MARK, markSize, smokeColors, unwrap } from '@lithium/core'
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BOUNCE, createBeatFinder, bounceAt, bounceStart, LITHIUM_MARK, markSize, paceToBeat, smokeColors, unwrap } from '@lithium/core'
+import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import light from '@/assets/no-cover/light.webp'
 import mark from '@/assets/no-cover/mark.webp'
 import body from '@/assets/no-cover/smoke.webp'
 import { ServerImg } from '@/lib/image'
+import { hearBass, membrane } from '@/lib/membrane'
 import { api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -80,18 +81,20 @@ export function usePlayerLogo(server: string | undefined): Logo | null | undefin
  * In a missing cover's place: the Lithium mark, or the server's own logo, bounces in its square, seen
  * through to the smoke, which it tells each side it touches. All of it CSS (styles.css), on one clock: it moves while `playing`, from the place `start` (the song's title) gives, `position` seconds in.
  */
-export function BouncingMark({ start, server, playing, position, onReady }: { start: string; server?: string; playing: boolean; position: number; onReady?: () => void }) {
+export function BouncingMark({ start, server, playing, position, audio, onReady }: { start: string; server?: string; playing: boolean; position: number; /** The song, when its bass can be heard: "React to the music" makes it bounce on the beat. */ audio?: HTMLMediaElement | null; onReady?: () => void }) {
   // Where it starts, once: from then on the animations keep the time (put back after the lyrics, about where it was).
   const [at] = useState(() => bounceStart(start) + position)
   // Each render, as a picture does (NowPlaying's Picture): nothing to load.
   useLayoutEffect(() => onReady?.())
+  const screen = useRef<HTMLDivElement>(null)
+  useBeat(screen, at, audio, playing, start)
   const logo = usePlayerLogo(server)
   const [broken, setBroken] = useState<string>()
   const own = logo && logo.url !== broken ? logo : null
   const size = markSize(own ?? LITHIUM_MARK)
   const time = { '--w': size.across, '--h': size.down, '--at': `${-at}s`, '--across': `${BOUNCE.x}s`, '--down': `${BOUNCE.y}s` } as CSSProperties
   return (
-    <div data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="bounce absolute inset-0" style={time}>
+    <div ref={screen} data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="bounce absolute inset-0" style={time}>
       {/* Each turn starts as it touches a side. */}
       <div className="bounce-x" onAnimationIteration={(event) => event.target === event.currentTarget && hit(event.currentTarget.parentElement!, 'x', event.elapsedTime, size)}>
         <div className="bounce-y" onAnimationIteration={(event) => hit(event.currentTarget.closest<HTMLElement>('.bounce')!, 'y', event.elapsedTime, size)}>
@@ -102,6 +105,56 @@ export function BouncingMark({ start, server, playing, position, onReady }: { st
       </div>
     </div>
   )
+}
+
+/**
+ * "React to the music": the mark touches each side on a beat of `audio`. It goes the same way, only
+ * faster or slower from one side to the next; its own speed while there's no clear beat. Its two
+ * animations change pace together, from `at` seconds into the path.
+ */
+function useBeat(screen: RefObject<HTMLElement | null>, at: number, audio: HTMLMediaElement | null | undefined, playing: boolean, song: string) {
+  const on = membrane.use() && !!audio
+  useEffect(() => {
+    if (!on || !playing) return
+    const ways = ['.bounce-x', '.bounce-y'].flatMap((way) => screen.current?.querySelector(way)?.getAnimations() ?? [])
+    const [across, down] = ways
+    // Reduced motion: it doesn't move.
+    if (!across || !down) return
+    const hearing = hearBass(audio!)
+    if (!hearing) return
+    const finder = createBeatFinder()
+    const afresh = () => finder.reset()
+    audio!.addEventListener('seeking', afresh)
+    let pace = 1
+    let last = 0
+    let sides = 0
+    const go = (to: number) => {
+      if (Math.abs(to / pace - 1) < 0.005) return
+      pace = to
+      for (const way of ways) way.updatePlaybackRate(to)
+    }
+    let frame = requestAnimationFrame(function tick(time) {
+      frame = requestAnimationFrame(tick)
+      const now = time / 1000
+      const level = hearing.level()
+      if (level != null) finder.hear(level, now)
+      const path = Number(across.currentTime ?? 0) / 1000 + at
+      const touched = Math.floor(path / BOUNCE.x) + Math.floor(path / BOUNCE.y)
+      // At each side, and a few times on the way: the beat is known better and better.
+      if (touched === sides && now - last < 0.25) return
+      // Nothing but this moves one without the other, by a fraction of a frame.
+      if (!across.pending && !down.pending && Math.abs(Number(across.currentTime) - Number(down.currentTime)) > 0.5) down.currentTime = across.currentTime
+      go(paceToBeat(path, touched === sides ? pace : 1, finder.beat(), now))
+      sides = touched
+      last = now
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      audio!.removeEventListener('seeking', afresh)
+      hearing.stop()
+      go(1)
+    }
+  }, [screen, at, audio, on, playing, song])
 }
 
 /** The picture as a stencil for the element's colour; prefixed too, for the web views of older TVs. */

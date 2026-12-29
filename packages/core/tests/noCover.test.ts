@@ -75,6 +75,6 @@ describe('coverAnimationOf', () => {
 describe('animationHas', () => {
   it('gives each animation its own options', () => {
     expect(animationHas('covers', 'react')).toBe(true)
-    expect(animationHas('dvd', 'react')).toBe(false)
+    expect(animationHas('dvd', 'react')).toBe(true)
   })
 })

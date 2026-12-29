@@ -1,11 +1,53 @@
 import type { Schemas } from '@lithium/api-client'
-import { BOUNCE, bounceAt, bounceStart, LITHIUM_MARK, markSize, smokeColors, unwrap } from '@lithium/core'
+import { type Beat, BOUNCE, bounceAt, bounceStart, createBeatFinder, LITHIUM_MARK, markSize, paceToBeat, smokeColors, unwrap } from '@lithium/core'
 import { Image } from 'expo-image'
 import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, measure, type SharedValue, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
+import { hearBass, membrane } from '@/lib/membrane'
 import { useSession } from '@/lib/session'
+
+/**
+ * "React to the music" (web useBeat): the beat of the song playing, for the UI thread, while `on`; null without a clear one.
+ */
+function useBeat(on: boolean, song: string): SharedValue<Beat | null> {
+  const beat = useSharedValue<Beat | null>(null)
+  useEffect(() => {
+    if (!on) return
+    const finder = createBeatFinder()
+    let said: Beat | null = null
+    const stop = hearBass((level) => {
+      finder.hear(level, Date.now() / 1000)
+      const now = finder.beat()
+      if (now !== said) beat.value = said = now
+    })
+    return () => (stop(), void (beat.value = null))
+  }, [on, song, beat])
+  return beat
+}
+
+/** Seconds into the mark's path, kept on the UI thread: it goes on only while `playing`, at the pace that touches each side on a `beat`. */
+function useMarkClock(from: number, playing: boolean, beat: SharedValue<Beat | null>): SharedValue<number> {
+  const at = useSharedValue(from)
+  const pace = useSharedValue(1)
+  const checked = useSharedValue(0)
+  const clock = useFrameCallback((frame) => {
+    const was = at.value
+    at.value += ((frame.timeSincePreviousFrame ?? 0) / 1000) * pace.value
+    const now = Date.now() / 1000
+    const touched = Math.floor(at.value / BOUNCE.x) !== Math.floor(was / BOUNCE.x) || Math.floor(at.value / BOUNCE.y) !== Math.floor(was / BOUNCE.y)
+    // At each side, and a few times on the way: the beat is known better and better.
+    if (!touched && now - checked.value < 0.25) return
+    checked.value = now
+    pace.value = paceToBeat(at.value, touched ? 1 : pace.value, beat.value, now)
+  }, false)
+  useEffect(() => {
+    clock.setActive(playing)
+    return () => clock.setActive(false)
+  }, [clock, playing])
+  return at
+}
 
 /** Seconds since the start of something, kept on the UI thread: it goes on only while `playing`. */
 function useClock(from: number, playing: boolean): SharedValue<number> {
@@ -60,11 +102,12 @@ export function usePlayerLogo() {
  * In a missing cover's place (web BouncingMark): the Lithium mark, or the server's own logo, bounces
  * in its square while `playing`, seen through to the smoke; `flashes` tells it where a side is touched. Under Reduce Motion it rests in the middle.
  */
-export function BouncingMark({ start, size, playing, position, flashes }: { start: string; size: number; playing: boolean; position: number; flashes: Flashes }) {
+export function BouncingMark({ start, size, playing, position, hearable, flashes }: { start: string; size: number; playing: boolean; position: number; /** Its bass can be heard: "React to the music" makes it bounce on the beat. */ hearable: boolean; flashes: Flashes }) {
   const still = useReducedMotion()
   // Where it starts, once: from then on its clock keeps the time.
   const [from] = useState(() => bounceStart(start) + position)
-  const at = useClock(from, playing && !still)
+  const beat = useBeat(membrane.use() && hearable && playing && !still, start)
+  const at = useMarkClock(from, playing && !still, beat)
   const logo = usePlayerLogo()
   const [broken, setBroken] = useState<string>()
   const own = logo && logo.url !== broken ? logo : null
