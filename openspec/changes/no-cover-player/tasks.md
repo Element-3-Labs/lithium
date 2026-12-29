@@ -11,6 +11,6 @@
 - [x] 2.6 Server, web and Apple TV: the player takes the colours of the logo in use
 - [x] 2.7 Core, web and Apple TV: each animation declares its own options
 - [x] 2.8 Core, web and Apple TV: "React to the music" makes the logo touch a side at every bass drum and slow snare, read from the song on the device (core `drums.ts`, its network made by `scripts/drums-net.py`; Apple TV `SongReader.swift`), and pushes the lights as hard as it hits
-- [ ] 3.2 Apple TV: checked in the simulator
+- [x] 3.2 Apple TV: checked in the simulator (every drum hit within 8 ms)
 - [x] 4.1 e2e: `no-cover-player.mjs`; `now-playing`, `now-playing-gestures`, `now-playing-transitions`, `now-playing-membrane`, `radio` and `server-settings` still pass
 - [x] 5.1 Website: catalog entry, a point on the music page, the music guide; DESIGN.md
