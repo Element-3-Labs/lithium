@@ -10,22 +10,6 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 - `packages/*` — shared TS: `core` (logic shared by web and Apple TV), `api-client` (generated), `tokens`.
 - `openspec/` — specs and change proposals.
 
-## Workflow
-Follow [WORKFLOW.md](WORKFLOW.md) for worktrees, when each check runs, choosing tests, sharing builds and the machine. Read it before starting work. Below is only what is specific to Lithium.
-
-1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
-   **Every feature is on the website** in the same change (`apps/site`): an entry in the `/features/` catalog (`src/data/catalog.ts`), and a point or section on its feature page (`src/content/features/*.yaml`) or media page (`src/content/media/*.yaml`). A changed feature updates its text, and "coming soon" goes once it ships.
-   **Every feature ships with an e2e test**: a script in `apps/web/tests/e2e/` that walks the feature as a person would, in Chrome, and passes before the change merges. A change to an existing feature updates the script that covers it (add one if none does). The OpenSpec `tasks.md` lists that script. **No exceptions**: a unit or server test doesn't replace it, and a feature that needs an outside service (Plex, Jellyfin, an AI model…) is walked against a stub of it. If the script couldn't be run, say so: the change isn't done.
-2. **Branches and deploying**: work lands on `main`. `env/production` is what's released: a push to it runs every test, builds every app, publishes the release and deploys the website, each step only if the ones before passed (`docs/RELEASING.md`). **To deploy, force-push `main` into it: `git push --force origin main:env/production`.** Website only (no apps, no e2e): `gh workflow run lithium-site.yml --ref main`. Nothing is committed on `env/production` itself; deploy only when asked to.
-3. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
-4. **Commands** for the checks (WORKFLOW.md says when each runs):
-   - Before a commit: `pnpm check` (lint, types and tests of what changed: Rust's when Rust changed, each package's when it or one it uses did, nothing for docs; `--all` runs everything), then `pnpm test:related` (the e2e scripts the change needs, in Chrome). Neither runs again what passed on the same code, in any worktree.
-   - `pnpm test:related`: `--list` says which scripts and why, `--force` also runs what passed already, `--all` picks every script, and names or words pick by hand (`pnpm test:related playback calendar`). When it says every script, run them on GitHub instead: push the branch, then `gh workflow run lithium-e2e.yml --ref <branch>`.
-   - `apps/web/tests/e2e/lib/areas.mjs` says which scripts walk which files. A new page, feature component, server module or script gets its line there in the same change: a file it can't place runs every script. A file of `packages/core` or the server with no line takes those of the files that use it; plain `mod x;` lines and the generated API client ask for nothing. When the full run finds what the related scripts missed, add the missing line with the fix.
-   - The full run is on GitHub, not on this Mac: every e2e script every 6 hours on `main` when the code changed (lithium-e2e-periodic), and the other tests at each push (lithium-ci). Nothing to start after a merge; `pnpm test:full --status` shows the last ones, `pnpm test:full` starts the e2e one now. Failures are in the issue "e2e failing on main": fix those before the next feature (`pnpm test:related` says so first, and when the last run is over two days old). The iPhone and Apple TV scripts run at night on the owner's Mac (`pnpm e2e:nightly`).
-   - A release runs everything, always (lithium-production). Never cut anything from it.
-   - While coding: `cargo nextest run -E 'test(/^search::/)'` (a test module of `tests/it/`, or a `src/` module; `cargo install cargo-nextest --locked`) and `pnpm --filter web exec vitest run <file>`. Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
-
 ## Housekeeping (servers, apps, builds)
 Several sessions share one Mac: what one leaves running slows everyone's servers and tests.
 
