@@ -185,7 +185,8 @@ export default function QueuePlayer() {
   // The next song gets ready while this one plays (its session, its opening buffered), so Next
   // and the end of this song switch at once. Once this one sounds: both converting at once
   // slowed the start of this one. A moment in: skipping through doesn't prepare each.
-  const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined
+  // One restored at start stays marked closed once it plays.
+  const nextEntry = state && !(state.closed && state.paused) ? state.items[nextIndex(state) ?? -1] : undefined
   const sounding = soundingKey.use()
   // On an iPhone or iPad the server converts the next song through the equalizer: again when it changes.
   const nextSound = equalizers.use()[(appleMobile && nextEntry?.server) || '']
