@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
-import { audioDetails, audioFormat, type Choice, createMembrane, currentLine, type Curve, entryPoster, formatDuration, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
+import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
 import { flatten, motion } from '@lithium/tokens'
-import { AudioLines, ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
+import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
 import { router } from 'expo-router'
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import { ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
@@ -13,12 +13,14 @@ import { MenuItem } from '@/components/ItemMenu'
 import { IconButton, OtherAppsButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { Button } from '@/components/ui'
-import { useTheme } from '@/lib/artwork'
+import { OwnColors, useTheme } from '@/lib/artwork'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
+import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { useMenuKey } from '@/lib/menuKey'
 import { nowPlaying, queue, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
+import { BouncingMark, Smoke, useFlashes, usePlayerLogo } from './NoCover'
 import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
 
 type Lyrics = Schemas['Lyrics']
@@ -81,15 +83,25 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const { width, height } = useWindowDimensions()
   const [panel, setPanelHere] = useState(lastPanel)
   const [sleepMenu, setSleepMenu] = useState(false)
+  const [animationMenu, setAnimationMenu] = useState(false)
+  const animation = coverAnimation.use()
   const setPanel = (next: typeof panel) => setPanelHere((lastPanel = next))
   const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
   // Downloaded (LRCLIB) only while the Lyrics panel is open.
   const { lyrics, status: lyricsStatus } = useLyrics(props.itemId, panel === 'lyrics')
-  const { title, poster, paused, position, duration } = props
+  const { title, paused, position, duration } = props
+  // Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at
+  // all: the mark takes its place, the same from song to song (web NowPlaying). So does all music when that's the animation chosen.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+  const onFail = (path: string) => setFailed((was) => new Set(was).add(path))
+  const poster = animation === 'covers' && hasCover(props.poster) && !failed.has(props.poster) ? props.poster : null
+  const flashes = useFlashes()
+  const logo = usePlayerLogo()
   const close = () => nowPlaying.set(false)
   useMenuKey(() => {
     if (queuePanel.get()) return false
     if (sleepMenu) setSleepMenu(false)
+    else if (animationMenu) setAnimationMenu(false)
     else close()
     return true
   })
@@ -97,7 +109,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const openLink = (open: () => void) => () => (close(), open())
   return (
     <Animated.View entering={SlideInDown.duration(500).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={SlideOutDown.duration(300).easing(Easing.bezier(0.32, 0.72, 0, 1))} style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}>
-      <Backdrop poster={poster} />
+      <OwnColors on={!poster} palette={logo?.colors}>
+      <Backdrop poster={poster} smoke={<Smoke playing={!paused} flashes={flashes} />} />
       <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={title} style={{ flex: 1, width: '100%', maxWidth: px(1152), alignSelf: 'center', paddingHorizontal: space[8], paddingTop: space[3], paddingBottom: space[6] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
           <IconButton label="Close the player" icon={ChevronDown} iconSize={px(24)} onPress={close} />
@@ -107,19 +120,19 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[12], paddingVertical: space[6] }}>
           <View style={{ flex: 1, alignItems: 'center' }}>
             {panel === 'lyrics' && props.itemId != null ? (
-              // The lyrics take the cover's place while open (web NowPlaying).
-              <View style={{ width: '100%', borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[3] }}>
+              // The lyrics take the cover's place and its square while open (web NowPlaying).
+              <View style={{ width: cover, height: cover, justifyContent: 'center', borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[3] }}>
                 {lyrics ? (
-                  <LyricsPanel lyrics={lyrics} position={position} height={cover} onSeek={props.onSeek} />
+                  <LyricsPanel lyrics={lyrics} position={position} height={cover - 2 * space[3]} onSeek={props.onSeek} />
                 ) : (
-                  <Text accessibilityLiveRegion="polite" style={[type.body, { color: colors.muted, paddingHorizontal: space[2], paddingVertical: space[1.5] }]}>
+                  <Text accessibilityLiveRegion="polite" style={[type.bodyLg, { color: colors.muted, textAlign: 'center' }]}>
                     {lyricsNote(lyricsStatus)}
                   </Text>
                 )}
               </View>
             ) : (
               // A converted song (HLS) can't be tapped: no switch, as on the web.
-              <MembraneCover poster={poster} size={cover} playing={!paused} hearable={canHearBass && !props.converted} />
+              <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={animationHas(poster ? 'covers' : 'dvd', 'react') && canHearBass && !props.converted} onAnimation={() => setAnimationMenu(true)} />
             )}
           </View>
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
@@ -167,6 +180,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
         </View>
       </TVFocusGuideView>
       {sleepMenu && <SleepMenu onClose={() => setSleepMenu(false)} />}
+      {animationMenu && <AnimationMenu onClose={() => setAnimationMenu(false)} />}
+      </OwnColors>
     </Animated.View>
   )
 }
@@ -176,7 +191,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
  * (web MembraneCover: `createMembrane`'s spring, easing in and out). Its toggle sits at the cover's
  * bottom right, dim until the remote reaches it.
  */
-function MembraneCover({ poster, size, playing, hearable }: { poster?: string | null; size: number; playing: boolean; hearable: boolean }) {
+function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimation }: { poster?: string | null; /** In place of a missing cover. */ mark: ReactNode; onFail: (path: string) => void; size: number; playing: boolean; hearable: boolean; onAnimation: () => void }) {
   const on = membrane.use() && hearable
   const scale = useSharedValue(1)
   const [motion] = useState(createMembrane)
@@ -202,9 +217,10 @@ function MembraneCover({ poster, size, playing, hearable }: { poster?: string | 
   const moving = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
   return (
     <View>
-      <Animated.View style={[{ borderRadius: radius.xl, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }, moving]}>
-        <CoverChange poster={poster} size={size} />
+      <Animated.View style={[{ borderRadius: radius.xl }, !!poster && { boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }, moving]}>
+        <CoverChange poster={poster} mark={mark} onFail={onFail} size={size} />
       </Animated.View>
+      <AnimationButton onPress={onAnimation} />
       {hearable && <MembraneToggle />}
     </View>
   )
@@ -238,20 +254,20 @@ function useCoverChange(poster?: string | null) {
 }
 
 /** The cover blurred behind everything; at a new song it slides and fades as the covers do, further and a little longer. */
-function Backdrop({ poster }: { poster?: string | null }) {
+function Backdrop({ poster, smoke }: { poster?: string | null; /** Behind music without a cover. */ smoke: ReactNode }) {
   const { now, ahead, arrived } = useCoverChange(poster)
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: 0.35 }]}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {ahead.map((path) => (
         <BlurredCover key={path} poster={path} style={{ opacity: 0 }} onLoad={() => arrived(path)} />
       ))}
       {now.from && (
         <Sliding key={`from ${now.from.poster} ${now.poster}`} to={-now.way} by={px(100)} duration={motion.artwork} style={StyleSheet.absoluteFill}>
-          <BlurredCover poster={now.from.poster} />
+          {now.from.poster ? <BlurredCover poster={now.from.poster} style={{ opacity: 0.35 }} /> : smoke}
         </Sliding>
       )}
       <Sliding key={`${now.poster}`} from={now.way} by={px(100)} duration={motion.artwork} style={StyleSheet.absoluteFill}>
-        <BlurredCover poster={now.poster} />
+        {now.poster ? <BlurredCover poster={now.poster} style={{ opacity: 0.35 }} /> : smoke}
       </Sliding>
     </View>
   )
@@ -267,20 +283,20 @@ function BlurredCover({ poster, style, onLoad }: { poster?: string | null; style
  * The cover, and at a new song the one before leaving under it (web `cover-in`/`cover-out`): a short
  * slide the way the queue goes, with a fade. The same picture (the next song of an album) stays still.
  */
-function CoverChange({ poster, size }: { poster?: string | null; size: number }) {
+function CoverChange({ poster, mark, onFail, size }: { poster?: string | null; mark: ReactNode; onFail: (path: string) => void; size: number }) {
   const { now, ahead, arrived } = useCoverChange(poster)
   return (
     <View style={{ width: size, height: size }}>
       {ahead.map((path) => (
-        <AuthImage key={path} path={path} width={size} onLoad={() => arrived(path)} style={{ position: 'absolute', width: size, height: size, opacity: 0 }} />
+        <AuthImage key={path} path={path} width={size} onLoad={() => arrived(path)} onFail={() => onFail(path)} style={{ position: 'absolute', width: size, height: size, opacity: 0 }} />
       ))}
       {now.from && (
         <Sliding key={`from ${now.from.poster} ${now.poster}`} to={-now.way} by={px(20)} duration={motion.cover}>
-          <Cover poster={now.from.poster} size={size} rounded={radius.xl} />
+          {now.from.poster ? <Cover poster={now.from.poster} size={size} rounded={radius.xl} /> : mark}
         </Sliding>
       )}
       <Sliding key={`${now.poster}`} from={now.way} by={px(20)} duration={motion.cover}>
-        <Cover poster={now.poster} size={size} rounded={radius.xl} />
+        {now.poster ? <Cover poster={now.poster} size={size} rounded={radius.xl} onFail={() => onFail(now.poster!)} /> : mark}
       </Sliding>
     </View>
   )
@@ -300,6 +316,27 @@ function Sliding({ from, to, by, duration, style: box, children }: { from?: numb
       {children}
     </Animated.View>
   )
+}
+
+/** What shows in the cover's square (web AnimationMenu): a pill at its bottom left, OK opens the choices. */
+function AnimationButton({ onPress }: { onPress: () => void }) {
+  const chosen = coverAnimation.use()
+  const label = COVER_ANIMATIONS.find((a) => a.id === chosen)!.label
+  return (
+    <Focusable accessibilityRole="button" accessibilityLabel={`Animation: ${label}`} radius={9999} onPress={onPress} style={{ position: 'absolute', left: space[3], bottom: space[3] }}>
+      {({ focused }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.55)', paddingVertical: space[1.5], paddingLeft: space[3], paddingRight: space[2.5], opacity: focused ? 1 : 0.45 }}>
+          <Text style={[type.bodySm, { color: '#fff' }]}>{label}</Text>
+          <ChevronUp size={px(16)} color="#fff" />
+        </View>
+      )}
+    </Focusable>
+  )
+}
+
+function AnimationMenu({ onClose }: { onClose: () => void }) {
+  const chosen = coverAnimation.use()
+  return <Menu label="Animation" choices={COVER_ANIMATIONS.map(({ id, label }) => ({ label, icon: id === chosen ? Check : undefined, onSelect: () => (setCoverAnimation(id), onClose()) }))} />
 }
 
 /** "React to the music" (web MembraneSwitch): a pill with the wave and the switch, OK toggles it. */
@@ -340,7 +377,6 @@ function SleepButton({ onPress }: { onPress: () => void }) {
 
 /** The sleep timer's choices (web SleepMenu): stop in a while, or after this song or album; Turn off once set. */
 function SleepMenu({ onClose }: { onClose: () => void }) {
-  const theme = useTheme()
   const sleep = sleepTimer.use()
   const pick = (value: Parameters<typeof sleepTimer.set>[0]) => () => (sleepTimer.set(value), onClose())
   const choices = [
@@ -349,13 +385,19 @@ function SleepMenu({ onClose }: { onClose: () => void }) {
     { label: 'At the end of this album', onSelect: pick({ end: 'album' }) },
     ...(sleep ? [{ label: 'Turn off', onSelect: pick(null), group: true }] : []),
   ]
+  return <Menu label="Sleep timer" choices={choices} />
+}
+
+/** A short list of choices over the player, the first focused. */
+function Menu({ label, choices }: { label: string; choices: { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean }[] }) {
+  const theme = useTheme()
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel="Sleep timer" style={{ width: px(240), borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1] }}>
+      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={label} style={{ width: px(240), borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1] }}>
         {choices.map((choice, i) => (
           <Fragment key={choice.label}>
-            {'group' in choice && <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />}
-            <MenuItem label={choice.label} first={i === 0} onPress={choice.onSelect} />
+            {choice.group && <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />}
+            <MenuItem label={choice.label} icon={choice.icon} first={i === 0} onPress={choice.onSelect} />
           </Fragment>
         ))}
       </TVFocusGuideView>
@@ -435,14 +477,14 @@ function LyricsPanel({ lyrics, position, height, onSeek }: { lyrics: Lyrics; pos
   }, [now, box])
   if (!lines.length)
     return (
-      <ScrollView style={{ maxHeight: height }}>
+      <ScrollView style={{ height, flexGrow: 0 }}>
         <Focusable ring={false} accessibilityLabel="Lyrics" onPress={() => {}}>
           <Text style={[type.body, { lineHeight: px(26), color: colors.foreground }]}>{lyrics.plain}</Text>
         </Focusable>
       </ScrollView>
     )
   return (
-    <ScrollView ref={list} accessibilityLabel="Lyrics" style={{ maxHeight: height }} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+    <ScrollView ref={list} accessibilityLabel="Lyrics" style={{ height, flexGrow: 0 }} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
       {lines.map((line, index) => (
         <View key={`${line.at_ms}-${index}`} onLayout={(e) => void (tops.current[index] = e.nativeEvent.layout.y)}>
           <Focusable accessibilityRole="button" accessibilityLabel={line.text || 'Instrumental'} accessibilityState={{ selected: index === now }} radius={radius.md} onPress={() => onSeek(line.at_ms / 1000)} style={{ minHeight: px(36), paddingHorizontal: space[2], paddingVertical: space[1.5] }}>

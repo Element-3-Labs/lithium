@@ -79,6 +79,22 @@ function required<T>(value: T | null): T {
   return value
 }
 
+/** For what's inside while `on` (the player, on music without a cover): the colours of the server's logo (`palette`), else Lithium's own, whatever is featured. */
+export function OwnColors({ on, palette, children }: { on: boolean; palette?: Palette | null; children: ReactNode }) {
+  const featured = useTheme()
+  const colours = artworkColors.use() ? palette : null
+  const theme = useMemo(() => (on ? themeOf(colours) : featured), [on, colours, featured])
+  const live = useSharedValue(theme)
+  useEffect(() => {
+    live.value = theme
+  }, [theme, live])
+  return (
+    <LiveThemeContext.Provider value={live}>
+      <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>
+    </LiveThemeContext.Provider>
+  )
+}
+
 /** The current colours (the artwork's, else the default theme). */
 export const useTheme = () => required(useContext(ThemeContext))
 /** The current colours as a shared value, for animated styles (`useAnimatedStyle`). */

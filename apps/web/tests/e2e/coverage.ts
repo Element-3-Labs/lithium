@@ -59,6 +59,7 @@ export const coverage: Record<string, Coverage> = {
   'Synced lyrics': ['now-playing'],
   'A cover that feels the beat': ['now-playing-membrane', 'iphone-membrane'],
   'Covers that follow the music': ['now-playing-transitions'],
+  'No cover? A logo that bounces': ['no-cover-player'],
   'Web radio': ['radio'],
   'Music radios': ['radio'],
   'Start radio': ['radio', 'sonic'],

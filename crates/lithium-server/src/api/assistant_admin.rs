@@ -146,6 +146,7 @@ impl AssistantGroup {
                 "* /settings/remote",
                 "* /settings/metadata",
                 "* /settings/jobs",
+                "* /player/logo",
                 "* /server/email",
                 "* /server/email/*",
                 "* /server/channels",

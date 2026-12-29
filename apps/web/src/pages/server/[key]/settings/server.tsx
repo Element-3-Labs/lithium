@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import SaveButton from '@/components/SaveButton'
 import { CardGrid } from '@/components/SettingsCard'
+import PlayerLogoSection from '@/components/settings/PlayerLogoSection'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -167,6 +168,8 @@ export default function Page() {
         </div>
       </form>
       </SettingsSection>
+
+      <PlayerLogoSection />
 
       {settings && (
         <SettingsSection icon={Download} title="Downloads" status={settings.downloads ? 'People can download media' : 'Off'}>

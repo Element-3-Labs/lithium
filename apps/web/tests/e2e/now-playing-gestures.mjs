@@ -139,17 +139,19 @@ await drag(at, { x: at.x + 160, y: at.y })
 await page.waitForFunction((was) => document.querySelector('[role="dialog"] h2')?.textContent === was, first)
 await pause()
 
-step('with the lyrics open, the cover hides')
+step('with the lyrics open, the cover hides, and they take its square')
+const square = await cover.boundingBox()
 await player.getByRole('button', { name: 'Lyrics' }).click()
 await player.getByRole('list', { name: 'Lyrics' }).waitFor({ timeout: 10000 })
 if (await cover.count()) throw new Error('the cover shows with the lyrics open')
-// However long they are, the lyrics take no more height than the cover, so the controls stay on screen.
+// However long they are, the lyrics keep the cover's square, so nothing moves and the controls stay on screen.
 const fit = await page.evaluate(() => {
-  const list = document.querySelector('[aria-label="Lyrics"]')
+  const { x, y, width, height } = document.querySelector('[data-lyrics]').getBoundingClientRect()
   const row = document.querySelector('[data-np="lyrics"]').getBoundingClientRect()
-  return { cap: parseFloat(getComputedStyle(list).maxHeight), bottom: row.bottom, height: innerHeight }
+  return { box: { x, y, width, height }, bottom: row.bottom, screen: innerHeight }
 })
-if (!(fit.cap <= fit.height * 0.4 + 1) || fit.bottom > fit.height) throw new Error(`the lyrics crowd the controls off screen: ${JSON.stringify(fit)}`)
+if (Object.keys(fit.box).some((side) => Math.abs(fit.box[side] - square[side]) > 1)) throw new Error(`the lyrics don't take the cover's square: ${JSON.stringify({ square, ...fit })}`)
+if (fit.bottom > fit.screen) throw new Error(`the lyrics crowd the controls off screen: ${JSON.stringify(fit)}`)
 await page.screenshot({ path: `${out}/now-playing-gestures-lyrics.png` })
 await player.getByRole('button', { name: 'Lyrics' }).click()
 await cover.waitFor()
@@ -162,7 +164,7 @@ await page.waitForTimeout(400)
 async function fits(what) {
   const scroll = await player.evaluate((el) => el.scrollHeight - el.clientHeight)
   if (scroll > 0) throw new Error(`${what}: the player runs ${scroll} px past the screen`)
-  const side = (await cover.count()) ? cover : player.getByRole('list', { name: 'Lyrics' })
+  const side = (await cover.count()) ? cover : player.locator('[data-lyrics]')
   const left = await side.boundingBox()
   const controls = await player.getByRole('button', { name: /^(Play|Pause) / }).boundingBox()
   const row = await player.getByRole('button', { name: 'Lyrics' }).boundingBox()

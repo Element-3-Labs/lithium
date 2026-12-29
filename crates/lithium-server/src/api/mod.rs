@@ -46,6 +46,7 @@ mod optimized;
 mod organize;
 mod people;
 pub(crate) mod playback;
+mod player_logo;
 pub(crate) mod playlists;
 pub(crate) mod profiles;
 pub(crate) mod quality_profiles;
@@ -303,6 +304,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
                     avatars::delete_user
                 ))
                 .routes(routes!(radio::upload_logo))
+                .routes(routes!(
+                    player_logo::get,
+                    player_logo::set,
+                    player_logo::delete
+                ))
                 .layer(DefaultBodyLimit::max(avatars::MAX_UPLOAD)),
         )
         .routes(routes!(users::list, users::create))
@@ -450,6 +456,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         ))
         .routes(routes!(server_settings::get_remote))
         .routes(routes!(server_settings::update_remote))
+        .routes(routes!(player_logo::image))
         .routes(routes!(files::stream))
         .routes(routes!(files::info))
         .routes(routes!(files::frame))
@@ -654,6 +661,7 @@ const ADMIN_ONLY: &[&str] = &[
     "DELETE /monitored-artists/{id}",
     "DELETE /network-shares/{id}",
     "DELETE /optimized/{id}",
+    "DELETE /player/logo",
     "DELETE /quality-profiles/{id}",
     "DELETE /server-links/{id}",
     "DELETE /server/channels/{id}",
@@ -853,6 +861,7 @@ const ADMIN_ONLY: &[&str] = &[
     "PUT /models/{id}",
     "PUT /assistant/settings",
     "PUT /optimized/libraries/{id}",
+    "PUT /player/logo",
     "PUT /quality-profiles/{id}",
     "PUT /server-links/address",
     "PUT /server-links/{id}",

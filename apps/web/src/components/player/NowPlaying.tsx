@@ -1,17 +1,20 @@
-import { createMembrane, formatDuration, SLEEP_MINUTES } from '@lithium/core'
+import { animationHas, createMembrane, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { AudioLines, ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
+import { AudioLines, ChevronDown, ChevronUp, Info, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
+import { BouncingMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { type Art, type CoverChange, coverSlid, keyed, useArrival, useCoverChange } from '@/hooks/useCoverChange'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useArtworkTheme } from '@/hooks/useArtworkTheme'
+import { type Art, type CoverChange, coverSlid, keyed, pictureOf, useArrival, useCoverChange } from '@/hooks/useCoverChange'
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
+import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
@@ -25,6 +28,8 @@ import { cn } from '@/lib/utils'
 let lastFocus: string | undefined
 /** The panel open under the controls, kept for the next song. */
 let lastPanel: 'details' | 'lyrics' | null = null
+
+type Picked = Pick<Art, 'server' | 'poster'>
 
 /**
  * The playing song full screen (Plexamp-style): its cover large, its names, the timeline and every
@@ -65,16 +70,28 @@ export default function NowPlaying(props: NowPlayingProps) {
   // The one the song came with: a change of both is drawn at once.
   const local = props.queue ?? live
   const q = props.remote ?? local
-  const coverAt = (index: number | null) => (q && index != null && q.items[index] ? { server: q.items[index].server, poster: entryPoster(q.items[index]) } : {})
+  // Pictures that couldn't be had, tried again the next time the player opens.
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    if (!open) setFailed((was) => (was.size ? new Set() : was))
+  }, [open])
+  const onFail = (cover: Picked) => setFailed((was) => (was.has(pictureOf(cover)) ? was : new Set(was).add(pictureOf(cover))))
+  const animation = coverAnimation.use()
+  /** Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at all: the mark takes its place, the same from song to song. So does all music when that's the animation chosen. */
+  const own = <T extends Picked>(cover: T): T => (animation === 'covers' && hasCover(cover.poster) && !failed.has(pictureOf(cover)) ? cover : { ...cover, poster: null })
+  const coverAt = (index: number | null): Picked => (q && index != null && q.items[index] ? own({ server: q.items[index].server, poster: entryPoster(q.items[index]) }) : {})
   // The other app says only where it is in its queue: the covers either side are its neighbours.
   const previousAt = props.remote ? props.remote.index - 1 : local && previousIndex(local)
   const nextAt = props.remote ? props.remote.index + 1 : local && nextIndex(local)
-  const art = { server, poster, index: (props.remote ?? local)?.index ?? 0 }
+  const art = own({ server, poster, index: (props.remote ?? local)?.index ?? 0 })
   const change = useCoverChange(open, art, props.remote ? undefined : !!local?.back)
   // Dragged there, the new cover is already in the middle.
   const slide = change && !change.slid ? change : null
   const showsLyrics = panel === 'lyrics' && props.itemId != null
   const { moving, arrived } = useArrival(change, art, slide && !showsLyrics ? ['cover', 'backdrop'] : ['backdrop'])
+  // The logo's colours, not the page's under the player, nor the album's.
+  const logo = usePlayerLogo(server)
+  useArtworkTheme(open && !art.poster ? (logo?.colors ?? OWN_COLORS) : undefined, true)
   // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
   const song = props.songKey ?? props.remote?.index
   useLayoutEffect(() => {
@@ -83,7 +100,8 @@ export default function NowPlaying(props: NowPlayingProps) {
     element.style.transition = element.style.transform = ''
     delete element.dataset.sliding
   }, [song])
-  const hearable = !!props.audio && canHearBass(props.audio)
+  // The options are those of the animation on screen: the logo in a missing cover's place has the logo's.
+  const reacts = animationHas(art.poster ? 'covers' : 'dvd', 'react') && !!props.audio && canHearBass(props.audio)
   const covers = keyed([
     { ...art, role: 'now' as const },
     ...(slide ? [{ ...slide.from, role: 'from' as const }] : []),
@@ -110,7 +128,7 @@ export default function NowPlaying(props: NowPlayingProps) {
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} />
+          <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />
           <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
             <div data-tauri-drag-region data-drag className="flex touch-none items-center justify-between gap-2">
@@ -124,27 +142,31 @@ export default function NowPlaying(props: NowPlayingProps) {
             </div>
             <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3">
               {showsLyrics ? (
-                // The lyrics take the cover's place while open.
-                <div className="rounded-xl bg-surface/70 p-3 backdrop-blur">
-                  {lyrics ? (
-                    <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
-                  ) : (
-                    // While it looks, as tall as the words will be: the title below doesn't jump up, then down.
-                    <p role="status" className={cn('px-2 py-1.5 text-muted-foreground', (lyricsStatus === 'checking' || lyricsStatus === 'missing') && 'h-[min(calc(100vw-4rem),40dvh)] md:h-[50dvh] short:h-[calc(100dvh-8rem)]')}>
-                      {lyricsNote(lyricsStatus)}
-                    </p>
-                  )}
+                // The lyrics take the cover's place while open, and its square: nothing around them moves.
+                <div data-lyrics className={cn(SQUARE, 'rounded-xl bg-surface/70 backdrop-blur')}>
+                  <div className="absolute inset-3">
+                    {lyrics ? (
+                      <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
+                    ) : (
+                      <p role="status" className="flex h-full items-center justify-center text-center text-lg text-balance text-muted-foreground">
+                        {lyricsNote(lyricsStatus)}
+                      </p>
+                    )}
+                  </div>
                 </div>
               ) : (
-                <div data-drag="cover" className="group/cover relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]">
+                <div data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
                   <div ref={strip} className="group/strip absolute inset-0">
-                    <Membrane audio={hearable ? props.audio! : null} playing={!paused}>
+                    <Membrane audio={reacts ? props.audio! : null} playing={!paused}>
                       {covers.map(({ key, role, ...cover }) => (
-                        <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} className={placeOf(role, slide, moving)} />
+                        <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
+                          {!cover.poster && <BouncingMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
+                        </Cover>
                       ))}
                     </Membrane>
                   </div>
-                  {hearable && <MembraneSwitch />}
+                  <AnimationMenu />
+                  {reacts && <MembraneSwitch />}
                 </div>
               )}
               <div className="flex min-w-0 flex-col gap-5 short:gap-3">
@@ -244,11 +266,14 @@ function placeOf(role: 'now' | 'from' | 'next' | 'previous', slide: CoverChange 
 /**
  * The playing cover, blurred, over the whole player. At a new song the one before stays until the new
  * one is ready, then they slide and cross-fade. The ones `near` in the queue load ahead, unseen.
+ * Music without a cover has the smoke instead, which only fades.
  */
-function Backdrop({ art, change, moving, onReady, near }: { art: Art; change: CoverChange | null; moving: boolean; onReady: () => void; near: Pick<Art, 'server' | 'poster'>[] }) {
-  const layers = keyed([{ ...art, role: 'now' }, ...(change ? [{ ...change.from, role: 'from' }] : []), ...near.map((cover) => ({ ...cover, role: 'near' }))])
+function Backdrop({ art, change, moving, onReady, near, onFail, playing }: { art: Art; change: CoverChange | null; moving: boolean; onReady: () => void; near: Picked[]; onFail: (cover: Picked) => void; playing: boolean }) {
+  const layers = keyed([{ ...art, role: 'now' }, ...(change ? [{ ...change.from, role: 'from' }] : []), ...near.filter((cover) => cover.poster).map((cover) => ({ ...cover, role: 'near' }))])
   const back = change?.back
-  return layers.map(({ key, role, server, poster }) => (
+  return layers.map(({ key, role, server, poster }) => !poster ? (
+    <Smoke key={key} server={server} playing={playing} role={!change ? undefined : role === 'from' ? (moving ? 'out' : undefined) : moving ? 'in' : 'hidden'} onReady={role === 'now' ? onReady : undefined} />
+  ) : (
     <Picture
       key={key}
       server={server}
@@ -256,6 +281,7 @@ function Backdrop({ art, change, moving, onReady, near }: { art: Art; change: Co
       // Blurred this much, a tiny picture looks the same.
       width={48}
       aria-hidden
+      onFail={() => onFail({ server, poster })}
       data-backdrop={role === 'now' ? '' : role}
       onReady={role === 'now' ? onReady : undefined}
       className={cn(
@@ -270,7 +296,7 @@ function Backdrop({ art, change, moving, onReady, near }: { art: Art; change: Co
 }
 
 /** A server picture that says when it can be drawn (decoded, or failed): `onReady`, at once if it already is. */
-function Picture({ onReady, src, ...props }: { onReady?: () => void; src?: string | null; server?: string; width: number; className?: string; 'aria-hidden'?: boolean; 'data-backdrop'?: string }) {
+function Picture({ onReady, src, ...props }: { onReady?: () => void; src?: string | null; server?: string; width: number; className?: string; onFail?: () => void; 'aria-hidden'?: boolean; 'data-backdrop'?: string }) {
   const [ready, setReady] = useState(!src)
   // Each render: the picture may have come before it was asked about.
   useLayoutEffect(() => {
@@ -284,11 +310,10 @@ function Picture({ onReady, src, ...props }: { onReady?: () => void; src?: strin
  * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
  * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
  */
-function Cover({ role, server, poster, className, onReady }: { role: string; server?: string; poster?: string | null; className?: string | false | null; onReady?: () => void }) {
+function Cover({ role, server, poster, className, onReady, onFail, children }: { role: string; server?: string; poster?: string | null; className?: string | false | null; onReady?: () => void; onFail: () => void; /** In place of the picture, when there is none. */ children?: ReactNode }) {
   return (
-    <div data-cover={role} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
-      <Music className="size-16 text-muted-foreground" aria-hidden="true" />
-      <Picture server={server} src={poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} />
+    <div data-cover={role} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl', !children && 'bg-surface-raised shadow-2xl', className)}>
+      {children || <Picture server={server} src={poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} onFail={onFail} />}
     </div>
   )
 }
@@ -334,9 +359,38 @@ function Membrane({ audio, playing, children }: { audio: HTMLMediaElement | null
     [audio],
   )
   return (
-    <div ref={cover} data-membrane className={cn('absolute inset-0', audio && 'will-change-transform')}>
+    // Isolated: the covers' own order stays inside, under the choices over them.
+    <div ref={cover} data-membrane className={cn('absolute inset-0 isolate', audio && 'will-change-transform')}>
       {children}
     </div>
+  )
+}
+
+/** The cover's square, kept by whatever takes its place. */
+const SQUARE = 'relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]'
+/** A pill over the cover's bottom corner: shown on hover or focus (always on a touch screen), and while its menu is open. */
+const PILL = 'absolute bottom-3 flex cursor-pointer items-center gap-2 rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition-opacity duration-200 group-hover/cover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
+
+/** What shows in the cover's square, chosen at its bottom left. */
+function AnimationMenu() {
+  const chosen = coverAnimation.use()
+  const label = COVER_ANIMATIONS.find((a) => a.id === chosen)!.label
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm')}>
+        {label}
+        <ChevronUp className="size-4" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="z-[60]">
+        <DropdownMenuRadioGroup value={chosen} onValueChange={(id) => setCoverAnimation(id as CoverAnimation)}>
+          {COVER_ANIMATIONS.map(({ id, label }) => (
+            <DropdownMenuRadioItem key={id} value={id}>
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -345,7 +399,7 @@ function MembraneSwitch() {
   const on = membrane.use()
   return (
     <label
-      className="absolute right-3 bottom-3 flex cursor-pointer items-center gap-2 rounded-full bg-black/55 py-1.5 pr-1.5 pl-2.5 text-white opacity-0 backdrop-blur transition-opacity duration-200 group-hover/cover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100"
+      className={cn(PILL, 'right-3 py-1.5 pr-1.5 pl-2.5')}
       title="React to the music"
     >
       <AudioLines className="size-4" aria-hidden />

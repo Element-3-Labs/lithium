@@ -39,6 +39,16 @@ pub fn from_bytes(bytes: &[u8]) -> Result<Palette> {
 }
 
 pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
+    derive(pixels, false)
+}
+
+/// Palette of a logo, from the pixels that show: its own colours whatever they are, green and red
+/// too; one without any (black, white, grey) gets a neutral accent.
+pub fn from_logo(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
+    derive(pixels, true)
+}
+
+fn derive(pixels: impl Iterator<Item = [u8; 3]>, logo: bool) -> Palette {
     // 4-bit buckets: (count, summed rgb).
     let mut buckets: HashMap<[u8; 3], (u32, [f64; 3])> = HashMap::new();
     for [r, g, b] in pixels {
@@ -62,8 +72,14 @@ pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
     // they mean success and danger in the UI.
     let base_hue = hsl(base).0;
     let usable = |c: [f64; 3]| {
-        let (h, s, _) = hsl(c);
-        s >= 0.3 && !is_state_hue(h)
+        let (h, s, l) = hsl(c);
+        // Nearly black or white pixels count as colourful by their numbers only.
+        s >= 0.3
+            && if logo {
+                (0.1..0.95).contains(&l)
+            } else {
+                !is_state_hue(h)
+            }
     };
     let candidates: Vec<&(u32, [f64; 3])> = colors.iter().filter(|(_, c)| usable(*c)).collect();
     let total: u32 = candidates.iter().map(|(n, _)| n).sum();
@@ -82,7 +98,7 @@ pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
                 .iter()
                 .max_by(|a, b| vivid(a).total_cmp(&vivid(b)))
         })
-        .map_or(DEFAULT_ACCENT, |(_, c)| *c);
+        .map(|(_, c)| *c);
 
     let (h, s, _) = hsl(base);
     let mut background_l = 0.14;
@@ -92,8 +108,13 @@ pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
         background = rgb(h, s.min(0.6), background_l.max(0.0));
     }
 
-    let (h, s, l) = hsl(accent);
-    let (s, mut l) = (s.max(0.55), l.max(0.5));
+    let (h, s, mut l) = match accent {
+        None if logo => (0.0, 0.0, 0.85),
+        found => {
+            let (h, s, l) = hsl(found.unwrap_or(DEFAULT_ACCENT));
+            (h, s.max(0.55), l.max(0.5))
+        }
+    };
     let mut accent = rgb(h, s, l);
     while contrast(accent, background) < 3.0 && l < 0.95 {
         l += 0.03;
@@ -268,6 +289,26 @@ mod tests {
                 "{colour:?} gave state-coloured accent {}",
                 p.accent
             );
+        }
+    }
+
+    #[test]
+    fn a_logo_keeps_its_own_colour_or_none() {
+        for (colour, most) in [([46, 204, 113], 1), ([220, 20, 30], 0), ([30, 80, 230], 2)] {
+            let p = from_logo(std::iter::repeat_n(colour, 100));
+            let accent = parse(&p.accent);
+            assert!(
+                (0..3).all(|i| accent[i] <= accent[most]),
+                "{colour:?} gave {}",
+                p.accent
+            );
+            assert_readable(&p);
+        }
+        for grey in [[0, 0, 0], [255, 255, 255], [3, 1, 1]] {
+            let p = from_logo(std::iter::repeat_n(grey, 100));
+            let [r, g, b] = parse(&p.accent);
+            assert!(r == g && g == b, "{grey:?} gave {}", p.accent);
+            assert_readable(&p);
         }
     }
 

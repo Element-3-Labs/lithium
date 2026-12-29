@@ -12,6 +12,7 @@ import { useEventConnections, useServerEvents } from '@/lib/events'
 import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
 import { loadFloatingUi } from '@/lib/floatingUi'
+import { loadCoverAnimation } from '@/lib/coverAnimation'
 import { loadMembrane } from '@/lib/membrane'
 import { startReadAhead } from '@/lib/readAhead'
 import { loadMinRating } from '@/lib/minRating'
@@ -41,6 +42,7 @@ export default function Layout() {
     void loadFloatingUi()
     void loadMinRating()
     void loadMembrane()
+    void loadCoverAnimation()
     void startReadAhead()
     void loadGroupChoices()
     void loadAssistantButton()

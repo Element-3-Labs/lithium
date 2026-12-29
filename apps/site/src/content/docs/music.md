@@ -104,7 +104,9 @@ When a song has none of its own, opening **Lyrics** asks your server to find the
 
 ## Covers
 
-Songs show their album's cover. An album or artist with no picture at all, in its files or from MusicBrainz, gets a drawn cover with its name, so no tile is ever blank.
+Songs show their album's cover. An album or artist with no picture at all, in its files or from MusicBrainz, gets a drawn cover with its name, so no tile is ever blank. In the full player, the Lithium logo bounces in its place instead, like on an old DVD player, and stops when you pause. To see it for every song, choose **DVD-like logo** at the bottom left of the cover; **Covers** goes back. Each device keeps its own choice.
+
+To use your own logo there, open the server's **Settings → Server → Player logo** and pick a JPEG, PNG or WebP picture (up to 10 MB). A transparent background looks best. Everyone who plays music from this server sees it; **Use Lithium’s** goes back.
 
 ## The album's colours
 

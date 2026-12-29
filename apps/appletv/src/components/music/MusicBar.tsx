@@ -73,13 +73,13 @@ export function QueueButtons() {
  * The album's cover, a note under it where there is none (web: size-12, rounded-md, raised); with
  * `expand`, the chevron over it that says the full-screen player comes up from here.
  */
-export function Cover({ poster, size, rounded = radius.md, live, expand }: { poster?: string | null; size: number; rounded?: number; live?: boolean; expand?: boolean }) {
+export function Cover({ poster, size, rounded = radius.md, live, expand, onFail }: { poster?: string | null; size: number; rounded?: number; live?: boolean; expand?: boolean; onFail?: () => void }) {
   const theme = useTheme()
   const Icon = live ? Radio : Music
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: rounded, backgroundColor: theme.surfaceRaised }}>
       <Icon size={size / 2.4} color={colors.muted} />
-      {poster ? <AuthImage path={poster} width={size} style={{ position: 'absolute', width: size, height: size }} /> : null}
+      {poster ? <AuthImage path={poster} width={size} onFail={onFail} style={{ position: 'absolute', width: size, height: size }} /> : null}
       {expand && (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)' }}>
           <ChevronUp size={px(24)} strokeWidth={2.5} color="#fff" />

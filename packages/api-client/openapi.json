@@ -16174,6 +16174,164 @@
         ]
       }
     },
+    "/api/v1/player/logo": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "The server's own logo for the full-screen player, `null` when it uses Lithium's.",
+        "operationId": "get_player_logo",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlayerLogo"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Sets the logo that bounces in the full-screen player for music without a cover (JPEG, PNG or\nWebP body, up to 10 MB; transparent margins are cut).",
+        "operationId": "set_player_logo",
+        "requestBody": {
+          "description": "JPEG, PNG or WebP",
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlayerLogo"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 10 MB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      },
+      "delete": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Goes back to Lithium's logo in the full-screen player.",
+        "operationId": "delete_player_logo",
+        "responses": {
+          "204": {
+            "description": "Logo removed"
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full",
+        "x-admin": true
+      }
+    },
+    "/api/v1/player/logo/image": {
+      "get": {
+        "tags": [
+          "playback"
+        ],
+        "summary": "The logo itself. Its `url` carries the version, so it can be cached for good.",
+        "operationId": "get_player_logo_image",
+        "responses": {
+          "200": {
+            "description": "PNG, at most 512 px a side",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "304": {
+            "description": "Not modified"
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "read"
+      }
+    },
     "/api/v1/playlists": {
       "get": {
         "tags": [
@@ -35105,6 +35263,33 @@
           "never",
           "not_lately"
         ]
+      },
+      "PlayerLogo": {
+        "type": "object",
+        "required": [
+          "url",
+          "width",
+          "height",
+          "colors"
+        ],
+        "properties": {
+          "colors": {
+            "$ref": "#/components/schemas/Palette",
+            "description": "Its own colours, for the player around it."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string",
+            "description": "Where to fetch it, with its version. Carries transparency (PNG)."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Playing": {
         "type": "object",

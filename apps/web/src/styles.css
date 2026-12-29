@@ -300,6 +300,33 @@ html.tv .glow { animation: none; }
   mask-image: radial-gradient(closest-side, black 40%, transparent);
 }
 
+/*
+ * Music without a cover, full screen (player/NoCover.tsx): the mark bounces in the cover's place, as on
+ * an idle DVD player. The boxes are the room it has (the square less the mark: `--w` × `--h`, 0 to 1), each moved
+ * by its own size, so that it touches the edges at any size. One clock, `--at` (negative: already that far in).
+ * Transforms and opacity only. Under reduced motion it rests in the middle, over still smoke.
+ */
+.bounce-x { position: absolute; inset: 0 auto 0 0; width: calc(100% * (1 - var(--w))); transform: translateX(50%); animation: bounce-x var(--across) linear var(--at) infinite alternate; }
+.bounce-y { position: absolute; inset: 0 0 auto 0; height: calc(100% * (1 - var(--h))); transform: translateY(50%); animation: bounce-y var(--down) linear var(--at) infinite alternate; }
+.bounce-mark { position: absolute; top: 0; left: 0; width: calc(100% * var(--w) / (1 - var(--w))); height: calc(100% * var(--h) / (1 - var(--h))); }
+@keyframes bounce-x { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes bounce-y { from { transform: translateY(0); } to { transform: translateY(100%); } }
+/* Larger than the window on each side by more than they slide: an edge never shows. */
+.smoke { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--smoke-ground); }
+.smoke-body, .smoke-light { position: absolute; inset: -25%; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.smoke-body { background: var(--smoke-body); animation: smoke-body 47s ease-in-out infinite alternate; }
+.smoke-light { background: var(--smoke-light); animation: smoke-light 31s ease-in-out infinite alternate; }
+/* Its middle on the point touched (left and top, set at each hit). */
+.smoke-flash { position: absolute; width: 100vmax; height: 100vmax; margin: -50vmax 0 0 -50vmax; opacity: 0; background: var(--smoke-light); -webkit-mask-image: radial-gradient(closest-side, rgb(0 0 0) 0%, rgb(0 0 0 / 0.95) 10%, rgb(0 0 0 / 0.8) 20%, rgb(0 0 0 / 0.61) 30%, rgb(0 0 0 / 0.32) 45%, rgb(0 0 0 / 0.13) 60%, rgb(0 0 0 / 0.035) 75%, rgb(0 0 0 / 0.005) 90%, transparent); mask-image: radial-gradient(closest-side, rgb(0 0 0) 0%, rgb(0 0 0 / 0.95) 10%, rgb(0 0 0 / 0.8) 20%, rgb(0 0 0 / 0.61) 30%, rgb(0 0 0 / 0.32) 45%, rgb(0 0 0 / 0.13) 60%, rgb(0 0 0 / 0.035) 75%, rgb(0 0 0 / 0.005) 90%, transparent); }
+.smoke-grain { position: absolute; inset: 0; --grain: 0.035; mix-blend-mode: normal; mask-image: none; }
+@keyframes smoke-body { from { transform: translate(-9%, 7%) scale(1.05); } to { transform: translate(9%, -7%) scale(1.2); } }
+@keyframes smoke-light { from { transform: translate(11%, 9%) scale(1.15); } to { transform: translate(-11%, -9%) scale(1); } }
+.smoke-in { animation: smoke-fade 500ms ease; }
+.smoke-out { opacity: 0; animation: smoke-fade 500ms ease reverse; }
+@keyframes smoke-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Paused with the song, all together (`!important`: over each one's `animation`), or across and down would drift apart. */
+[data-no-cover='still'] *, [data-smoke='still'] > * { animation-play-state: paused !important; }
+
 /* A phone page kept under the one shown (PageStack): still mounted and running, so Back shows it at once
    with nothing to load again, drawn as nothing and taking no room. Not `display: none` (React's Activity):
    that stopped its effects (each page loaded everything again on Back) and lets iOS drop its decoded pictures. */

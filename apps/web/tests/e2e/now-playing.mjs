@@ -89,8 +89,19 @@ async function run(name) {
   await player.getByRole('button', { name: 'Lyrics' }).click()
   await player.getByRole('list', { name: 'Lyrics' }).getByText('Downloaded first line').waitFor({ timeout: 10000 })
   await player.getByRole('button', { name: 'Next track' }).click()
-  await player.getByRole('status').getByText('No lyrics found for this song.').waitFor({ timeout: 10000 })
+  const note = player.getByRole('status').getByText('No lyrics found for this song.')
+  await note.waitFor({ timeout: 10000 })
+  // The note is in the middle of a square as large as the cover.
+  const spot = await note.evaluate((el) => {
+    const words = document.createRange()
+    words.selectNodeContents(el)
+    const [text, box] = [words.getBoundingClientRect(), el.closest('[data-lyrics]').getBoundingClientRect()]
+    return { width: box.width, height: box.height, dx: text.x + text.width / 2 - box.x - box.width / 2, dy: text.y + text.height / 2 - box.y - box.height / 2 }
+  })
+  await page.screenshot({ path: `${out}/now-playing-${name}-no-lyrics.png` })
   await player.getByRole('button', { name: 'Lyrics' }).click()
+  const cover = await player.locator('[data-drag="cover"]').boundingBox()
+  if (Math.abs(spot.width - cover.width) > 1 || Math.abs(spot.height - cover.height) > 1 || Math.abs(spot.dx) > 2 || Math.abs(spot.dy) > 2) throw new Error(`the note isn't centred in the cover's square: ${JSON.stringify({ spot, cover })}`)
   await page.goBack()
   await player.waitFor({ state: 'detached' })
   if (page.url() !== album) throw new Error(`Back left the album: ${page.url()}`)

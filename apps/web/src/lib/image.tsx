@@ -1,5 +1,5 @@
 import { splitThumbhash } from '@lithium/core'
-import { type ComponentProps, type CSSProperties, forwardRef, useCallback, useEffect, useState } from 'react'
+import { type ComponentProps, type CSSProperties, forwardRef, useCallback, useEffect, useRef, useState } from 'react'
 import { thumbHashToDataURL } from 'thumbhash'
 import { api, entry } from './servers'
 import { cn } from './utils'
@@ -191,8 +191,8 @@ function useBlur(hash: string | null): string | undefined {
  * Until it has loaded, its ThumbHash shows in its place, when `src` carries one (else nothing); once
  * it fails, nothing: what's behind it shows.
  */
-export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string; width?: number | 'fill' }>(function ServerImg(
-  { src: given, server, width, onError, onLoad, ...props },
+export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string; width?: number | 'fill'; /** It can't be had, whether the browser or the token's request failed. */ onFail?: () => void }>(function ServerImg(
+  { src: given, server, width, onError, onLoad, onFail, ...props },
   ref,
 ) {
   const { url: src, hash } = splitThumbhash(given)
@@ -252,6 +252,12 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   const waiting = !!sized && !near && watching
   const resolved = useImageSrc(waiting ? undefined : sized, server)
   const [failed, setFailed] = useState<string | undefined>(undefined)
+  const gone = resolved === '' || (!!failed && failed === resolved)
+  const tell = useRef(onFail)
+  tell.current = onFail
+  useEffect(() => {
+    if (gone) tell.current?.()
+  }, [gone])
   const placeholder = useCallback(
     (element: HTMLElement | null) => {
       const unobserve = observe(element)
@@ -264,7 +270,7 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   const blurUrl = useBlur(waiting || (!!resolved && loaded === resolved) ? null : hash)
   // Fills its box, like the `object-cover` picture to come.
   const blur: CSSProperties | undefined = blurUrl ? { backgroundImage: `url(${blurUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined
-  if (resolved === '' || (failed && failed === resolved)) return null
+  if (gone) return null
   // Measuring, waiting to come near, or fetching: a box (its blur, or empty) takes the image's place.
   // Not an <img>: one without a picture gets a white border in Safari and the desktop app (WebKit).
   if (!resolved) return (width === 'fill' && !css) || waiting || blur ? <span ref={placeholder} aria-hidden data-thumbhash={blur && ''} className={cn('block', props.className)} style={{ ...props.style, ...held, ...blur }} /> : null

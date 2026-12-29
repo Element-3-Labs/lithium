@@ -49,6 +49,7 @@ mod organize;
 mod parental;
 mod playable;
 mod playback;
+mod player_logo;
 mod playlists;
 mod private_indexers;
 mod profiles;
