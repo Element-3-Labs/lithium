@@ -66,12 +66,25 @@ describe('ServerImg from a token server', () => {
     await act(async () => {})
     const shown = box.querySelector('img')?.getAttribute('src')
     expect(shown).toMatch(/^blob:/)
-    // Four hundred more, each shown and let go of.
-    for (let i = 0; i < 400; i++) {
-      const other = document.createElement('div')
-      const root = createRoot(other)
-      act(() => root.render(<ServerImg server="other" src={`/api/v1/items/${100 + i}/poster`} width={160} alt="" />))
-      await act(async () => reach())
+    // Four hundred more, fifty at a time, each shown and let go of.
+    let reaches: (() => void)[] = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class extends FakeObserver {
+        observe() {
+          super.observe()
+          reaches.push(reach)
+        }
+      },
+    )
+    for (let from = 100; from < 500; from += 50) {
+      reaches = []
+      const others = document.createElement('div')
+      const root = createRoot(others)
+      act(() => root.render(Array.from({ length: 50 }, (_, i) => <ServerImg key={i} server="other" src={`/api/v1/items/${from + i}/poster`} width={160} alt="" />)))
+      const near = reaches
+      await act(async () => near.forEach((tell) => tell()))
+      expect(others.querySelectorAll('img')).toHaveLength(50)
       act(() => root.unmount())
     }
     expect(revoked.length).toBeGreaterThan(0)
