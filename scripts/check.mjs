@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SERVER, branchPoint, cache, heavy, repo, sourceKey } from './build-cache.mjs'
+import { SERVER, branchPoint, cache, heavy, repo, sourceKey, spentLine, timed } from './build-cache.mjs'
 
 const RUST = [...SERVER, '.config']
 
@@ -43,10 +43,10 @@ async function once(name, key, checks) {
     console.log(`✓ ${name}: passed already on this code`)
     return true
   }
-  return heavy(async () => {
+  return heavy(`the ${name} checks`, async () => {
     // Another worktree may have just passed them.
     if (existsSync(mark)) return true
-    if (!checks()) return false
+    if (!(await checks())) return false
     // Not marked when the code was edited meanwhile: what passed isn't what's there.
     if (mark.endsWith(key())) {
       mkdirSync(join(cache, 'passed'), { recursive: true })
@@ -66,11 +66,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const filters = need.packages === 'all' ? ['-r'] : need.packages.flatMap((dir) => ['--filter', `...{./${dir}}`])
     // Their tests read files all over the repository.
     const key = () => sourceKey(repo, ['.', ':!openspec', ':!docs'], [JSON.stringify(filters), process.version])
-    passed = await once('packages', key, () => run('pnpm', ...filters, 'typecheck') && run('pnpm', ...filters, 'test'))
+    passed = await once('packages', key, async () => (await timed('compiled', () => run('pnpm', ...filters, 'typecheck'))) && timed('tested', () => run('pnpm', ...filters, 'test')))
   }
-  if (passed && need.scripts) passed = run('node', '--test', ...readdirSync(join(repo, 'scripts')).filter((f) => f.endsWith('.test.mjs')).map((f) => `scripts/${f}`))
+  if (passed && need.scripts) passed = await timed('tested', () => run('node', '--test', ...readdirSync(join(repo, 'scripts')).filter((f) => f.endsWith('.test.mjs')).map((f) => `scripts/${f}`)))
   if (passed && need.rust)
-    passed = await once('rust', () => sourceKey(repo, RUST, [version()]), () => run('cargo', 'fmt', '--check') && run('cargo', 'clippy', '--all-targets', '--', '-D', 'warnings') && run('cargo', 'nextest', 'run'))
+    passed = await once('rust', () => sourceKey(repo, RUST, [version()]), async () =>
+      // Compiled on its own first, to know what the tests themselves take.
+      (await timed('compiled', () => run('cargo', 'fmt', '--check') && run('cargo', 'clippy', '--all-targets', '--', '-D', 'warnings') && run('cargo', 'nextest', 'run', '--no-run'))) && timed('tested', () => run('cargo', 'nextest', 'run')))
   console.log(passed ? '\n✓ Checks passed. The UI or the server changed? pnpm test:related' : '\n✗ Checks failed')
+  console.log(spentLine())
   process.exit(passed ? 0 : 1)
 }

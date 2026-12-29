@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 
 const dir = mkdtempSync(join(tmpdir(), 'build-cache-'))
 process.env.LITHIUM_CACHE = join(dir, 'cache')
-const { branchPoint, cached, prune, sourceKey, tryLock, withLock } = await import('./build-cache.mjs')
+const { PATIENCE, branchPoint, cached, inLine, prune, sourceKey, takePlace, tryLock, withLock } = await import('./build-cache.mjs')
 after(() => rmSync(dir, { recursive: true, force: true }))
 
 const repo = join(dir, 'repo')
@@ -116,4 +116,53 @@ test('a branch starts at the nearest main, and on main at what is pushed', () =>
   at('update-ref', 'refs/remotes/origin/main', local)
   at('branch', '-f', 'main', pushed)
   assert.equal(branchPoint(root), local)
+})
+
+test('the shortest goes first, but one that waited long enough goes before it', () => {
+  const now = Date.now()
+  const job = (id, expected, waited) => ({ id, expected, arrived: now - waited })
+  const order = (...jobs) => inLine(jobs, now).map((j) => j.id)
+  assert.deepEqual(order(job('long', 1500, 5000), job('short', 30, 0)), ['short', 'long'])
+  assert.deepEqual(order(job('short', 30, 0), job('later', 1500, PATIENCE + 1), job('long', 1600, PATIENCE + 5)), ['long', 'later', 'short'])
+  assert.deepEqual(order(job('second', 30, 1), job('first', 30, 2)), ['first', 'second'])
+})
+
+test('a short job passes a long one that came first; one killed while it waits blocks nobody, one stopped leaves', async () => {
+  const held = await takePlace('q', ['q-1'], { what: 'holder', expected: 1 })
+  const url = new URL('./build-cache.mjs', import.meta.url).href
+  const killed = spawn(process.execPath, ['--input-type=module', '-e', `import { takePlace } from '${url}'; console.log('waits'); await takePlace('q', ['q-1'], { what: 'killed', expected: 0 })`], { env: process.env, stdio: ['ignore', 'pipe', 'ignore'] })
+  await new Promise((ok) => killed.stdout.once('data', ok))
+  while (!readdirSync(join(process.env.LITHIUM_CACHE, 'queue/q')).some((f) => f.startsWith(`${killed.pid}-`))) await new Promise((ok) => setTimeout(ok, 20))
+  killed.kill('SIGKILL')
+  await new Promise((ok) => killed.once('exit', ok))
+  const order = []
+  const job = async (what, expected) => {
+    const { release } = await takePlace('q', ['q-1'], { what, expected })
+    order.push(what)
+    release()
+  }
+  const all = [job('long', 1500), job('short', 30)]
+  let stop = false
+  const stopped = takePlace('q', ['q-1'], { what: 'stopped', expected: 1, stopped: () => stop })
+  stop = true
+  assert.equal(await stopped, null)
+  held.release()
+  await Promise.all(all)
+  assert.deepEqual(order, ['short', 'long'])
+  assert.deepEqual(readdirSync(join(process.env.LITHIUM_CACHE, 'queue/q')), [])
+})
+
+test('short of memory, a place is taken only when every other is free', async () => {
+  const places = ['m-1', 'm-2']
+  const first = await takePlace('m', places, { what: 'first', expected: 1 })
+  let stop = false
+  setTimeout(() => (stop = true), 100)
+  assert.equal(await takePlace('m', places, { what: 'second', expected: 1, alone: () => true, stopped: () => stop }), null)
+  const second = await takePlace('m', places, { what: 'second', expected: 1 })
+  assert.equal(second.place, 'm-2')
+  first.release()
+  second.release()
+  const alone = await takePlace('m', places, { what: 'alone', expected: 1, alone: () => true })
+  assert.equal(alone.place, 'm-1')
+  alone.release()
 })

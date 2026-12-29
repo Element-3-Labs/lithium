@@ -4,7 +4,7 @@
 // `node scripts/build-cache.mjs server|ui|ui-no-tmdb` prints where the build is, made if needed.
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -68,9 +68,8 @@ export function tryLock(name) {
 }
 
 /** Waits for the lock `name`, then runs `work` with it. */
-export async function withLock(name, work, { waiting } = {}) {
+export async function withLock(name, work) {
   let release = tryLock(name)
-  if (!release) waiting?.()
   while (!release) {
     await new Promise((ok) => setTimeout(ok, 500))
     release = tryLock(name)
@@ -82,8 +81,116 @@ export async function withLock(name, work, { waiting } = {}) {
   }
 }
 
-/** One heavy job (a build, a whole test suite) at a time on this Mac. Never taken twice by one process. */
-export const heavy = (work) => withLock('heavy', work, { waiting: () => console.error('• waiting for another build or test run on this Mac') })
+/** A job that waited this long goes before any shorter one. */
+export const PATIENCE = 10 * 60_000
+
+/** Who goes first: those that waited past PATIENCE, the oldest first, then the shortest. */
+export function inLine(jobs, now = Date.now()) {
+  const late = (job) => now - job.arrived > PATIENCE
+  return [...jobs].sort((a, b) => late(b) - late(a) || (late(a) ? 0 : a.expected - b.expected) || a.arrived - b.arrived || (a.id < b.id ? -1 : 1))
+}
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return e.code === 'EPERM'
+  }
+}
+const readJson = (path) => {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'))
+  } catch {
+    return null
+  }
+}
+/** Written whole or not at all: other processes read it meanwhile. */
+function writeJson(path, value) {
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(`${path}.${process.pid}`, JSON.stringify(value))
+  renameSync(`${path}.${process.pid}`, path)
+}
+
+/** The jobs waiting in `dir`; the files of processes that are gone are deleted. */
+function waitingIn(dir) {
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).flatMap((f) => {
+    const job = readJson(join(dir, f))
+    if (job && alive(job.pid)) return [job]
+    if (job) rmSync(join(dir, f), { force: true })
+    return []
+  })
+}
+
+let asked = 0
+/**
+ * Waits in the line `queue` for one of `places` (locks), then returns `{ place, release }`; null once
+ * `stopped()`. `what`: said to those who wait; `expected`: how long it should take, in seconds.
+ * `alone()`: whether, for now, only one place may be used.
+ */
+export async function takePlace(queue, places, { what, expected, stopped = () => false, alone = () => false }) {
+  const dir = join(cache, 'queue', queue)
+  const id = `${process.pid}-${++asked}`
+  const mine = join(dir, `${id}.json`)
+  const holder = (place) => join(cache, 'locks', `${place}.json`)
+  writeJson(mine, { id, pid: process.pid, arrived: Date.now(), expected, what })
+  const take = () => {
+    const free = places.flatMap((place) => {
+      const release = tryLock(place)
+      return release ? [{ place, release }] : []
+    })
+    const taken = alone() && free.length < places.length ? undefined : free[0]
+    for (const other of free) if (other !== taken) other.release()
+    return taken
+  }
+  try {
+    for (let said = false; !stopped(); ) {
+      const taken = inLine(waitingIn(dir))[0]?.id === id && take()
+      if (taken) {
+        writeJson(holder(taken.place), { pid: process.pid, since: Date.now(), what })
+        return { place: taken.place, release: () => (rmSync(holder(taken.place), { force: true }), taken.release()) }
+      }
+      const holders = places.map((place) => readJson(holder(place))).filter((h) => h && alive(h.pid))
+      // Nobody holds a place: whoever is first in line is about to take it.
+      if (!said && holders.length) {
+        console.error(`• waiting for its turn: ${what}, behind: ${holders.map((h) => `${h.what} (for ${duration((Date.now() - h.since) / 1000)})`).join(', ')}`)
+        said = true
+      }
+      await new Promise((ok) => setTimeout(ok, 500))
+    }
+    return null
+  } finally {
+    rmSync(mine, { force: true })
+  }
+}
+
+/** Where this process's time went, in seconds: what a run says at its end. */
+export const spent = { waited: 0, compiled: 0, tested: 0 }
+export async function timed(part, work) {
+  const start = Date.now()
+  try {
+    return await work()
+  } finally {
+    spent[part] += (Date.now() - start) / 1000
+  }
+}
+const duration = (seconds) => (seconds < 60 ? `${Math.round(seconds)} s` : `${Math.round(seconds / 60)} min`)
+export const spentLine = () => Object.entries(spent).map(([part, seconds]) => `${part} ${duration(seconds)}`).join(', ')
+
+/** One heavy job (a build, a whole test suite) at a time on this Mac, the shortest first. Never taken twice by one process. `what` names it: its last time says how long to expect. */
+export async function heavy(what, work) {
+  const times = join(cache, 'times', `${what.replace(/\W+/g, '-')}.json`)
+  // Never run: neither first nor last.
+  const { release } = await timed('waited', () => takePlace('heavy', ['heavy'], { what, expected: readJson(times)?.seconds ?? 300 }))
+  const start = Date.now()
+  try {
+    const result = await work()
+    writeJson(times, { seconds: (Date.now() - start) / 1000 })
+    return result
+  } finally {
+    release()
+  }
+}
 
 /**
  * The build `kind` of the source `key()` names: the one kept, or `make(to)`'s, written aside then
@@ -98,7 +205,7 @@ export async function cached(kind, key, make) {
     utimesSync(at, new Date(), new Date())
     return at
   }
-  return find() ?? heavy(async () => {
+  return find() ?? heavy(`the ${kind} build`, async () => {
     for (let tries = 0; tries < 3; tries++) {
       const kept = find()
       if (kept) return kept
@@ -106,7 +213,7 @@ export async function cached(kind, key, make) {
       const aside = join(builds, `.making-${kind}-${process.pid}`)
       rmSync(aside, { recursive: true, force: true })
       try {
-        await make(aside)
+        await timed('compiled', () => make(aside))
         if (key() !== before) continue
         const at = join(builds, `${kind}-${before}`)
         renameSync(aside, at)

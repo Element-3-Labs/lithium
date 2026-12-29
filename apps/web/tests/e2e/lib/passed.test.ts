@@ -25,6 +25,12 @@ test('a script runs again after a change it is about, and not after another', ()
   expect(passedScripts(store, { ...code, odd: '1' }).still(both, picks)).toEqual([])
 })
 
+test('a generated file that changed alone runs nothing again', () => {
+  passedScripts(store, { ...code, 'schema.d.ts': '1' }).add(both)
+  const none = (changed: string[]) => picks(changed.filter((file) => file !== 'schema.d.ts'))
+  expect(passedScripts(store, { ...code, 'schema.d.ts': '2' }).still(both, none)).toEqual(both)
+})
+
 test('changes in a row are compared with the version that ran', () => {
   passedScripts(store, code).add(both)
   // Only music ran on the second version: calendar's skip there is no pass.

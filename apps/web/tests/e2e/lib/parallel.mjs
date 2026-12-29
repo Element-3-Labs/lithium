@@ -1,12 +1,13 @@
 // The part of run.mjs a person starts: picks the scripts, has the server and the web UI built (once
 // for each source), and runs each script in a process and a slot of its own, a few at a time.
-import { fork } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { cache, repo, server, tryLock, ui } from '../../../../../scripts/build-cache.mjs'
+import { cache, repo, server, spent, spentLine, takePlace, ui } from '../../../../../scripts/build-cache.mjs'
+import { warnings } from '../../../../../scripts/test-full.mjs'
 import { tmdbKey } from '../fixture.mjs'
 import { codeFiles, keyOf, passedScripts } from './passed.mjs'
 import { affectedHere, allScripts, named, picker, shard } from './select.mjs'
@@ -17,7 +18,9 @@ const SLOTS = 3
 /** The slots' folders. Not under ~/.cache: the scripts choose folders in Lithium's own browser, which skips names that start with a dot. */
 const caches = join(homedir(), 'Library/Caches')
 const homes = join(existsSync(caches) ? caches : tmpdir(), 'lithium-e2e')
-const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms))
+/** How long each script takes, in seconds (one not timed yet: a minute). */
+const seconds = JSON.parse(readFileSync(join(dir, 'lib/durations.json'), 'utf8'))
+const cost = (names) => names.reduce((sum, name) => sum + (seconds[name] ?? 60), 0)
 
 function options(argv) {
   // `--affected` takes a value or none: parseArgs wants to know which.
@@ -47,20 +50,23 @@ function choose(o) {
     }
   }
   if (!o.part) return picked
-  const seconds = JSON.parse(readFileSync(join(dir, 'lib/durations.json'), 'utf8'))
   return new Map(shard([...picked.keys()], seconds, ...o.part).map((name) => [name, picked.get(name)]))
 }
 
-/** Waits for a slot no run holds: its folder, and what lets go of it. */
-async function takeSlot() {
-  for (let said = false; ; said = true) {
-    for (let n = 1; n <= SLOTS; n++) {
-      const release = tryLock(`slot-${n}`)
-      if (release) return { home: join(homes, `slot-${n}`), slot: String(n), release }
-    }
-    if (!said) console.log('• waiting: 3 scripts already run on this Mac')
-    await sleep(1000)
+/** Whether macOS runs short of memory: one script at a time is then faster than three. */
+function shortOfMemory() {
+  if (process.platform !== 'darwin') return false
+  try {
+    return Number(execFileSync('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8' })) > 1
+  } catch {
+    return false
   }
+}
+
+/** Waits for a slot no run holds, the run with the least left to do first: its folder, and what lets go of it. Null once `stopped()`. */
+async function takeSlot(what, expected, stopped) {
+  const taken = await takePlace('e2e', Array.from({ length: SLOTS }, (_, i) => `slot-${i + 1}`), { what, expected, stopped, alone: shortOfMemory })
+  return taken && { home: join(homes, taken.place), slot: taken.place.slice(5), release: taken.release }
 }
 
 /** A failed script as a GitHub annotation, readable on the run's page without signing in: its last lines, no stack. */
@@ -90,6 +96,8 @@ function memory() {
 /** Runs what the command line asks for; returns the exit code. */
 export async function runAll(specs, usual) {
   const o = options(process.argv.slice(2))
+  // The choice is only safe while the full run passes.
+  if (o.affected !== undefined && !process.env.CI) for (const line of await warnings()) console.log(`⚠ ${line}`)
   const picked = choose(o)
   const passed = memory()
   if (passed && !o.force) {
@@ -148,8 +156,18 @@ export async function runAll(specs, usual) {
       })
     })
 
+  // `tested`: while at least one script runs; the rest of the time, this run waits its turn.
+  let running = 0
+  let since = Date.now()
+  const count = (by) => {
+    spent[running ? 'tested' : 'waited'] += (Date.now() - since) / 1000
+    since = Date.now()
+    running += by
+  }
   const run = async (name) => {
-    const at = process.env.E2E_HOME ? { home: process.env.E2E_HOME, release: () => {} } : await takeSlot()
+    const at = process.env.E2E_HOME ? { home: process.env.E2E_HOME, release: () => {} } : await takeSlot(`e2e ${name}`, cost([name, ...together]), () => stopping)
+    if (!at) return
+    count(1)
     try {
       if (stopping) return
       mkdirSync(at.home, { recursive: true })
@@ -163,6 +181,7 @@ export async function runAll(specs, usual) {
       console.log(`• ${name} … ${r.result}${note ? ` (${note})` : ''}`)
       if (r.result === 'failed') console.log(process.env.GITHUB_ACTIONS ? annotation(r) : r.tail.replace(/^/gm, '    '))
     } finally {
+      count(-1)
       at.release()
     }
   }
@@ -179,9 +198,10 @@ export async function runAll(specs, usual) {
     if (passed.unchanged()) passed.add(results.filter((r) => r.result === 'passed' && !('skip' in spec(r.name))).map((r) => r.name))
     else console.log('• the code was edited meanwhile: what passed isn\'t remembered')
   }
-  const count = (r) => results.filter((x) => x.result === r).length
-  console.log(`\n${count('passed')} passed, ${count('failed')} failed, ${count('skipped')} skipped`)
+  const total = (r) => results.filter((x) => x.result === r).length
+  console.log(`\n${total('passed')} passed, ${total('failed')} failed, ${total('skipped')} skipped`)
   const failed = results.filter((r) => r.result === 'failed').map((r) => r.name)
   if (failed.length) console.log(`Failed: ${failed.join(' ')}`)
+  console.log(spentLine())
   return stopping || failed.length ? 1 : 0
 }

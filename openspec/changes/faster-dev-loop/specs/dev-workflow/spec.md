@@ -30,6 +30,32 @@ The e2e runner SHALL build the server and the web UI once for each distinct sour
 - **WHEN** a changed file has no area, itself or through the files that import it
 - **THEN** every script runs
 
+#### Scenario: A new shared module of the server
+- **WHEN** a module with no area is added with its declaration line, and one feature uses it
+- **THEN** that feature's scripts run, and the declaration asks for none
+
+#### Scenario: The API client generated again
+- **WHEN** only the generated API client changed
+- **THEN** no script runs because of it
+
+### Requirement: The full run's state is said
+`pnpm test:related` SHALL say first when the last full run on `main` failed, or is more than two days old.
+
+#### Scenario: A failing full run
+- **WHEN** the issue "e2e failing on main" is open
+- **THEN** the first lines name it
+
+### Requirement: Short jobs go first
+Builds, checks and e2e scripts of all worktrees SHALL take turns, the shortest expected first, and a job that waited more than 10 minutes before any other. A job whose process is gone SHALL NOT hold up the line.
+
+#### Scenario: A short job behind a long one
+- **WHEN** a long job then a short one wait for a place
+- **THEN** the short one takes it first
+
+#### Scenario: A run ends
+- **WHEN** `pnpm check` or `pnpm test:related` ends
+- **THEN** its last line says how long it waited, compiled and tested
+
 ### Requirement: What passed isn't run again
 `pnpm test:related` SHALL skip a script that passed on code that differs only by files it isn't about, comparing with the code it really ran on. It SHALL NOT remember a pass when the script failed first, when the run was interrupted, or when the code was edited meanwhile. Nothing SHALL be skipped this way on GitHub.
 

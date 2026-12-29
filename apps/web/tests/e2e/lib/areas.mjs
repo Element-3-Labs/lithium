@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 
-const music = ['music', 'now-playing', 'now-playing-gestures', 'now-playing-membrane', 'queue', 'instant-music', 'one-at-a-time', 'remember', 'iphone-music', 'car', 'stopped-session', 'wake-pause', 'tray-player', 'minimized-video', 'playback-audio', 'volume-leveling', 'equalizer', 'equalizer-iphone', 'iphone-background', 'iphone-membrane', 'discord-presence', 'notifications']
+const music = ['music', 'now-playing', 'now-playing-transitions', 'now-playing-gestures', 'now-playing-membrane', 'queue', 'instant-music', 'one-at-a-time', 'remember', 'iphone-music', 'car', 'stopped-session', 'wake-pause', 'tray-player', 'minimized-video', 'playback-audio', 'volume-leveling', 'equalizer', 'equalizer-iphone', 'iphone-background', 'iphone-membrane', 'discord-presence', 'notifications']
 const video = ['player', 'playback-direct', 'playback-converted', 'playback-stuck', 'playback-offline', 'player-waits', 'player-rotate', 'subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'skip-intro', 'play-menu', 'title-actions', 'video-skip', 'video-crossfade', 'minimized-video', 'together', 'cast', 'wake-pause', 'languages', 'iphone-video-read-ahead', 'appletv-read-ahead', 'appletv-steady']
 const playback = [...new Set([...music, ...video, 'smoke', 'offline', 'optimized-versions', 'streaming', 'radio'])]
 const title = ['title-actions', 'play-menu', 'player', 'media-info', 'edit-metadata', 'trailer', 'collections', 'scores', 'own-artwork', 'later', 'select-many', 'wanted-add', 'phone-actions', 'search-people', 'share-links', 'sonic', 'music', 'multiserver', 'discover', 'artist-requests', 'together', 'keyboard-focus', 'subtitle-timing', 'downloads', 'optimized-versions', 'parental-controls', 'recap-translate', 'description-language', 'linked-servers', 'back-history', 'appletv-parity']
@@ -44,8 +44,8 @@ export const AREAS = {
   'apps/site/*': none, 'apps/desktop/*': none, 'apps/server-app/*': none, 'apps/tizen/*': none, 'apps/webos/*': none, 'apps/xbox/*': none, 'apps/raycast/*': none,
   'apps/android/*': ['android'], 'apps/ios/*': iphone, 'apps/appletv/*': appletv,
   'crates/lithium-server/tests/*': none, 'packages/*.test.ts': none, 'apps/web/*.test.ts': none, 'apps/web/tests/*.test.tsx': none, 'apps/web/.gitignore': none, 'apps/web/src/env.d.ts': none, 'apps/web/tests/e2e/coverage.ts': none, 'apps/web/tests/e2e/lib/durations.json': none,
-  // Types made from the server's API: what changed is in the server.
-  'packages/api-client/openapi.json': ['open-api'], 'packages/api-client/src/schema.d.ts': none,
+  // Generated from the server, which chooses the scripts itself; lithium-ci checks they match it.
+  'packages/api-client/openapi.json': none, 'packages/api-client/src/schema.d.ts': none,
 
   // Pages
   'apps/web/src/pages/about.tsx': ['about', 'desktop-updates', 'server-update', 'share', 'sponsor', 'feedback'],
@@ -185,6 +185,7 @@ export const AREAS = {
 
   // Used everywhere: the guards, and the scripts about the thing itself.
   'apps/web/src/main.tsx': GUARDS, 'apps/web/src/router.tsx': [...GUARDS, 'back-history', 'phone-page-stack'], 'apps/web/src/styles.css': [...GUARDS, ...LOOKS], 'apps/web/src/layouts/*': [...GUARDS, 'back-history', 'phone-page-stack', 'now-playing', 'splash'],
+  'apps/web/src/lib/image.tsx': [...GUARDS, 'thumbhash'],
   'apps/web/src/components/ui/*': GUARDS, 'apps/web/src/components/ui/sonner.tsx': ['notifications', 'desktop-updates', 'feedback'], 'apps/web/src/components/ServerLayout.tsx': ['overview', 'server-settings'],
   'apps/web/index.html': [...GUARDS, 'splash'], 'apps/web/public/*': ['splash', 'smoke'], 'apps/web/src/assets/*': ['splash', 'smoke'],
   'apps/web/package.json': GUARDS, 'apps/web/tsconfig.json': GUARDS, 'apps/web/vite.config.ts': GUARDS, 'apps/web/tsconfig.tsbuildinfo': none,
@@ -202,7 +203,7 @@ export const AREAS = {
 
   // The code shared with the Apple TV. index.ts only lists the others: a name gone from it fails the typecheck.
   'packages/core/src/index.ts': none,
-  'packages/core/src/car.ts': ['car'], 'packages/core/src/channels.ts': notify, 'packages/core/src/equalizer.ts': ['equalizer', 'equalizer-iphone', 'appletv'], 'packages/core/src/feedback.ts': ['feedback'],
+  'packages/core/src/thumbhash.ts': ['thumbhash', 'smoke', 'appletv-parity'], 'packages/core/src/car.ts': ['car'], 'packages/core/src/channels.ts': notify, 'packages/core/src/equalizer.ts': ['equalizer', 'equalizer-iphone', 'appletv'], 'packages/core/src/feedback.ts': ['feedback'],
   'packages/core/src/commands/*': ['palette', 'palette-catalog', 'agents', 'voice', 'mcp-sign-in'], 'packages/core/src/assistant.ts': assistant, 'packages/core/src/discover/*': [...discover, 'appletv-parity'],
   'packages/core/src/membrane.ts': ['now-playing-membrane', 'iphone-membrane'], 'packages/core/src/parental.ts': ['parental-controls', 'profiles'], 'packages/core/src/invite.ts': ['users-roles'],
   'packages/core/src/jumpBar.ts': ['library'], 'packages/core/src/librarySort.ts': ['library', 'scores'], 'packages/core/src/leveling.ts': ['volume-leveling'], 'packages/core/src/playlists.ts': ['playlists', 'later', 'appletv-parity'],
@@ -221,13 +222,13 @@ export const AREAS = {
   'crates/lithium-server/ffmpeg.sha256': playback, 'crates/lithium-server/llama.sha256': ['local-models'], 'crates/lithium-server/migrations/*': [...GUARDS, 'backups'],
   ...server({
     'lib.rs': GUARDS, 'main.rs': [...GUARDS, 'configuration'], 'db.rs': [...GUARDS, 'backups'], 'error.rs': GUARDS, 'events.rs': GUARDS, 'ui.rs': GUARDS, 'config.rs': [...GUARDS, 'configuration'], 'identity.rs': account, 'auth.rs': [...account, 'users-roles', 'agents'],
-    'api/mod.rs': GUARDS, 'api/session.rs': account, 'api/me.rs': [...account, 'your-settings'], 'api/health.rs': ['server-down', 'overview', 'multiserver'], 'api/system.rs': ['overview', 'server-update'], 'api/settings.rs': ['server-settings', 'settings-nav'], 'api/server_settings.rs': ['server-settings', 'settings-nav', 'usage-count'], 'acquire/mod.rs': [...wanted, ...downloads],
+    'api/mod.rs': [...GUARDS, 'open-api'], 'api/session.rs': account, 'api/me.rs': [...account, 'your-settings'], 'api/health.rs': ['server-down', 'overview', 'multiserver'], 'api/system.rs': ['overview', 'server-update'], 'api/settings.rs': ['server-settings', 'settings-nav'], 'api/server_settings.rs': ['server-settings', 'settings-nav', 'usage-count'], 'acquire/mod.rs': [...wanted, ...downloads],
     'acquire/access.rs': [...indexers, 'agents'], 'acquire/artists.rs': ['artist-requests', 'wanted-add'], 'acquire/availability.rs': wanted, 'acquire/budget.rs': indexers, 'acquire/cardigann*': indexers, 'acquire/catalog.rs': indexers, 'acquire/confidence.rs': ['release-to-library', 'grab', 'wanted-episodes'],
     'acquire/decide.rs': ['release-to-library', 'grab', 'wanted-episodes', 'streaming'], 'acquire/import.rs': [...downloads, 'organize', 'plex-rescan', 'new-titles'], 'acquire/indexer.rs': indexers, 'acquire/monitor.rs': wanted, 'acquire/naming.rs': ['organize', 'release-to-library', 'import-media'],
     'acquire/ports.rs': ['torrent-client', 'streaming'], 'acquire/quality.rs': ['release-to-library', 'grab'], 'acquire/release.rs': [...wanted, 'streaming', 'one-of-each'], 'acquire/stream_cache.rs': ['streaming', 'torrent-client'], 'acquire/streaming.rs': ['streaming', 'torrent-client'], 'acquire/torrents.rs': downloads,
     'ai.rs': assistant, 'local_ai.rs': ['local-models', 'models'], 'analysis.rs': ['skip-intro', 'volume-leveling', 'sonic', 'subtitle-timing'], 'audit.rs': ['activity-log'], 'backup/*': ['backups'], 'connections/*': [...connections, 'playlists'],
     'dlna.rs': ['cast-speaker'], 'discovery.rs': ['sign-in-code', 'linked-servers', 'server-warnings'], 'jellyfin/*': ['music-apps'], 'subsonic/*': ['music-apps'], 'music_api/*': ['music-apps', 'scrobbling'],
-    'library/*': [...library, ...matching, 'new-titles', 'shares', 'media-info', 'playlists'], 'library/genres.rs': ['genres', 'equalizer', 'library'], 'library/lyrics.rs': ['now-playing', 'music'], 'library/organize.rs': ['organize', 'release-to-library'], 'library/upload.rs': ['import-media'], 'library/move_title.rs': ['move-library'],
+    'library/*': [...library, ...matching, 'new-titles', 'shares', 'media-info', 'playlists'], 'library/genres.rs': ['genres', 'equalizer', 'library'], 'library/lyrics.rs': ['now-playing', 'music'], 'library/organize.rs': ['organize', 'release-to-library'], 'library/upload.rs': ['import-media'], 'library/pictures.rs': ['thumbhash'], 'library/move_title.rs': ['move-library'],
     'linked*': ['linked-servers', 'user-sync', 'downloads', 'overview', 'playlists'], 'logbuffer.rs': ['logs', 'player-waits'], 'logfiles.rs': ['logs', 'feedback', 'player-waits'], 'loudness.rs': ['volume-leveling'], 'markers.rs': ['skip-intro', 'player'],
     'mcp.rs': agents, 'oauth.rs': ['mcp-sign-in', 'agents'], 'metadata/*': [...matching, 'calendar', 'discover', 'artist-requests', 'wanted-add', 'scrobbling', 'search-filters', 'genres'], 'metadata/omdb.rs': ['scores'], 'metadata/ratings.rs': ['scores', 'your-settings', 'library'], 'metadata/translations.rs': ['description-language'],
     'notify/*': notify, 'optimized.rs': ['optimized-versions', 'play-menu'], 'parental.rs': ['parental-controls', 'profiles', 'title-actions', 'smoke'], 'playback/*': playback, 'playback/offline.rs': ['offline', 'playback-offline', 'downloads'], 'public_name.rs': ['server-warnings', 'configuration', 'smoke'], 'radio/*': ['radio', 'sonic'],
@@ -265,8 +266,51 @@ export function areaOf(path, areas = AREAS) {
   return lines.length ? [...new Set(lines.flatMap(([, scripts]) => scripts))] : null
 }
 
-/** Who imports each file of apps/web/src: Map of file → files, as repo paths. */
+/** Who imports each file of apps/web/src, packages/core and the server: Map of file → files, as repo paths. */
 export function importers(repo) {
+  return new Map([...webImporters(repo), ...coreImporters(repo), ...serverImporters(repo)])
+}
+
+const code = (repo, dir, ending) => readdirSync(join(repo, dir), { recursive: true }).filter((f) => ending.test(f) && !/\.test\.tsx?$/.test(f) && !f.includes('node_modules')).map((f) => ({ path: join(dir, f), text: readFileSync(join(repo, dir, f), 'utf8') }))
+
+/** Those of packages/core: by the names they export, since the apps import from its index. */
+function coreImporters(repo) {
+  const src = 'packages/core/src'
+  const core = code(repo, src, /\.ts$/)
+  const apps = [...code(repo, 'apps/web/src', /\.tsx?$/), ...code(repo, 'apps/appletv/src', /\.tsx?$/)].map(({ path, text }) => ({
+    // The Apple TV app has one line for all of it.
+    path: path.startsWith('apps/appletv/') ? 'apps/appletv/src' : path,
+    names: new Set([...text.matchAll(/(?:import|export)\s+(?:type\s+)?\{([^}]*)\}\s*from\s*['"]@lithium\/core['"]/g)].flatMap(([, list]) => list.split(',').map((name) => name.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0]))),
+    files: new Set([...text.matchAll(/['"]@lithium\/core\/src\/([^'"]+)['"]/g)].map(([, file]) => `${src}/${file}.ts`)),
+  }))
+  return core.filter(({ path }) => path !== `${src}/index.ts`).map(({ path, text }) => {
+    const names = [...text.matchAll(/^export\s+(?:declare\s+)?(?:async\s+)?(?:const|let|function\*?|class|type|interface|enum)\s+(\w+)/gm)].map(([, name]) => name)
+    const inside = core.filter((file) => file.path !== `${src}/index.ts` && [...file.text.matchAll(/from\s*['"](\.[^'"]+)['"]/g)].some(([, to]) => `${normalize(join(dirname(file.path), to))}.ts` === path))
+    return [path, [...new Set([...apps.filter((app) => app.files.has(path) || names.some((name) => app.names.has(name))), ...inside].map((file) => file.path))]]
+  })
+}
+
+/** Those of the server's modules. Not lib.rs, main.rs and api/mod.rs, which name every module: one that only they name is a new feature, and can't be placed. */
+function serverImporters(repo) {
+  const src = 'crates/lithium-server/src'
+  // Only the paths each file names (`use …;`, `a::b`): the rest is long to search for every module.
+  const files = code(repo, src, /\.rs$/).map(({ path, text }) => ({ path, text: [...new Set(text.match(/\buse\s[^;]+;|\b\w+(?:::\w+)+/g))].join('\n') }))
+  const hubs = ['lib.rs', 'main.rs', 'api/mod.rs'].map((file) => join(src, file))
+  return files.filter(({ path }) => !hubs.includes(path)).map(({ path }) => {
+    const module = path.slice(src.length + 1).replace(/(\/mod)?\.rs$/, '').split('/')
+    const name = module.at(-1)
+    const above = module.slice(0, -1)
+    // `crate::a::name`, `use crate::a::{b, name}`, and `use crate::{a::name}`.
+    const full = new RegExp(`\\b${['crate', ...above].join('::')}::(?:\\{[^;]*?\\b)?${name}\\b${above.length ? `|\\b${[...above, name].join('::')}\\b` : ''}`)
+    const near = new RegExp(`\\bsuper::(?:\\{[^;]*?\\b)?${name}\\b`)
+    const parent = join(src, ...above, 'mod.rs')
+    const folder = join(src, ...above)
+    const used = new RegExp(`\\b${name}::`)
+    return [path, files.filter((file) => file.path !== path && !hubs.includes(file.path) && file.text.includes(name) && (full.test(file.text) || (dirname(file.path) === folder && near.test(file.text)) || (file.path === parent && used.test(file.text)))).map((file) => file.path)]
+  })
+}
+
+function webImporters(repo) {
   const src = 'apps/web/src'
   const files = readdirSync(join(repo, src), { recursive: true }).filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f)).map((f) => join(src, f))
   const known = new Set(files)
@@ -294,7 +338,7 @@ export function affected(changed, { scripts, uses, importedBy, before = () => nu
   const pick = (names, why) => {
     for (const name of names) if (!picked.has(name)) picked.set(name, why)
   }
-  /** The lines a web file with none of its own reaches, through the files that import it: Map of file → scripts. Null: it can't be placed. */
+  /** The lines a file with none of its own reaches, through the files that import it: Map of file → scripts. Null: it can't be placed. */
   const lines = (file, found = new Map(), seen = new Set()) => {
     const area = areaOf(file, areas)
     if (area) return found.set(file, area)
@@ -311,8 +355,10 @@ export function affected(changed, { scripts, uses, importedBy, before = () => nu
   }
   for (const file of changed) {
     const own = /^apps\/web\/tests\/e2e\/([^/]+)\.mjs$/.exec(file)?.[1]
-    const [was, is] = /^(Cargo\.(toml|lock)|apps\/web\/tests\/e2e\/run\.mjs|apps\/web\/src\/.+\.(tsx|css))$/.test(file) ? [before(file), now(file)] : []
+    const [was, is] = /^(Cargo\.(toml|lock)|apps\/web\/tests\/e2e\/run\.mjs|apps\/web\/src\/.+\.(tsx|css)|crates\/.+\.rs)$/.test(file) ? [before(file), now(file)] : []
     if (was && is && file.startsWith('Cargo.') && onlyVersion(was, is)) continue
+    // What it declares is a file of its own, in the list too.
+    if (was && is && file.endsWith('.rs') && onlyDeclares(was, is)) continue
     const looks = was && is && file.startsWith('apps/web/src/') && onlyLooks(was, is)
     if (looks) {
       pick(looks === 'colors' ? LOOKS : none, `${file}: only its ${looks}`)
@@ -327,7 +373,7 @@ export function affected(changed, { scripts, uses, importedBy, before = () => nu
     // One most scripts use has its line.
     else if (helper && !areaOf(file, areas) && scripts.some((name) => uses(name).includes(helper))) pick(scripts.filter((name) => uses(name).includes(helper)), helper)
     else {
-      const names = file.startsWith('apps/web/src/') ? through(file) : areaOf(file, areas)
+      const names = through(file)
       if (!names) return { all: file }
       pick(names, file)
     }
@@ -344,6 +390,15 @@ export function onlyVersion(before, after) {
   // In a lock file, the package above the version is one of ours; in Cargo.toml it's the workspace's.
   const ours = (i) => (a.includes('[[package]]') ? /^name = "lithium-/.test(a[i - 1]) : true)
   return a.length === b.length && changed.length === 1 && changed.every((i) => version.test(a[i]) && version.test(b[i]) && ours(i))
+}
+
+/** Whether only plain `mod x;` lines were added or taken away in a Rust file. One under an attribute (`#[cfg(…)]`) is a real change. */
+export function onlyDeclares(before, after) {
+  const rest = (text) => {
+    const lines = text.split('\n')
+    return lines.filter((line, i) => !(/^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+;$/.test(line) && !/^\s*#\[/.test(lines[i - 1] ?? ''))).join('\n')
+  }
+  return before !== after && rest(before) === rest(after)
 }
 
 const CORNERS = /\brounded(?:-(?:[trblse]{1,2}|tl|tr|bl|br))?-(?:none|xs|sm|md|lg|xl|[234]xl|full|\[[\d.]+(?:px|rem)\])(?![\w/-])|(?<=\b(?:border-radius|--radius(?:-\w+)?):)[^;{}]+(?=;)/g

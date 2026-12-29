@@ -33,8 +33,9 @@ export function named(asked, all) {
   return [...new Set(found.flat())]
 }
 
+let imports
 /** What `affected` needs to know of this checkout. */
-const context = (repo, dir) => ({ scripts: allScripts(dir), uses: (name) => helpers(dir, name), importedBy: importers(repo), now: (file) => (existsSync(join(repo, file)) ? readFileSync(join(repo, file), 'utf8') : null) })
+const context = (repo, dir) => ({ scripts: allScripts(dir), uses: (name) => helpers(dir, name), importedBy: (imports ??= importers(repo)), now: (file) => (existsSync(join(repo, file)) ? readFileSync(join(repo, file), 'utf8') : null) })
 
 /** For lib/passed.mjs: which scripts the files that differ from another version ask for. A Set, or null for every one. */
 export function picker(repo, dir) {

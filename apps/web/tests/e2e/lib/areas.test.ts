@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'vitest'
 // @ts-expect-error plain JavaScript, run by node as it is
-import { AREAS, GUARDS, LOOKS, affected, changedEntries, importers, matches, onlyLooks, onlyVersion } from './areas.mjs'
+import { AREAS, GUARDS, LOOKS, affected, changedEntries, importers, matches, onlyDeclares, onlyLooks, onlyVersion } from './areas.mjs'
 // @ts-expect-error plain JavaScript, run by node as it is
 import { allScripts, helpers, named, shard } from './select.mjs'
 
@@ -38,6 +38,33 @@ test('a file with no area takes those of the files that import it', () => {
   // Only the backups page imports it.
   expect(pick('apps/web/src/lib/backups.ts')).toContain('backups')
   expect(pick('apps/web/src/lib/backups.ts')).not.toBe('all')
+})
+
+test('packages/core and the server are followed to what uses them; only a module nobody uses stays unplaced', () => {
+  const by: Map<string, string[]> = context.importedBy
+  // By the names it exports, from the index.
+  expect(by.get('packages/core/src/thumbhash.ts')).toContain('apps/web/src/lib/image.tsx')
+  // `use crate::acquire::{…}`, `crate::acquire::x`, `super::x`.
+  expect(by.get('crates/lithium-server/src/acquire/quality.rs')).toEqual(expect.arrayContaining(['crates/lithium-server/src/acquire/decide.rs']))
+  expect(by.get('crates/lithium-server/src/loudness.rs')?.length).toBeGreaterThan(0)
+  const files = { 'crates/lithium-server/src/new_shared.rs': ['crates/lithium-server/src/tracking/trakt.rs'], 'packages/core/src/newShared.ts': ['apps/web/src/pages/calendar.tsx'], 'crates/lithium-server/src/new_feature.rs': [] }
+  const importedBy = new Map([...by, ...Object.entries(files)])
+  const found = (file: string) => affected([file], { ...context, importedBy })
+  expect([...found('crates/lithium-server/src/new_shared.rs').scripts.keys()]).toEqual(['watch-history'])
+  expect([...found('packages/core/src/newShared.ts').scripts.keys()]).toContain('calendar')
+  expect(found('crates/lithium-server/src/new_feature.rs').all).toBe('crates/lithium-server/src/new_feature.rs')
+})
+
+test('a declared module and the generated API client ask for nothing; the server behind them does', () => {
+  expect(pick('packages/api-client/openapi.json', 'packages/api-client/src/schema.d.ts')).toEqual([])
+  const before = 'pub mod acquire;\n#[cfg(test)]\nmod fakes;\n\nuse std::path::Path;\n'
+  expect(onlyDeclares(before, before.replace('acquire;', 'acquire;\npub(crate) mod brand_new;'))).toBe(true)
+  expect(onlyDeclares(before, before.replace('pub mod acquire;\n', ''))).toBe(true)
+  for (const after of [before, before.replace('mod fakes;', ''), before.replace('acquire;', 'acquire;\n#[cfg(unix)]\nmod x;'), before.replace('acquire;', 'acquire;\npub use acquire::x as y;'), before.replace('Path;', 'PathBuf;')]) expect(onlyDeclares(before, after), after).toBe(false)
+  const lib = 'crates/lithium-server/src/lib.rs'
+  const changed = (after: string) => [...affected([lib], { ...context, before: () => before, now: () => after }).scripts.keys()]
+  expect(changed(`mod brand_new;\n${before}`)).toEqual([])
+  expect(changed(`${before}// more\n`)).toEqual([...GUARDS].sort())
 })
 
 test('what is used everywhere runs the guards, and not every script', () => {
