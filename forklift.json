@@ -1,0 +1,27 @@
+{
+  "main": "main",
+  "folder": ".claude/worktrees",
+  "worktrees": 2,
+  "places": 2,
+  "presets": ["pnpm", "cargo"],
+  "install": [
+    {
+      "when": ["pnpm-lock.yaml"],
+      "run": "main=$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\"); [ ! -f \"$main/apps/web/.env.local\" ] || cp -p \"$main/apps/web/.env.local\" apps/web/.env.local"
+    }
+  ],
+  "warm": [
+    "apps/web/node_modules/.vite",
+    "target",
+    "apps/desktop/src-tauri/target",
+    "apps/server-app/src-tauri/target"
+  ],
+  "builds": [{ "kind": "cargo", "at": "" }],
+  "tasks": {
+    "check": { "run": "pnpm check", "heavy": true },
+    "test:related": { "run": "pnpm test:related", "heavy": true },
+    "check-all": { "run": "pnpm check --all", "heavy": true }
+  },
+  "check": ["check", "test:related"],
+  "full": ["check-all"]
+}

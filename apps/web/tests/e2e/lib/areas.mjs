@@ -42,7 +42,7 @@ const MANY = 4
 export const AREAS = {
   // Nothing an e2e script of the web UI would see.
   'docs/*': none, 'openspec/*': none, 'assets/*': none, 'integrations/*': none, 'packaging/*': none, 'docker/*': none, '.claude/*': none, '.impeccable/*': none, 'scripts/*': none, '.github/*': none, '.config/*': none,
-  '*.md': none, 'LICENSE': none, 'NOTICE': none, '.gitignore': none, '.editorconfig': none,
+  '*.md': none, 'LICENSE': none, 'NOTICE': none, '.gitignore': none, '.editorconfig': none, 'forklift.json': none,
   'apps/site/*': none, 'apps/desktop/*': none, 'apps/server-app/*': none, 'apps/tizen/*': none, 'apps/webos/*': none, 'apps/xbox/*': none, 'apps/raycast/*': none,
   'apps/android/*': ['android'], 'apps/ios/*': iphone, 'apps/appletv/*': appletv,
   'crates/lithium-server/tests/*': none, 'packages/*.test.ts': none, 'apps/web/*.test.ts': none, 'apps/web/tests/*.test.tsx': none, 'apps/web/.gitignore': none, 'apps/web/src/env.d.ts': none, 'apps/web/tests/e2e/coverage.ts': none, 'apps/web/tests/e2e/lib/durations.json': none,
