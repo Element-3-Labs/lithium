@@ -25,7 +25,7 @@ const HANDLE = 8
 /** The room around the line, for its halo. */
 const AROUND = 40
 /** The halo: ever wider and fainter strokes, no blur (WebKit and TVs redraw one too slowly). */
-const HALO = [[64, 0.012], [54, 0.016], [45, 0.022], [37, 0.03], [30, 0.038], [24, 0.048], [18, 0.06], [13, 0.08], [9, 0.11]] as const
+const HALO = Array.from({ length: 16 }, (_, i) => [64 - 3.7 * i, 0.004 + 0.05 * (i / 15) ** 1.6] as const)
 
 /**
  * The seekbar of the full player's "Audio spectrum": its line goes on past its left end to the screen's

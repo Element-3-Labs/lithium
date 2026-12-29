@@ -121,6 +121,8 @@ export interface LineWay {
 /** How far apart the points are, and how far the current pushes them (px). */
 const APART = 3
 const PUSH = 11
+/** What is left of the current along an upright phone's edge, beside the title. */
+const TIGHT = 0.35
 
 /**
  * The line's points (x, y, x, y…) from its start to the handle; `current` adds the tremble of "Glow".
@@ -131,10 +133,10 @@ export function linePoints(way: LineWay, { heights, time }: Pick<Spectrum, 'heig
   const { y, start, join, handle, high, over } = way
   const points: number[] = []
   let along = 0
-  // `up`: how far the line rises off its way there; the normal (nx, ny) is the way up.
-  const add = (x: number, at: number, nx: number, ny: number, up: number, left: number) => {
+  // `up`: how far the line rises off its way there, along the normal (nx, ny); `loose`: how much of the current it has.
+  const add = (x: number, at: number, nx: number, ny: number, up: number, loose: number) => {
     'worklet'
-    const off = up + (current ? tremble(along, time, current.seed) * PUSH * (current.push ?? 1) * Math.min(1, left / 24) : 0)
+    const off = up + (current ? tremble(along, time, current.seed) * PUSH * (current.push ?? 1) * loose : 0)
     points.push(x + nx * off, at + ny * off)
   }
   const length = Math.abs(join - start)
@@ -142,20 +144,21 @@ export function linePoints(way: LineWay, { heights, time }: Pick<Spectrum, 'heig
     const { top, left, round } = over
     const across = start - left - round
     const down = y - top - 2 * round
-    for (let d = 0; d < across; d += APART, along += APART) add(start - d, top, 0, -1, spectrumAt(heights, d / across) * high, 1e3)
+    for (let d = 0; d < across; d += APART, along += APART) add(start - d, top, 0, -1, spectrumAt(heights, d / across) * high, 1 - (1 - TIGHT) * Math.max(0, 1 - (across - d) / 40))
     const turn = (cy: number, from: number) => {
       'worklet'
       for (let d = 0; d < (round * Math.PI) / 2; d += APART, along += APART) {
         const angle = from + d / round
-        add(left + round - Math.sin(angle) * round, cy - Math.cos(angle) * round, -Math.sin(angle), -Math.cos(angle), 0, 1e3)
+        add(left + round - Math.sin(angle) * round, cy - Math.cos(angle) * round, -Math.sin(angle), -Math.cos(angle), 0, TIGHT)
       }
     }
     turn(top + round, 0)
-    for (let d = 0; d < down; d += APART, along += APART) add(left, top + round + d, -1, 0, 0, 1e3)
+    for (let d = 0; d < down; d += APART, along += APART) add(left, top + round + d, -1, 0, 0, TIGHT)
     turn(y - round, Math.PI / 2)
-    for (let x = left + round; x < handle; x += APART, along += APART) add(x, y, 0, -1, 0, handle - x)
+    // Still off the outer side, now the lower one: no jump out of the corner.
+    for (let x = left + round; x < handle; x += APART, along += APART) add(x, y, 0, 1, 0, Math.min(1, TIGHT + (x - left - round) / 40, (handle - x) / 24))
   } else {
-    for (let x = start; x < handle; x += APART, along += APART) add(x, y, 0, -1, x < join ? spectrumAt(heights, (x - start) / length) * high : 0, handle - x)
+    for (let x = start; x < handle; x += APART, along += APART) add(x, y, 0, -1, x < join ? spectrumAt(heights, (x - start) / length) * high : 0, Math.min(1, (handle - x) / 24))
   }
   points.push(handle, y)
   return points

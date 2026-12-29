@@ -103,6 +103,14 @@ describe('linePoints', () => {
     // Steep where it rises, never cut; on the turn and the bar, point after point.
     for (let i = 1; i < x.length; i++) if (y[i]! > 201) expect(Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!)).toBeLessThan(7)
   })
+  it('keeps the current in one piece around the corners, and off the title', () => {
+    for (let time = 0; time < 5; time += 0.13) {
+      const points = linePoints({ y: 400, start: 390, join: 20, handle: 300, high: 0, over: { top: 200, left: 8, round: 12 } }, { ...full, time }, { seed: 2, push: 1.6 })
+      const [x, y] = [xs(points), ys(points)]
+      for (let i = 1; i < x.length; i++) expect(Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!)).toBeLessThan(9)
+      x.forEach((at, i) => y[i]! > 225 && y[i]! < 380 && expect(at).toBeLessThan(15))
+    }
+  })
   it('only goes to the handle at the very start of the song', () => expect(linePoints({ ...wide, handle: 640 }, full, null).slice(-2)).toEqual([640, 400]))
 })
 

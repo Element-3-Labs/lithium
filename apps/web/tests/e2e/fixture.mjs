@@ -83,7 +83,10 @@ export function makeMedia(dir) {
  */
 export function benchMedia() {
   const dir = join(home, 'bench-media-1')
-  if (existsSync(join(dir, 'done'))) return dir
+  // Its album's cover, also where the rest was made before it had one: the full player shows a logo without.
+  const cover = join(dir, 'Music/Bench Band/Long Play/cover.jpg')
+  const covered = () => (existsSync(cover) || ff('-f', 'lavfi', '-i', 'color=c=0x2471a3:s=600x600', '-frames:v', '1', cover), dir)
+  if (existsSync(join(dir, 'done'))) return covered()
   rmSync(dir, { recursive: true, force: true })
   const film = join(dir, 'Films/Long Run (2020)/Long Run (2020).mp4')
   mkdirSync(dirname(film), { recursive: true })
@@ -96,7 +99,7 @@ export function benchMedia() {
     ff('-f', 'lavfi', '-i', `sine=f=${200 + n * 60}:d=45`, '-metadata', `title=Track ${n}`, '-metadata', 'artist=Bench Band', '-metadata', 'album_artist=Bench Band',
       '-metadata', 'album=Long Play', '-metadata', `track=${n}`, '-c:a', 'libmp3lame', '-b:a', '320k', join(album, `0${n} - Track ${n}.mp3`))
   writeFileSync(join(dir, 'done'), '')
-  return dir
+  return covered()
 }
 
 export async function freePort() {

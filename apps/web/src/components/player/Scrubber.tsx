@@ -99,7 +99,8 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
     }
   }, [])
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
-  const played = fraction(value)
+  // The browser puts the handle on whole seconds: what is drawn elsewhere ends right there.
+  const played = fraction(onHandle ? Math.round(value) : value)
   useLayoutEffect(() => onHandle?.(played), [onHandle, played])
   const tip = hover ?? (focused || scrubbing != null ? value : null)
   const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
