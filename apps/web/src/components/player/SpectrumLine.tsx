@@ -66,8 +66,8 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
       const square = taken ? undefined : room.current?.getBoundingClientRect()
       const middle = line.top + line.height / 2
       const above = square && square.bottom <= line.top
-      // Over the names, in the middle of what's left up to the screen's top; it rises no higher than its room.
-      const over = above ? (box.top + square.bottom) / 2 : middle
+      // Over the names, a little under the middle of what's left up to the screen's top, as it rises from there; no higher than its room.
+      const over = above ? box.top + (square.bottom - box.top) * 0.62 : middle
       const high = !square ? 0 : above ? Math.max(0, Math.min(over - square.top, 200)) : Math.min(box.height * 0.28, 220)
       const top = over - high - AROUND
       size = { width: above ? box.width : Math.min(box.width, line.right - box.left + AROUND), height: middle + AROUND - top }

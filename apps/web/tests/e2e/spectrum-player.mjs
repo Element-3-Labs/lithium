@@ -274,7 +274,7 @@ async function screens() {
           return Array.from({ length: el.height }, (_, y) => y).filter((y) => data[y * 4 + 3] > 200).map((y) => box.top + y / sharp)
         })
       })
-      check(Math.abs(middle[0] + 2 - title.y / 2) < 12, `the line is at ${middle[0]}, not halfway to the title at ${title.y}`)
+      check(middle[0] > title.y * 0.55 && middle[0] < title.y * 0.68, `the line is at ${middle[0]}, not a little under halfway to the title at ${title.y}`)
       check(edge.every((y) => Math.abs(y - middle[0]) < 8 || Math.abs(y - bar.y - bar.height / 2) < 8) && edge.some((y) => y > title.y), 'the line comes down the screen’s edge')
     }
     check(await app.player.evaluate((el) => el.scrollWidth <= el.clientWidth), 'the player scrolls sideways')

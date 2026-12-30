@@ -47,7 +47,14 @@ const errors = []
 /** A page signed in, with two songs waiting: a blue album's, then one of a cover without colour. */
 async function start(before) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } })
-  if (before) await context.addInitScript(before)
+  // Where the tests run, there may be no graphics card: what draws there passes for one.
+  await context.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, options) {
+      return real.call(this, kind, options && { ...options, failIfMajorPerformanceCaveat: false })
+    }
+  })
+  if (before) await context.addInitScript(typeof before === 'string' ? { content: before } : before)
   const page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
   // A shader that doesn't compile only says so there: what it draws is missing.
@@ -234,20 +241,26 @@ await player.locator('[data-cover="now"] img').waitFor()
 check((await road.count()) === 0, 'the road still shows')
 await page.context().close()
 
-step('without 3D: the covers, though the road was chosen, and it isn’t in the list')
-const flat = await start(() => {
-  localStorage.setItem('lithium-cover-animation', 'drive')
-  const real = HTMLCanvasElement.prototype.getContext
-  HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
-    return kind.startsWith('webgl') ? null : real.call(this, kind, ...more)
-  }
-})
-await flat.open()
-await flat.player.locator('[data-cover="now"] img').waitFor()
-await flat.player.locator('[data-np="animation"]').focus()
-await flat.page.keyboard.press('Enter')
-await flat.page.getByRole('menuitemradio', { name: 'Covers' }).waitFor()
-check((await flat.page.getByRole('menuitemradio', { name: 'Night drive' }).count()) === 0, '“Night drive” is offered without 3D')
+step('without 3D, with it but no graphics card, or without its pictures of full light: the covers, though the road was chosen, and it isn’t in the list')
+await Promise.all(['none', 'slow', 'plain'].map(async (lacks) => {
+  const flat = await start(`(${(lacks) => {
+    localStorage.setItem('lithium-cover-animation', 'drive')
+    const real = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, options) {
+      if (kind.startsWith('webgl') && (lacks === 'none' || (lacks === 'slow' && options?.failIfMajorPerformanceCaveat))) return null
+      const context = real.call(this, kind, options)
+      if (kind.startsWith('webgl') && lacks === 'plain') context.getExtension = () => null
+      return context
+    }
+  }})('${lacks}')`)
+  await flat.open()
+  await flat.player.locator('[data-cover="now"] img').waitFor()
+  await flat.player.locator('[data-np="animation"]').focus()
+  await flat.page.keyboard.press('Enter')
+  await flat.page.getByRole('menuitemradio', { name: 'Covers' }).waitFor()
+  check((await flat.page.getByRole('menuitemradio', { name: 'Night drive' }).count()) === 0, `“Night drive” is offered with 3D: ${lacks}`)
+  await flat.page.context().close()
+}))
 
 check(!errors.length, `errors on the page: ${errors.join('; ')}`)
 await browser.close()
