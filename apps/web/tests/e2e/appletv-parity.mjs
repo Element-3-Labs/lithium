@@ -166,7 +166,7 @@ const screens = [
         {
           name: 'now-playing',
           web: async (page) => {
-            await page.getByRole('region', { name: `Now playing: ${song.title}` }).getByRole('button', { name: song.title }).click()
+            await page.getByRole('region', { name: `Now playing: ${song.title}` }).getByRole('button', { name: song.title, exact: true }).click()
             await page.getByRole('dialog').getByRole('heading', { name: song.title }).waitFor()
           },
           tv: async (d) => {

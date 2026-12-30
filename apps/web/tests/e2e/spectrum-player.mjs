@@ -105,11 +105,11 @@ async function start(options, before) {
       const at = (Math.round((bar.top + bar.height / 2 - box.top) * sharp) * width + Math.round((join + 3) * sharp)) * 4
       return { left: box.left, tops: Array.from({ length: 100 }, (_, i) => column(1 + (join * i) / 100)), color: `rgb(${data[at]}, ${data[at + 1]}, ${data[at + 2]})` }
     })
-  /** How far the seekbar's middle is from the screen's (px). */
+  /** How far the seekbar's middle is from the screen's (px), with the page at its top: opening a panel scrolls to it. */
   const offMiddle = () =>
     player.getByRole('slider', { name: 'Position' }).evaluate((el) => {
       const box = el.getBoundingClientRect()
-      return Math.abs(box.top + box.height / 2 - innerHeight / 2)
+      return Math.abs(box.top + el.closest('[role="dialog"]').scrollTop + box.height / 2 - innerHeight / 2)
     })
   const press = (name) => player.getByRole('button', { name }).first().click()
   const flat = () => page.waitForFunction(() => window.spectrumFlat?.())
@@ -227,7 +227,6 @@ async function desktop() {
 
   step('about this song, open: the seekbar hasn’t moved')
   await app.press('About this song')
-  await player.evaluate((el) => el.scrollTo(0, 0))
   check((await app.offMiddle()) <= 2, 'the seekbar moved')
   await app.press('About this song')
 

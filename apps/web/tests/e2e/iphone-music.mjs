@@ -19,7 +19,7 @@ try {
     userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
   })
   await context.addInitScript(() => {
-    const heard = { audio: [], action: [], bass: [] }
+    const heard = { audio: [], action: [], bass: [], spectrum: [] }
     const songs = new Map()
     /** Elements the web view itself plays with sound: there must be none. */
     window.webSongs = []
@@ -61,6 +61,8 @@ try {
         // The cover's bass (the app's audio tap): nothing to hear in this stand-in.
         startBass: async () => {},
         stopBass: async () => {},
+        startSpectrum: async () => {},
+        stopSpectrum: async () => {},
         mute: on((song, { muted }) => (song.player.muted = muted)),
         release: async ({ id }) => drop(id),
         reset: async () => [...songs.keys()].forEach(drop),
