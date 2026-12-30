@@ -1,13 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Beat, type Cage, cageAt, createBeatFinder, driftStart, type Drum, lightAt, lightPush, LITHIUM_MARK, markSize, smokeColors, stepCage, unwrap } from '@lithium/core'
+import { type Cage, cageAt, driftStart, type Drum, lightAt, lightPush, LITHIUM_MARK, markSize, smokeColors, stepCage, unwrap } from '@lithium/core'
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import light from '@/assets/no-cover/light.webp'
 import mark from '@/assets/no-cover/mark.webp'
 import body from '@/assets/no-cover/smoke.webp'
 import { ServerImg } from '@/lib/image'
-import { hearBass, membrane } from '@/lib/membrane'
+import { listenDrums } from '@/lib/listenDrums'
+import { membrane } from '@/lib/membrane'
 import { api } from '@/lib/servers'
-import { readAhead, songDrums } from '@/lib/songDrums'
 import { cn } from '@/lib/utils'
 
 /** The app's own colours, which music without a cover plays in when the logo is Lithium's (styles.css's initial ones). */
@@ -112,7 +112,7 @@ function useCage(screen: RefObject<HTMLElement | null>, mover: RefObject<HTMLEle
     let halt: (() => void) | undefined
     const run = () => {
       cage.current = { ...cage.current!, from: -1 }
-      const drums = reacts ? listen(audio!) : null
+      const drums = reacts ? listenDrums(audio!) : null
       let last = performance.now() / 1000
       let frame = requestAnimationFrame(function tick(time) {
         frame = requestAnimationFrame(tick)
@@ -145,59 +145,6 @@ function useCage(screen: RefObject<HTMLElement | null>, mover: RefObject<HTMLEle
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `drift` is where it starts, once
   }, [screen, mover, across, down, audio, reacts, playing, song])
-}
-
-/** The drums of `audio`, at each frame. */
-function listen(audio: HTMLMediaElement) {
-  const hearing = hearBass(audio)
-  const finder = createBeatFinder()
-  /** The song's own, once read; null: it can't be. */
-  let drums: Beat | null | undefined
-  let live = true
-  let endAhead: (() => void) | undefined
-  // This song first, then the one waiting to play.
-  const read = () =>
-    void songDrums(audio).then((read) => {
-      if (!live) return
-      drums = read
-      endAhead = readAhead()
-    })
-  if (audio.readyState) read()
-  else audio.addEventListener('loadedmetadata', read, { once: true })
-  // Where the song is: the element says it in steps (the iPhone app's, a few times a second).
-  let place = audio.currentTime
-  let said = place
-  let jumped = false
-  /** Which clock the drums are on: the song's, or the page's. */
-  let own = false
-  const afresh = () => {
-    finder.reset()
-    jumped = true
-  }
-  audio.addEventListener('seeking', afresh)
-  return {
-    /** The drums known, the time on their clock, and whether that jumped since the last frame. */
-    at(now: number, dt: number) {
-      const heard = audio.currentTime
-      place += dt
-      if (heard !== said) place = Math.abs(heard - place) > 0.1 ? heard : place + (heard - place) * 0.1
-      said = heard
-      const level = drums === null ? hearing?.level() : null
-      if (level != null) finder.hear(level, now)
-      const was = own
-      own = !!drums
-      const result = { beat: drums ?? finder.beat(), place: own ? place : now, jumped: jumped || own !== was }
-      jumped = false
-      return result
-    },
-    stop() {
-      live = false
-      endAhead?.()
-      audio.removeEventListener('loadedmetadata', read)
-      audio.removeEventListener('seeking', afresh)
-      hearing?.stop()
-    },
-  }
 }
 
 /** The picture as a stencil for the element's colour; prefixed too, for the web views of older TVs. */

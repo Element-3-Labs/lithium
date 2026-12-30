@@ -317,6 +317,13 @@ html.tv .glow { animation: none; }
 /* Paused with the song (`!important`: over each one's `animation`). */
 [data-smoke='still'] > * { animation-play-state: paused !important; }
 
+/* The full player's "Night drive" (player/NightDrive.tsx), behind everything; darker where the names and the controls are: on the right, or below on an upright phone. */
+.night-drive { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--background); }
+.night-drive-shade { position: absolute; inset: 0; background: linear-gradient(rgb(0 0 0 / 0.35), transparent 14%), linear-gradient(transparent 45%, rgb(0 0 0 / 0.78) 66%); }
+@media (min-width: 48rem), (orientation: landscape) and (max-height: 32rem) {
+  .night-drive-shade { background: linear-gradient(rgb(0 0 0 / 0.35), transparent 14%), linear-gradient(to right, transparent 44%, rgb(0 0 0 / 0.72) 62%); }
+}
+
 /*
  * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is
  * above and below it (what doesn't fit below scrolls; the bar doesn't move for it). `room` is the cover's square, which the line passes:

@@ -67,6 +67,8 @@ export const COVER_ANIMATIONS = [
   { id: 'queue', label: 'Queue', options: [] },
   /** The seekbar's line, going on to the screen's edge as the sound's spectrum. */
   { id: 'spectrum', label: 'Audio spectrum', options: ['glow'] },
+  /** A car on an endless road behind the whole player, changing lane on the drums (drive.ts). It always follows the music. */
+  { id: 'drive', label: 'Night drive', options: [] },
   /** The covers as ever, over a sea of dots which follows the music (waves.ts). The options are those of what's in the square. */
   { id: 'waves', label: 'Waves', options: ['react'] },
 ] as const satisfies readonly { id: string; label: string; options: readonly AnimationOption[] }[]

@@ -1,0 +1,211 @@
+import { type Beat, kickAfter } from './beat'
+
+/**
+ * The road of "Night drive", the full-screen player's animation: a car on an endless road of three lanes,
+ * which changes lane on the drums. Where the car is comes from the song's own clock, and the blocks are
+ * put where it will be: it leaves their lane on the beat, however the frames fall. It's made a few
+ * seconds ahead as the song plays, always the same for a song played from its start. Only numbers here, nothing drawn: metres, seconds.
+ */
+
+export const LANE = 3.6
+export const CAR = { width: 1.95, length: 5.2 }
+export const BLOCK = { width: 2.1, length: 1.1, height: 1 }
+
+/** Two lane changes on the drums are at least this far apart: it also keeps the strong lights under two a second. */
+const GAP = 0.6
+/** How long a lane change takes on a drum, and with none. */
+const SWERVE = 0.5
+const DRIFT = 1.8
+/** How long after the drum the car's nose passes the block it avoided: as near as it can be without touching. */
+const PAST = 0.12
+/** How far ahead the road is known: with the drums, then without, when they may come any moment. */
+const AHEAD = 4.5
+const UNKNOWN = 2
+/** From a fresh start, the first drum it may answer: the block has to be seen coming. */
+const SOONEST = 1.2
+/** Metres a second, at the slowest and the fastest. */
+export const SLOWEST = 22
+export const FASTEST = 44
+const KNOT = 0.5
+
+type Move = { at: number; from: number; to: number; long: number; beat: boolean }
+export type Block = { distance: number; lane: number }
+/** The road made so far. `knots`: how far and how fast the car is every `KNOT` seconds. */
+export type Drive = { seed: number; start: number; known: number; knots: { at: number; distance: number; speed: number }[]; moves: Move[]; blocks: Block[]; lane: number }
+
+/** The drums the car answers (the hardest, `GAP` apart), all of them, and the speed their tempo gives. */
+export type DriveBeat = { all: Beat; picked: Beat; speed: number }
+
+/** What the car answers of the song's drums. Once a song (or each time a live station's are known better). */
+export function driveBeat(beat: Beat): DriveBeat {
+  const { bar, kicks, powers, energies } = beat
+  const apart = (a: number, b: number) => (bar === Infinity ? Math.abs(a - b) : Math.min(Math.abs(a - b) % bar, bar - (Math.abs(a - b) % bar)))
+  // In the drums' order, so that only the neighbours have to be looked at.
+  const kept = new Set<number>()
+  const taken = new Map<number, number[]>()
+  const cell = (at: number) => Math.floor(at / GAP)
+  const last = bar === Infinity ? null : Math.ceil(bar / GAP)
+  for (const i of kicks.map((_, i) => i).sort((a, b) => (powers?.[b] ?? 0) - (powers?.[a] ?? 0) || a - b)) {
+    const at = kicks[i]!
+    const near = last === null ? [-1, 0, 1].flatMap((by) => taken.get(cell(at) + by) ?? []) : [...taken.values()].flat()
+    if (near.some((other) => apart(other, at) < GAP - 1e-6)) continue
+    kept.add(i)
+    taken.set(cell(at), [...(taken.get(cell(at)) ?? []), at])
+  }
+  const only = <T>(list: T[] | undefined) => list?.filter((_, i) => kept.has(i))
+  const gaps = kicks.slice(1).map((at, i) => at - kicks[i]!).filter((gap) => gap > 0.2 && gap < 2).sort((a, b) => a - b)
+  const usual = gaps[Math.floor(gaps.length / 2)] ?? (bar < 2 ? bar : 0.5)
+  return { all: beat, picked: { bar, kicks: only(kicks)!, powers: only(powers), energies: only(energies) }, speed: Math.min(38, Math.max(26, 31 * Math.sqrt(0.5 / usual))) }
+}
+
+/** A number from 0 to 1 that looks random, always the same for these. */
+function chance(seed: number, at: number, which: number): number {
+  let hash = Math.imul(seed ^ Math.round(at * 50), 0x9e3779b1) ^ Math.imul(which + 1, 0x85ebca6b)
+  hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d)
+  hash = Math.imul(hash ^ (hash >>> 12), 0x297a2d39)
+  return ((hash ^ (hash >>> 15)) >>> 0) / 2 ** 32
+}
+
+/** An empty road from `time` on; `before`: where the car was, to go on from there (the song was sought, or its clock changed). */
+export function newDrive(title: string, time: number, before?: { distance: number; lane: number }): Drive {
+  let seed = 0
+  for (let i = 0; i < title.length; i++) seed = (Math.imul(seed, 31) + title.charCodeAt(i)) | 0
+  const lane = before?.lane ?? 0
+  return { seed, start: time, known: time, knots: [{ at: time, distance: before?.distance ?? 0, speed: 28 }], moves: [], blocks: [], lane }
+}
+
+/** How strong the song is at `time`: as at the nearest of its drums. */
+function energyAt({ kicks, energies }: Beat, time: number): number {
+  if (!energies?.length) return 0.6
+  let nearest = 0
+  for (let i = 1; i < kicks.length; i++) if (Math.abs(kicks[i]! - time) < Math.abs(kicks[nearest]! - time)) nearest = i
+  return energies[nearest]!
+}
+
+/** Makes the road a little further, as the car comes to `time`: what's made never changes. Call it at every frame. `beat`: the drums, when they're known. */
+export function driveOn(drive: Drive, beat: DriveBeat | null, time: number): void {
+  const until = time + (beat ? AHEAD : UNKNOWN)
+  // The speed, eased from one knot to the next; far enough for the last block.
+  for (let last = drive.knots.at(-1)!; last.at < until + 1; last = drive.knots.at(-1)!) {
+    const wanted = beat ? beat.speed * (0.78 + 0.37 * energyAt(beat.picked, last.at)) : 26
+    const speed = Math.min(FASTEST, Math.max(SLOWEST, last.speed + (wanted - last.speed) * 0.3))
+    drive.knots.push({ at: last.at + KNOT, distance: last.distance + ((last.speed + speed) / 2) * KNOT, speed })
+  }
+  for (;;) {
+    const before = drive.moves.at(-1)
+    // Done with the change before, and past what's already made.
+    const free = before ? before.at + before.long / 2 : drive.start
+    const first = !before ? drive.start + SOONEST : before.beat ? before.at + GAP - 1e-6 : free + SWERVE / 2
+    const drum = beat ? kickAfter(beat.picked, Math.max(first, drive.known)) : Infinity
+    // No drum for a while: it changes lane by itself now and then, well before the next one.
+    const idle = Math.max((before?.at ?? drive.start) + 5 + 4 * chance(drive.seed, before?.at ?? drive.start, 0), free + DRIFT / 2, drive.known + 1e-6)
+    const alone = idle + DRIFT < drum
+    const at = alone ? idle : drum
+    if (at > until) break
+    const from = drive.lane
+    const to = from !== 0 ? 0 : chance(drive.seed, at, 1) < 0.5 ? -1 : 1
+    drive.moves.push({ at, from, to, long: alone ? DRIFT : SWERVE, beat: !alone })
+    drive.lane = to
+    if (!alone) {
+      // Its near face is where the car's nose will be.
+      const distance = distanceAt(drive, at + PAST) + CAR.length / 2 + BLOCK.length / 2
+      drive.blocks.push({ distance, lane: from })
+      // Now and then the third lane is shut too: only one way through.
+      const third = -from - to
+      if (chance(drive.seed, at, 2) < 0.35) drive.blocks.push({ distance, lane: third })
+    }
+  }
+  drive.known = Math.max(drive.known, until)
+  // What's behind is forgotten.
+  while (drive.knots.length > 2 && drive.knots[1]!.at < time - 1) drive.knots.shift()
+  while (drive.moves.length > 1 && drive.moves[1]!.at < time - 2) drive.moves.shift()
+  const gone = distanceAt(drive, time) - 30
+  if (drive.blocks[0] && drive.blocks[0].distance < gone) drive.blocks = drive.blocks.filter((block) => block.distance >= gone)
+}
+
+function knotAt({ knots }: Drive, time: number) {
+  let i = knots.length - 1
+  while (i > 0 && knots[i]!.at > time) i--
+  const [knot, next] = [knots[i]!, knots[i + 1] ?? knots[i]!]
+  const since = time - knot.at
+  const gain = (next.speed - knot.speed) / KNOT
+  return { distance: knot.distance + knot.speed * since + (gain * since * since) / 2, speed: knot.speed + gain * since }
+}
+const distanceAt = (drive: Drive, time: number) => knotAt(drive, time).distance
+
+/** Where the car's middle is at `time`: along the road, across it (from the middle lane), and how fast each way. */
+export function driveAt(drive: Drive, time: number): { distance: number; speed: number; x: number; across: number } {
+  const { distance, speed } = knotAt(drive, time)
+  let i = drive.moves.length - 1
+  while (i > 0 && drive.moves[i]!.at - drive.moves[i]!.long / 2 > time) i--
+  const move = drive.moves[i]
+  if (!move) return { distance, speed, x: drive.lane * LANE, across: 0 }
+  const part = Math.min(1, Math.max(0, (time - move.at) / move.long + 0.5))
+  const wide = (move.to - move.from) * LANE
+  return { distance, speed, x: move.from * LANE + wide * part * part * (3 - 2 * part), across: (wide * 6 * part * (1 - part)) / move.long }
+}
+
+/** How much the neon is lit by the last drum (0 to 1): in full by those the car answers, never two closer than `GAP`; faintly by the others. */
+export function driveGlow(drive: Drive, beat: DriveBeat | null, time: number): number {
+  if (!beat) return 0
+  let full = -Infinity
+  for (const { at, beat } of drive.moves) if (beat && at <= time) full = at
+  const { bar, kicks } = beat.all
+  let soft = -Infinity
+  for (const kick of kicks) {
+    const last = bar === Infinity ? kick : kick + Math.floor((time - kick) / bar) * bar
+    if (last <= time && last > soft) soft = last
+  }
+  return Math.max(Math.exp((full - time) / 0.22), 0.25 * Math.exp((soft - time) / 0.15)) * (0.45 + 0.55 * energyAt(beat.picked, time))
+}
+
+/** The waves of the road, sideways then up: how far (m), and how fast they come back (a metre). They never line up again. */
+export const BENDS = [
+  { by: 26, of: 0.0071 },
+  { by: 9, of: 0.0173 },
+]
+export const HILLS = [{ by: 2.2, of: 0.0113 }]
+/** How far the road has gone from straight ahead of the car, `ahead` metres on. */
+export function roadBend(distance: number, ahead: number, waves = BENDS): number {
+  return waves.reduce((sum, { by, of }) => sum + by * (Math.sin(of * (distance + ahead)) - Math.sin(of * distance) - of * ahead * Math.cos(of * distance)), 0)
+}
+
+function hslOf(color: string): [number, number, number] {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255) as [number, number, number]
+  const [max, min] = [Math.max(r, g, b), Math.min(r, g, b)]
+  const [l, d] = [(max + min) / 2, max - min]
+  if (!d) return [0, 0, l]
+  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return [h / 6, d / (l > 0.5 ? 2 - max - min : max + min), l]
+}
+function hex(h: number, s: number, l: number): string {
+  const part = (n: number) => {
+    const k = (n + ((h % 1) + 1) * 12) % 12
+    return Math.round(255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0')
+  }
+  return `#${part(0)}${part(8)}${part(4)}`
+}
+
+/** Lithium's orange, and the accent the server gives artwork without a colour it can use (`DEFAULT_ACCENT`, palette.rs). */
+const ORANGE = 0.085
+const DEFAULT = hslOf('#e5a00d')[0]
+export type DriveColors = { /** The road's edges, the gates. */ neon: string; /** The lamps, the ground's lines. */ second: string; sky: string; haze: string; sunTop: string; sunLow: string }
+/**
+ * The scene's colours, from the album's. Greens and reds are never the server's accent: it gives its
+ * default one, and the background says what the cover is like. Without any colour, shades of Lithium's orange.
+ */
+export function driveColors(palette?: { background: string; accent: string } | null): DriveColors {
+  let [hue, other] = [ORANGE, ORANGE - 0.035]
+  if (palette) {
+    const [accent] = hslOf(palette.accent)
+    const [ground, much] = hslOf(palette.background)
+    const colored = much >= 0.25
+    const own = Math.abs(accent - DEFAULT) > 0.004
+    if (own || colored) {
+      hue = own ? accent : ground
+      const far = Math.abs(((hue - ground + 1.5) % 1) - 0.5)
+      other = colored && far > 0.06 ? ground : hue + 0.09
+    }
+  }
+  return { neon: hex(hue, 0.9, 0.62), second: hex(other, 0.85, 0.6), sky: hex(other, 0.42, 0.17), haze: hex(other, 0.4, 0.37), sunTop: hex(hue, 0.85, 0.66), sunLow: hex(other, 0.85, 0.78) }
+}
