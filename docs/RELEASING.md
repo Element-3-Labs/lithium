@@ -1,13 +1,15 @@
 # Releasing Lithium
 
-Work happens on `main`. **Deploying is force-pushing `main` into `env/production`**
-(`git push --force origin main:env/production`): that push releases and deploys.
+Work happens on `feature/*` and `fix/*` branches, merged into a `release/x.y.z`, which `forklift release publish` merges
+into `main` (`forklift guide branches`). **Deploying is force-pushing `main` into `env/production`**
+(`forklift deploy production`): that push releases and deploys.
 
 | Workflow | Runs | Makes |
 |---|---|---|
 | **lithium-ci** (`.github/workflows/lithium-ci.yml`) | Pushes to `main`, pull requests, and inside lithium-production | The tests: Rust, web UI, Apple TV app, website, Home Assistant integration |
 | **lithium-production** (`.github/workflows/lithium-production.yml`) | Pushes to `env/production` | The tests and every e2e script (lithium-e2e); then, for a new version, every app and server (lithium-release), published only if all built; then the website, deployed with links to that release |
-| **lithium-site** (`.github/workflows/lithium-site.yml`) | Called by lithium-production, or by hand to deploy only the website: `gh workflow run lithium-site.yml --ref main` | The website's checks, then the site built with the download links of the latest published release (or the one lithium-production just published) and deployed to Cloudflare Pages. No app is built and no e2e script runs |
+| **lithium-branches** (`.github/workflows/lithium-branches.yml`) | Pull requests | Refuses one between branches that don't merge into each other (not those from forks) |
+| **lithium-site** (`.github/workflows/lithium-site.yml`) | Called by lithium-production, or by hand to deploy only the website: `gh workflow run lithium-site.yml --ref main` (refused for commits that aren't on `main`) | The website's checks, then the site built with the download links of the latest published release (or the one lithium-production just published) and deployed to Cloudflare Pages. No app is built and no e2e script runs |
 | **lithium-e2e** (`.github/workflows/lithium-e2e.yml`) | Inside lithium-production (or by hand, optionally only some scripts: `gh workflow run lithium-e2e.yml -f scripts="signout dictation"`) | Every e2e script of `apps/web/tests/e2e/` in Chrome, through `run.mjs`, split over 8 runners by how long each takes (`tests/e2e/lib/durations.json`), on a release build of the server; needs the repository secret `TMDB_KEY` (the fixture matches its titles). On a failure, the scripts' logs and screenshots are the run's `e2e-runs` artifact |
 | **lithium-e2e-periodic** (`.github/workflows/lithium-e2e-periodic.yml`) | Every 6 hours on `main`, only when the code changed since its last run (or by hand) | lithium-e2e, with a failed script run once more to tell a broken one from an unsteady one. Failures go to the issue "e2e failing on main", closed once all pass. It never replaces a release's own run |
 | **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, server archives, and the server's Docker image `ghcr.io/element-3-labs/lithium:<version>` |
@@ -101,11 +103,11 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
 
 ## Each release
 
-1. On `main`, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
+1. On the release's branch, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
    `apps/desktop/src-tauri/Cargo.toml`, `apps/server-app/src-tauri/tauri.conf.json`,
    `apps/server-app/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`), then run
-   `pnpm --filter @lithium/api-client generate` (the API description carries the version; CI checks it). Add the version's section to `CHANGELOG.md` (`## 0.2.0 — <date>`, what changed for the people who use it): it becomes the release's notes and the apps' update prompt. Commit.
-2. Deploy: force-push `main` into `env/production`: `git push --force origin main:env/production`.
+   `pnpm --filter @lithium/api-client generate` (the API description carries the version; CI checks it). Add the version's section to `CHANGELOG.md` (`## 0.2.0 — <date>`, what changed for the people who use it): it becomes the release's notes and the apps' update prompt. Commit, then `forklift release publish`, and push `main` and its tag.
+2. Deploy: `forklift deploy production`, which force-pushes `main` into `env/production` once GitHub has the same `main`.
    That's the only way to deploy: `env/production` is always a copy of `main`, never committed on.
 3. **lithium-production** runs: tests and builds side by side → release "Lithium 0.2.0" published (with
    `latest.json`, the desktop app's update feed, and `server-app.json`, the Lithium Server app's,

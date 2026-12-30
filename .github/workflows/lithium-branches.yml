@@ -1,0 +1,24 @@
+name: lithium-branches
+
+# Refuses a pull request between branches that don't merge into each other here (`forklift guide branches`).
+# Only this repository's own branches: contributors name those of their forks as they like.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  names:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          FROM: ${{ github.head_ref }}
+          TO: ${{ github.base_ref }}
+        run: |
+          case "$FROM>$TO" in
+            release/*">main" | fix/*">main" | feature/*">release/"* | fix/*">release/"* | main">release/"*) ;;
+            *) echo "::error::$FROM can't be merged into $TO"; exit 1 ;;
+          esac

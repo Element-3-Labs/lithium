@@ -49,3 +49,10 @@ tauri-plugin-notification = "2.3"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
+
+# As the root Cargo.toml: little debug info, every worktree has its own copy of the build.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
