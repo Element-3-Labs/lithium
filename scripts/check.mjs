@@ -66,7 +66,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const filters = need.packages === 'all' ? ['-r'] : need.packages.flatMap((dir) => ['--filter', `...{./${dir}}`])
     // Their tests read files all over the repository.
     const key = () => sourceKey(repo, ['.', ':!openspec', ':!docs'], [JSON.stringify(filters), process.version])
-    passed = await once('packages', key, async () => (await timed('compiled', () => run('pnpm', ...filters, 'typecheck'))) && timed('tested', () => run('pnpm', ...filters, 'test')))
+    // `--if-present`: the desktop apps alone have neither.
+    passed = await once('packages', key, async () => (await timed('compiled', () => run('pnpm', ...filters, 'run', '--if-present', 'typecheck'))) && timed('tested', () => run('pnpm', ...filters, 'run', '--if-present', 'test')))
   }
   if (passed && need.scripts) passed = await timed('tested', () => run('node', '--test', ...readdirSync(join(repo, 'scripts')).filter((f) => f.endsWith('.test.mjs')).map((f) => `scripts/${f}`)))
   if (passed && need.rust)
