@@ -16,4 +16,4 @@ What was changed (`scripts/drive-car.mjs`): the inside, the suspension, the badg
 
 What was changed (`scripts/drive-city.mjs`): 16 of their buildings are kept, each cut out, with fewer faces, resized, and turned to the road; their pictures are one small one which only says how light each point is and how much it shines. The app gives them the album's colours.
 
-`logo.webp`: Lithium's own logo on black, the middle 1100 points of `assets/lithium-logo-black.png` made 256 wide.
+`logo.webp`: Lithium's own mark (`assets/lithium-logo.png`, in grey) and name (Space Grotesk 500, as in the app's sidebar), white on black, 640 × 224: the scene colours it.

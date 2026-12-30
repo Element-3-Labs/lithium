@@ -446,21 +446,6 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   const [wide, high] = [2 * EDGE + 2.6, 7.6]
   const gate = (across: number) => merged([box(across, high, 0.05, -wide / 2, high / 2), box(across, high, 0.05, wide / 2, high / 2), box(wide + across, across, 0.05, 0, high)])
   row(gate(0.07), paint('shine = mix(neon, vec3(1.0), hot) * 2.0 * smoothstep(9.0, 24.0, far);', { add: true }), 48, 1, () => {})
-  // Under one in 25, for who looks closely: a small old screen with Lithium's logo, badly received (grain, lines, a band which rolls, rows out of place). What changes with time does with the way driven: still when the car is.
-  const SCREEN = { width: 4.2, height: 2.4 }
-  row(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height).translate(0, high - SCREEN.height / 2 - 0.1, 0.1), paint(/* glsl */ `
-    float tick = floor(along / 1.5);
-    #define NOISE(p) fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
-    float row_ = floor(at.y * 26.0);
-    float roll = fract(at.y + along / 60.0);
-    float torn = (NOISE(vec2(row_, tick)) - 0.5) * (0.02 + 0.12 * step(0.9, roll));
-    vec3 lit = texture2D(logo, (at - 0.5 + vec2(torn, 0.0)) * vec2(${(SCREEN.width / SCREEN.height).toFixed(3)}, 1.0) / 0.8 + 0.5).rgb;
-    // Finer than a point, the grain is its mean.
-    float grain = mix(NOISE(vec2(floor(at.x * 44.0), row_ + tick * 7.0)), 0.5, clamp(fwidth(at.y) * 26.0 - 0.6, 0.0, 1.0));
-    color = sky * 0.05 + (lit * 1.5 + mix(vec3(0.5), second, 0.5) * (0.02 + 0.42 * grain * grain * grain + 0.08 * step(0.9, roll))) * (0.8 + 0.2 * sin(at.y * 163.4));
-    vec2 rim = min(at, 1.0 - at) * vec2(${SCREEN.width.toFixed(1)}, ${SCREEN.height.toFixed(1)});
-    color *= smoothstep(0.03, 0.16, min(rim.x, rim.y));
-    alpha = smoothstep(9.0, 24.0, far);`, { fades: true }), 1200, 1, () => {})
   if (tv) row(gate(1.2), paint(`float off = 1.0 - abs(2.0 * (part.y > ${(high - 0.6).toFixed(2)} ? at.y : at.x) - 1.0); color = neon * 0.3 * beat * off * off * step(0.5, facing.z) * smoothstep(9.0, 24.0, far);`, { add: true }), 48, 1, () => {})
 
   // The posts under the road's lines.
@@ -484,6 +469,21 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     to.position.y = 6.75
     to.scale.setScalar(4.2)
   })
+
+  // Every 600 m on the left, for who looks closely: a small old screen with Lithium's logo in the album's colour, badly received (grain, lines, a band which rolls, rows out of place). Low, where the lens is sharp. What changes with time does with the way driven: still when the car is.
+  const SCREEN = { width: 5, height: 1.75, low: 1.1 }
+  const bySide = (_: number, __: number, to: THREE.Object3D) => (to.position.setX(-(EDGE + 3.6)), to.rotation.set(0, 0.3, 0))
+  row(merged([box(SCREEN.width + 0.2, SCREEN.height + 0.2, 0.12, 0, SCREEN.low + SCREEN.height / 2, -0.08), ...[-1, 1].map((side) => box(0.12, SCREEN.low, 0.12, side * 1.7, SCREEN.low / 2, -0.08))]), dark, 600, 1, bySide, 12, 12)
+  row(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height).translate(0, SCREEN.low + SCREEN.height / 2, 0), paint(/* glsl */ `
+    float tick = floor(along / 1.5);
+    #define NOISE(p) fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
+    float row_ = floor(at.y * 40.0);
+    float roll = fract(at.y + along / 60.0);
+    float torn = (NOISE(vec2(row_, tick)) - 0.5) * (0.008 + 0.06 * step(0.9, roll));
+    float lit = texture2D(logo, at + vec2(torn, 0.0)).r;
+    // Finer than a point, the grain is its mean.
+    float grain = mix(NOISE(vec2(floor(at.x * 114.0), row_ + tick * 7.0)), 0.5, clamp(fwidth(at.y) * 40.0 - 0.6, 0.0, 1.0));
+    shine = mix(neon, vec3(1.0), 0.35 * lit) * (lit * (0.75 + 0.5 * grain) + 0.03 + 0.22 * grain * grain + 0.08 * step(0.9, roll)) * (0.85 + 0.15 * sin(at.y * 251.0));`, { steady: true }), 600, 1, bySide, 12, 12)
 
   // What the fog shows of the lights. Under each lamp, its light falling through the air:
   const mist = 'texture2D(uneven, vec2(place.x / 17.0, place.y / 11.0 + (along - place.z) / 40.0)).r'
