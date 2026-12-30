@@ -116,6 +116,14 @@ test('a branch starts at the nearest main, and on main at what is pushed', () =>
   at('update-ref', 'refs/remotes/origin/main', local)
   at('branch', '-f', 'main', pushed)
   assert.equal(branchPoint(root), local)
+  // From a release: what the release already has isn't this branch's work.
+  at('checkout', '-qb', 'release/1.0.0')
+  at('commit', '-q', '--allow-empty', '-m', 'in the release')
+  const released = at('rev-parse', 'HEAD')
+  assert.equal(branchPoint(root), local)
+  at('checkout', '-qb', 'feature/b')
+  at('commit', '-q', '--allow-empty', '-m', 'mine too')
+  assert.equal(branchPoint(root), released)
 })
 
 test('the shortest goes first, but one that waited long enough goes before it', () => {

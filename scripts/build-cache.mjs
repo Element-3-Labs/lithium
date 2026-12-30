@@ -37,7 +37,7 @@ export function sourceKey(root, paths, extra = []) {
   return hash.digest('hex').slice(0, 20)
 }
 
-/** Where this checkout's work starts: the last commit it shares with main, here or on GitHub, whichever is nearer (other people's commits aren't its own). */
+/** Where this checkout's work starts: the last commit it shares with main or a release, here or on GitHub, whichever is nearest (other people's commits aren't its own). */
 export function branchPoint(root) {
   const git = (...args) => {
     try {
@@ -46,8 +46,9 @@ export function branchPoint(root) {
       return null
     }
   }
-  // On main itself, what isn't pushed yet is its work.
-  const mains = git('branch', '--show-current') === 'main' ? ['origin/main'] : ['origin/main', 'main']
+  // On main or a release itself, what isn't pushed yet is its work.
+  const own = `refs/heads/${git('branch', '--show-current')}`
+  const mains = (git('for-each-ref', '--format=%(refname)', 'refs/heads/main', 'refs/heads/release', 'refs/remotes/origin/main', 'refs/remotes/origin/release') ?? '').split('\n').filter((ref) => ref && ref !== own)
   const points = mains.map((ref) => git('merge-base', ref, 'HEAD')).filter(Boolean)
   if (!points.length) throw new Error('no main branch to compare with')
   return points.reduce((a, b) => (git('merge-base', '--is-ancestor', a, b) === null ? a : b))
