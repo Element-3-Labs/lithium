@@ -17,6 +17,8 @@ const AIR = 0.7
 const FALL = 0.15
 const HANG = 2.8
 const RARE = 8
+/** How fast it goes at least to jump (m/s): slower, it would be longer on the ramp than in the air. */
+const RUN_UP = 30
 /** A drum is worth a jump where the song is this strong at least, on a bass drum, only the hardest of them (this part), and none harder this near (s). */
 const STRONG = 0.7
 const HARDEST = 0.4
@@ -56,7 +58,7 @@ const UNKNOWN = 2
 /** From a fresh start, the first drum it may answer: the block has to be seen coming. */
 const SOONEST = 1.2
 /** Metres a second: in the calmest music, in the most nervous, and with none known. */
-export const SLOWEST = 26
+export const SLOWEST = 14
 export const FASTEST = 76
 const CRUISE = 40
 /** While a song loads; and what it slows down to between two songs, for `BETWEEN` s at most. */
@@ -107,9 +109,9 @@ export function driveBeat(beat: Beat): DriveBeat {
   const speed = (time: number) => {
     const from = Math.max(0, time - AROUND)
     const many = whole ? (before(time + AROUND) - before(from)) / (time + AROUND - from) : kicks.length / bar
-    // Quick most of the time: only the calmest parts are slow.
-    const nervous = Math.min(1, Math.max(0, (many - CALM) / (NERVOUS - CALM))) ** 0.6
-    return SLOWEST + (FASTEST - SLOWEST) * nervous * (0.55 + 0.45 * energyAt(beat, time))
+    // Quick most of the time; calm parts are truly slow.
+    const nervous = Math.min(1, Math.max(0, (many - CALM) / (NERVOUS - CALM))) ** 0.6 * (0.55 + 0.45 * energyAt(beat, time))
+    return SLOWEST + (FASTEST - SLOWEST) * nervous * nervous * (3 - 2 * nervous)
   }
   const apart = (a: number, b: number) => (whole ? Math.abs(a - b) : Math.min(Math.abs(a - b) % bar, bar - (Math.abs(a - b) % bar)))
   // By the second: only the neighbours have to be looked at.
@@ -243,8 +245,9 @@ export function driveOn(drive: Drive, beat: DriveBeat | null, time: number, pace
     const at = alone ? idle : drum
     // A hard one soon after, for which this change would leave no time: it jumps instead, to land on that one, or goes through doors.
     if (beat && !alone && drum < Infinity) {
-      const climb = (RAMP.length + CAR.length) / Math.max(SLOWEST, speed)
-      const landing = kickAfter(beat.landings, Math.max(first, free + climb + AIR, drive.known, drive.jumped + RARE))
+      const climb = (RAMP.length + CAR.length) / Math.max(RUN_UP, speed)
+      const drop = kickAfter(beat.landings, Math.max(first, free + climb + AIR, drive.known, drive.jumped + RARE))
+      const landing = drop <= until && knotAt(drive, drop - AIR - climb).speed < RUN_UP ? Infinity : drop
       const doors = beat.doors.find(([one, two]) => one >= Math.max(first, free + 0.15) && two > drive.known)
       const [jumps, passes] = [landing - AIR - climb, (doors?.[0] ?? Infinity) - 0.15]
       if (Math.min(jumps, passes) < drum + swerveAt(speed) / 2) {

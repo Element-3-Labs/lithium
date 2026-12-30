@@ -5,10 +5,32 @@ import model from '@/assets/night-drive/car.glb?inline'
 /** The car of "Night drive": its middle on the ground at the origin, its nose to -z, its tail lights, and its wheels turned as it has gone `distance` m. */
 export type Car = { object: THREE.Object3D; brakes: THREE.MeshStandardMaterial; roll(distance: number): void; dispose(): void }
 
+/** Whitens the tail lights in their middle, as something red-hot. Each point gets its place in its own light, from -1 to 1 across and up. */
+function whiten({ geometry, matrixWorld }: THREE.Mesh, material: THREE.MeshStandardMaterial) {
+  const at = new THREE.Vector3()
+  const points = Array.from({ length: geometry.attributes.position!.count }, (_, i) => at.fromBufferAttribute(geometry.attributes.position!, i).applyMatrix4(matrixWorld).toArray())
+  const boxes = [-1, 1].map((side) => new THREE.Box3().setFromPoints(points.filter(([x]) => x * side > 0).map((point) => new THREE.Vector3(...point))))
+  const [middle, size] = [new THREE.Vector3(), new THREE.Vector3()]
+  const places = points.flatMap(([x, y]) => {
+    const box = boxes[x > 0 ? 1 : 0]!
+    box.getCenter(middle)
+    box.getSize(size)
+    return [(2 * (x - middle.x)) / size.x, (2 * (y - middle.y)) / size.y]
+  })
+  geometry.setAttribute('inLight', new THREE.Float32BufferAttribute(places, 2))
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec2 inLight; varying vec2 vInLight;\nvoid main() {\nvInLight = inLight;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying vec2 vInLight;\nvoid main() {')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += emissive.r * vec3(0.0, 0.75, 0.65) * (1.0 - smoothstep(0.1, 0.9, abs(vInLight.x))) * (1.0 - smoothstep(0.05, 0.7, abs(vInLight.y)));')
+  }
+}
+
 /** Reads the model (made by scripts/drive-car.mjs), kept in the script itself: TV apps can't fetch from their files. */
 export async function loadCar(): Promise<Car> {
   const bytes = Uint8Array.from(atob(model.slice(model.indexOf(',') + 1)), (byte) => byte.charCodeAt(0))
   const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, '')
+  scene.updateMatrixWorld(true)
   const looks: Record<string, THREE.MeshStandardMaterialParameters> = {
     paint: { color: 0x0c0c10, metalness: 0.35, roughness: 0.3 },
     trim: { metalness: 0.5, roughness: 0.5 },
@@ -30,6 +52,7 @@ export async function loadCar(): Promise<Car> {
     material.setValues(looks[material.name] ?? {})
     material.side = THREE.DoubleSide
     materials.set(material.name, material)
+    if (material.name === 'brake') whiten(node, material)
     node.frustumCulled = false
     for (const each of [node.geometry, material, material.map]) if (each) kept.add(each)
   })
