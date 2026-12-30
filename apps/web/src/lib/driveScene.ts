@@ -471,9 +471,9 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   })
 
   // Every 600 m on the left, for who looks closely: a small old screen with Lithium's logo in the album's colour, badly received (grain, lines, a band which rolls, rows out of place). Low, where the lens is sharp. What changes with time does with the way driven: still when the car is.
-  const SCREEN = { width: 5, height: 1.75, low: 1.1 }
-  const bySide = (_: number, __: number, to: THREE.Object3D) => (to.position.setX(-(EDGE + 3.6)), to.rotation.set(0, 0.3, 0))
-  row(merged([box(SCREEN.width + 0.2, SCREEN.height + 0.2, 0.12, 0, SCREEN.low + SCREEN.height / 2, -0.08), ...[-1, 1].map((side) => box(0.12, SCREEN.low, 0.12, side * 1.7, SCREEN.low / 2, -0.08))]), dark, 600, 1, bySide, 12, 12)
+  const SCREEN = { width: 3.4, height: 1.19, low: 1.1 }
+  const bySide = (_: number, __: number, to: THREE.Object3D) => (to.position.setX(-(EDGE + 3)), to.rotation.set(0, 0.3, 0))
+  row(merged([box(SCREEN.width + 0.2, SCREEN.height + 0.2, 0.12, 0, SCREEN.low + SCREEN.height / 2, -0.08), ...[-1, 1].map((side) => box(0.12, SCREEN.low, 0.12, side * 1.15, SCREEN.low / 2, -0.08))]), dark, 600, 1, bySide, 12, 12)
   row(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height).translate(0, SCREEN.low + SCREEN.height / 2, 0), paint(/* glsl */ `
     float tick = floor(along / 1.5);
     #define NOISE(p) fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
