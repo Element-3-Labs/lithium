@@ -3,6 +3,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { no3d } from '@/lib/canDraw3d'
 import type { DriveScene } from '@/lib/driveScene'
 import { listenDrums } from '@/lib/listenDrums'
+import { openedAt } from '@/lib/nowPlaying'
 
 /** What's drawn shows on the screen about this much later (s): it's drawn for then, so that what hits on a drum is seen with it. */
 const AHEAD = 0.03
@@ -40,7 +41,7 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
   useEffect(() => {
     // One canvas a drawing: a context given back can't be had again.
     const surface = document.createElement('canvas')
-    surface.className = 'absolute inset-0 size-full'
+    surface.className = 'absolute inset-0 size-full opacity-0 transition-opacity duration-500'
     holder.current!.prepend(surface)
     let live = true
     const fail = () => {
@@ -50,10 +51,12 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
     }
     surface.addEventListener('webglcontextlost', fail)
     const sizes = new ResizeObserver(() => now.current.measure())
-    import('@/lib/driveScene').then(({ driveScene }) => {
+    // Made once the player has slid in: it takes the page a fifth of a second.
+    new Promise((slid) => setTimeout(slid, openedAt + 600 - Date.now())).then(() => import('@/lib/driveScene')).then(({ driveScene }) => {
       if (!live) return
       const made = (scene.current = driveScene(surface, document.documentElement.classList.contains('tv')))
       made.color(now.current.colors, true)
+      void made.ready.then(() => surface.classList.remove('opacity-0'))
       sizes.observe(surface)
       now.current.measure()
       now.current.start()
@@ -126,7 +129,7 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
       const x = car.x + aside.x
       const lit = still.matches || road.current!.pace !== undefined ? 0 : driveGlow(drive, beat.current, place)
       const glow = (aside.glow = Math.max(lit, dt ? aside.glow * Math.exp(-dt / 0.2) : 0))
-      const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, up: Math.max(0, car.up + aside.up), glow, step: beat.current?.count(place) ?? 0, blocks: drive.blocks, dt })
+      const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, up: Math.max(0, car.up + aside.up), glow, blocks: drive.blocks, dt })
       const lane = String(Math.round(x / LANE))
       if (holder.current && holder.current.dataset.lane !== lane) holder.current.dataset.lane = lane
       if (holder.current) holder.current.toggleAttribute('data-flying', car.up > 0.3)

@@ -21,7 +21,9 @@
   --art-bg: #101114;
   --art-accent: #e5a00d;
   --art-accent-fg: #1a1300;
-
+}
+/* The full player works them out again from its own --art-*, which ease there alone. */
+:root, .now-playing {
   --background: var(--art-bg);
   --surface: color-mix(in oklab, var(--art-bg) 88%, white 6%);
   --surface-raised: color-mix(in oklab, var(--art-bg) 82%, white 10%);
@@ -226,11 +228,11 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 @keyframes cover-out { from { opacity: 1; translate: 0; } to { opacity: 0; translate: var(--cover-way); } }
 @keyframes backdrop-in { from { opacity: 0; translate: var(--backdrop-way); } }
 @keyframes backdrop-out { from { opacity: 0.35; translate: 0; } to { opacity: 0; translate: var(--backdrop-way); } }
-/* Declared as colours, the artwork's can ease; only while the full player shows (elsewhere they follow the focus at once). */
+/* Declared as colours, the artwork's can ease: in the full player only (elsewhere they follow the focus at once). Never on the root: every row of the page under it would be styled again at each frame. */
 @property --art-bg { syntax: '<color>'; inherits: true; initial-value: #101114; }
 @property --art-accent { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
 @property --art-accent-fg { syntax: '<color>'; inherits: true; initial-value: #1a1300; }
-:root[data-now-playing] { transition: --art-bg 500ms ease, --art-accent 500ms ease, --art-accent-fg 500ms ease; }
+.now-playing { transition: --art-bg 500ms ease, --art-accent 500ms ease, --art-accent-fg 500ms ease; }
 /* Volume and crossfade: the seek bar's handle on a track filled up to the level (--fill, set on the input); the rest of the rail in the text color, faint. */
 .player-volume::-webkit-slider-runnable-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), color-mix(in srgb, currentColor 20%, transparent) var(--fill, 0%)); }
 .player-volume::-moz-range-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), color-mix(in srgb, currentColor 20%, transparent) var(--fill, 0%)); }
@@ -317,10 +319,17 @@ html.tv .glow { animation: none; }
 /* Paused with the song (`!important`: over each one's `animation`). */
 [data-smoke='still'] > * { animation-play-state: paused !important; }
 
+/*
+ * Once the full player has slid over the page, the page isn't drawn: it cost as much as the player at each
+ * song, and its music bar (blurred, a layer of its own) flashed through for a frame. Back at once when the
+ * player closes, or is dragged down. Notes show over the player all the same.
+ */
+:root[data-now-playing]:not(:has(.now-playing[style*='translate'])) #root { animation: under 1ms 600ms forwards; }
+@keyframes under { to { visibility: hidden; } }
+[data-sonner-toaster] { visibility: visible; }
+
 /* The full player's "Night drive" (player/NightDrive.tsx), behind everything. */
 .night-drive { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--background); }
-/* The page under it can't be seen: its glow, always moving, would have a fast screen draw everything again twice as often as the road moves. */
-:root:has(.night-drive) .glow { animation: none; }
 
 /*
  * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is

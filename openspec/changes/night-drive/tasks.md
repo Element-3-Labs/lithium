@@ -6,6 +6,6 @@
 - [x] 2.4 Light: bloom, a tilt-shift lens, asphalt with a few mirroring puddles (not on TVs: plainer)
 - [x] 2.5 A city of ready-made buildings, made light (`scripts/drive-city.mjs`) and credited
 - [x] 2.6 Ramps, landings on the drum with sparks, and drifting at speed
-- [x] 2.7 Glass, boosts, doors, tunnels, deep water and slower cars, each on its drum
+- [x] 2.7 Boosts, doors and slower cars, each on its drum
 - [x] 2.3 e2e: `night-drive.mjs`
 - [x] 3.1 Website, DESIGN.md

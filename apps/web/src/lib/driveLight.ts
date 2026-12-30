@@ -99,6 +99,16 @@ export function driveLight(renderer: THREE.WebGLRenderer) {
     renderer.render(scene, camera)
   }
   return {
+    /** Makes its programs, without holding the page. */
+    async compile() {
+      const made = [half, down, up, soften, lens].map((material) => {
+        mesh.material = material
+        renderer.setRenderTarget(material === lens ? null : small)
+        return renderer.compileAsync(scene, camera)
+      })
+      renderer.setRenderTarget(null)
+      await Promise.all(made)
+    },
     picture,
     /** What's around the car, drawn apart as fine as the screen; and where it goes in the picture (its corner from the bottom left, its size: 0 to 1). */
     close,

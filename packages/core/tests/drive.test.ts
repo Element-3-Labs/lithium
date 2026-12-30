@@ -145,8 +145,7 @@ describe('the night drive', () => {
       driveOn(drive, beat, time)
       const { distance } = driveAt(drive, time)
       for (const block of drive.blocks) {
-        // A pool, once it's known where the car will be.
-        if (time > 0.1 && !seen.has(block) && block.kind !== 'pool') expect(block.distance - distance).toBeGreaterThan(180)
+        if (time > 0.1 && !seen.has(block)) expect(block.distance - distance).toBeGreaterThan(180)
         seen.add(block)
       }
     }
@@ -188,7 +187,7 @@ describe('the night drive', () => {
       // Up and down without a jolt.
       for (const [i, car] of frames.slice(1).entries()) expect(Math.abs(car.up - frames[i]!.up)).toBeLessThan(0.7)
     }
-    // (They share the road with glass and doors.)
+    // (They share the road with arrows and doors.)
     expect(many).toBeGreaterThan(SONGS.length * 1.5)
   })
   it('lands on bass drums, never on a snare or beside a harder one', () => {
@@ -211,7 +210,7 @@ describe('the night drive', () => {
     }
     throw new Error('no jump')
   })
-  it('has all the rest on time: glass, doors, cars, tunnels, pools', () => {
+  it('has all the rest on time: arrows, doors, cars', () => {
     const seen = new Map<string, number>()
     for (const [i, beat] of SONGS.entries()) {
       const { blocks, frames } = play(beat, `song ${i}`)
@@ -219,15 +218,12 @@ describe('the night drive', () => {
       const at = (time: number) => frames.find((car) => car.time >= time)
       for (const block of blocks) {
         seen.set(block.kind ?? 'block', (seen.get(block.kind ?? 'block') ?? 0) + 1)
-        if (block.kind === 'glass' || block.kind === 'doors' || block.kind === 'pool') {
+        if (block.kind === 'doors') {
           expect(drums.has(block.at!)).toBe(true)
           const car = at(block.at!)
           if (!car) continue
-          // Its nose, or its front wheels, are there on the drum.
-          expect(Math.abs(block.distance - car.distance - (block.kind === 'pool' ? 1.5 : CAR.length / 2))).toBeLessThan(1.6)
-          if (block.kind === 'glass') expect(car.broke).toBeLessThan(0.02)
-          if (block.kind === 'pool') expect([car.splashed < 0.02, car.up]).toEqual([true, 0])
-          if (block.kind === 'pool') expect(Math.abs(car.x - block.x!)).toBeLessThan(0.3)
+          // Its nose is there on the drum.
+          expect(Math.abs(block.distance - car.distance - CAR.length / 2)).toBeLessThan(1.6)
         }
         if (block.kind === 'doors') {
           expect(drums.has(block.first!)).toBe(true)
@@ -238,17 +234,17 @@ describe('the night drive', () => {
         // A slower car goes through nothing where it can be seen.
         if (block.kind === 'car')
           for (const other of blocks)
-            if (other !== block && other.kind !== 'ring' && other.kind !== 'pool' && other.kind !== 'boost' && (other.lane === block.lane || other.kind === 'glass' || other.kind === 'doors'))
+            if (other !== block && other.kind !== 'boost' && (other.lane === block.lane || other.kind === 'doors'))
               for (const car of frames.filter(({ distance, time }) => blockAt(block, time) - distance > 0 && blockAt(block, time) - distance < 90))
                 expect(Math.abs(blockAt(block, car.time) - blockAt(other, car.time))).toBeGreaterThan(2)
       }
     }
-    for (const kind of ['block', 'ramp', 'car', 'glass', 'boost', 'ring', 'doors', 'pool']) expect([kind, (seen.get(kind) ?? 0) > 10]).toEqual([kind, true])
+    for (const kind of ['block', 'ramp', 'car', 'boost', 'doors']) expect([kind, (seen.get(kind) ?? 0) > 10]).toEqual([kind, true])
   }, 20_000)
-  it('breaks a glass where the song sets off', () => {
+  it('is sped up to where the song sets off', () => {
     const kicks = Array.from({ length: 160 }, (_, i) => i / 2)
     const drums = driveBeat({ bar: Infinity, kicks, powers: kicks.map(() => 0.8), energies: kicks.map((at) => (at < 30 ? 0.2 : 1)) })
-    expect(drums.glass).toContain(30)
+    expect(drums.starts).toContain(30)
     expect(drums.speed(28.5)).toBeGreaterThan(drums.speed(26))
   })
   it('stays on the road in quiet music', () => {

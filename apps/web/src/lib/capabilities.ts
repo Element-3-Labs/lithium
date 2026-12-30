@@ -7,9 +7,11 @@ import { type Capabilities, detectCapabilities } from '@lithium/core'
  */
 export const appleMobile = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))
 
-/** The capabilities of the browser running this code. */
-export function browserCapabilities(): Capabilities {
-  const media = document.createElement('video')
+/** How many channels the sound output takes. Kept until the outputs change (or 5 minutes, where the browser doesn't say when): asking holds the page for up to 70 ms, and it's asked at each song. */
+let output: { channels: number; until: number } | undefined
+if (typeof navigator !== 'undefined') navigator.mediaDevices?.addEventListener?.('devicechange', () => (output = undefined))
+function outputChannels(): number {
+  if (output && performance.now() < output.until) return output.channels
   let channels = 2
   try {
     const context = new AudioContext()
@@ -18,11 +20,18 @@ export function browserCapabilities(): Capabilities {
   } catch {
     // No Web Audio: assume stereo.
   }
+  output = { channels, until: navigator.mediaDevices ? Infinity : performance.now() + 5 * 60_000 }
+  return channels
+}
+
+/** The capabilities of the browser running this code. */
+export function browserCapabilities(): Capabilities {
+  const media = document.createElement('video')
   const found = detectCapabilities(
     { canPlayType: (t) => media.canPlayType(t), isTypeSupported: (t) => 'MediaSource' in window && MediaSource.isTypeSupported(t) },
     {
       hdr: matchMedia('(dynamic-range: high)').matches,
-      channels,
+      channels: outputChannels(),
       nativeHls: media.canPlayType('application/vnd.apple.mpegurl') !== '',
       mse: 'MediaSource' in window,
     },

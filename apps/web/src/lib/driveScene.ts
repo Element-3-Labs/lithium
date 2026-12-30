@@ -14,8 +14,10 @@ import { driveLight, LIGHT } from './driveLight'
  */
 
 /** What's drawn at a frame (core `driveAt`, `driveGlow`). */
-export type DriveFrame = DriveCar & { glow: number; /** How many drums came before: a tunnel's rings light up in turn. */ step: number; blocks: Block[]; dt: number }
+export type DriveFrame = DriveCar & { glow: number; blocks: Block[]; dt: number }
 export type DriveScene = {
+  /** Once it can be drawn, and has been if there was something to: until then the canvas is empty. */
+  ready: Promise<void>
   /** The canvas's size, and the middle and width of the cover's square in it: the road goes away there. */
   place(size: { width: number; height: number; x: number; y: number; square: number }): void
   /** At once, or eased in as it's drawn. */
@@ -149,13 +151,8 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     /** How high the car is over the road, and the light of its sparks on it. */
     lift: { value: 0 },
     scrape: { value: 0 },
-    /** How much the car is sped up (0 to 1); how many drums came; and how long ago it drove into the water (s), and where it is across the road. */
+    /** How much the car is sped up (0 to 1). */
     boost: { value: 0 },
-    step_: { value: 0 },
-    splash: { value: 9 },
-    wet: { value: 0 },
-    /** Deep water ahead: where (x, z), how large (0: none). */
-    pools: { value: [0, 1].map(() => new THREE.Vector3()) },
     thick: { value: 0.0145 },
     /** -1 while the mirror's picture is drawn. */
     flip: { value: 1 },
@@ -184,7 +181,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
         side: THREE.DoubleSide,
         vertexShader: /* glsl */ `
           ${BEND}
-          uniform float flip, boost, splash, wet; ${more.tinted ? 'attribute vec3 color; varying vec3 tint;' : ''}
+          uniform float flip, boost; ${more.tinted ? 'attribute vec3 color; varying vec3 tint;' : ''}
           varying vec2 at; varying vec3 place; varying vec3 facing; varying float far; varying vec3 part;
           void main() {
             at = uv; facing = normal; part = position; ${more.tinted ? 'tint = color;' : ''}
@@ -204,7 +201,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
             gl_Position = projectionMatrix * seen;
           }`,
         fragmentShader: /* glsl */ `
-          uniform vec3 neon, second, sky, sunTop, sunLow; uniform float glow, along, car, swift, lift, scrape, boost, step_, splash, wet; uniform vec3 pools[2]; uniform sampler2D mirrored, uneven, asphalt; uniform vec4 screen;
+          uniform vec3 neon, second, sky, sunTop, sunLow; uniform float glow, along, car, swift, lift, scrape, boost; uniform sampler2D mirrored, uneven, asphalt; uniform vec4 screen;
           ${FOG}
           ${more.tinted ? 'uniform sampler2D city; varying vec3 tint;' : ''}
           varying vec2 at; varying vec3 place; varying vec3 facing; varying float far; varying vec3 part;
@@ -297,11 +294,6 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
 
       // Water lies where the ground is low, with ragged edges: a puddle here and there, the road stays the main thing.
       float low = texture2D(uneven, vec2(x / 26.0, wrap / 60.0)).r * 0.68 + texture2D(uneven, vec2(x / 7.0 + 0.3, wrap / 15.0)).r * 0.32 - (stone.g - 0.55) * 0.03;
-      // The deep ones the car drives through on a drum.
-      for (int i = 0; i < 2; i++) {
-        vec2 off = vec2(x - pools[i].x, (place.z - pools[i].y) * 0.42) / max(pools[i].z, 0.001);
-        low = max(low, 0.76 - 0.15 * dot(off, off) + (low - 0.5) * 0.35);
-      }
       float water = smoothstep(0.605, 0.62 + fine.y * 0.01, low) * road;
       float damp = smoothstep(0.52, 0.62, low);
 
@@ -602,7 +594,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     return mesh
   }
   const passed = 'alpha *= 1.0 - smoothstep(-0.5, 3.2, place.z); shine *= alpha;'
-  // Slower cars, dark, with red lights: a body, its cabin (narrower to its roof), wheels.
+  // Slower cars with red lights, dark or painted in one of the album's two colours (`tint.b`): a body, its cabin (narrower to its roof), wheels.
   const part = (geometry: THREE.BufferGeometry, light: number, glass = 0) => {
     const count = geometry.attributes.position!.count
     return geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3).map((_, i) => (i % 3 === 0 ? light : i % 3 === 1 ? glass : 0)), 3))
@@ -620,12 +612,14 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       part(box(0.9, 0.035, 0.05, 0, 0.74, end + 0.02), 0.6),
     ]),
     paint(/* glsl */ `
-      color = mix(sky * 0.16 + haze * 0.05 * max(0.0, facing.y), vec3(0.008), tint.g * 0.8);
+      vec3 painted = mix(neon, second, step(1.5, tint.b)) * (0.2 + 0.3 * max(0.0, facing.y) + 0.12 * abs(facing.x)) * smoothstep(0.32, 0.5, part.y);
+      color = mix(mix(sky * 0.16 + haze * 0.05 * max(0.0, facing.y), painted, min(1.0, tint.b)), vec3(0.008), tint.g * 0.8);
       color += neon * 0.16 * abs(facing.x) * smoothstep(0.35, 0.95, part.y) * (0.4 + beat * 0.5) * (1.0 - tint.g) + sunLow * 0.05 * max(0.0, facing.y) + vec3(0.3, 0.01, 0.01) * max(0.0, facing.z) * exp(-abs(part.y - 0.74) * 5.0);
       shine = vec3(1.0, 0.05, 0.03) * 3.2 * tint.r;
-      alpha = 1.0 - smoothstep(0.8, 3.8, place.z); shine *= alpha;`, { fades: true, tinted: true, steady: true }),
+      alpha = 1.0 - smoothstep(0.8, 3.8, place.z); shine *= alpha;`, { fades: true, tinted: true, steady: true, vertex: 'tint.b = instanceColor.r;' }),
     12,
   )
+  others.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * others.instanceMatrix.count), 3)
   // Doors of light from both sides, each as wide as it's drawn out.
   const slabs = few(
     box(1, DOORS.height, 0.5, 0, DOORS.height / 2),
@@ -640,36 +634,14 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       ${passed}`, { fades: true }),
     4,
   )
-  // A pane of glass over the whole road, and its pieces.
-  const PANE = 4.4
-  const pane = paint(/* glsl */ `
-    float edge = min(min(at.x, 1.0 - at.x) * ${(2 * EDGE).toFixed(2)}, min(at.y, 1.0 - at.y) * ${PANE.toFixed(1)});
-    vec2 cell = abs(fract(vec2(at.x * 6.0, at.y * 2.0) + 0.5) - 0.5) / fwidth(vec2(at.x * 6.0, at.y * 2.0));
-    float line = max(1.0 - smoothstep(0.07, 0.09 + fwidth(edge), edge), (1.0 - smoothstep(0.6, 1.6, min(cell.x, cell.y))) * 0.45);
-    float sheen = smoothstep(0.35, 0.5, fract(at.x * 1.6 + at.y * 0.7)) * (1.0 - smoothstep(0.5, 0.75, fract(at.x * 1.6 + at.y * 0.7)));
-    color = mix(second, vec3(1.0), 0.3) * (0.35 + 0.65 * sheen);
-    shine = mix(neon, vec3(1.0), hot) * line * 2.8;
-    alpha = max(line, 0.22 + 0.3 * sheen); shine *= alpha;`, { fades: true })
-  pane.depthWrite = false
-  const panes = few(new THREE.PlaneGeometry(2 * EDGE, PANE).translate(0, PANE / 2, 0), pane, 2)
-  const triangle = new THREE.BufferGeometry()
-  triangle.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.4, 0, 0.6, -0.2, 0, -0.1, 0.6, 0], 3))
-  triangle.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3))
-  triangle.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2))
-  const shards = few(triangle, paint('float edge = min(min(at.x, at.y), 1.0 - at.x - at.y); color = mix(neon, vec3(1.0), 0.4) * (0.28 + 1.5 * (1.0 - smoothstep(0.03, 0.09, edge)));', { add: true }), tv ? 60 : 150)
   // Arrows on the road, in each lane, which run ahead.
   const arrows = few(new THREE.PlaneGeometry(2 * EDGE - 1.2, 16, 1, 8).rotateX(-Math.PI / 2).translate(0, 0.04, 0), paint(/* glsl */ `
     float side_ = abs(fract(part.x / ${LANE.toFixed(1)} + 0.5) - 0.5) * ${LANE.toFixed(1)};
     float bands = (part.z + side_ * 1.1) / 2.6 + along / 9.0;
     float arrow = smoothstep(0.42, 0.42 + max(0.06, fwidth(bands)), abs(fract(bands) - 0.5)) * 2.0 + smoothstep(0.55, 0.6, abs(fract(bands) - 0.5) * 2.0);
     color = mix(second, vec3(1.0), 0.35) * min(arrow, 1.0) * (1.0 - smoothstep(1.05, 1.15, side_)) * 1.3 * (0.5 + 0.5 * beat) * smoothstep(0.0, 0.15, at.y) * smoothstep(0.0, 0.1, 1.0 - at.y);`, { add: true }), 2)
-  // A tunnel's rings: at each drum, others light up.
-  const rings = few(new THREE.TorusGeometry(EDGE + 4.4, 0.07, 5, 30, Math.PI), paint(/* glsl */ `
-    float turn = mod(tint_ + step_, 4.0);
-    float on = 1.0 - min(1.0, min(turn, 4.0 - turn));
-    color = mix(mix(neon, second, step(0.5, mod(tint_, 2.0))), vec3(1.0), 0.2 + 0.4 * on) * (0.35 + 2.2 * on + glow) * smoothstep(3.0, 14.0, far);`.replaceAll('tint_', 'floor(part.z + 0.5)'), { add: true, vertex: 'part.z = instanceMatrix[2].x;' }), 40)
   /** What's put among them at a frame. */
-  const all = [blocks, ramps, others, slabs, panes, shards, arrows, rings]
+  const all = [blocks, ramps, others, slabs, arrows]
   const tally = new Map<THREE.InstancedMesh, number>()
   const put = (mesh: THREE.InstancedMesh) => {
     const n = tally.get(mesh) ?? 0
@@ -678,34 +650,10 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     mesh.setMatrixAt(n, one.matrix)
     tally.set(mesh, n + 1)
   }
-  // Water thrown up from the wheels: a sheet on each side, and drops.
-  const sheet = new THREE.PlaneGeometry(1, 1, 12, 5)
-  const both = merged([-1, 1].map((side) => {
-    const one = sheet.clone()
-    const points = one.attributes.position!
-    for (let i = 0; i < points.count; i++) points.setXYZ(i, side, points.getY(i) + 0.5, points.getX(i) + 0.5)
-    return one
-  }))
-  sheet.dispose()
-  const water = new THREE.Mesh(keep(both), paint(/* glsl */ `
-    // Torn into threads which fly up and back; thick by the wheel, thin at its rim.
-    float torn = texture2D(uneven, vec2(at.x * 0.9 - splash * 0.5, at.y * 0.22 + splash * 0.2)).r * 0.65 + texture2D(uneven, vec2(at.x * 2.7 - splash, at.y * 0.5 + splash * 0.5)).r * 0.35;
-    float thin = 0.28 + 0.26 * at.y + splash * 0.35;
-    float body_ = smoothstep(thin, thin + 0.22, torn + 0.1 * (1.0 - at.y)) * (0.5 + 0.5 * (1.0 - at.y)) * smoothstep(1.0, 0.7, at.y) * smoothstep(0.0, 0.25, at.y) * 2.2;
-    color = (mix(neon, vec3(1.0), 0.45) * 0.9 + second * 0.5) * body_ * (1.0 - smoothstep(0.35, 0.85, splash)) * smoothstep(0.0, 0.3, at.x) * (1.0 - smoothstep(0.55, 1.0, at.x)) * smoothstep(1.5, 4.0, far);`, {
-    add: true,
-    vertex: `
-      float reach = (1.0 - exp(-splash * 9.0));
-      p = vec4(wet + position.x * (0.9 + reach * (0.3 + 2.2 * position.y * position.y + 0.8 * position.z)), position.y * 2.5 * reach * exp(-splash * 1.8) * (0.35 + 0.65 * sin(3.1416 * (0.1 + position.z * 0.85))), -2.2 + position.z * (3.4 + 9.0 * min(splash, 0.4)), 1.0);
-      place = p.xyz;`,
-  }))
-  water.frustumCulled = false
-  scene.add(water)
   // The sparks from under the car as it hits the road, each a streak along its way.
   const sparks = keep(new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1, 1, 1)), paint('shine = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.6), at.x) * 3.4;', { steady: true }), tv ? 50 : 130))
   sparks.frustumCulled = false
   scene.add(sparks)
-  const drops = few(new THREE.BoxGeometry(1, 1, 1), paint('shine = mix(neon, vec3(1.0), 0.55) * 1.1;', { steady: true }), tv ? 40 : 120)
   const blockGlow = keep(new THREE.InstancedMesh(keep(card()), halo('neon * 0.5 * smoothstep(10.0, 24.0, far)'), MOST))
   blockGlow.frustumCulled = false
   scene.add(blocks)
@@ -765,20 +713,45 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   const [ahead, left, right, over, behind] = [panel(22, 6, 0, 3, -12), panel(20, 1.4, -10, 4, 0), panel(20, 1.4, 10, 4, 0), panel(3, 16, 0, 11, 2), panel(14, 2.4, 0, 4.5, 12)]
   let ended = false
   let loaded: Car | undefined
-  void car_().then((car) => {
+  const car = car_().then((car) => {
     if (ended) return car.dispose()
     gone.push(car)
     body.add(car.object)
     loaded = car
-    // Drawn again if nothing moves.
-    if (last) draw({ ...last, dt: 0 })
   })
 
-  void loadCity().then(({ street, skyline, picture }) => {
+  const city = loadCity().then(({ street, skyline, picture }) => {
     if (ended) return [...street, ...skyline, picture].forEach((each) => each?.dispose())
     if (picture) shared.city.value = keep(picture)
     line(street, 2, 6)
     line(skyline, 9, 40)
+  })
+  /** Nothing is drawn before all its programs are made, which takes the graphics card a second or two the first time: drawn at once, it would hold the whole page meanwhile. */
+  let drawable = false
+  const ready = Promise.allSettled([car, city]).then(async () => {
+    if (ended) return
+    renderer.setRenderTarget(lens?.picture ?? null)
+    const made = [renderer.compileAsync(scene, camera), lens?.compile()]
+    await Promise.all(made)
+    // The card finishes each one as it's first drawn with: one thing a frame, unseen yet.
+    const things: THREE.Mesh[] = []
+    scene.traverse((each) => void (each instanceof THREE.Mesh && things.push(each)))
+    for (const each of things) each.layers.set(1)
+    for (const each of new Map(things.map((each) => [each.material, each])).values()) {
+      await new Promise(requestAnimationFrame)
+      if (ended) return
+      each.layers.set(0)
+      for (const to of lens ? [mirrored, lens.picture] : [null]) {
+        // These read the mirror's picture: they aren't in it.
+        if (to === mirrored && (each === ground || each === banks)) continue
+        renderer.setRenderTarget(to)
+        renderer.render(scene, camera)
+      }
+      each.layers.set(1)
+    }
+    for (const each of things) each.layers.set(0)
+    drawable = true
+    // Drawn now if nothing moves.
     if (last) draw({ ...last, dt: 0 })
   })
 
@@ -803,31 +776,28 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
 
   let last: DriveFrame | null = null
   let [lean, turn, turning, sway, braking, rise] = [0, 0, 0, 0, 0, 0]
-  /** How long the car has been scraping the road, ago it broke a glass, and drove into water (s): what flies goes on after the song has stopped. */
-  let [scraped, broke, splashed] = [Infinity, Infinity, Infinity]
-  const [SMASH, SPLASH] = [1.2, 0.9]
-  /** Where the car broke the glass. */
-  let hole = 0
+  /** How long the car has been scraping the road (s): its sparks go on after the song has stopped. */
+  let scraped = Infinity
   let boosting = 0
   const SCRAPE = 1.15
-  /** The sparks `since` seconds after the car hit the road (or, `wide`, the drops after it drove into water): they fly off under it for half a second, slow down in the air, fall and bounce. */
-  const spray = (mesh: THREE.InstancedMesh, since: number, x: number, across: number, wide = 0) => {
+  /** The sparks `since` seconds after the car hit the road: they fly off under it for half a second, slow down in the air, fall and bounce. */
+  const spray = (mesh: THREE.InstancedMesh, since: number, x: number, across: number) => {
     let count = 0
     for (let i = 0; since < SCRAPE && i < mesh.instanceMatrix.count; i++) {
-      const born = (wide ? 0.12 : 0.5) * roll(i, 30) ** 2.4
+      const born = 0.5 * roll(i, 30) ** 2.4
       const [age, life] = [since - born, 0.22 + 0.42 * roll(i, 31)]
       if (age < 0 || age > life) continue
       // From one of the two beams under it.
       const beam = i % 2 ? 1 : -1
-      const [vx, vy, vz] = [beam * (0.4 + wide + (3.6 + wide) * roll(i, 32) ** 2), 0.8 + wide + 4.6 * roll(i, 33) ** 2, 4 + 11 * roll(i, 34)]
+      const [vx, vy, vz] = [beam * (0.4 + 3.6 * roll(i, 32) ** 2), 0.8 + 4.6 * roll(i, 33) ** 2, 4 + 11 * roll(i, 34)]
       const slowed = Math.exp(-3 * age)
       const fall = vy * age - 8 * age * age
-      const z = (wide ? -1.6 : 0.6) + 1.9 * roll(i, 35) + (vz * (1 - slowed)) / 3
-      one.position.set(x - across * age + beam * (wide ? 0.95 : 0.55) + vx * age, 0.05 + (fall > 0 ? fall : 0.3 * Math.abs(Math.sin(9 * fall)) * (1 - age / life)), z)
+      const z = 0.6 + 1.9 * roll(i, 35) + (vz * (1 - slowed)) / 3
+      one.position.set(x - across * age + beam * 0.55 + vx * age, 0.05 + (fall > 0 ? fall : 0.3 * Math.abs(Math.sin(9 * fall)) * (1 - age / life)), z)
       const speed = Math.hypot(vx, vz * slowed, vy - 16 * age)
       one.lookAt(one.position.x + vx, one.position.y + (fall > 0 ? vy - 16 * age : 0), z + vz * slowed)
       const left = (1 - age / life) * Math.min(1, Math.max(0, (EYE.behind - 0.9 - z) / 1.2))
-      one.scale.set(0.022 * left + 0.004, 0.022 * left + 0.004, (wide ? 0.022 : 0.045) * speed * left)
+      one.scale.set(0.022 * left + 0.004, 0.022 * left + 0.004, 0.045 * speed * left)
       one.updateMatrix()
       mesh.setMatrixAt(count++, one.matrix)
     }
@@ -841,27 +811,6 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     }
     mesh.count = count
     mesh.instanceMatrix.needsUpdate = true
-  }
-  /** The glass's pieces `since` seconds after the car went through it: out from the hole, past the camera. */
-  const smash = (since: number) => {
-    for (let i = 0; since < SMASH && i < shards.instanceMatrix.count; i++) {
-      const [x, y] = [(2 * roll(i, 40) - 1) * EDGE, PANE * roll(i, 41)]
-      const [dx, dy] = [x - hole, y - 0.9]
-      const from = Math.hypot(dx, dy)
-      // Those by the hole go first, and the fastest.
-      const age = since - from * 0.012
-      const push = 7 / (0.8 + from * 0.5)
-      const z = -CAR.length / 2 + (5 + 16 * roll(i, 42)) * Math.max(0, age) * (0.5 + since)
-      if (z > EYE.behind) continue
-      const thrown = Math.max(0, age)
-      const height = y + (dy / from) * push * 0.6 * thrown + 1.2 * thrown - 5 * thrown * thrown
-      if (height < 0) continue
-      one.position.set(x + (dx / from) * push * thrown, height, z)
-      one.rotation.set(9 * thrown * roll(i, 43), 9 * thrown * roll(i, 44), 6.3 * roll(i, 45) + 5 * thrown)
-      one.scale.setScalar((0.25 + 0.75 * roll(i, 46) ** 2) * Math.min(1, 2.5 * (1 - since / SMASH)) * Math.min(1, Math.max(0, (EYE.behind - 1.4 - z) / 1.5)))
-      put(shards)
-    }
-    one.rotation.set(0, 0, 0)
   }
   /** The blocks there, each as high as it has risen (0 to 1): one that comes near, or goes as the song is sought, does so gently. */
   const standing = new Map<string, { block: Block; up: number; there: boolean; where: number; open: number }>()
@@ -923,22 +872,10 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       if (block.kind === 'doors') known.open = doorsAt(block, time)
     }
     tally.clear()
-    /** One of the clocks: its own, set again when the song says so. */
-    const going = (since: number, said: number, long: number) => {
-      const now = Math.min(since + dt, said)
-      return now < long ? now : Infinity
-    }
-    scraped = going(scraped, frame.landed, SCRAPE)
-    if (frame.broke <= broke) hole = x
-    broke = going(broke, frame.broke, SMASH)
-    shared.wet.value = x
-    splashed = going(splashed, frame.splashed, SPLASH)
-    shared.splash.value = Math.min(splashed, 9)
-    water.scale.setScalar(splashed < SPLASH ? 1 : 0)
-    smash(broke)
-    let changing = wanted.size > 0 || Math.min(scraped, broke, splashed) < Infinity
-    let deep = 0
-    for (const pool of shared.pools.value) pool.z = 0
+    // A clock of its own, set again when the song says so.
+    scraped = Math.min(scraped + dt, frame.landed)
+    if (scraped >= SCRAPE) scraped = Infinity
+    let changing = wanted.size > 0 || scraped < Infinity
     for (const [key, each] of standing) {
       const { block } = each
       const z = distance - each.where
@@ -950,12 +887,6 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       if (each.up < 1) changing = true
       if (z < -FAR) continue
       const risen = Math.max(0.001, each.up * each.up * (3 - 2 * each.up))
-      if (block.kind === 'pool') {
-        if (z < -90) continue
-        const pool = shared.pools.value[deep++ % 2]!
-        pool.set(block.x!, z, 1.7 * risen)
-        continue
-      }
       one.position.set(block.lane * LANE, 0, z)
       one.scale.set(1, risen, 1)
       if (!block.kind) {
@@ -964,18 +895,6 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
         one.scale.setScalar(5 * each.up)
         one.updateMatrix()
         if (tally.get(blocks)! <= MOST) blockGlow.setMatrixAt(tally.get(blocks)! - 1, one.matrix)
-      } else if (block.kind === 'glass') {
-        if (!each.there || time < block.at!) put(panes)
-      } else if (block.kind === 'ring') {
-        // Which one it is goes with it, where the shader can read it: a turn that changes nothing to a ring.
-        one.scale.setScalar(risen)
-        one.updateMatrix()
-        one.matrix.elements[8] = block.n!
-        const n = tally.get(rings) ?? 0
-        if (n < rings.instanceMatrix.count) {
-          rings.setMatrixAt(n, one.matrix)
-          tally.set(rings, n + 1)
-        }
       } else if (block.kind === 'doors')
         for (const side of [-1, 1]) {
           const [from, to] = [block.x! + (side * each.open) / 2, side * (EDGE + 0.5)]
@@ -984,7 +903,13 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
           one.scale.x = Math.abs(to - from)
           put(slabs)
         }
-      else put(block.kind === 'ramp' ? ramps : block.kind === 'car' ? others : arrows)
+      else if (block.kind === 'car') {
+        // 0: dark; 1, 2: which colour. Its own as long as it's there.
+        const which = roll(Math.round(block.distance), 60)
+        others.instanceColor!.setX(Math.min(tally.get(others) ?? 0, others.instanceMatrix.count - 1), which < 0.35 ? 0 : which < 0.75 ? 1 : 2)
+        others.instanceColor!.needsUpdate = true
+        put(others)
+      } else put(block.kind === 'ramp' ? ramps : arrows)
     }
     for (const mesh of all) {
       // One of no size: its drawing is made ready with the rest, not in the middle of the song.
@@ -1001,10 +926,8 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     one.scale.setScalar(1)
 
     spray(sparks, scraped, x, across)
-    spray(drops, splashed, x, across, 2.2)
     shared.scrape.value = scraped < SCRAPE ? Math.min(1, scraped / 0.04) * Math.exp(-scraped / 0.28) : 0
     shared.lift.value = up
-    shared.step_.value += (frame.step - shared.step_.value) * (dt && Math.abs(frame.step - shared.step_.value) < 3 ? 1 - Math.exp(-dt / 0.05) : 1)
     boosting += (frame.boost - boosting) * (dt ? 1 - Math.exp(-dt / 0.08) : 1)
     shared.boost.value = boosting
     flames.forEach((each, i) => each.scale.set(Math.min(1, boosting * 2), Math.min(1, boosting * 2), Math.max(0.001, boosting * (0.75 + 0.35 * roll(Math.floor(distance / 1.7), 50 + i)))))
@@ -1033,7 +956,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     // Behind the car, and it stays nearer to the road's middle than the car goes.
     // It goes up with it too, less and later: its underside shows.
     const since = Math.min(scraped, SCRAPE)
-    const jolt = 0.2 * Math.exp(-since / 0.13) + (broke < SMASH ? 0.1 * Math.exp(-broke / 0.12) : 0)
+    const jolt = 0.2 * Math.exp(-since / 0.13)
     rise += (up * 0.4 - rise) * (dt ? 1 - Math.exp(-dt / 0.16) : 1)
     camera.position.set(sway * 0.62, EYE.up + rise - jolt * Math.cos(30 * since), EYE.behind)
     camera.rotation.set(-0.045, 0, -lean * 0.25 + jolt * 0.06 * Math.sin(41 * since))
@@ -1042,6 +965,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       camera.fov = wide_ * (1 + 0.14 * boosting)
       camera.updateProjectionMatrix()
     }
+    if (!drawable) return true
     if (!lens || !mirrored) {
       renderer.render(scene, camera)
       return changing
@@ -1107,6 +1031,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   }
 
   return {
+    ready,
     place(to) {
       spot = to
       size(to)
