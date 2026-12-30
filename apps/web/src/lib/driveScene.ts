@@ -932,9 +932,9 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     shared.boost.value = boosting
     flames.forEach((each, i) => each.scale.set(Math.min(1, boosting * 2), Math.min(1, boosting * 2), Math.max(0.001, boosting * (0.75 + 0.35 * roll(Math.floor(distance / 1.7), 50 + i)))))
 
-    // The car turns in as it goes across, and its body leans the other way, a little late. Quick, it drifts: its tail slides out, and swings back past the middle as it ends.
+    // The car turns in as it goes across, and its body leans the other way, a little late. Quick, it drifts, a little from one lane to the next, twice as much over two: its tail slides out, and swings back past the middle as it ends.
     const quick = Math.min(1, Math.max(0, (speed - 34) / 30))
-    const slide = -Math.max(-0.2, Math.min(0.2, across / Math.max(speed, 4))) * 0.9 - across * 0.03 * quick
+    const slide = -Math.max(-0.2, Math.min(0.2, across / Math.max(speed, 4))) * 0.9 - across * 0.015 * quick
     // In small steps: a spring as stiff as this one would throw it about after a late frame.
     if (!dt) [turn, turning] = [slide, 0]
     for (let left = dt; left > 0; left -= 0.008) {
@@ -942,7 +942,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       turning += ((slide - turn) * 260 - turning * (32 - 16 * quick)) * step
       turn += turning * step
     }
-    lean += (across * (0.0085 + 0.004 * quick) - lean) * (dt ? 1 - Math.exp(-dt / 0.13) : 1)
+    lean += (Math.max(-0.2, Math.min(0.2, across * (0.0085 + 0.004 * quick))) - lean) * (dt ? 1 - Math.exp(-dt / 0.13) : 1)
     sway += (x - sway) * (dt ? 1 - Math.exp(-dt / 0.28) : 1)
     whole.position.x = x
     whole.rotation.y = turn

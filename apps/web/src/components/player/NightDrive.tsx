@@ -1,4 +1,4 @@
-import { type Drive, driveAt, type DriveBeat, driveBeat, type DriveColors, driveGlow, driveOn, LANE, newDrive, ROLL } from '@lithium/core'
+import { type Drive, driveAt, type DriveBeat, driveBeat, type DriveColors, driveGlow, driveOn, newDrive, ROLL } from '@lithium/core'
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { no3d } from '@/lib/canDraw3d'
 import type { DriveScene } from '@/lib/driveScene'
@@ -130,7 +130,7 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
       const lit = still.matches || road.current!.pace !== undefined ? 0 : driveGlow(drive, beat.current, place)
       const glow = (aside.glow = Math.max(lit, dt ? aside.glow * Math.exp(-dt / 0.2) : 0))
       const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, up: Math.max(0, car.up + aside.up), glow, blocks: drive.blocks, dt })
-      const lane = String(Math.round(x / LANE))
+      const lane = String(car.lane)
       if (holder.current && holder.current.dataset.lane !== lane) holder.current.dataset.lane = lane
       if (holder.current) holder.current.toggleAttribute('data-flying', car.up > 0.3)
       return changes || car.speed > 0 || Math.abs(aside.x) > 0.01 || Math.abs(aside.up) > 0.01 || glow > 0.01

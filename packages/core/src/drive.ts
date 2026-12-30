@@ -42,6 +42,8 @@ const WHEELS = 3
 const GAP = 0.6
 const gapAt = (speed: number) => Math.max(GAP, 15 / speed)
 const swerveAt = (speed: number) => Math.min(0.95, Math.max(0.45, 13 / speed))
+/** From an outer lane at this speed (m/s), it now and then goes straight to the other one, in a little longer. */
+const SWEEP = { from: 45, often: 0.4, long: 1.25 }
 /** One without a drum. */
 const DRIFT = 1.8
 /** How long after the drum the car's nose passes the block it avoided, against how long the lane change takes: as near as it can be without touching. */
@@ -263,8 +265,10 @@ export function driveOn(drive: Drive, beat: DriveBeat | null, time: number, pace
     }
     if (at > until) break
     const from = drive.lane
-    const long = alone ? DRIFT : swerveAt(knotAt(drive, at).speed)
-    const to = from !== 0 ? 0 : chance(drive.seed, at, 1) < 0.5 ? -1 : 1
+    const there = knotAt(drive, at).speed
+    const sweeps = !alone && from !== 0 && there >= SWEEP.from && chance(drive.seed, at, 4) < SWEEP.often
+    const long = alone ? DRIFT : swerveAt(there) * (sweeps ? SWEEP.long : 1)
+    const to = sweeps ? -from : from !== 0 ? 0 : chance(drive.seed, at, 1) < 0.5 ? -1 : 1
     drive.moves.push({ at, from, to, long, beat: !alone })
     drive.lane = to
     if (!alone) {
@@ -277,9 +281,9 @@ export function driveOn(drive: Drive, beat: DriveBeat | null, time: number, pace
       const through = drive.blocks.some((block) => (block.kind === 'doors' || block.lane === from) && middle - block.distance < (HIDDEN * TRAFFIC_SPEED) / (TRAFFIC_FROM - TRAFFIC_SPEED) + TRAFFIC.length)
       if (!through && knotAt(drive, at).speed >= TRAFFIC_FROM && chance(drive.seed, at, 3) < 0.4) drive.blocks.push({ distance: middle, lane: from, kind: 'car', at: met })
       else drive.blocks.push({ distance, lane: from })
-      // Now and then the third lane is shut too: only one way through.
+      // Now and then the third lane is shut too: only one way through. Not the one it crosses.
       const third = -from - to
-      if (chance(drive.seed, at, 2) < 0.35) drive.blocks.push({ distance, lane: third })
+      if (!sweeps && chance(drive.seed, at, 2) < 0.35) drive.blocks.push({ distance, lane: third })
     }
   }
   drive.known = Math.max(drive.known, until)
@@ -301,8 +305,8 @@ function knotAt({ knots }: Drive, time: number) {
 }
 const distanceAt = (drive: Drive, time: number) => knotAt(drive, time).distance
 
-/** Where the car is at `time`: its middle along the road and across it (from the middle lane), and how fast each way; how high its wheels are (m) and how much its nose points up (radians); and how long ago it hit the road again; and how much it's sped up (0 to 1). */
-export type DriveCar = { distance: number; speed: number; x: number; across: number; up: number; nose: number; landed: number; boost: number; time: number }
+/** Where the car is at `time`: its middle along the road and across it (from the middle lane), and how fast each way; the lane it's in, the next one from halfway there on; how high its wheels are (m) and how much its nose points up (radians); and how long ago it hit the road again; and how much it's sped up (0 to 1). */
+export type DriveCar = { distance: number; speed: number; x: number; across: number; lane: number; up: number; nose: number; landed: number; boost: number; time: number }
 export function driveAt(drive: Drive, time: number): DriveCar {
   const { distance, speed } = knotAt(drive, time)
   let i = drive.moves.length - 1
@@ -336,10 +340,10 @@ export function driveAt(drive: Drive, time: number): DriveCar {
       flight.nose = (Math.atan(slope) * (1 - 0.35 * part) + 0.03 * part) * (1 - fall) - 0.05 * fall
     }
   }
-  if (!move) return { distance, speed, x: drive.lane * LANE, across: 0, ...flight }
+  if (!move) return { distance, speed, x: drive.lane * LANE, across: 0, lane: drive.lane, ...flight }
   const part = Math.min(1, Math.max(0, (time - begins(move)) / move.long))
   const wide = (move.to - move.from) * LANE
-  return { distance, speed, x: move.from * LANE + wide * part * part * (3 - 2 * part), across: (wide * 6 * part * (1 - part)) / move.long, ...flight }
+  return { distance, speed, x: move.from * LANE + wide * part * part * (3 - 2 * part), across: (wide * 6 * part * (1 - part)) / move.long, lane: part < 0.5 ? move.from : move.to, ...flight }
 }
 
 /** A light that swells, then fades, `since` seconds after its drum: never on at once, so that it doesn't flicker. */

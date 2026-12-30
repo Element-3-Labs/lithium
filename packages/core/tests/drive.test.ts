@@ -63,6 +63,17 @@ describe('the night drive', () => {
     expect(Math.abs(driveAt(drive, 2).x)).toBeCloseTo(LANE / 2)
     expect(Math.abs(driveAt(drive, 4).x)).toBeCloseTo(LANE / 2)
   })
+  it('crosses one lane or two, two only when quick', () => {
+    const wide = (energy: number, every: number) => {
+      const kicks = Array.from({ length: Math.floor(120 / every) }, (_, i) => i * every)
+      const lanes = play({ bar: Infinity, kicks, energies: kicks.map(() => energy) }, 'x', 100).frames.map(({ lane }) => lane)
+      return lanes.slice(1).map((lane, i) => Math.abs(lane - lanes[i]!)).filter(Boolean)
+    }
+    const quick = wide(1, 0.25)
+    expect(quick.filter((lanes) => lanes === 2).length).toBeGreaterThan(quick.length * 0.1)
+    expect(quick.filter((lanes) => lanes === 1).length).toBeGreaterThan(quick.length * 0.5)
+    expect(new Set(wide(0.3, 0.95))).toEqual(new Set([1]))
+  })
   it('always goes on, without a jump, within its speeds', () => {
     for (const beat of [...SONGS.slice(0, 10), null]) {
       const { frames } = play(beat)
@@ -70,7 +81,8 @@ describe('the night drive', () => {
         const gone = (car.distance - frames[i]!.distance) * 60
         expect(gone).toBeGreaterThan(SLOWEST - 0.1)
         expect(gone).toBeLessThan(FASTEST + 0.1)
-        expect(Math.abs(car.x - frames[i]!.x)).toBeLessThan(0.25)
+        // Two lanes at once, at most, in half a second.
+        expect(Math.abs(car.x - frames[i]!.x)).toBeLessThan(0.33)
         // Nor does it speed up or brake at once.
         expect(Math.abs(car.speed - frames[i]!.speed)).toBeLessThan(0.6)
       }
