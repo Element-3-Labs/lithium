@@ -219,10 +219,12 @@ async function run(name) {
   step('→ with the controls hidden jumps forward, shows "+30 s" and leaves the controls hidden')
   await page.waitForFunction(() => document.querySelector('[data-controls]').classList.contains('opacity-0'))
   const before = await currentTime(page)
+  // Looked at as it seeks: the episode is shorter than the skip, and its end shows the controls.
+  await page.evaluate(() => document.querySelector('video').addEventListener('seeking', () => (window.hiddenAtSkip = document.querySelector('[data-controls]').classList.contains('opacity-0')), { once: true }))
   await page.keyboard.press('ArrowRight')
   const bubble = player.getByTestId('skip-bubble')
   await bubble.getByText('+30 s', { exact: true }).waitFor({ timeout: 2_000 })
-  if (!(await controlsHidden(player))) throw new Error('a skip with the controls hidden showed them')
+  if (!(await page.evaluate(() => window.hiddenAtSkip))) throw new Error('a skip with the controls hidden showed them')
   await page.screenshot({ path: `${out}/player-${name}-skip.png` })
   await page.waitForFunction((t) => (document.querySelector('video')?.currentTime ?? 0) > t + 5 || document.querySelector('video')?.ended, before, { timeout: 20_000 })
   if (await upNext.count()) throw new Error('Up next shown after the last episode')
