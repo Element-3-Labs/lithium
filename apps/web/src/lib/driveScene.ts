@@ -671,6 +671,10 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   const sparks = keep(new THREE.InstancedMesh(keep(new THREE.BoxGeometry(1, 1, 1)), paint('shine = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.6), at.x) * 3.4;', { steady: true }), tv ? 50 : 130))
   sparks.frustumCulled = false
   scene.add(sparks)
+  // Sparkles from the exhausts, with their flames.
+  const sparkles = keep(new THREE.InstancedMesh(sparks.geometry, sparks.material, tv ? 36 : 90))
+  sparkles.frustumCulled = false
+  scene.add(sparkles)
   const blockGlow = keep(new THREE.InstancedMesh(keep(card()), halo('neon * 0.5 * smoothstep(10.0, 24.0, far)'), MOST))
   blockGlow.frustumCulled = false
   scene.add(blocks)
@@ -834,6 +838,33 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     mesh.count = count
     mesh.instanceMatrix.needsUpdate = true
   }
+  /** How long the exhausts have thrown sparkles (s). */
+  let burning = 0
+  const mouth = new THREE.Vector3()
+  /** The sparkles: they fly out one after the other, over again, spread, twinkle and fall; as many as it's sped up. */
+  const sparkle = () => {
+    // None: one of no size, as for the blocks.
+    sparkles.count = boosting > 0.02 ? sparkles.instanceMatrix.count : 1
+    for (let i = 0; i < sparkles.count; i++) {
+      const life = 0.25 + 0.4 * roll(i, 70)
+      const turns = burning / life + roll(i, 71)
+      const [n, part] = [Math.floor(turns), turns % 1]
+      const age = part * life
+      const of = (which: number) => roll(i + 97 * (n % 50), which)
+      flames[i % 2]!.getWorldPosition(mouth)
+      const z = mouth.z + 0.1 + (3 + 5 * of(72)) * age
+      one.position.set(mouth.x + (of(73) - 0.5) * 2.6 * age, Math.max(0.03, mouth.y + (0.2 + 1.9 * of(74)) * age - 4 * age * age), z)
+      const near = Math.min(1, Math.max(0, (EYE.behind - 0.9 - z) / 1.2))
+      const lit = roll(i, 75) < boosting ? (1 - part) * near * (0.35 + 0.65 * of(76 + Math.floor(age / 0.05))) : 0
+      one.scale.setScalar(0.034 * lit)
+      one.rotation.set(9 * age, 7 * age, 0.8)
+      one.updateMatrix()
+      sparkles.setMatrixAt(i, one.matrix)
+    }
+    one.rotation.set(0, 0, 0)
+    one.scale.setScalar(1)
+    sparkles.instanceMatrix.needsUpdate = true
+  }
   /** The blocks there, each as high as it has risen (0 to 1): one that comes near, or goes as the song is sought, does so gently. */
   const standing = new Map<string, { block: Block; up: number; there: boolean; where: number; open: number }>()
   /** The picture's points against the screen's: fewer where most frames come late. */
@@ -973,6 +1004,8 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     body.rotation.z = lean
     // Its springs give as it strikes the road: it scrapes it.
     body.position.y = -0.1 * (scraped < SCRAPE ? Math.exp(-scraped / 0.2) : 0) + 0.012 * Math.sin(distance * 0.9) * Math.sin(distance * 0.23)
+    burning = boosting > 0.02 ? burning + dt : 0
+    sparkle()
     loaded?.roll(distance)
     if (loaded) loaded.brakes.emissiveIntensity = 4 + 1 * glow + 4 * braking
     // Behind the car, and it stays nearer to the road's middle than the car goes.
