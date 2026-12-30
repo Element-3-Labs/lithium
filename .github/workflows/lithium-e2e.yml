@@ -8,7 +8,7 @@ name: lithium-e2e
 # Skipped by the runner itself: android (needs a device), shares (needs an SMB share), and the iPhone
 # and Apple TV ones (the Mac's nightly run has them: scripts/e2e-nightly.mjs).
 #
-# Called by lithium-production before anything is released, and by lithium-e2e-periodic on main.
+# Called by lithium-production before anything is released, and by lithium-e2e-periodic on main and the open release.
 
 on:
   workflow_call:

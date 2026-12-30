@@ -2,16 +2,23 @@
 // the code. A web file with no line here takes the lines of the files that import it, up to the pages;
 // past MANY of them it's shared by the whole app, and the GUARDS walk that. A file the picker can't
 // place (a new page, a new server module) runs every script: a gap here means more tests, never fewer.
-// What the guards miss, the full run on main finds (lithium-e2e-periodic): add the missing line here then.
+// What the guards miss, the full run finds (lithium-e2e-periodic): add the missing line here then.
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 
-const music = ['music', 'now-playing', 'now-playing-transitions', 'now-playing-gestures', 'now-playing-membrane', 'no-cover-player', 'spectrum-player', 'queue', 'instant-music', 'one-at-a-time', 'remember', 'iphone-music', 'car', 'stopped-session', 'wake-pause', 'tray-player', 'minimized-video', 'playback-audio', 'volume-leveling', 'equalizer', 'equalizer-iphone', 'iphone-background', 'iphone-membrane', 'discord-presence', 'notifications']
+const music = ['music', 'now-playing', 'now-playing-transitions', 'now-playing-gestures', 'now-playing-membrane', 'no-cover-player', 'spectrum-player', 'queue', 'instant-music', 'one-at-a-time', 'remember', 'iphone-music', 'car', 'stopped-session', 'wake-pause', 'tray-player', 'minimized-video', 'volume-leveling', 'equalizer', 'equalizer-iphone', 'iphone-background', 'iphone-membrane', 'discord-presence', 'notifications']
 /** Music full screen, also over what another app plays. */
 const nowPlaying = ['now-playing', 'now-playing-transitions', 'now-playing-gestures', 'now-playing-membrane', 'no-cover-player', 'queue-cover', 'spectrum-player', 'music', 'queue', 'radio', 'one-at-a-time', 'remote']
-const video = ['player', 'playback-direct', 'playback-converted', 'playback-stuck', 'playback-offline', 'player-waits', 'player-rotate', 'subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'skip-intro', 'play-menu', 'title-actions', 'video-skip', 'video-crossfade', 'minimized-video', 'together', 'cast', 'wake-pause', 'languages', 'iphone-video-read-ahead', 'appletv-read-ahead', 'appletv-steady']
+const video = ['player', 'playback-stuck', 'playback-offline', 'player-waits', 'player-rotate', 'subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'skip-intro', 'play-menu', 'title-actions', 'video-skip', 'video-crossfade', 'minimized-video', 'together', 'cast', 'wake-pause', 'languages', 'iphone-video-read-ahead', 'appletv-read-ahead', 'appletv-steady']
 const playback = [...new Set([...music, ...video, 'smoke', 'offline', 'optimized-versions', 'streaming', 'radio'])]
+/** The benchmarks: 26 minutes, one at a time, in real time. Only for the code that fetches, converts and buffers a stream; the rest of the player has playback-stuck and player-waits, and the full run. */
+const benchmarks = ['playback-direct', 'playback-converted', 'playback-audio']
+const streams = [...playback, ...benchmarks]
 const title = ['title-actions', 'play-menu', 'player', 'media-info', 'edit-metadata', 'trailer', 'collections', 'scores', 'own-artwork', 'later', 'select-many', 'wanted-add', 'phone-actions', 'search-people', 'share-links', 'sonic', 'music', 'multiserver', 'discover', 'artist-requests', 'together', 'keyboard-focus', 'subtitle-timing', 'downloads', 'optimized-versions', 'parental-controls', 'recap-translate', 'description-language', 'linked-servers', 'back-history', 'appletv-parity']
+/** What every title shows at its top: a film, a show, an artist and one not here yet, with the keyboard and on a phone. */
+const titleHeader = ['title-actions', 'play-menu', 'music', 'discover', 'back-history', 'keyboard-focus', 'phone-actions', 'appletv-parity']
+/** Those that play a title in a way of their own ("Play with…"). */
+const playWays = ['play-menu', 'playback-stuck', 'player-waits', 'subtitles-ahead']
 const library = ['library', 'streaming', 'select-many', 'memory', 'collections', 'scores', 'genres', 'move-library', 'import-media', 'organize', 'radio', 'shares', 'keyboard-focus', 'queue', 'search-filters', 'smoke', 'minimized-video']
 const libraries = ['smoke', 'library-icons', 'library-indexers', 'linked-servers', 'streaming', 'shares', 'import-media', 'move-library', 'first-launch', 'plex-sync', 'server-app-jobs', 'radio', 'collections']
 const downloads = ['downloads', 'downloads-fix', 'downloads-keys', 'downloads-organize', 'downloads-queue', 'download-plan', 'download-rules', 'torrent-client', 'torrent-drop', 'grab', 'remove-completed', 'release-to-library', 'wanted-episodes', 'indexer-sharing', 'streaming', 'smoke', 'assistant-admin', 'subtitles']
@@ -38,7 +45,7 @@ export const LOOKS = ['desktop-updates', 'splash']
 /** Lines a shared file may reach before it counts as used everywhere. */
 const MANY = 4
 
-/** Path (`*`: anything, folders too) → the scripts that walk it. All the lines that match count. */
+/** Path (`*`: anything, folders too) → the scripts that walk it. All the lines that match count, except for a server file with a line of its own: that one alone (its folder's is for the others). */
 export const AREAS = {
   // Nothing an e2e script of the web UI would see.
   'docs/*': none, 'openspec/*': none, 'assets/*': none, 'integrations/*': none, 'packaging/*': none, 'docker/*': none, '.claude/*': none, '.impeccable/*': none, 'scripts/*': none, '.github/*': none, '.config/*': none,
@@ -69,7 +76,7 @@ export const AREAS = {
   'apps/web/src/pages/requests.tsx': ['requests', 'artist-requests'],
   'apps/web/src/pages/search.tsx': ['search-people', 'search-filters', 'select-many', 'phone-page-stack', 'streaming', 'multiserver', 'agents', 'server-off', 'palette'],
   'apps/web/src/pages/setup.tsx': ['first-launch', 'setup-skip', 'smoke', 'languages', 'backups'],
-  'apps/web/src/pages/title/*': title,
+  'apps/web/src/pages/title/*': [...title, 'streaming'],
   'apps/web/src/pages/tray.tsx': ['tray-player', 'splash'],
   'apps/web/src/pages/video.tsx': ['hubs-profiles', 'back-history', 'phone-shell'],
   'apps/web/src/pages/voice.tsx': ['voice'],
@@ -134,6 +141,18 @@ export const AREAS = {
   'apps/web/src/components/SelectionBar.tsx': ['select-many', 'move-library', 'collections'],
   'apps/web/src/components/JobsPill.tsx': ['jobs', 'genres', 'import-media'], 'apps/web/src/components/JobsView.tsx': ['jobs', 'server-app-jobs', 'overview'],
   'apps/web/src/components/import/*': ['import-media'],
+  // The title page's parts: the scripts that use each, not all those that open a title. The page itself (pages/title) keeps them all.
+  'apps/web/src/components/title/TitleHeader.tsx': titleHeader, 'apps/web/src/components/title/ActionRow.tsx': [...titleHeader, 'playlists'], 'apps/web/src/components/Description.tsx': ['title-actions', 'description-language', 'discover'],
+  'apps/web/src/components/title/SeasonList.tsx': ['title-actions', 'discover', 'wanted-add', 'wanted-episodes', 'one-of-each', 'back-history', 'multiserver'], 'apps/web/src/components/title/AlbumGrid.tsx': ['music', 'artist-requests', 'sonic', 'discover'], 'apps/web/src/components/title/SoundsLike.tsx': ['sonic', 'music'],
+  'apps/web/src/components/title/EditMetadataDialog.tsx': ['edit-metadata', 'own-artwork'], 'apps/web/src/components/title/MetadataFields.tsx': ['edit-metadata', 'import-media'],
+  'apps/web/src/components/collections/AddToCollectionDialog.tsx': ['collections'], 'apps/web/src/components/collections/PartOf.tsx': ['collections'],
+  'apps/web/src/components/DownloadButton.tsx': ['downloads', 'title-actions', 'linked-servers'], 'apps/web/src/components/StreamButton.tsx': ['streaming'],
+  // No script opens "Keep a copy" yet: the one about its libraries.
+  'apps/web/src/components/KeepCopyDialog.tsx': ['streaming'],
+  'apps/web/src/components/MonitorSwitch.tsx': ['wanted-add', 'title-actions', 'artist-requests', 'arr-import'], 'apps/web/src/components/NextAiring.tsx': ['discover', 'calendar', 'wanted-episodes'],
+  'apps/web/src/components/NotHere.tsx': ['discover', 'artist-requests', 'calendar', 'requests', 'wanted-add', 'streaming', 'trailer'],
+  'apps/web/src/components/PlayWithDialog.tsx': playWays, 'apps/web/src/lib/playMenu.ts': [...playWays, 'title-actions', 'multiserver', 'linked-servers', 'trailer', 'optimized-versions'],
+  'apps/web/src/components/TrailerPlayer.tsx': ['trailer', 'discover', 'no-tracking'],
   'apps/web/src/components/Nearby*.tsx': ['nearby-prompt', 'sign-in-code', 'linked-servers'],
   'apps/web/src/components/LocalNetworkExplanation.tsx': ['local-network'],
   'apps/web/src/components/TorrentDrop.tsx': ['torrent-drop', 'torrent-client'],
@@ -162,6 +181,7 @@ export const AREAS = {
   'apps/web/src/lib/coverAnimation.ts': ['no-cover-player', 'queue-cover', 'spectrum-player', 'now-playing'], 'apps/web/src/lib/coverGlow.ts': ['spectrum-player'],
   'apps/web/src/lib/readAhead.ts': ['playback-direct', 'playback-converted', 'playback-audio', 'playback-stuck', 'iphone-video-read-ahead'],
   'apps/web/src/lib/nativeAudio.ts': ['iphone-music', 'car', 'now-playing', 'iphone-background', 'iphone-membrane'],
+  'apps/web/src/lib/audioPool.ts': [...playback, 'playback-audio'],
   'apps/web/src/lib/car.ts': ['car'],
   'apps/web/src/lib/discordPresence.ts': ['discord-presence'],
   'apps/web/src/lib/haptics.ts': ['haptics'],
@@ -218,7 +238,7 @@ export const AREAS = {
   'packages/core/src/share.ts': ['share', 'share-links'], 'packages/core/src/sidebar.ts': ['sidebar', 'later'], 'packages/core/src/sonic.ts': ['sonic'], 'packages/core/src/sponsor.ts': ['sponsor', 'about'], 'packages/core/src/subtitleTiming.ts': ['subtitle-timing'],
   'packages/core/src/together.ts': ['together'], 'packages/core/src/tracking.ts': ['watch-history'], 'packages/core/src/voice*.ts': ['voice', 'languages'], 'packages/core/src/waits.ts': ['player-waits', 'appletv-steady'], 'packages/core/src/wanted.ts': wanted,
   'packages/core/src/playMenu.ts': ['play-menu', 'optimized-versions', 'multiserver'], 'packages/core/src/mediaInfo.ts': ['media-info'], 'packages/core/src/homeAddress.ts': ['home-address', 'phone-apps'], 'packages/core/src/homeSections.ts': home, 'packages/core/src/home.ts': home,
-  'packages/core/src/player.ts': playback, 'packages/core/src/playback.ts': playback, 'packages/core/src/playerTime.ts': playback, 'packages/core/src/readAhead.ts': playback, 'packages/core/src/recovery.ts': playback, 'packages/core/src/stream.ts': playback, 'packages/core/src/queue.ts': playback, 'packages/core/src/tracks.ts': playback,
+  'packages/core/src/player.ts': playback, 'packages/core/src/playback.ts': playback, 'packages/core/src/playerTime.ts': streams, 'packages/core/src/readAhead.ts': streams, 'packages/core/src/recovery.ts': streams, 'packages/core/src/stream.ts': playback, 'packages/core/src/queue.ts': playback, 'packages/core/src/tracks.ts': playback,
 
   'packages/core/src/address.ts': account, 'packages/core/src/api.ts': account, 'packages/core/src/format.ts': GUARDS, 'packages/core/src/settings.ts': GUARDS, 'packages/core/src/titles.ts': title, 'packages/core/src/titlePage.ts': title,
   'packages/core/src/avatar.ts': ['profiles', 'hubs-profiles'], 'packages/core/src/languages.ts': ['languages', 'description-language', 'subtitles'], 'packages/core/src/linkedCopies.ts': ['linked-servers', 'multiserver'],
@@ -226,7 +246,7 @@ export const AREAS = {
 
   // The server
   'Cargo.toml': GUARDS, 'Cargo.lock': GUARDS, 'rust-toolchain.toml': GUARDS, '.cargo/*': GUARDS, 'crates/lithium-server/Cargo.toml': GUARDS, 'crates/lithium-server/build.rs': GUARDS,
-  'crates/lithium-server/ffmpeg.sha256': playback, 'crates/lithium-server/llama.sha256': ['local-models'], 'crates/lithium-server/migrations/*': [...GUARDS, 'backups'],
+  'crates/lithium-server/ffmpeg.sha256': streams, 'crates/lithium-server/llama.sha256': ['local-models'], 'crates/lithium-server/migrations/*': [...GUARDS, 'backups'],
   ...server({
     'lib.rs': GUARDS, 'main.rs': [...GUARDS, 'configuration'], 'db.rs': [...GUARDS, 'backups'], 'error.rs': GUARDS, 'events.rs': GUARDS, 'ui.rs': GUARDS, 'config.rs': [...GUARDS, 'configuration'], 'identity.rs': account, 'auth.rs': [...account, 'users-roles', 'agents'],
     'api/mod.rs': [...GUARDS, 'open-api'], 'api/session.rs': account, 'api/me.rs': [...account, 'your-settings'], 'api/health.rs': ['server-down', 'overview', 'multiserver'], 'api/system.rs': ['overview', 'server-update'], 'api/settings.rs': ['server-settings', 'settings-nav'], 'api/server_settings.rs': ['server-settings', 'settings-nav', 'usage-count'], 'acquire/mod.rs': [...wanted, ...downloads],
@@ -235,16 +255,16 @@ export const AREAS = {
     'acquire/ports.rs': ['torrent-client', 'streaming'], 'acquire/quality.rs': ['release-to-library', 'grab'], 'acquire/release.rs': [...wanted, 'streaming', 'one-of-each'], 'acquire/stream_cache.rs': ['streaming', 'torrent-client'], 'acquire/streaming.rs': ['streaming', 'torrent-client'], 'acquire/torrents.rs': downloads,
     'ai.rs': assistant, 'local_ai.rs': ['local-models', 'models'], 'analysis.rs': ['skip-intro', 'volume-leveling', 'sonic', 'subtitle-timing'], 'audit.rs': ['activity-log'], 'backup/*': ['backups'], 'connections/*': [...connections, 'playlists'],
     'dlna.rs': ['cast-speaker'], 'discovery.rs': ['sign-in-code', 'linked-servers', 'server-warnings'], 'jellyfin/*': ['music-apps'], 'subsonic/*': ['music-apps'], 'music_api/*': ['music-apps', 'scrobbling'],
-    'library/*': [...library, ...matching, 'new-titles', 'shares', 'media-info', 'playlists'], 'library/genres.rs': ['genres', 'equalizer', 'library'], 'library/lyrics.rs': ['now-playing', 'music'], 'library/organize.rs': ['organize', 'release-to-library'], 'library/upload.rs': ['import-media'], 'library/pictures.rs': ['thumbhash'], 'library/move_title.rs': ['move-library'],
+    'library/*': [...library, ...matching, 'new-titles', 'shares', 'media-info', 'playlists'], 'library/genres.rs': ['genres', 'equalizer', 'library'], 'library/lyrics.rs': ['now-playing', 'music'], 'library/organize.rs': ['organize', 'release-to-library'], 'library/upload.rs': ['import-media'], 'library/pictures.rs': ['thumbhash', 'own-artwork', 'library', 'smoke'], 'library/move_title.rs': ['move-library'],
     'linked*': ['linked-servers', 'user-sync', 'downloads', 'overview', 'playlists'], 'logbuffer.rs': ['logs', 'player-waits'], 'logfiles.rs': ['logs', 'feedback', 'player-waits'], 'loudness.rs': ['volume-leveling'], 'markers.rs': ['skip-intro', 'player'],
     'mcp.rs': agents, 'oauth.rs': ['mcp-sign-in', 'agents'], 'metadata/*': [...matching, 'calendar', 'discover', 'artist-requests', 'wanted-add', 'scrobbling', 'search-filters', 'genres'], 'metadata/omdb.rs': ['scores'], 'metadata/ratings.rs': ['scores', 'your-settings', 'library'], 'metadata/translations.rs': ['description-language'],
-    'notify/*': notify, 'optimized.rs': ['optimized-versions', 'play-menu'], 'parental.rs': ['parental-controls', 'profiles', 'title-actions', 'smoke'], 'playback/*': playback, 'playback/offline.rs': ['offline', 'playback-offline', 'downloads'], 'public_name.rs': ['server-warnings', 'configuration', 'smoke'], 'radio/*': ['radio', 'sonic'],
+    'notify/*': notify, 'optimized.rs': ['optimized-versions', 'play-menu'], 'parental.rs': ['parental-controls', 'profiles', 'title-actions', 'smoke'], 'playback/*': streams, 'playback/offline.rs': ['offline', 'playback-offline', 'downloads'], 'public_name.rs': ['server-warnings', 'configuration', 'smoke'], 'radio/*': ['radio', 'sonic'],
     'remote.rs': ['linked-servers', 'home-address', 'sign-in-code'], 'scrobble/*': ['scrobbling'], 'share/*': ['shares', 'smoke'], 'sonic.rs': ['sonic', 'radio'], 'subtitles/*': ['subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'player'], 'sync.rs': sync, 'together.rs': ['together'], 'tracking/*': ['watch-history'], 'trailers.rs': ['trailer', 'discover'], 'usage.rs': ['usage-count', 'no-tracking'], 'zip.rs': ['downloads', 'backups', 'server-update'],
     'tools.rs': [...playback, 'configuration'], 'jobs.rs': ['jobs', 'genres', 'server-app-jobs', 'overview', 'volume-leveling', 'optimized-versions'],
     'api/activity.rs': ['overview', 'history'], 'api/activity_log.rs': ['activity-log'], 'api/apps.rs': ['cast', 'remote', 'agents', 'your-settings'], 'api/artwork.rs': ['edit-metadata', 'own-artwork', 'smoke', 'lossless-covers'], 'api/assistant*': assistant, 'api/avatars.rs': ['your-settings', 'users-roles'], 'api/backups.rs': ['backups', 'setup-skip'], 'api/calendar.rs': ['calendar'],
     'api/cast*': ['cast', 'cast-speaker', 'remote'], 'api/collections.rs': ['collections', 'matching'], 'api/connections.rs': connections, 'api/my_plex.rs': ['plex-import'], 'api/diagnostics.rs': ['feedback', 'player-waits'], 'api/downloads.rs': downloads, 'api/edits.rs': ['edit-metadata'], 'api/equalizer.rs': ['equalizer', 'equalizer-iphone'], 'api/federation.rs': ['linked-servers', 'user-sync'], 'api/linked*': ['linked-servers', 'user-sync', 'downloads'], 'api/links.rs': ['sign-in-code', 'share-links'],
     'api/files.rs': ['media-info', 'title-actions', 'downloads-organize'], 'api/filesystem.rs': ['smoke', 'first-launch', 'organize'], 'api/home.rs': home, 'api/hooks.rs': ['plex-rescan', 'server-settings', 'arr-import'], 'api/imports.rs': ['import-media'], 'api/indexers.rs': indexers, 'api/invites.rs': ['users-roles', 'first-launch'], 'api/libraries.rs': [...libraries, ...library], 'api/logs.rs': ['logs'], 'api/manager.rs': ['server-app-jobs'], 'api/matches.rs': matching, 'api/media_downloads.rs': ['downloads', 'offline', 'linked-servers'], 'api/models.rs': assistant,
-    'api/monitoring.rs': wanted, 'api/wanted.rs': wanted, 'api/requests.rs': ['requests', 'artist-requests', 'discover', 'hubs-profiles'], 'api/musicbrainz.rs': ['artist-requests', 'search-filters', 'no-tracking', 'wanted-add'], 'api/tmdb.rs': discover, 'api/notifications.rs': notify, 'api/offline.rs': ['offline', 'playback-offline'], 'api/optimized.rs': ['optimized-versions'], 'api/organize.rs': ['organize'], 'api/people.rs': ['search-people', 'share-links'], 'api/playback.rs': playback, 'api/stream*.rs': playback,
+    'api/monitoring.rs': wanted, 'api/wanted.rs': wanted, 'api/requests.rs': ['requests', 'artist-requests', 'discover', 'hubs-profiles'], 'api/musicbrainz.rs': ['artist-requests', 'search-filters', 'no-tracking', 'wanted-add'], 'api/tmdb.rs': discover, 'api/notifications.rs': notify, 'api/offline.rs': ['offline', 'playback-offline'], 'api/optimized.rs': ['optimized-versions'], 'api/organize.rs': ['organize'], 'api/people.rs': ['search-people', 'share-links'], 'api/playback.rs': playback, 'api/stream*.rs': streams,
     'api/player_logo.rs': ['no-cover-player'], 'api/playlists.rs': ['playlists', 'later', 'plex-sync', 'sidebar', 'agents', 'open-api', 'select-many', 'assistant', 'music-imports'], 'api/profiles.rs': ['profiles', 'hubs-profiles', 'first-launch'], 'api/quality_profiles.rs': ['release-to-library', 'server-settings'], 'api/radio.rs': ['radio'], 'api/scores.rs': ['scores'], 'api/scrobblers.rs': ['scrobbling'], 'api/search.rs': ['search-people', 'search-filters', 'palette', 'voice', 'agents', 'multiserver'], 'api/server_about.rs': ['overview', 'about'], 'api/server_update.rs': ['server-update'], 'api/shares.rs': ['shares'], 'api/sidebar.rs': ['sidebar'], 'api/sonic.rs': ['sonic', 'radio'], 'api/stats.rs': ['overview', 'history', 'home'], 'api/subsonic.rs': ['music-apps'],
     'api/subtitle*': ['subtitles', 'subtitle-timing', 'subtitles-ahead', 'recap-translate'], 'api/sync.rs': sync, 'api/together.rs': ['together'], 'api/items.rs': [...home, ...title, ...library, 'smoke', 'remember', 'agents', 'palette', 'user-sync', 'multiserver', 'offline', 'now-playing', 'instant-music', 'genres'], 'media.rs': [...playback, 'media-info', 'library', 'subtitles', 'lossless-covers', 'torrent-client'],
     'api/tokens.rs': [...agents, 'your-settings'], 'api/tracking.rs': ['watch-history'], 'api/trailers.rs': ['trailer'], 'api/users.rs': people, 'api/warnings.rs': ['server-warnings', 'home'],
@@ -269,7 +289,9 @@ function toRegExp(pattern) {
 
 /** The scripts of the lines that match `path`, or null when none does. */
 export function areaOf(path, areas = AREAS) {
-  const lines = Object.entries(areas).filter(([pattern]) => matches(pattern, path))
+  const found = Object.entries(areas).filter(([pattern]) => matches(pattern, path))
+  const own = path.startsWith('crates/') ? found.filter(([pattern]) => !pattern.includes('*')) : []
+  const lines = own.length ? own : found
   return lines.length ? [...new Set(lines.flatMap(([, scripts]) => scripts))] : null
 }
 

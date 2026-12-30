@@ -1,8 +1,8 @@
 name: lithium-e2e-periodic
 
-# Every e2e script (lithium-e2e) on main, every 6 hours, but only when the code they test changed since
+# Every e2e script (lithium-e2e) on main and on the open release, every 6 hours, but only when the code they test changed since
 # the last such run finished, whether it passed or not: the same code is never tested twice here.
-# What fails goes to one issue ("e2e failing on main"), closed once all pass. Releases don't look at
+# What fails goes to one issue for each branch ("e2e failing on main"), closed once all pass. Releases don't look at
 # this: lithium-production always runs every script itself.
 
 on:
@@ -17,6 +17,21 @@ permissions:
   contents: read
 
 jobs:
+  # A schedule only starts on main: this starts the same run on the open release (the newest one pushed), where work gathers before main.
+  release:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/release/" --jq '.[].ref' | sed 's|^refs/heads/||' | sort -V | tail -n 1)
+          [ -z "$release" ] || gh workflow run lithium-e2e-periodic.yml --repo "$GITHUB_REPOSITORY" --ref "$release"
+
   needed:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -54,7 +69,7 @@ jobs:
       retry: true
     secrets: inherit
 
-  # The issue that says what fails on main (never from another branch), and the mark that this code was tested.
+  # The issue that says what fails on main or a release (never from another branch), and the mark that this code was tested.
   report:
     needs: [needed, e2e]
     if: always() && needs.needed.outputs.run == 'true' && needs.e2e.result != 'cancelled'
@@ -69,8 +84,8 @@ jobs:
         with:
           pattern: e2e-results-*
           path: results
-      - name: The issue "e2e failing on main"
-        if: github.ref == 'refs/heads/main'
+      - name: The issue "e2e failing on" this branch
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
         env:
           GH_TOKEN: ${{ github.token }}
           SINCE: ${{ needs.needed.outputs.since }}

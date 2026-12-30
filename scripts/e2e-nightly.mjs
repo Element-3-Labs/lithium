@@ -1,5 +1,5 @@
 // The e2e scripts GitHub can't run, on this Mac at night: the iPhone and Apple TV apps in their
-// simulators, on origin/main. Only an app whose code changed since its last run, whether that run
+// simulators, on the open release of this Mac, or main when there is none. Only an app whose code changed since its last run, whether that run
 // passed or not; only while nobody uses the Mac and nothing else is building.
 //   node scripts/e2e-nightly.mjs            what the LaunchAgent does, at 3:30 (or when the Mac wakes)
 //   node scripts/e2e-nightly.mjs --now      without waiting for the Mac to be free
@@ -10,13 +10,15 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, truncateSync, wr
 import { homedir, loadavg, cpus } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { newestRelease } from './test-full.mjs'
 import { cache, repo, sourceKey, tryLock } from './build-cache.mjs'
 
 const LABEL = 'com.lithium.e2e-nightly'
 const agent = join(homedir(), 'Library/LaunchAgents', `${LABEL}.plist`)
 const dir = join(cache, 'nightly')
 const log = join(dir, 'log')
-const PATHS = [join(homedir(), '.cargo/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
+// Node's own folder: Appium is installed beside it.
+const PATHS = [dirname(process.execPath), join(homedir(), '.cargo/bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin']
 
 const shared = ['packages', 'crates', 'patches', 'Cargo.lock', 'pnpm-lock.yaml', 'apps/web/tests/e2e/run.mjs', 'apps/web/tests/e2e/fixture.mjs', 'apps/web/tests/e2e/lib']
 /** Each app: the code its scripts test, the scripts, and its simulator build. */
@@ -83,9 +85,10 @@ async function nightly(now) {
 
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' })
   const tree = join(git('worktree', 'list', '--porcelain').match(/^worktree (.+)$/m)[1], '.claude/worktrees/e2e-nightly')
-  git('fetch', '--quiet', 'origin', 'main')
-  if (existsSync(tree)) execFileSync('git', ['checkout', '--quiet', '--force', '--detach', 'origin/main'], { cwd: tree, stdio: 'inherit' })
-  else git('worktree', 'add', '--detach', tree, 'origin/main')
+  const branch = newestRelease(git('for-each-ref', '--format=%(refname:short)', 'refs/heads/release/').split('\n')) ?? 'main'
+  console.log(`On ${branch}, ${git('rev-parse', '--short', branch).trim()}`)
+  if (existsSync(tree)) execFileSync('git', ['checkout', '--quiet', '--force', '--detach', branch], { cwd: tree, stdio: 'inherit' })
+  else git('worktree', 'add', '--detach', tree, branch)
 
   const last = (name) => join(dir, `last-${name.replace(/\W/g, '-')}`)
   const keys = Object.fromEntries(Object.entries(APPS).map(([name, app]) => [name, sourceKey(tree, app.code)]))
