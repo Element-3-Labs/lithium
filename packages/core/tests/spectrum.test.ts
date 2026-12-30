@@ -111,6 +111,9 @@ describe('linePoints', () => {
       x.forEach((at, i) => y[i]! > 225 && y[i]! < 380 && expect(at).toBeLessThan(15))
     }
   })
+  it('with nothing before the seekbar (the lyrics are there), starts steady on it', () => {
+    for (let time = 0; time < 5; time += 0.13) expect(linePoints({ ...wide, start: 640 }, { ...full, time }, { seed: 2 }).slice(0, 2)).toEqual([640, 400])
+  })
   it('only goes to the handle at the very start of the song', () => expect(linePoints({ ...wide, handle: 640 }, full, null).slice(-2)).toEqual([640, 400]))
 })
 

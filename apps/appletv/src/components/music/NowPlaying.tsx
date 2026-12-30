@@ -4,7 +4,7 @@ import { flatten, motion } from '@lithium/tokens'
 import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square, Zap } from 'lucide-react-native'
 import { router } from 'expo-router'
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, Text, type TextStyle, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import Animated, { Easing, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
@@ -13,20 +13,23 @@ import { MenuItem } from '@/components/ItemMenu'
 import { IconButton, OtherAppsButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { Button } from '@/components/ui'
-import { OwnColors, useTheme } from '@/lib/artwork'
+import { OwnColors, useOwnTheme, useTheme } from '@/lib/artwork'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { useMenuKey } from '@/lib/menuKey'
 import { nowPlaying, queue, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
-import { colors, px, radius, space, type, withAlpha } from '@/theme'
+import { colors, layout, px, radius, space, type, withAlpha } from '@/theme'
 import { BouncingMark, Smoke, useFlashes, usePlayerLogo } from './NoCover'
 import { QueueCover } from './QueueCover'
 import { SpectrumLine } from './SpectrumLine'
 import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
 
 type Lyrics = Schemas['Lyrics']
+
+/** Room for a focus ring in a scrolling column, which cuts what goes past it. */
+const RING = layout.ring + layout.ringOffset
 
 /** The panel open under the controls, kept for the next song. */
 let lastPanel: 'details' | 'lyrics' | null = null
@@ -82,7 +85,6 @@ function lyricsNote(status: LyricsStatus): string {
  * focused. "About this song" and "Lyrics" open under the controls. Menu or the chevron put it away.
  */
 export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'] | null; converted: boolean; /** The song's file, as it plays. */ url: string | null; itemId?: number; /** The preset it plays with, and its curve (null until known). */ equalizer: Choice | null; curve: Curve | null }) {
-  const theme = useTheme()
   const { width, height } = useWindowDimensions()
   const [panel, setPanelHere] = useState(lastPanel)
   const [sleepMenu, setSleepMenu] = useState(false)
@@ -106,6 +108,10 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const hearable = animationHas(shows, 'react') && canHearBass && !props.converted
   const flashes = useFlashes()
   const logo = usePlayerLogo()
+  // The logo's colours, or for the spectrum the song's (kept while the next one's are read); else those of the page under the player.
+  const songColors = useRef(props.detail?.colors)
+  if (props.detail) songColors.current = props.detail.colors
+  const theme = useOwnTheme(!poster ? (logo?.colors ?? null) : spectrum ? (songColors.current ?? undefined) : undefined)
   const close = () => nowPlaying.set(false)
   useMenuKey(() => {
     if (queuePanel.get()) return false
@@ -119,6 +125,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const page = Math.min(px(1152), width)
   const half = (page - 2 * space[8] - space[12]) / 2
   const handle = useSharedValue(0)
+  const below = useRef<ScrollViewInstance>(null)
   const onHandle = useCallback((fraction: number) => void (handle.value = fraction), [handle])
   const openLink = (open: () => void) => () => (close(), open())
   const names = (
@@ -161,15 +168,16 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
         {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
       </View>
       {panel === 'details' && props.detail && (
-        <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
-          <SongFacts item={props.detail} converted={props.converted} choice={props.equalizer} curve={props.curve} />
+        // Under the spectrum's bar there's less room: two columns. Long, it still scrolls to its end by itself: nothing in it takes the focus, which would.
+        <View onLayout={() => below.current?.scrollToEnd()} style={[{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }, spectrum && { flexDirection: 'row', flexWrap: 'wrap' }]}>
+          <SongFacts item={props.detail} converted={props.converted} choice={props.equalizer} curve={props.curve} style={spectrum && { width: '48%' }} />
         </View>
       )}
     </>
   )
   return (
     <Animated.View entering={SlideInDown.duration(500).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={SlideOutDown.duration(300).easing(Easing.bezier(0.32, 0.72, 0, 1))} style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}>
-      <OwnColors on={!poster} palette={logo?.colors}>
+      <OwnColors theme={theme}>
       <Backdrop poster={poster} smoke={<Smoke playing={!paused} flashes={flashes} />} />
       {spectrum && !props.error && <SpectrumLine y={height / 2} join={(width - page) / 2 + space[8] + half + space[12]} width={half} handle={handle} playing={!paused} taken={panel === 'lyrics' && props.itemId != null} />}
       <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={title} style={{ flex: 1, width: '100%', maxWidth: px(1152), alignSelf: 'center', paddingHorizontal: space[8], paddingTop: spectrum ? 0 : space[3], paddingBottom: spectrum ? 0 : space[6] }}>
@@ -179,7 +187,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
           <Text style={[type.label, { fontWeight: '500', letterSpacing: 0.025 * px(12), textTransform: 'uppercase', color: colors.muted }]}>Now playing</Text>
           <Button small ghost label="Stop" accessibilityLabel={props.closeLabel} icon={<Square size={px(14)} color={colors.foreground} fill={colors.foreground} />} onPress={() => (close(), props.onClose())} />
         </View>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[12], paddingVertical: space[6] }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[12], paddingVertical: spectrum ? 0 : space[6] }}>
           <View style={{ flex: 1, alignItems: 'center' }}>
             {panel === 'lyrics' && props.itemId != null ? (
               // The lyrics take the cover's place and its square while open (web NowPlaying).
@@ -211,14 +219,19 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
           {spectrum ? (
             // As much above the seekbar as below; what doesn't fit below scrolls, the bar doesn't move for it.
             <View style={{ flex: 1, alignSelf: 'stretch' }}>
-              <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: space[3] }}>{names}</View>
+              <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+                <View style={{ marginBottom: space[3] }}>{names}</View>
+              </View>
               {bar}
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: space[5], paddingTop: px(36), paddingBottom: space[6] }}>
-                {controls}
-              </ScrollView>
+              {/* No margin of its own: it would weigh on the halves, and move the bar. */}
+              <View style={{ flex: 1 }}>
+                <ScrollView ref={below} style={{ flex: 1, marginHorizontal: -RING, marginTop: px(36) - RING }} contentContainerStyle={{ gap: space[5], paddingHorizontal: RING, paddingTop: RING, paddingBottom: space[6] }}>
+                  {controls}
+                </ScrollView>
+              </View>
             </View>
           ) : (
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
+            <ScrollView style={{ flex: 1, marginHorizontal: -RING }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5], paddingHorizontal: RING }}>
               {names}
               {bar}
               {controls}
@@ -480,7 +493,7 @@ function CurveMiniature({ curve }: { curve: Curve }) {
 }
 
 /** The song's facts (web SongFacts, bare): genres, sound, the equalizer, how often it was played. */
-function SongFacts({ item, converted, choice, curve }: { item: Schemas['ItemDetail']; converted: boolean; choice: Choice | null; curve: Curve | null }) {
+function SongFacts({ item, converted, choice, curve, style }: { item: Schemas['ItemDetail']; converted: boolean; choice: Choice | null; curve: Curve | null; /** Each fact's. */ style?: StyleProp<ViewStyle> }) {
   const genres = item.genres ?? []
   const why = choice && { off: '', style: `from your style “${choice.style}”`, genre: 'the genre preset', all: 'for all music' }[choice.why]
   const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
@@ -488,23 +501,23 @@ function SongFacts({ item, converted, choice, curve }: { item: Schemas['ItemDeta
   const muted = [type.bodySm, { color: colors.muted }]
   return (
     <>
-      <View style={{ gap: space[0.5] }}>
+      <View style={[{ gap: space[0.5] }, style]}>
         <Text style={heading}>Genres</Text>
         <Text style={text}>{genres.length ? genres.join(' · ') : 'No genre yet'}</Text>
       </View>
-      <View style={{ gap: space[0.5] }}>
+      <View style={[{ gap: space[0.5] }, style]}>
         <Text style={heading}>Sound</Text>
         {quality ? <Text style={text}>{quality}</Text> : null}
         <Text style={muted}>{converted ? 'Converted for this device' : 'The original file'}</Text>
       </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }}>
+      <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[3] }, style]}>
         <View style={{ gap: space[0.5], flexShrink: 1 }}>
           <Text style={heading}>Equalizer</Text>
           <Text style={text}>{!choice || choice.why === 'off' ? 'Off' : `${choice.name}, ${why}`}</Text>
         </View>
         {choice && choice.why !== 'off' && curve && <CurveMiniature curve={curve} />}
       </View>
-      <Text style={muted}>{item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}</Text>
+      <Text style={[muted, style as StyleProp<TextStyle>]}>{item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}</Text>
     </>
   )
 }
@@ -532,7 +545,7 @@ function LyricsPanel({ lyrics, position, height, onSeek }: { lyrics: Lyrics; pos
       </ScrollView>
     )
   return (
-    <ScrollView ref={list} accessibilityLabel="Lyrics" style={{ height, flexGrow: 0 }} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+    <ScrollView ref={list} accessibilityLabel="Lyrics" style={{ height, flexGrow: 0, marginHorizontal: -RING }} contentContainerStyle={{ padding: RING }} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
       {lines.map((line, index) => (
         <View key={`${line.at_ms}-${index}`} onLayout={(e) => void (tops.current[index] = e.nativeEvent.layout.y)}>
           <Focusable accessibilityRole="button" accessibilityLabel={line.text || 'Instrumental'} accessibilityState={{ selected: index === now }} radius={radius.md} onPress={() => onSeek(line.at_ms / 1000)} style={{ minHeight: px(36), paddingHorizontal: space[2], paddingVertical: space[1.5] }}>

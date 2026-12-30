@@ -22,6 +22,7 @@ import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
+import { isTv } from '@/lib/tv'
 import { type Entry, entryPoster, jump, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
@@ -100,7 +101,9 @@ export default function NowPlaying(props: NowPlayingProps) {
   const { moving, arrived } = useArrival(change, art, slide && !showsLyrics && shows !== 'queue' && !spectrum ? ['cover', 'backdrop'] : ['backdrop'])
   // The logo's colours, not the page's under the player, nor the album's.
   const logo = usePlayerLogo(server)
-  useArtworkTheme(open && !art.poster ? (logo?.colors ?? OWN_COLORS) : undefined, true)
+  // The spectrum is in its song's colours where the app isn't already (QueuePlayer): on a TV, and for another app's song.
+  const songColors = spectrum && (props.remote || isTv()) ? (props.remote ? q?.items[props.remote.index] : local?.items[local.index])?.item.colors : undefined
+  useArtworkTheme(!open ? undefined : !art.poster ? (logo?.colors ?? OWN_COLORS) : songColors, true)
   // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
   const song = props.songKey ?? props.remote?.index
   useLayoutEffect(() => {

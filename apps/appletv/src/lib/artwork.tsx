@@ -79,11 +79,15 @@ function required<T>(value: T | null): T {
   return value
 }
 
-/** For what's inside while `on` (the player, on music without a cover): the colours of the server's logo (`palette`), else Lithium's own, whatever is featured. */
-export function OwnColors({ on, palette, children }: { on: boolean; palette?: Palette | null; children: ReactNode }) {
+/** The colours of `palette` (null: Lithium's own) whatever is featured; `undefined`: the featured ones. For `OwnColors`. */
+export function useOwnTheme(palette: Palette | null | undefined): Theme {
   const featured = useTheme()
-  const colours = artworkColors.use() ? palette : null
-  const theme = useMemo(() => (on ? themeOf(colours) : featured), [on, colours, featured])
+  const allowed = artworkColors.use()
+  return useMemo(() => (palette === undefined ? featured : themeOf(allowed ? palette : null)), [palette, allowed, featured])
+}
+
+/** What's inside has the colours of `theme` (`useOwnTheme`): the player, in its logo's or its song's. */
+export function OwnColors({ theme, children }: { theme: Theme; children: ReactNode }) {
   const live = useSharedValue(theme)
   useEffect(() => {
     live.value = theme

@@ -90,7 +90,6 @@ function noise(x: number, seed: number): number {
   'worklet'
   const cell = Math.floor(x)
   const of = (n: number) => {
-    'worklet'
     const s = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453
     return (s - Math.floor(s)) * 2 - 1
   }
@@ -126,16 +125,16 @@ const TIGHT = 0.35
 
 /**
  * The line's points (x, y, x, y…) from its start to the handle; `current` adds the tremble of "Glow".
- * Only the part before the seekbar moves with the music. The current fades out at the handle, which stays steady.
+ * Only the part before the seekbar moves with the music. The current fades out at the handle, which stays steady, and at the bar's left end when nothing comes before it.
  */
 export function linePoints(way: LineWay, { heights, time }: Pick<Spectrum, 'heights' | 'time'>, current: { seed: number; push?: number } | null): number[] {
   'worklet'
   const { y, start, join, handle, high, over } = way
   const points: number[] = []
+  // The functions in here aren't worklets of their own: one would keep the `along` it was made with.
   let along = 0
   // `up`: how far the line rises off its way there, along the normal (nx, ny); `loose`: how much of the current it has.
   const add = (x: number, at: number, nx: number, ny: number, up: number, loose: number) => {
-    'worklet'
     const off = up + (current ? tremble(along, time, current.seed) * PUSH * (current.push ?? 1) * loose : 0)
     points.push(x + nx * off, at + ny * off)
   }
@@ -146,7 +145,6 @@ export function linePoints(way: LineWay, { heights, time }: Pick<Spectrum, 'heig
     const down = y - top - 2 * round
     for (let d = 0; d < across; d += APART, along += APART) add(start - d, top, 0, -1, spectrumAt(heights, d / across) * high, 1 - (1 - TIGHT) * Math.max(0, 1 - (across - d) / 40))
     const turn = (cy: number, from: number) => {
-      'worklet'
       for (let d = 0; d < (round * Math.PI) / 2; d += APART, along += APART) {
         const angle = from + d / round
         add(left + round - Math.sin(angle) * round, cy - Math.cos(angle) * round, -Math.sin(angle), -Math.cos(angle), 0, TIGHT)
@@ -158,7 +156,7 @@ export function linePoints(way: LineWay, { heights, time }: Pick<Spectrum, 'heig
     // Still off the outer side, now the lower one: no jump out of the corner.
     for (let x = left + round; x < handle; x += APART, along += APART) add(x, y, 0, 1, 0, Math.min(1, TIGHT + (x - left - round) / 40, (handle - x) / 24))
   } else {
-    for (let x = start; x < handle; x += APART, along += APART) add(x, y, 0, -1, x < join ? spectrumAt(heights, (x - start) / length) * high : 0, Math.min(1, (handle - x) / 24))
+    for (let x = start; x < handle; x += APART, along += APART) add(x, y, 0, -1, x < join ? spectrumAt(heights, (x - start) / length) * high : 0, Math.min(1, (handle - x) / 24, length ? 1 : (x - start) / 24))
   }
   points.push(handle, y)
   return points

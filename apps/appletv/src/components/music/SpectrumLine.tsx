@@ -1,6 +1,6 @@
 import { linePoints, type LineWay, newSpectrum, stepSpectrum } from '@lithium/core'
-import { useEffect, useMemo } from 'react'
-import { View } from 'react-native'
+import { type ReactNode, useEffect, useMemo } from 'react'
+import { PixelRatio, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedProps, useDerivedValue, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
 import { useTheme } from '@/lib/artwork'
@@ -11,10 +11,11 @@ const Line = Animated.createAnimatedComponent(Path)
 
 /** The room around the line, for its halo (web SpectrumLine). */
 const AROUND = 40
-/** The halo: ever wider and fainter strokes (web SpectrumLine). */
-const HALO = Array.from({ length: 16 }, (_, i) => [64 - 3.7 * i, 0.004 + 0.05 * (i / 15) ** 1.6] as const)
-/** The halo is soft: drawn this many times smaller, then enlarged, it costs a sixteenth of the pixels. */
-const SMALLER = 4
+/** The halo: ever wider and fainter strokes (web SpectrumLine: each of these is two of its sixteen, a TV draws them on its processor). */
+const HALO = Array.from({ length: 8 }, (_, i) => [62.15 - 7.4 * i, 0.008 + 0.05 * (((2 * i) / 15) ** 1.6 + ((2 * i + 1) / 15) ** 1.6)] as const)
+/** The halo is soft: it's drawn this many times smaller, then enlarged. The line itself has the pixels of a 1080p screen, on a 4K one too (as the web's on a TV): each frame is drawn by the processor. */
+const SMALLER = 6
+const LINE_SMALLER = PixelRatio.get()
 
 /** An SVG path through the points; `every`: only one in so many (and the last). */
 function pathOf(points: number[], every = 1): string {
@@ -64,32 +65,42 @@ export function SpectrumLine({ y, join, width, handle, playing, taken }: { /** T
   }, [clock, moves])
 
   const at = useDerivedValue((): LineWay => ({ ...way, handle: join + width * handle.value }))
-  const smooth = useDerivedValue(() => (glow ? pathOf(linePoints(at.value, spectrum.value, null), SMALLER) : ''))
+  const smooth = useDerivedValue(() => (glow ? pathOf(linePoints(at.value, spectrum.value, null), 6) : ''))
   const halo = useAnimatedProps(() => ({ d: smooth.value }))
   const main = useDerivedValue(() => pathOf(linePoints(at.value, spectrum.value, glow ? { seed: 1, push: current.value } : null)))
   const middle = useAnimatedProps(() => ({ d: main.value }))
-  // Two more strands around it, thinner, there only with the current.
-  const second = useAnimatedProps(() => ({ d: glow && current.value > 0.01 ? pathOf(linePoints(at.value, spectrum.value, { seed: 2, push: 1.6 * current.value })) : 'M0 0', strokeOpacity: 0.6 * current.value }))
-  const third = useAnimatedProps(() => ({ d: glow && current.value > 0.01 ? pathOf(linePoints(at.value, spectrum.value, { seed: 3, push: 1.6 * current.value })) : 'M0 0', strokeOpacity: 0.6 * current.value }))
+  // Two more strands around it, thinner, there only with the current: one path for both.
+  const strands = useAnimatedProps(() => {
+    const strand = (seed: number) => pathOf(linePoints(at.value, spectrum.value, { seed, push: 1.6 * current.value }))
+    return { d: glow && current.value > 0.01 ? strand(2) + strand(3) : 'M0 0', strokeOpacity: 0.6 * current.value }
+  })
 
   const size = { width: join + width + AROUND, height: high + 2 * AROUND }
-  const stroke = { fill: 'none', stroke: theme.accent, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+  const stroke = { fill: 'none', stroke: theme.accent, strokeLinecap: 'round', strokeLinejoin: 'bevel' } as const
   return (
     <View testID="spectrum" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: 0, top: y - high - AROUND, ...size }}>
       {glow && (
-        <Svg width={size.width / SMALLER} height={size.height / SMALLER} viewBox={`0 0 ${size.width} ${size.height}`} style={{ position: 'absolute', transformOrigin: 'top left', transform: [{ scale: SMALLER }] }}>
+        <Drawn smaller={SMALLER} size={size}>
           {HALO.map(([wide, alpha]) => (
-            <Line key={wide} animatedProps={halo} {...stroke} strokeWidth={wide} strokeOpacity={alpha} />
+            <Line key={wide} animatedProps={halo} {...stroke} strokeLinejoin="round" strokeWidth={wide} strokeOpacity={alpha} />
           ))}
-        </Svg>
+        </Drawn>
       )}
-      <Svg width={size.width} height={size.height} style={{ position: 'absolute' }}>
-        {glow && <Line animatedProps={second} {...stroke} strokeWidth={1.3} />}
-        {glow && <Line animatedProps={third} {...stroke} strokeWidth={1.3} />}
+      <Drawn smaller={LINE_SMALLER} size={size}>
+        {glow && <Line animatedProps={strands} {...stroke} strokeWidth={1.3} />}
         <Line animatedProps={middle} {...stroke} strokeWidth={glow ? 3 : 4} />
         {/* The white heat in its middle. */}
         {glow && <Line animatedProps={middle} {...stroke} stroke="#fff" strokeWidth={1.2} strokeOpacity={0.75} />}
-      </Svg>
+      </Drawn>
     </View>
+  )
+}
+
+/** A drawing of `size`, drawn `smaller` times smaller and enlarged. */
+function Drawn({ smaller, size: { width, height }, children }: { smaller: number; size: { width: number; height: number }; children: ReactNode }) {
+  return (
+    <Svg width={width / smaller} height={height / smaller} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ position: 'absolute', transformOrigin: 'top left', transform: [{ scale: smaller }] }}>
+      {children}
+    </Svg>
   )
 }

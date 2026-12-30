@@ -70,7 +70,7 @@ async function start(options, before) {
     return (await get(`/libraries/${library.id}/playable`)).map((item) => ({ server, item }))
   })
   check(songs.length >= 2, 'the library has fewer than 2 songs')
-  const items = COLORS.map((_, n) => ({ ...songs[n], key: `e2e-${n}`, poster: `/e2e-cover-${n}.svg`, item: { ...songs[n].item, poster_url: `/e2e-cover-${n}.svg` } }))
+  const items = COLORS.map((_, n) => ({ ...songs[n], key: `e2e-${n}`, poster: `/e2e-cover-${n}.svg`, item: { ...songs[n].item, poster_url: `/e2e-cover-${n}.svg`, colors: { background: '#08131a', accent: COLORS[n], text: '#000000' } } }))
   await page.route(/\/api\/v1\/items\/\d+$/, async (route) => {
     const n = items.findIndex((entry) => entry.item.id === Number(route.request().url().match(/(\d+)$/)[1]))
     if (n < 0 || route.request().method() !== 'GET') return route.fallback()
@@ -267,6 +267,20 @@ async function screens() {
   }
 }
 
+/** On a TV the pages keep their own colours while music plays; the spectrum is in its song's. */
+async function tv() {
+  step('a TV: the line is in the song’s colour there too')
+  const app = await start({ viewport: { width: 1920, height: 1080 } }, () => (sessionStorage.setItem('lithium-tv', '1'), localStorage.setItem('lithium-cover-animation', 'spectrum')))
+  await app.open()
+  const color = () => app.canvas.evaluate((el) => getComputedStyle(el).color)
+  await app.page.waitForFunction(() => getComputedStyle(document.querySelector('canvas[data-spectrum]')).color === 'rgb(128, 200, 255)', null, { timeout: 5000 }).catch(async () => check(false, `the line is ${await color()}`))
+  check((await app.offMiddle()) <= 2, `the seekbar is ${await app.offMiddle()} px from the middle`)
+  await app.press(/^Play/)
+  check((await reach(app, 40)) > 40, 'the line doesn’t bend')
+  await app.page.screenshot({ path: join(out, 'spectrum-tv.png') })
+  await app.context.close()
+}
+
 async function still() {
   step('reduced motion: a flat line that never moves, even with Glow')
   const app = await start({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }, () => (localStorage.setItem('lithium-cover-animation', 'spectrum'), localStorage.setItem('lithium-cover-glow', 'on')))
@@ -302,7 +316,7 @@ async function unheard() {
 
 try {
   await desktop()
-  await Promise.all([screens(), still(), unheard()])
+  await Promise.all([screens(), tv(), still(), unheard()])
   check(!errors.length, `errors on the page: ${errors.join(' | ')}`)
   console.log('✔ the audio spectrum')
 } finally {
