@@ -1,6 +1,6 @@
 {
   "main": "main",
-  "flow": false,
+  "flow": true,
   "folder": ".claude/worktrees",
   "worktrees": 2,
   "places": 2,
