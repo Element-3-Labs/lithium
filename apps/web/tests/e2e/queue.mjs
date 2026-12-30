@@ -1,6 +1,7 @@
 // The play queue: Shuffle a library, Space plays and pauses from anywhere but a field, Play next / Add to queue from track rows, the queue panel
 // (reorder, remove, clear), Repeat one, a restart restores it, videos play full screen and the queue
 // goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch, and the media keys (with their setting).
+// The panel opens at the playing entry, the two before it above.
 // Play next and Add to queue play before the rest of an album, under their own heading.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db CLIPS=…/clips BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/queue.mjs
 // The server has an `alex` owner account and a Music library with an album of 2+ tracks; CLIPS is a
@@ -453,6 +454,39 @@ async function run(name) {
   })
   if (end.rows !== 923 || end.last !== 922 || end.squeezed) throw new Error(`a long queue's end can't be reached: ${JSON.stringify(end)}`)
   await longPage.close()
+
+  step('the queue opens at the playing entry, the two before it above; near the start or the end, it stays in view')
+  for (const index of [0, 1, 2, 300, 922]) {
+    const at = await context.newPage()
+    // The panel closed: left open by the page before, it would open by itself, over the music bar.
+    await at.addInitScript((value) => {
+      localStorage.setItem('lithium-queue', value)
+      localStorage.removeItem('lithium-queue-panel')
+    }, JSON.stringify({ ...JSON.parse(long), index }))
+    await at.goto(`${base}/`)
+    await shown(at)
+    await at.getByRole('region', { name: /Now playing/ }).waitFor()
+    await at.keyboard.press('q')
+    const atList = at.getByRole('dialog', { name: 'Queue' }).getByRole('list', { name: 'Queue' })
+    await atList.waitFor()
+    // Once it has slid in (400 ms) and its rows are drawn.
+    await at.waitForTimeout(700)
+    const seen = await atList.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const rows = [...el.querySelectorAll('[data-row]')]
+      const now = el.querySelector('[aria-current]').closest('[data-row]').getBoundingClientRect()
+      return {
+        first: rows.findIndex((row) => row.getBoundingClientRect().top >= box.top),
+        gap: rows.find((row) => row.getBoundingClientRect().top >= box.top).getBoundingClientRect().top - box.top,
+        inView: now.top >= box.top && now.bottom <= box.bottom,
+        atEnd: el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
+      }
+    })
+    const right = index === 922 ? seen.atEnd : seen.first === Math.max(0, index - 2) && seen.gap < 16
+    if (!seen.inView || !right) throw new Error(`the queue at entry ${index} opened at ${JSON.stringify(seen)}`)
+    if (index === 300) await at.screenshot({ path: `${out}/queue-${name}-opened-at-current.png` })
+    await at.close()
+  }
 
   if (errors.length) throw new Error(errors.join('\n'))
   await browser.close()

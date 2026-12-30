@@ -24,13 +24,17 @@ A song, an album, an artist or a video SHALL offer Play next, which inserts its 
 - **THEN** the queue is track 1, A, B, then the album's track 2, 3 and on
 
 ### Requirement: Queue panel
-A queue panel on the right SHALL list the queue with the current entry marked. It SHALL be opened from the player's queue button or the Q key (not while typing). Above the person's additions right after the current entry it SHALL show the heading "Next in queue", and above the tracks the queue goes on with by itself "Then, from <name>" ("Next, from <name>" when there are no additions), where the name is the radio's, else the album all of them share, else their shared artist; with no shared name the heading is "Then" or "Next". It SHALL let a person:
+A queue panel on the right SHALL list the queue with the current entry marked. It SHALL open scrolled so that the two entries before the current one show at the top and the current one right after them (fewer when there aren't two before it, or when the list ends first). It SHALL be opened from the player's queue button or the Q key (not while typing). Above the person's additions right after the current entry it SHALL show the heading "Next in queue", and above the tracks the queue goes on with by itself "Then, from <name>" ("Next, from <name>" when there are no additions), where the name is the radio's, else the album all of them share, else their shared artist; with no shared name the heading is "Then" or "Next". It SHALL let a person:
 - play any entry;
 - reorder entries by dragging, with Move up and Move down buttons, and with Alt+↑ / Alt+↓ (focus following the entry);
 - remove one entry, or several after selecting them;
 - clear what comes after the current entry.
 
 Removing the current entry SHALL play the one after it.
+
+#### Scenario: Opened far into a long queue
+- **WHEN** the 300th entry of a long queue plays and a person opens the panel
+- **THEN** the 298th and 299th entries are at the top of the list, and the 300th, marked, is right under them
 
 #### Scenario: Reorder with the keyboard
 - **WHEN** a person presses Alt+↓ on an entry

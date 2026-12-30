@@ -20,7 +20,8 @@ export function useProgressive(total: number, { minimum = 0, step = 150, root }:
     watcher.observe(element)
     return () => watcher.disconnect()
   }, [count, total, step, sentinel])
-  return { shown: Math.min(count, total), sentinel: setSentinel }
+  // `minimum` at once, not a render later: a list opening at a far row finds it.
+  return { shown: Math.min(Math.max(count, minimum), total), sentinel: setSentinel }
 }
 
 /**

@@ -3,7 +3,7 @@ import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { ArrowDown, ArrowUp, GripVertical, Info, ListChecks, ListMusic, Play, Trash2, X } from 'lucide-react'
 import { showMediaInfo } from '@/components/MediaInfoDialog'
-import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { EntryFace, placesOf } from '@/components/QueueEntry'
 import { QueueButtons } from '@/components/QueuePlayer'
@@ -61,6 +61,13 @@ export default function QueuePanel() {
   const { shown, sentinel } = useProgressive(items.length, { minimum: (state?.index ?? 0) + 50, root: list })
   // The list mounts with the dialog, after it opens: followed as an element, not a ref read once.
   const [listElement, setListElement] = useState<HTMLOListElement | null>(null)
+  // Opens at the playing entry, the two before it above; then the list stays where it is scrolled.
+  useLayoutEffect(() => {
+    if (!open || !listElement) return
+    const first = items[Math.max(0, (state?.index ?? 0) - 2)]
+    const row = first && listElement.querySelector<HTMLElement>(`[data-row="${CSS.escape(first.key)}"]`)
+    if (row) listElement.scrollTop = row.offsetTop - parseFloat(getComputedStyle(listElement).paddingTop)
+  }, [open, listElement])
   useSmoothScroll(listElement)
   const { drag, dragged, startDrag, gapAt } = useDragReorder(
     list,
@@ -217,7 +224,8 @@ export default function QueuePanel() {
                   // Hovered, a row looks like the playing one: the whole row lights, not just its middle.
                   'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 transition-colors select-none hover:bg-surface-raised',
                   now && 'bg-surface-raised',
-                  !floating && LIGHT_ROW,
+                  // Undrawn, exactly as tall as drawn (its button; the padding adds to it): opening at a far row lands on it.
+                  !floating && [LIGHT_ROW, '[contain-intrinsic-size:auto_3.75rem]'],
                   floating && 'absolute inset-x-3 z-10 cursor-grabbing bg-surface-raised opacity-80 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   index < (state?.index ?? 0) && 'opacity-60',
                 )}
