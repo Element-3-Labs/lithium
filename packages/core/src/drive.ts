@@ -12,12 +12,15 @@ export const CAR = { width: 1.95, length: 5.2 }
 export const BLOCK = { width: 2.1, length: 1.1, height: 1 }
 /** A wedge the car jumps off. */
 export const RAMP = { width: 2.7, length: 6.5, height: 0.95 }
-/** How long the car is in the air (s), and from one jump to the next at least. */
-const AIR = 0.85
+/** How long the car is in the air (s), how much of it is its fall, and how high it hangs (m): it takes its time up there, then strikes the road. Then from one jump to the next at least (s). */
+const AIR = 1.2
+const FALL = 0.15
+const HANG = 2.8
 const RARE = 8
-/** A drum is worth a jump where the song is this strong at least, and only the hardest of them: this part of those it answers. */
+/** A drum is worth a jump where the song is this strong at least, on a bass drum, only the hardest of them (this part), and none harder this near (s). */
 const STRONG = 0.7
 const HARDEST = 0.4
+const ALONE = 1
 /** Between its axles (m). */
 const WHEELS = 3
 
@@ -57,7 +60,7 @@ export type Block = { distance: number; lane: number; ramp?: boolean }
 /** The road made so far. `slow`: until when it goes slowly, a song having ended. `knots`: how far and how fast the car is every `KNOT` seconds. */
 export type Drive = { seed: number; start: number; known: number; slow: number; knots: { at: number; distance: number; speed: number }[]; moves: Move[]; blocks: Block[]; lane: number; /** When it last landed. */ jumped: number }
 
-/** The drums the car answers (the hardest, far enough apart), all of them, those it may land a jump on, and how fast it goes to them: quick where they are many and the song is strong, slow where it's calm. */
+/** The drums the car answers (the hardest, far enough apart), all of them, the bass drums it may land a jump on, and how fast it goes to them: quick where they are many and the song is strong, slow where it's calm. */
 export type DriveBeat = { all: Beat; picked: Beat; landings: Beat; speed: (time: number) => number }
 
 /** What the car answers of the song's drums. Once a song (or each time a live station's are known better). */
@@ -96,8 +99,18 @@ export function driveBeat(beat: Beat): DriveBeat {
   }
   const only = <T>(list: T[] | undefined) => list?.filter((_, i) => kept.has(i))
   const picked: Beat = { bar, kicks: only(kicks)!, powers: only(powers), energies: only(energies) }
-  const hard = [...(picked.powers ?? [])].sort((a, b) => b - a)[Math.floor(picked.kicks.length * HARDEST)] ?? 0
-  const landings: Beat = { bar, kicks: picked.kicks.filter((_, i) => (picked.energies?.[i] ?? 0) >= STRONG && (picked.powers?.[i] ?? 0) >= hard) }
+  // The bass drums, in order: also those too near a snare to change lane on.
+  const bass = kicks.flatMap((at, i) => (beat.snares?.[i] ? [] : [{ at, power: powers?.[i] ?? 0, energy: energies?.[i] ?? 0 }]))
+  const hard = bass.map(({ power }) => power).filter(Boolean).sort((a, b) => b - a)
+  const least = hard[Math.floor(hard.length * HARDEST)] ?? Infinity
+  const landings: Beat = {
+    bar,
+    kicks: bass.flatMap(({ at, power, energy }, i) => {
+      if (energy < STRONG || power < least) return []
+      for (const way of [-1, 1]) for (let k = i + way; bass[k] && Math.abs(bass[k]!.at - at) < ALONE; k += way) if (bass[k]!.power > power) return []
+      return [at]
+    }),
+  }
   return { all: beat, picked, landings, speed }
 }
 
@@ -222,17 +235,20 @@ export function driveAt(drive: Drive, time: number): DriveCar {
     if (time >= jump.at) {
       flight.landed = time - jump.at
       // Its springs give, then hold.
-      flight.nose = -0.07 * Math.exp(-flight.landed / 0.12) * Math.cos(13 * flight.landed)
+      flight.nose = -0.05 * Math.exp(-flight.landed / 0.14) * Math.cos(13 * flight.landed)
     } else if (time < off) {
       // Its front wheels climb first.
       const [front, back] = [1, -1].map((way) => slope * Math.max(0, distance + (way * WHEELS) / 2 - jump.top! + RAMP.length)) as [number, number]
       flight.up = (front + back) / 2
       flight.nose = Math.atan((front - back) / WHEELS)
     } else {
-      // It leaves the way the ramp points, and falls back in time for the drum.
-      const part = (time - off) / AIR
-      flight.up = RAMP.height * (1 - part) + (RAMP.height + slope * knotAt(drive, off).speed * AIR) * part * (1 - part)
-      flight.nose = Math.atan(slope) * (1 - part) - 0.07 * part
+      // It leaves the way the ramp points, slows down and hangs there, then drops, quicker and quicker, onto the drum.
+      const [long, left] = [AIR - FALL, jump.at - time]
+      const part = Math.min(1, (time - off) / long)
+      const fall = Math.max(0, 1 - left / FALL)
+      const steep = Math.max(3, (slope * knotAt(drive, off).speed * long) / (HANG - RAMP.height))
+      flight.up = (RAMP.height + (HANG - RAMP.height) * (1 - (1 - part) ** steep)) * (1 - fall * fall)
+      flight.nose = (Math.atan(slope) * (1 - 0.35 * part) + 0.03 * part) * (1 - fall) - 0.05 * fall
     }
   }
   if (!move) return { distance, speed, x: drive.lane * LANE, across: 0, ...flight }
@@ -247,10 +263,17 @@ const swell = (since: number, fade: number) => (since <= 0 || since > 8 * fade ?
 export function driveGlow(drive: Drive, beat: DriveBeat | null, time: number): number {
   if (!beat) return 0
   let light = 0
-  for (const { at, beat } of drive.moves) if (beat) light = Math.max(light, swell(time - at, 0.24))
+  let [struck, air] = [0, 1]
+  for (const { at, beat, top } of drive.moves) {
+    if (beat) light = Math.max(light, swell(time - at, 0.24))
+    if (top === undefined) continue
+    // All light goes low as the car hangs, then flares as it strikes the road, at once.
+    if (time >= at) struck = Math.max(struck, (1 - Math.exp(-(time - at) / 0.012)) * Math.exp(-(time - at) / 0.32))
+    else if (time > at - AIR) air = 0.2
+  }
   const { bar, kicks } = beat.all
   for (const kick of kicks) light = Math.max(light, 0.25 * swell(bar === Infinity ? time - kick : (((time - kick) % bar) + bar) % bar, 0.25))
-  return light * (0.45 + 0.55 * energyAt(beat.all, time))
+  return Math.max(struck, air * light * (0.45 + 0.55 * energyAt(beat.all, time)))
 }
 
 /** The waves of the road, sideways then up: how far (m), and how fast they come back (a metre). They never line up again. */

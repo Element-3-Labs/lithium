@@ -162,8 +162,10 @@ describe('the night drive', () => {
         expect(beat.energies![drum]).toBeGreaterThanOrEqual(0.7)
         expect(beat.powers![drum]).toBeGreaterThan(0)
         if (i) expect(at - jumps[i - 1]!.at).toBeGreaterThanOrEqual(8)
-        const near = frames.filter(({ time }) => time > at - 0.8 && time < at)
-        expect(Math.max(...near.map(({ up }) => up))).toBeGreaterThan(1.2)
+        const near = frames.filter(({ time }) => time > at - 1.15 && time < at)
+        expect(Math.max(...near.map(({ up }) => up))).toBeGreaterThan(2.5)
+        // It hangs up there until just before, then drops.
+        expect(near.filter(({ time }) => time > at - 0.7 && time < at - 0.17).every(({ up }) => up > 2.4)).toBe(true)
         for (const { up, across } of near) {
           expect(up).toBeGreaterThan(0)
           expect(across).toBe(0)
@@ -180,9 +182,29 @@ describe('the night drive', () => {
         }
       }
       // Up and down without a jolt.
-      for (const [i, car] of frames.slice(1).entries()) expect(Math.abs(car.up - frames[i]!.up)).toBeLessThan(0.35)
+      for (const [i, car] of frames.slice(1).entries()) expect(Math.abs(car.up - frames[i]!.up)).toBeLessThan(0.7)
     }
     expect(many).toBeGreaterThan(SONGS.length * 2)
+  })
+  it('lands on bass drums, never on a snare or beside a harder one', () => {
+    const kicks = Array.from({ length: 120 }, (_, i) => i / 2)
+    const beat = { bar: Infinity, kicks, powers: kicks.map((_, i) => (i % 4 === 0 ? 0.9 : i % 2 ? 1 : 0.8)), snares: kicks.map((_, i) => i % 2 === 1), energies: kicks.map(() => 1) }
+    const landings = play(beat, 'x', 55).moves.filter((move) => move.top !== undefined)
+    expect(landings.length).toBeGreaterThan(3)
+    for (const { at } of landings) expect(at % 2).toBe(0)
+  })
+  it('goes dark as the car hangs, and flares as it lands', () => {
+    const drums = driveBeat({ bar: Infinity, kicks: Array.from({ length: 80 }, (_, i) => i / 2), powers: Array(80).fill(1), energies: Array(80).fill(1) })
+    const drive = newDrive('x', 0)
+    for (let time = 0; time < 20; time += 1 / 60) {
+      driveOn(drive, drums, time)
+      const jump = drive.moves.find((move) => move.top !== undefined && move.at < time - 0.05)
+      if (!jump) continue
+      expect(driveGlow(drive, drums, jump.at - 0.05)).toBeLessThan(0.2)
+      expect(driveGlow(drive, drums, jump.at + 0.03)).toBeGreaterThan(0.8)
+      return
+    }
+    throw new Error('no jump')
   })
   it('stays on the road in quiet music', () => {
     const beat = SONGS[0]!

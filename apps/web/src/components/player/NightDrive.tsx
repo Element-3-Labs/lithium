@@ -4,6 +4,9 @@ import { no3d } from '@/lib/canDraw3d'
 import type { DriveScene } from '@/lib/driveScene'
 import { listenDrums } from '@/lib/listenDrums'
 
+/** What's drawn shows on the screen about this much later (s): it's drawn for then, so that what hits on a drum is seen with it. */
+const AHEAD = 0.03
+
 type Props = {
   /** Its road is made from it: the same one each time. */ title: string
   /** What tells one play from the next. */ song?: string | number
@@ -164,7 +167,7 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
         }
         if (!audio) beat.current = null
         const pace = !playing ? 0 : heard?.waiting ? ROLL : undefined
-        const place = heard && pace === undefined ? heard.place : own
+        const place = heard && pace === undefined ? heard.place + AHEAD : own
         const moves = draw(at(place, pace === undefined && !!heard?.jumped, pace), place, dt)
         // Stopped: nothing runs until something changes.
         if (!playing && !moves) cancelAnimationFrame(frame)

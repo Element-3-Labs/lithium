@@ -6,6 +6,8 @@ import * as THREE from 'three'
  * bright in it goes through ever smaller pictures and back, each blurred on the way: a wide, soft halo for little work.
  */
 const SIZES = 5
+/** How the pictures are kept: brighter than white, without transparency, in half the room of four such numbers. */
+export const LIGHT = { type: THREE.HalfFloatType, format: THREE.RGBFormat, internalFormat: 'R11F_G11F_B10F' } as const
 
 const VERTEX = 'varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
 const DOWN = /* glsl */ `
@@ -44,11 +46,11 @@ const SOFT = /* glsl */ `
     vec3 c = min(texture2D(from, at).rgb, vec3(4.0));
     if (wide > 0.3) {
       // A disc, its points turned by the golden angle: a lens's blur, not a smear.
-      for (int i = 1; i <= 36; i++) {
+      for (int i = 1; i <= 26; i++) {
         float a = float(i) * 2.39996;
-        c += min(texture2D(from, at + vec2(cos(a), sin(a)) * sqrt(float(i) / 36.0) * wide * dot_).rgb, vec3(4.0));
+        c += min(texture2D(from, at + vec2(cos(a), sin(a)) * sqrt(float(i) / 26.0) * wide * dot_).rgb, vec3(4.0));
       }
-      c /= 37.0;
+      c /= 27.0;
     }
     gl_FragColor = vec4(c, 1.0);
   }`
@@ -70,13 +72,13 @@ const LENS = /* glsl */ `
   }`
 
 export function driveLight(renderer: THREE.WebGLRenderer) {
-  const picture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
-  const close = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
-  const small = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })
-  const parts = Array.from({ length: SIZES }, () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }))
+  const picture = new THREE.WebGLRenderTarget(1, 1, { ...LIGHT, samples: 4 })
+  const close = new THREE.WebGLRenderTarget(1, 1, { ...LIGHT, samples: 4 })
+  const small = new THREE.WebGLRenderTarget(1, 1, { ...LIGHT, depthBuffer: false })
+  const parts = Array.from({ length: SIZES }, () => new THREE.WebGLRenderTarget(1, 1, { ...LIGHT, depthBuffer: false }))
   const pass = (fragmentShader: string, uniforms: Record<string, unknown>, add = false) =>
     new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms: Object.fromEntries(Object.entries({ from: null, dot_: new THREE.Vector2(), ...uniforms }).map(([name, value]) => [name, { value }])), depthTest: false, depthWrite: false, ...(add && { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }) })
-  const softened = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false })
+  const softened = new THREE.WebGLRenderTarget(1, 1, { ...LIGHT, depthBuffer: false })
   const half = pass(HALF, {})
   const down = pass(DOWN, { first: false })
   const up = pass(UP, { much: 1 }, true)

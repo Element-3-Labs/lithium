@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { type Car, loadCar } from './driveCar'
 import { loadCity } from './driveCity'
-import { driveLight } from './driveLight'
+import { driveLight, LIGHT } from './driveLight'
 
 /**
  * "Night drive", drawn: the road of core `drive.ts` seen from behind the car. The car stays at the origin
@@ -27,8 +27,9 @@ export type DriveScene = {
 
 /** How far one sees, and where the haze has nearly all of it. */
 const FAR = 300
-/** How many points the picture has at most, whatever the screen: the lens softens most of it anyway. What's around the car is drawn once more, as fine as the screen. */
-const MOST_POINTS = 2.1e6
+/** How many points the picture has at most, whatever the screen: the lens softens most of it anyway. What's around the car is drawn once more, as fine as the canvas, which has this many (`FINEST`) at most. */
+const MOST_POINTS = 1.3e6
+const FINEST = 3.4e6
 /** Half the road, to its lines of light. */
 const EDGE = 1.5 * LANE + 0.7
 
@@ -129,7 +130,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
 
   const lens = tv ? null : keep(driveLight(renderer))
   /** The scene upside down, for the road and the sea to mirror: smaller and smaller, the more blurred. */
-  const mirrored = tv ? null : keep(new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }))
+  const mirrored = tv ? null : keep(new THREE.WebGLRenderTarget(1, 1, { ...LIGHT, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }))
 
   // Shared by all the shaders: one object each, so that setting its value is enough.
   const shared = {
@@ -680,7 +681,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   const spray = (since: number, x: number, across: number) => {
     let count = 0
     for (let i = 0; since < SCRAPE && i < sparks.instanceMatrix.count; i++) {
-      const born = 0.5 * roll(i, 30) ** 1.6
+      const born = 0.5 * roll(i, 30) ** 2.4
       const [age, life] = [since - born, 0.22 + 0.42 * roll(i, 31)]
       if (age < 0 || age > life) continue
       // From one of the two beams under it.
@@ -827,14 +828,17 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     flying.position.y = up
     flying.rotation.x = nose
     body.rotation.z = lean
-    body.position.y = 0.012 * Math.sin(distance * 0.9) * Math.sin(distance * 0.23)
+    // Its springs give as it strikes the road: it scrapes it.
+    body.position.y = -0.1 * (scraped < SCRAPE ? Math.exp(-scraped / 0.2) : 0) + 0.012 * Math.sin(distance * 0.9) * Math.sin(distance * 0.23)
     loaded?.roll(distance)
     if (loaded) loaded.brakes.emissiveIntensity = 4 + 1 * glow + 4 * braking
     // Behind the car, and it stays nearer to the road's middle than the car goes.
     // It goes up with it too, less and later: its underside shows.
+    const since = Math.min(scraped, SCRAPE)
+    const jolt = 0.2 * Math.exp(-since / 0.13)
     rise += (up * 0.4 - rise) * (dt ? 1 - Math.exp(-dt / 0.16) : 1)
-    camera.position.set(sway * 0.62, EYE.up + rise - (scraped < SCRAPE ? 0.09 * Math.exp(-scraped / 0.12) * Math.sin(26 * scraped) : 0), EYE.behind)
-    camera.rotation.set(-0.045, 0, -lean * 0.25)
+    camera.position.set(sway * 0.62, EYE.up + rise - jolt * Math.cos(30 * since), EYE.behind)
+    camera.rotation.set(-0.045, 0, -lean * 0.25 + jolt * 0.06 * Math.sin(41 * since))
     if (!lens || !mirrored) {
       renderer.render(scene, camera)
       return changing
@@ -881,9 +885,9 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   }
 
   function size({ width, height, x, y, square }: Parameters<DriveScene['place']>[0]) {
-    // The canvas as fine as the screen; what's drawn for it, less. A TV draws straight on it.
+    // The canvas finer than what's drawn for it. A TV draws straight on it.
     const points = Math.min(tv ? 1280 / width : 1.5, devicePixelRatio, Math.sqrt(MOST_POINTS / (width * height))) * quality
-    const ratio = lens ? Math.min(devicePixelRatio, 2) : points
+    const ratio = lens ? Math.min(devicePixelRatio, 2, Math.sqrt(FINEST / (width * height))) : points
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
     renderer.setSize(width, height, false)
     const [across, down] = [Math.round(width * points), Math.round(height * points)]
