@@ -290,7 +290,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, loadCar: () =
   // Gates of light over the road.
   const [wide, high] = [2 * EDGE + 2.6, 7.6]
   row(merged([box(0.09, high, 0.09, -wide / 2, high / 2), box(0.09, high, 0.09, wide / 2, high / 2), box(wide, 0.09, 0.09, 0, high)]), lit, 48, 1, () => {}, 0)
-  row(merged([box(0.5, high, 0.02, -wide / 2, high / 2), box(0.5, high, 0.02, wide / 2, high / 2), box(wide, 0.5, 0.02, 0, high)]), paint('color = neon * 0.16 * (0.6 + 1.3 * glow);', { add: true }), 48, 1, () => {}, 0)
+  row(merged([box(1.3, high, 0.02, -wide / 2, high / 2), box(1.3, high, 0.02, wide / 2, high / 2), box(wide, 1.3, 0.02, 0, high)]), paint(`float off = 1.0 - abs(2.0 * (place.y > ${(high - 0.66).toFixed(2)} ? at.y : at.x) - 1.0); color = neon * 0.3 * off * off * step(0.5, facing.z) * (0.6 + 1.3 * glow);`, { add: true }), 48, 1, () => {}, 0)
 
   // The posts under the road's lines.
   row(box(0.05, 0.5, 0.05, 0, 0.25), litSecond, 6, 2, (_, side, to) => to.position.setX((side ? 1 : -1) * (EDGE + 0.9)))
