@@ -96,8 +96,8 @@ async function start(before) {
 const { page, player, open, items, press } = await start()
 const road = player.locator('[data-drive]')
 const pill = player.locator('[data-np="animation"]')
-/** Where every control is. */
-const controls = () => player.evaluate((el) => [...el.querySelectorAll('[data-np="previous"], [data-np="play"], [data-np="next"], [data-np="animation"], [role="slider"], h2')].map((each) => { const { x, y } = each.getBoundingClientRect(); return [Math.round(x), Math.round(y)] }))
+/** Where every control is (the title is larger there, and grows upwards). */
+const controls = () => player.evaluate((el) => [...el.querySelectorAll('[data-np="previous"], [data-np="play"], [data-np="next"], [data-np="animation"], input[type="range"]')].map((each) => { const { x, y } = each.getBoundingClientRect(); return [Math.round(x), Math.round(y)] }))
 /** The colour of the road's picture, up in the sky over the title: the middle one of its points, for the lamps and the gates which pass there not to count. */
 const sky = async () => {
   const shot = await page.screenshot({ clip: { x: 330, y: 90, width: 120, height: 60 } })

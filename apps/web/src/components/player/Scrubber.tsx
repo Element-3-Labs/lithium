@@ -109,11 +109,11 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
   return (
     <div className="relative flex h-6 items-center">
       {/* What is drawn elsewhere, up to the handle's middle, stays clear: this would pale it. */}
-      <div className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20" style={onHandle && { clipPath: `inset(0 0 0 calc(8px + (100% - 16px) * ${played}))` }}>
+      <div data-rail className="pointer-events-none absolute inset-x-0 h-1 overflow-hidden rounded-full bg-white/20" style={onHandle && { clipPath: `inset(0 0 0 calc(8px + (100% - 16px) * ${played}))` }}>
         {buffered.map((range) => (
           <div key={range.start} className="absolute inset-y-0 bg-white/35" style={{ left: `${range.start * 100}%`, width: `${(range.end - range.start) * 100}%` }} />
         ))}
-        {!onHandle && <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${played * 100}%` }} />}
+        {!onHandle && <div data-played className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${played * 100}%` }} />}
       </div>
       {tip != null && duration > 0 && (
         <span

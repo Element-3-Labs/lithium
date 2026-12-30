@@ -15,6 +15,7 @@ import { installCar } from './lib/car'
 import { connectLocalNetwork } from './lib/localNetwork'
 import { installOpenLinks } from './lib/openLink'
 import { installHome } from './lib/homeAddress'
+import '@fontsource/kaushan-script/400.css'
 import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 

@@ -198,7 +198,7 @@ export default function NowPlaying(props: NowPlayingProps) {
           {...drag}
           aria-describedby={undefined}
           className={cn('now-playing fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]',
-            props.remote && 'border-t-2 border-t-primary', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
+            props.remote && 'border-t-2 border-t-primary', drive && 'drive-player', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const target = event.currentTarget as HTMLElement
@@ -214,7 +214,7 @@ export default function NowPlaying(props: NowPlayingProps) {
             // The seekbar in the very middle: as much above as below, and the top row out of the way.
             spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
-            <div data-tauri-drag-region data-drag className={cn('flex touch-none items-center justify-between gap-2', spectrum && 'spectrum-top')}>
+            <div data-tauri-drag-region data-drag className={cn('flex touch-none items-center justify-between gap-2', spectrum && 'spectrum-top', drive && 'drive-controls drive-names')}>
               <Button variant="ghost" size="icon" aria-label="Close the player" title="Close the player (the music goes on)" data-np="close" onClick={closeNowPlaying}>
                 <ChevronDown className="size-6" />
               </Button>
@@ -228,8 +228,8 @@ export default function NowPlaying(props: NowPlayingProps) {
               <div ref={text} className={spectrum ? 'contents' : 'flex min-w-0 flex-col gap-5 short:gap-3'}>
                 <div className={spectrum ? 'flex min-h-0 min-w-0 flex-col justify-end gap-4 pb-3 short:gap-2 short:pb-1' : 'contents'}>
                 {spectrum && square}
-                <div data-drag className="min-w-0 touch-none">
-                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{title}</DialogPrimitive.Title>
+                <div data-drag className={cn('min-w-0 touch-none', drive && 'drive-names')}>
+                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{drive ? <span className="drive-title">{title}</span> : title}</DialogPrimitive.Title>
                   {props.links?.length ? (
                     <p className="mt-1 text-lg text-muted-foreground short:text-base">
                       {props.links.map((part, index) => (
@@ -259,14 +259,14 @@ export default function NowPlaying(props: NowPlayingProps) {
                     ) : (
                       <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
                     )}
-                    <div className={cn('flex justify-between', spectrum && 'absolute inset-x-0 top-full')}>
+                    <div className={cn('flex justify-between', spectrum && 'absolute inset-x-0 top-full', drive && 'drive-names drive-times')}>
                       <span>{formatDuration(position)}</span>
                       <span>{formatDuration(duration)}</span>
                     </div>
                   </div>
                 )}
                 <div className={spectrum ? 'flex min-w-0 flex-col gap-5 pt-9 pb-6 short:gap-2 short:pt-6' : 'contents'}>
-                <div className="flex items-center justify-center gap-4 md:justify-start">
+                <div className={cn('flex items-center justify-center gap-4 md:justify-start', drive && 'drive-controls')}>
                   <Button variant="ghost" size="icon" className="size-12" aria-label="Previous track" data-np="previous" disabled={!props.onPrevious} onClick={props.onPrevious}>
                     <SkipBack className="size-6 fill-current" />
                   </Button>
@@ -283,7 +283,7 @@ export default function NowPlaying(props: NowPlayingProps) {
                     <SkipForward className="size-6 fill-current" />
                   </Button>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-1 md:justify-start">
+                <div className={cn('flex flex-wrap items-center justify-center gap-1 md:justify-start', drive && 'drive-controls')}>
                   {props.actions}
                   {/* This app's timer: it would stop nothing on the other one. */}
                   {!props.remote && <SleepMenu />}
