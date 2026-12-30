@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { describe, warning } from './test-full.mjs'
+import { describe, newestRelease, warning } from './test-full.mjs'
+
+test('the open release is the one with the highest version', () => {
+  assert.equal(newestRelease(['release/0.9.9', 'release/0.9.16', '', 'release/old']), 'release/0.9.16')
+  assert.equal(newestRelease(['']), undefined)
+})
 
 const run = { status: 'completed', conclusion: 'failure', headSha: '0123456789ab', createdAt: '2026-12-28T12:00:00Z', url: 'https://x/1' }
 test('a run says how it ended, or that it goes on, or that there is none', () => {
@@ -19,4 +24,5 @@ test('a full run that fails, is too old or never ended is said; one that goes on
   assert.match(say(ended('success', '2026-12-25T12:00:00Z')), /4 days ago/)
   assert.equal(warning('ci', [ended('success', '2026-12-01T12:00:00Z')], { now }), null)
   assert.match(say(), /never ran/)
+  assert.match(warning('e2e', [], { on: 'release/1.2.0' }), /on release\/1\.2\.0/)
 })

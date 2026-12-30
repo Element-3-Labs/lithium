@@ -2,7 +2,7 @@
 // the code. A web file with no line here takes the lines of the files that import it, up to the pages;
 // past MANY of them it's shared by the whole app, and the GUARDS walk that. A file the picker can't
 // place (a new page, a new server module) runs every script: a gap here means more tests, never fewer.
-// What the guards miss, the full run on main finds (lithium-e2e-periodic): add the missing line here then.
+// What the guards miss, the full run finds (lithium-e2e-periodic): add the missing line here then.
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 
