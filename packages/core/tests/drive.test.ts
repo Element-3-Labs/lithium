@@ -162,14 +162,17 @@ describe('the night drive', () => {
         expect(beat.energies![drum]).toBeGreaterThanOrEqual(0.7)
         expect(beat.powers![drum]).toBeGreaterThan(0)
         if (i) expect(at - jumps[i - 1]!.at).toBeGreaterThanOrEqual(8)
-        const near = frames.filter(({ time }) => time > at - 1.15 && time < at)
+        const near = frames.filter(({ time }) => time > at - 0.65 && time < at)
         expect(Math.max(...near.map(({ up }) => up))).toBeGreaterThan(2.5)
         // It hangs up there until just before, then drops.
-        expect(near.filter(({ time }) => time > at - 0.7 && time < at - 0.17).every(({ up }) => up > 2.4)).toBe(true)
+        expect(near.filter(({ time }) => time > at - 0.4 && time < at - 0.17).every(({ up }) => up > 2.4)).toBe(true)
         for (const { up, across } of near) {
           expect(up).toBeGreaterThan(0)
           expect(across).toBe(0)
         }
+        // From the ramp's foot to the road: a second at most.
+        const flight = frames.filter(({ time, up }) => time > at - 2 && time < at && up > 0)
+        expect(flight.length / 60).toBeLessThan(1)
         const after = frames.find(({ time }) => time >= at)
         if (after) expect([after.up, after.landed < 0.02]).toEqual([0, true])
       }

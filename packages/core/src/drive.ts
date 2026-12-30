@@ -12,8 +12,8 @@ export const CAR = { width: 1.95, length: 5.2 }
 export const BLOCK = { width: 2.1, length: 1.1, height: 1 }
 /** A wedge the car jumps off. */
 export const RAMP = { width: 2.7, length: 6.5, height: 0.95 }
-/** How long the car is in the air (s), how much of it is its fall, and how high it hangs (m): it takes its time up there, then strikes the road. Then from one jump to the next at least (s). */
-const AIR = 1.2
+/** How long the car is in the air (s; with the ramp, a second at most), how much of it is its fall, and how high it hangs (m): it hangs up there, then strikes the road. Then from one jump to the next at least (s). */
+const AIR = 0.7
 const FALL = 0.15
 const HANG = 2.8
 const RARE = 8
