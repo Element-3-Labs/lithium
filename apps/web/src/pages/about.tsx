@@ -94,6 +94,17 @@ export default function Page() {
             Privacy policy
           </a>
         </p>
+        <p className="mt-4 text-sm text-muted-foreground">
+          The car of the player’s “Night drive” is a modified{' '}
+          <a href="https://sketchfab.com/3d-models/duke-69-low-poly-model-46fed79f600c4fc69e060991f9e3e4f9" target="_blank" rel="noopener" className={link}>
+            Duke ’69
+          </a>{' '}
+          by Daniel Zhabotinsky,{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" className={link}>
+            CC BY 4.0
+          </a>
+          .
+        </p>
       </div>
       {servers.length > 0 && (
         <section aria-labelledby="about-servers" className="rounded-xl bg-surface p-6 sm:p-8">

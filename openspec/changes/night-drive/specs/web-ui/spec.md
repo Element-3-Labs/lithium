@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Night drive in the full-screen player
-The full-screen music player's animation choice SHALL offer "Night drive": behind the whole player, a car seen from behind on an endless road of three lanes, which goes away in the middle of the cover's square; the names, the seekbar and the controls SHALL stay where they are with "Covers", and readable. The road SHALL be made as the song plays, turn softly, with the camera staying behind the car, and be the same each time a song is played from its start. It SHALL always follow the music, with no option of its own: the car SHALL be halfway between two lanes exactly on a drum, leaving a lane where a block stands, which it SHALL never touch; blocks SHALL be seen coming, and one lane at least SHALL always be free. It SHALL answer the song's hardest drums, 0.6 s apart at least; the others SHALL only light the neon faintly. Its speed SHALL follow the song's tempo and how strong the song is there. Without known drums (another device's music, a break), it SHALL cruise on an empty road, changing lane now and then. Its colours SHALL be the album's, a red or green one included, and shades of Lithium's orange without any, without a cover, or with the artwork's colours turned off. It SHALL stop with the song, and be a still picture under reduced motion. Where 3D can't be drawn, the choice SHALL NOT be listed, and covers SHALL show if it was chosen. No more than three strong changes of light a second SHALL show.
+The full-screen music player's animation choice SHALL offer "Night drive": behind the whole player, a car seen from behind on an endless road of three lanes, which goes away in the middle of the cover's square; the names, the seekbar and the controls SHALL stay where they are with "Covers", and readable. The road SHALL be made as the song plays, turn softly, with the camera staying behind the car, and be the same each time a song is played from its start. It SHALL always follow the music, with no option of its own: the car SHALL be halfway between two lanes exactly on a drum, leaving a lane where a block stands, which it SHALL never touch; blocks SHALL be seen coming, and one lane at least SHALL always be free. It SHALL answer the song's hardest drums, 0.6 s apart at least; the others SHALL only light the neon faintly. Its speed SHALL follow the song: slow where it's calm, quick where its drums are many and it's strong, never changing at once. From one song to the next it SHALL be the same road: the car slows down, the colours turn gradually into the next song's, and the car goes on at that song's pace. Without known drums (another device's music, a break), it SHALL cruise on an empty road, changing lane now and then. Its colours SHALL be the album's, a red or green one included, and shades of Lithium's orange without any, without a cover, or with the artwork's colours turned off. It SHALL come to a stop with the song, and be a still picture under reduced motion. Where 3D can't be drawn, the choice SHALL NOT be listed, and covers SHALL show if it was chosen. No more than three strong changes of light a second SHALL show.
 
 #### Scenario: On the beat
 - **WHEN** a song with clear drums plays with "Night drive"
@@ -9,7 +9,11 @@ The full-screen music player's animation choice SHALL offer "Night drive": behin
 
 #### Scenario: Paused
 - **WHEN** the song is paused
-- **THEN** the picture stays as it is, and nothing is drawn any more
+- **THEN** the car slows down to a stop, then nothing is drawn any more
+
+#### Scenario: The next song
+- **WHEN** another song begins, at the end of one or by choice
+- **THEN** the road goes on without starting again: the car slows down, the colours change gradually, then it takes the new song's pace
 
 #### Scenario: An album without colour
 - **WHEN** a song whose cover is black and white plays
@@ -17,7 +21,7 @@ The full-screen music player's animation choice SHALL offer "Night drive": behin
 
 #### Scenario: Another place in the song
 - **WHEN** someone moves the seekbar
-- **THEN** the road fades in at that place, and the car follows the drums from there
+- **THEN** the car goes on from where it is, the blocks there sink and others rise, and it follows the drums from there
 
 #### Scenario: No 3D
 - **WHEN** the browser can't draw 3D and "Night drive" was chosen before

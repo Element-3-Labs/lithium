@@ -1,6 +1,6 @@
 // “Night drive” in the full-screen player: a car on an endless road behind the whole player, which changes
-// lane on the drums (that it never touches a block is core's drive.test.ts). It goes on with the song, stops with
-// it, starts afresh where one seeks, takes the album's colours, and is still under reduced motion. The controls
+// lane on the drums (that it never touches a block is core's drive.test.ts). It goes on with the song, comes to a
+// stop with it, goes on from one song to the next without starting again, takes the album's colours, and is still under reduced motion. The controls
 // stay where they are with the covers. Without 3D, the covers show and the choice isn't there.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/night-drive.mjs
 // The server has an `alex` owner account and a Music library with 2 songs or more.
@@ -96,14 +96,15 @@ const road = player.locator('[data-drive]')
 const pill = player.locator('[data-np="animation"]')
 /** Where every control is. */
 const controls = () => player.evaluate((el) => [...el.querySelectorAll('[data-np="previous"], [data-np="play"], [data-np="next"], [data-np="animation"], [role="slider"], h2')].map((each) => { const { x, y } = each.getBoundingClientRect(); return [Math.round(x), Math.round(y)] }))
-/** The mean colour of the road's picture, up in the sky over the title. */
+/** The colour of the road's picture, up in the sky over the title: the middle one of its points, for the lamps and the gates which pass there not to count. */
 const sky = async () => {
   const shot = await page.screenshot({ clip: { x: 330, y: 90, width: 120, height: 60 } })
   return page.evaluate(async (data) => {
     const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
-    const pen = new OffscreenCanvas(1, 1).getContext('2d')
-    pen.drawImage(picture, 0, 0, 1, 1)
-    return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3)
+    const pen = new OffscreenCanvas(picture.width, picture.height).getContext('2d')
+    pen.drawImage(picture, 0, 0)
+    const points = pen.getImageData(0, 0, picture.width, picture.height).data
+    return [0, 1, 2].map((channel) => points.filter((_, i) => i % 4 === channel).sort()[points.length / 8])
   }, shot.toString('base64'))
 }
 
@@ -159,23 +160,34 @@ await page.evaluate(() => void ([...document.querySelectorAll('audio')].find((au
 await page.waitForTimeout(1500)
 onDrums(await watch(4), 3)
 
-step('paused: it stops')
+step('the next song: the same road goes on, and its colours turn into those of a cover without colour, little by little')
+await road.locator('canvas').evaluate((canvas) => void (canvas.dataset.same = ''))
+await press('Next track')
+const seen = [await sky()]
+for (const until = Date.now() + 6000; Date.now() < until; ) (await page.waitForTimeout(100), seen.push(await sky()))
+await player.getByRole('heading', { name: items[1].item.title }).waitFor()
+const [red, , blue] = seen.at(-1)
+check(red > blue * 1.3, `the sky isn’t orange: ${red}, ${blue}`)
+check((await road.locator('canvas[data-same]').count()) === 1, 'the road was drawn afresh for the next song')
+/** From the blue (0) to the orange (1). */
+const warm = seen.map(([r, g, b]) => (r - b) / (r + g + b))
+const between = warm.map((each) => (each - warm[0]) / (warm.at(-1) - warm[0])).filter((part) => part > 0.15 && part < 0.85)
+check(between.length >= 4, `the colours changed at once: ${warm.map((each) => each.toFixed(2))}`)
+await page.screenshot({ path: join(out, 'night-drive-orange.png') })
+
+step('paused: it slows down to a stop')
 await press(/^Pause/)
 await player.locator('[data-drive="still"]').waitFor()
 /** The road where nothing is over it: the controls' clock goes on. */
 const picture = () => page.screenshot({ clip: { x: 40, y: 120, width: 440, height: 440 } }).then((shot) => shot.toString('base64'))
-await page.waitForTimeout(700)
+// Not a moment later: it brakes.
+const braking = await picture()
+await page.waitForTimeout(300)
+check(braking !== (await picture()), 'the car stopped dead')
+await page.waitForTimeout(6000)
 const still = await picture()
 await page.waitForTimeout(500)
 check(still === (await picture()), 'the road moves while the song is paused')
-
-step('the next song, of a cover without colour: in shades of orange')
-await press('Next track')
-await player.getByRole('heading', { name: items[1].item.title }).waitFor()
-await page.waitForTimeout(1500)
-const [red, , blue] = await sky()
-check(red > blue * 1.3, `the sky isn’t orange: ${red}, ${blue}`)
-await page.screenshot({ path: join(out, 'night-drive-orange.png') })
 
 step('reduced motion: a still picture while it plays')
 await page.emulateMedia({ reducedMotion: 'reduce' })

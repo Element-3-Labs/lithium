@@ -15,6 +15,6 @@ The player's animations stay in the cover's square, or on one line. A road that 
 - `tv-apps`: the Apple TV's choice doesn't list it yet
 
 ## Impact
-- `packages/core/src/drive.ts` (the road, shared), web `player/NightDrive.tsx`, `lib/driveScene.ts`; a new dependency, three.js, loaded when the animation is chosen
+- `packages/core/src/drive.ts` (the road, shared), web `player/NightDrive.tsx`, `lib/driveScene.ts`, `lib/driveLight.ts`; a new dependency, three.js, loaded when the animation is chosen
 - Builds on `spectrum-player` and `caged-logo`
 - No server work: the drums are those the caged logo already reads on the device

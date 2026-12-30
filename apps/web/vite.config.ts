@@ -20,6 +20,8 @@ const commit = (() => {
 })()
 
 export default defineConfig(({ mode }) => ({
+  // The car of “Night drive”.
+  assetsInclude: ['**/*.glb'],
   plugins: [react(), tailwindcss()],
   define: { __APP_VERSION__: JSON.stringify(version), __APP_COMMIT__: JSON.stringify(commit), __APP_BUILT__: JSON.stringify(new Date().toISOString()) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

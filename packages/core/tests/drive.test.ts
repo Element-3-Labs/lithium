@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Beat } from '../src/beat'
-import { BLOCK, type Block, CAR, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, roadBend, SLOWEST } from '../src/drive'
+import { BLOCK, type Block, CAR, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, roadBend, ROLL, SLOWEST } from '../src/drive'
 
 /** The same numbers at each run. */
 function random(seed: number) {
@@ -57,11 +57,11 @@ describe('the night drive', () => {
       for (const { at } of on) expect(drums.has(at)).toBe(true)
       for (const [i, { at }] of on.slice(1).entries()) expect(at - on[i]!.at).toBeGreaterThan(0.59)
     }
-    const drums = driveBeat({ bar: Infinity, kicks: [2, 3, 4] })
+    const drums = driveBeat({ bar: Infinity, kicks: [2, 4, 6] })
     const drive = newDrive('x', 0)
     driveOn(drive, drums, 0)
     expect(Math.abs(driveAt(drive, 2).x)).toBeCloseTo(LANE / 2)
-    expect(Math.abs(driveAt(drive, 3).x)).toBeCloseTo(LANE / 2)
+    expect(Math.abs(driveAt(drive, 4).x)).toBeCloseTo(LANE / 2)
   })
   it('always goes on, without a jump, within its speeds', () => {
     for (const beat of [...SONGS.slice(0, 10), null]) {
@@ -71,13 +71,83 @@ describe('the night drive', () => {
         expect(gone).toBeGreaterThan(SLOWEST - 0.1)
         expect(gone).toBeLessThan(FASTEST + 0.1)
         expect(Math.abs(car.x - frames[i]!.x)).toBeLessThan(0.25)
+        // Nor does it speed up or brake at once.
+        expect(Math.abs(car.speed - frames[i]!.speed)).toBeLessThan(0.6)
       }
     }
+  })
+  it('goes from a song to the next, to a stop and on again without a jump, slowing down between two songs', () => {
+    const [first, second] = [driveBeat({ bar: Infinity, kicks: Array.from({ length: 400 }, (_, i) => i / 4), energies: Array(400).fill(1) }), driveBeat(SONGS[1]!)]
+    let drive = newDrive('one', 0)
+    for (let time = 0; time < 20.2; time += 1 / 60) driveOn(drive, first, time)
+    /** Goes on with another road from `was`, for `long` s; its speeds. */
+    const on = (was: number, beat: typeof first | null, next: boolean, long: number, pace?: number) => {
+      const before = driveAt(drive, was)
+      drive = newDrive('two', 0, { drive, time: was }, next)
+      const speeds: number[] = []
+      for (let time = 0; time < long; time += 1 / 60) {
+        driveOn(drive, beat, time, pace)
+        speeds.push(driveAt(drive, time).speed)
+      }
+      expect(speeds[0]).toBeCloseTo(before.speed)
+      expect(driveAt(drive, 0).distance).toBeGreaterThanOrEqual(0)
+      for (const [i, speed] of speeds.slice(1).entries()) expect(Math.abs(speed - speeds[i]!)).toBeLessThan(1)
+      return speeds
+    }
+    const quick = driveAt(drive, 20).speed
+    expect(quick).toBeGreaterThan(40)
+    expect(Math.min(...on(20, first, true, 12))).toBeLessThan(quick / 2)
+    expect(driveAt(drive, 11.9).speed).toBeGreaterThan(40)
+    // The song loads: it rolls, on an empty road.
+    expect(on(11.9, null, false, 10, ROLL).at(-1)).toBeCloseTo(ROLL, 0)
+    expect(drive.blocks).toEqual([])
+    expect(on(9.9, second, true, 5).at(-1)).toBeGreaterThan(ROLL)
+    expect(on(4.9, null, false, 6, 0).at(-1)).toBe(0)
+  })
+  it('stays on its road when another begins in the middle of a lane change', () => {
+    const drums = driveBeat({ bar: Infinity, kicks: [2, 4, 6, 8, 10, 12] })
+    const drive = newDrive('x', 0)
+    driveOn(drive, drums, 0)
+    const move = drive.moves[0]!
+    expect(newDrive('y', 0, { drive, time: 0 }).lane).toBe(0)
+    expect(newDrive('y', 0, { drive, time: move.at }).lane).toBe(move.to)
   })
   it('leaves a lane free everywhere', () => {
     for (const beat of SONGS) {
       const { blocks } = play(beat)
       for (const { distance } of blocks) expect(new Set(blocks.filter((other) => Math.abs(other.distance - distance) < CAR.length).map(({ lane }) => lane)).size).toBeLessThan(3)
+    }
+  })
+  it('goes slowly in calm music, and quickly in nervous music', () => {
+    const speed = (every: number, energy: number) => {
+      const kicks = Array.from({ length: Math.floor(60 / every) }, (_, i) => i * every)
+      const { frames } = play({ bar: Infinity, kicks, energies: kicks.map(() => energy) }, 'x', 40)
+      return frames.at(-1)!.speed
+    }
+    const [ballad, pop, metal] = [speed(0.95, 0.6), speed(0.5, 0.8), speed(0.22, 1)]
+    expect(ballad).toBeLessThan(18)
+    expect(pop).toBeGreaterThan(ballad * 1.4)
+    expect(metal).toBeGreaterThan(pop * 1.6)
+    // The same song, in a quiet part then in its main one.
+    expect(speed(0.4, 1)).toBeGreaterThan(speed(0.4, 0) * 1.3)
+  })
+  it('slows down in a break without drums', () => {
+    const kicks = Array.from({ length: 200 }, (_, i) => i * 0.25).filter((at) => at < 20 || at > 40)
+    const { frames } = play({ bar: Infinity, kicks }, 'x', 45)
+    const at = (time: number) => frames.find((car) => car.time >= time)!.speed
+    expect(at(32)).toBeLessThan(at(15) / 2)
+  })
+  it('shows its blocks from far away when the whole song is known', () => {
+    const beat = driveBeat(SONGS[1]!)
+    const drive = newDrive('x', 0)
+    const seen = new Set<Block>()
+    for (let time = 0; time < 50; time += 1 / 60) {
+      driveOn(drive, beat, time)
+      const { distance } = driveAt(drive, time)
+      for (const block of drive.blocks) {
+        if (time > 0.1 && !seen.has(block)) expect(block.distance - distance).toBeGreaterThan(180)
+        seen.add(block)
+      }
     }
   })
   it('is the same for the same song', () => {
@@ -92,7 +162,7 @@ describe('the night drive', () => {
   })
   it('takes the drums as soon as they are known, without a jump', () => {
     const drive = newDrive('x', 0)
-    const beat = driveBeat({ bar: Infinity, kicks: Array.from({ length: 40 }, (_, i) => i / 2) })
+    const beat = driveBeat({ bar: Infinity, kicks: Array.from({ length: 80 }, (_, i) => i / 2) })
     let before = 0
     for (let time = 0; time < 10; time += 1 / 60) {
       driveOn(drive, time < 1 ? null : beat, time)
@@ -117,7 +187,7 @@ describe('the night drive', () => {
     for (let time = 0; time < 20; time += 1 / 60) {
       driveOn(drive, beat, time)
       const glow = driveGlow(drive, beat, time)
-      if (glow > 0.5 && before <= 0.5) lit.push(time)
+      if (glow > 0.35 && before <= 0.35) lit.push(time)
       before = glow
     }
     expect(lit.length).toBeGreaterThan(10)

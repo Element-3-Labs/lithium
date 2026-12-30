@@ -23,6 +23,10 @@ export function listenDrums(audio: HTMLMediaElement) {
   let place = audio.currentTime
   let said = place
   let jumped = false
+  /** How far this clock is behind the song, smoothed: it catches up by going a little faster, never by a step. */
+  let behind = 0
+  /** Since when the element says the same place: it loads, or it's only slow to say. */
+  let same = audio.paused || audio.readyState < 3 ? 1 : 0
   /** Which clock the drums are on: the song's (also while it's being read), or the page's. */
   let own = true
   const afresh = () => {
@@ -31,17 +35,30 @@ export function listenDrums(audio: HTMLMediaElement) {
   }
   audio.addEventListener('seeking', afresh)
   return {
-    /** The drums known, the time on their clock, and whether that jumped since the last frame. */
+    /** The drums known, the time on their clock, whether that jumped since the last frame, and whether the song isn't going: it loads. */
     at(now: number, dt: number) {
       const heard = audio.currentTime
-      place += dt
-      if (heard !== said) place = Math.abs(heard - place) > 0.1 ? heard : place + (heard - place) * 0.1
+      if (heard !== said) {
+        same = 0
+        const off = heard - place
+        if (Math.abs(off) > 0.25) {
+          place = heard
+          behind = 0
+          jumped = true
+        } else behind += (off - behind) * 0.15
+      } else same += dt
+      // It waits with a song that hasn't started, or that stopped to load.
+      if (same < 0.4) {
+        const caught = Math.max(-0.08, Math.min(0.08, behind * 2)) * dt
+        place += dt + caught
+        behind -= caught
+      }
       said = heard
       const level = drums === null ? hearing?.level() : null
       if (level != null) finder.hear(level, now)
       const was = own
       own = drums !== null
-      const result = { beat: drums ?? finder.beat(), place: own ? place : now, jumped: jumped || own !== was }
+      const result = { beat: drums ?? finder.beat(), place: own ? place : now, jumped: jumped || own !== was, waiting: same >= 0.4 }
       jumped = false
       return result
     },

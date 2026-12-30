@@ -2,3 +2,7 @@ Lithium
 Copyright 2026 Olivier Bossel
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The car of the player's "Night drive" (apps/web/src/assets/night-drive/car.glb) is a modified copy of
+"Duke '69 - Low Poly Model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky), licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). See the README.md beside it.
