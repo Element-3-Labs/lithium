@@ -73,6 +73,26 @@ const player = page.getByRole('dialog')
 await player.waitFor({ timeout: 15000 })
 // Opened with the song it starts, it still slides up from the bottom.
 if ((await player.evaluate((el) => getComputedStyle(el).animationName)) !== 'sheet-in') throw new Error('the full player didn’t slide in from the bottom')
+
+step('the cover’s options hide until the player is tapped, and again a while after')
+const options = player.locator('[data-np="animation"], label:has([data-np="membrane"])')
+const optionsAre = (opacity) => page.waitForFunction((opacity) => {
+  const all = [...document.querySelectorAll('[role="dialog"] [data-np="animation"], [role="dialog"] label:has([data-np="membrane"])')]
+  return all.length === 2 && all.every((each) => getComputedStyle(each).opacity === opacity)
+}, opacity, { timeout: 7000 })
+await player.evaluate((el) => Promise.all(el.getAnimations().map((each) => each.finished)))
+await optionsAre('0')
+const corner = await center(options.last())
+const reacts = () => player.locator('[data-np="membrane"]').getAttribute('aria-checked')
+const was = await reacts()
+// On the switch itself: hidden, it's only shown.
+await page.touchscreen.tap(corner.x, corner.y)
+await optionsAre('1')
+if ((await reacts()) !== was) throw new Error('a hidden switch was pressed')
+await page.touchscreen.tap(corner.x, corner.y)
+if ((await reacts()) === was) throw new Error('the switch, shown, doesn’t answer a tap')
+await page.touchscreen.tap(corner.x, corner.y)
+await optionsAre('0')
 await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
 // The fixture's songs last 12 s: paused, none ends mid-test (a new song plays, so again after each).
 const pause = async () => {

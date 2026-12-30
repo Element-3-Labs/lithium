@@ -24,13 +24,15 @@ type Props = {
 const HANDLE = 8
 /** The room around the line, for its halo. */
 const AROUND = 40
+/** How far out of an upright phone's screen it turns back: its halo and its strands with it. */
+const OUT = 56
 /** The halo: ever wider and fainter strokes, no blur (WebKit and TVs redraw one too slowly). */
 const HALO = Array.from({ length: 16 }, (_, i) => [64 - 3.7 * i, 0.004 + 0.05 * (i / 15) ** 1.6] as const)
 
 /**
  * The seekbar of the full player's "Audio spectrum": its line goes on past its left end to the screen's
- * edge, where it bends with the music (core `spectrum.ts`). On an upright phone it crosses the
- * screen above, then turns into the bar. One canvas draws it, and the bar's played part, in the accent. Only
+ * edge, where it bends with the music (core `spectrum.ts`). On an upright phone it leaves the screen
+ * there and comes back in above. One canvas draws it, and the bar's played part, in the accent. Only
  * the seekbar answers to anything. Frames run only while something moves; under reduced motion it's a still, straight line.
  */
 export default function SpectrumLine({ position, duration, buffered, onSeek, playing, audio, song, room, taken }: Props) {
@@ -64,9 +66,10 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
       const square = taken ? undefined : room.current?.getBoundingClientRect()
       const middle = line.top + line.height / 2
       const above = square && square.bottom <= line.top
-      const high = !square ? 0 : above ? Math.min(square.height - 80, 200) : Math.min(box.height * 0.28, 220)
-      // The choices are at the square's bottom: the line passes over them.
-      const top = above ? square.bottom - 64 - high - AROUND : middle - high - AROUND
+      // Over the names, in the middle of what's left up to the screen's top; it rises no higher than its room.
+      const over = above ? (box.top + square.bottom) / 2 : middle
+      const high = !square ? 0 : above ? Math.max(0, Math.min(over - square.top, 200)) : Math.min(box.height * 0.28, 220)
+      const top = over - high - AROUND
       size = { width: above ? box.width : Math.min(box.width, line.right - box.left + AROUND), height: middle + AROUND - top }
       element.style.left = `${box.left - line.left}px`
       element.style.top = `${top - line.top}px`
@@ -77,7 +80,7 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
       element.height = Math.round(size.height * sharp)
       pen.setTransform(sharp, 0, 0, sharp, 0, 0)
       const join = line.left - box.left
-      way = { y: middle - top, start: above ? size.width : square ? 0 : join, join, handle: join, high, over: above ? { top: AROUND + high, left: Math.max(4, join - 12), round: 12 } : undefined }
+      way = { y: middle - top, start: above ? size.width : square ? 0 : join, join, handle: join, high, over: above ? { top: AROUND + high, left: -OUT } : undefined }
     }
 
     const trace = (points: number[], width: number, alpha: number, paint?: string) => {

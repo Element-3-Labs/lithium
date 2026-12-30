@@ -94,21 +94,15 @@ describe('linePoints', () => {
     expect(Math.max(...bar.map((y) => Math.abs(y - 400)))).toBeLessThanOrEqual(11)
     expect(points.slice(-2)).toEqual([800, 400])
   })
-  it('crosses an upright phone, then turns down into the seekbar without a gap', () => {
-    const points = linePoints({ y: 400, start: 390, join: 20, handle: 120, high: 90, over: { top: 200, left: 8, round: 12 } }, full, null)
-    expect(points.slice(0, 2)).toEqual([390, 110])
-    expect(points.slice(-2)).toEqual([120, 400])
-    expect(Math.min(...xs(points))).toBeGreaterThanOrEqual(7.99)
-    const [x, y] = [xs(points), ys(points)]
-    // Steep where it rises, never cut; on the turn and the bar, point after point.
-    for (let i = 1; i < x.length; i++) if (y[i]! > 201) expect(Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!)).toBeLessThan(7)
-  })
-  it('keeps the current in one piece around the corners, and off the title', () => {
+  it('crosses an upright phone, leaves it, and comes back as the seekbar: nothing between them on the screen', () => {
     for (let time = 0; time < 5; time += 0.13) {
-      const points = linePoints({ y: 400, start: 390, join: 20, handle: 300, high: 0, over: { top: 200, left: 8, round: 12 } }, { ...full, time }, { seed: 2, push: 1.6 })
+      const points = linePoints({ y: 400, start: 390, join: 20, handle: 120, high: 90, over: { top: 200, left: -56 } }, { ...full, time }, { seed: 2, push: 1.6 })
       const [x, y] = [xs(points), ys(points)]
-      for (let i = 1; i < x.length; i++) expect(Math.hypot(x[i]! - x[i - 1]!, y[i]! - y[i - 1]!)).toBeLessThan(9)
-      x.forEach((at, i) => y[i]! > 225 && y[i]! < 380 && expect(at).toBeLessThan(15))
+      expect(x[0]).toBe(390)
+      expect(points.slice(-2)).toEqual([120, 400])
+      // Its halo is 32 px to each side.
+      x.forEach((at, i) => i && Math.abs(y[i]! - y[i - 1]!) > 100 && expect(Math.max(at, x[i - 1]!)).toBeLessThan(-32))
+      expect(y.filter((at) => at > 220 && at < 380)).toEqual([])
     }
   })
   it('with nothing before the seekbar (the lyrics are there), starts steady on it', () => {

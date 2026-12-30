@@ -8,6 +8,7 @@ import { ServerImg } from '@/lib/image'
 import { listenDrums } from '@/lib/listenDrums'
 import { membrane } from '@/lib/membrane'
 import { api } from '@/lib/servers'
+import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
 /** The app's own colours, which music without a cover plays in when the logo is Lithium's (styles.css's initial ones). */
@@ -86,9 +87,38 @@ export function CagedMark({ start, server, playing, position, audio, onReady }: 
     <div ref={screen} data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="absolute inset-0">
       <div ref={mover} data-mark="" className={cn('absolute top-0 left-0', playing && 'will-change-transform')} style={{ width: `${size.across * 100}%`, height: `${size.down * 100}%` }}>
         {own ? <ServerImg server={server} src={own.url} alt="" draggable={false} onFail={() => setBroken(own.url)} className="relative size-full object-fill" /> : logo !== undefined && <img src={mark} alt="" draggable={false} className="relative size-full object-fill" />}
+        {/* A TV is too slow for as many layers. */}
+        {playing && audio && !isTv() && (
+          <div className="mark-trail">
+            {Array.from({ length: 14 }, (_, n) => <i key={n} />)}
+          </div>
+        )}
       </div>
     </div>
   )
+}
+
+/** How long a camera would have let light in (s), the longest trail (px), and from how long on there's one: shorter, it wouldn't show. */
+const SHUTTER = { open: 0.024, most: 40, least: 3 }
+/**
+ * Blurs the mark along the way it has just come (`dx`, `dy`: px a second), as on a film: its copies, spread
+ * over that way, add up to their mean (`.mark-trail`). Nothing is blurred by a filter, too slow at every frame. Slow, it's the mark alone.
+ */
+function smear(mover: HTMLElement | null, dx: number, dy: number) {
+  const trail = mover?.querySelector<HTMLElement>('.mark-trail')
+  const picture = mover?.querySelector('img')
+  if (!trail || !picture) return
+  const long = Math.hypot(dx, dy) * SHUTTER.open
+  const on = long >= SHUTTER.least && picture.complete
+  mover!.toggleAttribute('data-quick', on)
+  if (!on) return
+  const reach = SHUTTER.open * Math.min(1, SHUTTER.most / long)
+  const image = `url("${picture.currentSrc}")`
+  if (trail.dataset.of !== image) {
+    trail.dataset.of = image
+    for (const copy of trail.children) (copy as HTMLElement).style.backgroundImage = image
+  }
+  ;[...trail.children].forEach((copy, i, all) => ((copy as HTMLElement).style.transform = `translate(${(-dx * reach * i) / (all.length - 1)}px, ${(-dy * reach * i) / (all.length - 1)}px)`))
 }
 
 /**
@@ -123,10 +153,13 @@ function useCage(screen: RefObject<HTMLElement | null>, mover: RefObject<HTMLEle
         const before = cage.current!
         const then = (cage.current = stepCage(jumped ? { ...before, from: -1 } : before, beat, place, dt))
         draw(then)
+        const box = screen.current
+        if (box && dt) smear(mover.current, ((then.x - before.x) * (1 - across) * box.clientWidth) / 2 / dt, ((then.y - before.y) * (1 - down) * box.clientHeight) / 2 / dt)
         if (screen.current && then.hits > before.hits) hit(screen.current, then, { across, down })
       })
       halt = () => {
         cancelAnimationFrame(frame)
+        smear(mover.current, 0, 0)
         drums?.stop()
       }
     }

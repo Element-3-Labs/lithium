@@ -317,6 +317,14 @@ html.tv .glow { animation: none; }
 .smoke-in { animation: smoke-fade 500ms ease; }
 .smoke-out { opacity: 0; animation: smoke-fade 500ms ease reverse; }
 @keyframes smoke-fade { from { opacity: 0; } to { opacity: 1; } }
+/* The caged logo's motion blur (NoCover.tsx): copies along its way, each a fourteenth of it, added up, over a little of the logo itself: it stays readable. Without `plus-lighter`, none. */
+.mark-trail { display: none; }
+@supports (mix-blend-mode: plus-lighter) {
+  .mark-trail { position: absolute; inset: 0; display: block; isolation: isolate; visibility: hidden; }
+  .mark-trail > i { position: absolute; inset: 0; opacity: calc(1 / 14); mix-blend-mode: plus-lighter; background: 0 0 / 100% 100% no-repeat; }
+  [data-quick] > .mark-trail { visibility: visible; }
+  [data-quick] > img { opacity: 0.4; }
+}
 /* Paused with the song (`!important`: over each one's `animation`). */
 [data-smoke='still'] > * { animation-play-state: paused !important; }
 
@@ -407,13 +415,18 @@ html.tv .glow { animation: none; }
 /*
  * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is
  * above and below it (what doesn't fit below scrolls; the bar doesn't move for it). `room` is the cover's square, which the line passes:
- * beside the names on a wide screen, over them on an upright phone.
+ * beside the names on a wide screen, over them on an upright phone, where the bar isn't in the middle but low.
  */
 .spectrum-page { height: 100%; padding-block: calc(4.75rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
 .spectrum-top { position: absolute; z-index: 1; top: calc(0.75rem + env(safe-area-inset-top)); left: 0; right: 0; padding-inline: inherit; }
 :root.mac-app .spectrum-top { top: 2.5rem; }
 .spectrum-grid { position: relative; display: grid; min-height: 0; flex: 1; grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr); }
 .spectrum-room { position: relative; width: 100%; min-height: 0; flex: 1; }
+/* An upright phone: all of it at the bottom, under the thumb; the line has the rest. What opens below pushes it up, as far as the names allow. */
+@media (max-width: 47.99rem) and (orientation: portrait) {
+  .spectrum-page { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+  .spectrum-grid { grid-template-rows: minmax(min-content, 1fr) auto minmax(0, max-content); }
+}
 @media (min-width: 48rem), (orientation: landscape) and (max-height: 32rem) {
   .spectrum-grid { padding-left: calc(50% + 1.5rem); }
   .spectrum-room { position: absolute; top: 50%; left: calc(25% - 0.75rem); width: calc(50% - 1.5rem); max-width: min(36rem, 72dvh); aspect-ratio: 1; flex: none; transform: translate(-50%, -50%); }

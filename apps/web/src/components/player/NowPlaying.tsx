@@ -77,6 +77,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   useHoldDownToClose(open)
   const strip = useRef<HTMLDivElement>(null)
   const drag = useDrag(sheet, strip, props)
+  const [tapped, onTap] = useTapped()
   // The covers either side in the queue, slid in by a sideways drag.
   const live = queue.use()
   // The one the song came with: a change of both is drawn at once.
@@ -198,6 +199,8 @@ export default function NowPlaying(props: NowPlayingProps) {
         <DialogPrimitive.Content
           ref={sheet}
           {...drag}
+          onClick={onTap}
+          data-tapped={tapped || undefined}
           aria-describedby={undefined}
           style={drive ? ({ '--drive': driving.neon } as CSSProperties) : undefined}
           className={cn('now-playing fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]',
@@ -436,14 +439,14 @@ function Membrane({ audio, playing, children }: { audio: HTMLMediaElement | null
 
 /** The cover's square, kept by whatever takes its place. */
 const SQUARE = 'relative mx-auto aspect-square w-full max-w-[min(100%,28rem,48dvh)] md:max-w-[min(100%,36rem,72dvh)] short:max-w-[min(100%,calc(100dvh-5.5rem-env(safe-area-inset-bottom)))]'
-/** A pill over the cover's bottom corner: shown on hover or focus (always on a touch screen), and while its menu is open. */
-const PILL = 'absolute bottom-3 flex cursor-pointer items-center gap-2 rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition-opacity duration-200 group-hover/cover:opacity-100 focus-within:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100'
+/** A pill over the cover's bottom corner: shown on hover or focus, and while its menu is open. On a touch screen, for a while after a tap anywhere in the player (`useTapped`): hidden, it takes none. Always on a TV. */
+const PILL = 'absolute bottom-3 flex cursor-pointer items-center gap-2 rounded-full bg-black/55 text-white opacity-0 backdrop-blur transition-opacity duration-200 group-hover/cover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100 focus-visible:opacity-100 has-[:focus-visible]:opacity-100 data-[state=open]:opacity-100 in-data-tapped:opacity-100 [@media(hover:none)]:not-in-data-tapped:not-in-[.tv]:pointer-events-none [@media(hover:none)]:in-[.tv]:opacity-100'
 
 /** An animation was just picked: its menu, drawn anew with what it chose, takes the focus back. */
 let picked = false
 
 /** What shows in the cover's square, chosen at its bottom left. */
-function AnimationMenu({ always }: { /** Shown without hover or focus. */ always?: boolean }) {
+function AnimationMenu({ always }: { /** Shown without hover or focus, but on a touch screen. */ always?: boolean }) {
   const button = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (picked) button.current?.focus()
@@ -452,7 +455,7 @@ function AnimationMenu({ always }: { /** Shown without hover or focus. */ always
   const label = COVER_ANIMATIONS.find((a) => a.id === (canDraw(chosen) ? chosen : 'covers'))!.label
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm', always && 'opacity-100')}>
+      <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm', always && '[@media(hover:hover)]:opacity-100')}>
         {label}
         <ChevronUp className="size-4" aria-hidden />
       </DropdownMenuTrigger>
@@ -473,7 +476,7 @@ function AnimationMenu({ always }: { /** Shown without hover or focus. */ always
   )
 }
 
-/** The option of what shows ("React to the music", "Glow"), at the cover's bottom right: shown on hover or focus (always on a touch screen). */
+/** The option of what shows ("React to the music", "Glow"), at the cover's bottom right. */
 function OptionSwitch({ name, label, icon: Icon, on, onChange }: { name: string; label: string; icon: LucideIcon; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <label className={cn(PILL, 'right-3 py-1.5 pr-1.5 pl-2.5')} title={label}>
@@ -590,6 +593,18 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
       if (event.timeStamp - ended.current < 400 && (event.target as Element).closest('[data-drag]')) (event.preventDefault(), event.stopPropagation())
     },
   }
+}
+
+/** Whether the player was tapped in the last 4 seconds. On the click, a tap's last event: what it shows isn't what it presses. */
+function useTapped(): [boolean, () => void] {
+  const [tapped, setTapped] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  return [tapped, () => {
+    clearTimeout(timer.current)
+    setTapped(true)
+    timer.current = setTimeout(() => setTapped(false), 4000)
+  }]
 }
 
 /** Brings the details into view as they open, clear of the screen's bottom edge (their scroll margin; stable, so not again on every render). */

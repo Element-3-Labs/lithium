@@ -253,13 +253,29 @@ async function screens() {
     check((await reach(app, 20)) > 20, 'the line doesn’t bend')
     await app.page.waitForTimeout(800)
     await app.page.screenshot({ path: join(out, `spectrum-${name}.png`) })
-    check((await app.offMiddle()) <= 2, `the seekbar is ${await app.offMiddle()} px from the middle`)
+    const phone = name === 'upright' || name === 'small'
+    if (!phone) check((await app.offMiddle()) <= 2, `the seekbar is ${await app.offMiddle()} px from the middle`)
     const [title, bar, close, play] = await Promise.all([app.player.getByRole('heading').first().boundingBox(), app.player.getByRole('slider', { name: 'Position' }).boundingBox(), app.player.getByRole('button', { name: 'Close the player', exact: true }).boundingBox(), app.player.locator('[data-np="play"]').boundingBox()])
     check(title.y >= close.y + close.height - 1 && title.y + title.height <= bar.y + 1, 'the title is over the bar or the top row')
     check(play.y >= bar.y + bar.height, 'the controls are over the bar')
-    if (name === 'upright' || name === 'small') {
+    if (phone) {
       const room = await app.player.locator('.spectrum-room').boundingBox()
       check(room.y + room.height <= title.y, 'the line’s room is over the title')
+      const last = await app.player.locator('[data-np="details"]').boundingBox()
+      check(options.viewport.height - last.y - last.height < 40, 'the controls aren’t at the bottom')
+      await app.press(/^Pause/)
+      await app.flat()
+      // Down the screen's left edge and its middle: where the line is, and nothing else on the way to the bar.
+      const [edge, middle] = await app.canvas.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const sharp = el.width / box.width
+        return [3, box.width * 0.6].map((x) => {
+          const { data } = el.getContext('2d').getImageData(Math.round(x * sharp), 0, 1, el.height)
+          return Array.from({ length: el.height }, (_, y) => y).filter((y) => data[y * 4 + 3] > 200).map((y) => box.top + y / sharp)
+        })
+      })
+      check(Math.abs(middle[0] + 2 - title.y / 2) < 12, `the line is at ${middle[0]}, not halfway to the title at ${title.y}`)
+      check(edge.every((y) => Math.abs(y - middle[0]) < 8 || Math.abs(y - bar.y - bar.height / 2) < 8) && edge.some((y) => y > title.y), 'the line comes down the screen’s edge')
     }
     check(await app.player.evaluate((el) => el.scrollWidth <= el.clientWidth), 'the player scrolls sideways')
     await app.context.close()

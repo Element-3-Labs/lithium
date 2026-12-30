@@ -181,7 +181,7 @@ await open()
 await player.getByRole('switch', { name: 'React to the music' }).focus()
 await page.keyboard.press('Space')
 await player.getByRole('button', { name: /^Play/ }).first().click()
-const { touches, lights, misses, from, to } = await page.evaluate(async () => {
+const { touches, lights, misses, from, to, blurs } = await page.evaluate(async () => {
   const touches = []
   const audio = document.querySelector('audio')
   // The song is read as it starts: a second or two.
@@ -191,12 +191,23 @@ const { touches, lights, misses, from, to } = await page.evaluate(async () => {
   const misses = []
   // Where the logo is at each frame, for its speed as it hits.
   const places = []
+  const blurs = []
   const mark = document.querySelector('[data-cover="now"] [data-mark]')
   requestAnimationFrame(function look(now) {
     const { x, y } = mark.getBoundingClientRect()
+    const last = places.at(-1)
     places.push({ now, x, y })
+    // Its blur: how far its last copy trails behind it, and which way it has just gone (px).
+    if (last && now > last.now) {
+      const quick = mark.hasAttribute('data-quick')
+      const { e, f } = new DOMMatrix(getComputedStyle(mark.querySelector('.mark-trail > :last-child')).transform)
+      const [dx, dy] = [x - last.x, y - last.y]
+      const trail = quick ? Math.hypot(e, f) : 0
+      if (trail > Math.max(0, ...blurs.map((each) => each.trail))) window.longest_ = mark.cloneNode(true)
+      blurs.push({ trail, speed: (Math.hypot(dx, dy) / (now - last.now)) * 1000, behind: !quick || e * dx + f * dy < 0 })
+    }
     if (places.length > 4) places.shift()
-    requestAnimationFrame(look)
+    if (!window.enough_) requestAnimationFrame(look)
   })
   document.addEventListener('no-cover-hit', ({ detail }) => {
     touches.push(audio.currentTime)
@@ -230,9 +241,25 @@ const { touches, lights, misses, from, to } = await page.evaluate(async () => {
     })
   })
   await new Promise((done) => setTimeout(done, 16000))
-  return { touches, lights, misses, from, to: audio.currentTime }
+  window.enough_ = true
+  return { touches, lights, misses, from, to: audio.currentTime, blurs }
 })
 const drums = Array.from({ length: 30 }, (_, n) => [...kicks, snare].map((at) => n * bar + at)).flat().filter((at) => at > from + 0.1 && at < to - 0.1)
+// Quick, it's blurred along the way it came; slow, never. (At a wall its way turns within a frame.)
+const blurred = blurs.filter(({ trail }) => trail)
+check(blurred.length > 20 && Math.max(...blurs.map(({ trail }) => trail)) > 15, `the logo thrown at the walls is hardly blurred: ${blurred.length} frames of ${blurs.length}`)
+check(blurred.filter(({ behind }) => behind).length > 0.8 * blurred.length, 'the blur isn’t behind the logo')
+check(blurs.filter(({ trail, speed }) => trail && speed < 60).length < 0.05 * blurs.length, 'the logo is blurred when it’s slow')
+await page.evaluate(() => {
+  const stage = document.createElement('div')
+  stage.id = 'blur'
+  stage.style.cssText = 'position:fixed;inset:0 auto auto 0;width:420px;height:420px;background:#101114;z-index:9999'
+  window.longest_.style.transform = 'translate(90px, 90px)'
+  stage.append(window.longest_)
+  document.querySelector('[role="dialog"]').append(stage)
+})
+await page.locator('#blur').screenshot({ path: join(out, 'no-cover-blur.png') })
+await page.evaluate(() => document.querySelector('#blur').remove())
 const away = (list, at) => Math.min(...list.map((other) => Math.abs(other - at)))
 const caught = drums.filter((at) => away(touches, at) < 0.07).length
 const stray = touches.filter((at) => at > from + 0.1 && at < to - 0.1 && away(drums, at) > 0.07)

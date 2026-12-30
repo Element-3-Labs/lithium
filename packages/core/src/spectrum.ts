@@ -113,15 +113,13 @@ export interface LineWay {
   handle: number
   /** How high the loudest band reaches. */
   high: number
-  /** An upright phone: it crosses the screen at `top` first, then comes down at `left` and turns into the seekbar, with corners this round. */
-  over?: { top: number; left: number; round: number }
+  /** An upright phone: it crosses the screen at `top` first and leaves it, as far as `left`, then comes back at the seekbar's height. */
+  over?: { top: number; left: number }
 }
 
 /** How far apart the points are, and how far the current pushes them (px). */
 const APART = 3
 const PUSH = 11
-/** What is left of the current along an upright phone's edge, beside the title. */
-const TIGHT = 0.35
 
 /**
  * The line's points (x, y, x, y…) from its start to the handle; `current` adds the tremble of "Glow".
@@ -140,21 +138,11 @@ export function linePoints(way: LineWay, { heights, time }: Pick<Spectrum, 'heig
   }
   const length = Math.abs(join - start)
   if (over) {
-    const { top, left, round } = over
-    const across = start - left - round
-    const down = y - top - 2 * round
-    for (let d = 0; d < across; d += APART, along += APART) add(start - d, top, 0, -1, spectrumAt(heights, d / across) * high, 1 - (1 - TIGHT) * Math.max(0, 1 - (across - d) / 40))
-    const turn = (cy: number, from: number) => {
-      for (let d = 0; d < (round * Math.PI) / 2; d += APART, along += APART) {
-        const angle = from + d / round
-        add(left + round - Math.sin(angle) * round, cy - Math.cos(angle) * round, -Math.sin(angle), -Math.cos(angle), 0, TIGHT)
-      }
-    }
-    turn(top + round, 0)
-    for (let d = 0; d < down; d += APART, along += APART) add(left, top + round + d, -1, 0, 0, TIGHT)
-    turn(y - round, Math.PI / 2)
-    // Still off the outer side, now the lower one: no jump out of the corner.
-    for (let x = left + round; x < handle; x += APART, along += APART) add(x, y, 0, 1, 0, Math.min(1, TIGHT + (x - left - round) / 40, (handle - x) / 24))
+    const { top, left } = over
+    const across = start - left
+    for (let d = 0; d < across; d += APART, along += APART) add(start - d, top, 0, -1, spectrumAt(heights, d / across) * high, 1)
+    // Down out of sight, then back.
+    for (let x = left; x < handle; x += APART, along += APART) add(x, y, 0, -1, 0, Math.min(1, (handle - x) / 24))
   } else {
     for (let x = start; x < handle; x += APART, along += APART) add(x, y, 0, -1, x < join ? spectrumAt(heights, (x - start) / length) * high : 0, Math.min(1, (handle - x) / 24, length ? 1 : (x - start) / 24))
   }
