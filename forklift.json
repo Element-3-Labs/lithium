@@ -24,5 +24,11 @@
     "check-all": { "run": "pnpm check --all", "heavy": true }
   },
   "check": ["check", "test:related"],
-  "full": ["check-all"]
+  "full": ["check-all"],
+  "demo": {
+    "run": "node --disable-warning=ExperimentalWarning scripts/demo.mjs",
+    "url": "http://localhost:$FORKLIFT_PORT",
+    "clean": "node --disable-warning=ExperimentalWarning scripts/demo.mjs --clean",
+    "wait": 600
+  }
 }
