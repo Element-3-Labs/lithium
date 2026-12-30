@@ -126,7 +126,7 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
       const x = car.x + aside.x
       const lit = still.matches || road.current!.pace !== undefined ? 0 : driveGlow(drive, beat.current, place)
       const glow = (aside.glow = Math.max(lit, dt ? aside.glow * Math.exp(-dt / 0.2) : 0))
-      const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, up: Math.max(0, car.up + aside.up), glow, blocks: drive.blocks, dt })
+      const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, up: Math.max(0, car.up + aside.up), glow, step: beat.current?.count(place) ?? 0, blocks: drive.blocks, dt })
       const lane = String(Math.round(x / LANE))
       if (holder.current && holder.current.dataset.lane !== lane) holder.current.dataset.lane = lane
       if (holder.current) holder.current.toggleAttribute('data-flying', car.up > 0.3)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Beat } from '../src/beat'
-import { BLOCK, type Block, CAR, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, RAMP, roadBend, ROLL, SLOWEST } from '../src/drive'
+import { BLOCK, type Block, blockAt, CAR, DOORS, doorsAt, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, RAMP, roadBend, ROLL, SLOWEST, TRAFFIC } from '../src/drive'
 
 /** The same numbers at each run. */
 function random(seed: number) {
@@ -11,7 +11,7 @@ function song(seed: number, length = 60): Beat {
   const next = random(seed)
   const kicks: number[] = []
   for (let at = next(); at < length; at += next() < 0.03 ? 8 * next() : 0.1 + next() * 0.9) kicks.push(at)
-  return { bar: Infinity, kicks, powers: kicks.map(() => (next() < 0.3 ? 0 : next())), energies: kicks.map(next) }
+  return { bar: Infinity, kicks, powers: kicks.map(() => (next() < 0.3 ? 0 : next())), snares: kicks.map(() => next() < 0.4), energies: kicks.map(next) }
 }
 /** Plays it at 60 frames a second; every block and lane change seen on the way. */
 function play(beat: Beat | null, title = 'A song', length = 60, from = 0) {
@@ -22,14 +22,14 @@ function play(beat: Beat | null, title = 'A song', length = 60, from = 0) {
   const frames: (ReturnType<typeof driveAt> & { time: number })[] = []
   for (let time = from; time < from + length; time += 1 / 60) {
     driveOn(drive, drums, time)
-    for (const block of drive.blocks) blocks.set(`${block.distance} ${block.lane}`, block)
+    for (const block of drive.blocks) blocks.set(`${block.distance} ${block.lane} ${block.kind}`, block)
     for (const move of drive.moves) moves.set(move.at, move)
     frames.push({ ...driveAt(drive, time), time })
   }
   return { blocks: [...blocks.values()], moves: [...moves.values()], frames }
 }
-const touches = (car: { distance: number; x: number }, block: Block) =>
-  !block.ramp && Math.abs(car.distance - block.distance) < (CAR.length + BLOCK.length) / 2 - 0.01 && Math.abs(car.x - block.lane * LANE) < (CAR.width + BLOCK.width) / 2
+const touches = (car: { distance: number; x: number; time: number }, block: Block) =>
+  (!block.kind || block.kind === 'car') && Math.abs(car.distance - blockAt(block, car.time)) < (CAR.length + (block.kind ? TRAFFIC : BLOCK).length) / 2 - 0.01 && Math.abs(car.x - block.lane * LANE) < (CAR.width + (block.kind ? TRAFFIC : BLOCK).width) / 2
 const SONGS = Array.from({ length: 40 }, (_, i) => song(i + 1))
 
 describe('the night drive', () => {
@@ -115,7 +115,7 @@ describe('the night drive', () => {
   it('leaves a lane free everywhere', () => {
     for (const beat of SONGS) {
       const { blocks } = play(beat)
-      for (const { distance } of blocks) expect(new Set(blocks.filter((other) => !other.ramp && Math.abs(other.distance - distance) < CAR.length).map(({ lane }) => lane)).size).toBeLessThan(3)
+      for (const { distance } of blocks) expect(new Set(blocks.filter((other) => !other.kind && Math.abs(other.distance - distance) < CAR.length).map(({ lane }) => lane)).size).toBeLessThan(3)
     }
   })
   it('goes slowly in calm music, and quickly in nervous music', () => {
@@ -145,7 +145,8 @@ describe('the night drive', () => {
       driveOn(drive, beat, time)
       const { distance } = driveAt(drive, time)
       for (const block of drive.blocks) {
-        if (time > 0.1 && !seen.has(block)) expect(block.distance - distance).toBeGreaterThan(180)
+        // A pool, once it's known where the car will be.
+        if (time > 0.1 && !seen.has(block) && block.kind !== 'pool') expect(block.distance - distance).toBeGreaterThan(180)
         seen.add(block)
       }
     }
@@ -156,7 +157,7 @@ describe('the night drive', () => {
       const { moves, blocks, frames } = play(beat)
       const jumps = moves.filter((move) => move.top !== undefined)
       many += jumps.length
-      expect(blocks.filter((block) => block.ramp).length).toBe(jumps.length)
+      expect(blocks.filter((block) => block.kind === 'ramp').length).toBe(jumps.length)
       for (const [i, { at }] of jumps.entries()) {
         const drum = beat.kicks.indexOf(at)
         expect(beat.energies![drum]).toBeGreaterThanOrEqual(0.7)
@@ -176,7 +177,7 @@ describe('the night drive', () => {
         const after = frames.find(({ time }) => time >= at)
         if (after) expect([after.up, after.landed < 0.02]).toEqual([0, true])
       }
-      for (const block of blocks.filter((block) => block.ramp)) {
+      for (const block of blocks.filter((block) => block.kind === 'ramp')) {
         // It's in its lane as it climbs it, never through it, and it's off it at the top.
         const on = frames.filter((car) => Math.abs(car.distance - block.distance) < RAMP.length / 2)
         for (const car of on) {
@@ -187,7 +188,8 @@ describe('the night drive', () => {
       // Up and down without a jolt.
       for (const [i, car] of frames.slice(1).entries()) expect(Math.abs(car.up - frames[i]!.up)).toBeLessThan(0.7)
     }
-    expect(many).toBeGreaterThan(SONGS.length * 2)
+    // (They share the road with glass and doors.)
+    expect(many).toBeGreaterThan(SONGS.length * 1.5)
   })
   it('lands on bass drums, never on a snare or beside a harder one', () => {
     const kicks = Array.from({ length: 120 }, (_, i) => i / 2)
@@ -209,9 +211,49 @@ describe('the night drive', () => {
     }
     throw new Error('no jump')
   })
+  it('has all the rest on time: glass, doors, cars, tunnels, pools', () => {
+    const seen = new Map<string, number>()
+    for (const [i, beat] of SONGS.entries()) {
+      const { blocks, frames } = play(beat, `song ${i}`)
+      const drums = new Set(beat.kicks)
+      const at = (time: number) => frames.find((car) => car.time >= time)
+      for (const block of blocks) {
+        seen.set(block.kind ?? 'block', (seen.get(block.kind ?? 'block') ?? 0) + 1)
+        if (block.kind === 'glass' || block.kind === 'doors' || block.kind === 'pool') {
+          expect(drums.has(block.at!)).toBe(true)
+          const car = at(block.at!)
+          if (!car) continue
+          // Its nose, or its front wheels, are there on the drum.
+          expect(Math.abs(block.distance - car.distance - (block.kind === 'pool' ? 1.5 : CAR.length / 2))).toBeLessThan(1.6)
+          if (block.kind === 'glass') expect(car.broke).toBeLessThan(0.02)
+          if (block.kind === 'pool') expect([car.splashed < 0.02, car.up]).toEqual([true, 0])
+          if (block.kind === 'pool') expect(Math.abs(car.x - block.x!)).toBeLessThan(0.3)
+        }
+        if (block.kind === 'doors') {
+          expect(drums.has(block.first!)).toBe(true)
+          // All the way through, it's between them.
+          for (const car of frames.filter((car) => Math.abs(car.distance - block.distance) < CAR.length / 2 + 0.5)) expect(Math.abs(car.x - block.x!) + CAR.width / 2).toBeLessThan(doorsAt(block, car.time) / 2)
+          expect([doorsAt(block, 0), doorsAt(block, block.at!)]).toEqual([DOORS.open, DOORS.narrow])
+        }
+        // A slower car goes through nothing where it can be seen.
+        if (block.kind === 'car')
+          for (const other of blocks)
+            if (other !== block && other.kind !== 'ring' && other.kind !== 'pool' && other.kind !== 'boost' && (other.lane === block.lane || other.kind === 'glass' || other.kind === 'doors'))
+              for (const car of frames.filter(({ distance, time }) => blockAt(block, time) - distance > 0 && blockAt(block, time) - distance < 90))
+                expect(Math.abs(blockAt(block, car.time) - blockAt(other, car.time))).toBeGreaterThan(2)
+      }
+    }
+    for (const kind of ['block', 'ramp', 'car', 'glass', 'boost', 'ring', 'doors', 'pool']) expect([kind, (seen.get(kind) ?? 0) > 10]).toEqual([kind, true])
+  }, 20_000)
+  it('breaks a glass where the song sets off', () => {
+    const kicks = Array.from({ length: 160 }, (_, i) => i / 2)
+    const drums = driveBeat({ bar: Infinity, kicks, powers: kicks.map(() => 0.8), energies: kicks.map((at) => (at < 30 ? 0.2 : 1)) })
+    expect(drums.glass).toContain(30)
+    expect(drums.speed(28.5)).toBeGreaterThan(drums.speed(26))
+  })
   it('stays on the road in quiet music', () => {
     const beat = SONGS[0]!
-    expect(play({ ...beat, energies: beat.kicks.map(() => 0.5) }).blocks.some((block) => block.ramp)).toBe(false)
+    expect(play({ ...beat, energies: beat.kicks.map(() => 0.5) }).blocks.some((block) => block.kind === 'ramp')).toBe(false)
   })
   it('is the same for the same song', () => {
     expect(play(SONGS[3]!, 'One').blocks).toEqual(play(SONGS[3]!, 'One').blocks)

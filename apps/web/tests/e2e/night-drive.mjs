@@ -157,9 +157,9 @@ const onDrums = ({ changes, landings, frame }, least) => {
   check(!early.length, `landings away from a drum: ${early.map((at) => (at % BAR).toFixed(2))}`)
   console.log(`  ${changes.length} lane changes and ${landings.length} landings, all on a drum; ${Math.round(1 / frame)} frames a second`)
 }
-// At least the first and the second of each bar, or the first and the third; a jump takes the place of two or three.
+// At least the first and the second of each bar, or the first and the third; a jump, or doors, take the place of two or three.
 const first = await watch(11)
-onDrums(first, 6)
+onDrums(first, 4)
 check(first.landings.length >= 1, 'no jump in 11 s of a strong song')
 await page.screenshot({ path: join(out, 'night-drive.png') })
 const [r, , b] = await sky()
