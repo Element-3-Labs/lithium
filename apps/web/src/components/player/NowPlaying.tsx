@@ -146,8 +146,8 @@ export default function NowPlaying(props: NowPlayingProps) {
 
   const square = showsLyrics ? (
     // The lyrics take the cover's place while open, and its square: nothing around them moves.
-    <div ref={drive ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : SQUARE, 'rounded-xl bg-surface/70 backdrop-blur')}>
-      <div className="absolute inset-3">
+    <div ref={drive ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : SQUARE, !drive && 'rounded-xl bg-surface/70 backdrop-blur')}>
+      <div className={cn('absolute inset-3', drive && 'drive-lyrics')}>
         {lyrics ? (
           <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
         ) : (
