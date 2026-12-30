@@ -319,6 +319,8 @@ html.tv .glow { animation: none; }
 
 /* The full player's "Night drive" (player/NightDrive.tsx), behind everything. */
 .night-drive { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--background); }
+/* The page under it can't be seen: its glow, always moving, would have a fast screen draw everything again twice as often as the road moves. */
+:root:has(.night-drive) .glow { animation: none; }
 
 /*
  * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is
