@@ -31,6 +31,8 @@ const TRAFFIC_FROM = 50
 const HIDDEN = 130
 /** What's rarer, from one to the next at least (s): where the song sets off, which it's sped up to, and elsewhere in a song where it seldom does; doors. */
 const APART = { start: 28, startAnyway: 40, doors: 14 }
+/** Arrows are never where the song is calm: at least so many drums, this strong on average, over the seconds before them, and before the drum they speed up to. */
+const LIVELY = { over: 5, drums: 6, strength: 0.5 }
 /** How long before the song sets off the car speeds up (s); and around when it starts to, no ramp or doors: arrows are on the road (s, from the song's start). */
 const BOOST = 2.6
 const ARROWS = [-3.1, -0.8] as const
@@ -149,19 +151,19 @@ export function driveBeat(beat: Beat): DriveBeat {
   let starts: number[] = []
   let doors: [number, number][] = []
   if (whole && energies?.length) {
-    // How much stronger the song is from this drum on than in the seconds before: a part sets off there.
-    const rise = (i: number) => {
-      const from = before(kicks[i]! - 5)
-      // Hardly a drum before: a break.
-      if (i - from < 3) return kicks[i]! > 8 ? energies[i]! - 0.3 : 0
-      let sum = 0
-      for (let k = from; k < i; k++) sum += energies[k]!
-      return energies[i]! - sum / (i - from)
+    // How strong the song is in the seconds before: 0 where it's calm, with weak drums or few of them.
+    const strengthTo = (at: number) => {
+      const [from, to] = [before(at - LIVELY.over), before(at)]
+      const strength = energies.slice(from, to).reduce((sum, energy) => sum + energy, 0) / Math.max(1, to - from)
+      return to - from >= LIVELY.drums && strength >= LIVELY.strength ? strength : 0
     }
-    const rises = new Map(kicks.map((at, i) => [at, at > 4 && energies[i]! >= STRONG ? rise(i) : 0]))
+    // Before a drum, and before the arrows which speed up to it.
+    const lively = (at: number) => strengthTo(at - BOOST) && strengthTo(at)
+    // How much stronger it is from this drum on: a part sets off there.
+    const rises = new Map(kicks.map((at, i) => [at, energies[i]! >= STRONG && lively(at) ? energies[i]! - lively(at) : 0]))
     starts = best(kicks.filter((at) => rises.get(at)! >= 0.3), same, (at) => rises.get(at)!, APART.start)
     const powerAt = new Map(bass.map(({ at, power }) => [at, power]))
-    starts = best(landings.kicks.filter((at) => at > 12), same, (at) => powerAt.get(at) ?? 0, APART.startAnyway, starts).sort((a, b) => a - b)
+    starts = best(landings.kicks.filter((at) => at > 12 && lively(at)), same, (at) => powerAt.get(at) ?? 0, APART.startAnyway, starts).sort((a, b) => a - b)
     const clear = (at: number) => starts.every((start) => at - start <= ARROWS[0] || at - start >= ARROWS[1])
     const answered = picked.kicks.map((at, i) => ({ at, power: picked.powers?.[i] ?? 0, energy: picked.energies?.[i] ?? 0 }))
     const usual = answered.map(({ power }) => power).sort((a, b) => a - b)[answered.length >> 1] ?? 0
@@ -347,6 +349,15 @@ export function driveAt(drive: Drive, time: number): DriveCar {
   const part = Math.min(1, Math.max(0, (time - begins(move)) / move.long))
   const wide = (move.to - move.from) * LANE
   return { distance, speed, x: move.from * LANE + wide * part * part * (3 - 2 * part), across: (wide * 6 * part * (1 - part)) / move.long, lane: part < 0.5 ? move.from : move.to, ...flight }
+}
+
+/** A title on two lines, as even as can be, the longer one first when it's the same: null for one word, or a half too long for its line. */
+export function twoLines(title: string): [string, string] | null {
+  const words = title.trim().split(/\s+/)
+  const cuts = words.slice(1).map((_, i): [string, string] => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')])
+  const longest = (cut: [string, string]) => Math.max(...cut.map((line) => line.length))
+  const best = cuts.sort((a, b) => longest(a) - longest(b) || b[0].length - a[0].length)[0]
+  return best && longest(best) <= 20 ? best : null
 }
 
 /** A light that swells, then fades, `since` seconds after its drum: never on at once, so that it doesn't flicker. */

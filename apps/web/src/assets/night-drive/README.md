@@ -15,3 +15,5 @@ What was changed (`scripts/drive-car.mjs`): the inside, the suspension, the badg
 - [Low Poly Night City Building Skyline](https://sketchfab.com/3d-models/low-poly-night-city-building-skyline-b0035b8713b048bb8ddf311ee67c28c8) by 99.Miles
 
 What was changed (`scripts/drive-city.mjs`): 16 of their buildings are kept, each cut out, with fewer faces, resized, and turned to the road; their pictures are one small one which only says how light each point is and how much it shines. The app gives them the album's colours.
+
+`logo.webp`: Lithium's own logo on black, the middle 1100 points of `assets/lithium-logo-black.png` made 256 wide.

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { type Car, loadCar } from './driveCar'
 import { loadCity } from './driveCity'
+import logoPicture from '@/assets/night-drive/logo.webp?inline'
 import { driveLight, LIGHT } from './driveLight'
 
 /**
@@ -160,6 +161,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     uneven: { value: keep(unevenGround(tv ? 2 : renderer.capabilities.getMaxAnisotropy())) },
     asphalt: { value: keep(asphaltGround(tv ? 256 : 512, tv ? 4 : renderer.capabilities.getMaxAnisotropy())) },
     city: { value: null as THREE.Texture | null },
+    logo: { value: null as THREE.Texture | null },
     /** From a point of what's drawn to its place in the mirror's picture: times `xy`, plus `zw`. */
     screen: { value: new THREE.Vector4(1, 1, 0, 0) },
     /** How far the road goes in a frame: what's finer is blurred by it. */
@@ -201,7 +203,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
             gl_Position = projectionMatrix * seen;
           }`,
         fragmentShader: /* glsl */ `
-          uniform vec3 neon, second, sky, sunTop, sunLow; uniform float glow, along, car, swift, lift, scrape, boost; uniform sampler2D mirrored, uneven, asphalt; uniform vec4 screen;
+          uniform vec3 neon, second, sky, sunTop, sunLow; uniform float glow, along, car, swift, lift, scrape, boost; uniform sampler2D mirrored, uneven, asphalt, logo; uniform vec4 screen;
           ${FOG}
           ${more.tinted ? 'uniform sampler2D city; varying vec3 tint;' : ''}
           varying vec2 at; varying vec3 place; varying vec3 facing; varying float far; varying vec3 part;
@@ -444,6 +446,21 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   const [wide, high] = [2 * EDGE + 2.6, 7.6]
   const gate = (across: number) => merged([box(across, high, 0.05, -wide / 2, high / 2), box(across, high, 0.05, wide / 2, high / 2), box(wide + across, across, 0.05, 0, high)])
   row(gate(0.07), paint('shine = mix(neon, vec3(1.0), hot) * 2.0 * smoothstep(9.0, 24.0, far);', { add: true }), 48, 1, () => {})
+  // Under one in 25, for who looks closely: a small old screen with Lithium's logo, badly received (grain, lines, a band which rolls, rows out of place). What changes with time does with the way driven: still when the car is.
+  const SCREEN = { width: 4.2, height: 2.4 }
+  row(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height).translate(0, high - SCREEN.height / 2 - 0.1, 0.1), paint(/* glsl */ `
+    float tick = floor(along / 1.5);
+    #define NOISE(p) fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
+    float row_ = floor(at.y * 26.0);
+    float roll = fract(at.y + along / 60.0);
+    float torn = (NOISE(vec2(row_, tick)) - 0.5) * (0.02 + 0.12 * step(0.9, roll));
+    vec3 lit = texture2D(logo, (at - 0.5 + vec2(torn, 0.0)) * vec2(${(SCREEN.width / SCREEN.height).toFixed(3)}, 1.0) / 0.8 + 0.5).rgb;
+    // Finer than a point, the grain is its mean.
+    float grain = mix(NOISE(vec2(floor(at.x * 44.0), row_ + tick * 7.0)), 0.5, clamp(fwidth(at.y) * 26.0 - 0.6, 0.0, 1.0));
+    color = sky * 0.05 + (lit * 1.5 + mix(vec3(0.5), second, 0.5) * (0.02 + 0.42 * grain * grain * grain + 0.08 * step(0.9, roll))) * (0.8 + 0.2 * sin(at.y * 163.4));
+    vec2 rim = min(at, 1.0 - at) * vec2(${SCREEN.width.toFixed(1)}, ${SCREEN.height.toFixed(1)});
+    color *= smoothstep(0.03, 0.16, min(rim.x, rim.y));
+    alpha = smoothstep(9.0, 24.0, far);`, { fades: true }), 1200, 1, () => {})
   if (tv) row(gate(1.2), paint(`float off = 1.0 - abs(2.0 * (part.y > ${(high - 0.6).toFixed(2)} ? at.y : at.x) - 1.0); color = neon * 0.3 * beat * off * off * step(0.5, facing.z) * smoothstep(9.0, 24.0, far);`, { add: true }), 48, 1, () => {})
 
   // The posts under the road's lines.
@@ -637,7 +654,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   // Arrows on the road, in each lane, which run ahead.
   const arrows = few(new THREE.PlaneGeometry(2 * EDGE - 1.2, 16, 1, 8).rotateX(-Math.PI / 2).translate(0, 0.04, 0), paint(/* glsl */ `
     float side_ = abs(fract(part.x / ${LANE.toFixed(1)} + 0.5) - 0.5) * ${LANE.toFixed(1)};
-    float bands = (part.z + side_ * 1.1) / 2.6 + along / 9.0;
+    float bands = (part.z - side_ * 1.1) / 2.6 + along / 8.0;
     float arrow = smoothstep(0.42, 0.42 + max(0.06, fwidth(bands)), abs(fract(bands) - 0.5)) * 2.0 + smoothstep(0.55, 0.6, abs(fract(bands) - 0.5) * 2.0);
     color = mix(second, vec3(1.0), 0.35) * min(arrow, 1.0) * (1.0 - smoothstep(1.05, 1.15, side_)) * 1.3 * (0.5 + 0.5 * beat) * smoothstep(0.0, 0.15, at.y) * smoothstep(0.0, 0.1, 1.0 - at.y);`, { add: true }), 2)
   /** What's put among them at a frame. */
@@ -726,9 +743,14 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     line(street, 2, 6)
     line(skyline, 9, 40)
   })
+  const logo = new THREE.TextureLoader().loadAsync(logoPicture).then((picture) => {
+    if (ended) return picture.dispose()
+    picture.colorSpace = THREE.SRGBColorSpace
+    shared.logo.value = keep(picture)
+  })
   /** Nothing is drawn before all its programs are made, which takes the graphics card a second or two the first time: drawn at once, it would hold the whole page meanwhile. */
   let drawable = false
-  const ready = Promise.allSettled([car, city]).then(async () => {
+  const ready = Promise.allSettled([car, city, logo]).then(async () => {
     if (ended) return
     renderer.setRenderTarget(lens?.picture ?? null)
     const made = [renderer.compileAsync(scene, camera), lens?.compile()]

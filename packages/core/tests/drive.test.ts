@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Beat } from '../src/beat'
-import { BLOCK, type Block, blockAt, CAR, DOORS, doorsAt, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, RAMP, roadBend, ROLL, SLOWEST, TRAFFIC } from '../src/drive'
+import { BLOCK, type Block, blockAt, CAR, DOORS, doorsAt, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, RAMP, roadBend, ROLL, SLOWEST, TRAFFIC, twoLines } from '../src/drive'
 
 /** The same numbers at each run. */
 function random(seed: number) {
@@ -255,9 +255,25 @@ describe('the night drive', () => {
   }, 20_000)
   it('is sped up to where the song sets off', () => {
     const kicks = Array.from({ length: 160 }, (_, i) => i / 2)
-    const drums = driveBeat({ bar: Infinity, kicks, powers: kicks.map(() => 0.8), energies: kicks.map((at) => (at < 30 ? 0.2 : 1)) })
+    const drums = driveBeat({ bar: Infinity, kicks, powers: kicks.map(() => 0.8), energies: kicks.map((at) => (at < 30 ? 0.6 : 1)) })
     expect(drums.starts).toContain(30)
     expect(drums.speed(28.5)).toBeGreaterThan(drums.speed(26))
+  })
+  it('has no arrows where the song is calm: weak drums, few of them, or a break', () => {
+    const arrows = (kicks: number[], energy: (at: number) => number) => driveBeat({ bar: Infinity, kicks, powers: kicks.map(() => 0.8), energies: kicks.map(energy) }).starts.map((at) => at - 2.6)
+    const even = Array.from({ length: 160 }, (_, i) => i / 2)
+    const weak = arrows(even, (at) => (at < 30 ? 0.2 : 1))
+    const few = arrows(even.filter((at) => at >= 30 || at % 2 === 0), () => 1)
+    const silent = arrows(even.filter((at) => at < 15 || at >= 30), () => 1).filter((at) => at > 15)
+    for (const found of [weak, few, silent]) {
+      expect(found.length).toBeGreaterThan(0)
+      for (const at of found) expect(at).toBeGreaterThan(30)
+    }
+  })
+  it('puts a title on two even lines when they fit', () => {
+    expect(twoLines('Falling Away From Me')).toEqual(['Falling Away', 'From Me'])
+    expect(twoLines('One')).toBeNull()
+    expect(twoLines('A title which goes on for much longer than two lines hold')).toBeNull()
   })
   it('stays on the road in quiet music', () => {
     const beat = SONGS[0]!

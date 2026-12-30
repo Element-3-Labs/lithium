@@ -338,13 +338,19 @@ html.tv .glow { animation: none; }
  */
 .drive-player { --edge: color-mix(in oklab, var(--primary) 55%, black); --ring: white; }
 .drive-names, .drive-names > :is(p, span) { color: white; font-weight: 700; }
+/* All of it goes up to the right, less on a phone, where it would leave the screen. What's read at length, the song's details, stays straight. */
+.drive-block { --up: 4deg; transform: rotate(calc(-1 * var(--up))); }
+.drive-block [data-details] { transform: rotate(var(--up)); margin-top: 1rem; }
+@media (min-width: 48rem) { .drive-block { --up: 10deg; } .drive-block [data-details] { margin-top: 3rem; } }
 .drive-title {
-  display: block; margin-top: -0.27em; transform-origin: 0 100%;
-  transform: skew(-4deg, -4deg);
+  --above: 0em; display: block; margin-top: calc(-0.27em - var(--above)); transform-origin: 0 100%;
+  transform: skew(-4deg, -2deg);
   font: 400 1.6em/1.1 "Kaushan Script", var(--font-sans);
 }
-@media (min-width: 40rem) { .drive-title { margin-top: -0.35em; transform: perspective(50rem) rotateY(-14deg) rotateX(6deg) skew(-4deg, -4deg); } }
-@media (orientation: landscape) and (max-height: 32rem) { .drive-title { margin-top: -0.225em; } }
+@media (min-width: 40rem) { .drive-title { margin-top: calc(-0.35em - var(--above)); transform: perspective(50rem) rotateY(-12deg) rotateX(6deg) skew(-4deg, -2deg); } }
+@media (orientation: landscape) and (max-height: 32rem) { .drive-title { margin-top: calc(-0.225em - var(--above)); } }
+/* A first line of two goes above: what's under stays where it is. */
+.drive-title[data-two] { --above: 1.1em; }
 /* The edge goes behind the letters from Chrome 123 on, as light-dark() is known; before, it would eat them. */
 @supports (color: light-dark(red, red)) {
   .drive-player { --edge: oklch(from var(--primary) min(l, 0.5) c h); }

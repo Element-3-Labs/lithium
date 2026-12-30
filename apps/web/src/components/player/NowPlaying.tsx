@@ -1,4 +1,4 @@
-import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, waveColors } from '@lithium/core'
+import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, twoLines, waveColors } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { AudioLines, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
@@ -110,6 +110,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   const shows: CoverAnimation = animation === 'spectrum' || animation === 'drive' ? animation : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
   const spectrum = shows === 'spectrum'
   const drive = shows === 'drive'
+  const lines = drive ? twoLines(title) : null
   const room = useRef<HTMLDivElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const slides = slide && !showsLyrics && shows !== 'queue' && !spectrum && !drive
@@ -225,11 +226,11 @@ export default function NowPlaying(props: NowPlayingProps) {
             </div>
             <div className={spectrum ? 'spectrum-grid' : 'grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3'}>
               {!spectrum && square}
-              <div ref={text} className={spectrum ? 'contents' : 'flex min-w-0 flex-col gap-5 short:gap-3'}>
+              <div ref={text} className={spectrum ? 'contents' : cn('flex min-w-0 flex-col gap-5 short:gap-3', drive && 'drive-block')} data-nav-turned={drive || undefined}>
                 <div className={spectrum ? 'flex min-h-0 min-w-0 flex-col justify-end gap-4 pb-3 short:gap-2 short:pb-1' : 'contents'}>
                 {spectrum && square}
                 <div data-drag className={cn('min-w-0 touch-none', drive && 'drive-names')}>
-                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{drive ? <span className="drive-title">{title}</span> : title}</DialogPrimitive.Title>
+                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{drive ? <span className="drive-title" data-two={lines ? '' : undefined}>{lines ? <>{lines[0]} <br />{lines[1]}</> : title}</span> : title}</DialogPrimitive.Title>
                   {props.links?.length ? (
                     <p className="mt-1 text-lg text-muted-foreground short:text-base">
                       {props.links.map((part, index) => (
@@ -302,7 +303,7 @@ export default function NowPlaying(props: NowPlayingProps) {
                   </span>
                 </div>
                 {panel === 'details' && props.details && (
-                  <div ref={reveal} className="scroll-mb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-3 rounded-xl bg-surface/70 p-4 text-sm backdrop-blur">
+                  <div ref={reveal} data-details className="scroll-mb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-3 rounded-xl bg-surface/70 p-4 text-sm backdrop-blur">
                     {props.details}
                   </div>
                 )}

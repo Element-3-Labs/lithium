@@ -245,6 +245,29 @@ function focusBar(bar: Element): boolean {
   return true
 }
 
+/** Where `el` is on screen. In a block turned as a whole (`data-nav-turned`), as if it weren't: its rows stay rows. */
+function placeOf(el: HTMLElement): Box {
+  const turned = el.closest<HTMLElement>('[data-nav-turned]')
+  if (!turned) return el.getBoundingClientRect()
+  const laid = (of: HTMLElement) => {
+    let [left, top] = [0, 0]
+    for (let at: HTMLElement | null = of; at; at = at.offsetParent as HTMLElement | null) {
+      left += at.offsetLeft
+      top += at.offsetTop
+    }
+    return { left, top }
+  }
+  // It turns about its middle, which stays where it is.
+  const around = turned.getBoundingClientRect()
+  const [own, block] = [laid(el), laid(turned)]
+  return {
+    left: around.left + (around.width - turned.offsetWidth) / 2 + own.left - block.left,
+    top: around.top + (around.height - turned.offsetHeight) / 2 + own.top - block.top,
+    width: el.offsetWidth,
+    height: el.offsetHeight,
+  }
+}
+
 /** Moves focus to the nearest focusable element in `direction`; false when there is none. */
 export function moveFocus(direction: Direction, root: Document = document): boolean {
   const active = root.activeElement
@@ -264,7 +287,7 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     first?.focus()
     return !!first
   }
-  const from = active.getBoundingClientRect()
+  const from = placeOf(active)
   // A list of pages beside the one shown (`data-nav-pages`, settings): Up and Down walk it, Right
   // enters the page where it starts. From outside it's one target, level with everything: Left (or
   // Right from the sidebar) goes to the current page's row (its group's heading when closed), Up and Down never enter it.
@@ -272,7 +295,7 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   const horizontal = direction === 'left' || direction === 'right'
   const here = !pages?.contains(active) && horizontal ? (pages?.querySelector<HTMLElement>('[data-nav-here]') ?? null) : null
   const boxOf = (el: HTMLElement): Box => {
-    const box = el.getBoundingClientRect()
+    const box = placeOf(el)
     return el === here ? { left: box.left, width: box.width, top: from.top, height: from.height } : box
   }
   if (pages?.contains(active)) {
