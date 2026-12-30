@@ -351,19 +351,22 @@ html.tv .glow { animation: none; }
   .drive-title { -webkit-text-stroke-width: 0.25em; }
   .drive-times { -webkit-text-stroke-width: 0.28rem; }
 }
-/* Buttons: white on a disc of the edge's colour; what's on, and Play, the other way round. */
-.drive-controls button { border-radius: 9999px; background: var(--edge); color: white; -webkit-text-stroke: 0; }
+/* Buttons: white on a slanted block of the edge's colour; what's on, and Play, the other way round. All leans as the title does. */
+.drive-controls button, .drive-names > :is(p, span), .drive-player [data-rail] { transform: skewX(-10deg); }
+.drive-controls button { border-radius: 0.5rem; background: var(--edge); color: white; -webkit-text-stroke: 0; }
 .drive-controls button:is(:hover, .text-primary, [data-np="play"]) { background: white; color: var(--edge); }
 .drive-controls button[data-np="play"] { border: 6px solid var(--edge); }
 .drive-controls button[data-np="play"]:hover { background: color-mix(in oklab, var(--edge) 15%, white); }
 /* The seekbar and the volume: a white line in a thick edge. */
-.drive-player [data-rail] { height: 8px; background: color-mix(in oklab, var(--edge) 75%, white); box-shadow: 0 0 0 4px var(--edge); }
+.drive-player [data-rail] { height: 8px; border-radius: 2px; background: color-mix(in oklab, var(--edge) 75%, white); box-shadow: 0 0 0 4px var(--edge); }
 .drive-player [data-played] { background: white; }
-.drive-player .player-volume::-webkit-slider-runnable-track { height: 8px; background: linear-gradient(to right, white var(--fill, 0%), color-mix(in oklab, var(--edge) 75%, white) var(--fill, 0%)); box-shadow: 0 0 0 4px var(--edge); }
-.drive-player .player-volume::-moz-range-track { height: 8px; background: linear-gradient(to right, white var(--fill, 0%), color-mix(in oklab, var(--edge) 75%, white) var(--fill, 0%)); box-shadow: 0 0 0 4px var(--edge); }
-.drive-player .player-range::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; background: white; border: 5px solid var(--edge); }
-.drive-player .player-volume::-webkit-slider-thumb { margin-top: -7px; }
-.drive-player .player-range::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; background: white; border: 5px solid var(--edge); }
+.drive-player .player-volume::-webkit-slider-runnable-track { height: 8px; border-radius: 2px; transform: skewX(-10deg); background: linear-gradient(to right, white var(--fill, 0%), color-mix(in oklab, var(--edge) 75%, white) var(--fill, 0%)); box-shadow: 0 0 0 4px var(--edge); }
+.drive-player .player-volume::-moz-range-track { height: 8px; border-radius: 2px; transform: skewX(-10deg); background: linear-gradient(to right, white var(--fill, 0%), color-mix(in oklab, var(--edge) 75%, white) var(--fill, 0%)); box-shadow: 0 0 0 4px var(--edge); }
+.drive-player .player-range::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; background: white; border: 5px solid var(--edge); border-radius: 7px; transform: skewX(-10deg); }
+.drive-player .player-volume::-webkit-slider-thumb { margin-top: -7px; transform: none; }
+.drive-player .player-range::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; background: white; border: 5px solid var(--edge); border-radius: 7px; transform: skewX(-10deg); }
+.drive-player .player-range[data-adjusting]::-webkit-slider-thumb { transform: skewX(-10deg) scale(1.4); }
+.drive-player .player-range[data-adjusting]::-moz-range-thumb { transform: skewX(-10deg) scale(1.4); }
 
 /*
  * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is
