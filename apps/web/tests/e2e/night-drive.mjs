@@ -1,5 +1,5 @@
 // “Night drive” in the full-screen player: a car on an endless road behind the whole player, which changes
-// lane on the drums (that it never touches a block is core's drive.test.ts). It goes on with the song, comes to a
+// lane on the drums, and jumps off ramps to land on one (that it never touches a block is core's drive.test.ts). It goes on with the song, comes to a
 // stop with it, goes on from one song to the next without starting again, takes the album's colours, and is still under reduced motion. The controls
 // stay where they are with the covers. Without 3D, the covers show and the choice isn't there.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/night-drive.mjs
@@ -50,6 +50,8 @@ async function start(before) {
   if (before) await context.addInitScript(before)
   const page = await context.newPage()
   page.on('pageerror', (e) => errors.push(e.message))
+  // A shader that doesn't compile only says so there: what it draws is missing.
+  page.on('console', (message) => message.type() === 'error' && message.text().includes('THREE') && errors.push(message.text().slice(0, 600)))
   await page.route(/\/e2e-cover-\d\.svg/, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#2471a3"/></svg>' }))
   await page.route(/\/api\/v1\/playback\/\w+\/file/, (route) => {
     const [, from, to] = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/) ?? []
@@ -122,13 +124,14 @@ await open()
 await road.locator('canvas').waitFor()
 check(JSON.stringify(await controls()) === JSON.stringify(before), `the controls moved: ${JSON.stringify([before, await controls()])}`)
 
-step('playing: the car changes lane on the drums')
-/** For `seconds`: when, in the song, the car changed lane, and how long a frame took. */
+step('playing: the car changes lane on the drums, and lands on one when it jumps')
+/** For `seconds`: when, in the song, the car changed lane, when it came down, and how long a frame took. */
 const watch = (seconds) =>
   page.evaluate(async (seconds) => {
     const audio = [...document.querySelectorAll('audio')].find((each) => !each.paused)
     const road = document.querySelector('[data-drive]')
-    const changes = []
+    const [changes, landings] = [[], []]
+    let flying = false
     let frames = 0
     let lane = road.dataset.lane
     const from = performance.now()
@@ -136,21 +139,28 @@ const watch = (seconds) =>
       await new Promise(requestAnimationFrame)
       frames++
       if (road.dataset.lane !== lane) (changes.push(audio.currentTime), (lane = road.dataset.lane))
+      if (flying && !road.hasAttribute('data-flying')) landings.push(audio.currentTime)
+      flying = road.hasAttribute('data-flying')
     }
-    return { changes, frame: seconds / frames }
+    return { changes, landings, frame: seconds / frames }
   }, seconds)
 await press(/^Play/)
 await player.locator('[data-drive="playing"]').waitFor()
 await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((audio) => audio.currentTime > 6))
-const onDrums = ({ changes, frame }, least) => {
+const onDrums = ({ changes, landings, frame }, least) => {
   const away = (at) => Math.min(...[...KICKS, BAR].map((kick) => Math.abs((at % BAR) - kick)))
   const off = changes.filter((at) => away(at) > 0.07 + frame)
   check(changes.length >= least, `only ${changes.length} lane changes, ${least} expected`)
   check(!off.length, `lane changes away from a drum: ${off.map((at) => (at % BAR).toFixed(2))}`)
-  console.log(`  ${changes.length} lane changes, all on a drum; ${Math.round(1 / frame)} frames a second`)
+  // (Seen as down from 30 cm over the road.)
+  const early = landings.filter((at) => away(at) > 0.11 + frame)
+  check(!early.length, `landings away from a drum: ${early.map((at) => (at % BAR).toFixed(2))}`)
+  console.log(`  ${changes.length} lane changes and ${landings.length} landings, all on a drum; ${Math.round(1 / frame)} frames a second`)
 }
-// At least the first and the second of each bar, or the first and the third.
-onDrums(await watch(8), 7)
+// At least the first and the second of each bar, or the first and the third; a jump takes the place of two or three.
+const first = await watch(11)
+onDrums(first, 6)
+check(first.landings.length >= 1, 'no jump in 11 s of a strong song')
 await page.screenshot({ path: join(out, 'night-drive.png') })
 const [r, , b] = await sky()
 check(b > r, `the sky isn’t in the blue album’s colours: ${r}, ${b}`)
@@ -158,7 +168,7 @@ check(b > r, `the sky isn’t in the blue album’s colours: ${r}, ${b}`)
 step('sought: it goes on from there, on the drums')
 await page.evaluate(() => void ([...document.querySelectorAll('audio')].find((audio) => !audio.paused).currentTime = 30))
 await page.waitForTimeout(1500)
-onDrums(await watch(4), 3)
+onDrums(await watch(4), 2)
 
 step('the next song: the same road goes on, and its colours turn into those of a cover without colour, little by little')
 await road.locator('canvas').evaluate((canvas) => void (canvas.dataset.same = ''))

@@ -4,7 +4,7 @@ import { onReadySong } from '@/lib/nextUp'
 /**
  * When each drum of the song in `element` falls, and how hard (core `drums.ts`), for "React to the music" on the caged logo:
  * the song is fetched whole (from memory when it was loaded ahead, see nextUp) and read here, at 8 kHz
- * and one channel: about a second, in slices that leave the page free, once a song. Null when it can't be: a live station, a
+ * and one channel: about a second, in another thread, once a song. Null when it can't be: a live station, a
  * converted song still streaming, one too long or too large to hold.
  */
 /** Decoding takes the whole song's sound in memory for a moment: about 20 MB a minute. */
@@ -50,12 +50,38 @@ async function readDrums(url: string, signal: AbortSignal): Promise<Beat | null>
     return null
   }
   const sound = await new OfflineAudioContext(1, 1, DRUMS_RATE).decodeAudioData(await response.arrayBuffer())
-  const samples = sound.getChannelData(0)
   // Both sides: a drum may lean to one.
-  if (sound.numberOfChannels > 1) sound.getChannelData(1).forEach((x, i) => (samples[i]! += x))
+  const sides = Array.from({ length: Math.min(2, sound.numberOfChannels) }, (_, side) => sound.getChannelData(side))
+  return aside(sides, signal).catch((failed: unknown) => {
+    signal.throwIfAborted()
+    if (failed !== NO_WORKER) throw failed
+    return here(sides, signal)
+  })
+}
+
+const NO_WORKER = new Error('no worker')
+/** In a thread of its own, for the page to stay smooth. The apps loaded from files (Tizen, webOS) can't have one. */
+function aside(sides: Float32Array[], signal: AbortSignal): Promise<Beat | null> {
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('./drumsWorker.ts', import.meta.url), { type: 'module' })
+  } catch {
+    return Promise.reject(NO_WORKER)
+  }
+  return new Promise<Beat | null>((done, fail) => {
+    worker.onmessage = ({ data }: MessageEvent<Beat | null>) => done(data)
+    worker.onerror = () => fail(NO_WORKER)
+    signal.addEventListener('abort', () => fail(signal.reason as Error), { once: true })
+    worker.postMessage(sides)
+  }).finally(() => worker.terminate())
+}
+
+/** In the page, in slices that leave it free. */
+async function here([samples, other]: Float32Array[], signal: AbortSignal): Promise<Beat | null> {
+  other?.forEach((x, i) => (samples![i]! += x))
   const pause = async () => {
     await new Promise((done) => setTimeout(done))
     signal.throwIfAborted()
   }
-  return pickDrums(await hearDrums(samples, pause), pause)
+  return pickDrums(await hearDrums(samples!, pause), pause)
 }

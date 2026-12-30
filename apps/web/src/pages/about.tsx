@@ -99,7 +99,19 @@ export default function Page() {
           <a href="https://sketchfab.com/3d-models/duke-69-low-poly-model-46fed79f600c4fc69e060991f9e3e4f9" target="_blank" rel="noopener" className={link}>
             Duke ’69
           </a>{' '}
-          by Daniel Zhabotinsky,{' '}
+          by Daniel Zhabotinsky; its city is made of modified buildings from{' '}
+          <a href="https://sketchfab.com/3d-models/cyberpunk-city-1-14d2eaa145ee42938e004115871adf6c" target="_blank" rel="noopener" className={link}>
+            Cyberpunk City #1
+          </a>{' '}
+          by born2012, and from{' '}
+          <a href="https://sketchfab.com/3d-models/asian-themed-low-poly-night-city-buildings-9f0343aff4814b758dc6e905aba5b5e0" target="_blank" rel="noopener" className={link}>
+            Asian Themed Low Poly Night City Buildings
+          </a>{' '}
+          and{' '}
+          <a href="https://sketchfab.com/3d-models/low-poly-night-city-building-skyline-b0035b8713b048bb8ddf311ee67c28c8" target="_blank" rel="noopener" className={link}>
+            Low Poly Night City Building Skyline
+          </a>{' '}
+          by 99.Miles. All are under{' '}
           <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener" className={link}>
             CC BY 4.0
           </a>

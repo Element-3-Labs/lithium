@@ -6,3 +6,9 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 The car of the player's "Night drive" (apps/web/src/assets/night-drive/car.glb) is a modified copy of
 "Duke '69 - Low Poly Model" by Daniel Zhabotinsky (https://sketchfab.com/DanielZhabotinsky), licensed under
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). See the README.md beside it.
+
+Its city (apps/web/src/assets/night-drive/city.glb) is made of modified buildings from
+- "Cyberpunk City - #1" by born2012 (https://sketchfab.com/3d-models/cyberpunk-city-1-14d2eaa145ee42938e004115871adf6c)
+- "Asian Themed Low Poly Night City Buildings" by 99.Miles (https://sketchfab.com/3d-models/asian-themed-low-poly-night-city-buildings-9f0343aff4814b758dc6e905aba5b5e0)
+- "Low Poly Night City Building Skyline" by 99.Miles (https://sketchfab.com/3d-models/low-poly-night-city-building-skyline-b0035b8713b048bb8ddf311ee67c28c8)
+also licensed under CC BY 4.0.

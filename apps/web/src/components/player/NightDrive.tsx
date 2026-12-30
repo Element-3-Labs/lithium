@@ -27,6 +27,8 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
   /** The road, what song it's for, and where the car last was on it. */
   const road = useRef<{ drive: Drive; song: unknown; place: number; pace?: number }>(null)
   const beat = useRef<DriveBeat | null>(null)
+  /** How far aside the car is still drawn from where a new road has it, and how fast it goes there; how far over it; and the neon's light. Kept as the song, its sound and its title change, one after the other: none may jump. */
+  const eased = useRef({ x: 0, across: 0, up: 0, glow: 0 })
   const now = useRef({ colors, playing, onFail, start: () => {}, measure: () => {} })
   now.current.colors = colors
   now.current.playing = playing
@@ -86,10 +88,8 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
   useEffect(() => {
     const still = matchMedia('(prefers-reduced-motion: reduce)')
     const tv = document.documentElement.classList.contains('tv')
+    const aside = eased.current
     let halt: (() => void) | undefined
-    /** How far aside the car is still drawn from where a new road has it, and how fast it goes there: neither jumps. */
-    const aside = { x: 0, across: 0 }
-    let glow = 0
     /**
      * The car at `place` in the song, on a new road unless it's where it was: it goes on from where it is, the
      * blocks there sink and others rise. `pace`: without a song to follow (it loads, or it's paused), at a speed of its own.
@@ -102,6 +102,7 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
           const [before, after] = [driveAt(was.drive, was.place), driveAt(drive, place)]
           aside.x += before.x - after.x
           aside.across += before.across - after.across
+          aside.up += before.up - after.up
         }
         road.current = { drive, song: pace === undefined || !was ? song : was.song, place, pace }
       }
@@ -116,14 +117,17 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
       const [pull, left] = [aside.across + 4 * aside.x, dt ? Math.exp(-4 * dt) : 0]
       aside.x = (aside.x + pull * dt) * left
       aside.across = (aside.across - 4 * pull * dt) * left
+      // Sought or stopped in the middle of a jump, it comes down.
+      aside.up *= dt ? Math.exp(-7 * dt) : 0
       const car = driveAt(drive, place)
       const x = car.x + aside.x
       const lit = still.matches || road.current!.pace !== undefined ? 0 : driveGlow(drive, beat.current, place)
-      glow = Math.max(lit, dt ? glow * Math.exp(-dt / 0.3) : 0)
-      const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, glow, blocks: drive.blocks, dt })
+      const glow = (aside.glow = Math.max(lit, dt ? aside.glow * Math.exp(-dt / 0.2) : 0))
+      const changes = scene.current?.draw({ ...car, x, across: car.across + aside.across, up: Math.max(0, car.up + aside.up), glow, blocks: drive.blocks, dt })
       const lane = String(Math.round(x / LANE))
       if (holder.current && holder.current.dataset.lane !== lane) holder.current.dataset.lane = lane
-      return changes || car.speed > 0 || Math.abs(aside.x) > 0.01 || glow > 0.01
+      if (holder.current) holder.current.toggleAttribute('data-flying', car.up > 0.3)
+      return changes || car.speed > 0 || Math.abs(aside.x) > 0.01 || Math.abs(aside.up) > 0.01 || glow > 0.01
     }
     const start = () => {
       halt?.()
@@ -146,9 +150,10 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
       let frame = requestAnimationFrame(function tick(time) {
         frame = requestAnimationFrame(tick)
         const now = time / 1000
-        // A TV's processor is slow: 30 frames a second.
-        if (tv && now - last < 0.03) return
-        const dt = Math.min(Math.max(now - last, 0), 0.1)
+        // A TV's processor is slow: 30 frames a second. Elsewhere 60, evenly, on faster screens too.
+        if (now - last < (tv ? 0.03 : 0.0135)) return
+        // Never 0, which draws everything where it ends up: only for a still picture.
+        const dt = Math.min(Math.max(now - last, 0.001), 0.1)
         last = now
         /** A clock of its own: another app's song, or none to follow. */
         const own = (road.current?.place ?? 0) + dt
@@ -180,8 +185,6 @@ export default function NightDrive({ title, song, colors, playing, audio, room, 
   }, [title, song, audio, playing])
 
   return (
-    <div ref={holder} data-drive={playing ? 'playing' : 'still'} aria-hidden className="night-drive">
-      <div className="night-drive-shade" />
-    </div>
+    <div ref={holder} data-drive={playing ? 'playing' : 'still'} aria-hidden className="night-drive" />
   )
 }

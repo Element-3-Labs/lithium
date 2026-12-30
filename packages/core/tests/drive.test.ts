@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Beat } from '../src/beat'
-import { BLOCK, type Block, CAR, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, roadBend, ROLL, SLOWEST } from '../src/drive'
+import { BLOCK, type Block, CAR, driveAt, driveBeat, driveColors, driveGlow, driveOn, FASTEST, LANE, newDrive, RAMP, roadBend, ROLL, SLOWEST } from '../src/drive'
 
 /** The same numbers at each run. */
 function random(seed: number) {
@@ -18,7 +18,7 @@ function play(beat: Beat | null, title = 'A song', length = 60, from = 0) {
   const drums = beat && driveBeat(beat)
   const drive = newDrive(title, from)
   const blocks = new Map<string, Block>()
-  const moves = new Map<number, { beat: boolean; at: number }>()
+  const moves = new Map<number, { beat: boolean; at: number; top?: number }>()
   const frames: (ReturnType<typeof driveAt> & { time: number })[] = []
   for (let time = from; time < from + length; time += 1 / 60) {
     driveOn(drive, drums, time)
@@ -29,7 +29,7 @@ function play(beat: Beat | null, title = 'A song', length = 60, from = 0) {
   return { blocks: [...blocks.values()], moves: [...moves.values()], frames }
 }
 const touches = (car: { distance: number; x: number }, block: Block) =>
-  Math.abs(car.distance - block.distance) < (CAR.length + BLOCK.length) / 2 - 0.01 && Math.abs(car.x - block.lane * LANE) < (CAR.width + BLOCK.width) / 2
+  !block.ramp && Math.abs(car.distance - block.distance) < (CAR.length + BLOCK.length) / 2 - 0.01 && Math.abs(car.x - block.lane * LANE) < (CAR.width + BLOCK.width) / 2
 const SONGS = Array.from({ length: 40 }, (_, i) => song(i + 1))
 
 describe('the night drive', () => {
@@ -115,7 +115,7 @@ describe('the night drive', () => {
   it('leaves a lane free everywhere', () => {
     for (const beat of SONGS) {
       const { blocks } = play(beat)
-      for (const { distance } of blocks) expect(new Set(blocks.filter((other) => Math.abs(other.distance - distance) < CAR.length).map(({ lane }) => lane)).size).toBeLessThan(3)
+      for (const { distance } of blocks) expect(new Set(blocks.filter((other) => !other.ramp && Math.abs(other.distance - distance) < CAR.length).map(({ lane }) => lane)).size).toBeLessThan(3)
     }
   })
   it('goes slowly in calm music, and quickly in nervous music', () => {
@@ -125,9 +125,9 @@ describe('the night drive', () => {
       return frames.at(-1)!.speed
     }
     const [ballad, pop, metal] = [speed(0.95, 0.6), speed(0.5, 0.8), speed(0.22, 1)]
-    expect(ballad).toBeLessThan(18)
-    expect(pop).toBeGreaterThan(ballad * 1.4)
-    expect(metal).toBeGreaterThan(pop * 1.6)
+    expect(ballad).toBeLessThan(FASTEST / 2)
+    expect(pop).toBeGreaterThan(ballad * 1.15)
+    expect(metal).toBeGreaterThan(pop * 1.25)
     // The same song, in a quiet part then in its main one.
     expect(speed(0.4, 1)).toBeGreaterThan(speed(0.4, 0) * 1.3)
   })
@@ -149,6 +149,44 @@ describe('the night drive', () => {
         seen.add(block)
       }
     }
+  })
+  it('jumps off a ramp now and then where the song is strong, and hits the road again on a hard drum', () => {
+    let many = 0
+    for (const beat of SONGS) {
+      const { moves, blocks, frames } = play(beat)
+      const jumps = moves.filter((move) => move.top !== undefined)
+      many += jumps.length
+      expect(blocks.filter((block) => block.ramp).length).toBe(jumps.length)
+      for (const [i, { at }] of jumps.entries()) {
+        const drum = beat.kicks.indexOf(at)
+        expect(beat.energies![drum]).toBeGreaterThanOrEqual(0.7)
+        expect(beat.powers![drum]).toBeGreaterThan(0)
+        if (i) expect(at - jumps[i - 1]!.at).toBeGreaterThanOrEqual(8)
+        const near = frames.filter(({ time }) => time > at - 0.8 && time < at)
+        expect(Math.max(...near.map(({ up }) => up))).toBeGreaterThan(1.2)
+        for (const { up, across } of near) {
+          expect(up).toBeGreaterThan(0)
+          expect(across).toBe(0)
+        }
+        const after = frames.find(({ time }) => time >= at)
+        if (after) expect([after.up, after.landed < 0.02]).toEqual([0, true])
+      }
+      for (const block of blocks.filter((block) => block.ramp)) {
+        // It's in its lane as it climbs it, never through it, and it's off it at the top.
+        const on = frames.filter((car) => Math.abs(car.distance - block.distance) < RAMP.length / 2)
+        for (const car of on) {
+          expect(car.x).toBeCloseTo(block.lane * LANE)
+          expect(car.up).toBeGreaterThanOrEqual((RAMP.height * (car.distance - block.distance + RAMP.length / 2)) / RAMP.length - 0.01)
+        }
+      }
+      // Up and down without a jolt.
+      for (const [i, car] of frames.slice(1).entries()) expect(Math.abs(car.up - frames[i]!.up)).toBeLessThan(0.35)
+    }
+    expect(many).toBeGreaterThan(SONGS.length * 2)
+  })
+  it('stays on the road in quiet music', () => {
+    const beat = SONGS[0]!
+    expect(play({ ...beat, energies: beat.kicks.map(() => 0.5) }).blocks.some((block) => block.ramp)).toBe(false)
   })
   it('is the same for the same song', () => {
     expect(play(SONGS[3]!, 'One').blocks).toEqual(play(SONGS[3]!, 'One').blocks)

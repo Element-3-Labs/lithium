@@ -10,6 +10,16 @@ import { type Beat, kickAfter } from './beat'
 export const LANE = 3.6
 export const CAR = { width: 1.95, length: 5.2 }
 export const BLOCK = { width: 2.1, length: 1.1, height: 1 }
+/** A wedge the car jumps off. */
+export const RAMP = { width: 2.7, length: 6.5, height: 0.95 }
+/** How long the car is in the air (s), and from one jump to the next at least. */
+const AIR = 0.85
+const RARE = 8
+/** A drum is worth a jump where the song is this strong at least, and only the hardest of them: this part of those it answers. */
+const STRONG = 0.7
+const HARDEST = 0.4
+/** Between its axles (m). */
+const WHEELS = 3
 
 /** The slower it goes, the longer a lane change takes and the farther apart they are: at least `GAP`, which also keeps the strong lights under two a second. */
 const GAP = 0.6
@@ -27,24 +37,28 @@ const UNKNOWN = 2
 /** From a fresh start, the first drum it may answer: the block has to be seen coming. */
 const SOONEST = 1.2
 /** Metres a second: in the calmest music, in the most nervous, and with none known. */
-export const SLOWEST = 10
-export const FASTEST = 56
-const CRUISE = 20
+export const SLOWEST = 26
+export const FASTEST = 76
+const CRUISE = 40
 /** While a song loads; and what it slows down to between two songs, for `BETWEEN` s at most. */
-export const ROLL = 7
+export const ROLL = 11
 const BETWEEN = 3
 /** How many drums a second are calm, and how many nervous; counted this long before and after (s). */
 const [CALM, NERVOUS] = [0.7, 3.6]
 const AROUND = 4
 const KNOT = 0.5
 
-type Move = { at: number; from: number; to: number; long: number; beat: boolean }
-export type Block = { distance: number; lane: number }
+/** A lane change, halfway at `at`; or a jump, back on the road at `at`, off the ramp whose top is at `top`, so many seconds (`long`) after it began to climb. */
+type Move = { at: number; from: number; to: number; long: number; beat: boolean; top?: number }
+const begins = ({ at, long, top }: Move) => (top === undefined ? at - long / 2 : at - long)
+const ends = ({ at, long, top }: Move) => (top === undefined ? at + long / 2 : at)
+/** What stands on the road, by its middle: a block to avoid, or a ramp to jump off. */
+export type Block = { distance: number; lane: number; ramp?: boolean }
 /** The road made so far. `slow`: until when it goes slowly, a song having ended. `knots`: how far and how fast the car is every `KNOT` seconds. */
-export type Drive = { seed: number; start: number; known: number; slow: number; knots: { at: number; distance: number; speed: number }[]; moves: Move[]; blocks: Block[]; lane: number }
+export type Drive = { seed: number; start: number; known: number; slow: number; knots: { at: number; distance: number; speed: number }[]; moves: Move[]; blocks: Block[]; lane: number; /** When it last landed. */ jumped: number }
 
-/** The drums the car answers (the hardest, far enough apart), all of them, and how fast it goes to them: quick where they are many and the song is strong, slow where it's calm. */
-export type DriveBeat = { all: Beat; picked: Beat; speed: (time: number) => number }
+/** The drums the car answers (the hardest, far enough apart), all of them, those it may land a jump on, and how fast it goes to them: quick where they are many and the song is strong, slow where it's calm. */
+export type DriveBeat = { all: Beat; picked: Beat; landings: Beat; speed: (time: number) => number }
 
 /** What the car answers of the song's drums. Once a song (or each time a live station's are known better). */
 export function driveBeat(beat: Beat): DriveBeat {
@@ -63,7 +77,8 @@ export function driveBeat(beat: Beat): DriveBeat {
   const speed = (time: number) => {
     const from = Math.max(0, time - AROUND)
     const many = whole ? (before(time + AROUND) - before(from)) / (time + AROUND - from) : kicks.length / bar
-    const nervous = Math.min(1, Math.max(0, (many - CALM) / (NERVOUS - CALM)))
+    // Quick most of the time: only the calmest parts are slow.
+    const nervous = Math.min(1, Math.max(0, (many - CALM) / (NERVOUS - CALM))) ** 0.6
     return SLOWEST + (FASTEST - SLOWEST) * nervous * (0.55 + 0.45 * energyAt(beat, time))
   }
   const apart = (a: number, b: number) => (whole ? Math.abs(a - b) : Math.min(Math.abs(a - b) % bar, bar - (Math.abs(a - b) % bar)))
@@ -80,7 +95,10 @@ export function driveBeat(beat: Beat): DriveBeat {
     taken.set(second, [...(taken.get(second) ?? []), at])
   }
   const only = <T>(list: T[] | undefined) => list?.filter((_, i) => kept.has(i))
-  return { all: beat, picked: { bar, kicks: only(kicks)!, powers: only(powers), energies: only(energies) }, speed }
+  const picked: Beat = { bar, kicks: only(kicks)!, powers: only(powers), energies: only(energies) }
+  const hard = [...(picked.powers ?? [])].sort((a, b) => b - a)[Math.floor(picked.kicks.length * HARDEST)] ?? 0
+  const landings: Beat = { bar, kicks: picked.kicks.filter((_, i) => (picked.energies?.[i] ?? 0) >= STRONG && (picked.powers?.[i] ?? 0) >= hard) }
+  return { all: beat, picked, landings, speed }
 }
 
 /** A number from 0 to 1 that looks random, always the same for these. */
@@ -97,9 +115,9 @@ export function newDrive(title: string, time: number, before?: { drive: Drive; t
   for (let i = 0; i < title.length; i++) seed = (Math.imul(seed, 31) + title.charCodeAt(i)) | 0
   const was = before && driveAt(before.drive, before.time)
   // The lane it's in, or going to: the road before was made further.
-  const move = before?.drive.moves.findLast(({ at, long }) => at - long / 2 <= before.time)
+  const move = before && [...before.drive.moves].reverse().find((move) => begins(move) <= before.time)
   const lane = move?.to ?? before?.drive.moves[0]?.from ?? before?.drive.lane ?? 0
-  return { seed, start: time, known: time, slow: next ? time + BETWEEN : time, knots: [{ at: time, distance: was?.distance ?? 0, speed: was?.speed ?? CRUISE }], moves: [], blocks: [], lane }
+  return { seed, start: time, known: time, slow: next ? time + BETWEEN : time, knots: [{ at: time, distance: was?.distance ?? 0, speed: was?.speed ?? CRUISE }], moves: [], blocks: [], lane, jumped: time + SOONEST - RARE / 2 }
 }
 
 /** How strong the song is at `time`: as at the nearest of its drums. */
@@ -135,13 +153,27 @@ export function driveOn(drive: Drive, beat: DriveBeat | null, time: number, pace
     const before = drive.moves.at(-1)
     const speed = before ? knotAt(drive, before.at).speed : CRUISE
     // Done with the change before, and past what's already made.
-    const free = before ? before.at + before.long / 2 : drive.start
+    const free = before ? ends(before) : drive.start
     const first = !before ? drive.start + SOONEST : before.beat ? before.at + gapAt(speed) - 1e-6 : free + swerveAt(speed) / 2
     const drum = beat ? kickAfter(beat.picked, Math.max(first, drive.known)) : Infinity
     // No drum for a while: it changes lane by itself now and then, well before the next one.
     const idle = Math.max((before?.at ?? drive.start) + 5 + 4 * chance(drive.seed, before?.at ?? drive.start, 0), free + DRIFT / 2, drive.known + 1e-6)
     const alone = idle + DRIFT < drum
     const at = alone ? idle : drum
+    // A hard one soon after, for which this change would leave no time: it jumps instead, to land on that one.
+    if (beat && !alone && drum < Infinity) {
+      const climb = (RAMP.length + CAR.length) / Math.max(SLOWEST, speed)
+      const landing = kickAfter(beat.landings, Math.max(first, free + climb + AIR, drive.known, drive.jumped + RARE))
+      if (landing - AIR - climb < drum + swerveAt(speed) / 2) {
+        // Not in sight yet.
+        if (landing > until) break
+        const top = distanceAt(drive, landing - AIR)
+        drive.moves.push({ at: landing, from: drive.lane, to: drive.lane, long: AIR + climb, beat: true, top })
+        drive.blocks.push({ distance: top - RAMP.length / 2, lane: drive.lane, ramp: true })
+        drive.jumped = landing
+        continue
+      }
+    }
     if (at > until) break
     const from = drive.lane
     const long = alone ? DRIFT : swerveAt(knotAt(drive, at).speed)
@@ -175,25 +207,47 @@ function knotAt({ knots }: Drive, time: number) {
 }
 const distanceAt = (drive: Drive, time: number) => knotAt(drive, time).distance
 
-/** Where the car's middle is at `time`: along the road, across it (from the middle lane), and how fast each way. */
-export function driveAt(drive: Drive, time: number): { distance: number; speed: number; x: number; across: number } {
+/** Where the car is at `time`: its middle along the road and across it (from the middle lane), and how fast each way; how high its wheels are (m) and how much its nose points up (radians); and how long ago it hit the road again. */
+export type DriveCar = { distance: number; speed: number; x: number; across: number; up: number; nose: number; landed: number }
+export function driveAt(drive: Drive, time: number): DriveCar {
   const { distance, speed } = knotAt(drive, time)
   let i = drive.moves.length - 1
-  while (i > 0 && drive.moves[i]!.at - drive.moves[i]!.long / 2 > time) i--
+  while (i > 0 && begins(drive.moves[i]!) > time) i--
   const move = drive.moves[i]
-  if (!move) return { distance, speed, x: drive.lane * LANE, across: 0 }
-  const part = Math.min(1, Math.max(0, (time - move.at) / move.long + 0.5))
+  const jump = [...drive.moves].reverse().find((each) => each.top !== undefined && begins(each) <= time)
+  const flight = { up: 0, nose: 0, landed: Infinity }
+  if (jump) {
+    const slope = RAMP.height / RAMP.length
+    const off = jump.at - AIR
+    if (time >= jump.at) {
+      flight.landed = time - jump.at
+      // Its springs give, then hold.
+      flight.nose = -0.07 * Math.exp(-flight.landed / 0.12) * Math.cos(13 * flight.landed)
+    } else if (time < off) {
+      // Its front wheels climb first.
+      const [front, back] = [1, -1].map((way) => slope * Math.max(0, distance + (way * WHEELS) / 2 - jump.top! + RAMP.length)) as [number, number]
+      flight.up = (front + back) / 2
+      flight.nose = Math.atan((front - back) / WHEELS)
+    } else {
+      // It leaves the way the ramp points, and falls back in time for the drum.
+      const part = (time - off) / AIR
+      flight.up = RAMP.height * (1 - part) + (RAMP.height + slope * knotAt(drive, off).speed * AIR) * part * (1 - part)
+      flight.nose = Math.atan(slope) * (1 - part) - 0.07 * part
+    }
+  }
+  if (!move) return { distance, speed, x: drive.lane * LANE, across: 0, ...flight }
+  const part = Math.min(1, Math.max(0, (time - begins(move)) / move.long))
   const wide = (move.to - move.from) * LANE
-  return { distance, speed, x: move.from * LANE + wide * part * part * (3 - 2 * part), across: (wide * 6 * part * (1 - part)) / move.long }
+  return { distance, speed, x: move.from * LANE + wide * part * part * (3 - 2 * part), across: (wide * 6 * part * (1 - part)) / move.long, ...flight }
 }
 
 /** A light that swells, then fades, `since` seconds after its drum: never on at once, so that it doesn't flicker. */
-const swell = (since: number, fade: number) => (since <= 0 || since > 8 * fade ? 0 : (1 - Math.exp(-since / 0.05)) * Math.exp(-since / fade))
+const swell = (since: number, fade: number) => (since <= 0 || since > 8 * fade ? 0 : (1 - Math.exp(-since / 0.03)) * Math.exp(-since / fade))
 /** How much the neon is lit by the last drums (0 to 1): most by those the car answers, never two closer than `GAP`; faintly by the others. */
 export function driveGlow(drive: Drive, beat: DriveBeat | null, time: number): number {
   if (!beat) return 0
   let light = 0
-  for (const { at, beat } of drive.moves) if (beat) light = Math.max(light, swell(time - at, 0.35))
+  for (const { at, beat } of drive.moves) if (beat) light = Math.max(light, swell(time - at, 0.24))
   const { bar, kicks } = beat.all
   for (const kick of kicks) light = Math.max(light, 0.25 * swell(bar === Infinity ? time - kick : (((time - kick) % bar) + bar) % bar, 0.25))
   return light * (0.45 + 0.55 * energyAt(beat.all, time))
