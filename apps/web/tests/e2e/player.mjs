@@ -217,7 +217,7 @@ async function run(name) {
   if ((await fit()) !== 'contain') throw new Error(`a pinch in left the picture at ${await fit()}`)
 
   step('→ with the controls hidden jumps forward, shows "+30 s" and leaves the controls hidden')
-  await page.waitForTimeout(3_500)
+  await page.waitForFunction(() => document.querySelector('[data-controls]').classList.contains('opacity-0'))
   const before = await currentTime(page)
   await page.keyboard.press('ArrowRight')
   const bubble = player.getByTestId('skip-bubble')
