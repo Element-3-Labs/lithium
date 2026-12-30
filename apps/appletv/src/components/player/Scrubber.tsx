@@ -25,6 +25,8 @@ type Props = {
   onStep?: (seconds: number) => void
   /** The file whose frames to preview (web Scrubber). */
   fileId?: number
+  /** Where the handle is (0 to 1): its played part is then drawn by whoever asks (the full player's spectrum). */
+  onHandle?: (fraction: number) => void
 }
 
 /** Width of the time bubble over the handle. */
@@ -66,7 +68,7 @@ const REPEAT_MS = 150
  * the finger; the seek happens once they settle (800 ms), on OK, or when focus leaves; Menu drops
  * the change. Focus can't leave sideways while adjusting.
  */
-export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep, fileId }: Props) {
+export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep, fileId, onHandle }: Props) {
   const theme = useTheme()
   const [width, setWidth] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -181,6 +183,8 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
   })
 
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
+  const played = fraction(value)
+  useEffect(() => onHandle?.(played), [onHandle, played])
   const tip = focused || scrubbing != null || pending != null ? value : null
   const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
   const tipWidth = fileId != null ? PREVIEW + px(8) : px(TIP)
@@ -189,11 +193,13 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
 
   return (
     <View style={{ height: px(24), justifyContent: 'center' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <View pointerEvents="none" style={{ height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.2)' }}>
+      <View pointerEvents="none" style={{ height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.2)', marginLeft: onHandle && played * width }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width }}>
         {buffered.map((range) => (
           <View key={range.start} style={{ position: 'absolute', top: 0, bottom: 0, left: `${range.start * 100}%`, width: `${(range.end - range.start) * 100}%`, backgroundColor: 'rgba(255,255,255,0.35)' }} />
         ))}
-        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${fraction(value) * 100}%`, backgroundColor: theme.accent }} />
+        {!onHandle && <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${played * 100}%`, backgroundColor: theme.accent }} />}
+        </View>
       </View>
       {tip != null && duration > 0 && width > 0 && (
         <View pointerEvents="none" testID="scrub-tip" style={{ position: 'absolute', bottom: px(24) + px(8), left: tipLeft, width: tipWidth, alignItems: 'center', padding: px(4), borderRadius: radius.md, backgroundColor: 'rgba(0,0,0,0.85)' }}>
@@ -226,7 +232,7 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
           style={{
             position: 'absolute',
             top: (px(24) - thumb) / 2,
-            left: fraction(value) * width - thumb / 2,
+            left: played * width - thumb / 2,
             width: thumb,
             height: thumb,
             borderRadius: thumb / 2,

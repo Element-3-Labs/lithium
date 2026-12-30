@@ -9,7 +9,7 @@ import { createStore } from './store'
  * Expo Go, and on Android TV, where music plays elsewhere).
  */
 const KEY = 'membrane'
-const native = requireOptionalNativeModule<{ addListener(event: 'onBass', listener: (event: { level: number; place: number }) => void): { remove(): void }; read?(url: string, weights: Uint8Array, edges: number[], layers: number[][]): Promise<Uint8Array | null> }>('BassTap')
+const native = requireOptionalNativeModule<{ addListener(event: 'onBass', listener: (event: { level: number; place: number }) => void): { remove(): void }; addListener(event: 'onSpectrum', listener: (event: { levels: number[] }) => void): { remove(): void }; read?(url: string, weights: Uint8Array, edges: number[], layers: number[][]): Promise<Uint8Array | null> }>('BassTap')
 
 export const membrane = createStore(false)
 /** Whether this TV can hear a song's bass. */
@@ -27,6 +27,12 @@ export function setMembrane(on: boolean) {
 /** Listens to the playing song's bass (its RMS, any scale), with where the song is (s), until the returned function is called. */
 export function hearBass(heard: (level: number, place: number) => void): () => void {
   const subscription = native?.addListener('onBass', ({ level, place }) => heard(level, place))
+  return () => subscription?.remove()
+}
+
+/** Listens to all the playing song's sound (core `spectrumBands`, about 30 times a second), until the returned function is called. Silent for a song the tap can't hear. */
+export function hearSpectrum(heard: (levels: number[]) => void): () => void {
+  const subscription = native?.addListener('onSpectrum', ({ levels }) => heard(levels))
   return () => subscription?.remove()
 }
 

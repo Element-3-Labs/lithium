@@ -1,9 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
 import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, type CoverAnimation, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
 import { flatten, motion } from '@lithium/tokens'
-import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
+import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square, Zap } from 'lucide-react-native'
 import { router } from 'expo-router'
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import Animated, { Easing, SlideInDown, SlideOutDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
@@ -16,12 +16,14 @@ import { Button } from '@/components/ui'
 import { OwnColors, useTheme } from '@/lib/artwork'
 import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
+import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { useMenuKey } from '@/lib/menuKey'
 import { nowPlaying, queue, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
 import { BouncingMark, Smoke, useFlashes, usePlayerLogo } from './NoCover'
 import { QueueCover } from './QueueCover'
+import { SpectrumLine } from './SpectrumLine'
 import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
 
 type Lyrics = Schemas['Lyrics']
@@ -97,7 +99,9 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const onFail = (path: string) => setFailed((was) => new Set(was).add(path))
   const poster = animation !== 'dvd' && hasCover(props.poster) && !failed.has(props.poster) ? props.poster : null
   const state = queue.use()
-  const shows: CoverAnimation = animation === 'queue' && state ? 'queue' : poster ? 'covers' : 'dvd'
+  const shows: CoverAnimation = animation === 'spectrum' ? 'spectrum' : animation === 'queue' && state ? 'queue' : poster ? 'covers' : 'dvd'
+  const spectrum = shows === 'spectrum'
+  const glow = coverGlow.use()
   // A converted song (HLS) can't be tapped: no switch, as on the web.
   const hearable = animationHas(shows, 'react') && canHearBass && !props.converted
   const flashes = useFlashes()
@@ -111,13 +115,66 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
     return true
   })
   const cover = Math.min(px(576), height * 0.72, (width - 2 * space[8]) / 2 - space[12])
+  // The page's two halves, as laid out below: where the seekbar is, for the spectrum's line behind it.
+  const page = Math.min(px(1152), width)
+  const half = (page - 2 * space[8] - space[12]) / 2
+  const handle = useSharedValue(0)
+  const onHandle = useCallback((fraction: number) => void (handle.value = fraction), [handle])
   const openLink = (open: () => void) => () => (close(), open())
+  const names = (
+    <View>
+      <Text accessibilityRole="header" style={[type.headline, { color: colors.foreground }]}>
+        {title}
+      </Text>
+      <View style={{ marginTop: space[1] }}>
+        <Names links={props.links?.map((l) => ({ ...l, onOpen: openLink(l.onOpen) }))} subtitle={props.subtitle} style={[type.bodyLg, { color: colors.muted }]} />
+      </View>
+    </View>
+  )
+  const bar = props.error ? (
+    <View accessibilityRole="alert" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3] }}>
+      {props.error}
+    </View>
+  ) : (
+    <View style={spectrum ? undefined : { gap: space[1], paddingVertical: space[2] }}>
+      <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} onHandle={spectrum ? onHandle : undefined} />
+      <View style={[{ flexDirection: 'row', justifyContent: 'space-between' }, spectrum && { position: 'absolute', top: '100%', left: 0, right: 0 }]}>
+        <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(position)}</Text>
+        <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(duration)}</Text>
+      </View>
+    </View>
+  )
+  const controls = (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
+        <IconButton label="Previous track" icon={SkipBack} fill size={px(48)} iconSize={px(24)} disabled={!props.onPrevious} onPress={() => props.onPrevious?.()} />
+        <PlayButton title={title} paused={paused} loading={props.loading} disabled={!!props.error} size={px(64)} iconSize={px(28)} autoFocus onPress={props.onToggle} />
+        <IconButton label="Next track" icon={SkipForward} fill size={px(48)} iconSize={px(24)} disabled={!props.onNext} onPress={() => props.onNext?.()} />
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[1] }}>
+        {/* The web's order: the queue's buttons, Your other apps and Play on…, then the song's own. */}
+        <QueueButtons />
+        <OtherAppsButton onPress={() => (close(), router.push('/apps'))} />
+        {props.actions}
+        <SleepButton onPress={() => setSleepMenu(true)} />
+        {props.itemId != null && <IconButton label="Lyrics" icon={MicVocal} active={panel === 'lyrics'} onPress={() => toggle('lyrics')} />}
+        {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
+      </View>
+      {panel === 'details' && props.detail && (
+        <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
+          <SongFacts item={props.detail} converted={props.converted} choice={props.equalizer} curve={props.curve} />
+        </View>
+      )}
+    </>
+  )
   return (
     <Animated.View entering={SlideInDown.duration(500).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={SlideOutDown.duration(300).easing(Easing.bezier(0.32, 0.72, 0, 1))} style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}>
       <OwnColors on={!poster} palette={logo?.colors}>
       <Backdrop poster={poster} smoke={<Smoke playing={!paused} flashes={flashes} />} />
-      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={title} style={{ flex: 1, width: '100%', maxWidth: px(1152), alignSelf: 'center', paddingHorizontal: space[8], paddingTop: space[3], paddingBottom: space[6] }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
+      {spectrum && !props.error && <SpectrumLine y={height / 2} join={(width - page) / 2 + space[8] + half + space[12]} width={half} handle={handle} playing={!paused} taken={panel === 'lyrics' && props.itemId != null} />}
+      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={title} style={{ flex: 1, width: '100%', maxWidth: px(1152), alignSelf: 'center', paddingHorizontal: space[8], paddingTop: spectrum ? 0 : space[3], paddingBottom: spectrum ? 0 : space[6] }}>
+        {/* The spectrum's seekbar is in the very middle: this row is out of its way. */}
+        <View style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }, spectrum && { position: 'absolute', zIndex: 1, top: space[3], left: space[8], right: space[8] }]}>
           <IconButton label="Close the player" icon={ChevronDown} iconSize={px(24)} onPress={close} />
           <Text style={[type.label, { fontWeight: '500', letterSpacing: 0.025 * px(12), textTransform: 'uppercase', color: colors.muted }]}>Now playing</Text>
           <Button small ghost label="Stop" accessibilityLabel={props.closeLabel} icon={<Square size={px(14)} color={colors.foreground} fill={colors.foreground} />} onPress={() => (close(), props.onClose())} />
@@ -141,52 +198,32 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
                 <QueueCover items={state!.items} index={state!.index} height={cover - space[2] - px(56)} paused={paused} onToggle={props.onToggle} />
                 <AnimationButton onPress={() => setAnimationMenu(true)} />
               </View>
+            ) : spectrum ? (
+              // Nothing in it: the seekbar's line passes there.
+              <View style={{ width: cover, height: cover }}>
+                <AnimationButton onPress={() => setAnimationMenu(true)} />
+                <OptionToggle label="Glow" icon={Zap} on={glow} onChange={setCoverGlow} />
+              </View>
             ) : (
               <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} url={props.url} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />
             )}
           </View>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
-            <View>
-              <Text accessibilityRole="header" style={[type.headline, { color: colors.foreground }]}>
-                {title}
-              </Text>
-              <View style={{ marginTop: space[1] }}>
-                <Names links={props.links?.map((l) => ({ ...l, onOpen: openLink(l.onOpen) }))} subtitle={props.subtitle} style={[type.bodyLg, { color: colors.muted }]} />
-              </View>
+          {spectrum ? (
+            // As much above the seekbar as below; what doesn't fit below scrolls, the bar doesn't move for it.
+            <View style={{ flex: 1, alignSelf: 'stretch' }}>
+              <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: space[3] }}>{names}</View>
+              {bar}
+              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: space[5], paddingTop: px(36), paddingBottom: space[6] }}>
+                {controls}
+              </ScrollView>
             </View>
-            {props.error ? (
-              <View accessibilityRole="alert" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3] }}>
-                {props.error}
-              </View>
-            ) : (
-              <View style={{ gap: space[1], paddingVertical: space[2] }}>
-                <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} />
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(position)}</Text>
-                  <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(duration)}</Text>
-                </View>
-              </View>
-            )}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
-              <IconButton label="Previous track" icon={SkipBack} fill size={px(48)} iconSize={px(24)} disabled={!props.onPrevious} onPress={() => props.onPrevious?.()} />
-              <PlayButton title={title} paused={paused} loading={props.loading} disabled={!!props.error} size={px(64)} iconSize={px(28)} autoFocus onPress={props.onToggle} />
-              <IconButton label="Next track" icon={SkipForward} fill size={px(48)} iconSize={px(24)} disabled={!props.onNext} onPress={() => props.onNext?.()} />
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[1] }}>
-              {/* The web's order: the queue's buttons, Your other apps and Play on…, then the song's own. */}
-              <QueueButtons />
-              <OtherAppsButton onPress={() => (close(), router.push('/apps'))} />
-              {props.actions}
-              <SleepButton onPress={() => setSleepMenu(true)} />
-              {props.itemId != null && <IconButton label="Lyrics" icon={MicVocal} active={panel === 'lyrics'} onPress={() => toggle('lyrics')} />}
-              {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
-            </View>
-            {panel === 'details' && props.detail && (
-              <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
-                <SongFacts item={props.detail} converted={props.converted} choice={props.equalizer} curve={props.curve} />
-              </View>
-            )}
-          </ScrollView>
+          ) : (
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
+              {names}
+              {bar}
+              {controls}
+            </ScrollView>
+          )}
         </View>
       </TVFocusGuideView>
       {sleepMenu && <SleepMenu onClose={() => setSleepMenu(false)} />}
@@ -203,7 +240,8 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
  */
 function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimation }: { poster?: string | null; /** In place of a missing cover. */ mark: ReactNode; onFail: (path: string) => void; size: number; playing: boolean; hearable: boolean; onAnimation: () => void }) {
   // The logo reacts in its own way (BouncingMark).
-  const on = membrane.use() && hearable && !!poster
+  const reacts = membrane.use()
+  const on = reacts && hearable && !!poster
   const scale = useSharedValue(1)
   const [motion] = useState(createMembrane)
   useEffect(() => {
@@ -232,7 +270,7 @@ function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimat
         <CoverChange poster={poster} mark={mark} onFail={onFail} size={size} />
       </Animated.View>
       <AnimationButton onPress={onAnimation} />
-      {hearable && <MembraneToggle />}
+      {hearable && <OptionToggle label="React to the music" icon={AudioLines} on={reacts} onChange={setMembrane} />}
     </View>
   )
 }
@@ -350,21 +388,20 @@ function AnimationMenu({ onClose }: { onClose: () => void }) {
   return <Menu label="Animation" choices={COVER_ANIMATIONS.map(({ id, label }) => ({ label, icon: id === chosen ? Check : undefined, onSelect: () => (setCoverAnimation(id), onClose()) }))} />
 }
 
-/** "React to the music" (web MembraneSwitch): a pill with the wave and the switch, OK toggles it. */
-function MembraneToggle() {
-  const on = membrane.use()
+/** An option of what's on screen (web OptionSwitch): a pill at its bottom right with its icon and the switch, OK toggles it. */
+function OptionToggle({ label, icon: Icon, on, onChange }: { label: string; icon: LucideIcon; on: boolean; onChange: (on: boolean) => void }) {
   return (
     <Focusable
       accessibilityRole="switch"
-      accessibilityLabel="React to the music"
+      accessibilityLabel={label}
       accessibilityState={{ checked: on }}
       radius={9999}
-      onPress={() => setMembrane(!on)}
+      onPress={() => onChange(!on)}
       style={{ position: 'absolute', right: space[3], bottom: space[3] }}
     >
       {({ focused }) => (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: 9999, backgroundColor: 'rgba(0,0,0,0.55)', paddingVertical: space[1.5], paddingLeft: space[2.5], paddingRight: space[1.5], opacity: focused ? 1 : 0.45 }}>
-          <AudioLines size={px(16)} color="#fff" />
+          <Icon size={px(16)} color="#fff" />
           <Switch on={on} />
         </View>
       )}
