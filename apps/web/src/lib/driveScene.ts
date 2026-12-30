@@ -470,10 +470,10 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     to.scale.setScalar(4.2)
   })
 
-  // Every 600 m on the left, for who looks closely: a small old screen with Lithium's logo in the album's colour, badly received (grain, lines, a band which rolls, rows out of place). Low, where the lens is sharp. What changes with time does with the way driven: still when the car is.
+  // Every 2.4 km on the left, for who looks closely: a small old screen with Lithium's logo in the album's colour, badly received (grain, lines, a band which rolls, rows out of place). Low, where the lens is sharp. What changes with time does with the way driven: still when the car is.
   const SCREEN = { width: 3.4, height: 1.19, low: 1.1 }
   const bySide = (_: number, __: number, to: THREE.Object3D) => (to.position.setX(-(EDGE + 3)), to.rotation.set(0, 0.3, 0))
-  row(merged([box(SCREEN.width + 0.2, SCREEN.height + 0.2, 0.12, 0, SCREEN.low + SCREEN.height / 2, -0.08), ...[-1, 1].map((side) => box(0.12, SCREEN.low, 0.12, side * 1.15, SCREEN.low / 2, -0.08))]), dark, 600, 1, bySide, 12, 12)
+  row(merged([box(SCREEN.width + 0.2, SCREEN.height + 0.2, 0.12, 0, SCREEN.low + SCREEN.height / 2, -0.08), ...[-1, 1].map((side) => box(0.12, SCREEN.low, 0.12, side * 1.15, SCREEN.low / 2, -0.08))]), dark, 2400, 1, bySide, 12, 12)
   row(new THREE.PlaneGeometry(SCREEN.width, SCREEN.height).translate(0, SCREEN.low + SCREEN.height / 2, 0), paint(/* glsl */ `
     float tick = floor(along / 1.5);
     #define NOISE(p) fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
@@ -483,7 +483,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     float lit = texture2D(logo, at + vec2(torn, 0.0)).r;
     // Finer than a point, the grain is its mean.
     float grain = mix(NOISE(vec2(floor(at.x * 114.0), row_ + tick * 7.0)), 0.5, clamp(fwidth(at.y) * 40.0 - 0.6, 0.0, 1.0));
-    shine = mix(neon, vec3(1.0), 0.35 * lit) * (lit * (0.75 + 0.5 * grain) + 0.03 + 0.22 * grain * grain + 0.08 * step(0.9, roll)) * (0.85 + 0.15 * sin(at.y * 251.0));`, { steady: true }), 600, 1, bySide, 12, 12)
+    shine = mix(neon, vec3(1.0), 0.35 * lit) * (lit * (0.75 + 0.5 * grain) + 0.03 + 0.22 * grain * grain + 0.08 * step(0.9, roll)) * (0.85 + 0.15 * sin(at.y * 251.0));`, { steady: true }), 2400, 1, bySide, 12, 12)
 
   // What the fog shows of the lights. Under each lamp, its light falling through the air:
   const mist = 'texture2D(uneven, vec2(place.x / 17.0, place.y / 11.0 + (along - place.z) / 40.0)).r'
