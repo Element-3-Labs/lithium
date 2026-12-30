@@ -40,6 +40,23 @@ test('a file with no area takes those of the files that import it', () => {
   expect(pick('apps/web/src/lib/backups.ts')).not.toBe('all')
 })
 
+test('the playback benchmarks run for what fetches a stream, not for the rest of the player', () => {
+  const benchmarks = ['playback-direct', 'playback-converted', 'playback-audio']
+  for (const file of ['crates/lithium-server/src/playback/session.rs', 'crates/lithium-server/src/api/stream.rs', 'packages/core/src/recovery.ts']) expect(pick(file), file).toEqual(expect.arrayContaining(benchmarks))
+  for (const file of ['apps/web/src/components/MediaPlayer.tsx', 'apps/web/src/components/QueuePlayer.tsx', 'apps/web/src/components/player/UpNext.tsx', 'packages/core/src/queue.ts']) {
+    expect(benchmarks.filter((name) => pick(file).includes(name)), file).toEqual([])
+    expect(pick(file), file).toContain('wake-pause')
+  }
+  expect(pick('apps/web/src/components/MediaPlayer.tsx')).toEqual(expect.arrayContaining(['playback-stuck', 'player-waits']))
+})
+
+test('a server file with a line of its own runs that line, not its folder’s; a page runs both', () => {
+  expect(pick('crates/lithium-server/src/playback/offline.rs')).toEqual(['downloads', 'offline', 'playback-offline'])
+  expect(pick('crates/lithium-server/src/library/move_title.rs')).toEqual(['move-library'])
+  expect(pick('crates/lithium-server/src/library/scan.rs')).toContain('matching')
+  expect(pick('apps/web/src/pages/server/[key]/settings/backups.tsx')).toEqual(expect.arrayContaining(['backups', 'settings-nav']))
+})
+
 test('packages/core and the server are followed to what uses them; only a module nobody uses stays unplaced', () => {
   const by: Map<string, string[]> = context.importedBy
   // By the names it exports, from the index.
