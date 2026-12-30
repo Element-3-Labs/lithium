@@ -84,7 +84,7 @@ export function CagedMark({ start, server, playing, position, audio, onReady }: 
   useCage(screen, mover, size, () => driftStart(start) + position, audio, playing, start)
   return (
     <div ref={screen} data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="absolute inset-0">
-      <div ref={mover} data-mark="" className="absolute top-0 left-0 will-change-transform" style={{ width: `${size.across * 100}%`, height: `${size.down * 100}%` }}>
+      <div ref={mover} data-mark="" className={cn('absolute top-0 left-0', playing && 'will-change-transform')} style={{ width: `${size.across * 100}%`, height: `${size.down * 100}%` }}>
         {own ? <ServerImg server={server} src={own.url} alt="" draggable={false} onFail={() => setBroken(own.url)} className="relative size-full object-fill" /> : logo !== undefined && <img src={mark} alt="" draggable={false} className="relative size-full object-fill" />}
       </div>
     </div>
@@ -103,39 +103,46 @@ function useCage(screen: RefObject<HTMLElement | null>, mover: RefObject<HTMLEle
   const cage = useRef<Cage>(null)
   useLayoutEffect(() => {
     const still = matchMedia('(prefers-reduced-motion: reduce)')
-    const at = (cage.current ??= cageAt(drift()))
+    cage.current ??= cageAt(drift())
     const draw = ({ x, y }: { x: number; y: number }) => {
       // Of its own size, which it takes `across` and `down` of the square with.
       const part = (place: number, taken: number) => ((1 + place) / 2) * (1 / taken - 1) * 100
       if (mover.current) mover.current.style.transform = `translate(${part(x, across)}%, ${part(y, down)}%)`
     }
-    const rest = () => draw(still.matches ? { x: 0, y: 0 } : cage.current!)
-    draw(still.matches ? { x: 0, y: 0 } : at)
-    still.addEventListener('change', rest)
-    let frame = 0
-    if (playing) {
-      cage.current = { ...at, from: -1 }
+    let halt: (() => void) | undefined
+    const run = () => {
+      cage.current = { ...cage.current!, from: -1 }
       const drums = reacts ? listen(audio!) : null
       let last = performance.now() / 1000
-      frame = requestAnimationFrame(function tick(time) {
+      let frame = requestAnimationFrame(function tick(time) {
         frame = requestAnimationFrame(tick)
         const now = time / 1000
         const dt = Math.min(Math.max(now - last, 0), 0.1)
         last = now
-        if (still.matches || !screen.current) return
         const { beat, place, jumped } = drums?.at(now, dt) ?? { beat: null, place: now, jumped: false }
         const before = cage.current!
         const then = (cage.current = stepCage(jumped ? { ...before, from: -1 } : before, beat, place, dt))
         draw(then)
-        if (then.hits > before.hits) hit(screen.current, then, { across, down })
+        if (screen.current && then.hits > before.hits) hit(screen.current, then, { across, down })
       })
-      return () => {
+      halt = () => {
         cancelAnimationFrame(frame)
         drums?.stop()
-        still.removeEventListener('change', rest)
       }
     }
-    return () => still.removeEventListener('change', rest)
+    // Under reduced motion nothing runs, nor is the song read.
+    const start = () => {
+      halt?.()
+      halt = undefined
+      draw(still.matches ? { x: 0, y: 0 } : cage.current!)
+      if (playing && !still.matches) run()
+    }
+    start()
+    still.addEventListener('change', start)
+    return () => {
+      halt?.()
+      still.removeEventListener('change', start)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `drift` is where it starts, once
   }, [screen, mover, across, down, audio, reacts, playing, song])
 }
