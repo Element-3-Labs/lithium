@@ -34,6 +34,12 @@ test('a page runs its scripts, a script itself, a helper the scripts that import
   expect(pick('crates/lithium-server/src/tracking/trakt.rs')).toEqual(['watch-history'])
 })
 
+test('a part of the title page runs the scripts that use it; the page, all those that open a title', () => {
+  expect(pick('apps/web/src/components/title/SoundsLike.tsx')).toEqual(['music', 'sonic'])
+  expect(pick('apps/web/src/components/title/EditMetadataDialog.tsx')).toEqual(['edit-metadata', 'own-artwork'])
+  expect(pick('apps/web/src/pages/title/[ref].tsx')).toEqual(expect.arrayContaining(['sonic', 'edit-metadata', 'streaming', 'title-actions']))
+})
+
 test('a file with no area takes those of the files that import it', () => {
   // Only the backups page imports it.
   expect(pick('apps/web/src/lib/backups.ts')).toContain('backups')

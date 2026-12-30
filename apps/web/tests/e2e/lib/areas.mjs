@@ -15,6 +15,10 @@ const playback = [...new Set([...music, ...video, 'smoke', 'offline', 'optimized
 const benchmarks = ['playback-direct', 'playback-converted', 'playback-audio']
 const streams = [...playback, ...benchmarks]
 const title = ['title-actions', 'play-menu', 'player', 'media-info', 'edit-metadata', 'trailer', 'collections', 'scores', 'own-artwork', 'later', 'select-many', 'wanted-add', 'phone-actions', 'search-people', 'share-links', 'sonic', 'music', 'multiserver', 'discover', 'artist-requests', 'together', 'keyboard-focus', 'subtitle-timing', 'downloads', 'optimized-versions', 'parental-controls', 'recap-translate', 'description-language', 'linked-servers', 'back-history', 'appletv-parity']
+/** What every title shows at its top: a film, a show, an artist and one not here yet, with the keyboard and on a phone. */
+const titleHeader = ['title-actions', 'play-menu', 'music', 'discover', 'back-history', 'keyboard-focus', 'phone-actions', 'appletv-parity']
+/** Those that play a title in a way of their own ("Play with…"). */
+const playWays = ['play-menu', 'playback-stuck', 'player-waits', 'subtitles-ahead']
 const library = ['library', 'streaming', 'select-many', 'memory', 'collections', 'scores', 'genres', 'move-library', 'import-media', 'organize', 'radio', 'shares', 'keyboard-focus', 'queue', 'search-filters', 'smoke', 'minimized-video']
 const libraries = ['smoke', 'library-icons', 'library-indexers', 'linked-servers', 'streaming', 'shares', 'import-media', 'move-library', 'first-launch', 'plex-sync', 'server-app-jobs', 'radio', 'collections']
 const downloads = ['downloads', 'downloads-fix', 'downloads-keys', 'downloads-organize', 'downloads-queue', 'download-plan', 'download-rules', 'torrent-client', 'torrent-drop', 'grab', 'remove-completed', 'release-to-library', 'wanted-episodes', 'indexer-sharing', 'streaming', 'smoke', 'assistant-admin', 'subtitles']
@@ -72,7 +76,7 @@ export const AREAS = {
   'apps/web/src/pages/requests.tsx': ['requests', 'artist-requests'],
   'apps/web/src/pages/search.tsx': ['search-people', 'search-filters', 'select-many', 'phone-page-stack', 'streaming', 'multiserver', 'agents', 'server-off', 'palette'],
   'apps/web/src/pages/setup.tsx': ['first-launch', 'setup-skip', 'smoke', 'languages', 'backups'],
-  'apps/web/src/pages/title/*': title,
+  'apps/web/src/pages/title/*': [...title, 'streaming'],
   'apps/web/src/pages/tray.tsx': ['tray-player', 'splash'],
   'apps/web/src/pages/video.tsx': ['hubs-profiles', 'back-history', 'phone-shell'],
   'apps/web/src/pages/voice.tsx': ['voice'],
@@ -137,6 +141,18 @@ export const AREAS = {
   'apps/web/src/components/SelectionBar.tsx': ['select-many', 'move-library', 'collections'],
   'apps/web/src/components/JobsPill.tsx': ['jobs', 'genres', 'import-media'], 'apps/web/src/components/JobsView.tsx': ['jobs', 'server-app-jobs', 'overview'],
   'apps/web/src/components/import/*': ['import-media'],
+  // The title page's parts: the scripts that use each, not all those that open a title. The page itself (pages/title) keeps them all.
+  'apps/web/src/components/title/TitleHeader.tsx': titleHeader, 'apps/web/src/components/title/ActionRow.tsx': [...titleHeader, 'playlists'], 'apps/web/src/components/Description.tsx': ['title-actions', 'description-language', 'discover'],
+  'apps/web/src/components/title/SeasonList.tsx': ['title-actions', 'discover', 'wanted-add', 'wanted-episodes', 'one-of-each', 'back-history', 'multiserver'], 'apps/web/src/components/title/AlbumGrid.tsx': ['music', 'artist-requests', 'sonic', 'discover'], 'apps/web/src/components/title/SoundsLike.tsx': ['sonic', 'music'],
+  'apps/web/src/components/title/EditMetadataDialog.tsx': ['edit-metadata', 'own-artwork'], 'apps/web/src/components/title/MetadataFields.tsx': ['edit-metadata', 'import-media'],
+  'apps/web/src/components/collections/AddToCollectionDialog.tsx': ['collections'], 'apps/web/src/components/collections/PartOf.tsx': ['collections'],
+  'apps/web/src/components/DownloadButton.tsx': ['downloads', 'title-actions', 'linked-servers'], 'apps/web/src/components/StreamButton.tsx': ['streaming'],
+  // No script opens "Keep a copy" yet: the one about its libraries.
+  'apps/web/src/components/KeepCopyDialog.tsx': ['streaming'],
+  'apps/web/src/components/MonitorSwitch.tsx': ['wanted-add', 'title-actions', 'artist-requests', 'arr-import'], 'apps/web/src/components/NextAiring.tsx': ['discover', 'calendar', 'wanted-episodes'],
+  'apps/web/src/components/NotHere.tsx': ['discover', 'artist-requests', 'calendar', 'requests', 'wanted-add', 'streaming', 'trailer'],
+  'apps/web/src/components/PlayWithDialog.tsx': playWays, 'apps/web/src/lib/playMenu.ts': [...playWays, 'title-actions', 'multiserver', 'linked-servers', 'trailer', 'optimized-versions'],
+  'apps/web/src/components/TrailerPlayer.tsx': ['trailer', 'discover', 'no-tracking'],
   'apps/web/src/components/Nearby*.tsx': ['nearby-prompt', 'sign-in-code', 'linked-servers'],
   'apps/web/src/components/LocalNetworkExplanation.tsx': ['local-network'],
   'apps/web/src/components/TorrentDrop.tsx': ['torrent-drop', 'torrent-client'],
