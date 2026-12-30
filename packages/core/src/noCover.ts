@@ -1,28 +1,25 @@
-/** What the full-screen player shows for music without a cover: the Lithium mark bouncing in its place, as the logo of an idle DVD player did. */
+/** What the full-screen player shows for music without a cover: the Lithium mark in its place, held in the square as in a cage: it drifts about the middle, and the drums throw it against the walls (beat.ts). */
 
 /** Whether `poster` is a picture of the music's own: not missing, nor the title on a gradient the server draws instead (`v=d-`, `poster_url` in items.rs). */
 // shortcut: a queue entry kept without its poster asks `v=0`, which may be a drawn one too; its details say so a moment later.
 export const hasCover = (poster: string | null | undefined): poster is string => !!poster && !/\/images\/poster\?v=d-/.test(poster)
 
-/**
- * Seconds the mark takes across (`x`) and down (`y`). 17 and 13 times 0.32 s: it meets a corner exactly
- * once every `corner` seconds (17 × 13 × 0.32), a few times a song.
- */
-export const BOUNCE = { x: 5.44, y: 4.16, corner: 70.72 } as const
-
-/** Where in its path (seconds, over two corners) the mark is at the start of a song (`title`): its own place, always the same, and never about to meet a corner. */
-export function bounceStart(title: string): number {
+/** Where on its drift (seconds) the mark is at the start of a song (`title`): its own place, always the same. */
+export function driftStart(title: string): number {
   let hash = 0
   for (let i = 0; i < title.length; i++) hash = (Math.imul(hash, 31) + title.charCodeAt(i)) >>> 0
-  const at = 5 + (hash % 600) / 10
-  return hash & 1024 ? at + BOUNCE.corner : at
+  return (hash % 10000) / 10
 }
 
-/** How far across (or down) it is after `at` seconds, from 0 to 1 and back, crossing in `each`. */
-export function bounceAt(at: number, each: number): number {
+/** How far from the middle it drifts, against the way to a wall. */
+export const DRIFT = 0.3
+/** Where the mark drifts to after `at` seconds, from the middle (0) towards a wall (-1, 1). Waves that never line up again: it looks like no path at all. */
+export function driftAt(at: number): { x: number; y: number } {
   'worklet'
-  const turn = (at / each) % 2
-  return turn > 1 ? 2 - turn : turn
+  return {
+    x: DRIFT * (0.6 * Math.sin(0.83 * at) + 0.4 * Math.sin(1.91 * at + 1)),
+    y: DRIFT * (0.6 * Math.sin(1.07 * at + 2) + 0.4 * Math.sin(1.63 * at)),
+  }
 }
 
 /** The Lithium mark's shape (px): the apps' own picture of it, cut to its edges. */
@@ -58,14 +55,14 @@ export function smokeColors(palette?: { background: string; accent: string } | n
   return { ground: mix(background, '#000000', 0.35), smoke: mix(background, accent, 0.18), light: mix(accent, '#000000', Math.max(0, 1 - 0.62 / bright)) }
 }
 
-/** What an animation can be set to do, shown at the cover's bottom right while it plays. `react`: "React to the music", each in its own way (the covers pulse with the bass, the logo bounces on the beat). `glow`: the spectrum's line crackles like a current. */
+/** What an animation can be set to do, shown at the cover's bottom right while it plays. `react`: "React to the music", each in its own way (the covers pulse with the bass, the logo hits the walls on the beat). `glow`: the spectrum's line crackles like a current. */
 export type AnimationOption = 'react' | 'glow'
 /** What the full-screen player can show in the cover's square, the default first, each with its own `options`. One more: an entry here, and its drawing in each app's player. */
 export const COVER_ANIMATIONS = [
-  /** The covers; the bouncing logo for music without one. */
+  /** The covers; the caged logo for music without one. */
   { id: 'covers', label: 'Covers', options: ['react'] },
-  /** The bouncing logo, always. */
-  { id: 'dvd', label: 'DVD-like logo', options: ['react'] },
+  /** The caged logo, always. Its id is from when it moved as a DVD player's: devices keep it. */
+  { id: 'dvd', label: 'Caged logo', options: ['react'] },
   /** The queue as a list, the playing song large. */
   { id: 'queue', label: 'Queue', options: [] },
   /** The seekbar's line, going on to the screen's edge as the sound's spectrum. */

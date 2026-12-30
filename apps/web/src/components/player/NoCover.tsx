@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Beat, BOUNCE, type Bounce, bounceAt, bounceStart, bounceToBeat, createBeatFinder, lightAt, lightPush, LITHIUM_MARK, markSize, smokeColors, unwrap, USUAL } from '@lithium/core'
+import { type Beat, type Cage, cageAt, createBeatFinder, driftStart, type Drum, lightAt, lightPush, LITHIUM_MARK, markSize, smokeColors, stepCage, unwrap } from '@lithium/core'
 import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import light from '@/assets/no-cover/light.webp'
 import mark from '@/assets/no-cover/mark.webp'
@@ -13,48 +13,28 @@ import { cn } from '@/lib/utils'
 /** The app's own colours, which music without a cover plays in when the logo is Lithium's (styles.css's initial ones). */
 export const OWN_COLORS = { background: '#101114', accent: '#e5a00d', text: '#1a1300' }
 
-/** Tells the smoke of the player around it that the mark touched a side, or a corner: where (in the window), and which way it was going (a direction of length 1). */
+/** Tells the smoke of the player around it that the mark hit a wall: where (in the window), which way it was going (a direction of length 1), how fast (pixels a second), and the drum that threw it. */
 const HIT = 'no-cover-hit'
-interface Hit {
-  way: 'x' | 'y' | 'corner'
+interface Hit extends Drum {
   x: number
   y: number
   dx: number
   dy: number
-  /** How fast it was going, in pixels a second. */
   speed: number
-  /** The same against its own speed, how hard the drum hit and whether it was a snare (core `Bounce`). */
-  pace: number
-  power: number
-  snare: boolean | null
 }
 
-/** The mark, `size` of its `screen`, touched a side on its way across (`x`) or down (`y`), `elapsed` seconds into its path. All from that time: exact, however late the browser says it. */
-function hit(screen: HTMLElement, way: 'x' | 'y', elapsed: number, size: { across: number; down: number }, { pace, power, snare }: Pick<Hit, 'pace' | 'power' | 'snare'>) {
-  const at = Math.round(elapsed / BOUNCE[way]) * BOUNCE[way]
-  const corner = Math.abs(at / BOUNCE.corner - Math.round(at / BOUNCE.corner)) < 1e-6
-  // Both ways turn there: one flash for the two.
-  if (corner && way === 'y') return
+/** How much of its square the mark takes. */
+type Size = { across: number; down: number }
+
+/** The mark, `size` of its `screen`, has just hit a wall. */
+function hit(screen: HTMLElement, { x, y, way, drum }: Cage, size: Size) {
   const box = screen.getBoundingClientRect()
-  const along = (each: number, part: number, touches: boolean) => {
-    const place = bounceAt(at, each)
-    return touches ? Math.round(place) : place * (1 - part) + part / 2
-  }
-  // Its even turns go right or down; the turn just before is the way it was going.
-  const going = (each: number, room: number) => ((Math.floor((at - 0.01) / each) % 2 ? -1 : 1) * room) / each
-  const [goX, goY] = [going(BOUNCE.x, box.width * (1 - size.across)), going(BOUNCE.y, box.height * (1 - size.down))]
+  // Half of the room it has, and of itself.
+  const [roomX, roomY] = [(box.width * (1 - size.across)) / 2, (box.height * (1 - size.down)) / 2]
+  const point = (place: number, room: number, whole: number) => whole / 2 + (Math.abs(place) === 1 ? (place * whole) / 2 : place * room)
+  const [goX, goY] = [way.x * roomX, way.y * roomY]
   const speed = Math.hypot(goX, goY) || 1
-  const detail: Hit = {
-    way: corner ? 'corner' : way,
-    x: box.left + box.width * along(BOUNCE.x, size.across, way === 'x'),
-    y: box.top + box.height * along(BOUNCE.y, size.down, way === 'y' || corner),
-    dx: goX / speed,
-    dy: goY / speed,
-    speed: speed * pace,
-    pace,
-    power,
-    snare,
-  }
+  const detail: Hit = { ...drum, x: box.left + point(x, roomX, box.width), y: box.top + point(y, roomY, box.height), dx: goX / speed, dy: goY / speed, speed }
   screen.dispatchEvent(new CustomEvent(HIT, { bubbles: true, detail }))
 }
 
@@ -89,114 +69,128 @@ export function usePlayerLogo(server: string | undefined): Logo | null | undefin
 }
 
 /**
- * In a missing cover's place: the Lithium mark, or the server's own logo, bounces in its square, seen
- * through to the smoke, which it tells each side it touches. All of it CSS (styles.css), on one clock: it moves while `playing`, from the place `start` (the song's title) gives, `position` seconds in.
+ * In a missing cover's place: the Lithium mark, or the server's own logo, held in its square as in a cage,
+ * seen through to the smoke, which it tells each wall it hits. It moves while `playing`, from the place `start` (the song's title) gives, `position` seconds in.
  */
-export function BouncingMark({ start, server, playing, position, audio, onReady }: { start: string; server?: string; playing: boolean; position: number; /** The song, when its bass can be heard: "React to the music" makes it bounce on the drums. */ audio?: HTMLMediaElement | null; onReady?: () => void }) {
-  // Where it starts, once: from then on the animations keep the time (put back after the lyrics, about where it was).
-  const [at] = useState(() => bounceStart(start) + position)
+export function CagedMark({ start, server, playing, position, audio, onReady }: { start: string; server?: string; playing: boolean; position: number; /** The song, when its bass can be heard: "React to the music" throws the mark at the walls on the drums. */ audio?: HTMLMediaElement | null; onReady?: () => void }) {
   // Each render, as a picture does (NowPlaying's Picture): nothing to load.
   useLayoutEffect(() => onReady?.())
   const screen = useRef<HTMLDivElement>(null)
-  const last = useBeat(screen, at, audio, playing, start)
+  const mover = useRef<HTMLDivElement>(null)
   const logo = usePlayerLogo(server)
   const [broken, setBroken] = useState<string>()
   const own = logo && logo.url !== broken ? logo : null
   const size = markSize(own ?? LITHIUM_MARK)
-  const time = { '--w': size.across, '--h': size.down, '--at': `${-at}s`, '--across': `${BOUNCE.x}s`, '--down': `${BOUNCE.y}s` } as CSSProperties
+  useCage(screen, mover, size, () => driftStart(start) + position, audio, playing, start)
   return (
-    <div ref={screen} data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="bounce absolute inset-0" style={time}>
-      {/* Each turn starts as it touches a side. */}
-      <div className="bounce-x" onAnimationIteration={(event) => event.target === event.currentTarget && hit(event.currentTarget.parentElement!, 'x', event.elapsedTime, size, last.current)}>
-        <div className="bounce-y" onAnimationIteration={(event) => hit(event.currentTarget.closest<HTMLElement>('.bounce')!, 'y', event.elapsedTime, size, last.current)}>
-          <div className="bounce-mark">
-            {own ? <ServerImg server={server} src={own.url} alt="" draggable={false} onFail={() => setBroken(own.url)} className="relative size-full object-fill" /> : logo !== undefined && <img src={mark} alt="" draggable={false} className="relative size-full object-fill" />}
-          </div>
-        </div>
+    <div ref={screen} data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="absolute inset-0">
+      <div ref={mover} data-mark="" className="absolute top-0 left-0 will-change-transform" style={{ width: `${size.across * 100}%`, height: `${size.down * 100}%` }}>
+        {own ? <ServerImg server={server} src={own.url} alt="" draggable={false} onFail={() => setBroken(own.url)} className="relative size-full object-fill" /> : logo !== undefined && <img src={mark} alt="" draggable={false} className="relative size-full object-fill" />}
       </div>
     </div>
   )
 }
 
 /**
- * "React to the music": the mark touches a side at every drum of `audio` (bass drums, and snares not in a quick run), gathering speed until it hits.
- * It goes the same way as ever, `at` seconds into its path at first. Its two animations are placed at
- * each frame; without drums (a break, none known) they run by themselves, at their own speed. The song is
- * read ahead for them; where it can't be, they're learned as it plays. Gives how fast it came to the last side, and how hard that drum hit.
+ * Moves the mark (`mover`) in its cage (`screen`), a transform a frame. With "React to the music", every drum
+ * of `audio` throws it at a wall (bass drums, and snares not in a quick run). The song is read ahead for
+ * them; where it can't be, they're learned as it plays. Without drums it drifts about the middle, where it
+ * rests under reduced motion.
  */
-function useBeat(screen: RefObject<HTMLElement | null>, at: number, audio: HTMLMediaElement | null | undefined, playing: boolean, song: string) {
-  const on = membrane.use() && !!audio
-  const hits = useRef<Pick<Hit, 'pace' | 'power' | 'snare'>>({ pace: 1, power: USUAL, snare: null })
-  useEffect(() => {
-    if (!on || !playing) return
-    const ways = ['.bounce-x', '.bounce-y'].flatMap((way) => screen.current?.querySelector(way)?.getAnimations() ?? [])
-    const hearing = ways.length ? hearBass(audio!) : null
-    // Reduced motion (it doesn't move), or nothing to hear.
-    if (!hearing) return
-    const finder = createBeatFinder()
-    /** The song's own, once read; null: it can't be. */
-    let drums: Beat | null | undefined
-    let live = true
-    let endAhead: (() => void) | undefined
-    // This song first, then the one waiting to play.
-    const read = () =>
-      void songDrums(audio!).then((read) => {
-        if (!live) return
-        drums = read
-        endAhead = readAhead()
+function useCage(screen: RefObject<HTMLElement | null>, mover: RefObject<HTMLElement | null>, { across, down }: Size, drift: () => number, audio: HTMLMediaElement | null | undefined, playing: boolean, song: string) {
+  const reacts = membrane.use() && !!audio
+  // Where it is, kept from one song to the next.
+  const cage = useRef<Cage>(null)
+  useLayoutEffect(() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)')
+    const at = (cage.current ??= cageAt(drift()))
+    const draw = ({ x, y }: { x: number; y: number }) => {
+      // Of its own size, which it takes `across` and `down` of the square with.
+      const part = (place: number, taken: number) => ((1 + place) / 2) * (1 / taken - 1) * 100
+      if (mover.current) mover.current.style.transform = `translate(${part(x, across)}%, ${part(y, down)}%)`
+    }
+    const rest = () => draw(still.matches ? { x: 0, y: 0 } : cage.current!)
+    draw(still.matches ? { x: 0, y: 0 } : at)
+    still.addEventListener('change', rest)
+    let frame = 0
+    if (playing) {
+      cage.current = { ...at, from: -1 }
+      const drums = reacts ? listen(audio!) : null
+      let last = performance.now() / 1000
+      frame = requestAnimationFrame(function tick(time) {
+        frame = requestAnimationFrame(tick)
+        const now = time / 1000
+        const dt = Math.min(Math.max(now - last, 0), 0.1)
+        last = now
+        if (still.matches || !screen.current) return
+        const { beat, place, jumped } = drums?.at(now, dt) ?? { beat: null, place: now, jumped: false }
+        const before = cage.current!
+        const then = (cage.current = stepCage(jumped ? { ...before, from: -1 } : before, beat, place, dt))
+        draw(then)
+        if (then.hits > before.hits) hit(screen.current, then, { across, down })
       })
-    if (audio!.readyState) read()
-    else audio!.addEventListener('loadedmetadata', read, { once: true })
-    // Where the song is: the element says it in steps (the iPhone app's, a few times a second).
-    let place = audio!.currentTime
-    let said = place
-    const afresh = () => {
-      finder.reset()
-      if (bounce) bounce.from = -1
+      return () => {
+        cancelAnimationFrame(frame)
+        drums?.stop()
+        still.removeEventListener('change', rest)
+      }
     }
-    audio!.addEventListener('seeking', afresh)
-    let bounce: Bounce | null = null
-    let last = 0
-    const letGo = () => {
-      if (bounce) for (const way of ways) way.playbackRate = 1
-      bounce = null
-      hits.current = { pace: 1, power: USUAL, snare: null }
-    }
-    let frame = requestAnimationFrame(function tick(time) {
-      frame = requestAnimationFrame(tick)
-      const now = time / 1000
-      const dt = Math.min(Math.max(now - last, 0), 0.1)
-      last = now
-      const heard = audio!.currentTime
+    return () => still.removeEventListener('change', rest)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `drift` is where it starts, once
+  }, [screen, mover, across, down, audio, reacts, playing, song])
+}
+
+/** The drums of `audio`, at each frame. */
+function listen(audio: HTMLMediaElement) {
+  const hearing = hearBass(audio)
+  const finder = createBeatFinder()
+  /** The song's own, once read; null: it can't be. */
+  let drums: Beat | null | undefined
+  let live = true
+  let endAhead: (() => void) | undefined
+  // This song first, then the one waiting to play.
+  const read = () =>
+    void songDrums(audio).then((read) => {
+      if (!live) return
+      drums = read
+      endAhead = readAhead()
+    })
+  if (audio.readyState) read()
+  else audio.addEventListener('loadedmetadata', read, { once: true })
+  // Where the song is: the element says it in steps (the iPhone app's, a few times a second).
+  let place = audio.currentTime
+  let said = place
+  let jumped = false
+  /** Which clock the drums are on: the song's, or the page's. */
+  let own = false
+  const afresh = () => {
+    finder.reset()
+    jumped = true
+  }
+  audio.addEventListener('seeking', afresh)
+  return {
+    /** The drums known, the time on their clock, and whether that jumped since the last frame. */
+    at(now: number, dt: number) {
+      const heard = audio.currentTime
       place += dt
       if (heard !== said) place = Math.abs(heard - place) > 0.1 ? heard : place + (heard - place) * 0.1
       said = heard
-      const level = drums === null ? hearing.level() : null
+      const level = drums === null ? hearing?.level() : null
       if (level != null) finder.hear(level, now)
-      const beat = drums ?? finder.beat()
-      // No longer known: it still ends the way it's on, then goes at its own speed.
-      if (!beat && !bounce?.aim) return letGo()
-      if (!bounce) {
-        bounce = { path: Number(ways[0]!.currentTime ?? 0) / 1000 + at, from: -1, aim: 0, pace: 1, power: USUAL, snare: null }
-        // Held where it's put (its play state stays the page's).
-        for (const way of ways) way.playbackRate = 0
-      }
-      bounce = bounceToBeat(bounce, beat ?? { bar: Infinity, kicks: [] }, drums ? place : now, dt)
-      hits.current = bounce
-      // A hair past the side it's on: its turn has begun.
-      for (const way of ways) way.currentTime = (bounce.path - at) * 1000 + 0.01
-    })
-    return () => {
+      const was = own
+      own = !!drums
+      const result = { beat: drums ?? finder.beat(), place: own ? place : now, jumped: jumped || own !== was }
+      jumped = false
+      return result
+    },
+    stop() {
       live = false
       endAhead?.()
-      cancelAnimationFrame(frame)
-      audio!.removeEventListener('loadedmetadata', read)
-      audio!.removeEventListener('seeking', afresh)
-      hearing.stop()
-      letGo()
-    }
-  }, [screen, at, audio, on, playing, song])
-  return hits
+      audio.removeEventListener('loadedmetadata', read)
+      audio.removeEventListener('seeking', afresh)
+      hearing?.stop()
+    },
+  }
 }
 
 /** The picture as a stencil for the element's colour; prefixed too, for the web views of older TVs. */
@@ -204,8 +198,8 @@ const cutTo = (picture: string): CSSProperties => ({ maskImage: `url(${picture})
 
 /**
  * Behind music without a cover: soft smoke in the logo's colours, two still pictures sliding over each
- * other (nothing is blurred or drawn as it moves, for TVs). Each time the mark touches a side, a soft light
- * leaves that point the way the mark was going; from a corner, a larger one.
+ * other (nothing is blurred or drawn as it moves, for TVs). Each time the mark hits a wall, a soft light
+ * leaves that point the way the mark was going, as strong as the song is there.
  */
 export function Smoke({ server, playing, role, onReady }: { server?: string; playing: boolean; role?: 'in' | 'out' | 'hidden'; onReady?: () => void }) {
   const smoke = useRef<HTMLDivElement>(null)
@@ -215,7 +209,7 @@ export function Smoke({ server, playing, role, onReady }: { server?: string; pla
     let turn = 0
     let before = -Infinity
     const flash = (event: Event) => {
-      const { way, x, y, dx, dy, speed, ...drum } = (event as CustomEvent<Hit>).detail
+      const { x, y, dx, dy, speed, ...drum } = (event as CustomEvent<Hit>).detail
       // Quick drums: three full lights a second at most, more could harm people sensitive to flashes. A soft one for those between.
       if (event.timeStamp - before < 334) drum.power = 0
       // The one lit the longest ago: on the drums, several fade at once.
@@ -223,13 +217,13 @@ export function Smoke({ server, playing, role, onReady }: { server?: string; pla
       const spot = spots?.[turn++ % spots.length]
       if (!smoke.current || !spot?.animate) return
       for (const old of spot.getAnimations()) old.cancel()
-      spot.dataset.flash = way
+      spot.dataset.flash = 'lit'
       const box = smoke.current.getBoundingClientRect()
       spot.style.left = `${x - box.left}px`
       spot.style.top = `${y - box.top}px`
       if (drum.power) before = event.timeStamp
       const push = lightPush(drum)
-      const [size, bright, life] = way === 'corner' ? [1.4 * push.size, 0.11 * push.bright, 3.2 * push.time] : [push.size, 0.09 * push.bright, 2.4 * push.time]
+      const [size, bright, life] = [push.size, 0.09 * push.bright, 2.4 * push.time]
       // It goes on the way the mark was going and as fast, slowing down, as it swells and fades.
       const most = 0.8 * spot.offsetWidth
       const at = (part: number, opacity: number): Keyframe => {

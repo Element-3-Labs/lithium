@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
-import { BouncingMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
+import { CagedMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
 import QueueCover from '@/components/player/QueueCover'
 import Scrubber from '@/components/player/Scrubber'
 import SpectrumLine from '@/components/player/SpectrumLine'
@@ -156,7 +156,7 @@ export default function NowPlaying(props: NowPlayingProps) {
         <Membrane audio={art.poster ? heard : null} playing={!paused}>
           {covers.map(({ key, role, ...cover }) => (
             <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
-              {!cover.poster && <BouncingMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
+              {!cover.poster && <CagedMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
             </Cover>
           ))}
         </Membrane>

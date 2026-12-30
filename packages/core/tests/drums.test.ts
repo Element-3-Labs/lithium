@@ -77,6 +77,18 @@ describe('drums of a song', () => {
     const right = kicks.filter((at, i) => snares![i] !== near(drums, at)).length
     expect(right / kicks.length).toBeGreaterThan(0.9)
   })
+  it('says how strong the song is at each drum: its quiet part against its main one', async () => {
+    const { samples } = song(120, 'x...s...x...s...', 16)
+    const half = samples.length / 2
+    for (let i = 0; i < half; i++) samples[i]! *= 0.35
+    const { kicks, energies } = await read(samples)
+    const of = (from: number, to: number) => energies!.filter((_, i) => kicks[i]! > from && kicks[i]! < to)
+    const change = half / DRUMS_RATE
+    expect(Math.max(...of(0, change - 2))).toBeLessThan(0.3)
+    expect(Math.min(...of(change, 2 * change - 2))).toBeGreaterThan(0.8)
+    // Even all along: strong all along.
+    expect(Math.min(...(await read(song(120, 'x...s...x...s...', 8).samples)).energies!.slice(0, -4))).toBeGreaterThan(0.7)
+  })
   it('has a number for each of its weights', () => {
     expect(drumsWeights().length).toBe(DRUMS_LAYERS.reduce((sum, { from, to, wide }) => sum + from * to * wide + to, 0))
   })

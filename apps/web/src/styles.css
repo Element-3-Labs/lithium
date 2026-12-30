@@ -300,17 +300,7 @@ html.tv .glow { animation: none; }
   mask-image: radial-gradient(closest-side, black 40%, transparent);
 }
 
-/*
- * Music without a cover, full screen (player/NoCover.tsx): the mark bounces in the cover's place, as on
- * an idle DVD player. The boxes are the room it has (the square less the mark: `--w` × `--h`, 0 to 1), each moved
- * by its own size, so that it touches the edges at any size. One clock, `--at` (negative: already that far in).
- * Transforms and opacity only. Under reduced motion it rests in the middle, over still smoke.
- */
-.bounce-x { position: absolute; inset: 0 auto 0 0; width: calc(100% * (1 - var(--w))); transform: translateX(50%); animation: bounce-x var(--across) linear var(--at) infinite alternate; }
-.bounce-y { position: absolute; inset: 0 0 auto 0; height: calc(100% * (1 - var(--h))); transform: translateY(50%); animation: bounce-y var(--down) linear var(--at) infinite alternate; }
-.bounce-mark { position: absolute; top: 0; left: 0; width: calc(100% * var(--w) / (1 - var(--w))); height: calc(100% * var(--h) / (1 - var(--h))); }
-@keyframes bounce-x { from { transform: translateX(0); } to { transform: translateX(100%); } }
-@keyframes bounce-y { from { transform: translateY(0); } to { transform: translateY(100%); } }
+/* The smoke behind music without a cover, full screen (player/NoCover.tsx, which moves the mark over it). Transforms and opacity only; still under reduced motion. */
 /* Larger than the window on each side by more than they slide: an edge never shows. */
 .smoke { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--smoke-ground); }
 .smoke-body, .smoke-light { position: absolute; inset: -25%; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
@@ -324,8 +314,8 @@ html.tv .glow { animation: none; }
 .smoke-in { animation: smoke-fade 500ms ease; }
 .smoke-out { opacity: 0; animation: smoke-fade 500ms ease reverse; }
 @keyframes smoke-fade { from { opacity: 0; } to { opacity: 1; } }
-/* Paused with the song, all together (`!important`: over each one's `animation`), or across and down would drift apart. */
-[data-no-cover='still'] *, [data-smoke='still'] > * { animation-play-state: paused !important; }
+/* Paused with the song (`!important`: over each one's `animation`). */
+[data-smoke='still'] > * { animation-play-state: paused !important; }
 
 /*
  * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is

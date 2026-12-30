@@ -1,10 +1,10 @@
-// Music without a cover in the full-screen player: the Lithium mark bounces in the cover's place, inside
-// it and touching its sides, over smoke in the app's own colours; both stop with the song, and the mark
-// goes on from one such song to the next. Each side touched sends a flash through the smoke from that
-// point, a corner a larger one. The same for a picture that can't
-// be had; a song with a cover has none of it. Under reduced motion, all still, the mark in the middle.
-// “DVD-like logo”, chosen at the cover's bottom left, shows it for every song, kept on the device.
-// Then the owner gives the server a logo of its own (Settings → Server): it bounces instead, in its own
+// Music without a cover in the full-screen player: the Lithium mark in the cover's place, caged in its
+// square, over smoke in the app's own colours; both stop with the song, and the mark goes on from one such
+// song to the next. It drifts about the middle; with “React to the music” each drum throws it at a wall,
+// which sends a light through the smoke from that point, as strong as the song is there. The same for a
+// picture that can't be had; a song with a cover has none of it. Under reduced motion, all still, the mark in the middle.
+// “Caged logo”, chosen at the cover's bottom left, shows it for every song, kept on the device.
+// Then the owner gives the server a logo of its own (Settings → Server): it's shown instead, in its own
 // shape, until they go back to Lithium's.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/no-cover-player.mjs
 // The server has an `alex` owner account and a Music library with 3 songs or more.
@@ -78,17 +78,11 @@ const accent = () => page.evaluate(() => getComputedStyle(document.documentEleme
 /** Where the mark is in its screen: its sides, 0 to 1. */
 const place = () =>
   screen.evaluate((el) => {
-    const [box, mark] = [el.getBoundingClientRect(), el.querySelector('.bounce-mark').getBoundingClientRect()]
+    const [box, mark] = [el.getBoundingClientRect(), el.querySelector('[data-mark]').getBoundingClientRect()]
     return { left: (mark.left - box.left) / box.width, right: (box.right - mark.right) / box.width, top: (mark.top - box.top) / box.height, bottom: (box.bottom - mark.bottom) / box.height, ratio: mark.width / mark.height }
   })
-/** The place at `seconds` of the mark's path (loops later: a browser shows nothing of an animation before 0). */
-const placeAt = async (seconds) => {
-  await screen.evaluate((el, s) => {
-    const LOOP = 2 * 141.44
-    for (const a of el.getAnimations({ subtree: true })) a.currentTime = (s + 0.001 + LOOP + parseFloat(getComputedStyle(el).getPropertyValue('--at'))) * 1000
-  }, seconds)
-  return place()
-}
+/** How far it is from the middle, against the way to a wall (1). */
+const offCentre = ({ left, right, top, bottom }) => Math.max(Math.abs(left - right) / (left + right), Math.abs(top - bottom) / (top + bottom))
 
 step('a song without a cover: the mark on its dark screen, over the smoke, in the app’s own colours; still while paused')
 await open()
@@ -105,7 +99,7 @@ await player.getByRole('button', { name: /^Play/ }).first().click()
 await cover.locator('[data-no-cover="playing"]').waitFor()
 await player.locator('[data-smoke="playing"]').waitFor()
 await page.waitForFunction((was) => {
-  const mark = document.querySelector('[data-cover="now"] .bounce-mark').getBoundingClientRect().left
+  const mark = document.querySelector('[data-cover="now"] [data-mark]').getBoundingClientRect().left
   window.was_ ??= mark
   return Math.abs(mark - window.was_) > 10 && was !== undefined
 }, 0)
@@ -113,76 +107,16 @@ await page.screenshot({ path: join(out, 'no-cover.png') })
 await player.getByRole('button', { name: /^Pause/ }).first().click()
 await cover.locator('[data-no-cover="still"]').waitFor()
 
-/** Across and down keep one clock: how far apart they are (ms). */
-const drift = () =>
-  screen.evaluate((el) => {
-    const times = el.getAnimations({ subtree: true }).map((a) => a.currentTime)
-    return Math.max(...times) - Math.min(...times)
-  })
-await page.waitForTimeout(500)
-check((await drift()) < 1, `one way runs on while the other is paused: ${await drift()} ms apart`)
-
-step('it stays inside, touches each side, and meets two corners')
-for (let s = 0; s < 14; s += 0.7) {
-  const at = await placeAt(s)
-  check(Math.min(at.left, at.right, at.top, at.bottom) > -0.005, `it leaves its screen at ${s} s: ${JSON.stringify(at)}`)
-}
-for (const [seconds, sides] of [[0, ['left', 'top']], [5.44, ['right']], [4.16, ['bottom']], [70.72, ['right', 'bottom']]]) {
-  const at = await placeAt(seconds)
-  for (const side of sides) check(Math.abs(at[side]) < 0.005, `at ${seconds} s it doesn’t touch the ${side}: ${JSON.stringify(at)}`)
-}
-
-step('the smoke shows through its square; a side touched: a soft light in the background, from that very point, the way the mark was going; from a corner, a larger one')
+step('the smoke shows through its square; without “React to the music” it stays about the middle, and nothing lights up')
 check(await screen.evaluate((el) => [el, el.closest('[data-cover]')].every((box) => getComputedStyle(box).backgroundImage === 'none' && !/inset|\d{2}px/.test(getComputedStyle(box).boxShadow) && getComputedStyle(box).backgroundColor === 'rgba(0, 0, 0, 0)')), 'the square shows: it has a ground or a border')
-// Where the mark touches the right side, read while everything is still.
-await placeAt(5.44)
-const touch = await screen.evaluate((el) => {
-  const at = el.querySelector('.bounce-mark').getBoundingClientRect()
-  return at.top + at.height / 2
-})
 await player.getByRole('button', { name: /^Play/ }).first().click()
 await cover.locator('[data-no-cover="playing"]').waitFor()
-/** Moves the mark to `seconds` while it plays. The jump itself may pass a side: its light goes. */
-const goTo = async (seconds) => {
-  await placeAt(seconds)
-  await page.evaluate(async () => {
-    for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame)
-    for (const light of document.querySelectorAll('[data-flash]')) for (const a of light.getAnimations()) a.cancel()
-  })
+for (let n = 0; n < 12; n++) {
+  const at = await place()
+  check(offCentre(at) < 0.31, `it left the middle without a drum: ${JSON.stringify(at)}`)
+  await page.waitForTimeout(200)
 }
-/** The `way` flash once it shows: where it starts, against the cover's square, and which way it goes (1: right, down). */
-const flashOf = async (way) => {
-  await page.waitForFunction((w) => [...document.querySelectorAll(`[data-flash="${w}"]`)].some((el) => el.getAnimations().length), way, { polling: 'raf', timeout: 5000 })
-  return page.evaluate((w) => {
-    const flash = [...document.querySelectorAll(`[data-flash="${w}"]`)].find((el) => el.getAnimations().length)
-    const screen = document.querySelector('[data-cover="now"] .bounce')
-    const box = screen.getBoundingClientRect()
-    const [move] = flash.getAnimations()
-    move.pause()
-    const middle = (time) => {
-      move.currentTime = time
-      const at = flash.getBoundingClientRect()
-      return [at.left + at.width / 2, at.top + at.height / 2]
-    }
-    const [[x, y], [laterX, laterY]] = [middle(0), middle(500)]
-    move.play()
-    return { y, right: x - box.right, bottom: y - box.bottom, goes: [Math.sign(laterX - x), Math.sign(laterY - y)] }
-  }, way)
-}
-// The mark reaches the right side at 5.44 s, on its way up since 4.16 s.
-await goTo(5)
-const side = await flashOf('x')
-check(Math.abs(side.right) < 2, `the flash doesn’t start on the side touched: ${JSON.stringify(side)}`)
-check(Math.abs(side.y - touch) < 2, `the flash doesn’t start where the mark touched: ${JSON.stringify({ touch, ...side })}`)
-check(String(side.goes) === '1,-1', `the flash doesn’t go on up and to the right, as the mark did: ${side.goes}`)
-await page.waitForTimeout(250)
-await page.screenshot({ path: join(out, 'no-cover-side.png') })
-await goTo(70.3)
-const corner = await flashOf('corner')
-check(Math.abs(corner.right) < 2 && Math.abs(corner.bottom) < 2, `the flash doesn’t start in the corner: ${JSON.stringify(corner)}`)
-check(String(corner.goes) === '1,1', `the corner’s flash goes the wrong way: ${corner.goes}`)
-await page.waitForTimeout(250)
-await page.screenshot({ path: join(out, 'no-cover-corner.png') })
+check((await page.locator('[data-flash="lit"]').count()) === 0, 'a light without a drum')
 
 step('the next one, whose picture can’t be had: the mark too')
 await player.getByRole('button', { name: 'Next track' }).click()
@@ -190,7 +124,6 @@ await player.getByRole('heading', { name: items[1].item.title }).waitFor()
 await screen.locator('img').waitFor()
 await player.locator('[data-smoke]').first().waitFor()
 await cover.locator('[data-no-cover="playing"]').waitFor()
-check((await drift()) < 1, `across and down drifted apart as the track changed: ${await drift()} ms apart`)
 
 step('one with a cover: its cover and colours, no mark, no smoke')
 await player.getByRole('button', { name: 'Next track' }).click()
@@ -200,7 +133,7 @@ await player.getByRole('switch', { name: 'React to the music' }).waitFor()
 await page.waitForFunction(() => !document.querySelector('[data-smoke]') && !document.querySelector('[data-cover="now"] [data-no-cover]'))
 await page.waitForFunction((own) => getComputedStyle(document.documentElement).getPropertyValue('--art-accent').trim() !== own, OWN)
 
-step('“DVD-like logo” chosen at the cover’s bottom left: the mark in place of that cover too, at once, and after a reload')
+step('“Caged logo” chosen at the cover’s bottom left: the mark in place of that cover too, at once, and after a reload')
 const pill = player.locator('[data-np="animation"]')
 const pillOpacity = () => pill.evaluate((el) => Number(getComputedStyle(el).opacity))
 await page.mouse.move(5, 5)
@@ -213,7 +146,7 @@ check(pillBox.x - coverBox.x < 30 && coverBox.y + coverBox.height - pillBox.y - 
 await page.keyboard.press('Enter')
 check(await page.getByRole('menuitemradio', { name: 'Covers' }).isChecked(), '“Covers” isn’t the default')
 await page.screenshot({ path: join(out, 'no-cover-choice.png') })
-await page.getByRole('menuitemradio', { name: 'DVD-like logo' }).click()
+await page.getByRole('menuitemradio', { name: 'Caged logo' }).click()
 await screen.locator('img').waitFor()
 await player.locator('[data-smoke]').waitFor()
 await page.waitForFunction((own) => getComputedStyle(document.documentElement).getPropertyValue('--art-accent').trim() === own, OWN)
@@ -229,8 +162,9 @@ await page.getByRole('menuitemradio', { name: 'Covers' }).click()
 await cover.locator('img[src*="e2e-cover"]').waitFor()
 await page.waitForFunction(() => !document.querySelector('[data-cover="now"] [data-no-cover]'))
 
-step('“React to the music”: the mark touches a side at every bass drum, quick ones too, and at the snares that aren’t in a quick run; off, it goes at its own speed again')
-// Every song is this one for this step: a bar of 2 s, its bass drums uneven and some close together, a snare on its own and three in a run, over a bass line.
+step('“React to the music”: every bass drum throws the mark at a wall, quick ones too, and the snares that aren’t in a quick run; the lights are faint in a quiet part, strong in the main one')
+// Every song is this one for this step: a bar of 2 s, its bass drums uneven and some close together, a snare on its own and three in a run, over a bass line. Quiet for 12 s, then loud.
+const loud = 12
 const [bar, kicks, snare, run] = [2, [0, 0.2, 1, 1.4], 0.6, [1.6, 1.7, 1.8]]
 const hit = (at, sound) => `${sound.replaceAll('T', `mod(t-${at}+${bar},${bar})`)}`
 const drum = join(out, 'e2e-drum.wav')
@@ -239,7 +173,7 @@ const sound = [
   ...[snare, ...run].map((at) => hit(at, '(0.25*sin(2*PI*190*T)+0.3*(random(0)*2-1))*exp(-18*T)')),
   '0.08*sin(2*PI*65*t)*min(1,mod(t,0.5)/0.03)',
 ].join('+')
-execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${sound}':s=22050:d=60`, drum])
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='(${sound})*if(lt(t,${loud}),0.3,1)':s=22050:d=60`, drum])
 const isSong = /\/playback\/[^/]+\/file/
 const asked = new Set()
 await page.route(isSong, (route) => (asked.add(route.request().url()), route.fulfill({ path: drum, contentType: 'audio/wav' })))
@@ -247,24 +181,37 @@ await open()
 await player.getByRole('switch', { name: 'React to the music' }).focus()
 await page.keyboard.press('Space')
 await player.getByRole('button', { name: /^Play/ }).first().click()
-const { touches, lights, from, to } = await page.evaluate(async () => {
+const { touches, lights, misses, from, to } = await page.evaluate(async () => {
   const touches = []
   const audio = document.querySelector('audio')
   // The song is read as it starts: a second or two.
   while (audio.currentTime < 4) await new Promise(requestAnimationFrame)
   const from = audio.currentTime
   const lights = []
+  const misses = []
   // Where the logo is at each frame, for its speed as it hits.
   const places = []
-  const mark = document.querySelector('[data-cover="now"] .bounce-mark')
+  const mark = document.querySelector('[data-cover="now"] [data-mark]')
   requestAnimationFrame(function look(now) {
     const { x, y } = mark.getBoundingClientRect()
     places.push({ now, x, y })
     if (places.length > 4) places.shift()
     requestAnimationFrame(look)
   })
-  document.addEventListener('no-cover-hit', () => {
+  document.addEventListener('no-cover-hit', ({ detail }) => {
     touches.push(audio.currentTime)
+    // It's against one wall, inside the others, and that's where its light is said to start, going out.
+    const [cage, at] = [document.querySelector('[data-cover="now"] [data-no-cover]'), mark].map((el) => el.getBoundingClientRect())
+    const middle = { x: at.left + at.width / 2, y: at.top + at.height / 2 }
+    const walls = [
+      [at.left - cage.left, { x: cage.left, y: middle.y }, -detail.dx],
+      [cage.right - at.right, { x: cage.right, y: middle.y }, detail.dx],
+      [at.top - cage.top, { x: middle.x, y: cage.top }, -detail.dy],
+      [cage.bottom - at.bottom, { x: middle.x, y: cage.bottom }, detail.dy],
+    ]
+    const touched = walls.filter(([room]) => Math.abs(room) < 1)
+    const right = touched.length === 1 && walls.every(([room]) => room > -1) && Math.hypot(touched[0][1].x - detail.x, touched[0][1].y - detail.y) < 1.5 && touched[0][2] > 0
+    if (!right) misses.push({ detail, rooms: walls.map(([room]) => Math.round(room)) })
     // The light it has just lit.
     const newest = [...document.querySelectorAll('[data-flash]')].flatMap((el) => el.getAnimations()).filter((a) => (a.currentTime ?? 0) === 0)[0]
     if (!newest || places.length < 3) return
@@ -278,13 +225,12 @@ const { touches, lights, from, to } = await page.evaluate(async () => {
       long,
       bright: Math.max(...newest.effect.getKeyframes().map((frame) => Number(frame.opacity))),
       size: new DOMMatrix(rest.at(-1).transform).a,
-      corner: newest.effect.target.dataset.flash === 'corner',
       speed: Math.hypot(move.e, move.f) / ((second.computedOffset - first.computedOffset) * long),
       logo: Math.hypot(b.x - a.x, b.y - a.y) / (b.now - a.now),
     })
   })
   await new Promise((done) => setTimeout(done, 16000))
-  return { touches, lights, from, to: audio.currentTime }
+  return { touches, lights, misses, from, to: audio.currentTime }
 })
 const drums = Array.from({ length: 30 }, (_, n) => [...kicks, snare].map((at) => n * bar + at)).flat().filter((at) => at > from + 0.1 && at < to - 0.1)
 const away = (list, at) => Math.min(...list.map((other) => Math.abs(other - at)))
@@ -293,18 +239,30 @@ const stray = touches.filter((at) => at > from + 0.1 && at < to - 0.1 && away(dr
 // A few may be missed on a busy machine.
 check(caught > drums.length * 0.9, `only ${caught} of ${drums.length} drums caught`)
 check(stray.length < drums.length * 0.1, `${stray.length} sides touched away from a drum: ${stray.map((at) => (at % bar).toFixed(2))}`)
-const long = lights.map((light) => light.long)
-check(long.length > 10 && Math.max(...long) > 1.3 * Math.min(...long), `the lights don’t follow the logo’s speed: ${long.map(Math.round)}`)
+check(!misses.length, `hits that aren’t on one wall, or whose light starts elsewhere: ${JSON.stringify(misses)}`)
 const ratios = lights.map((light) => light.speed / light.logo).sort((a, b) => a - b)
 // The logo is measured a frame or two before it hits, while it still gathers speed: a little under.
 check(Math.abs(ratios[Math.floor(ratios.length / 2)] - 1.1) < 0.35, `the lights don’t leave at the logo’s speed: ${ratios.map((r) => r.toFixed(2))}`)
 // The quick run's are neither: one that's let through is a snare too.
-const sizes = [[snare], kicks].map((beats) => lights.filter((light) => !light.corner && away([...beats, ...beats.map((at) => at + bar)], light.time % bar) < 0.08).map((light) => light.size))
+const sizes = [[snare], kicks].map((beats) => lights.filter((light) => away([...beats, ...beats.map((at) => at + bar)], light.time % bar) < 0.08).map((light) => light.size))
 check(sizes[0].length > 2 && Math.min(...sizes[0]) > Math.max(...sizes[1]), `a snare’s light isn’t larger than a bass drum’s: ${sizes.map((s) => s.map((n) => n.toFixed(1))).join(' / ')}`)
 check(lights.length > touches.length * 0.9, `only ${lights.length} lights for ${touches.length} sides touched`)
-const full = lights.filter((light) => light.bright > 0.067)
+// The soft ones between are over in 0.55 s.
+const full = lights.filter((light) => light.long > 700)
 check(full.length > 10 && full.every((light, i) => !i || light.at - full[i - 1].at > 300), 'more than three full lights a second')
-check((await drift()) < 1, `across and down drifted apart as the pace changed: ${await drift()} ms apart`)
+// The last 2 s before the main part already hear it coming.
+const brightest = (list) => Math.max(...list.map((light) => light.bright))
+const [quiet, main] = [full.filter((light) => light.time < loud - 2), full.filter((light) => light.time > loud - 0.05)]
+check(quiet.length > 3 && main.length > 3 && brightest(quiet) < 0.6 * brightest(main), `the quiet part’s lights aren’t fainter: ${brightest(quiet).toFixed(3)} against ${brightest(main).toFixed(3)}`)
+// A picture just after a full light, for the eye: here in the main part, then in the quiet one (this song can't be sought: it starts again).
+for (const name of ['no-cover-main.png', 'no-cover-quiet.png']) {
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-flash]')].some((el) => el.getAnimations().some((a) => a.effect.getTiming().duration > 700 && a.currentTime < 100)), null, { polling: 'raf', timeout: 5000 })
+  await page.screenshot({ path: join(out, name) })
+  await page.evaluate(() => {
+    for (const audio of document.querySelectorAll('audio')) if (!audio.paused) audio.currentTime = 0
+  })
+  await page.waitForTimeout(1500)
+}
 // The next song was read while this one played (the first since the page was opened): its first drums count too.
 check(asked.size === 2, `${asked.size} songs asked for before the change, not this one and the next`)
 await page.evaluate(() => {
@@ -322,8 +280,9 @@ const opening = [0.6, 1, 1.4, 2].filter((at) => away(first, at) < 0.08).length
 check(opening >= 3, `the next song’s first drums were missed: sides touched at ${first.map((at) => at.toFixed(2))}`)
 await player.getByRole('switch', { name: 'React to the music' }).focus()
 await page.keyboard.press('Space')
-await page.waitForFunction(() => document.querySelector('[data-cover="now"] .bounce').getAnimations({ subtree: true }).every((a) => a.playbackRate === 1))
-console.log(`  ${caught} of ${drums.length} drums caught, ${stray.length} sides touched elsewhere; lights leave at ${ratios[Math.floor(ratios.length / 2)].toFixed(2)} times the logo’s speed; ${sizes[0].length} snare lights, ${sizes[1].length} bass drum ones`)
+await page.waitForTimeout(1000)
+check(offCentre(await place()) < 0.31, 'turned off, it still goes to the walls')
+console.log(`  ${caught} of ${drums.length} drums caught, ${stray.length} walls hit elsewhere; lights leave at ${ratios[Math.floor(ratios.length / 2)].toFixed(2)} times the logo’s speed; ${sizes[0].length} snare lights, ${sizes[1].length} bass drum ones`)
 await page.unroute(isSong)
 
 step('reduced motion: all still, the mark in the middle')
@@ -334,7 +293,8 @@ await player.getByRole('button', { name: /^Play/ }).first().click()
 await cover.locator('[data-no-cover="playing"]').waitFor()
 const middle = await place()
 check(Math.abs(middle.left - middle.right) < 0.01 && Math.abs(middle.top - middle.bottom) < 0.01, `the mark isn’t in the middle: ${JSON.stringify(middle)}`)
-check((await screen.evaluate((el) => el.getAnimations({ subtree: true }).length)) === 0, 'it moves under reduced motion')
+await page.waitForTimeout(400)
+check(JSON.stringify(middle) === JSON.stringify(await place()), 'it moves under reduced motion')
 await page.emulateMedia({ reducedMotion: 'no-preference' })
 
 step('Settings → Server: a file that isn’t a picture is refused, with the reason')
@@ -364,12 +324,12 @@ await page.getByRole('button', { name: /Use your own logo/ }).and(page.locator('
 await page.locator('[data-player-logo="own"] img').waitFor()
 await page.screenshot({ path: join(out, 'no-cover-settings.png') })
 
-step('it bounces in the player, in its own shape, touching the sides')
+step('it’s in the player, in its own shape')
 await open()
 await screen.locator('img[src*="/player/logo/image"]').waitFor()
-const own = await placeAt(5.44)
+const own = await place()
 check(Math.abs(own.ratio - 3) < 0.05, `its shape changed: ${own.ratio}`)
-check(Math.abs(own.right) < 0.005, `it doesn’t touch the right side: ${JSON.stringify(own)}`)
+check(offCentre(own) < 0.31, `it isn’t about the middle: ${JSON.stringify(own)}`)
 // It's green: so are the buttons and the smoke.
 const green = (color) => {
   const [r, g, b] = color.match(/\d+/g).map(Number)

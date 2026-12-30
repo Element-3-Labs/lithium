@@ -1,14 +1,14 @@
-import { BOUNCE } from './noCover'
+import { driftAt } from './noCover'
 
 /**
- * The drums the bouncing logo follows with "React to the music". `drums.ts` finds a song's by reading it
+ * The drums the caged logo follows with "React to the music". `drums.ts` finds a song's by reading it
  * ahead, on the device: exact, from the first. Where it can't be read (a live station),
  * `createBeatFinder` learns them as the song plays, from its bass level alone: a song repeats them from
  * bar to bar, so what was heard says when the next ones fall. Shared by the web UI and the Apple TV app.
  */
 
-/** The drums: when they fall (seconds, in order), and how long until each comes back (Infinity: they're the whole song's); and when it's known, how hard each hits (0 to 1, 0: too soon after another for more than a soft light), and whether it's a snare. */
-export type Beat = { bar: number; kicks: number[]; powers?: number[]; snares?: boolean[] }
+/** The drums: when they fall (seconds, in order), and how long until each comes back (Infinity: they're the whole song's); and when it's known, how hard each hits (0 to 1, 0: too soon after another for more than a soft light), whether it's a snare, and how strong the song is there (0: its quiet parts, 1: its main one). */
+export type Beat = { bar: number; kicks: number[]; powers?: number[]; snares?: boolean[]; energies?: number[] }
 
 export type BeatFinder = {
   /** The bass level (any scale) at `now` (seconds, any clock). Call it as often as levels come. */
@@ -153,47 +153,113 @@ export function kickAfter({ bar, kicks }: Beat, time: number): number {
   return first
 }
 
-/** How hard the drum at `time` hits, and whether it's a snare. */
-function drumAt({ kicks, powers, snares }: Beat, time: number): Pick<Bounce, 'power' | 'snare'> {
+/** What the drum of a hit gives its light: how hard it hit, whether it was a snare (null: not known), and how strong the song is there (`Beat`). */
+export type Drum = { power: number; snare: boolean | null; energy: number }
+/** A drum of which nothing more is known. */
+// shortcut: a live station, or a song too long to read ahead, has lights of one strength; following it would take keeping its loudness over the last minutes as it plays.
+const USUAL: Drum = { power: 0.5, snare: null, energy: 0.6 }
+
+/** The drum at `time`. */
+function drumAt({ kicks, powers, snares, energies }: Beat, time: number): Drum {
   'worklet'
-  if (!powers) return { power: USUAL, snare: null }
+  if (!powers) return USUAL
   let nearest = 0
   for (let i = 1; i < kicks.length; i++) if (Math.abs(kicks[i]! - time) < Math.abs(kicks[nearest]! - time)) nearest = i
-  return { power: powers[nearest] ?? USUAL, snare: snares?.[nearest] ?? null }
+  return { power: powers[nearest] ?? USUAL.power, snare: snares?.[nearest] ?? null, energy: energies?.[nearest] ?? USUAL.energy }
 }
 
 /** Two drums closer than this (s) are one: the eye wouldn't tell. */
 const CLOSEST = 0.07
-/** With no drum for this long (s), it goes on at its own speed. */
-const BREAK = 4
-/** Its speed as it leaves a side, against its mean one: it gathers speed on the way, and hits the next at about 2.3 times. */
-const LEAVING = 0.35
+/** How long (s) it takes to be thrown at a wall, and to come back to its drift. Less when the drums are closer: from wall to wall. */
+const THROW = 0.3
+const BACK = 0.6
+/** A drum closer than this (s) when it's first known is let go: it would have to jump there. */
+const SOONEST = 0.2
+/** How far along a wall it may hit, from its middle (0) to its ends (1). */
+const ALONG = 0.8
+
+type Place = { x: number; y: number }
+/**
+ * The mark in its cage. `x`, `y`: where it is, 0 in the middle, -1 and 1 against a wall. It left `last` at
+ * `from` (-1: to be planned afresh) and hits the wall at `next` on the drum at `aim` (Infinity: none).
+ * `hits`: how many walls it hit; `way`: how fast it came to the last one (a second); `drum`: the one that threw it.
+ */
+export type Cage = Place & { drift: number; from: number; aim: number; last: Place; next: Place; hits: number; way: Place; drum: Drum }
+
+/** The mark as a song starts, `drift` seconds into its drift (`driftStart`). */
+export function cageAt(drift: number): Cage {
+  const place = driftAt(drift)
+  return { ...place, drift, from: -1, aim: Infinity, last: place, next: place, hits: 0, way: { x: 0, y: 0 }, drum: USUAL }
+}
+
+/** A place on any wall but the one `last` is on. */
+function otherWall(last: Place): Place {
+  'worklet'
+  const walls = [0, 1, 2, 3].filter((wall) => (wall < 2 ? last.x : last.y) !== (wall % 2 ? 1 : -1))
+  const wall = walls[Math.floor(Math.random() * walls.length)]!
+  const [side, along] = [wall % 2 ? 1 : -1, ALONG * (2 * Math.random() - 1)]
+  return wall < 2 ? { x: side, y: along } : { x: along, y: side }
+}
 
 /**
- * Where the mark is on its path (seconds at its own speed); when it left a side for the one it's to touch
- * on the drum at `aim`. Both 0: it's on its way at its own speed. `from` -1: to start, on the next drum.
- * `pace`: how fast it was going as it touched the last side, 1 at its own speed; `power` and `snare`: how hard
- * the drum it touched it on hit, and whether it was a snare (`Beat`; null: no drum, or not known).
+ * The mark one frame (`dt` seconds) later, at `now` on the drums' clock: it drifts about the middle, is
+ * against a wall at every drum, and comes back. Always between its drift and one or two places on the
+ * walls: it can't leave the cage. Once thrown, nothing changes its way.
  */
-export type Bounce = { path: number; from: number; aim: number; pace: number; power: number; snare: boolean | null }
-/** The power of a drum like the others, or of none. */
-export const USUAL = 0.5
+export function stepCage(cage: Cage, beat: Beat | null, now: number, dt: number): Cage {
+  'worklet'
+  const drums = beat ?? { bar: Infinity, kicks: [] }
+  const drift = cage.drift + dt
+  const middle = driftAt(drift)
+  let { from, aim, last, next } = cage
+  // Just starting, or the page was held up past its drum.
+  let afresh = from < 0 || aim < now - 0.25
+  if (!afresh && aim - now > THROW) {
+    // Not thrown yet: the drums may be known better, or no longer.
+    const drum = kickAfter(drums, Math.max(now + SOONEST, from + CLOSEST))
+    if (drum !== aim && !(Math.abs(drum - aim) <= CLOSEST)) afresh = true
+    else aim = drum
+  }
+  // From where it is: it never jumps.
+  if (afresh) {
+    last = { x: cage.x, y: cage.y }
+    from = now - dt
+    aim = kickAfter(drums, now + SOONEST)
+    next = otherWall(last)
+  }
+  const thrown = Math.min(THROW, aim - from)
+  // There, to the nearest frame.
+  if (aim - now <= dt / 2) {
+    const way = { x: (3 * (next.x - middle.x)) / thrown, y: (3 * (next.y - middle.y)) / thrown }
+    return { ...next, drift, from: aim, aim: kickAfter(drums, aim + CLOSEST), last: next, next: otherWall(next), hits: cage.hits + 1, way, drum: drumAt(drums, aim) }
+  }
+  // How much the wall it left still holds it, and how much the next one has it.
+  const left = Math.max(0, 1 - (now - from) / Math.min(BACK, aim - from)) ** 3
+  const there = Math.max(0, 1 - (aim - now) / thrown) ** 3
+  const between = (way: 'x' | 'y') => middle[way] + (last[way] - middle[way]) * left + (next[way] - middle[way]) * there
+  return { ...cage, x: between('x'), y: between('y'), drift, from, aim, last, next }
+}
+
 /** The most a soft light shines, against the usual one's (5% opaque where that's 9%): under a tenth of the screen's full luminance, also added to other lights. */
 const SOFT = 0.6
+/** The brightest light. */
+export const BRIGHTEST = 1.8
+/** What's left of a light in the song's quietest parts. */
+const QUIET = 0.3
 
 /**
- * The light from a side touched at that `pace`, on a drum of that `power`: the faster the logo and the harder
- * the drum, the brighter it is (`bright`), and the sooner it's at its brightest (`rise`, of its time). A
- * fast one is over sooner, a hard one later (`time`). All against a hit at the mark's own speed. A snare's
- * is larger (`size`) and brighter than a bass drum's. With no `power` (quick drums) it's soft and short: at
+ * The light from a wall hit on that drum: the harder it is, the brighter (`bright`) and the longer
+ * (`time`); it's at its brightest after `rise` of its time. A snare's is larger (`size`) and brighter than a
+ * bass drum's. All as strong as the song is there. With no `power` (quick drums) it's soft and short: at
  * most `SOFT`, too faint a change to count as a flash for people sensitive to them, however many come.
  */
-export function lightPush({ pace, power, snare }: Pick<Bounce, 'pace' | 'power' | 'snare'>): { time: number; bright: number; rise: number; size: number } {
+export function lightPush({ power, snare, energy }: Drum): { time: number; bright: number; rise: number; size: number } {
   'worklet'
-  const push = Math.min(2.6, Math.max(0.75, pace ** 0.35))
   const [size, light] = snare === null ? [1, 1] : snare ? [1.7, 1.35] : [0.8, 0.75]
-  if (!power) return { time: 0.5 / push, bright: Math.min(SOFT, 0.6 * push ** 0.85 * light), rise: 0.15 / push, size }
-  return { time: (0.8 + 0.4 * power) / push, bright: Math.min(1.8, push ** 0.85 * (0.45 + 1.1 * power) * light), rise: 0.1 / push, size }
+  // After the limits: the main part is as bright as they let it be, the others less.
+  const strength = QUIET + (1 - QUIET) * energy
+  if (!power) return { time: 0.23, bright: Math.min(SOFT, 1.2 * light) * strength, rise: 0.07, size }
+  return { time: 0.37 + 0.18 * power, bright: Math.min(BRIGHTEST, (0.9 + 2.1 * power) * light) * strength, rise: 0.045, size }
 }
 
 /** How far a light is `time` seconds after the hit: it leaves at the logo's `speed` (any unit a second), and slows down to a stop as it goes out (`life`, s), or at `most`. */
@@ -202,42 +268,4 @@ export function lightAt(speed: number, life: number, most: number, time: number)
   const far = Math.min((speed * life) / 2, most)
   const left = Math.max(0, 1 - (speed * time) / (2 * far || 1))
   return far * (1 - left ** 2)
-}
-
-/**
- * The mark one frame (`dt` seconds) later, `now`: it touches a side at every drum, going from one
- * to the next in the time between the two however far that is, gathering speed until it hits. Where it goes
- * next, and how fast, is settled as it leaves a side: never on the way. Its way is never changed, so
- * corners are still met.
- */
-export function bounceToBeat({ path, from, aim, ...last }: Bounce, beat: Beat, now: number, dt: number): Bounce {
-  'worklet'
-  type Hit = Pick<Bounce, 'pace' | 'power' | 'snare'>
-  const sideBefore = Math.max(Math.floor(path / BOUNCE.x + 1e-6) * BOUNCE.x, Math.floor(path / BOUNCE.y + 1e-6) * BOUNCE.y)
-  const sideAfter = (place: number) => Math.min((Math.floor(place / BOUNCE.x + 1e-6) + 1) * BOUNCE.x, (Math.floor(place / BOUNCE.y + 1e-6) + 1) * BOUNCE.y)
-  // To the next drum; or, with none for long, at its own speed to the next side, when that's before it.
-  const leave = (place: number, time: number, after: number, hit: Hit, wait = BREAK): Bounce => {
-    const drum = kickAfter(beat, after)
-    const free = drum === Infinity || (drum - time > wait && drum - time > sideAfter(place) - place)
-    return free ? { path: place, from: 0, aim: 0, ...hit } : { path: place, from: time, aim: drum, ...hit }
-  }
-  const next = sideAfter(path)
-  // Just starting, or the page was held up past its drum. It sets off at once: with time to spare before the first drum, at its own speed rather than crawling to it.
-  if (from < 0 || (aim && aim < now - 0.25)) ({ from, aim } = leave(path, now - dt, now + dt, last, 0))
-  if (!aim) {
-    const then = path + dt < next ? null : leave(next, now, now + CLOSEST, { pace: 1, power: USUAL, snare: null })
-    return then?.aim ? then : { path: path + dt, from: 0, aim: 0, ...(then ? { pace: 1, power: USUAL, snare: null } : last) }
-  }
-  // The same drum, as it's known better and better.
-  const same = kickAfter(beat, aim - CLOSEST)
-  const to = Math.abs(same - aim) <= CLOSEST ? same : aim
-  // There, to the nearest frame: on the side exactly, and off to the next one.
-  if (to - now <= dt / 2) return leave(next, to, to + CLOSEST, { pace: ((3 - 2 * LEAVING) * (next - sideBefore)) / Math.max(to - from, CLOSEST), ...drumAt(beat, to) })
-  const left = next - path
-  // How much of the way is left after each part of the time: this frame's share of what was left before it.
-  const remains = (time: number) => {
-    const part = Math.min(1, Math.max(0, (time - from) / (to - from)))
-    return 1 - part * ((1 - LEAVING) * part ** 2 + LEAVING)
-  }
-  return { path: next - left * Math.min(0.999, remains(now) / remains(now - dt)), from, aim: to, ...last }
 }

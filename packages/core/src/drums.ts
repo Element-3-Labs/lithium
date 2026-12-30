@@ -2,7 +2,7 @@ import type { Beat } from './beat'
 import { EDGES, SCALES, WEIGHTS } from './drumsNet'
 
 /**
- * The drums of a song, for "React to the music" on the bouncing logo: every bass drum, and the snares
+ * The drums of a song, for "React to the music" on the caged logo: every bass drum, and the snares
  * that aren't in a quick run. Read from the song's sound on the device, once a song; the server has no
  * part in it. A bass guitar plays as low as a bass drum, and as suddenly: a very small network (8,000
  * numbers) tells them apart from how the sound spreads and dies away, then a hit that comes back at the
@@ -140,7 +140,7 @@ const ONE = 7
 /** A snare this close (s) to another drum is part of a quick run: left out. */
 const QUICK = 0.28
 
-/** The whole song's drums, how hard each hits and which are snares, from what `hearDrums` heard. */
+/** The whole song's drums, how hard each hits, which are snares and how strong the song is there, from what `hearDrums` heard. */
 export async function pickDrums(heard: Float32Array, pause: () => Promise<unknown>): Promise<Beat> {
   const frames = heard.length / HEARD
   const lines = [0, 1].map((drum) => Float32Array.from({ length: frames }, (_, f) => heard[HEARD * f + drum]!))
@@ -204,7 +204,27 @@ export async function pickDrums(heard: Float32Array, pause: () => Promise<unknow
   const kept = all.map((f) => !snares.includes(f) || slow(f))
   const hits = all.filter((_, i) => kept[i])
   const sharpHits = sharp.filter((_, i) => kept[i])
-  return { bar: Infinity, kicks: hits.map((f) => f * FRAME), powers: powersOf(hits, sharpHits, (f, snare) => heard[HEARD * f + (snare ? 4 : 2)] ?? 0), snares: sharpHits }
+  return { bar: Infinity, kicks: hits.map((f) => f * FRAME), powers: powersOf(hits, sharpHits, (f, snare) => heard[HEARD * f + (snare ? 4 : 2)] ?? 0), snares: sharpHits, energies: energiesOf(hits, heard) }
+}
+
+/** How long the song is listened to from a drum on, for how strong it is there (frames): about a bar. From the drum on, so that the first one of a chorus has all its light. */
+const PART = 200
+/** What separates its quiet parts from its main one, at least and at most (dB): an even song is strong all along, and one near silence doesn't make all the rest alike. */
+const [EVEN, WIDE] = [6, 12]
+/** How strong the song is at each of the `hits` (frames), from 0 in its quiet parts to 1 in its main one: how loud it is, against itself. */
+function energiesOf(hits: number[], heard: Float32Array): number[] {
+  const frames = heard.length / HEARD
+  // The power up to each frame.
+  const sums = new Float64Array(frames + 1)
+  for (let f = 0; f < frames; f++) sums[f + 1] = sums[f]! + heard[HEARD * f + 2]! ** 2
+  const loudness = (f: number) => {
+    const end = Math.min(frames, f + PART)
+    return 10 * Math.log10((sums[end]! - sums[f]!) / (end - f) + 1e-12)
+  }
+  const all = Array.from({ length: Math.ceil(frames / 50) }, (_, i) => loudness(i * 50)).sort((a, b) => a - b)
+  const [quiet, main] = [all[Math.floor(all.length * 0.1)] ?? 0, all[Math.floor(all.length * 0.9)] ?? 0]
+  const range = Math.min(WIDE, Math.max(EVEN, main - quiet))
+  return hits.map((f) => Math.min(1, Math.max(0, 1 - (main - loudness(f)) / range)))
 }
 
 /** Which of the `hits` (frames) are snares: the network finds drums well, but mixes the two up. A bass drum's sound is deep, a snare's is higher and sharp, each against the song's other hits too. */

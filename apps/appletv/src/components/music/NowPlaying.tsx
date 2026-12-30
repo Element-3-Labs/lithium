@@ -21,7 +21,7 @@ import { useMenuKey } from '@/lib/menuKey'
 import { nowPlaying, queue, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, layout, px, radius, space, type, withAlpha } from '@/theme'
-import { BouncingMark, Smoke, useFlashes, usePlayerLogo } from './NoCover'
+import { CagedMark, Smoke, useFlashes, usePlayerLogo } from './NoCover'
 import { QueueCover } from './QueueCover'
 import { SpectrumLine } from './SpectrumLine'
 import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
@@ -213,7 +213,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
                 <OptionToggle label="Glow" icon={Zap} on={glow} onChange={setCoverGlow} />
               </View>
             ) : (
-              <MembraneCover poster={poster} mark={<BouncingMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} url={props.url} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />
+              <MembraneCover poster={poster} mark={<CagedMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} url={props.url} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />
             )}
           </View>
           {spectrum ? (
@@ -252,7 +252,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
  * bottom right, dim until the remote reaches it.
  */
 function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimation }: { poster?: string | null; /** In place of a missing cover. */ mark: ReactNode; onFail: (path: string) => void; size: number; playing: boolean; hearable: boolean; onAnimation: () => void }) {
-  // The logo reacts in its own way (BouncingMark).
+  // The logo reacts in its own way (CagedMark).
   const reacts = membrane.use()
   const on = reacts && hearable && !!poster
   const scale = useSharedValue(1)

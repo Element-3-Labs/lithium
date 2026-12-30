@@ -2,7 +2,7 @@ import { type Beat, DRUMS_RATE, hearDrums, pickDrums } from '@lithium/core'
 import { onReadySong } from '@/lib/nextUp'
 
 /**
- * When each drum of the song in `element` falls, and how hard (core `drums.ts`), for "React to the music" on the bouncing logo:
+ * When each drum of the song in `element` falls, and how hard (core `drums.ts`), for "React to the music" on the caged logo:
  * the song is fetched whole (from memory when it was loaded ahead, see nextUp) and read here, at 8 kHz
  * and one channel: about a second, in slices that leave the page free, once a song. Null when it can't be: a live station, a
  * converted song still streaming, one too long or too large to hold.

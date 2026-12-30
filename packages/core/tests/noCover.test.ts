@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { animationHas, BOUNCE, bounceAt, bounceStart, coverAnimationOf, hasCover, LITHIUM_MARK, markSize, smokeColors } from '../src/noCover'
+import { animationHas, coverAnimationOf, DRIFT, driftAt, driftStart, hasCover, LITHIUM_MARK, markSize, smokeColors } from '../src/noCover'
 
 describe('hasCover', () => {
   it('is false without a picture, or with the one the server draws', () => {
@@ -14,29 +14,20 @@ describe('hasCover', () => {
   })
 })
 
-describe('the bounce', () => {
-  it('goes from one side to the other and back', () => {
-    expect(bounceAt(0, 5)).toBe(0)
-    expect(bounceAt(2.5, 5)).toBe(0.5)
-    expect(bounceAt(5, 5)).toBe(1)
-    expect(bounceAt(7.5, 5)).toBe(0.5)
-    expect(bounceAt(10, 5)).toBe(0)
-  })
-  it('meets a corner each `corner` seconds, and never in between', () => {
-    const inCorner = (at: number) => [BOUNCE.x, BOUNCE.y].every((each) => Math.min(bounceAt(at, each), 1 - bounceAt(at, each)) < 1e-6)
-    expect(inCorner(BOUNCE.corner)).toBe(true)
-    expect(inCorner(2 * BOUNCE.corner)).toBe(true)
-    // Every wall it touches across, but the corner's own.
-    for (let n = 1; n * BOUNCE.x < BOUNCE.corner - 0.1; n++) expect(inCorner(n * BOUNCE.x)).toBe(false)
-  })
-  it('starts each music in its own place, away from a corner', () => {
-    const starts = ['a', 'b', '/api/v1/items/1/images/poster?v=d-', '/api/v1/items/2/images/poster?v=d-'].map(bounceStart)
-    expect(new Set(starts).size).toBe(4)
-    for (const at of starts) {
-      expect(at % BOUNCE.corner).toBeGreaterThanOrEqual(5)
-      expect(at % BOUNCE.corner).toBeLessThan(65)
+describe('the drift', () => {
+  it('stays about the middle, on all sides of it, and slow', () => {
+    const places = Array.from({ length: 60000 }, (_, i) => driftAt(i / 60))
+    for (const way of ['x', 'y'] as const) {
+      const all = places.map((place) => place[way])
+      expect(Math.max(...all.map(Math.abs))).toBeLessThanOrEqual(DRIFT)
+      expect(Math.min(...all)).toBeLessThan(-0.8 * DRIFT)
+      expect(Math.max(...all)).toBeGreaterThan(0.8 * DRIFT)
+      expect(Math.max(...all.slice(1).map((at, i) => Math.abs(at - all[i]!) * 60))).toBeLessThan(0.5)
     }
-    expect(bounceStart('a')).toBe(starts[0])
+  })
+  it('starts each music in its own place, always the same', () => {
+    expect(new Set(['a', 'b', 'One song', 'Another'].map(driftStart)).size).toBe(4)
+    expect(driftStart('One song')).toBe(driftStart('One song'))
   })
 })
 

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/connection'
 import { ServerImg } from '@/lib/image'
 
-/** The logo that bounces in the full-screen player when music has no cover: Lithium's, or the server's own. */
+/** The logo shown in the full-screen player when music has no cover: Lithium's, or the server's own. */
 export default function PlayerLogoSection() {
   const [logo, setLogo] = useState<Schemas['PlayerLogo'] | null>()
   const [busy, setBusy] = useState<'upload' | 'remove' | null>(null)
@@ -42,7 +42,7 @@ export default function PlayerLogoSection() {
   return (
     <SettingsSection icon={Disc3} title="Player logo" status={logo === undefined ? 'Loading…' : logo ? 'Your own logo' : 'Lithium’s logo'}>
       <p className="text-sm text-muted-foreground">
-        In the full-screen player, a logo bounces in place of a missing cover, like on an old DVD player (or for every song, if “DVD-like logo” is chosen there). Use your own instead of Lithium’s: a PNG or WebP with a transparent background looks best. The player takes its colours. Everyone on this server sees it.
+        In the full-screen player, a logo moves in place of a missing cover, as if caged in it (or for every song, if “Caged logo” is chosen there). Use your own instead of Lithium’s: a PNG or WebP with a transparent background looks best. The player takes its colours. Everyone on this server sees it.
       </p>
       <div className="flex flex-wrap items-center gap-5">
         <div className="grid size-28 flex-none place-items-center overflow-hidden rounded-xl" style={{ background: smokeColors(logo?.colors).ground }} data-player-logo={logo ? 'own' : 'lithium'}>
