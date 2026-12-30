@@ -232,6 +232,7 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 @property --art-bg { syntax: '<color>'; inherits: true; initial-value: #101114; }
 @property --art-accent { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
 @property --art-accent-fg { syntax: '<color>'; inherits: true; initial-value: #1a1300; }
+@property --drive { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
 .now-playing { transition: --art-bg 500ms ease, --art-accent 500ms ease, --art-accent-fg 500ms ease; }
 /* Volume and crossfade: the seek bar's handle on a track filled up to the level (--fill, set on the input); the rest of the rail in the text color, faint. */
 .player-volume::-webkit-slider-runnable-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), color-mix(in srgb, currentColor 20%, transparent) var(--fill, 0%)); }
@@ -336,7 +337,14 @@ html.tv .glow { animation: none; }
  * dark enough for white), never a shadow. The title is painted with a brush, as on an eighties' cover; larger
  * than elsewhere, it grows upwards: what's under it doesn't move.
  */
-.drive-player { --edge: color-mix(in oklab, var(--primary) 55%, black); --ring: white; }
+.drive-player {
+  --edge: color-mix(in oklab, var(--drive) 55%, black); --ring: white;
+  /* All of it turns into the next song's colour with the scene: `--drive` is the scene's own, set with it, as long and in the same way (TURN, driveScene.ts). */
+  transition: --drive, --art-bg, --art-accent, --art-accent-fg; transition-duration: 2s; transition-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+}
+/* A colour that eased by itself too would come after the others. */
+.drive-player :is(button, input, [data-rail], [data-played]) { transition-property: transform, translate, scale, opacity; }
+@media (prefers-reduced-motion: reduce) { .drive-player { transition: none; } }
 .drive-names, .drive-names > :is(p, span) { color: white; font-weight: 700; }
 /* All of it goes up to the right, less on a phone, where it would leave the screen. What's read at length, the song's details, stays straight. */
 .drive-block { --up: 4deg; transform: rotate(calc(-1 * var(--up))); }
@@ -353,7 +361,7 @@ html.tv .glow { animation: none; }
 .drive-title[data-two] { --above: 1.1em; }
 /* The edge goes behind the letters from Chrome 123 on, as light-dark() is known; before, it would eat them. */
 @supports (color: light-dark(red, red)) {
-  .drive-player { --edge: oklch(from var(--primary) min(l, 0.5) c h); }
+  .drive-player { --edge: oklch(from var(--drive) min(l, 0.5) c h); }
   .drive-names { -webkit-text-stroke: 0.4rem var(--edge); paint-order: stroke fill; stroke-linejoin: round; }
   .drive-title { -webkit-text-stroke-width: 0.25em; }
   .drive-times { -webkit-text-stroke-width: 0.28rem; }

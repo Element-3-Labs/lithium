@@ -174,7 +174,18 @@ step('the next song: the same road goes on, and its colours turn into those of a
 await road.locator('canvas').evaluate((canvas) => void (canvas.dataset.same = ''))
 await press('Next track')
 const seen = [await sky()]
-for (const until = Date.now() + 6000; Date.now() < until; ) (await page.waitForTimeout(100), seen.push(await sky()))
+/** The colour the player has just before and after each picture (from red, green and blue), and that of its words' edge, its buttons, its bar. */
+const worn = () => player.evaluate((el) => {
+  const of = (at) => getComputedStyle(el.querySelector(at))
+  return { drive: getComputedStyle(el).getPropertyValue('--drive').match(/[\d.]+/g).slice(0, 3).map(Number), edges: [of('.drive-title').webkitTextStrokeColor, of('.drive-times').webkitTextStrokeColor, of('[data-np="previous"]').backgroundColor, of('[data-np="play"]').borderTopColor, of('[data-rail]').boxShadow.match(/^\w+\([^)]*\)/)[0]], late: [...el.querySelectorAll('*')].filter((each) => getComputedStyle(each).getPropertyValue('--drive') !== getComputedStyle(el).getPropertyValue('--drive')).map((each) => `${each.tagName} ${each.dataset.np ?? ''}`) }
+})
+const wore = [[await worn(), await worn()]]
+for (const until = Date.now() + 6000; Date.now() < until; ) {
+  const before = await worn()
+  seen.push(await sky())
+  wore.push([before, await worn()])
+}
+for (const { edges, late } of wore.flat()) check(new Set(edges).size === 1 && !late.length, `the player's parts change colour apart: ${edges}; behind the others: ${late}`)
 await player.getByRole('heading', { name: items[1].item.title }).waitFor()
 const [red, , blue] = seen.at(-1)
 check(red > blue * 1.3, `the sky isn’t orange: ${red}, ${blue}`)
@@ -183,6 +194,11 @@ check((await road.locator('canvas[data-same]').count()) === 1, 'the road was dra
 const warm = seen.map(([r, g, b]) => (r - b) / (r + g + b))
 const between = warm.map((each) => (each - warm[0]) / (warm.at(-1) - warm[0])).filter((part) => part > 0.15 && part < 0.85)
 check(between.length >= 4, `the colours changed at once: ${warm.map((each) => each.toFixed(2))}`)
+// The player's words and controls turn with the road: as far, whenever it's looked at.
+const far = (list) => list.map((each) => (each - list[0]) / (list.at(-1) - list[0]))
+const hue = ([r, g, b]) => (r - b) / (r + g + b)
+const [road_, early, late] = [far(warm), far(wore.map(([at]) => hue(at.drive))), far(wore.map(([, at]) => hue(at.drive)))]
+road_.forEach((part, i) => check(part > early[i] - 0.25 && part < late[i] + 0.25, `the road and the player change colour apart: ${part.toFixed(2)}, ${early[i].toFixed(2)} to ${late[i].toFixed(2)}`))
 await page.screenshot({ path: join(out, 'night-drive-orange.png') })
 
 step('paused: it slows down to a stop')

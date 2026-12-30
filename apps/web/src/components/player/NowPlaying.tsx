@@ -2,7 +2,7 @@ import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMAT
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { AudioLines, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
 import { CagedMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
@@ -122,6 +122,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   // The spectrum and the road are in their song's colours where the app isn't already (QueuePlayer): on a TV, and for another app's song.
   const songColors = (spectrum || drive) && (props.remote || isTv()) ? playing?.colors : undefined
   const colored = artworkColors.use()
+  const driving = driveColors(colored && art.poster ? playing?.colors : null)
   useArtworkTheme(!open ? undefined : !art.poster ? ((!drive && logo?.colors) || OWN_COLORS) : songColors, true)
   // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
   const song = props.songKey ?? props.remote?.index
@@ -198,6 +199,7 @@ export default function NowPlaying(props: NowPlayingProps) {
           ref={sheet}
           {...drag}
           aria-describedby={undefined}
+          style={drive ? ({ '--drive': driving.neon } as CSSProperties) : undefined}
           className={cn('now-playing fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]',
             props.remote && 'border-t-2 border-t-primary', drive && 'drive-player', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
@@ -208,7 +210,7 @@ export default function NowPlaying(props: NowPlayingProps) {
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          {drive ? <NightDrive title={title} song={song} colors={driveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} room={room} taken={showsLyrics} onFail={() => redraw((n) => n + 1)} />
+          {drive ? <NightDrive title={title} song={song} colors={driving} playing={open && !paused} audio={props.audio} room={room} taken={showsLyrics} onFail={() => redraw((n) => n + 1)} />
             : waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} onFail={() => redraw((n) => n + 1)} />
               : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
           <div className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',

@@ -33,6 +33,8 @@ const FAR = 300
 /** How many points the picture has at most, whatever the screen: the lens softens most of it anyway. What's around the car is drawn once more, as fine as the canvas, which has this many (`FINEST`) at most. */
 const MOST_POINTS = 1.3e6
 const FINEST = 3.4e6
+/** How long the colours take to turn into another song's (ms): as long as the player's, in the same way (`.drive-player` in styles.css). */
+const TURN = 2000
 /** Half the road, to its lines of light. */
 const EDGE = 1.5 * LANE + 0.7
 
@@ -672,7 +674,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   sparks.frustumCulled = false
   scene.add(sparks)
   // Sparkles from the exhausts, with their flames.
-  const sparkles = keep(new THREE.InstancedMesh(sparks.geometry, sparks.material, tv ? 36 : 90))
+  const sparkles = keep(new THREE.InstancedMesh(sparks.geometry, sparks.material, tv ? 80 : 220))
   sparkles.frustumCulled = false
   scene.add(sparkles)
   const blockGlow = keep(new THREE.InstancedMesh(keep(card()), halo('neon * 0.5 * smoothstep(10.0, 24.0, far)'), MOST))
@@ -781,7 +783,9 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     if (last) draw({ ...last, dt: 0 })
   })
 
-  const wanted = new Map<THREE.Color, THREE.Color>()
+  /** The colours that turn into others, from what to what (as CSS mixes them: not in linear light), and since when (ms). By the clock: with the player's own, however late the frames. */
+  const wanted = new Map<THREE.Color, { from: THREE.Color; to: THREE.Color }>()
+  let turnedAt = 0
   const light = () => {
     fromSun.color.copy(shared.sunTop.value)
     fromBehind.color.copy(shared.second.value)
@@ -841,23 +845,26 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
   /** How long the exhausts have thrown sparkles (s). */
   let burning = 0
   const mouth = new THREE.Vector3()
-  /** The sparkles: they fly out one after the other, over again, spread, twinkle and fall; as many as it's sped up. */
+  /** The sparkles: shot out backwards one after the other, over again, each its own way, a streak which twinkles and falls; as many as it's sped up. */
   const sparkle = () => {
     // None: one of no size, as for the blocks.
     sparkles.count = boosting > 0.02 ? sparkles.instanceMatrix.count : 1
     for (let i = 0; i < sparkles.count; i++) {
-      const life = 0.25 + 0.4 * roll(i, 70)
+      const life = 0.14 + 0.24 * roll(i, 70)
       const turns = burning / life + roll(i, 71)
       const [n, part] = [Math.floor(turns), turns % 1]
       const age = part * life
       const of = (which: number) => roll(i + 97 * (n % 50), which)
       flames[i % 2]!.getWorldPosition(mouth)
-      const z = mouth.z + 0.1 + (3 + 5 * of(72)) * age
-      one.position.set(mouth.x + (of(73) - 0.5) * 2.6 * age, Math.max(0.03, mouth.y + (0.2 + 1.9 * of(74)) * age - 4 * age * age), z)
+      // Anywhere behind, most of them nearly straight.
+      const [way, wide] = [2 * Math.PI * of(73), 11 * of(74) ** 1.5]
+      const [vx, vy, vz] = [Math.cos(way) * wide, Math.sin(way) * wide * 0.7 + 1.5, 9 + 17 * of(72)]
+      const z = mouth.z + 0.1 + vz * age
+      one.position.set(mouth.x + vx * age, Math.max(0.03, mouth.y + vy * age - 5 * age * age), z)
       const near = Math.min(1, Math.max(0, (EYE.behind - 0.9 - z) / 1.2))
       const lit = roll(i, 75) < boosting ? (1 - part) * near * (0.35 + 0.65 * of(76 + Math.floor(age / 0.05))) : 0
-      one.scale.setScalar(0.034 * lit)
-      one.rotation.set(9 * age, 7 * age, 0.8)
+      one.lookAt(one.position.x + vx, one.position.y + vy - 10 * age, z + vz)
+      one.scale.set(0.024 * lit, 0.024 * lit, 0.013 * Math.hypot(vx, vy, vz) * lit)
       one.updateMatrix()
       sparkles.setMatrixAt(i, one.matrix)
     }
@@ -890,15 +897,10 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
     if (dt) braking += (Math.min(1, Math.max(0, ((last?.speed ?? speed) - speed) / dt / 8)) - braking) * (1 - Math.exp(-dt / 0.15))
     last = frame
     if (wanted.size) {
-      const part = 1 - Math.exp(-dt / 0.8)
-      let done = true
-      for (const [color, to] of wanted) {
-        color.lerp(to, part)
-        if (Math.abs(color.r - to.r) + Math.abs(color.g - to.g) + Math.abs(color.b - to.b) > 0.01) done = false
-        else color.copy(to)
-      }
+      const since = Math.min(1, (performance.now() - turnedAt) / TURN)
+      for (const [color, { from, to }] of wanted) color.copy(from).lerp(to, 0.5 - 0.5 * Math.cos(Math.PI * since)).convertSRGBToLinear()
       light()
-      if (done) wanted.clear()
+      if (since === 1) wanted.clear()
     }
     let heading = 0
     for (const [list, waves] of [[shared.waves.value, BENDS], [shared.hills.value, HILLS]] as const)
@@ -1097,8 +1099,9 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, car_: () => P
       for (const name of ['neon', 'second', 'sky', 'haze', 'sunTop', 'sunLow'] as const) {
         const to = new THREE.Color(colors[name])
         if (now) shared[name].value.copy(to)
-        else wanted.set(shared[name].value, to)
+        else wanted.set(shared[name].value, { from: shared[name].value.clone().convertLinearToSRGB(), to: to.convertLinearToSRGB() })
       }
+      turnedAt = performance.now()
       if (now) light()
       if (now && last) draw({ ...last, dt: 0 })
     },
