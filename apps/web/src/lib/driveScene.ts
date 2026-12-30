@@ -46,7 +46,7 @@ const NOISE = /* glsl */ `
   }
 `
 
-export function driveScene(canvas: HTMLCanvasElement, tv: boolean, loadCar: () => Promise<Car> = () => Promise.resolve(boxCar())): DriveScene {
+export function driveScene(canvas: HTMLCanvasElement, tv: boolean, loadCar: () => Promise<Car> = async () => boxCar()): DriveScene {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !tv, powerPreference: 'high-performance' })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.15
@@ -403,6 +403,8 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, loadCar: () =
     light.position.set(side * 0.62, 0.78, CAR.length / 2 + 0.12)
     light.scale.setScalar(2)
     light.frustumCulled = false
+    // Over the road too: it would cut it in a straight line.
+    ;(light.material as THREE.ShaderMaterial).depthTest = false
     return light
   })
   const whole = new THREE.Group()
@@ -483,7 +485,6 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, loadCar: () =
     // Far off, the world turns the other way.
     sun.value.x = 0.5 - 0.3 * heading
     for (const move of rows) move(distance)
-    streaks.scale.z = 1
     streaks.visible = speed > SLOWEST
     let count = 0
     for (const block of frame.blocks) {
@@ -503,7 +504,7 @@ export function driveScene(canvas: HTMLCanvasElement, tv: boolean, loadCar: () =
 
     // The car turns in as it goes across, and its body leans the other way, a little late.
     const soft = dt ? 1 - Math.exp(-dt / 0.09) : 1
-    turn += (-Math.atan2(across, speed) * 1.25 - turn) * soft
+    turn += (-Math.atan2(across, speed) * 0.8 - turn) * soft
     lean += (across * 0.0085 - lean) * (dt ? 1 - Math.exp(-dt / 0.13) : 1)
     sway += (x - sway) * (dt ? 1 - Math.exp(-dt / 0.28) : 1)
     whole.position.x = x

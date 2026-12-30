@@ -62,6 +62,7 @@ export const coverage: Record<string, Coverage> = {
   'No cover? A caged logo': ['no-cover-player'],
   'The queue as a cover': ['queue-cover'],
   'A seekbar that comes alive': ['spectrum-player'],
+  'A night drive on the beat': ['night-drive'],
   'A flight over the music': ['waves-player'],
   'Web radio': ['radio'],
   'Music radios': ['radio'],

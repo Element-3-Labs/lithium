@@ -1,0 +1,216 @@
+// “Night drive” in the full-screen player: a car on an endless road behind the whole player, which changes
+// lane on the drums (that it never touches a block is core's drive.test.ts). It goes on with the song, stops with
+// it, starts afresh where one seeks, takes the album's colours, and is still under reduced motion. The controls
+// stay where they are with the covers. Without 3D, the covers show and the choice isn't there.
+// Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/night-drive.mjs
+// The server has an `alex` owner account and a Music library with 2 songs or more.
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+import { shown } from './lib/pages.mjs'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+mkdirSync(out, { recursive: true })
+const step = (text) => console.log(`• ${text}`)
+const check = (ok, what) => {
+  if (!ok) throw new Error(what)
+}
+
+/** A bar of 2 s, over again for a minute: a bass drum at each of these, over a quiet chord. */
+const BAR = 2
+const KICKS = [0, 0.75, 1.25]
+const SONG = (() => {
+  const rate = 22050
+  const wav = Buffer.alloc(44 + 60 * rate * 2)
+  wav.write('RIFF')
+  wav.writeUInt32LE(wav.length - 8, 4)
+  wav.write('WAVEfmt ', 8)
+  for (const [at, value, long] of [[16, 16, 1], [20, 1], [22, 1], [24, rate, 1], [28, rate * 2, 1], [32, 2], [34, 16], [40, wav.length - 44, 1]]) wav[long ? 'writeUInt32LE' : 'writeUInt16LE'](value, at)
+  wav.write('data', 36)
+  for (let i = 0; i < 60 * rate; i++) {
+    const t = i / rate
+    const drums = KICKS.reduce((sum, at) => {
+      const since = (t - at + BAR) % BAR
+      return sum + 0.6 * Math.sin(2 * Math.PI * (50 * since + 3 * (1 - Math.exp(-since / 0.02)))) * Math.exp(-12 * since)
+    }, 0)
+    const chord = [220, 277, 330].reduce((sum, note) => sum + Math.sin(2 * Math.PI * note * t), 0) * 0.03
+    wav.writeInt16LE(Math.round(Math.max(-1, Math.min(1, drums + chord)) * 30000), 44 + i * 2)
+  }
+  return wav
+})()
+const COLORS = [{ background: '#141a2e', accent: '#80c8ff', text: '#000000' }, { background: '#242424', accent: '#e5a00d', text: '#000000' }]
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
+const errors = []
+
+/** A page signed in, with two songs waiting: a blue album's, then one of a cover without colour. */
+async function start(before) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 700 } })
+  if (before) await context.addInitScript(before)
+  const page = await context.newPage()
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.route(/\/e2e-cover-\d\.svg/, (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="#2471a3"/></svg>' }))
+  await page.route(/\/api\/v1\/playback\/\w+\/file/, (route) => {
+    const [, from, to] = route.request().headers().range?.match(/bytes=(\d+)-(\d*)/) ?? []
+    const [first, last] = [Number(from ?? 0), Number(to || SONG.length - 1)]
+    return route.fulfill({ status: from ? 206 : 200, headers: { 'Content-Type': 'audio/wav', 'Accept-Ranges': 'bytes', ...(from && { 'Content-Range': `bytes ${first}-${last}/${SONG.length}` }) }, body: SONG.subarray(first, last + 1) })
+  })
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  await shown(page)
+  const songs = await page.evaluate(async () => {
+    const get = (path) => fetch(`/api/v1${path}`).then((r) => r.json())
+    const library = (await get('/libraries')).find((l) => l.kind === 'music')
+    const { public_key: server } = await get('/health')
+    return (await get(`/libraries/${library.id}/playable`)).map((item) => ({ server, item }))
+  })
+  check(songs.length >= 2, 'the library has fewer than 2 songs')
+  const items = COLORS.map((colors, n) => ({ ...songs[n], key: `e2e-${n}`, poster: `/e2e-cover-${n}.svg`, item: { ...songs[n].item, poster_url: `/e2e-cover-${n}.svg`, colors } }))
+  await page.route(/\/api\/v1\/items\/\d+$/, async (route) => {
+    const entry = items.find(({ item }) => item.id === Number(route.request().url().match(/(\d+)$/)[1]))
+    if (!entry || route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    return route.fulfill({ response, json: { ...(await response.json()), poster_url: entry.poster, colors: entry.item.colors } })
+  })
+  // The app isn't running there: it would keep its own queue.
+  await page.goto(`${base}/e2e-cover-0.svg`)
+  await page.evaluate((state) => localStorage.setItem('lithium-queue', JSON.stringify(state)), { items, index: 0, repeat: 'one' })
+  const player = page.getByRole('dialog')
+  const open = async () => {
+    await page.goto(`${base}/`)
+    await shown(page)
+    await page.getByRole('region', { name: /^Now playing/ }).waitFor()
+    await page.keyboard.press('n')
+    await player.waitFor()
+    await page.waitForFunction(() => Math.abs(document.querySelector('[role="dialog"]').getBoundingClientRect().top) < 0.5)
+  }
+  return { page, player, open, items, press: (name) => player.getByRole('button', { name }).first().click() }
+}
+
+const { page, player, open, items, press } = await start()
+const road = player.locator('[data-drive]')
+const pill = player.locator('[data-np="animation"]')
+/** Where every control is. */
+const controls = () => player.evaluate((el) => [...el.querySelectorAll('[data-np="previous"], [data-np="play"], [data-np="next"], [data-np="animation"], [role="slider"], h2')].map((each) => { const { x, y } = each.getBoundingClientRect(); return [Math.round(x), Math.round(y)] }))
+/** The mean colour of the road's picture, up in the sky over the title. */
+const sky = async () => {
+  const shot = await page.screenshot({ clip: { x: 330, y: 90, width: 120, height: 60 } })
+  return page.evaluate(async (data) => {
+    const picture = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
+    const pen = new OffscreenCanvas(1, 1).getContext('2d')
+    pen.drawImage(picture, 0, 0, 1, 1)
+    return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3)
+  }, shot.toString('base64'))
+}
+
+step('chosen with the keyboard: the road shows behind the player, nothing else moves, and it’s kept after a reload')
+await open()
+const before = await controls()
+await pill.focus()
+await page.keyboard.press('Enter')
+await page.getByRole('menuitemradio', { name: 'Night drive' }).focus()
+await page.keyboard.press('Enter')
+await road.locator('canvas').waitFor()
+check((await player.locator('[data-backdrop=""]').count()) === 0, 'the blurred cover still shows')
+await page.keyboard.press('Escape').catch(() => {})
+await open()
+await road.locator('canvas').waitFor()
+check(JSON.stringify(await controls()) === JSON.stringify(before), `the controls moved: ${JSON.stringify([before, await controls()])}`)
+
+step('playing: the car changes lane on the drums')
+/** For `seconds`: when, in the song, the car changed lane, and how long a frame took. */
+const watch = (seconds) =>
+  page.evaluate(async (seconds) => {
+    const audio = [...document.querySelectorAll('audio')].find((each) => !each.paused)
+    const road = document.querySelector('[data-drive]')
+    const changes = []
+    let frames = 0
+    let lane = road.dataset.lane
+    const from = performance.now()
+    while (performance.now() - from < seconds * 1000) {
+      await new Promise(requestAnimationFrame)
+      frames++
+      if (road.dataset.lane !== lane) (changes.push(audio.currentTime), (lane = road.dataset.lane))
+    }
+    return { changes, frame: seconds / frames }
+  }, seconds)
+await press(/^Play/)
+await player.locator('[data-drive="playing"]').waitFor()
+await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((audio) => audio.currentTime > 6))
+const onDrums = ({ changes, frame }, least) => {
+  const away = (at) => Math.min(...[...KICKS, BAR].map((kick) => Math.abs((at % BAR) - kick)))
+  const off = changes.filter((at) => away(at) > 0.07 + frame)
+  check(changes.length >= least, `only ${changes.length} lane changes, ${least} expected`)
+  check(!off.length, `lane changes away from a drum: ${off.map((at) => (at % BAR).toFixed(2))}`)
+  console.log(`  ${changes.length} lane changes, all on a drum; ${Math.round(1 / frame)} frames a second`)
+}
+// At least the first and the second of each bar, or the first and the third.
+onDrums(await watch(8), 7)
+await page.screenshot({ path: join(out, 'night-drive.png') })
+const [r, , b] = await sky()
+check(b > r, `the sky isn’t in the blue album’s colours: ${r}, ${b}`)
+
+step('sought: it goes on from there, on the drums')
+await page.evaluate(() => void ([...document.querySelectorAll('audio')].find((audio) => !audio.paused).currentTime = 30))
+await page.waitForTimeout(1500)
+onDrums(await watch(4), 3)
+
+step('paused: it stops')
+await press(/^Pause/)
+await player.locator('[data-drive="still"]').waitFor()
+/** The road where nothing is over it: the controls' clock goes on. */
+const picture = () => page.screenshot({ clip: { x: 40, y: 120, width: 440, height: 440 } }).then((shot) => shot.toString('base64'))
+await page.waitForTimeout(700)
+const still = await picture()
+await page.waitForTimeout(500)
+check(still === (await picture()), 'the road moves while the song is paused')
+
+step('the next song, of a cover without colour: in shades of orange')
+await press('Next track')
+await player.getByRole('heading', { name: items[1].item.title }).waitFor()
+await page.waitForTimeout(1500)
+const [red, , blue] = await sky()
+check(red > blue * 1.3, `the sky isn’t orange: ${red}, ${blue}`)
+await page.screenshot({ path: join(out, 'night-drive-orange.png') })
+
+step('reduced motion: a still picture while it plays')
+await page.emulateMedia({ reducedMotion: 'reduce' })
+await open()
+await road.locator('canvas').waitFor()
+if (await player.getByRole('button', { name: /^Play/ }).first().isVisible()) await press(/^Play/)
+await player.locator('[data-drive="playing"]').waitFor()
+await page.waitForTimeout(1000)
+const rest = await picture()
+await page.waitForTimeout(700)
+check(rest === (await picture()), 'it moves under reduced motion')
+
+step('back to “Covers”: the cover again')
+await pill.focus()
+await page.keyboard.press('Enter')
+await page.getByRole('menuitemradio', { name: 'Covers' }).click()
+await player.locator('[data-cover="now"] img').waitFor()
+check((await road.count()) === 0, 'the road still shows')
+await page.context().close()
+
+step('without 3D: the covers, though the road was chosen, and it isn’t in the list')
+const flat = await start(() => {
+  localStorage.setItem('lithium-cover-animation', 'drive')
+  const real = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (kind, ...more) {
+    return kind.startsWith('webgl') ? null : real.call(this, kind, ...more)
+  }
+})
+await flat.open()
+await flat.player.locator('[data-cover="now"] img').waitFor()
+await flat.player.locator('[data-np="animation"]').focus()
+await flat.page.keyboard.press('Enter')
+await flat.page.getByRole('menuitemradio', { name: 'Covers' }).waitFor()
+check((await flat.page.getByRole('menuitemradio', { name: 'Night drive' }).count()) === 0, '“Night drive” is offered without 3D')
+
+check(!errors.length, `errors on the page: ${errors.join('; ')}`)
+await browser.close()
+console.log('✓ night drive')
