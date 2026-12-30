@@ -339,10 +339,11 @@ html.tv .glow { animation: none; }
 .drive-player { --edge: color-mix(in oklab, var(--primary) 55%, black); --ring: white; }
 .drive-names, .drive-names > :is(p, span) { color: white; font-weight: 700; }
 .drive-title {
-  display: block; margin-top: -0.27em; rotate: -3deg; transform-origin: 0 100%;
+  display: block; margin-top: -0.27em; transform-origin: 0 100%;
+  transform: skew(-4deg, -4deg);
   font: 400 1.6em/1.1 "Kaushan Script", var(--font-sans);
 }
-@media (min-width: 40rem) { .drive-title { margin-top: -0.35em; } }
+@media (min-width: 40rem) { .drive-title { margin-top: -0.35em; transform: perspective(50rem) rotateY(-14deg) rotateX(6deg) skew(-4deg, -4deg); } }
 @media (orientation: landscape) and (max-height: 32rem) { .drive-title { margin-top: -0.225em; } }
 /* The edge goes behind the letters from Chrome 123 on, as light-dark() is known; before, it would eat them. */
 @supports (color: light-dark(red, red)) {
@@ -351,8 +352,17 @@ html.tv .glow { animation: none; }
   .drive-title { -webkit-text-stroke-width: 0.25em; }
   .drive-times { -webkit-text-stroke-width: 0.28rem; }
 }
-/* Buttons: white on a slanted block of the edge's colour; what's on, and Play, the other way round. All leans as the title does. */
-.drive-controls button, .drive-names > :is(p, span), .drive-player [data-rail] { transform: skewX(-10deg); }
+/* Buttons: white on a slanted block of the edge's colour; what's on, and Play, the other way round. Each leans its own way, as cut out by
+   hand and seen from a little aside; the bars only in a plane, for the handle to stay under the finger. */
+.drive-controls button { transform: perspective(12rem) rotateX(var(--tip, 10deg)) rotateY(var(--turn, -18deg)) skew(var(--lean, -10deg), var(--rise, -3deg)); }
+.drive-controls button:nth-child(2n) { --tip: -12deg; --turn: 20deg; --lean: -5deg; --rise: 3deg; }
+.drive-controls button:nth-child(3n) { --tip: 16deg; --turn: 12deg; --lean: -14deg; --rise: -5deg; }
+.drive-controls button:nth-child(5n) { --tip: -8deg; --turn: -20deg; --lean: -3deg; --rise: 3deg; }
+.drive-controls button[data-np="play"] { --tip: 8deg; --turn: 22deg; --lean: -8deg; --rise: -4deg; }
+.drive-names > p { transform-origin: 0 0; transform: perspective(30rem) rotateY(-12deg) skew(-10deg, -3deg); }
+.drive-names > span, .drive-player [data-rail] { transform: skewX(-12deg); }
+.drive-player :has(> [data-rail]), .drive-times { transform: skewY(-1.2deg); }
+.drive-player .player-volume { transform: skewY(-3deg); }
 .drive-controls button { border-radius: 0.5rem; background: var(--edge); color: white; -webkit-text-stroke: 0; }
 .drive-controls button:is(:hover, .text-primary, [data-np="play"]) { background: white; color: var(--edge); }
 .drive-controls button[data-np="play"] { border: 6px solid var(--edge); }

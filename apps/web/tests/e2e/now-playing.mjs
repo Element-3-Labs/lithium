@@ -187,9 +187,9 @@ async function run(name) {
 
   step('a trackpad: two fingers up on the bar open the full player, down close it, left play the next song')
   // One of the album's first songs, paused: 12 s long, the one playing could end by itself in the middle, and leave none after it.
-  await page.locator('main').getByRole('button', { name: /^Play / }).first().click()
+  await page.locator('main').getByRole('button', { name: /^Play / }).first().press('Enter')
   await page.waitForFunction(() => document.querySelector('audio')?.paused === false)
-  await bar.getByRole('button', { name: /^Pause/ }).click()
+  await bar.getByRole('button', { name: /^Pause/ }).press('Enter')
   // Each swipe is one event: two of them over 150 ms apart (a slow machine) would be two gestures, each too short.
   const onBar = async () => {
     const box = await bar.boundingBox()
