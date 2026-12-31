@@ -10,8 +10,9 @@ At another song the seekbar's handle jumped back to the start, which broke the l
 ## Capabilities
 ### Modified Capabilities
 - `web-ui`: the glide; the record's sound
-- `tv-apps`: the glide on the Apple TV, not the sound yet
+- `tv-apps`: the glide and the record's sound on the Apple TV
 
 ## Impact
 - Core `trackGlide.ts`; web `useTrackGlide.ts`, `Scrubber.tsx`, `SpectrumLine.tsx`, `MusicBar.tsx`, `platter.ts`, `platterWorklet.ts`, `turntable.ts`, `equalizer.ts`, `MediaPlayer.tsx`; Apple TV `Scrubber.tsx`, `lib/trackGlide.ts`
-- The sound needs Web Audio's worklets: not on the iPhone and the Apple TV (the system plays the song), nor in a browser on a plain HTTP address, nor on old TVs. There the song pauses at once, as before.
+- iPhone `SceneDelegate.swift`, Apple TV `BassTapModule.swift`: the same platter (`Platter`) in the audio tap of the app's own player
+- On the web the sound needs Web Audio's worklets: not in a browser on a plain HTTP address, nor on old TVs. On the iPhone and the Apple TV, Apple's player gives no sound to work on for a song the server converts. There the song pauses at once, as before.

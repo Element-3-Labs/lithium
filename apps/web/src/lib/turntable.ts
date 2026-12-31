@@ -1,12 +1,12 @@
 import { VINYL_SPIN_UP } from '@lithium/core'
 import { addPlatter } from './equalizer'
-import { nativeAudio } from './nativeAudio'
+import { nativeAudio, nativeRecord, pauseSlowly } from './nativeAudio'
 import type { PlatterCommand } from './platterWorklet'
 
 /**
  * The sound of a record that stops and starts again, while the full player shows "Vinyl": the song slows down with the record as
  * it's paused, and gathers speed with it as it plays again.
- * shortcut: not in the iPhone app nor on the Apple TV, where the system plays the song: their own players would need the same.
+ * In the iPhone app, which plays the song itself, the app does the same (`Platter` in SceneDelegate.swift).
  */
 
 type Deck = { node: AudioWorkletNode; /** Slowing down, the element not paused yet: what lets go of that. */ slowing: (() => void) | null; /** Paused, not a song that just begins. */ stopped: boolean }
@@ -19,9 +19,16 @@ const turns = (element: HTMLMediaElement) => shown === element && !matchMedia('(
 /** `element`'s song is the one on the record, until the returned function is called. */
 export function onRecord(element: HTMLMediaElement): () => void {
   shown = element
+  if (nativeAudio) {
+    const off = turns(element) ? nativeRecord(element) : () => {}
+    return () => {
+      off()
+      if (shown === element) shown = null
+    }
+  }
   const add = async () => {
-    // Played by the app, or by Safari itself (HLS): it can't be heard here.
-    if (nativeAudio || element.currentSrc.includes('.m3u8')) return
+    // Played by Safari itself (HLS): it can't be heard here.
+    if (element.currentSrc.includes('.m3u8')) return
     const node = await addPlatter(element, VINYL_SPIN_UP / 1000)
     if (!node || decks.has(element)) return
     const deck: Deck = { node, slowing: null, stopped: element.paused && element.currentTime > 0 }
@@ -56,6 +63,10 @@ export function onRecord(element: HTMLMediaElement): () => void {
 
 /** Pauses `element` as a record stops: it goes on for a moment, slowing down. False when it isn't on the record: pause it. */
 export function slowDown(element: HTMLMediaElement): boolean {
+  if (nativeAudio && turns(element)) {
+    pauseSlowly(element)
+    return true
+  }
   const deck = decks.get(element)
   if (!deck || !turns(element) || deck.node.context.state !== 'running') return false
   // The audio thread says when; should it stop meanwhile, the song is paused all the same.

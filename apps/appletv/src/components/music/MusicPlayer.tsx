@@ -3,6 +3,7 @@ import { absolute, afterEnd, APPLE_MUSIC, bufferedRanges, currentEntry, curveFor
 import { usePathname } from 'expo-router'
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
 import { StyleSheet, Text, useTVEventHandler, View } from 'react-native'
+import { usePauseOnRecord } from '@/lib/membrane'
 import { requestTVFocus } from '@/lib/tvFocus'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Video, { type VideoRef } from 'react-native-video'
@@ -296,6 +297,8 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
   /** Bumped by every start and by leaving: a start that finishes after a newer one stops its session. */
   const generation = useRef(0)
   const paused = state.paused || !!state.closed
+  /** On the record of "Vinyl", the player itself pauses once the song slowed down. */
+  const stopped = usePauseOnRecord(paused)
   const offset = session && session.method !== 'direct' ? session.start : 0
   const duration = session?.duration || detail?.length || mediaLength || entry.item.length || 0
   const following = state.items[nextIndex(state) ?? -1]
@@ -448,7 +451,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
             metadata: { title: bar.title, artist: entry.artist ?? undefined, subtitle: entry.album ?? undefined, imageUri: poster?.startsWith('https://') ? poster : undefined },
           }}
           style={{ width: 0, height: 0 }}
-          paused={paused}
+          paused={stopped}
           volume={sleepLevel * leveling.volume}
           playInBackground
           playWhenInactive
@@ -465,7 +468,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
           // The remote's Play/Pause and the TV's Now Playing play or pause the player itself (its remote
           // commands): the bar follows. Not the pause at a song's end, where the queue moves on.
           onPlaybackStateChanged={({ isPlaying, isSeeking }) => {
-            if (isSeeking || isPlaying === !paused || (!isPlaying && duration > 0 && positionRef.current >= duration - 1)) return
+            if (isSeeking || paused !== stopped || isPlaying === !paused || (!isPlaying && duration > 0 && positionRef.current >= duration - 1)) return
             setPaused(!isPlaying)
           }}
           onProgress={({ currentTime, playableDuration }) => {

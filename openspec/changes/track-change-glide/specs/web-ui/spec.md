@@ -8,7 +8,7 @@ When the music goes on to another song, the seekbar and its handle SHALL move fr
 - **THEN** the handle slides back to the start in 0.3 s, the spectrum's line with it
 
 ### Requirement: The record is heard to stop and start
-While "Vinyl" shows in the full-screen player, pausing the song SHALL slow its sound down with the record until it is silent, in about a second, and playing SHALL let it gather speed again from there. The Play and Pause button SHALL answer at once. A song that begins SHALL begin at its own speed. Where the sound can't be worked on (the iPhone app, a page over plain HTTP, an old browser), with another animation, with the player closed, or under reduced motion, the song SHALL pause and play at once.
+While "Vinyl" shows in the full-screen player, pausing the song SHALL slow its sound down with the record until it is silent, in about a second, and playing SHALL let it gather speed again from there. The Play and Pause button SHALL answer at once. A song that begins SHALL begin at its own speed. Where the sound can't be worked on (a song converted for the iPhone app or Safari, a page over plain HTTP, an old browser), with another animation, with the player closed, or under reduced motion, the song SHALL pause and play at once.
 
 #### Scenario: Paused
 - **WHEN** someone pauses the song with "Vinyl" on screen

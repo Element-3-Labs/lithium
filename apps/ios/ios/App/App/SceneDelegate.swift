@@ -643,6 +643,112 @@ final class SoundBands {
     }
 }
 
+/**
+ * A turntable's platter, for the sound of "Vinyl" (web `lib/platter.ts`): the song slows down to nothing, its pitch with it, and
+ * gathers speed from there. What comes in is kept, and read slower. Told on the main thread, it works on the audio thread. The same
+ * code is in the other app: keep both alike.
+ */
+final class Platter {
+    enum Command { case slow, start, startStopped, reset }
+    /** How long it takes to stop, or to start (s): core `VINYL_SPIN_UP`. */
+    static let seconds = 1.0
+    /** It stopped: the last of the song that is heard, and where the song itself is by then (s). On the main thread, a little before it's heard. */
+    var still: ((_ heard: Double, _ song: Double) -> Void)?
+
+    private let lock = NSLock()
+    private var told: Command?
+    private var rate = 44_100.0
+    private var kept: [[Float]] = []
+    private var size = 0
+    /** Samples written so far, and where it reads. */
+    private var end = 0
+    private var at = 0.0
+    private var speed = 1.0
+    private var slowing = false
+    /** Started again, the song hasn't come back yet. */
+    private var waiting = false
+
+    func tell(_ command: Command) {
+        lock.lock()
+        told = command
+        lock.unlock()
+    }
+
+    func prepare(rate: Double, channels: Int) {
+        self.rate = rate
+        size = 1
+        while Double(size) < rate * 3 * Self.seconds { size *= 2 }
+        kept = Array(repeating: [Float](repeating: 0, count: size), count: channels)
+        end = 0
+        at = 0
+    }
+
+    private func obey() {
+        guard lock.try() else { return }
+        let command = told
+        told = nil
+        lock.unlock()
+        switch command {
+        case .slow: slowing = true
+        case .start: slowing = false
+        case .startStopped, .reset:
+            slowing = false
+            waiting = command == .startStopped
+            speed = waiting ? 0 : 1
+            at = Double(end)
+        case nil: break
+        }
+    }
+
+    /** Turns the song in `buffers`, which goes on to `place` (s), into what the record gives. */
+    func turn(_ buffers: UnsafeMutableAudioBufferListPointer, _ frames: Int, _ place: Double) {
+        obey()
+        guard size > 0 else { return }
+        var channels: [(data: UnsafeMutablePointer<Float>, step: Int)] = []
+        for buffer in buffers {
+            guard let data = buffer.mData?.assumingMemoryBound(to: Float.self) else { continue }
+            let step = Int(buffer.mNumberChannels)
+            for channel in 0..<step where channels.count < kept.count { channels.append((data + channel, step)) }
+        }
+        // Played again, the player first sends silence, which isn't the song's.
+        if waiting { waiting = !channels.contains { channel in (0..<frames).contains { channel.data[$0 * channel.step] != 0 } } }
+        let change = 1 / (rate * Self.seconds)
+        // Paused and played over and over, it only gets so far behind: the rest isn't kept.
+        at = max(at, Double(end + frames + 4 - size))
+        for i in 0..<frames {
+            // Still, it keeps nothing more: the song goes back to here.
+            if !waiting, !slowing || speed > 0 {
+                for (c, channel) in channels.enumerated() { kept[c][end & (size - 1)] = channel.data[i * channel.step] }
+                end += 1
+            }
+            if slowing, speed > 0 {
+                speed = max(0, speed - change)
+                if speed == 0 {
+                    let song = place - Double(frames - 1 - i) / rate
+                    let heard = song - (Double(end) - at) / rate
+                    DispatchQueue.main.async { [weak self] in self?.still?(heard, song) }
+                }
+            } else if !slowing, !waiting, speed < 1 { speed = min(1, speed + change) }
+            // Behind since it started: 1% faster until it's back with the song, which nobody hears.
+            at = min(Double(end), at + (!slowing && speed == 1 && Double(end) - at > 1 ? 1.01 : speed))
+            // A needle also gives less sound as the record slows.
+            let gain = Float(min(1, speed * 2.5))
+            for (c, channel) in channels.enumerated() { channel.data[i * channel.step] = gain == 0 ? 0 : gain * read(c) }
+        }
+    }
+
+    /** The sound just before `at`, on a curve through the four samples around it. */
+    private func read(_ channel: Int) -> Float {
+        let whole = Int(at)
+        func sample(_ n: Int) -> Float { n < 1 ? 0 : kept[channel][(min(n, end) - 1) & (size - 1)] }
+        let t = Float(at - Double(whole))
+        let b = sample(whole)
+        if t == 0 { return b }
+        let (a, c, d) = (sample(whole - 1), sample(whole + 1), sample(whole + 2))
+        return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))
+    }
+}
+
 /** What a tap listens for: the bass's level, or the bands of all the sound. */
 enum Ear {
     case bass((Float) -> Void)
@@ -651,12 +757,13 @@ enum Ear {
 
 /**
  * Listens to a song's bass for the full player's cover (web `lib/membrane.ts`): an audio tap that
- * only reads what plays (a one-pole lowpass at 150 Hz, then the RMS ~60 times a second) and never
- * changes it. The same code is in the Apple TV app (`apps/appletv/modules/bass-tap`): keep both alike.
+ * reads what plays (a one-pole lowpass at 150 Hz, then the RMS ~60 times a second), and slows it down
+ * with a `Platter`. The same code is in the Apple TV app (`apps/appletv/modules/bass-tap`): keep both alike.
  * shortcut: AVPlayer gives a tap nothing for HLS (converted songs), so those don't move the cover; hearing them would need decoding the stream ourselves.
  */
 final class BassTap {
-    private let ear: Ear
+    private let ear: Ear?
+    private let platter: Platter?
     private var sound: SoundBands?
     private var float = false
     private var coefficient: Float = 0
@@ -665,11 +772,14 @@ final class BassTap {
     private var sum: Float = 0
     private var count = 0
 
-    private init(ear: Ear) { self.ear = ear }
+    private init(ear: Ear?, platter: Platter?) {
+        self.ear = ear
+        self.platter = platter
+    }
 
     /** An audio mix that taps `track`, for its item's `audioMix`; nil if the tap can't be made. The `ear` is told on the main thread. */
-    static func mix(for track: AVAssetTrack, ear: Ear) -> AVAudioMix? {
-        let listener = Unmanaged.passRetained(BassTap(ear: ear))
+    static func mix(for track: AVAssetTrack, ear: Ear?, platter: Platter?) -> AVAudioMix? {
+        let listener = Unmanaged.passRetained(BassTap(ear: ear, platter: platter))
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: listener.toOpaque(),
@@ -678,9 +788,12 @@ final class BassTap {
             prepare: { tap, _, format in BassTap.of(tap).prepare(format.pointee) },
             unprepare: nil,
             process: { tap, frames, _, buffers, framesOut, flagsOut in
-                // The audio that plays, untouched: it's only read after.
-                guard MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, nil, framesOut) == noErr else { return }
-                BassTap.of(tap).listen(buffers, Int(framesOut.pointee))
+                // The audio that plays; only the record of "Vinyl" changes it. What's heard is read after.
+                var place = CMTimeRange.invalid
+                guard MTAudioProcessingTapGetSourceAudio(tap, frames, buffers, flagsOut, &place, framesOut) == noErr else { return }
+                let own = BassTap.of(tap)
+                if own.float { own.platter?.turn(UnsafeMutableAudioBufferListPointer(buffers), Int(framesOut.pointee), place.end.seconds) }
+                own.listen(buffers, Int(framesOut.pointee))
             }
         )
         var tap: MTAudioProcessingTap?
@@ -702,6 +815,7 @@ final class BassTap {
         let rate = Float(max(format.mSampleRate, 8000))
         coefficient = 1 - exp(-2 * .pi * 150 / rate)
         window = max(1, Int(rate / 60))
+        platter?.prepare(rate: format.mSampleRate, channels: Int(format.mChannelsPerFrame))
         if case .bands = ear { sound = SoundBands(rate: rate) }
     }
 
@@ -767,23 +881,76 @@ final class Song {
         clock = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in self?.tick(time.seconds) }
     }
 
-    /** Which `listen` call is current: a tap still being made for an older one is dropped. */
-    private var listening = 0
+    /** Which tap is current: one still being made for an older one is dropped. */
+    private var tapping = 0
+    private var ear: Ear?
+    /** The song is on the record of "Vinyl": it can slow down, and gathers speed when it plays again. */
+    private var record = false
+    private var platter: Platter?
 
     /** Taps the song for `ear` (nil: stops). Nothing changes in what plays. */
     func listen(_ ear: Ear?) {
-        listening += 1
-        let asked = listening
+        self.ear = ear
+        tap()
+    }
+
+    func onRecord(_ on: Bool) {
+        guard on != record else { return }
+        stop(back: Platter.seconds / 2)
+        record = on
+        tap()
+    }
+
+    private func tap() {
+        tapping += 1
+        let asked = tapping
+        platter = nil
         guard let item = player.currentItem else { return }
-        guard let ear else { return item.audioMix = nil }
+        guard ear != nil || record else { return item.audioMix = nil }
         Task { @MainActor [weak self] in
             // An HLS stream has no tracks here: nothing to tap.
-            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first, let self, self.listening == asked, self.player.currentItem === item else { return }
-            item.audioMix = BassTap.mix(for: track, ear: ear)
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first, let self, self.tapping == asked, self.player.currentItem === item else { return }
+            self.platter = self.record ? Platter() : nil
+            if self.stoppedMidway { self.platter?.tell(.startStopped) }
+            item.audioMix = BassTap.mix(for: track, ear: self.ear, platter: self.platter)
         }
     }
 
+    // ---------- the record of "Vinyl", which slows down before it stops ----------
+
+    /** Slowing down to its pause: already paused, for everyone else. */
+    private var slowing = false
+    /** Which slowdown is current: the wait for an older one is over. */
+    private var waits = 0
+    private var stoppedMidway: Bool { player.timeControlStatus == .paused && !over && player.currentTime().seconds > 0 }
+
+    private func slowDown(_ platter: Platter) {
+        slowing = true
+        platter.still = { [weak self] heard, song in
+            guard let self else { return }
+            // What was worked on is heard a little later.
+            let left = song - self.player.currentTime().seconds
+            DispatchQueue.main.asyncAfter(deadline: .now() + (left.isFinite ? min(max(left, 0), 0.5) : 0)) { [weak self] in self?.stop(at: heard) }
+        }
+        platter.tell(.slow)
+        // No sound comes to slow down (the song waits for data): paused all the same.
+        waits += 1
+        let call = waits
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2 * Platter.seconds) { [weak self] in if self?.waits == call { self?.stop() } }
+    }
+
+    /** Ends a slowdown: the song is paused, `at` the last of it that was heard, or `back` from where it is (s). */
+    private func stop(at heard: Double = .nan, back: Double = 0) {
+        guard slowing else { return }
+        slowing = false
+        player.pause()
+        let place = heard.isFinite ? heard : player.currentTime().seconds - back
+        if place.isFinite { player.seek(to: CMTime(seconds: max(0, place), preferredTimescale: 44_100), toleranceBefore: .zero, toleranceAfter: .zero) }
+    }
+
     func release() {
+        slowing = false
+        record = false
         listen(nil)
         playing = false
         watches.removeAll()
@@ -796,18 +963,29 @@ final class Song {
 
     func play() {
         playing = true
+        if slowing {
+            slowing = false
+            platter?.tell(.start)
+            // It never paused: nothing else says that it plays.
+            return tell("playing")
+        }
+        if player.timeControlStatus == .paused { platter?.tell(stoppedMidway ? .startStopped : .reset) }
         if over { player.seek(to: .zero) }
         over = false
         player.play()
     }
 
-    func pause() {
+    /** `slowly`: as a record stops, when the song is on one. */
+    func pause(slowly: Bool = false) {
+        guard !slowing else { return }
+        let sounds = playing && player.timeControlStatus == .playing
         playing = false
-        player.pause()
+        if slowly, sounds, let platter { slowDown(platter) } else { player.pause() }
     }
 
     func seek(to seconds: Double) {
         over = false
+        stop()
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
@@ -857,6 +1035,8 @@ final class Song {
     }
 
     private func end() {
+        // Paused in its last second: it stays there.
+        if slowing { return stop(back: Platter.seconds / 2) }
         playing = false
         over = true
         tell("ended")
@@ -880,7 +1060,7 @@ final class Song {
 class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "NativeAudioPlugin"
     let jsName = "NativeAudio"
-    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop", "startBass", "stopBass", "startSpectrum", "stopSpectrum"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
+    let pluginMethods: [CAPPluginMethod] = ["load", "play", "pause", "seek", "mute", "release", "reset", "update", "stop", "startBass", "stopBass", "startSpectrum", "stopSpectrum", "startRecord", "stopRecord"].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private var songs: [Int: Song] = [:]
     /** The last song asked to play: what the lock screen's Play and Pause act on. */
@@ -925,6 +1105,7 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             self.songs[id] = Song(id: id, load: load, turn: turn, url: source, muted: muted) { [weak self] song, type, facts in self?.heard(song, type, facts) }
             // The song listened to loaded again (another song in its element): heard from the start.
             if let heard = self.heard, heard.id == id { self.songs[id]?.listen(self.ear(id, heard.hearing)) }
+            if self.record == id { self.songs[id]?.onRecord(true) }
             call.resolve()
         }
     }
@@ -968,8 +1149,36 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func startSpectrum(_ call: CAPPluginCall) { start(.spectrum, call) }
     @objc func stopSpectrum(_ call: CAPPluginCall) { stop(.spectrum, call) }
 
+    /** The song on the record of "Vinyl", one at a time: the page says which. */
+    private var record: Int?
+
+    @objc func startRecord(_ call: CAPPluginCall) {
+        guard let id = call.getInt("id") else { return call.reject("an id is needed") }
+        DispatchQueue.main.async {
+            if let was = self.record, was != id { self.songs[was]?.onRecord(false) }
+            self.record = id
+            self.songs[id]?.onRecord(true)
+            call.resolve()
+        }
+    }
+
+    @objc func stopRecord(_ call: CAPPluginCall) {
+        let id = call.getInt("id")
+        DispatchQueue.main.async {
+            // Another song is on it since: that one stays.
+            if let was = self.record, was == id {
+                self.songs[was]?.onRecord(false)
+                self.record = nil
+            }
+            call.resolve()
+        }
+    }
+
     @objc func play(_ call: CAPPluginCall) { on(call) { self.start($0) } }
-    @objc func pause(_ call: CAPPluginCall) { on(call) { $0.pause(); self.rest() } }
+    @objc func pause(_ call: CAPPluginCall) {
+        let slowly = call.getBool("slowly") ?? false
+        on(call) { $0.pause(slowly: slowly); self.rest() }
+    }
 
     @objc func seek(_ call: CAPPluginCall) {
         let to = call.getDouble("to") ?? 0
@@ -994,6 +1203,7 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             self.songs.values.forEach { $0.release() }
             self.songs = [:]
             self.heard = nil
+            self.record = nil
             self.clearControls()
             call.resolve()
         }
@@ -1097,7 +1307,7 @@ class NativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let song = current, songs[song.id] === song else { return act(play ? "play" : "pause") }
         interrupted = nil
         if play { start(song) } else if song.playing {
-            song.pause()
+            song.pause(slowly: true)
             heard(song, "paused", [:])
         }
         return .success

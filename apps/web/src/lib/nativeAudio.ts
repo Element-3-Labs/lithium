@@ -30,7 +30,8 @@ export type AudioEvent = {
 export type AudioPort = Pick<AndroidSessionPlugin, 'update' | 'stop'> & {
   load(options: { id: number; load: number; turn: number; url: string; muted: boolean }): Promise<void>
   play(options: { id: number; turn: number }): Promise<void>
-  pause(options: { id: number; turn: number }): Promise<void>
+  /** `slowly`: as a record stops, for the song on one (`startRecord`). An older app pauses at once. */
+  pause(options: { id: number; turn: number; slowly?: boolean }): Promise<void>
   seek(options: { id: number; turn: number; to: number }): Promise<void>
   mute(options: { id: number; muted: boolean }): Promise<void>
   release(options: { id: number }): Promise<void>
@@ -42,6 +43,9 @@ export type AudioPort = Pick<AndroidSessionPlugin, 'update' | 'stop'> & {
   /** The same for all of its sound, as bands (`spectrum` events, core `spectrum.ts`). An older app has neither. */
   startSpectrum(options: { id: number }): Promise<void>
   stopSpectrum(): Promise<void>
+  /** Song `id` is on the record of "Vinyl": it can slow down, and gathers speed when it plays again. An older app has neither. */
+  startRecord(options: { id: number }): Promise<void>
+  stopRecord(options: { id: number }): Promise<void>
   addListener: AndroidSessionPlugin['addListener'] &
     ((event: 'audio', listener: (event: AudioEvent) => void) => Promise<PluginListenerHandle>) &
     ((event: 'bass', listener: (event: { id: number; level: number }) => void) => Promise<PluginListenerHandle>) &
@@ -93,6 +97,16 @@ export function nativeSound(element: HTMLMediaElement, port = nativeAudio): { ba
     stop: () => void port.stopSpectrum().catch(() => {}),
   }
 }
+/** `element`'s song, played by the app, is on the record of "Vinyl" until the returned function is called. */
+export function nativeRecord(element: HTMLMediaElement, port = nativeAudio): () => void {
+  const id = ids.get(element)
+  if (!port || !id) return () => {}
+  void port.startRecord({ id }).catch(() => {})
+  return () => void port.stopRecord({ id }).catch(() => {})
+}
+const slowPauses = new WeakMap<HTMLMediaElement, () => void>()
+/** Pauses `element`, played by the app, as a record stops: paused at once for the page. */
+export const pauseSlowly = (element: HTMLMediaElement) => slowPauses.get(element)?.()
 /** Whether the app can hear `element`'s bass (it plays it, not as HLS). */
 export const canHearNative = (element: HTMLMediaElement) => ids.has(element) && !element.src.includes('.m3u8')
 
@@ -177,6 +191,14 @@ export function playInApp(element: HTMLAudioElement, port = nativeAudio): HTMLAu
     }
   }
 
+  const pause = (slowly?: true) => {
+    if (paused) return
+    paused = true
+    soon('pause')
+    void port.pause({ id, turn: ++turn, ...(slowly && { slowly }) })
+  }
+  slowPauses.set(element, () => pause(true))
+
   Object.defineProperties(element, {
     src: {
       get: () => src,
@@ -209,14 +231,7 @@ export function playInApp(element: HTMLAudioElement, port = nativeAudio): HTMLAu
         await port.play({ id, turn: ++turn })
       },
     },
-    pause: {
-      value: () => {
-        if (paused) return
-        paused = true
-        soon('pause')
-        void port.pause({ id, turn: ++turn })
-      },
-    },
+    pause: { value: () => pause() },
     currentTime: {
       get: () => time,
       set: (to: number) => {

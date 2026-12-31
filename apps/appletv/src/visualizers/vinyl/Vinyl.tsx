@@ -3,7 +3,7 @@ import { memo, useEffect } from 'react'
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { makeMutable, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated'
 import Svg, { Circle, G } from 'react-native-svg'
-import { type CoverProps, type SceneProps, useLogo, useMark } from '../sdk'
+import { type CoverProps, onRecord, type SceneProps, useLogo, useMark } from '../sdk'
 
 /** How far round the record is (degrees). Kept here, as there's one player: the record turns it, and its labels with it. */
 const turn = makeMutable(0)
@@ -46,8 +46,11 @@ const Gaps = memo(function Gaps({ x, y, radius, width, height }: { x: number; y:
  * Behind the whole full player, for "Vinyl" (web player/Vinyl.tsx): a record larger than the screen around the cover's
  * `middle`, whose label is `size` wide. The lamp's light stays where it is; the wear of the grooves turns over it.
  */
-export function Vinyl({ middle: { x, y }, size, song, playing }: SceneProps) {
+export function Vinyl({ middle: { x, y }, size, song, playing, sound }: SceneProps) {
   useTurning(playing)
+  const still = useReducedMotion()
+  const heard = !!sound && !still
+  useEffect(() => (heard ? onRecord() : undefined), [heard])
   const logo = useLogo()
   const light = vinylLight(song.poster ? song.colors : logo?.colors)
   const { width, height } = useWindowDimensions()

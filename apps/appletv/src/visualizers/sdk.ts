@@ -72,6 +72,8 @@ export interface Visualizer {
 
 /** The song's sound: its bass now, its bands, its drums. */
 export { hearBass, hearSpectrum, songDrums } from '@/lib/membrane'
+/** The song slows down and gathers speed with the record that shows. */
+export { onRecord } from '@/lib/membrane'
 /** The logo which stands for music without a cover: Lithium's, or the server's own. */
 export { useLogo, useMark } from '@/lib/playerLogo'
 /** The colours of the page under the player. */

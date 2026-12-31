@@ -44,6 +44,25 @@ describe('a song played by the app', () => {
     expect(element.hasAttribute('src')).toBe(true)
   })
 
+  it('pauses slowly on the record: at once for the page', async () => {
+    const { nativeRecord, pauseSlowly } = await import('./nativeAudio')
+    element.src = '/a.mp3'
+    void element.play()
+    await tick()
+    sent = []
+    const off = nativeRecord(element)
+    pauseSlowly(element)
+    expect(element.paused).toBe(true)
+    // Said by the app while the song slows down.
+    say({ type: 'time', turn: 1, time: 5 })
+    element.pause()
+    off()
+    await tick()
+    expect(events.filter((e) => e === 'pause')).toHaveLength(1)
+    expect(element.currentTime).toBe(0)
+    expect(sent).toEqual(['startRecord {"id":1}', 'pause {"id":1,"turn":2,"slowly":true}', 'stopRecord {"id":1}'])
+  })
+
   it('ignores what the app said before the last command or song', async () => {
     element.src = '/a.mp3'
     void element.play()

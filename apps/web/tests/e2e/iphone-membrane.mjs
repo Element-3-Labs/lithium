@@ -2,7 +2,8 @@
 // own player (AVPlayer) taps the song's bass for it. With "React to the music" on, an original file
 // moves the cover while the song plays on unhindered; a converted song (HLS, which a tap can't hear)
 // plays as before, with no switch on its cover. “Audio spectrum” then hears an original file's tone as
-// one peak, and has its calm wave for a converted song.
+// one peak, and has its calm wave for a converted song. With “Vinyl”, the song slows down as it's paused,
+// and gathers speed as it plays again.
 // Usage: BASE_URL=… IOS_APP=…/App.app node tests/e2e/iphone-membrane.mjs (run.mjs adds "Bench music")
 //   IOS_RUNTIME  an iOS version installed in Xcode, e.g. 18.5 (default: the newest)
 import { execFileSync } from 'node:child_process'
@@ -28,13 +29,16 @@ const album = (albums.items ?? albums)[0] ?? fail('the bench album is missing')
 // Those from the round before can still come in once the next one starts: only this round's count.
 const beats = []
 let round = 0
+/** For the page to press, with its next word. */
+let press = ''
 const ear = createServer((request, response) => {
   let body = ''
   request.on('data', (d) => (body += d))
   request.on('end', () => {
     if (body && request.url === `/${round}`) beats.push(JSON.parse(body))
     beats.sort((a, b) => a.at - b.at)
-    response.writeHead(200, { 'access-control-allow-origin': '*' }).end()
+    response.writeHead(200, { 'access-control-allow-origin': '*' }).end(press)
+    press = ''
   })
 }).listen(0, '127.0.0.1')
 await new Promise((ready) => ear.once('listening', ready))
@@ -54,11 +58,22 @@ const script = (animation) => `(() => {
     const most = flat - Math.min(...tops)
     return { most: most / (width / canvas.clientWidth), wide: tops.filter((y) => flat - y > most / 5).length / tops.length }
   }
+  // On the record, what the app plays, after the record: its loudest band, and how loud.
+  let heard = []
+  if ('${animation}' === 'vinyl') {
+    const app = window.Capacitor.Plugins.NativeAudio
+    app.addListener('spectrum', ({ levels }) => { const most = Math.max(...levels); heard.push({ at: Date.now(), band: levels.indexOf(most), most }) })
+    let song = 0
+    app.addListener('audio', ({ id, type }) => { if (type === 'playing' && id !== song) app.startSpectrum({ id: (song = id) }) })
+  }
   setInterval(() => {
     const audio = document.querySelector('audio')
     const cover = document.querySelector('[role="dialog"] .will-change-transform')
     const scale = Number(cover?.style.transform.match(/scale\\(([\\d.]+)\\)/)?.[1] ?? 1)
-    fetch('http://127.0.0.1:${ear.address().port}/${round}', { method: 'POST', body: JSON.stringify({ at: Date.now(), player: !!document.querySelector('[role="dialog"]'), toggle: !!document.querySelector('[role="switch"][aria-label="React to the music"]'), cover: !!cover, scale, line: line(), paused: audio?.paused, time: audio?.currentTime }) }).catch(() => {})
+    fetch('http://127.0.0.1:${ear.address().port}/${round}', { method: 'POST', body: JSON.stringify({ at: Date.now(), player: !!document.querySelector('[role="dialog"]'), toggle: !!document.querySelector('[role="switch"][aria-label="React to the music"]'), cover: !!cover, scale, line: line(), paused: audio?.paused, time: audio?.currentTime, heard: heard.splice(0) }) })
+      .then((said) => said.text())
+      .then((label) => label && document.querySelector('[data-np="play"][aria-label^="' + label + '"]').click())
+      .catch(() => {})
   }, 100)
   const start = setInterval(() => {
     const key = JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key
@@ -114,6 +129,28 @@ async function play(what, sound, animation = 'covers') {
 
 try {
   simctl('bootstatus', device, '-b')
+  await play('original files, vinyl', { leveling: 'off' }, 'vinyl')
+  /** Presses `label`: what was heard for 2.5 s, from when the page says it's paused or plays. */
+  const pressed = async (label) => {
+    const from = Date.now()
+    press = label
+    await wait(2.5)
+    const since = beats.filter((b) => b.at > from && b.paused === (label === 'Pause'))
+    if (!since.length || since[0].at - from > 700) fail(`${label} didn’t answer at once: ${JSON.stringify(beats.filter((b) => b.at > from).map((b) => [b.at - from, b.paused, b.time]))}`)
+    return beats.flatMap((b) => b.heard).filter((h) => h.at > since[0].at - 100)
+  }
+  const tone = beats.at(-1).heard.at(-1) ?? fail('nothing is heard of the song on the record')
+  const slower = (h) => h.band < tone.band - 3 && h.most > tone.most / 50
+  const down = await pressed('Pause')
+  if (!down.some(slower)) fail(`the song didn’t slow down as it paused: ${JSON.stringify(down)}`)
+  const stopped = beats.at(-1).time
+  const up = await pressed('Play')
+  if (!up.some(slower) || up.at(-1).band !== tone.band) fail(`the song didn’t gather speed: ${JSON.stringify(up)}`)
+  await pressed('Pause')
+  const again = beats.at(-1).time - stopped
+  if (again < 1 || again > 3.5) fail(`the song went on from elsewhere (${again.toFixed(1)} s on)`)
+  console.log('  original files, vinyl: the song slows down to its pause, and gathers speed')
+
   const original = await play('original files', { leveling: 'off' })
   if (!original.at(-1).toggle) fail('no switch on the cover of an original file')
   // The bench songs are steady tones: the membrane stays a little out and wobbles (a beat would make it pump).
