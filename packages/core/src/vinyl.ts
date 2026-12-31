@@ -9,8 +9,6 @@ import { albumHue, hslHex } from './albumColor'
 export const VINYL_TURN = 6000
 /** How long the record takes to start turning, or to stop (ms). */
 export const VINYL_SPIN_UP = 1000
-/** How much of the cover's square the label takes: the rest is grooves. */
-export const VINYL_LABEL = 0.78
 
 /** The light on the grooves: the album's own hue; none for a white or grey accent (a logo's), Lithium's orange without any. */
 export function vinylLight(palette?: { background: string; accent: string } | null): string {

@@ -2,7 +2,7 @@ import { smokeColors, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
 import { memo, type ReactNode, useEffect } from 'react'
 import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { type SharedValue, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated'
-import Svg, { Circle, G, Path } from 'react-native-svg'
+import Svg, { Circle, Defs, G, Path, RadialGradient, Stop } from 'react-native-svg'
 import { px } from '@/theme'
 import { useMark } from './NoCover'
 
@@ -108,17 +108,35 @@ export function Vinyl({ middle: { x, y }, label, light, turn }: { middle: { x: n
   )
 }
 
-/** The record's label (web VinylLabel): the round cover (`children`), or without one the logo on a plain ground, with the hole in its middle. */
+/** The record's label (web VinylLabel): the round cover (`children`), or without one the logo on a plain ground, with the hole in its middle and the turntable's metal pin through it, which stays still. */
 export function VinylLabel({ size, turn, children }: { size: number; turn: Turn; children: ReactNode }) {
   const { across, down, picture, colors } = useMark()
   const turning = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }))
-  const hole = size * 0.032
+  const hole = size * 0.05
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: smokeColors(colors).smoke, boxShadow: '0 0 0 3px #050506, 0 0 0 4px rgba(255,255,255,0.08)' }}>
       <Animated.View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }, turning]}>
         {children ?? <View style={{ width: size * across, height: size * down }}>{picture(size * across)}</View>}
       </Animated.View>
-      <View style={{ position: 'absolute', left: (size - hole) / 2, top: (size - hole) / 2, width: hole, height: hole, borderRadius: hole / 2, backgroundColor: '#050506', boxShadow: '0 0 0 1px rgba(255,255,255,0.25)' }} />
+      <View style={{ position: 'absolute', left: (size - hole) / 2, top: (size - hole) / 2, width: hole, height: hole, borderRadius: hole / 2, backgroundColor: '#050506', boxShadow: '0 0 0 1px rgba(255,255,255,0.2), 1px 2px 5px 1px rgba(0,0,0,0.45)' }}>
+        <Svg width={hole} height={hole} viewBox="0 0 100 100">
+          <Defs>
+            <RadialGradient id="pin" cx={38} cy={32} r={72} gradientUnits="userSpaceOnUse">
+              <Stop offset={0} stopColor="#f2f3f5" />
+              <Stop offset={0.39} stopColor="#a9acb4" />
+              <Stop offset={0.72} stopColor="#5d6068" />
+              <Stop offset={1} stopColor="#c9ccd2" />
+            </RadialGradient>
+            <RadialGradient id="shine" cx={40} cy={36} r={17} gradientUnits="userSpaceOnUse">
+              <Stop offset={0} stopColor="#fff" />
+              <Stop offset={1} stopColor="#fff" stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={50} cy={50} r={40} fill="url(#pin)" />
+          <Circle cx={50} cy={50} r={27} fill="none" stroke="#000" strokeOpacity={0.3} strokeWidth={3} />
+          <Circle cx={40} cy={36} r={17} fill="url(#shine)" />
+        </Svg>
+      </View>
     </View>
   )
 }

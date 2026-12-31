@@ -108,6 +108,7 @@ async function desktop() {
   await player.locator('[data-vinyl]').waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-np') === 'animation')
   check(JSON.stringify(await places()) === JSON.stringify(before), 'something moved')
+  await player.locator('.vinyl-label').first().screenshot({ path: join(out, 'vinyl-label.png') })
   check((await player.getByRole('switch').count()) === 0, 'it has an option')
   check((await player.locator('[data-backdrop]').count()) === 0, 'the blurred cover still shows')
   const round = await player.locator('[data-cover="now"] .vinyl-label').evaluate((el) => {
@@ -116,7 +117,7 @@ async function desktop() {
     return { width, height, radius: parseFloat(getComputedStyle(el).borderRadius), hole: parseFloat(hole.width) / width, off: parseFloat(hole.top) - parseFloat(hole.left) }
   })
   check(Math.abs(round.width - round.height) < 1 && round.radius >= round.width / 2, `the label isn't round: ${JSON.stringify(round)}`)
-  check(round.hole > 0.02 && round.hole < 0.05 && Math.abs(round.off) < 1, `no small hole in its middle: ${JSON.stringify(round)}`)
+  check(round.hole > 0.02 && round.hole < 0.06 && Math.abs(round.off) < 1, `no small hole in its middle: ${JSON.stringify(round)}`)
 
   step('paused, nothing runs; playing, the label, the light and the dust turn; paused again, it stops')
   check(!(await app.label()).runs, 'it turns while paused')

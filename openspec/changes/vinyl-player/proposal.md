@@ -4,7 +4,7 @@
 The owner wants a simple animation for people who like records: the cover on a vinyl which turns as the music plays.
 
 ## What Changes
-- A new choice in the full-screen player, "Vinyl": the cover is the round label of a record, with its hole, and the record's grooves fill the screen behind the player. Both turn while the music plays.
+- A new choice in the full-screen player, "Vinyl": the cover is the round label of a record, with its hole and the turntable's metal pin, and the record's grooves fill the screen behind the player. Both turn while the music plays.
 - Noise on the grooves, dust and tiny scratches, turns with it. There is no option. (A tonearm was tried, and removed at the owner's request.)
 - The light on the grooves is the album's colour.
 - On the web and in every app made from it, and drawn natively on the Apple TV.

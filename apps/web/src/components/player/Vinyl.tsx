@@ -1,4 +1,4 @@
-import { smokeColors, VINYL_LABEL, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
+import { smokeColors, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
 import { useMark } from '@/components/player/NoCover'
 
@@ -69,7 +69,7 @@ export default function Vinyl({ light, playing, room, taken }: Props) {
       const [x, y] = [square.left + square.width / 2 - whole.left, square.top + square.height / 2 - whole.top]
       element.style.setProperty('--x', `${x}px`)
       element.style.setProperty('--y', `${y}px`)
-      element.style.setProperty('--r', `${(square.width * VINYL_LABEL) / 2}px`)
+      element.style.setProperty('--r', `${square.width / 2}px`)
       // The light reaches the farthest corner as it turns.
       element.style.setProperty('--reach', String(Math.hypot(Math.max(x, whole.width - x), Math.max(y, whole.height - y)) / 256))
     }
@@ -104,7 +104,7 @@ export function VinylLabel({ server, playing, onReady, children }: { server?: st
   const turning = useTurn(playing)
   const { size, picture, colors } = useMark(server)
   return (
-    <div className="vinyl-label" style={{ inset: `${((1 - VINYL_LABEL) / 2) * 100}%`, background: children ? undefined : smokeColors(colors).smoke }}>
+    <div className="vinyl-label" style={{ background: children ? undefined : smokeColors(colors).smoke }}>
       <div ref={turning} data-label className="absolute inset-0 grid place-items-center overflow-hidden rounded-full">
         {children ?? <div className="grid" style={{ width: `${size.across * 100}%`, height: `${size.down * 100}%` }}>{picture}</div>}
       </div>

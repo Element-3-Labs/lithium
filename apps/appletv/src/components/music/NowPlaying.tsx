@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, type CoverAnimation, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo, VINYL_LABEL, vinylLight } from '@lithium/core'
+import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, type CoverAnimation, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo, vinylLight } from '@lithium/core'
 import { flatten, motion } from '@lithium/tokens'
 import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square, Zap } from 'lucide-react-native'
 import { router } from 'expo-router'
@@ -191,7 +191,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
       {/* Around it all: the cover's place is measured from it. */}
       <View ref={screen} style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {vinyl ? middle && <Vinyl middle={middle} label={cover * VINYL_LABEL} light={vinylLight(!poster ? logo?.colors : colored ? songColors.current : null)} turn={turn} />
+        {vinyl ? middle && <Vinyl middle={middle} label={cover} light={vinylLight(!poster ? logo?.colors : colored ? songColors.current : null)} turn={turn} />
           : <Backdrop poster={poster} smoke={<Smoke playing={!paused} flashes={flashes} />} />}
       </View>
       {spectrum && !props.error && <SpectrumLine y={height / 2} join={(width - page) / 2 + space[8] + half + space[12]} width={half} handle={handle} playing={!paused} taken={panel === 'lyrics' && props.itemId != null} />}
@@ -229,7 +229,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
               </View>
             ) : vinyl ? (
               <View style={{ width: cover, height: cover, alignItems: 'center', justifyContent: 'center' }}>
-                <CoverChange poster={poster} mark={null} onFail={onFail} size={cover * VINYL_LABEL} turn={turn} />
+                <CoverChange poster={poster} mark={null} onFail={onFail} size={cover} turn={turn} />
                 <AnimationButton onPress={() => setAnimationMenu(true)} />
               </View>
             ) : (

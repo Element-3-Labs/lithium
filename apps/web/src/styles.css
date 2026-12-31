@@ -469,7 +469,18 @@ html.tv .glow { animation: none; }
 .vinyl-dust { --box: 1536px; position: absolute; top: calc(var(--y, 50%) - var(--box) / 2); left: calc(var(--x, 50%) - var(--box) / 2); width: var(--box); height: var(--box); transform: scale(calc(var(--reach, 5) / 3)); opacity: 0.11; }
 .vinyl-dust > div { width: 100%; height: 100%; background: url('./assets/vinyl/noise.png') 0 0 / 200px; }
 html.tv .vinyl-dust { --box: 768px; transform: scale(calc(var(--reach, 5) / 1.5)); }
-.vinyl-label { position: absolute; border-radius: 9999px; background: #1b1c20; box-shadow: 0 0 0 3px #050506, 0 0 0 4px rgb(255 255 255 / 0.08); }
-/* The hole. */
-.vinyl-label::after { content: ''; position: absolute; inset: 48.4%; border-radius: 9999px; background: #050506; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25); }
+.vinyl-label { position: absolute; inset: 0; border-radius: 9999px; background: #1b1c20; box-shadow: 0 0 0 3px #050506, 0 0 0 4px rgb(255 255 255 / 0.08); }
+/* The hole, and the turntable's metal pin through it: a rounded top, bright towards the lamp, in a bevelled edge. It doesn't turn: neither does the light on it. */
+.vinyl-label::after {
+  content: '';
+  position: absolute;
+  inset: 47.5%;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 40% 36%, #fff 0, rgb(255 255 255 / 0) 17%),
+    radial-gradient(circle closest-side, transparent 78%, #050506 84%),
+    radial-gradient(circle closest-side, rgb(0 0 0 / 0) 50%, rgb(0 0 0 / 0.35) 54%, rgb(0 0 0 / 0) 60%),
+    radial-gradient(circle at 38% 32%, #f2f3f5 0, #a9acb4 28%, #5d6068 52%, #c9ccd2 72%);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.2), 1px 2px 5px 1px rgb(0 0 0 / 0.45);
+}
 @media (prefers-reduced-motion: reduce) { .vinyl { transition: none; } }
