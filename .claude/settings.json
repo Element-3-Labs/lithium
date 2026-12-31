@@ -5,11 +5,11 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|Monitor",
         "hooks": [
           {
             "type": "command",
-            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "command": "for d in \"$HOME/.local/bin\" \"/opt/homebrew/bin\" \"/usr/local/bin\" \"$HOME/.volta/bin\" \"$HOME/.asdf/shims\" \"$HOME/.local/share/mise/shims\" \"$HOME/.local/share/fnm/aliases/default/bin\" \"$HOME\"/.nvm/versions/node/v2[2-9].*/bin \"$HOME\"/.nvm/versions/node/v[3-9][0-9].*/bin; do PATH=\"$PATH:$d\"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '\"SessionStart\"'; then echo '{\"systemMessage\":\"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here.\"}'; fi",
             "timeout": 20
           }
         ]
@@ -21,7 +21,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "command": "for d in \"$HOME/.local/bin\" \"/opt/homebrew/bin\" \"/usr/local/bin\" \"$HOME/.volta/bin\" \"$HOME/.asdf/shims\" \"$HOME/.local/share/mise/shims\" \"$HOME/.local/share/fnm/aliases/default/bin\" \"$HOME\"/.nvm/versions/node/v2[2-9].*/bin \"$HOME\"/.nvm/versions/node/v[3-9][0-9].*/bin; do PATH=\"$PATH:$d\"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '\"SessionStart\"'; then echo '{\"systemMessage\":\"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here.\"}'; fi",
             "timeout": 20
           }
         ]
@@ -33,7 +33,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "command": "for d in \"$HOME/.local/bin\" \"/opt/homebrew/bin\" \"/usr/local/bin\" \"$HOME/.volta/bin\" \"$HOME/.asdf/shims\" \"$HOME/.local/share/mise/shims\" \"$HOME/.local/share/fnm/aliases/default/bin\" \"$HOME\"/.nvm/versions/node/v2[2-9].*/bin \"$HOME\"/.nvm/versions/node/v[3-9][0-9].*/bin; do PATH=\"$PATH:$d\"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '\"SessionStart\"'; then echo '{\"systemMessage\":\"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here.\"}'; fi",
             "timeout": 20
           }
         ]
@@ -44,7 +44,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "command": "for d in \"$HOME/.local/bin\" \"/opt/homebrew/bin\" \"/usr/local/bin\" \"$HOME/.volta/bin\" \"$HOME/.asdf/shims\" \"$HOME/.local/share/mise/shims\" \"$HOME/.local/share/fnm/aliases/default/bin\" \"$HOME\"/.nvm/versions/node/v2[2-9].*/bin \"$HOME\"/.nvm/versions/node/v[3-9][0-9].*/bin; do PATH=\"$PATH:$d\"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '\"SessionStart\"'; then echo '{\"systemMessage\":\"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here.\"}'; fi",
             "timeout": 20
           }
         ]
@@ -56,11 +56,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v forklift >/dev/null 2>&1 && forklift hook || true",
+            "command": "for d in \"$HOME/.local/bin\" \"/opt/homebrew/bin\" \"/usr/local/bin\" \"$HOME/.volta/bin\" \"$HOME/.asdf/shims\" \"$HOME/.local/share/mise/shims\" \"$HOME/.local/share/fnm/aliases/default/bin\" \"$HOME\"/.nvm/versions/node/v2[2-9].*/bin \"$HOME\"/.nvm/versions/node/v[3-9][0-9].*/bin; do PATH=\"$PATH:$d\"; done; export PATH; command -v forklift >/dev/null 2>&1 || exit 0; if command -v node >/dev/null 2>&1; then forklift hook || true; elif grep -q '\"SessionStart\"'; then echo '{\"systemMessage\":\"The hooks of forklift do not run: they find no Node. Nothing keeps an agent from staying silent here.\"}'; fi",
             "timeout": 20
           }
         ]
       }
     ]
+  },
+  "env": {
+    "CLAUDE_CODE_AUTO_BACKGROUND_TIMEOUT_MS": "25000"
   }
 }
