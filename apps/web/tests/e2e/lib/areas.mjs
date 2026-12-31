@@ -184,7 +184,6 @@ export const AREAS = {
   'apps/web/src/lib/fader.ts': ['video-crossfade', 'instant-music', 'queue'], 'apps/web/src/lib/crossfade.ts': ['video-crossfade', 'instant-music', 'queue'],
   'apps/web/src/lib/equalizer.ts': ['equalizer', 'equalizer-iphone', 'volume-leveling', 'now-playing-membrane', 'spectrum-player', 'music'],
   'apps/web/src/lib/songDrums.ts': ['no-cover-player', 'night-drive'], 'apps/web/src/lib/listenDrums.ts': ['no-cover-player', 'night-drive'], 'apps/web/src/lib/drumsWorker.ts': ['no-cover-player', 'night-drive'],
- 
   'apps/web/src/lib/membrane.ts': ['now-playing-membrane', 'iphone-membrane', 'spectrum-player', 'waves-player', 'now-playing'],
   'apps/web/src/lib/coverAnimation.ts': ['no-cover-player', 'queue-cover', 'spectrum-player', 'night-drive', 'waves-player', 'vinyl-player', 'now-playing'],
   'apps/web/src/lib/readAhead.ts': ['playback-direct', 'playback-converted', 'playback-audio', 'playback-stuck', 'iphone-video-read-ahead'],
@@ -407,6 +406,8 @@ export function affected(changed, { scripts, uses, importedBy, before = () => nu
     else if (entry) pick(entry.filter((name) => scripts.includes(name)), 'its line in run.mjs')
     // A script that was deleted.
     else if (own && own !== 'run' && own !== 'fixture') continue
+    // A file of the web app that was deleted or moved: what imported it had to change too, or the build fails, and is in the list.
+    else if (file.startsWith('apps/web/src/') && !areaOf(file, areas) && now(file) === null && before(file) !== null) continue
     // One most scripts use has its line.
     else if (helper && !areaOf(file, areas) && scripts.some((name) => uses(name).includes(helper))) pick(scripts.filter((name) => uses(name).includes(helper)), helper)
     else {

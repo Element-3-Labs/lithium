@@ -104,6 +104,17 @@ test('what the picker can’t place runs every script', () => {
   for (const file of ['crates/lithium-server/src/brand_new.rs', 'apps/web/src/pages/brand-new.tsx', 'apps/web/src/lib/brandNew.ts', 'packages/core/src/brandNew.ts', 'brand-new/file']) expect(pick('docs/PRD.md', file), file).toBe('all')
 })
 
+test('a web file that was deleted or moved asks for nothing itself: what imported it does; elsewhere it stays unplaced', () => {
+  const gone = (...files: string[]) => affected(files, { ...context, before: () => 'text', now: (file: string) => (file.includes('Gone') ? null : 'other text') })
+  expect([...gone('apps/web/src/lib/isGone.ts').scripts.keys()]).toEqual([])
+  expect([...gone('apps/web/src/lib/isGone.ts', 'apps/web/src/pages/calendar.tsx').scripts.keys()]).toContain('calendar')
+  // Its folder still has a line.
+  expect([...gone('apps/web/src/visualizers/vinyl/isGone.ts').scripts.keys()]).toEqual(['vinyl-player'])
+  // Still there, never there, or not of the web app.
+  for (const file of ['apps/web/src/lib/brandNew.ts', 'brand-new/isGone']) expect(gone(file).all, file).toBe(file)
+  expect(affected(['apps/web/src/lib/isGone.ts'], context).all).toBe('apps/web/src/lib/isGone.ts')
+})
+
 test('only corners run nothing, only colors the scripts that measure them; a class more or less is no change of looks', () => {
   const before = '<div className="rounded-md bg-surface p-2 text-foreground/80" />'
   expect(onlyLooks(before, before.replace('rounded-md', 'rounded-xl'))).toBe('corners')
