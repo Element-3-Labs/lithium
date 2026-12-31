@@ -31,14 +31,13 @@ const find = async (samples: Float32Array) => (await read(samples)).kicks
 const near = (list: number[], at: number) => list.some((other) => Math.abs(other - at) < 0.05)
 
 describe('drums of a song', () => {
-  it('finds the bass drums from the first one, with the snares between, and not the bass notes', async () => {
-    for (const [bpm, bar] of [[120, 'x...s...x...s...'], [92, 'x..x....x...s...'], [128, 'x..x..b.x..x..b.'], [100, 'x...b...s...b...'], [66, 'x...s.x..x.x....']] as const) {
-      const { samples, drums, snares } = song(bpm, bar, 8)
-      const found = await find(samples)
-      expect(drums.filter((at) => near(found, at)).length / drums.length, `${bpm} ${bar}`).toBeGreaterThan(0.9)
-      expect(found.filter((at) => near([...drums, ...snares], at)).length / found.length, `${bpm} ${bar}`).toBeGreaterThan(0.9)
-      expect(near(found, drums[0]!)).toBe(true)
-    }
+  // One each: all in one test, they pass its time limit on a busy machine.
+  it.each([[120, 'x...s...x...s...'], [92, 'x..x....x...s...'], [128, 'x..x..b.x..x..b.'], [100, 'x...b...s...b...'], [66, 'x...s.x..x.x....']] as const)('finds the bass drums from the first one, with the snares between, and not the bass notes (%i, %s)', async (bpm, bar) => {
+    const { samples, drums, snares } = song(bpm, bar, 8)
+    const found = await find(samples)
+    expect(drums.filter((at) => near(found, at)).length / drums.length).toBeGreaterThan(0.9)
+    expect(found.filter((at) => near([...drums, ...snares], at)).length / found.length).toBeGreaterThan(0.9)
+    expect(near(found, drums[0]!)).toBe(true)
   })
   it('leaves out snares in a quick run, not those on their own', async () => {
     const { samples, snares } = song(120, 'x.......s.......x.......ssssssss', 5)
