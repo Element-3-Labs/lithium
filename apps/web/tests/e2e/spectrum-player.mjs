@@ -103,7 +103,7 @@ async function start(options, before) {
       }
       const join = bar.left - box.left
       const at = (Math.round((bar.top + bar.height / 2 - box.top) * sharp) * width + Math.round((join + 3) * sharp)) * 4
-      return { left: box.left, tops: Array.from({ length: 100 }, (_, i) => column(1 + (join * i) / 100)), color: `rgb(${data[at]}, ${data[at + 1]}, ${data[at + 2]})` }
+      return { at: performance.now(), left: box.left, tops: Array.from({ length: 100 }, (_, i) => column(1 + (join * i) / 100)), color: `rgb(${data[at]}, ${data[at + 1]}, ${data[at + 2]})` }
     })
   /** How far the seekbar's middle is from the screen's (px), with the page at its top: opening a panel scrolls to it. */
   const offMiddle = () =>
@@ -321,7 +321,10 @@ async function unheard() {
   const one = await app.line()
   await app.page.waitForTimeout(100)
   const two = await app.line()
-  check(two.tops.every((top, i) => Math.abs(top - one.tops[i]) < 20), 'the wave isn’t slow')
+  // By the time that really went by, more than asked for on a busy computer: it still rises from flat, 200 px a second at most
+  // (220 px high, spectrum.ts's pace); 20 px for a picture some frames old. Music heard moves it by thousands.
+  const far = 20 + (200 * (two.at - one.at)) / 1000
+  check(two.tops.every((top, i) => Math.abs(top - one.tops[i]) < far), 'the wave isn’t slow')
   await app.page.screenshot({ path: join(out, 'spectrum-calm.png') })
   await app.press(/^Pause/)
   await app.flat()
