@@ -190,7 +190,9 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   return (
     <Animated.View entering={SlideInDown.duration(500).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={SlideOutDown.duration(300).easing(Easing.bezier(0.32, 0.72, 0, 1))} style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}>
       <OwnColors theme={theme}>
-      <View ref={screen} pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {/* Around it all: the cover's place is measured from it. */}
+      <View ref={screen} style={StyleSheet.absoluteFill}>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {vinyl ? middle && <Vinyl middle={middle} label={cover * VINYL_LABEL} light={vinylLight(!poster ? logo?.colors : colored ? songColors.current : null)} turn={turn} position={position} duration={duration} arm={arm && !(panel === 'lyrics' && props.itemId != null)} />
           : <Backdrop poster={poster} smoke={<Smoke playing={!paused} flashes={flashes} />} />}
       </View>
@@ -262,6 +264,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
       </TVFocusGuideView>
       {sleepMenu && <SleepMenu onClose={() => setSleepMenu(false)} />}
       {animationMenu && <AnimationMenu onClose={() => setAnimationMenu(false)} />}
+      </View>
       </OwnColors>
     </Animated.View>
   )

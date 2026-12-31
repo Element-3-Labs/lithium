@@ -28,7 +28,8 @@ function songs(folder) {
   for (const [album, color, pace, bass, chord] of ALBUMS) {
     const dir = join(folder, 'Lithium Demo', album)
     mkdirSync(dir, { recursive: true })
-    ff('-f', 'lavfi', '-i', `color=${color}:s=640x640:d=1`, '-frames:v', '1', join(dir, 'cover.jpg'))
+    // Not plain: one sees which way up a cover is, and that it turns (Vinyl).
+    ff('-f', 'lavfi', '-i', `color=${color}:s=640x640:d=1,drawbox=x=90:y=90:w=190:h=460:color=white@0.35:t=fill,drawbox=x=330:y=330:w=220:h=220:color=black@0.35:t=fill`, '-frames:v', '1', join(dir, 'cover.jpg'))
     const beat = 60 / pace
     const since = (at, every) => `mod(t-${(at * beat).toFixed(5)}+${(8 * beat).toFixed(5)},${(every * beat).toFixed(5)})`
     const kick = (T) => `0.6*sin(2*PI*(50*${T}+3*(1-exp(-${T}/0.02))))*exp(-12*${T})`
