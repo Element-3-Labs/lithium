@@ -83,6 +83,12 @@ export default function NowPlaying(props: NowPlayingProps) {
   const strip = useRef<HTMLDivElement>(null)
   const drag = useDrag(sheet, strip, props)
   const [tapped, onTap] = useTapped()
+  // The button that hides the player shows for a while after the mouse moves, a tap or a key, and as the player opens.
+  const [stirred, stir] = useTapped()
+  useEffect(() => {
+    if (open) stir()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens only
+  }, [open])
   // The covers either side in the queue, slid in by a sideways drag.
   const live = queue.use()
   // The one the song came with: a change of both is drawn at once.
@@ -212,6 +218,9 @@ export default function NowPlaying(props: NowPlayingProps) {
           ref={sheet}
           {...drag}
           onClick={onTap}
+          // Not a finger's: the tap that shows the button would press it. Nor the still mouse's, told again when what's under it changes.
+          onPointerMoveCapture={(event) => event.pointerType === 'mouse' && (event.movementX || event.movementY) && stir()}
+          onKeyDownCapture={stir}
           data-tapped={tapped || undefined}
           aria-describedby={undefined}
           style={drive ? ({ '--drive': driving.neon } as CSSProperties) : undefined}
@@ -331,7 +340,7 @@ export default function NowPlaying(props: NowPlayingProps) {
             </div>
           </div>
           {scene && (
-            <div className={cn('fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10', drive && 'drive-controls')}>
+            <div className={cn('fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10 transition-opacity duration-300 motion-reduce:transition-none', drive && 'drive-controls', !stirred && !tapped && 'opacity-0 [@media(hover:none)]:pointer-events-none')}>
               <Button variant="ghost" size="icon" aria-label={bare ? 'Show the player' : 'Hide the player'} title={bare ? 'Show the player' : 'Hide the player'} data-np="hide" className={cn(!drive && 'bg-black/55 text-white backdrop-blur')}
                 // Safari doesn't focus what's clicked: the control that had it is out of reach now.
                 onClick={(event) => (event.currentTarget.focus(), hidden.set(!bare))}>
@@ -618,7 +627,7 @@ function useDrag(sheet: RefObject<HTMLElement | null>, strip: RefObject<HTMLElem
   }
 }
 
-/** Whether the player was tapped in the last 4 seconds. On the click, a tap's last event: what it shows isn't what it presses. */
+/** Whether the player was tapped (or what calls it happened) in the last 4 seconds. On the click, a tap's last event: what it shows isn't what it presses. */
 function useTapped(): [boolean, () => void] {
   const [tapped, setTapped] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)

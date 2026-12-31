@@ -205,6 +205,13 @@ async function desktop() {
   check(clear > 1.2 * shaded, `still dark where the words were: ${[shaded, clear]}`)
   await page.screenshot({ path: join(out, 'waves-alone.png') })
 
+  step('the button goes too after a while without the mouse, and comes back as it moves')
+  const seen = (opacity) => page.waitForFunction((want) => getComputedStyle(document.querySelector('[data-np="hide"]').parentElement).opacity === want, opacity, { timeout: 8000 })
+  await seen('0')
+  await page.mouse.move(300, 300)
+  await page.mouse.move(340, 320)
+  await seen('1')
+
   step('it comes back with the same button, and whenever the player is opened again')
   await hide.focus()
   const back = () => page.waitForFunction(() => { const cover = document.querySelector('[role="dialog"] [data-cover="now"]'); return cover && !cover.closest('[inert]') })
@@ -245,6 +252,17 @@ async function words() {
     await app.page.screenshot({ path: join(out, `waves-${name}.png`) })
     const dim = points.filter((point) => contrast(point) < 4.5).length / points.length
     console.log(`  ${(100 * dim).toFixed(2)}% under 4.5:1`)
+    if (name === 'phone') {
+      const seen = (opacity) => app.page.waitForFunction((want) => getComputedStyle(document.querySelector('[data-np="hide"]').parentElement).opacity === want, opacity, { timeout: 8000 })
+      await seen('0')
+      const { x, y, width, height } = await app.player.locator('[data-np="hide"]').boundingBox()
+      const label = () => app.player.locator('[data-np="hide"]').getAttribute('aria-label')
+      await app.page.touchscreen.tap(x + width / 2, y + height / 2)
+      await seen('1')
+      check((await label()) === 'Hide the player', 'a tap on the button before it showed pressed it')
+      await app.page.touchscreen.tap(x + width / 2, y + height / 2)
+      check((await label()) === 'Show the player', 'a tap on it doesn’t hide the player')
+    }
     check(dim < 0.005, `${(100 * dim).toFixed(2)}% of what's behind the words is too bright`)
     await app.context.close()
   }
