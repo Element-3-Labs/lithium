@@ -92,14 +92,15 @@ try {
     await page.getByRole('main').getByRole('button', { name: /^(Play|Resume)\b/ }).first().click()
     await playsPast(page, 0.5)
   }
-  /** The loudest tone the film makes now. */
+  /** The loudest tone the film makes now (0: none yet, as while another track opens). */
   const heard = () =>
     page.evaluate(async () => {
-      const video = document.querySelector('[role=dialog] video')
+      const sound = document.querySelector('[role=dialog] video').captureStream().getAudioTracks()
+      if (!sound.length) return 0
       const context = new AudioContext()
       const analyser = context.createAnalyser()
       analyser.fftSize = 8192
-      context.createMediaStreamSource(new MediaStream(video.captureStream().getAudioTracks())).connect(analyser)
+      context.createMediaStreamSource(new MediaStream(sound)).connect(analyser)
       const levels = new Float32Array(analyser.frequencyBinCount)
       for (const end = Date.now() + 10_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) {
         analyser.getFloatFrequencyData(levels)
