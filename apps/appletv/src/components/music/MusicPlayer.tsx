@@ -402,6 +402,7 @@ function TrackPlayer({ entry, detail, state, barStyle }: { entry: Entry; detail:
     ...(preview ? [{ name: entry.album ?? 'The album', onOpen: () => openTitle(preview.ref) }] : []),
   ]
   const bar: MusicBarProps = {
+    songKey: `${entry.key}-${state.round ?? 0}`,
     title: detail?.title ?? entry.item.title,
     preview: !!preview,
     poster,

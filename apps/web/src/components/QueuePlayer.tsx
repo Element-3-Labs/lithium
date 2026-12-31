@@ -309,6 +309,7 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
   return (
     <MediaPlayer
       key={songKey}
+      songKey={songKey}
       onSong={onSong}
       item={detail}
       fileId={detail.files[0]?.id}
@@ -462,7 +463,7 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
           <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums sm:flex">
             <span>{formatDuration(position)}</span>
             <div className="min-w-0 flex-1">
-              <Scrubber position={position} duration={duration} buffered={[]} onSeek={(to) => audio.current && (audio.current.currentTime = to)} />
+              <Scrubber position={position} duration={duration} buffered={[]} onSeek={(to) => audio.current && (audio.current.currentTime = to)} glide={{ place: 'bar', song: entry.key }} />
             </div>
             <span>{formatDuration(duration)}</span>
           </div>

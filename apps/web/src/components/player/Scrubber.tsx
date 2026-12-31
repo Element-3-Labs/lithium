@@ -1,5 +1,6 @@
 import { FRAME_SETTLE_MS, formatDuration, framePath, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type Glide, useTrackGlide } from '@/hooks/useTrackGlide'
 import { useImageSrc } from '@/lib/image'
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
   server?: string
   /** Something else draws the bar's played part (the full player's spectrum line): told where the handle is (0 to 1), at each change. */
   onHandle?: (fraction: number) => void
+  /** Music: at another song the handle goes to its place, rather than jump there. */
+  glide?: Glide
 }
 
 /** Width of the preview frame in CSS pixels; the bubble is that wide with it. */
@@ -53,7 +56,7 @@ function Preview({ path, server }: { path: string | null; server?: string }) {
 }
 
 /** The position slider: what is loaded behind the handle, and the time under the pointer or at the handle while focused. */
-export default function Scrubber({ position, duration, buffered, onSeek, fileId, server, onHandle }: Props) {
+export default function Scrubber({ position, duration, buffered, onSeek, fileId, server, onHandle, glide }: Props) {
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
@@ -100,7 +103,10 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
   }, [])
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
   // The browser puts the handle on whole seconds: what is drawn elsewhere ends right there.
-  const played = fraction(onHandle ? Math.round(value) : value)
+  const { at: played, moving, stop } = useTrackGlide(glide, fraction(onHandle ? Math.round(value) : value))
+  useLayoutEffect(() => {
+    if (scrubbing != null || landing != null) stop()
+  }, [scrubbing, landing, stop])
   useLayoutEffect(() => onHandle?.(played), [onHandle, played])
   const tip = hover ?? (focused || scrubbing != null ? value : null)
   const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
@@ -129,9 +135,10 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
       <input
         type="range"
         min="0"
-        max={duration || 0}
-        step="1"
-        value={value}
+        // On its way to another song: anywhere, even while that one's length isn't known.
+        max={duration || (moving ? 1 : 0)}
+        step={moving ? 'any' : '1'}
+        value={moving ? played * (duration || 1) : value}
         className="player-range relative w-full"
         aria-label="Position"
         aria-keyshortcuts="Enter"

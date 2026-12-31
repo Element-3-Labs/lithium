@@ -1,7 +1,7 @@
 // “Audio spectrum” in the full-screen player: the seekbar sits in the very middle of the screen and its
 // line goes on to the left edge, where it bends with the music, in the song's colour; on an upright phone it
 // crosses the screen above first. Only the seekbar answers to anything. Paused, or under reduced motion, it's flat and
-// still; without a sound to hear, it waves slowly. “Glow”, on unless turned off, makes it crackle. Both choices are kept on the device.
+// still. At another song the handle goes to the bar's start, and the line with it, in this player and in the music bar. Without a sound to hear, it waves slowly. “Glow”, on unless turned off, makes it crackle. Both choices are kept on the device.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/spectrum-player.mjs
 // The server has an `alex` owner account and a Music library with 2 songs or more.
 import { mkdirSync } from 'node:fs'
@@ -316,6 +316,68 @@ async function still() {
   await app.context.close()
 }
 
+/** Every frame of the half second after "Next track": where the full player's handle and line end are (px), and the music bar's place (0 to 1). */
+async function nextSong(app) {
+  // As long as the sound it's given: the handle can then go far.
+  await app.page.route(/\/api\/v1\/files\/\d+\/playback$/, async (route) => {
+    const response = await route.fetch()
+    return route.fulfill({ response, json: { ...(await response.json()), duration: 12 } })
+  })
+  await app.open()
+  await app.press(/^Play/)
+  await app.page.waitForFunction(() => document.querySelector('audio')?.currentTime > 0.3)
+  const bar = await app.player.getByRole('slider', { name: 'Position' }).boundingBox()
+  await app.page.mouse.click(bar.x + bar.width * 0.7, bar.y + bar.height / 2)
+  await app.page.waitForFunction(() => document.querySelector('audio').currentTime > 7)
+  await app.press(/^Pause/)
+  // It has landed there, and the bar is back at rest.
+  await app.page.waitForTimeout(600)
+  return app.player.evaluate(async (el) => {
+    const canvas = el.querySelector('canvas[data-spectrum]')
+    const frames = []
+    const look = (from) => {
+      const slider = el.querySelector('input[aria-label="Position"]')
+      const [box, sheet] = [slider.getBoundingClientRect(), canvas.getBoundingClientRect()]
+      const sharp = canvas.width / sheet.width
+      const { data } = canvas.getContext('2d').getImageData(0, Math.round((box.top + box.height / 2 - sheet.top) * sharp), canvas.width, 1)
+      let end = canvas.width - 1
+      while (end > 0 && data[end * 4 + 3] < 200) end--
+      const small = document.querySelector('[data-bottom-bar] input[aria-label="Position"]')
+      frames.push({ at: performance.now() - from, handle: 8 + (box.width - 16) * (slider.value / slider.max), line: sheet.left + end / sharp - box.left, small: small && small.value / small.max, whole: box.width })
+    }
+    const from = performance.now()
+    look(from)
+    el.querySelector('[data-np="next"]').click()
+    while (performance.now() - from < 700) {
+      await new Promise(requestAnimationFrame)
+      look(from)
+    }
+    return frames
+  })
+}
+async function glides() {
+  step('the next song: the handle goes to the start, the line with it, and so does the music bar’s')
+  const app = await start({ viewport: { width: 1440, height: 800 } }, () => (localStorage.setItem('lithium-cover-animation', 'spectrum'), localStorage.setItem('lithium-cover-glow', 'off')))
+  const frames = await nextSong(app)
+  const said = JSON.stringify(frames.map(({ at, handle, line, small }) => [at, handle, line, small && small * 100].map(Math.round)))
+  const { whole } = frames[0]
+  check(frames[0].handle > whole * 0.5, `the first song isn’t far enough: ${said}`)
+  // A second of the new song, which plays, is a twelfth of it.
+  const between = frames.filter(({ handle }) => handle > whole * 0.12 && handle < frames[0].handle - whole * 0.05)
+  check(between.length >= 3, `the handle jumps: ${said}`)
+  check(between.at(-1).at - between[0].at < 350, `it takes too long: ${said}`)
+  check(frames.every(({ handle, line }) => Math.abs(line - handle) < 5), `the line comes apart from the handle: ${said}`)
+  check(frames.at(-1).handle < whole * 0.12, `it isn’t at the start: ${said}`)
+  check(frames.filter(({ small }) => small > 0.05 && small < 0.5).length >= 2, `the music bar’s handle jumps: ${said}`)
+  await app.context.close()
+
+  step('reduced motion: it’s there at once')
+  const calm = await start({ viewport: { width: 1440, height: 800 }, reducedMotion: 'reduce' }, () => (localStorage.setItem('lithium-cover-animation', 'spectrum'), localStorage.setItem('lithium-cover-glow', 'off')))
+  const jumps = await nextSong(calm)
+  check(jumps.every(({ handle, whole }) => handle < whole * 0.12 || handle > jumps[0].handle - 1), `the handle moves: ${JSON.stringify(jumps.map(({ handle }) => Math.round(handle)))}`)
+  await calm.context.close()
+}
+
 async function unheard() {
   step('a sound that can’t be heard: a calm, slow wave, only while it plays')
   const app = await start({ viewport: { width: 1280, height: 800 } }, () => {
@@ -341,7 +403,7 @@ async function unheard() {
 
 try {
   await desktop()
-  await Promise.all([screens(), tv(), still(), unheard()])
+  await Promise.all([screens(), tv(), still(), unheard(), glides()])
   check(!errors.length, `errors on the page: ${errors.join(' | ')}`)
   console.log('✔ the audio spectrum')
 } finally {

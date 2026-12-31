@@ -1,6 +1,6 @@
 // “Vinyl” in the full-screen player: the cover is the round label of a record, with its hole, which fills the screen behind the
 // player. Both turn while the music plays, and stop when it's paused, or under reduced motion. It has no option. The
-// lyrics take the label's place. Music without a cover has the logo on its label. The words stay readable, on a computer, a phone and a TV.
+// song's sound slows down and gathers speed with them. The lyrics take the label's place. Music without a cover has the logo on its label. The words stay readable, on a computer, a phone and a TV.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/vinyl-player.mjs
 // The server has an `alex` owner account and a Music library with 3 songs or more.
 import { mkdirSync } from 'node:fs'
@@ -21,10 +21,10 @@ const errors = []
 const COLORS = ['#80c8ff', '#ffffff']
 const cover = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="${n ? '#f4f1e8' : '#1d5f8f'}"/><path d="M0 640 320 80 640 640Z" fill="${n ? '#d8cfb6' : '#f2b441'}"/><circle cx="450" cy="190" r="70" fill="${n ? '#2b2b2b' : '#e8604c'}"/></svg>`
 
-/** A quiet minute, as a WAV file. */
+/** A minute of an A (440 Hz), as a WAV file. */
 const SONG = (() => {
   const rate = 8000
-  const wav = Buffer.alloc(44 + 60 * rate, 128)
+  const wav = Buffer.from(Array.from({ length: 44 + 60 * rate }, (_, i) => 128 + Math.round(60 * Math.sin((2 * Math.PI * 440 * i) / rate))))
   wav.write('RIFF')
   wav.writeUInt32LE(wav.length - 8, 4)
   wav.write('WAVEfmt ', 8)
@@ -34,8 +34,9 @@ const SONG = (() => {
 })()
 
 /** A page signed in, three songs waiting in the queue, “Vinyl” chosen (`chosen`) or not. */
-async function start(options, { chosen = true, tv = false } = {}) {
+async function start(options, { chosen = true, tv = false, before } = {}) {
   const context = await browser.newContext(options)
+  if (before) await context.addInitScript(before)
   const page = await context.newPage()
   page.setDefaultTimeout(15_000)
   page.on('pageerror', (e) => errors.push(e.message))
@@ -197,6 +198,76 @@ async function screen(name, options, tv) {
   await app.context.close()
 }
 
+/** What comes out of the speakers: its pitch (Hz; 0: silence). */
+const record = () => {
+  const connect = AudioNode.prototype.connect
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode && !window.speakers) {
+      window.speakers = this.context.createAnalyser()
+      window.speakers.fftSize = 2048
+      connect.call(window.speakers, to)
+    }
+    return connect.call(this, to instanceof AudioDestinationNode ? window.speakers : to, ...rest)
+  }
+  window.pitch = () => {
+    const heard = new Float32Array(2048)
+    window.speakers?.getFloatTimeDomainData(heard)
+    if (Math.max(...heard) < 0.01) return 0
+    const ups = [...heard.keys()].filter((i) => i && heard[i - 1] < 0 && heard[i] >= 0)
+    return ups.length < 2 ? 1 : ((ups.length - 1) * window.speakers.context.sampleRate) / (ups.at(-1) - ups[0])
+  }
+  window.listen = async (ms) => {
+    const heard = []
+    for (const from = performance.now(); performance.now() - from < ms; await new Promise((next) => setTimeout(next, 25))) heard.push(Math.round(window.pitch()))
+    return heard
+  }
+}
+async function sound() {
+  step('paused, the song slows down to nothing with the record; played again, it gathers speed; the button answers at once')
+  const app = await start({ viewport: { width: 1280, height: 800 } }, { before: record })
+  const { page, player } = app
+  await app.open()
+  await app.press(/^Play/)
+  await page.waitForFunction(() => document.querySelector('audio')?.currentTime > 1.5 && Math.abs(window.pitch() - 440) < 5)
+  /** Presses the button, and listens; how long the button took to answer (ms). */
+  const toggle = (answer, ms) => player.evaluate(async (el, [answer, ms]) => {
+    const from = performance.now()
+    el.querySelector('[data-np="play"]').click()
+    const answered = (async () => {
+      while (!el.querySelector('[data-np="play"]').getAttribute('aria-label').startsWith(answer)) await new Promise(requestAnimationFrame)
+      return performance.now() - from
+    })()
+    const heard = await window.listen(ms)
+    return { heard, answered: await answered, paused: document.querySelector('audio').paused }
+  }, [answer, ms])
+  const slower = (heard) => heard.filter((hz) => hz > 60 && hz < 400)
+  const down = await toggle('Play', 1500)
+  const said = JSON.stringify(down)
+  check(down.answered < 200, `the button waits for the record: ${said}`)
+  check(slower(down.heard).length > 8 && slower(down.heard).every((hz, i, all) => !i || hz <= all[i - 1] + 15), `the song doesn’t slow down: ${said}`)
+  check(down.heard.slice(-6).every((hz) => hz === 0) && down.paused, `it doesn’t stop: ${said}`)
+  const up = await toggle('Pause', 1800)
+  // The pitch is told from the last 43 ms: the first two readings, 25 ms apart, have the silence before in them.
+  const rising = slower(up.heard.slice(up.heard.findIndex((hz) => hz > 1) + 2))
+  check(rising.length > 8 && rising.every((hz, i, all) => !i || hz >= all[i - 1] - 15), `the song doesn’t gather speed: ${JSON.stringify(up)}`)
+  check(up.heard.slice(-6).every((hz) => Math.abs(hz - 440) < 10), `it isn’t at its speed again: ${JSON.stringify(up)}`)
+
+  step('paused and played at once, it picks up; the next song begins at its own speed; another animation just pauses')
+  await toggle('Play', 300)
+  const again = await toggle('Pause', 1200)
+  check(!again.paused && again.heard.every((hz) => hz > 60) && Math.abs(again.heard.at(-1) - 440) < 10, `it doesn’t pick up: ${JSON.stringify(again)}`)
+  await app.press('Next track')
+  await page.waitForFunction(() => document.querySelector('h2')?.textContent && document.querySelector('audio')?.currentTime > 0.2 && document.querySelector('audio').currentTime < 5)
+  check((await page.evaluate(() => window.listen(500))).every((hz) => Math.abs(hz - 440) < 10), 'the next song doesn’t begin at its own speed')
+  await player.locator('[data-np="animation"]').focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('menuitemradio', { name: 'Covers' }).click()
+  await player.locator('[data-vinyl]').waitFor({ state: 'detached' })
+  const plain = await toggle('Play', 600)
+  check(slower(plain.heard).length <= 2 && plain.paused, `the covers slow it down too: ${JSON.stringify(plain)}`)
+  await app.context.close()
+}
+
 async function still() {
   step('reduced motion: nothing turns while the song plays')
   const app = await start({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
@@ -212,6 +283,7 @@ try {
   await Promise.all([
     desktop(),
     still(),
+    sound(),
     screen('computer', { viewport: { width: 1920, height: 1000 } }),
     screen('phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }),
     screen('phone-sideways', { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true }),

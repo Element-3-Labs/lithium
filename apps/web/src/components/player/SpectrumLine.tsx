@@ -2,6 +2,7 @@ import { linePoints, type LineWay, newSpectrum, spectrumRests, stepSpectrum } fr
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import Scrubber from '@/components/player/Scrubber'
 import { useHearing } from '@/hooks/useHearing'
+import type { Glide } from '@/hooks/useTrackGlide'
 import { coverGlow } from '@/lib/coverGlow'
 
 type Props = {
@@ -14,6 +15,7 @@ type Props = {
   audio?: HTMLMediaElement | null
   /** What tells one song from the next: its sound is listened to anew. */
   song?: string | number
+  glide?: Glide
   /** The room the line has: the cover's square. */
   room: RefObject<HTMLElement | null>
   /** Something else is there (the lyrics): only the seekbar's part shows. */
@@ -35,13 +37,15 @@ const HALO = Array.from({ length: 16 }, (_, i) => [64 - 3.7 * i, 0.004 + 0.05 * 
  * there and comes back in above. One canvas draws it, and the bar's played part, in the accent. Only
  * the seekbar answers to anything. Frames run only while something moves; under reduced motion it's a still, straight line.
  */
-export default function SpectrumLine({ position, duration, buffered, onSeek, playing, audio, song, room, taken }: Props) {
+export default function SpectrumLine({ position, duration, buffered, onSeek, playing, audio, song, glide, room, taken }: Props) {
   const glow = coverGlow.use()
   const bar = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const handle = useRef(0)
   /** Draws for a moment more: something it doesn't follow by itself changed. */
   const wake = useRef(() => {})
+  /** Draws at once. */
+  const redraw = useRef(() => {})
   const now = useRef({ playing, glow })
   now.current = { playing, glow }
   const hearing = useHearing(audio, playing, song)
@@ -109,6 +113,8 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
       trace(main, 1.2, 0.75, '#fff')
     }
 
+    redraw.current = draw
+
     let frame = 0
     let last = 0
     let until = 0
@@ -154,7 +160,7 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
       sizes.disconnect()
       colors.disconnect()
       still.removeEventListener('change', wake.current)
-      wake.current = () => {}
+      wake.current = redraw.current = () => {}
     }
   }, [room, taken])
 
@@ -162,12 +168,14 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
   useLayoutEffect(() => wake.current(), [playing, glow, song])
   const onHandle = useCallback((fraction: number) => {
     handle.current = fraction
+    // In the frame the handle moves in: a frame late, the line would come apart from it on its way to another song.
+    redraw.current()
     wake.current()
   }, [])
   return (
     <div ref={bar} className="relative">
       <canvas ref={canvas} data-spectrum={glow ? 'glow' : ''} aria-hidden className="pointer-events-none absolute max-w-none text-primary" />
-      <Scrubber position={position} duration={duration} buffered={buffered} onSeek={onSeek} onHandle={onHandle} />
+      <Scrubber position={position} duration={duration} buffered={buffered} onSeek={onSeek} onHandle={onHandle} glide={glide} />
     </div>
   )
 }

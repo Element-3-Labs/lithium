@@ -9,6 +9,7 @@ import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { dockedBar } from '@/lib/floatingUi'
 import { useSwipe } from '@/hooks/useSwipe'
+import { type Glide, useTrackGlide } from '@/hooks/useTrackGlide'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 
 export type MusicBarProps = {
@@ -35,6 +36,8 @@ export type MusicBarProps = {
   error?: ReactNode
   position: number
   duration: number
+  /** What tells one play from the next: at another, the seekbar goes to its place rather than jump there. */
+  songKey?: string
   buffered: { start: number; end: number }[]
   volume: number
   muted: boolean
@@ -48,6 +51,8 @@ export type MusicBarProps = {
   closeLabel: string
   /** Buttons before the volume (the queue's, the app picker). */
   actions?: ReactNode
+  /** Another app's song, while this one controls it: a bar of its own. */
+  away?: boolean
   /** The audio element's slot. */
   children?: ReactNode
   /** Opens the full-screen player: the cover and the title do, and a swipe up. On phones, the bar then keeps only the essentials. */
@@ -61,6 +66,7 @@ export type MusicBarProps = {
 export default function MusicBar(props: MusicBarProps) {
   const { title, poster, server, paused, position, duration } = props
   const { onExpand } = props
+  const glide = (place: string) => (props.songKey == null ? undefined : { place: `${props.away ? 'away-' : ''}${place}`, song: props.songKey })
   // On phones, what the full player has: the queue's buttons, the app picker and stop.
   const slim = onExpand && 'hidden sm:inline-flex'
   const ways = { left: props.onNext, right: props.onPrevious, up: onExpand }
@@ -79,7 +85,7 @@ export default function MusicBar(props: MusicBarProps) {
       {/* A bar too narrow for its timeline (it needs about 64rem beside the song and the buttons): a line along its top shows how far the song is. */}
       {duration > 0 && (
         <div className="pointer-events-none absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full @5xl:hidden" aria-hidden>
-          <div className="h-full bg-primary" style={{ width: `${Math.min(100, (position / duration) * 100)}%` }} />
+          <Line fraction={Math.min(1, position / duration)} glide={glide('line')} />
         </div>
       )}
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
@@ -165,7 +171,7 @@ export default function MusicBar(props: MusicBarProps) {
           <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums @5xl:flex">
             <span>{formatDuration(position)}</span>
             <div className="min-w-0 flex-1">
-              <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
+              <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} glide={glide('bar')} />
             </div>
             <span>{formatDuration(duration)}</span>
           </div>
@@ -181,6 +187,12 @@ export default function MusicBar(props: MusicBarProps) {
       </div>
     </div>
   )
+}
+
+/** How far the song is, along the top of a narrow bar. */
+function Line({ fraction, glide }: { fraction: number; glide?: Glide }) {
+  const { at } = useTrackGlide(glide, fraction)
+  return <div data-line className="h-full bg-primary" style={{ width: `${at * 100}%` }} />
 }
 
 /** Mute and the volume slider, from wide enough windows on. */

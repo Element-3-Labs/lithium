@@ -29,6 +29,7 @@ import { createStore } from '@/lib/store'
 import { canHearBass, hearBass, logoReacts, membrane, setLogoReacts, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
+import { onRecord } from '@/lib/turntable'
 import { isTv } from '@/lib/tv'
 import { type Entry, entryPoster, jump, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
@@ -57,8 +58,7 @@ export type NowPlayingProps = MusicBarProps & {
     /** The library song, for its lyrics. */ itemId?: number
     /** Another app's queue, while this one controls it: its covers, no sleep timer, and the bar's top line. `onJump` plays another of its songs. */ remote?: { items: Entry[]; index: number; onJump: (index: number) => Promise<void> }
     /** The song's element, for its cover to move with the bass: music played here only. */ audio?: HTMLMediaElement | null
-    /** The queue as this song plays in it, and what tells one play from the next. One player stays for them all. */ queue?: Queue
-    songKey?: string
+    /** The queue as this song plays in it. One player stays for them all. */ queue?: Queue
 }
 
 /** Whether this device can show an animation: two need a graphics card. */
@@ -126,6 +126,9 @@ export default function NowPlaying(props: NowPlayingProps) {
   const spectrum = shows === 'spectrum'
   const drive = shows === 'drive'
   const vinyl = shows === 'vinyl'
+  // The song slows down and gathers speed with the record.
+  const record = open && vinyl ? props.audio : null
+  useEffect(() => (record ? onRecord(record) : undefined), [record])
   /** Behind the whole player: it can be looked at alone. An error always shows. */
   const scene = drive || waves
   const bare = scene && hides && !props.error
@@ -145,6 +148,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   useArtworkTheme(!open ? undefined : !art.poster ? ((!drive && logo?.colors) || OWN_COLORS) : songColors, true)
   // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
   const song = props.songKey ?? props.remote?.index
+  const glide = song == null ? undefined : { place: props.away ? 'away-full' : 'full', song }
   useLayoutEffect(() => {
     const element = strip.current
     if (!element) return
@@ -287,9 +291,9 @@ export default function NowPlaying(props: NowPlayingProps) {
                   // Taller than it looks, for fingers.
                   <div className={cn('flex flex-col gap-1 text-sm text-muted-foreground tabular-nums', spectrum ? 'relative' : 'py-2')}>
                     {spectrum ? (
-                      <SpectrumLine position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} playing={open && !paused} audio={props.audio} song={song} room={room} taken={showsLyrics} />
+                      <SpectrumLine position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} playing={open && !paused} audio={props.audio} song={song} glide={glide} room={room} taken={showsLyrics} />
                     ) : (
-                      <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
+                      <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} glide={glide} />
                     )}
                     <div className={cn('flex justify-between', spectrum && 'absolute inset-x-0 top-full', drive && 'drive-names drive-times')}>
                       <span>{formatDuration(position)}</span>

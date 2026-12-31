@@ -18,6 +18,8 @@ export type NameLink = { name: string; onOpen: () => void }
 
 /** What the bar and the full-screen player show and do (web MusicBarProps, without the volume: the TV's remote sets it). */
 export type MusicBarProps = {
+  /** What tells one play from the next: at another, the seekbar goes to its place rather than jump there. */
+  songKey?: string
   title: string
   poster?: string | null
   links?: NameLink[]
@@ -203,7 +205,7 @@ export function MusicBar(props: MusicBarProps) {
           <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space[3] }}>
             <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(position)}</Text>
             <View style={{ flex: 1 }}>
-              <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} />
+              <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} glide={props.songKey == null ? undefined : { place: 'bar', song: props.songKey }} />
             </View>
             <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(duration)}</Text>
           </View>

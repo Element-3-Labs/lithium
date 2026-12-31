@@ -94,6 +94,8 @@ export default function RemoteBar() {
   const albumTo = entry?.albumId != null ? `/title/s-${entry.server}-${entry.albumId}` : undefined
   const bar: MusicBarProps = {
     label: `Controlling ${app.device}`,
+    away: true,
+    songKey: remoteQueue ? String(remoteQueue.index) : undefined,
     className: 'border-t-2 border-t-primary',
     title: playing?.title ?? 'Nothing playing',
     poster: entry ? entryPoster(entry) : playing?.poster,

@@ -1,10 +1,11 @@
 import { absolute, BACK_STEP, FRAME_SETTLE_MS, formatDuration, FORWARD_STEP, framePath, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP } from '@lithium/core'
 import { Image } from 'expo-image'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Text, TVEventControl, TVFocusGuideView, useTVEventHandler, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { useTheme } from '@/lib/artwork'
 import { useMenuKey } from '@/lib/menuKey'
+import { type Glide, useTrackGlide } from '@/lib/trackGlide'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, type } from '@/theme'
 
@@ -27,6 +28,8 @@ type Props = {
   fileId?: number
   /** Where the handle is (0 to 1): its played part is then drawn by whoever asks (the full player's spectrum). */
   onHandle?: (fraction: number) => void
+  /** Music: at another song the handle goes to its place, rather than jump there. */
+  glide?: Glide
 }
 
 /** Width of the time bubble over the handle. */
@@ -68,7 +71,7 @@ const REPEAT_MS = 150
  * the finger; the seek happens once they settle (800 ms), on OK, or when focus leaves; Menu drops
  * the change. Focus can't leave sideways while adjusting.
  */
-export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep, fileId, onHandle }: Props) {
+export function Scrubber({ position, duration, buffered, pending, onSeek, onAdjusting, onStep, fileId, onHandle, glide }: Props) {
   const theme = useTheme()
   const [width, setWidth] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -183,8 +186,11 @@ export function Scrubber({ position, duration, buffered, pending, onSeek, onAdju
   })
 
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
-  const played = fraction(value)
-  useEffect(() => onHandle?.(played), [onHandle, played])
+  const { at: played, stop } = useTrackGlide(glide, fraction(value))
+  useLayoutEffect(() => {
+    if (scrubbing != null || landing != null) stop()
+  }, [scrubbing, landing, stop])
+  useLayoutEffect(() => onHandle?.(played), [onHandle, played])
   const tip = focused || scrubbing != null || pending != null ? value : null
   const frame = useSettled(tip != null && fileId != null && duration > 0 ? framePath(fileId, tip, duration) : null, FRAME_SETTLE_MS)
   const tipWidth = fileId != null ? PREVIEW + px(8) : px(TIP)

@@ -4,6 +4,7 @@ import { createStore } from '@/lib/store'
 import { synced } from '@/lib/userSync'
 import { appleMobile } from '@/lib/capabilities'
 import { somethingPlays } from '@/lib/onePlaying'
+import platterWorklet from '@/lib/platterWorklet?worker&url'
 
 // The presets and how a song's curve is chosen are shared with the Apple TV app.
 export { BANDS, type Choice, type Curve, curveFor, type Equalizer, equalizerChoice, equalizerPicks, FLAT, genrePreset, MAX_GAIN, OFF, pickEqualizer, PRESETS, presetCurve, presetName, styleMatches, toggleEqualizer } from '@lithium/core'
@@ -58,7 +59,7 @@ export function setEqualizer(server: string, eq: Equalizer, onError?: (e: Error)
  * `bass`: a branch off the filters that only listens (the full player's cover), never heard.
  * `sound`: another, of all of it (the full player's spectrum).
  */
-type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode; bass?: AnalyserNode; sound?: AnalyserNode }
+type Chain = { source: AudioNode; preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode; bass?: AnalyserNode; sound?: AnalyserNode }
 let context: AudioContext | null = null
 const chains = new WeakMap<HTMLMediaElement, Chain>()
 
@@ -129,7 +130,7 @@ function route(element: HTMLMediaElement): Chain | null {
   element.volume = 1
   filters.reduce<AudioNode>((from, to) => (from.connect(to), to), preamp).connect(level)
   level.connect(context.destination)
-  const chain: Chain = { preamp, filters, level }
+  const chain: Chain = { source, preamp, filters, level }
   chains.set(element, chain)
   wakeAudio()
   return chain
@@ -168,6 +169,36 @@ export function listenBass(element: HTMLMediaElement): boolean {
     lowpass.connect(chain.bass)
   }
   return true
+}
+
+let platters: Promise<void> | null = null
+const platterOf = new WeakMap<HTMLMediaElement, Promise<AudioWorkletNode | null>>()
+/**
+ * Puts a turntable's platter (`platter.ts`, which takes `seconds` to stop) right after `element`, once; it changes nothing until
+ * asked to. Before the filters: they ring on after a pause, which would be heard as the song's. Null where it can't be: see `route`, and a browser without audio worklets (an old TV's, or a page over plain HTTP).
+ */
+export function addPlatter(element: HTMLMediaElement, seconds: number): Promise<AudioWorkletNode | null> {
+  const known = platterOf.get(element)
+  if (known) return known
+  const chain = route(element)
+  if (!chain || !context?.audioWorklet) return Promise.resolve(null)
+  const audio = context
+  const added = (async () => {
+    await (platters ??= audio.audioWorklet.addModule(platterWorklet))
+    const node = new AudioWorkletNode(audio, 'platter', { outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: { seconds } })
+    // Silent until its own thread has made it: the song goes through it only then.
+    await new Promise((ready) => (node.port.onmessage = ready))
+    chain.source.connect(node).connect(chain.preamp)
+    chain.source.disconnect(chain.preamp)
+    return node
+  })().catch(() => {
+    // Not loaded (the server away): tried again the next time.
+    platters = null
+    platterOf.delete(element)
+    return null
+  })
+  platterOf.set(element, added)
+  return added
 }
 
 const samples = new Float32Array(1024)

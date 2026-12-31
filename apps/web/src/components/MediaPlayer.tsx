@@ -48,6 +48,7 @@ import { noteWatchState } from '@/lib/watchState'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF, serverCurve } from '@/lib/equalizer'
 import { fadeIn, fadeOut, fadeOutVideo } from '@/lib/fader'
+import { slowDown, slowing, speedUp } from '@/lib/turntable'
 import { versionLabel } from '@/lib/sources'
 import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConverted, wholeSong } from '@/lib/nextUp'
 import { appleMobile } from '@/lib/capabilities'
@@ -123,6 +124,8 @@ type Props = {
   gain?: number
   /** Music: where the song is, as it plays. */
   onPosition?: (seconds: number) => void
+  /** Music: what tells one play from the next in the queue. */
+  songKey?: string
   /** Music: given what the full-screen player shows, at each change; that player is then the caller's (one for every song). */
   onSong?: (song: NowPlayingProps) => void
   /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
@@ -341,7 +344,7 @@ export default function MediaPlayer(props: Props) {
           position,
           duration,
           toggle,
-          playing: () => !!media.current && !media.current.paused,
+          playing: () => !!media.current && !media.current.paused && !slowing(media.current),
           seek,
           skip: skipBy,
           next: next ? () => next.play() : undefined,
@@ -1173,8 +1176,8 @@ export default function MediaPlayer(props: Props) {
       latestProps.current.onPosition?.(offset() + element.currentTime)
       watchEnd(element)
       // Its time moves, so it plays: a `play` missed around a song change (gone to the player
-      // before, or before this one listened) would leave Play on the lock screen and here.
-      if (!element.paused && pausedRef.current) {
+      // before, or before this one listened) would leave Play on the lock screen and here. Not one slowing down to its pause.
+      if (!element.paused && pausedRef.current && !slowing(element)) {
         setPaused(false)
         setLoading(false)
         latestProps.current.onPausedChange?.(false)
@@ -1249,9 +1252,14 @@ export default function MediaPlayer(props: Props) {
   function toggle() {
     const element = media.current
     if (!element) return
-    group.playing(element.paused)
-    if (element.paused) element.play().catch(() => {})
-    else element.pause()
+    const play = element.paused || slowing(element)
+    group.playing(play)
+    if (element.paused) return void element.play().catch(() => {})
+    // On the record of "Vinyl", the song slows down first: paused already, for the person.
+    if (play) speedUp(element)
+    else if (!slowDown(element)) return element.pause()
+    setPaused(!play)
+    latestProps.current.onPausedChange?.(!play)
   }
   // A volume change asked by voice ("plus fort", "mute"): this player applies it.
   const asked = voiceVolume.use()
@@ -1802,6 +1810,7 @@ export default function MediaPlayer(props: Props) {
     }
     const bar: MusicBarProps = {
         label: `Now playing: ${title}`,
+        songKey: props.songKey,
         title,
         poster,
         server: server ?? undefined,

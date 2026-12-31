@@ -154,7 +154,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
     </View>
   ) : (
     <View style={spectrum ? undefined : { gap: space[1], paddingVertical: space[2] }}>
-      <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} onHandle={spectrum ? onHandle : undefined} />
+      <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} onHandle={spectrum ? onHandle : undefined} glide={props.songKey == null ? undefined : { place: 'full', song: props.songKey }} />
       <View style={[{ flexDirection: 'row', justifyContent: 'space-between' }, spectrum && { position: 'absolute', top: '100%', left: 0, right: 0 }]}>
         <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(position)}</Text>
         <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(duration)}</Text>

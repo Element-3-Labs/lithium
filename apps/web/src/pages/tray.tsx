@@ -364,7 +364,7 @@ function Here({ playing, server, clock, send }: { playing: Playing; server?: str
         <span className="w-9 text-right">{formatDuration(position)}</span>
         <div className="min-w-0 flex-1">
           {seekable ? (
-            <Scrubber position={position} duration={playing.duration} buffered={[]} onSeek={(seconds) => send({ command: 'seek', position: seconds })} />
+            <Scrubber position={position} duration={playing.duration} buffered={[]} onSeek={(seconds) => send({ command: 'seek', position: seconds })} glide={playing.kind === 'music' ? { place: 'tray', song: `${playing.title} · ${playing.subtitle}` } : undefined} />
           ) : (
             <div className="h-1 rounded-full bg-white/20" aria-hidden />
           )}
