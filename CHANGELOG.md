@@ -2,6 +2,19 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.10.0 — 2026-12-31
+
+The full-screen music player becomes a place to be: drive through a neon city on the beat, fly over a sea of light, or put the record on. Pick one at the bottom left of the cover, in the browser and in the desktop and iPhone apps. "Vinyl" is on the Apple TV too.
+
+### Music
+- **Night drive:** a car on an endless neon road, in the album's colors, changes lane right on the drums to avoid what comes. It jumps where the song is strong, slows down in calm parts, and rolls to a stop when you pause. It needs a device that can draw 3D.
+- **Waves:** fly over a dark sea of dots behind the cover. The bass raises waves, the snare lights them up, and quick songs fly faster than calm ones.
+- **Vinyl:** the cover becomes the label of a record that fills the screen and turns as it plays. Pause, and you hear the song slow down with it; play, and it gathers speed again. On an iPhone or an Apple TV, a song the server converts pauses at once.
+- **Just the scene:** with "Night drive" or "Waves", a button at the bottom right hides the cover, the title and every control. The same button brings them back.
+- **The seekbar glides to the next song:** it eases to its new place instead of jumping back to the start, on the Apple TV too.
+- **More alive from the start:** "Glow", and the caged logo's reaction to the drums, are now on by default. If you had already set "Glow", your choice stays.
+- **More room for the cover on phones:** its options hide until you tap, and the "Audio spectrum" player sits lower.
+
 ## 0.9.16 — 2026-12-31
 
 The full-screen music player gets three new looks. Pick one at the bottom left of the cover, in the browser, the desktop and iPhone apps, and on the Apple TV.
