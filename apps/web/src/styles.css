@@ -465,14 +465,11 @@ html.tv .glow { animation: none; }
     repeating-radial-gradient(circle at var(--x, 50%) var(--y, 50%), transparent 0 calc(var(--r) * 0.36), rgb(0 0 0 / 0.55) calc(var(--r) * 0.365) calc(var(--r) * 0.385), transparent calc(var(--r) * 0.39)),
     repeating-radial-gradient(circle at var(--x, 50%) var(--y, 50%), rgb(0 0 0 / 0.5) 0, rgb(255 255 255 / 0.035) 2px, rgb(0 0 0 / 0.5) 4px);
 }
-.vinyl-arm { position: absolute; top: calc(var(--y, 50%) + var(--arm-y) * var(--r)); left: calc(var(--x, 50%) + var(--arm-x) * var(--r)); transition: opacity 200ms ease; }
-.vinyl-arm-turn { transition: transform 300ms linear; }
-.vinyl-arm svg { position: absolute; top: 0; left: 0; width: var(--r); height: var(--r); overflow: visible; transition: transform 250ms ease; }
-.vinyl-arm-shadow { opacity: 0.45; transform: translate(calc(var(--r) * 0.02), calc(var(--r) * 0.04)); }
-[data-arm='lifted'] .vinyl-arm-turn { transition: transform var(--arm-swing) cubic-bezier(0.45, 0, 0.3, 1); }
-[data-arm='lifted'] .vinyl-arm-shadow { opacity: 0.3; transform: translate(calc(var(--r) * 0.05), calc(var(--r) * 0.12)); }
-[data-arm='lifted'] .vinyl-arm-body { transform: scale(1.02); }
+/* Noise (scripts/vinyl-noise.mjs): dust and tiny scratches, turning with the record, under the grooves' own shade. Drawn at a third of its size on average, which makes its grains a little over 1 px; smaller on a TV. */
+.vinyl-dust { --box: 1536px; position: absolute; top: calc(var(--y, 50%) - var(--box) / 2); left: calc(var(--x, 50%) - var(--box) / 2); width: var(--box); height: var(--box); transform: scale(calc(var(--reach, 5) / 3)); opacity: 0.11; }
+.vinyl-dust > div { width: 100%; height: 100%; background: url('./assets/vinyl/noise.png') 0 0 / 200px; }
+html.tv .vinyl-dust { --box: 768px; transform: scale(calc(var(--reach, 5) / 1.5)); }
 .vinyl-label { position: absolute; border-radius: 9999px; background: #1b1c20; box-shadow: 0 0 0 3px #050506, 0 0 0 4px rgb(255 255 255 / 0.08); }
 /* The hole. */
 .vinyl-label::after { content: ''; position: absolute; inset: 48.4%; border-radius: 9999px; background: #050506; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25); }
-@media (prefers-reduced-motion: reduce) { .vinyl, .vinyl-arm, .vinyl-arm-turn, .vinyl-arm svg { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .vinyl { transition: none; } }

@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { animationHas, audioDetails, audioFormat, type Choice, COVER_ANIMATIONS, type CoverAnimation, createMembrane, currentLine, type Curve, entryPoster, formatDuration, hasCover, MAX_GAIN, nextIndex, previousIndex, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo, VINYL_LABEL, vinylLight } from '@lithium/core'
 import { flatten, motion } from '@lithium/tokens'
-import { AudioLines, Check, ChevronDown, ChevronUp, Disc3, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square, Zap } from 'lucide-react-native'
+import { AudioLines, Check, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, SkipBack, SkipForward, Square, Zap } from 'lucide-react-native'
 import { router } from 'expo-router'
 import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { ScrollView, type ScrollViewInstance, type StyleProp, StyleSheet, Text, type TextStyle, TVFocusGuideView, useWindowDimensions, View, type ViewInstance, type ViewStyle } from 'react-native'
@@ -19,7 +19,6 @@ import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { useMenuKey } from '@/lib/menuKey'
 import { artworkColors } from '@/lib/artworkColors'
-import { setTonearm, tonearm } from '@/lib/tonearm'
 import { nowPlaying, queue, queuePanel, sleepTimer } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, layout, px, radius, space, type, withAlpha } from '@/theme'
@@ -107,7 +106,6 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
   const shows: CoverAnimation = animation === 'spectrum' || animation === 'vinyl' ? animation : animation === 'queue' && state ? 'queue' : poster ? 'covers' : 'dvd'
   const spectrum = shows === 'spectrum'
   const vinyl = shows === 'vinyl'
-  const arm = tonearm.use()
   const colored = artworkColors.use()
   const turn = useTurn(vinyl && !paused)
   // Where the cover's middle is on the screen: the record's.
@@ -193,7 +191,7 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
       {/* Around it all: the cover's place is measured from it. */}
       <View ref={screen} style={StyleSheet.absoluteFill}>
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        {vinyl ? middle && <Vinyl middle={middle} label={cover * VINYL_LABEL} light={vinylLight(!poster ? logo?.colors : colored ? songColors.current : null)} turn={turn} position={position} duration={duration} arm={arm && !(panel === 'lyrics' && props.itemId != null)} />
+        {vinyl ? middle && <Vinyl middle={middle} label={cover * VINYL_LABEL} light={vinylLight(!poster ? logo?.colors : colored ? songColors.current : null)} turn={turn} />
           : <Backdrop poster={poster} smoke={<Smoke playing={!paused} flashes={flashes} />} />}
       </View>
       {spectrum && !props.error && <SpectrumLine y={height / 2} join={(width - page) / 2 + space[8] + half + space[12]} width={half} handle={handle} playing={!paused} taken={panel === 'lyrics' && props.itemId != null} />}
@@ -233,7 +231,6 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
               <View style={{ width: cover, height: cover, alignItems: 'center', justifyContent: 'center' }}>
                 <CoverChange poster={poster} mark={null} onFail={onFail} size={cover * VINYL_LABEL} turn={turn} />
                 <AnimationButton onPress={() => setAnimationMenu(true)} />
-                <OptionToggle label="Tonearm" icon={Disc3} on={arm} onChange={setTonearm} />
               </View>
             ) : (
               <MembraneCover poster={poster} mark={<CagedMark start={title} size={cover} playing={!paused} position={position} hearable={hearable} url={props.url} flashes={flashes} />} onFail={onFail} size={cover} playing={!paused} hearable={hearable} onAnimation={() => setAnimationMenu(true)} />

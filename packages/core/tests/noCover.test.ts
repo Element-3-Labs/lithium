@@ -72,7 +72,6 @@ describe('animationHas', () => {
     expect(animationHas('queue', 'react')).toBe(false)
     expect(animationHas('spectrum', 'react')).toBe(false)
     expect(animationHas('spectrum', 'glow')).toBe(true)
-    expect(animationHas('vinyl', 'arm')).toBe(true)
     expect(animationHas('vinyl', 'react')).toBe(false)
   })
 })

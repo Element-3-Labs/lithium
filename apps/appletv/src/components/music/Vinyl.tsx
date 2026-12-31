@@ -1,8 +1,8 @@
-import { ARM, ARM_HEAD, ARM_JUMP, ARM_SWING, ARM_TUBE, armAngle, smokeColors, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
-import { memo, type ReactNode, useEffect, useRef } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
-import Animated, { Easing, type SharedValue, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
-import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import { smokeColors, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
+import { memo, type ReactNode, useEffect } from 'react'
+import { Image, StyleSheet, useWindowDimensions, View } from 'react-native'
+import Animated, { type SharedValue, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue } from 'react-native-reanimated'
+import Svg, { Circle, G, Path } from 'react-native-svg'
 import { px } from '@/theme'
 import { useMark } from './NoCover'
 
@@ -31,6 +31,8 @@ export function useTurn(playing: boolean): Turn {
 
 /** The lights are soft: drawn this large, then enlarged. */
 const LIGHT = 256
+/** So is the dust, less so: its grains are to be seen (web `.vinyl-dust`). */
+const DUST = 1024
 /** A light on the grooves, `wide` degrees around `at`, `bright` in its middle: wedges over each other (SVG has no conic gradient). */
 function Glint({ at, wide, bright, color }: { at: number; wide: number; bright: number; color: string }) {
   const steps = 10
@@ -81,13 +83,14 @@ const Grooves = memo(function Grooves({ x, y, radius, reach, width, height }: { 
 
 /**
  * Behind the whole full player, for "Vinyl" (web player/Vinyl.tsx): a record larger than the screen around the cover's
- * `middle`, whose label is `label` wide. Its grooves look the same at every angle: only the light on them turns.
+ * `middle`, whose label is `label` wide. Its grooves look the same at every angle: only the light on them, and the dust, turn.
  */
-export function Vinyl({ middle: { x, y }, label, light, turn, position, duration, arm }: { middle: { x: number; y: number }; label: number; light: string; turn: Turn; position: number; duration: number; /** Whether the tonearm shows. */ arm: boolean }) {
+export function Vinyl({ middle: { x, y }, label, light, turn }: { middle: { x: number; y: number }; label: number; light: string; turn: Turn }) {
   const { width, height } = useWindowDimensions()
   const reach = Math.hypot(Math.max(x, width - x), Math.max(y, height - y))
   const scale = (2 * reach) / LIGHT
   const turning = useAnimatedStyle(() => ({ transform: [{ scale }, { rotate: `${turn.value}deg` }] }))
+  const dusty = useAnimatedStyle(() => ({ transform: [{ scale: (2 * reach) / DUST }, { rotate: `${turn.value}deg` }] }))
   const lamp = { position: 'absolute', left: x - LIGHT / 2, top: y - LIGHT / 2, width: LIGHT, height: LIGHT } as const
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: '#08080a' }]}>
@@ -97,60 +100,11 @@ export function Vinyl({ middle: { x, y }, label, light, turn, position, duration
       <Animated.View style={[lamp, turning]}>
         <Light color={light} turns />
       </Animated.View>
+      <Animated.View style={[{ position: 'absolute', left: x - DUST / 2, top: y - DUST / 2, width: DUST, height: DUST, opacity: 0.11 }, dusty]}>
+        <Image source={require('../../../assets/images/vinyl-noise.png')} resizeMode="repeat" style={{ width: DUST, height: DUST }} />
+      </Animated.View>
       <Grooves x={x} y={y} radius={label / 2} reach={reach} width={width} height={height} />
-      <Arm x={x} y={y} radius={label / 2} position={position} duration={duration} shown={arm} />
     </View>
-  )
-}
-
-/** The tonearm (web Arm). A jump in the song, or another song: it lifts, swings over and comes down. */
-function Arm({ x, y, radius, position, duration, shown }: { x: number; y: number; radius: number; position: number; duration: number; shown: boolean }) {
-  const angle = armAngle(position, duration)
-  const still = useReducedMotion()
-  const at = useSharedValue(angle)
-  const lift = useSharedValue(0)
-  const opacity = useSharedValue(shown ? 1 : 0)
-  /** Where it goes, and until when it swings. */
-  const goes = useRef({ to: angle, until: 0 })
-  useEffect(() => {
-    const swing = Math.abs(angle - goes.current.to) > ARM_JUMP
-    if (!swing && Date.now() < goes.current.until) return
-    goes.current = { to: angle, until: swing ? Date.now() + ARM_SWING : 0 }
-    at.value = withTiming(angle, swing ? { duration: ARM_SWING, easing: Easing.bezier(0.45, 0, 0.3, 1) } : { duration: 300, easing: Easing.linear })
-    if (swing && !still) lift.value = withSequence(withTiming(1, { duration: 250 }), withTiming(1, { duration: ARM_SWING - 500 }), withTiming(0, { duration: 250 }))
-  }, [angle, at, lift, still])
-  useEffect(() => void (opacity.value = withTiming(shown ? 1 : 0, { duration: 200 })), [shown, opacity])
-  // Its box is around what it turns about: it turns about its middle.
-  const half = { across: (ARM.length + 0.2) * radius, down: 0.4 * radius }
-  const box = { position: 'absolute', left: x + ARM.x * radius - half.across, top: y + ARM.y * radius - half.down, width: 2 * half.across, height: 2 * half.down } as const
-  const view = { width: box.width, height: box.height, viewBox: `${-ARM.length - 0.2} -0.4 ${2 * ARM.length + 0.4} 0.8` }
-  const body = useAnimatedStyle(() => ({ opacity: opacity.value, transform: [{ rotate: `${at.value}deg` }, { scale: 1 + 0.02 * lift.value }] }))
-  const shadow = useAnimatedStyle(() => ({ opacity: opacity.value * (0.45 - 0.15 * lift.value), transform: [{ translateX: radius * (0.02 + 0.03 * lift.value) }, { translateY: radius * (0.04 + 0.08 * lift.value) }, { rotate: `${at.value}deg` }] }))
-  return (
-    <>
-      <Animated.View style={[box, shadow]}>
-        <Svg {...view}>
-          <Path d={ARM_TUBE} fill="none" stroke="#000" strokeWidth={0.06} strokeLinejoin="round" />
-          <Path d={ARM_HEAD} fill="#000" />
-        </Svg>
-      </Animated.View>
-      <Animated.View style={[box, body]}>
-        <Svg {...view}>
-          <Defs>
-            <LinearGradient id="metal" x1={0} y1={-0.03} x2={0} y2={0.03} gradientUnits="userSpaceOnUse">
-              <Stop offset={0} stopColor="#8d9097" />
-              <Stop offset={0.35} stopColor="#eceef1" />
-              <Stop offset={1} stopColor="#5c5f66" />
-            </LinearGradient>
-          </Defs>
-          <Path d={ARM_TUBE} fill="none" stroke="url(#metal)" strokeWidth={0.046} strokeLinejoin="round" />
-          <Rect x={-0.56} y={-0.11} width={0.26} height={0.22} rx={0.03} fill="#34363c" />
-          <Circle r={0.17} fill="#26282d" stroke="#4a4d54" strokeWidth={0.015} />
-          <Circle r={0.07} fill="#8d9097" />
-          <Path d={ARM_HEAD} fill="#1b1c20" stroke="#6a6d75" strokeWidth={0.01} strokeLinejoin="round" />
-        </Svg>
-      </Animated.View>
-    </>
   )
 }
 

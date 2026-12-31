@@ -1,6 +1,6 @@
 import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, twoLines, vinylLight, waveColors } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { AudioLines, ChevronDown, ChevronUp, Disc3, Eye, EyeOff, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
+import { AudioLines, ChevronDown, ChevronUp, Eye, EyeOff, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { type CSSProperties, Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
@@ -29,7 +29,6 @@ import { createStore } from '@/lib/store'
 import { canHearBass, hearBass, logoReacts, membrane, setLogoReacts, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
-import { setTonearm, tonearm } from '@/lib/tonearm'
 import { isTv } from '@/lib/tv'
 import { type Entry, entryPoster, jump, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
@@ -108,7 +107,6 @@ export default function NowPlaying(props: NowPlayingProps) {
   const animation = canDraw(kept) ? kept : 'covers'
   const waves = animation === 'waves'
   const glow = coverGlow.use()
-  const arm = tonearm.use()
   const coverReacts = membrane.use()
   const markReacts = logoReacts.use()
   const hides = hidden.use()
@@ -211,7 +209,6 @@ export default function NowPlaying(props: NowPlayingProps) {
         </Membrane>
       </div>
       <AnimationMenu />
-      {vinyl && <OptionSwitch name="tonearm" label="Tonearm" icon={Disc3} on={arm} onChange={setTonearm} />}
       {reacts && <OptionSwitch name="membrane" label="React to the music" icon={AudioLines} on={shows === 'dvd' ? markReacts : coverReacts} onChange={shows === 'dvd' ? setLogoReacts : setMembrane} />}
     </div>
   )
@@ -241,7 +238,7 @@ export default function NowPlaying(props: NowPlayingProps) {
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
           {drive ? <NightDrive title={title} song={song} colors={driving} playing={open && !paused} audio={props.audio} room={room} taken={showsLyrics} onFail={() => redraw((n) => n + 1)} />
             : waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} bare={bare} onFail={() => redraw((n) => n + 1)} />
-              : vinyl ? <Vinyl light={vinylLight(!art.poster ? logo?.colors : colored ? playing?.colors : null)} playing={open && !paused} position={position} duration={duration} arm={arm && !showsLyrics} room={room} taken={showsLyrics} />
+              : vinyl ? <Vinyl light={vinylLight(!art.poster ? logo?.colors : colored ? playing?.colors : null)} playing={open && !paused} room={room} taken={showsLyrics} />
                 : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
           <div inert={bare} className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col transition-opacity duration-300 motion-reduce:transition-none px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
             // The seekbar in the very middle: as much above as below, and the top row out of the way.

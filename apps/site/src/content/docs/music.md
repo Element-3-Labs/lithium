@@ -114,7 +114,7 @@ With **Night drive**, a car drives along an endless neon road behind the whole p
 
 With **Waves**, the cover and the controls stay as they are, and a dark sea of dots replaces the blurred picture behind them, as if you flew over it. Its colours are the album's in front and the opposite ones at the horizon. Every bass drum raises a wave which rolls away, every snare sends a wave of light, and voices and cymbals stir the water. You glide over calm songs and speed over quick ones, and it comes to rest when you pause. Songs your device can't listen to, as with **Audio spectrum**, get a calm sea. It isn't on the Apple TV yet, nor on devices without a graphics card.
 
-With **Vinyl**, the cover becomes the round label of a record whose grooves fill the screen. It turns while the music plays, and slows to a stop when you pause. The tonearm moves in towards the label as the song goes on, swings to where you seek, and goes back out for the next song. Turn off **Tonearm**, at the bottom right of the cover, to see the record alone. It works on every device that shows covers, the Apple TV too.
+With **Vinyl**, the cover becomes the round label of a record whose grooves fill the screen. It turns while the music plays, and slows to a stop when you pause. It works on every device that shows covers, the Apple TV too.
 
 With **Night drive** and **Waves**, the button at the bottom right of the screen hides the cover, the title and every control, to watch the scene alone while the music plays. The button fades out too after a few seconds: move the mouse, tap the screen or press a key to see it. Press it again to bring them back; they're also back the next time you open the player.
 

@@ -1,8 +1,6 @@
 // “Vinyl” in the full-screen player: the cover is the round label of a record, with its hole, which fills the screen behind the
-// player. Both turn while the music plays and stop when it's paused, or under reduced motion. The tonearm goes in as the
-// song plays, swings to where one seeks and back for the next song, and is off the label and the words, on a computer, a phone and a
-// TV; “Tonearm” takes it away, as the lyrics do while open. Music without a cover has the logo on its label. The words stay readable.
-// (Where the arm is at each moment is core's vinyl.test.ts.)
+// player. Both turn while the music plays, with the dust on it, and stop when it's paused, or under reduced motion. It has no option. The
+// lyrics take the label's place. Music without a cover has the logo on its label. The words stay readable, on a computer, a phone and a TV.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/vinyl-player.mjs
 // The server has an `alex` owner account and a Music library with 3 songs or more.
 import { mkdirSync } from 'node:fs'
@@ -23,7 +21,7 @@ const errors = []
 const COLORS = ['#80c8ff', '#ffffff']
 const cover = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640"><rect width="640" height="640" fill="${n ? '#f4f1e8' : '#1d5f8f'}"/><path d="M0 640 320 80 640 640Z" fill="${n ? '#d8cfb6' : '#f2b441'}"/><circle cx="450" cy="190" r="70" fill="${n ? '#2b2b2b' : '#e8604c'}"/></svg>`
 
-/** A quiet minute, as a WAV file: long enough for the arm to creep. */
+/** A quiet minute, as a WAV file. */
 const SONG = (() => {
   const rate = 8000
   const wav = Buffer.alloc(44 + 60 * rate, 128)
@@ -76,7 +74,6 @@ async function start(options, { chosen = true, tv = false } = {}) {
     if (tv) sessionStorage.setItem('lithium-tv', '1')
   }, [{ items, index: 0, repeat: 'off' }, chosen, tv])
   const player = page.getByRole('dialog')
-  const arm = player.locator('[data-arm]')
   const open = async () => {
     await page.goto(`${base}/`)
     await shown(page)
@@ -94,18 +91,15 @@ async function start(options, { chosen = true, tv = false } = {}) {
     return { angle: (Math.atan2(b, a) * 180) / Math.PI, place: turn.currentTime, speed: turn.playbackRate, whole: turn.effect.getTiming().duration, now: document.timeline.currentTime, runs: el.closest('[role="dialog"]').getAnimations({ subtree: true }).some((one) => one.playState === 'running' && one.effect.getTiming().iterations === Infinity) }
   })
   const rests = () => page.waitForFunction(() => !document.querySelector('[role="dialog"]').getAnimations({ subtree: true }).some((one) => one.playState === 'running'))
-  const angle = async () => Number(await arm.getAttribute('data-angle'))
-  /** Until the arm is down, `from` to `to` degrees. */
-  const armAt = (from, to) => page.waitForFunction(([from, to]) => { const { arm, angle } = document.querySelector('[data-arm]').dataset; return arm === 'down' && Number(angle) >= from && Number(angle) <= to }, [from, to])
-  return { context, page, player, arm, open, press, label, rests, angle, armAt }
+  return { context, page, player, open, press, label, rests }
 }
 
 async function desktop() {
   const app = await start({ viewport: { width: 1280, height: 800 } }, { chosen: false })
-  const { page, player, arm } = app
+  const { page, player } = app
   step('chosen with the keyboard alone: a round label with its hole on a record, the names and controls where they were')
   await app.open()
-  const places = () => player.evaluate((el) => [...el.querySelectorAll('[data-np], h2, input[type="range"]')].filter((each) => !['animation', 'membrane', 'tonearm'].includes(each.dataset.np)).map((each) => { const { x, y, width, height } = each.getBoundingClientRect(); return [x, y, width, height].map(Math.round) }))
+  const places = () => player.evaluate((el) => [...el.querySelectorAll('[data-np], h2, input[type="range"]')].filter((each) => !['animation', 'membrane'].includes(each.dataset.np)).map((each) => { const { x, y, width, height } = each.getBoundingClientRect(); return [x, y, width, height].map(Math.round) }))
   const before = await places()
   await player.locator('[data-np="animation"]').focus()
   await page.keyboard.press('Enter')
@@ -114,6 +108,7 @@ async function desktop() {
   await player.locator('[data-vinyl]').waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-np') === 'animation')
   check(JSON.stringify(await places()) === JSON.stringify(before), 'something moved')
+  check((await player.getByRole('switch').count()) === 0, 'it has an option')
   check((await player.locator('[data-backdrop]').count()) === 0, 'the blurred cover still shows')
   const round = await player.locator('[data-cover="now"] .vinyl-label').evaluate((el) => {
     const { width, height } = el.getBoundingClientRect()
@@ -123,55 +118,36 @@ async function desktop() {
   check(Math.abs(round.width - round.height) < 1 && round.radius >= round.width / 2, `the label isn't round: ${JSON.stringify(round)}`)
   check(round.hole > 0.02 && round.hole < 0.05 && Math.abs(round.off) < 1, `no small hole in its middle: ${JSON.stringify(round)}`)
 
-  step('paused, nothing runs; playing, it turns, and the arm creeps in; paused again, it stops')
+  step('paused, nothing runs; playing, the label, the light and the dust turn; paused again, it stops')
   check(!(await app.label()).runs, 'it turns while paused')
   await app.press(/^Play/)
   await page.waitForFunction(() => document.querySelector('audio')?.currentTime > 1.5)
   await page.waitForFunction(() => document.querySelector('[data-cover="now"] [data-label]').getAnimations()[0].playbackRate === 1)
-  const [one, first] = [await app.label(), await app.angle()]
+  const one = await app.label()
   await page.waitForTimeout(1000)
-  const [two, then] = [await app.label(), await app.angle()]
+  const two = await app.label()
   // By the page's own clock: it may be late.
   const pace = (two.place - one.place) / (two.now - one.now)
   check(one.runs && one.whole === 6000 && Math.abs(pace - 1) < 0.05 && one.angle !== two.angle, `it doesn't turn once every 6 s: ${JSON.stringify([one, two])}`)
-  check(then > first, `the arm went from ${first}° to ${then}°`)
-
-  step('seeking near the end: the arm lifts, and comes down close to the label; the next song: it goes back')
-  const outer = await app.angle()
-  await player.getByRole('slider', { name: /seek|position/i }).first().evaluate((el) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, String(Number(el.max) * 0.85))
-    el.dispatchEvent(new Event('input', { bubbles: true }))
-    el.dispatchEvent(new Event('change', { bubbles: true }))
-  })
-  await page.waitForFunction(() => document.querySelector('[data-arm]').dataset.arm === 'lifted')
-  await app.armAt(outer + 6, 90)
+  const turning = await player.evaluate((el) => el.getAnimations({ subtree: true }).filter((one) => one.playState === 'running' && one.effect.getTiming().duration === 6000).length)
+  check(turning === 3, `${turning} things turn, not the label, the light and the dust`)
   await page.screenshot({ path: join(out, 'vinyl.png') })
+
+  step('the next song: its cover on the label; paused, all stops; the choice is kept after a reload')
   await app.press('Next track')
-  await app.armAt(-90, outer + 1)
-  await page.screenshot({ path: join(out, 'vinyl-light-cover.png') })
+  await player.locator('[data-cover="now"] [data-label] img').waitFor()
   await app.press(/^Pause/)
   await app.rests()
-
-  step('“Tonearm” off, with the keyboard: it goes, and is still off after a reload')
-  const gone = (opacity) => page.waitForFunction((want) => getComputedStyle(document.querySelector('[data-arm]')).opacity === want, opacity)
-  const toggle = player.getByRole('switch', { name: 'Tonearm' })
-  check((await player.getByRole('switch').count()) === 1, 'it has other options')
-  await toggle.focus()
-  await page.keyboard.press('Space')
-  await gone('0')
+  await page.screenshot({ path: join(out, 'vinyl-light-cover.png') })
   await app.open()
-  await arm.waitFor({ state: 'attached' })
-  await gone('0')
-  await toggle.focus()
-  await page.keyboard.press('Space')
-  await gone('1')
+  await player.locator('[data-vinyl]').waitFor()
 
-  step('the lyrics take the label’s place: the arm goes meanwhile')
+  step('the lyrics take the label’s place, and give it back')
   await app.press('Lyrics')
   await player.locator('[data-lyrics]').waitFor()
-  await gone('0')
+  check((await player.locator('[data-label]').count()) === 0, 'the label still shows')
   await app.press('Lyrics')
-  await gone('1')
+  await player.locator('[data-cover="now"] [data-label]').waitFor()
 
   step('no cover: the logo on the label')
   await app.press('Next track')
@@ -183,24 +159,20 @@ async function desktop() {
   await app.context.close()
 }
 
-/** On each screen, the arm is clear of the words and of the page's edges, and white words are readable. */
+/** On each screen, the label is whole, and white words are readable over the record. */
 async function screen(name, options, tv) {
-  step(`${name}: the arm is on the screen, off the words, which are readable`)
+  step(`${name}: the label is whole, and the words are readable`)
   const app = await start(options, { tv })
   const { page, player } = app
   await app.open()
   await app.press(/^Play/)
   await page.waitForTimeout(2500)
   await page.screenshot({ path: join(out, `vinyl-${name}.png`) })
-  const at = await player.evaluate((el) => {
+  const { label, words } = await player.evaluate((el) => {
     const box = ({ x, y, width, height }) => ({ x, y, width, height })
-    return { head: box(el.querySelector('.vinyl-arm-body path:last-of-type').getBoundingClientRect()), label: box(el.querySelector('.vinyl-label').getBoundingClientRect()), words: box(el.querySelector('h2').parentElement.parentElement.parentElement.getBoundingClientRect()) }
+    return { label: box(el.querySelector('.vinyl-label').getBoundingClientRect()), words: box(el.querySelector('h2').parentElement.parentElement.parentElement.getBoundingClientRect()) }
   })
-  const { head, label, words } = at
-  check(head.y >= 0 && head.x + head.width <= options.viewport.width, `the head is off the screen: ${JSON.stringify(at)}`)
-  check(head.x > label.x + label.width / 2 && head.y + head.height < label.y + label.height / 2, `the head isn't at the label's top right: ${JSON.stringify(at)}`)
-  const title = await player.locator('h2').boundingBox()
-  check(head.y + head.height < title.y || head.x + head.width < title.x, `the head is on the title: ${JSON.stringify([head, title])}`)
+  check(label.x >= 0 && label.y >= 0 && label.x + label.width <= options.viewport.width && label.y + label.height <= options.viewport.height, `the label is cut: ${JSON.stringify(label)}`)
   // The record alone, where the words are: squares of 6 px, about a letter's stroke.
   await page.addStyleTag({ content: '[data-vinyl] ~ *, [data-vinyl] ~ * * { visibility: hidden !important; transition: none !important }' })
   const clip = { x: words.x, y: Math.max(0, words.y), width: words.width, height: Math.min(words.height, options.viewport.height - words.y) }
@@ -225,14 +197,13 @@ async function screen(name, options, tv) {
 }
 
 async function still() {
-  step('reduced motion: nothing turns while the song plays, and the arm goes straight to its place')
+  step('reduced motion: nothing turns while the song plays')
   const app = await start({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' })
   await app.open()
   await app.press(/^Play/)
   await app.page.waitForFunction(() => document.querySelector('audio')?.currentTime > 1.5)
   const { angle, runs } = await app.label()
   check(!runs && Math.abs(angle) < 0.01, `it turns: ${angle}°`)
-  check((await app.arm.locator('.vinyl-arm-turn').evaluate((el) => getComputedStyle(el).transitionProperty)) === 'none', 'the arm swings')
   await app.context.close()
 }
 
