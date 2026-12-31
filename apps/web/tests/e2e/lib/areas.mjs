@@ -176,7 +176,7 @@ export const AREAS = {
   // What the player and the layouts are made of, one feature each.
   'apps/web/src/lib/fader.ts': ['video-crossfade', 'instant-music', 'queue'], 'apps/web/src/lib/crossfade.ts': ['video-crossfade', 'instant-music', 'queue'],
   'apps/web/src/lib/equalizer.ts': ['equalizer', 'equalizer-iphone', 'volume-leveling', 'now-playing-membrane', 'spectrum-player', 'music'],
-  'apps/web/src/lib/songDrums.ts': ['no-cover-player', 'night-drive'], 'apps/web/src/lib/listenDrums.ts': ['no-cover-player', 'night-drive'],
+  'apps/web/src/lib/songDrums.ts': ['no-cover-player', 'night-drive'], 'apps/web/src/lib/listenDrums.ts': ['no-cover-player', 'night-drive'], 'apps/web/src/lib/drumsWorker.ts': ['no-cover-player', 'night-drive'],
   'apps/web/src/lib/canDraw3d.ts': ['night-drive'], 'apps/web/src/lib/driveScene.ts': ['night-drive'], 'apps/web/src/lib/driveCar.ts': ['night-drive'],
   'apps/web/src/lib/membrane.ts': ['now-playing-membrane', 'iphone-membrane', 'spectrum-player', 'waves-player', 'now-playing'],
   'apps/web/src/lib/coverAnimation.ts': ['no-cover-player', 'queue-cover', 'spectrum-player', 'night-drive', 'waves-player', 'now-playing'], 'apps/web/src/lib/coverGlow.ts': ['spectrum-player'],
