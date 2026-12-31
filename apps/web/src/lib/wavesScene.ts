@@ -106,10 +106,11 @@ const VEIL = `#version 300 es
 precision highp float;
 in vec2 at;
 uniform vec4 words; // where the names and controls are: their middle, and half their size
+uniform float shade; // how much of the shade there is: none once they're hidden
 out vec4 paint;
 void main() {
   vec2 beside = max(abs(at - words.xy) - words.zw, 0.0) / vec2(0.45, 0.4);
-  paint = vec4(vec3(mix(0.36, 1.0, smoothstep(0.0, 1.0, length(beside)))), 1.0);
+  paint = vec4(vec3(mix(1.0 - 0.64 * shade, 1.0, smoothstep(0.0, 1.0, length(beside)))), 1.0);
 }`
 
 const rgb = (color: string) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255)
@@ -139,6 +140,7 @@ export function wavesScene(canvas: HTMLCanvasElement, tv: boolean) {
   gl.bindVertexArray(gl.createVertexArray())
   let sharp = 1
   let words: number[] | null = null
+  let [shade, shaded] = [1, 1]
   let columns = 0
   const rows = tv ? 32 : 64
   /** How far apart the first net's dots are: a whole number of the last one's fit in `FLIGHT`. */
@@ -150,6 +152,11 @@ export function wavesScene(canvas: HTMLCanvasElement, tv: boolean) {
     behind(box: { left: number; top: number; width: number; height: number }) {
       const [width, height] = [canvas.width / sharp, canvas.height / sharp]
       words = [((box.left + box.width / 2) / width) * 2 - 1, 1 - ((box.top + box.height / 2) / height) * 2, box.width / width, box.height / height]
+    },
+    /** The names and controls are hidden, or back: the shade behind them goes, or returns, gradually unless `now`. */
+    bare(on: boolean, now: boolean) {
+      shaded = on ? 0 : 1
+      if (now) shade = shaded
     },
     size(width: number, height: number) {
       sharp = tv ? 1 : Math.min(devicePixelRatio, 2)
@@ -163,10 +170,11 @@ export function wavesScene(canvas: HTMLCanvasElement, tv: boolean) {
       wanted = PARTS.map((part) => rgb(colors[part]))
       if (now || !shown) shown = wanted
     },
-    /** Draws it, `dt` seconds after the last; whether its colours still turn. */
+    /** Draws it, `dt` seconds after the last; whether its colours or its shade still turn. */
     draw(waves: Waves, dt: number): boolean {
       const step = 1 - Math.exp((-4 * dt) / TURN)
       shown = shown!.map((color, i) => color.map((value, c) => value + (wanted[i]![c]! - value) * step))
+      shade += (shaded - shade) * (1 - Math.exp(-dt / 0.1))
       const [near, crest, far, above] = shown as [number[], number[], number[], number[]]
       const { x, y, turned, lean, nose } = flightAt(waves.flown)
       for (const each of [sky, sea]) {
@@ -208,9 +216,10 @@ export function wavesScene(canvas: HTMLCanvasElement, tv: boolean) {
         gl.blendFunc(gl.ZERO, gl.SRC_COLOR)
         veil.use()
         gl.uniform4fv(veil.at('words'), words)
+        gl.uniform1f(veil.at('shade'), shade)
         gl.drawArrays(gl.TRIANGLES, 0, 3)
       }
-      return shown.some((color, i) => color.some((value, c) => Math.abs(value - wanted[i]![c]!) > 0.004))
+      return Math.abs(shaded - shade) > 0.004 || shown.some((color, i) => color.some((value, c) => Math.abs(value - wanted[i]![c]!) > 0.004))
     },
     end: () => gl.getExtension('WEBGL_lose_context')?.loseContext(),
   }

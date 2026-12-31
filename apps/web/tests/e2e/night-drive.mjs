@@ -208,6 +208,13 @@ const [road_, early, late] = [far(warm), far(wore.map(([at]) => hue(at.drive))),
 road_.forEach((part, i) => check(part > early[i] - 0.25 && part < late[i] + 0.25, `the road and the player change colour apart: ${part.toFixed(2)}, ${early[i].toFixed(2)} to ${late[i].toFixed(2)}`))
 await page.screenshot({ path: join(out, 'night-drive-orange.png') })
 
+step('“Hide the player”: the road alone, until it’s pressed again')
+await player.getByRole('button', { name: 'Hide the player' }).click()
+await page.waitForFunction(() => { const away = document.querySelector('[role="dialog"] [inert]'); return away && getComputedStyle(away).opacity === '0' && ['close', 'stop', 'play'].every((name) => away.querySelector(`[data-np="${name}"]`)) })
+await page.screenshot({ path: join(out, 'night-drive-alone.png') })
+await player.getByRole('button', { name: 'Show the player' }).click()
+await page.waitForFunction(() => !document.querySelector('[role="dialog"] [inert]'))
+
 step('paused: it slows down to a stop')
 await press(/^Pause/)
 await player.locator('[data-drive="still"]').waitFor()

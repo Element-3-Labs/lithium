@@ -3,24 +3,30 @@ import { attached, bassLevel, listenBass, listenSound, soundBands } from './equa
 import { canHearNative, nativeAudio, nativeBass, nativeSound } from './nativeAudio'
 import { createStore } from './store'
 
-/** The full player's cover moving with the bass ("React to the music"): off unless turned on on this device. */
-const KEY = 'lithium-membrane'
-function read(): boolean {
+/** A switch kept on this device, and what sets it; `initial` until it's used. */
+function kept(key: string, initial: boolean) {
+  let was: string | null = null
   try {
-    return localStorage.getItem(KEY) === 'on'
+    was = localStorage.getItem(key)
   } catch {
-    return false
+    // Storage off: as if never used.
   }
-}
-export const membrane = createStore(read())
-export function setMembrane(on: boolean) {
-  membrane.set(on)
-  try {
-    localStorage.setItem(KEY, on ? 'on' : 'off')
-  } catch {
-    // Storage off: the choice lasts until the page reloads.
+  const store = createStore(was ? was === 'on' : initial)
+  const set = (on: boolean) => {
+    store.set(on)
+    try {
+      localStorage.setItem(key, on ? 'on' : 'off')
+    } catch {
+      // Storage off: the choice lasts until the page reloads.
+    }
   }
+  return [store, set] as const
 }
+
+/** "React to the music" in the full player, for the covers, which move with the bass: off unless turned on on this device. */
+export const [membrane, setMembrane] = kept('lithium-membrane', false)
+/** The same for the caged logo, which the drums throw at the walls: on unless turned off on this device. */
+export const [logoReacts, setLogoReacts] = kept('lithium-logo-reacts', true)
 
 /**
  * Whether `element`'s bass can be heard here, without listening yet: the app's own player (not HLS),

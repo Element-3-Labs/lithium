@@ -8,7 +8,7 @@ On music without a cover, the Apple TV's full-screen player SHALL show the same 
 - **THEN** the logo drifts in the cover's place over the smoke, and stops when the song is paused
 
 ### Requirement: Apple TV full-screen player animation choice
-The Apple TV's full-screen music player SHALL offer the web's animation choice at the bottom left of the cover, dim until it has focus and remembered on that Apple TV, with the web's options for each animation ("React to the music": the covers pulse, the drums throw the logo at the walls, with lights as strong as the song is there; none for the queue). With "Queue", the web's list SHALL take the cover's square: the remote moves through it, select plays a song or pauses the playing one, and holding select opens the song's menu.
+The Apple TV's full-screen music player SHALL offer the web's animation choice at the bottom left of the cover, dim until it has focus and remembered on that Apple TV, with the web's options for each animation and their defaults ("React to the music": the covers pulse, the drums throw the logo at the walls, with lights as strong as the song is there; none for the queue). With "Queue", the web's list SHALL take the cover's square: the remote moves through it, select plays a song or pauses the playing one, and holding select opens the song's menu.
 
 #### Scenario: Chosen with the remote
 - **WHEN** someone moves focus to the choice, presses select and picks "Caged logo"

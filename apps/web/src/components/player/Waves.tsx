@@ -13,6 +13,8 @@ type Props = {
   song?: string | number
   /** The names and controls, read over it: the sea is darker there. */
   text: RefObject<HTMLElement | null>
+  /** They're hidden: nothing to be darker for. */
+  bare: boolean
   /** It can't be drawn here. */
   onFail: () => void
 }
@@ -22,14 +24,14 @@ type Props = {
  * `waves.ts`, drawn by `lib/wavesScene.ts`). From song to song it's the same flight, in the next one's
  * colours. Paused, it comes to rest, then no frame runs; under reduced motion it's a still picture.
  */
-export default function Waves({ colors, playing, audio, song, text, onFail }: Props) {
+export default function Waves({ colors, playing, audio, song, text, bare, onFail }: Props) {
   const holder = useRef<HTMLDivElement>(null)
   const hearing = useHearing(audio, playing, song)
   const scene = useRef<ReturnType<typeof wavesScene>>(null)
   /** Draws until it rests: something it doesn't follow by itself changed. */
   const wake = useRef(() => {})
-  const now = useRef({ colors, playing, onFail })
-  now.current = { colors, playing, onFail }
+  const now = useRef({ colors, playing, bare, onFail })
+  now.current = { colors, playing, bare, onFail }
 
   useEffect(() => {
     // One canvas a drawing: a context given back can't be had again.
@@ -51,6 +53,7 @@ export default function Waves({ colors, playing, audio, song, text, onFail }: Pr
     surface.addEventListener('webglcontextlost', fail)
     const drawn = scene.current
     drawn.color(now.current.colors, true)
+    drawn.bare(now.current.bare, true)
     let spectrum = newSpectrum()
     const waves = newWaves()
     let frame = 0
@@ -81,6 +84,7 @@ export default function Waves({ colors, playing, audio, song, text, onFail }: Pr
         cancelAnimationFrame(frame)
         frame = 0
         drawn.color(now.current.colors, true)
+        drawn.bare(now.current.bare, true)
         draw(0)
       } else if (!frame) {
         last = performance.now()
@@ -120,8 +124,9 @@ export default function Waves({ colors, playing, audio, song, text, onFail }: Pr
   const { near, crest, far, sky } = colors
   useLayoutEffect(() => {
     scene.current?.color(now.current.colors, false)
+    scene.current?.bare(bare, false)
     wake.current()
-  }, [near, crest, far, sky, playing])
+  }, [near, crest, far, sky, playing, bare])
 
   return <div ref={holder} data-waves={playing ? 'playing' : 'still'} aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden" />
 }

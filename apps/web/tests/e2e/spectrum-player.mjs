@@ -1,7 +1,7 @@
 // “Audio spectrum” in the full-screen player: the seekbar sits in the very middle of the screen and its
 // line goes on to the left edge, where it bends with the music, in the song's colour; on an upright phone it
 // crosses the screen above first. Only the seekbar answers to anything. Paused, or under reduced motion, it's flat and
-// still; without a sound to hear, it waves slowly. “Glow” makes it crackle. Both choices are kept on the device.
+// still; without a sound to hear, it waves slowly. “Glow”, on unless turned off, makes it crackle. Both choices are kept on the device.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/spectrum-player.mjs
 // The server has an `alex` owner account and a Music library with 2 songs or more.
 import { mkdirSync } from 'node:fs'
@@ -162,6 +162,14 @@ async function desktop() {
   check((await player.locator('[data-backdrop=""]').count()) === 1, 'the blurred cover behind is gone')
   check((await player.getByRole('switch', { name: 'React to the music' }).count()) === 0, 'the covers’ own option shows')
 
+  step('Glow is on from the start; turned off, a plain line')
+  const glow = player.getByRole('switch', { name: 'Glow' })
+  await player.locator('canvas[data-spectrum="glow"]').waitFor()
+  check((await glow.getAttribute('aria-checked')) === 'true', 'Glow starts off')
+  await glow.focus()
+  await page.keyboard.press('Space')
+  await player.locator('canvas[data-spectrum]:not([data-spectrum="glow"])').waitFor()
+
   step('paused: a flat line, from the screen’s left edge to the bar, in the song’s colour')
   await app.flat()
   check((await app.offMiddle()) <= 2, `the seekbar is ${await app.offMiddle()} px from the middle`)
@@ -196,9 +204,8 @@ async function desktop() {
   await page.keyboard.press('Escape')
   if (!(await player.isVisible())) await app.open()
 
-  step('Glow: at once, the line and the bar’s played part glow and crackle; the handle doesn’t')
-  const glow = player.getByRole('switch', { name: 'Glow' })
-  check((await glow.getAttribute('aria-checked')) === 'false', 'Glow starts on')
+  step('Glow, on again: at once, the line and the bar’s played part glow and crackle; the handle doesn’t')
+  check((await glow.getAttribute('aria-checked')) === 'false', 'Glow came back on by itself')
   await glow.focus()
   await page.keyboard.press('Space')
   await player.locator('canvas[data-spectrum="glow"]').waitFor()

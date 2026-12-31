@@ -1,6 +1,6 @@
 import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, twoLines, waveColors } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { AudioLines, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
+import { AudioLines, ChevronDown, ChevronUp, Eye, EyeOff, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { type CSSProperties, Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
@@ -24,7 +24,8 @@ import { canDrawWaves } from '@/lib/canDrawWaves'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
-import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
+import { createStore } from '@/lib/store'
+import { canHearBass, hearBass, logoReacts, membrane, setLogoReacts, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
 import { isTv } from '@/lib/tv'
@@ -37,6 +38,10 @@ import { cn } from '@/lib/utils'
 let lastFocus: string | undefined
 /** The panel open under the controls, kept for the next song. */
 let lastPanel: 'details' | 'lyrics' | null = null
+
+/** All but the animation put away ("Hide the player"): kept from song to song, until the player is opened again. */
+const hidden = createStore(false)
+nowPlaying.subscribe(() => nowPlaying.get() && hidden.set(false))
 
 type Picked = Pick<Art, 'server' | 'poster'>
 
@@ -95,7 +100,9 @@ export default function NowPlaying(props: NowPlayingProps) {
   const animation = canDraw(kept) ? kept : 'covers'
   const waves = animation === 'waves'
   const glow = coverGlow.use()
-  const reactsOn = membrane.use()
+  const coverReacts = membrane.use()
+  const markReacts = logoReacts.use()
+  const hides = hidden.use()
   /** Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at all: the mark takes its place, the same from song to song. So does all music when that's the animation chosen. */
   const own = <T extends Picked>(cover: T): T => (animation !== 'dvd' && hasCover(cover.poster) && !failed.has(pictureOf(cover)) ? cover : { ...cover, poster: null })
   const coverAt = (index: number | null): Picked => (q && index != null && q.items[index] ? own({ server: q.items[index].server, poster: entryPoster(q.items[index]) }) : {})
@@ -111,6 +118,9 @@ export default function NowPlaying(props: NowPlayingProps) {
   const shows: CoverAnimation = animation === 'spectrum' || animation === 'drive' ? animation : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
   const spectrum = shows === 'spectrum'
   const drive = shows === 'drive'
+  /** Behind the whole player: it can be looked at alone. An error always shows. */
+  const scene = drive || waves
+  const bare = scene && hides && !props.error
   const lines = drive ? twoLines(title) : null
   const room = useRef<HTMLDivElement>(null)
   const text = useRef<HTMLDivElement>(null)
@@ -189,7 +199,7 @@ export default function NowPlaying(props: NowPlayingProps) {
         </Membrane>
       </div>
       <AnimationMenu />
-      {reacts && <OptionSwitch name="membrane" label="React to the music" icon={AudioLines} on={reactsOn} onChange={setMembrane} />}
+      {reacts && <OptionSwitch name="membrane" label="React to the music" icon={AudioLines} on={shows === 'dvd' ? markReacts : coverReacts} onChange={shows === 'dvd' ? setLogoReacts : setMembrane} />}
     </div>
   )
 
@@ -208,17 +218,19 @@ export default function NowPlaying(props: NowPlayingProps) {
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const target = event.currentTarget as HTMLElement
-            ;(target.querySelector<HTMLElement>(`[data-np="${lastFocus}"]:not(:disabled)`) ?? target.querySelector<HTMLElement>('[data-np="play"]'))?.focus()
+            ;(bare ? target.querySelector<HTMLElement>('[data-np="hide"]') : target.querySelector<HTMLElement>(`[data-np="${lastFocus}"]:not(:disabled)`) ?? target.querySelector<HTMLElement>('[data-np="play"]'))?.focus()
             lastFocus = undefined
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
           {drive ? <NightDrive title={title} song={song} colors={driving} playing={open && !paused} audio={props.audio} room={room} taken={showsLyrics} onFail={() => redraw((n) => n + 1)} />
-            : waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} onFail={() => redraw((n) => n + 1)} />
+            : waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} bare={bare} onFail={() => redraw((n) => n + 1)} />
               : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
-          <div className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
+          <div inert={bare} className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col transition-opacity duration-300 motion-reduce:transition-none px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
             // The seekbar in the very middle: as much above as below, and the top row out of the way.
-            spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
+            spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+            // Room for the button at the screen's corner, where the controls come down to it.
+            scene && 'max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))]', bare && 'opacity-0')}>
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
             <div data-tauri-drag-region data-drag className={cn('flex touch-none items-center justify-between gap-2', spectrum && 'spectrum-top', drive && 'drive-controls drive-names')}>
               <Button variant="ghost" size="icon" aria-label="Close the player" title="Close the player (the music goes on)" data-np="close" onClick={closeNowPlaying}>
@@ -316,6 +328,15 @@ export default function NowPlaying(props: NowPlayingProps) {
               </div>
             </div>
           </div>
+          {scene && (
+            <div className={cn('fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10', drive && 'drive-controls')}>
+              <Button variant="ghost" size="icon" aria-label={bare ? 'Show the player' : 'Hide the player'} title={bare ? 'Show the player' : 'Hide the player'} data-np="hide" className={cn(!drive && 'bg-black/55 text-white backdrop-blur')}
+                // Safari doesn't focus what's clicked: the control that had it is out of reach now.
+                onClick={(event) => (event.currentTarget.focus(), hidden.set(!bare))}>
+                {bare ? <Eye className="size-5" /> : <EyeOff className="size-5" />}
+              </Button>
+            </div>
+          )}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

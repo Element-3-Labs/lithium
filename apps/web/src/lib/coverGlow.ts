@@ -1,12 +1,12 @@
 import { createStore } from './store'
 
-/** "Glow" on the full player's audio spectrum: its line crackles like a current. Off unless turned on on this device. */
+/** "Glow" on the full player's audio spectrum: its line crackles like a current. On unless turned off on this device. */
 const KEY = 'lithium-cover-glow'
 function read(): boolean {
   try {
-    return localStorage.getItem(KEY) === 'on'
+    return localStorage.getItem(KEY) !== 'off'
   } catch {
-    return false
+    return true
   }
 }
 export const coverGlow = createStore(read())

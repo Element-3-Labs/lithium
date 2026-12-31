@@ -14,7 +14,7 @@ import { IconButton, OtherAppsButton } from '@/components/player/Controls'
 import { Scrubber } from '@/components/player/Scrubber'
 import { Button } from '@/components/ui'
 import { OwnColors, useOwnTheme, useTheme } from '@/lib/artwork'
-import { canHearBass, hearBass, membrane, setMembrane } from '@/lib/membrane'
+import { canHearBass, hearBass, logoReacts, membrane, setLogoReacts, setMembrane } from '@/lib/membrane'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { useMenuKey } from '@/lib/menuKey'
@@ -252,8 +252,9 @@ export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'
  * bottom right, dim until the remote reaches it.
  */
 function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimation }: { poster?: string | null; /** In place of a missing cover. */ mark: ReactNode; onFail: (path: string) => void; size: number; playing: boolean; hearable: boolean; onAnimation: () => void }) {
-  // The logo reacts in its own way (CagedMark).
   const reacts = membrane.use()
+  // The logo reacts in its own way (CagedMark), and has its own choice.
+  const logo = logoReacts.use()
   const on = reacts && hearable && !!poster
   const scale = useSharedValue(1)
   const [motion] = useState(createMembrane)
@@ -283,7 +284,7 @@ function MembraneCover({ poster, mark, onFail, size, playing, hearable, onAnimat
         <CoverChange poster={poster} mark={mark} onFail={onFail} size={size} />
       </Animated.View>
       <AnimationButton onPress={onAnimation} />
-      {hearable && <OptionToggle label="React to the music" icon={AudioLines} on={reacts} onChange={setMembrane} />}
+      {hearable && <OptionToggle label="React to the music" icon={AudioLines} on={poster ? reacts : logo} onChange={poster ? setMembrane : setLogoReacts} />}
     </View>
   )
 }

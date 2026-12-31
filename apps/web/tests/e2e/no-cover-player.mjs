@@ -1,6 +1,6 @@
 // Music without a cover in the full-screen player: the Lithium mark in the cover's place, caged in its
 // square, over smoke in the app's own colours; both stop with the song, and the mark goes on from one such
-// song to the next. It drifts about the middle; with “React to the music” each drum throws it at a wall,
+// song to the next. It drifts about the middle; with “React to the music”, on unless turned off, each drum throws it at a wall,
 // which sends a light through the smoke from that point, as strong as the song is there. The same for a
 // picture that can't be had; a song with a cover has none of it. Under reduced motion, all still, the mark in the middle.
 // “Caged logo”, chosen at the cover's bottom left, shows it for every song, kept on the device.
@@ -109,8 +109,15 @@ await cover.locator('[data-no-cover="still"]').waitFor()
 
 step('the smoke shows through its square; without “React to the music” it stays about the middle, and nothing lights up')
 check(await screen.evaluate((el) => [el, el.closest('[data-cover]')].every((box) => getComputedStyle(box).backgroundImage === 'none' && !/inset|\d{2}px/.test(getComputedStyle(box).boxShadow) && getComputedStyle(box).backgroundColor === 'rgba(0, 0, 0, 0)')), 'the square shows: it has a ground or a border')
+const reacts = player.getByRole('switch', { name: 'React to the music' })
+check((await reacts.getAttribute('aria-checked')) === 'true', '“React to the music” starts off for the logo')
+await reacts.focus()
+await page.keyboard.press('Space')
 await player.getByRole('button', { name: /^Play/ }).first().click()
 await cover.locator('[data-no-cover="playing"]').waitFor()
+// What a drum lit before it was turned off.
+await page.evaluate(() => document.querySelectorAll('[data-flash="lit"]').forEach((spot) => (spot.dataset.flash = '')))
+await page.waitForTimeout(1000)
 for (let n = 0; n < 12; n++) {
   const at = await place()
   check(offCentre(at) < 0.31, `it left the middle without a drum: ${JSON.stringify(at)}`)
@@ -129,7 +136,7 @@ step('one with a cover: its cover and colours, no mark, no smoke')
 await player.getByRole('button', { name: 'Next track' }).click()
 await player.getByRole('heading', { name: items[2].item.title }).waitFor()
 await cover.locator('img[src*="e2e-cover"]').waitFor()
-await player.getByRole('switch', { name: 'React to the music' }).waitFor()
+check((await reacts.getAttribute('aria-checked')) === 'false', '“React to the music” is on for the covers too')
 await page.waitForFunction(() => !document.querySelector('[data-smoke]') && !document.querySelector('[data-cover="now"] [data-no-cover]'))
 await page.waitForFunction((own) => getComputedStyle(document.documentElement).getPropertyValue('--art-accent').trim() !== own, OWN)
 

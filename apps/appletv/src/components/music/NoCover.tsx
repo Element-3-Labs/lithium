@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, measure, type SharedValue, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { AuthImage } from '@/components/AuthImage'
-import { hearBass, membrane, songDrums } from '@/lib/membrane'
+import { hearBass, logoReacts, songDrums } from '@/lib/membrane'
 import { useSession } from '@/lib/session'
 
 /** The drums of the song playing, and what to add to `Date.now()` (s) to be on their clock. */
@@ -129,7 +129,7 @@ export function CagedMark({ start, size, playing, position, hearable, url, flash
   const still = useReducedMotion()
   // Where it starts, once: from then on its clock keeps the time.
   const [from] = useState(() => driftStart(start) + position)
-  const drums = useBeat(membrane.use() && hearable && playing && !still, start, url)
+  const drums = useBeat(logoReacts.use() && hearable && playing && !still, start, url)
   const cage = useCage(from, playing && !still, drums)
   const logo = usePlayerLogo()
   const [broken, setBroken] = useState<string>()

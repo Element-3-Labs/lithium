@@ -1,6 +1,7 @@
 // “Waves” in the full-screen player: a sea of dots which follows the music replaces the blurred cover behind it, and
 // nothing else changes. Its colours are the album's and their complementary ones, and turn into the next song's. Paused, it comes
 // to rest and nothing is drawn; under reduced motion it's a still picture. The words stay readable over it. Without 3D the blurred cover shows.
+// “Hide the player”, at the screen's bottom right, leaves the sea alone.
 // (How it follows the drums is core's waves.test.ts.)
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/waves-player.mjs
 // The server has an `alex` owner account and a Music library with 2 songs or more.
@@ -142,7 +143,8 @@ async function desktop() {
   step('chosen with the keyboard alone: the sea replaces the blurred cover, nothing else changes, and focus stays on the choice')
   await app.open()
   check((await sea.count()) === 0, 'the sea shows before it was chosen')
-  const places = () => player.evaluate((el) => [...el.querySelectorAll('[data-cover], [data-np], h2, input[type="range"]')].map((each) => { const { x, y, width, height } = each.getBoundingClientRect(); return each.dataset.np === 'animation' ? 0 : [x, y, width, height].map(Math.round) }))
+  const places = () => player.evaluate((el) => [...el.querySelectorAll('[data-cover], [data-np]:not([data-np="hide"]), h2, input[type="range"]')].map((each) => { const { x, y, width, height } = each.getBoundingClientRect(); return each.dataset.np === 'animation' ? 0 : [x, y, width, height].map(Math.round) }))
+  check((await player.locator('[data-np="hide"]').count()) === 0, 'the covers can be hidden')
   const before = await places()
   await player.locator('[data-np="animation"]').focus()
   await page.keyboard.press('Enter')
@@ -178,6 +180,40 @@ async function desktop() {
   step('a reload: the choice is kept')
   await app.open()
   await sea.locator('canvas').waitFor()
+
+  step('“Hide the player”, with the arrows alone: only the sea and the button are left, and no shade where the words were')
+  await app.rests()
+  const words = { x: 660, y: 300, width: 400, height: 200 }
+  const bright = async () => sum(await app.look(words)).reduce((all, value) => all + value)
+  const shaded = await bright()
+  const hide = player.locator('[data-np="hide"]')
+  const onHide = () => hide.evaluate((el) => el === document.activeElement)
+  for (let i = 0; i < 6 && !(await onHide()); i++) await page.keyboard.press('ArrowDown')
+  for (let i = 0; i < 12 && !(await onHide()); i++) await page.keyboard.press('ArrowRight')
+  check(await onHide(), 'the arrows don’t reach the button')
+  const at = await hide.boundingBox()
+  check(at.x + at.width > 1280 - 40 && at.y + at.height > 800 - 40, `it isn't at the bottom right: ${JSON.stringify(at)}`)
+  await page.keyboard.press('Enter')
+  const left = () => player.evaluate((el) => [...el.querySelectorAll('[data-cover], [data-np], h2, input')].filter((each) => { const away = each.closest('[inert]'); return !away || getComputedStyle(away).opacity !== '0' }).map((each) => each.dataset.np ?? each.tagName))
+  await page.waitForFunction(() => { const away = document.querySelector('[role="dialog"] [inert]'); return away && getComputedStyle(away).opacity === '0' })
+  check(JSON.stringify(await left()) === '["hide"]', `these are left: ${await left()}`)
+  check((await onHide()) && (await hide.getAttribute('aria-label')) === 'Show the player', 'the button lost the focus, or says the same')
+  await app.rests()
+  const clear = await bright()
+  check(clear > 1.2 * shaded, `still dark where the words were: ${[shaded, clear]}`)
+  await page.screenshot({ path: join(out, 'waves-alone.png') })
+
+  step('it comes back with the same button, and whenever the player is opened again')
+  const back = () => page.waitForFunction(() => { const cover = document.querySelector('[role="dialog"] [data-cover="now"]'); return cover && !cover.closest('[inert]') })
+  await page.keyboard.press('Enter')
+  await back()
+  await page.keyboard.press('Enter')
+  await player.locator('[inert] [data-np="play"]').waitFor({ state: 'attached' })
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
+  await page.keyboard.press('n')
+  await player.waitFor()
+  await back()
   await app.context.close()
 }
 

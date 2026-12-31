@@ -6,7 +6,7 @@ import mark from '@/assets/no-cover/mark.webp'
 import body from '@/assets/no-cover/smoke.webp'
 import { ServerImg } from '@/lib/image'
 import { listenDrums } from '@/lib/listenDrums'
-import { membrane } from '@/lib/membrane'
+import { logoReacts } from '@/lib/membrane'
 import { api } from '@/lib/servers'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
@@ -128,7 +128,7 @@ function smear(mover: HTMLElement | null, dx: number, dy: number) {
  * rests under reduced motion.
  */
 function useCage(screen: RefObject<HTMLElement | null>, mover: RefObject<HTMLElement | null>, { across, down }: Size, drift: () => number, audio: HTMLMediaElement | null | undefined, playing: boolean, song: string) {
-  const reacts = membrane.use() && !!audio
+  const reacts = logoReacts.use() && !!audio
   // Where it is, kept from one song to the next.
   const cage = useRef<Cage>(null)
   useLayoutEffect(() => {
