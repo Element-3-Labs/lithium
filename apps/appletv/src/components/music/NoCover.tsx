@@ -121,6 +121,20 @@ export function usePlayerLogo() {
   return logos.get(id)
 }
 
+/** The Lithium mark, or the server's own logo (web useMark), how much of a square it takes, and its colours if it's the server's. */
+export function useMark() {
+  const logo = usePlayerLogo()
+  const [broken, setBroken] = useState<string>()
+  const own = logo && logo.url !== broken ? logo : null
+  const picture = (width: number) =>
+    own ? (
+      <AuthImage path={own.url} width={width} onFail={() => setBroken(own.url)} style={StyleSheet.absoluteFill} />
+    ) : (
+      logo !== undefined && <Image source={require('../../../assets/images/no-cover-mark.webp')} style={StyleSheet.absoluteFill} contentFit="fill" />
+    )
+  return { ...markSize(own ?? LITHIUM_MARK), picture, colors: own?.colors }
+}
+
 /**
  * In a missing cover's place (web CagedMark): the Lithium mark, or the server's own logo, held in its square
  * as in a cage, moving while `playing`, seen through to the smoke; `flashes` tells it where a wall is hit. Under Reduce Motion it rests in the middle.
@@ -131,10 +145,7 @@ export function CagedMark({ start, size, playing, position, hearable, url, flash
   const [from] = useState(() => driftStart(start) + position)
   const drums = useBeat(logoReacts.use() && hearable && playing && !still, start, url)
   const cage = useCage(from, playing && !still, drums)
-  const logo = usePlayerLogo()
-  const [broken, setBroken] = useState<string>()
-  const own = logo && logo.url !== broken ? logo : null
-  const { across, down } = markSize(own ?? LITHIUM_MARK)
+  const { across, down, picture } = useMark()
   const box = { width: size * across, height: size * down }
   // Half of the room it has: from the middle to a wall.
   const room = { x: (size - box.width) / 2, y: (size - box.height) / 2 }
@@ -165,11 +176,7 @@ export function CagedMark({ start, size, playing, position, hearable, url, flash
   return (
     <View ref={screen} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: size, height: size }}>
       <Animated.View style={[{ position: 'absolute', ...box }, moving]}>
-        {own ? (
-          <AuthImage path={own.url} width={box.width} onFail={() => setBroken(own.url)} style={StyleSheet.absoluteFill} />
-        ) : (
-          logo !== undefined && <Image source={require('../../../assets/images/no-cover-mark.webp')} style={StyleSheet.absoluteFill} contentFit="fill" />
-        )}
+        {picture(box.width)}
       </Animated.View>
     </View>
   )

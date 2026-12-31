@@ -64,6 +64,7 @@ export const coverage: Record<string, Coverage> = {
   'A seekbar that comes alive': ['spectrum-player'],
   'A night drive on the beat': ['night-drive'],
   'A flight over the music': ['waves-player'],
+  'Put the record on': ['vinyl-player'],
   'Just the scene': ['waves-player', 'night-drive'],
   'Web radio': ['radio'],
   'Music radios': ['radio'],

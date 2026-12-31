@@ -55,8 +55,8 @@ export function smokeColors(palette?: { background: string; accent: string } | n
   return { ground: mix(background, '#000000', 0.35), smoke: mix(background, accent, 0.18), light: mix(accent, '#000000', Math.max(0, 1 - 0.62 / bright)) }
 }
 
-/** What an animation can be set to do, shown at the cover's bottom right while it plays. `react`: "React to the music", each in its own way (the covers pulse with the bass, the logo hits the walls on the beat). `glow`: the spectrum's line crackles like a current. */
-export type AnimationOption = 'react' | 'glow'
+/** What an animation can be set to do, shown at the cover's bottom right while it plays. `react`: "React to the music", each in its own way (the covers pulse with the bass, the logo hits the walls on the beat). `glow`: the spectrum's line crackles like a current. `arm`: the record has its tonearm. */
+export type AnimationOption = 'react' | 'glow' | 'arm'
 /** What the full-screen player can show in the cover's square, the default first, each with its own `options`. One more: an entry here, and its drawing in each app's player. */
 export const COVER_ANIMATIONS = [
   /** The covers; the caged logo for music without one. */
@@ -71,6 +71,8 @@ export const COVER_ANIMATIONS = [
   { id: 'drive', label: 'Night drive', options: [] },
   /** The covers as ever, over a sea of dots which follows the music (waves.ts). The options are those of what's in the square. */
   { id: 'waves', label: 'Waves', options: ['react'] },
+  /** The cover as the label of a record which fills the screen, turning, with a tonearm which follows the song (vinyl.ts). */
+  { id: 'vinyl', label: 'Vinyl', options: ['arm'] },
 ] as const satisfies readonly { id: string; label: string; options: readonly AnimationOption[] }[]
 export type CoverAnimation = (typeof COVER_ANIMATIONS)[number]['id']
 /** The choice kept on a device; the default for none, or one this version doesn't know. */

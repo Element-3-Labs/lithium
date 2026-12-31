@@ -1,6 +1,6 @@
-import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, twoLines, waveColors } from '@lithium/core'
+import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, twoLines, vinylLight, waveColors } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { AudioLines, ChevronDown, ChevronUp, Eye, EyeOff, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
+import { AudioLines, ChevronDown, ChevronUp, Disc3, Eye, EyeOff, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { type CSSProperties, Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
@@ -10,6 +10,7 @@ import NightDrive from '@/components/player/NightDrive'
 import QueueCover from '@/components/player/QueueCover'
 import Scrubber from '@/components/player/Scrubber'
 import SpectrumLine from '@/components/player/SpectrumLine'
+import Vinyl, { VinylLabel } from '@/components/player/Vinyl'
 import Waves from '@/components/player/Waves'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -28,6 +29,7 @@ import { createStore } from '@/lib/store'
 import { canHearBass, hearBass, logoReacts, membrane, setLogoReacts, setMembrane } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
+import { setTonearm, tonearm } from '@/lib/tonearm'
 import { isTv } from '@/lib/tv'
 import { type Entry, entryPoster, jump, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
@@ -106,6 +108,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   const animation = canDraw(kept) ? kept : 'covers'
   const waves = animation === 'waves'
   const glow = coverGlow.use()
+  const arm = tonearm.use()
   const coverReacts = membrane.use()
   const markReacts = logoReacts.use()
   const hides = hidden.use()
@@ -121,9 +124,10 @@ export default function NowPlaying(props: NowPlayingProps) {
   const slide = change && !change.slid ? change : null
   const showsLyrics = panel === 'lyrics' && props.itemId != null
   /** What the square shows: another app's queue not known yet has its cover. */
-  const shows: CoverAnimation = animation === 'spectrum' || animation === 'drive' ? animation : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
+  const shows: CoverAnimation = animation === 'spectrum' || animation === 'drive' || animation === 'vinyl' ? animation : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
   const spectrum = shows === 'spectrum'
   const drive = shows === 'drive'
+  const vinyl = shows === 'vinyl'
   /** Behind the whole player: it can be looked at alone. An error always shows. */
   const scene = drive || waves
   const bare = scene && hides && !props.error
@@ -131,8 +135,8 @@ export default function NowPlaying(props: NowPlayingProps) {
   const room = useRef<HTMLDivElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const slides = slide && !showsLyrics && shows !== 'queue' && !spectrum && !drive
-  // The waves are the same from song to song: only the cover has to be there.
-  const { moving, arrived } = useArrival(change, art, [...(slides ? ['cover' as const] : []), ...(waves ? [] : ['backdrop' as const])])
+  // The waves and the record are the same from song to song: only the cover has to be there.
+  const { moving, arrived } = useArrival(change, art, [...(slides ? ['cover' as const] : []), ...(waves || vinyl ? [] : ['backdrop' as const])])
   // The logo's colours, not the page's under the player, nor the album's.
   const logo = usePlayerLogo(server)
   const playing = (props.remote ? q?.items[props.remote.index] : local?.items[local.index])?.item
@@ -165,7 +169,7 @@ export default function NowPlaying(props: NowPlayingProps) {
   const squared = cn(SQUARE, scene && 'max-md:portrait:max-w-[min(100%,28rem,48dvh,max(12rem,calc(100dvh-31.5rem)))]')
   const square = showsLyrics ? (
     // The lyrics take the cover's place while open, and its square: nothing around them moves.
-    <div ref={drive ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : squared, !drive && 'rounded-xl bg-surface/70 backdrop-blur')}>
+    <div ref={drive || vinyl ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : squared, !drive && 'rounded-xl bg-surface/70 backdrop-blur')}>
       <div className={cn('absolute inset-3', drive && 'drive-lyrics')}>
         {lyrics ? (
           <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
@@ -196,17 +200,18 @@ export default function NowPlaying(props: NowPlayingProps) {
       <AnimationMenu always />
     </div>
   ) : (
-    <div data-drag="cover" className={cn(squared, 'group/cover touch-none')}>
+    <div ref={vinyl ? room : undefined} data-drag="cover" className={cn(squared, 'group/cover touch-none')}>
       <div ref={strip} className="group/strip absolute inset-0">
         <Membrane audio={art.poster ? heard : null} playing={!paused}>
           {covers.map(({ key, role, ...cover }) => (
-            <Cover key={key} role={role} server={cover.server} poster={cover.poster} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
-              {!cover.poster && <CagedMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
+            <Cover key={key} role={role} server={cover.server} poster={cover.poster} vinyl={vinyl ? { playing: open && role === 'now' && !paused } : undefined} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
+              {!cover.poster && !vinyl && <CagedMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
             </Cover>
           ))}
         </Membrane>
       </div>
       <AnimationMenu />
+      {vinyl && <OptionSwitch name="tonearm" label="Tonearm" icon={Disc3} on={arm} onChange={setTonearm} />}
       {reacts && <OptionSwitch name="membrane" label="React to the music" icon={AudioLines} on={shows === 'dvd' ? markReacts : coverReacts} onChange={shows === 'dvd' ? setLogoReacts : setMembrane} />}
     </div>
   )
@@ -236,7 +241,8 @@ export default function NowPlaying(props: NowPlayingProps) {
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
           {drive ? <NightDrive title={title} song={song} colors={driving} playing={open && !paused} audio={props.audio} room={room} taken={showsLyrics} onFail={() => redraw((n) => n + 1)} />
             : waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} bare={bare} onFail={() => redraw((n) => n + 1)} />
-              : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
+              : vinyl ? <Vinyl light={vinylLight(!art.poster ? logo?.colors : colored ? playing?.colors : null)} playing={open && !paused} position={position} duration={duration} arm={arm && !showsLyrics} room={room} taken={showsLyrics} />
+                : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
           <div inert={bare} className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col transition-opacity duration-300 motion-reduce:transition-none px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
             // The seekbar in the very middle: as much above as below, and the top row out of the way.
             spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]',
@@ -413,10 +419,17 @@ function Picture({ onReady, src, ...props }: { onReady?: () => void; src?: strin
  * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
  * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
  */
-function Cover({ role, server, poster, className, onReady, onFail, children }: { role: string; server?: string; poster?: string | null; className?: string | false | null; onReady?: () => void; onFail: () => void; /** In place of the picture, when there is none. */ children?: ReactNode }) {
+function Cover({ role, server, poster, className, vinyl, onReady, onFail, children }: { role: string; /** Round, on the record, and turning with it while it's `playing`. */ vinyl?: { playing: boolean }; server?: string; poster?: string | null; className?: string | false | null; onReady?: () => void; onFail: () => void; /** In place of the picture, when there is none. */ children?: ReactNode }) {
+  const picture = <Picture server={server} src={poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} onFail={onFail} />
+  if (vinyl)
+    return (
+      <div data-cover={role} className={cn('absolute inset-0', className)}>
+        <VinylLabel server={server} playing={vinyl.playing} onReady={poster ? undefined : onReady}>{poster ? picture : null}</VinylLabel>
+      </div>
+    )
   return (
     <div data-cover={role} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl', !children && 'bg-surface-raised shadow-2xl', className)}>
-      {children || <Picture server={server} src={poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} onFail={onFail} />}
+      {children || picture}
     </div>
   )
 }

@@ -385,6 +385,7 @@ const SCRIPTS = {
   'spectrum-player': golden1,
   'night-drive': golden1,
   'waves-player': golden1,
+  'vinyl-player': golden1,
   'now-playing-membrane': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   offline: golden1,
   'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },

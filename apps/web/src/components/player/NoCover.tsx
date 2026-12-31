@@ -69,6 +69,15 @@ export function usePlayerLogo(server: string | undefined): Logo | null | undefin
   return logos.get(server ?? '')
 }
 
+/** The Lithium mark, or the server's own logo: its picture, which fills what it's in, and how much of a square that takes. */
+export function useMark(server: string | undefined) {
+  const logo = usePlayerLogo(server)
+  const [broken, setBroken] = useState<string>()
+  const own = logo && logo.url !== broken ? logo : null
+  const picture = own ? <ServerImg server={server} src={own.url} alt="" draggable={false} onFail={() => setBroken(own.url)} className="relative size-full object-fill" /> : logo !== undefined && <img src={mark} alt="" draggable={false} className="relative size-full object-fill" />
+  return { size: markSize(own ?? LITHIUM_MARK), picture, colors: own?.colors }
+}
+
 /**
  * In a missing cover's place: the Lithium mark, or the server's own logo, held in its square as in a cage,
  * seen through to the smoke, which it tells each wall it hits. It moves while `playing`, from the place `start` (the song's title) gives, `position` seconds in.
@@ -78,15 +87,12 @@ export function CagedMark({ start, server, playing, position, audio, onReady }: 
   useLayoutEffect(() => onReady?.())
   const screen = useRef<HTMLDivElement>(null)
   const mover = useRef<HTMLDivElement>(null)
-  const logo = usePlayerLogo(server)
-  const [broken, setBroken] = useState<string>()
-  const own = logo && logo.url !== broken ? logo : null
-  const size = markSize(own ?? LITHIUM_MARK)
+  const { size, picture } = useMark(server)
   useCage(screen, mover, size, () => driftStart(start) + position, audio, playing, start)
   return (
     <div ref={screen} data-no-cover={playing ? 'playing' : 'still'} aria-hidden className="absolute inset-0">
       <div ref={mover} data-mark="" className={cn('absolute top-0 left-0', playing && 'will-change-transform')} style={{ width: `${size.across * 100}%`, height: `${size.down * 100}%` }}>
-        {own ? <ServerImg server={server} src={own.url} alt="" draggable={false} onFail={() => setBroken(own.url)} className="relative size-full object-fill" /> : logo !== undefined && <img src={mark} alt="" draggable={false} className="relative size-full object-fill" />}
+        {picture}
         {/* A TV is too slow for as many layers. */}
         {playing && audio && !isTv() && (
           <div className="mark-trail">
