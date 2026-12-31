@@ -187,6 +187,8 @@ async function desktop() {
   const bright = async () => sum(await app.look(words)).reduce((all, value) => all + value)
   const shaded = await bright()
   const hide = player.locator('[data-np="hide"]')
+  // Looking at the sea hides the rest for a moment, and what had the focus loses it.
+  await player.locator('[data-np="play"]').focus()
   const onHide = () => hide.evaluate((el) => el === document.activeElement)
   for (let i = 0; i < 6 && !(await onHide()); i++) await page.keyboard.press('ArrowDown')
   for (let i = 0; i < 12 && !(await onHide()); i++) await page.keyboard.press('ArrowRight')
@@ -204,6 +206,7 @@ async function desktop() {
   await page.screenshot({ path: join(out, 'waves-alone.png') })
 
   step('it comes back with the same button, and whenever the player is opened again')
+  await hide.focus()
   const back = () => page.waitForFunction(() => { const cover = document.querySelector('[role="dialog"] [data-cover="now"]'); return cover && !cover.closest('[inert]') })
   await page.keyboard.press('Enter')
   await back()

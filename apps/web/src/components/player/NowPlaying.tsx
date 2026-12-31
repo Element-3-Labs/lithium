@@ -155,9 +155,11 @@ export default function NowPlaying(props: NowPlayingProps) {
   // Taken away for a while: the control that had focus gets it back.
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
 
+  // Smaller on a small phone: all of the player fits over the button that hides it.
+  const squared = cn(SQUARE, scene && 'max-md:portrait:max-w-[min(100%,28rem,48dvh,max(12rem,calc(100dvh-31.5rem)))]')
   const square = showsLyrics ? (
     // The lyrics take the cover's place while open, and its square: nothing around them moves.
-    <div ref={drive ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : SQUARE, !drive && 'rounded-xl bg-surface/70 backdrop-blur')}>
+    <div ref={drive ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : squared, !drive && 'rounded-xl bg-surface/70 backdrop-blur')}>
       <div className={cn('absolute inset-3', drive && 'drive-lyrics')}>
         {lyrics ? (
           <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
@@ -177,18 +179,18 @@ export default function NowPlaying(props: NowPlayingProps) {
     </div>
   ) : drive ? (
     // Nothing in it: the road goes away there, behind everything. A sideways swipe still skips.
-    <div ref={room} data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
+    <div ref={room} data-drag="cover" className={cn(squared, 'group/cover touch-none')}>
       <div ref={strip} className="absolute inset-0" />
       <AnimationMenu />
     </div>
   ) : shows === 'queue' ? (
     // No drags here: a finger scrolls the list. The choice has its own strip, clear of the songs.
-    <div className={cn(SQUARE, 'flex flex-col overflow-hidden rounded-xl bg-surface/70 p-2 pb-14 backdrop-blur')}>
+    <div className={cn(squared, 'flex flex-col overflow-hidden rounded-xl bg-surface/70 p-2 pb-14 backdrop-blur')}>
       <QueueCover items={q!.items} index={q!.index} paused={paused} loading={props.loading && !props.error} onToggle={props.onToggle} onPlay={props.remote?.onJump ?? jump} />
       <AnimationMenu always />
     </div>
   ) : (
-    <div data-drag="cover" className={cn(SQUARE, 'group/cover touch-none')}>
+    <div data-drag="cover" className={cn(squared, 'group/cover touch-none')}>
       <div ref={strip} className="group/strip absolute inset-0">
         <Membrane audio={art.poster ? heard : null} playing={!paused}>
           {covers.map(({ key, role, ...cover }) => (
