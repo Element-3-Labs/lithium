@@ -91,7 +91,8 @@ Installed at project level (`.claude/`):
 This project uses `forklift`: permanent worktrees, one build queue, merges in turn. **Run `forklift rules` before anything else, and follow what it
 prints**, unless the conversation holds it already. These hold in any case, also where forklift is not installed:
 
-- Work in the worktree that `forklift take <branch>` gives. Never create or remove worktrees by hand.
+- Change files only in the worktree that `forklift take <branch>` gives. Never create or remove worktrees by hand.
+- A request that changes no file of the project (start a service, look something up, answer a question) takes no worktree and no branch.
 - Merge only with `forklift land`, never by hand.
 - Nothing is merged before the person agrees.
 - Never remove uncommitted work, or a branch that isn't yours. Ask before pushing, publishing, deploying or deleting data.
