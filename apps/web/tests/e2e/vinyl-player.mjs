@@ -1,5 +1,5 @@
 // “Vinyl” in the full-screen player: the cover is the round label of a record, with its hole, which fills the screen behind the
-// player. Both turn while the music plays, with the dust on it, and stop when it's paused, or under reduced motion. It has no option. The
+// player. Both turn while the music plays, and stop when it's paused, or under reduced motion. It has no option. The
 // lyrics take the label's place. Music without a cover has the logo on its label. The words stay readable, on a computer, a phone and a TV.
 // Usage: BASE_URL=http://localhost:18802 OUT_DIR=… node tests/e2e/vinyl-player.mjs
 // The server has an `alex` owner account and a Music library with 3 songs or more.
@@ -119,7 +119,7 @@ async function desktop() {
   check(Math.abs(round.width - round.height) < 1 && round.radius >= round.width / 2, `the label isn't round: ${JSON.stringify(round)}`)
   check(round.hole > 0.02 && round.hole < 0.06 && Math.abs(round.off) < 1, `no small hole in its middle: ${JSON.stringify(round)}`)
 
-  step('paused, nothing runs; playing, the label, the light and the dust turn; paused again, it stops')
+  step('paused, nothing runs; playing, the label and the wear of the grooves turn; paused again, it stops')
   check(!(await app.label()).runs, 'it turns while paused')
   await app.press(/^Play/)
   await page.waitForFunction(() => document.querySelector('audio')?.currentTime > 1.5)
@@ -131,7 +131,7 @@ async function desktop() {
   const pace = (two.place - one.place) / (two.now - one.now)
   check(one.runs && one.whole === 6000 && Math.abs(pace - 1) < 0.05 && one.angle !== two.angle, `it doesn't turn once every 6 s: ${JSON.stringify([one, two])}`)
   const turning = await player.evaluate((el) => el.getAnimations({ subtree: true }).filter((one) => one.playState === 'running' && one.effect.getTiming().duration === 6000).length)
-  check(turning === 3, `${turning} things turn, not the label, the light and the dust`)
+  check(turning === 2, `${turning} things turn, not the label and the wear`)
   await page.screenshot({ path: join(out, 'vinyl.png') })
 
   step('the next song: its cover on the label; paused, all stops; the choice is kept after a reload')

@@ -5,8 +5,8 @@ The owner wants a simple animation for people who like records: the cover on a v
 
 ## What Changes
 - A new choice in the full-screen player, "Vinyl": the cover is the round label of a record, with its hole and the turntable's metal pin, and the record's grooves fill the screen behind the player. Both turn while the music plays.
-- Noise on the grooves, dust and tiny scratches, turns with it. There is no option. (A tonearm was tried, and removed at the owner's request.)
-- The light on the grooves is the album's colour.
+- The record looks like a photographed one: uneven gaps between tracks, streaked reflections of a lamp which stays still, and wear and dust which turn under it. The pin is ray traced steel. There is no option. (A tonearm was tried, and removed at the owner's request.)
+- The light on the grooves has a hint of the album's colour.
 - On the web and in every app made from it, and drawn natively on the Apple TV.
 
 ## Capabilities

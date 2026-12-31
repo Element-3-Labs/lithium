@@ -1,10 +1,16 @@
-import { smokeColors, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
+import { smokeColors, VINYL_EXTENT, VINYL_GAPS, VINYL_SPIN_UP, VINYL_TURN } from '@lithium/core'
 import { type CSSProperties, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import wear from '@/assets/vinyl/wear.webp'
 import { useMark } from '@/components/player/NoCover'
 
+/** The gaps between tracks: a dark line, and the light on its far edge. */
+const GAPS = `radial-gradient(circle at var(--x, 50%) var(--y, 50%), ${VINYL_GAPS.flatMap((gap) =>
+  [['transparent', -0.01], ['rgb(0 0 0 / 0.8)', -0.005], ['rgb(0 0 0 / 0.8)', 0.003], ['rgb(255 255 255 / 0.07)', 0.007], ['transparent', 0.012]].map(([color, off]) => `${color} calc(var(--r) * ${(gap + Number(off)).toFixed(3)})`),
+).join(', ')})`
+
 /** Turns an element with the record while `playing`: it gathers speed and slows down. Stopped, nothing runs; under reduced motion it never turns. */
-function useTurn(playing: boolean) {
-  const element = useRef<HTMLDivElement>(null)
+function useTurn<T extends HTMLElement = HTMLDivElement>(playing: boolean) {
+  const element = useRef<T>(null)
   const turning = useRef<Animation>(null)
   useEffect(() => {
     const animation = element.current!.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: VINYL_TURN, iterations: Infinity })
@@ -54,13 +60,12 @@ type Props = {
 
 /**
  * Behind the whole full player, for "Vinyl": a record larger than the screen, centred on the cover, its label
- * (`VinylLabel`, in the cover's square). Its grooves look the same at every angle: only the light on them,
- * and the dust, turn.
+ * (`VinylLabel`, in the cover's square). As on a real one, the lamp's light stays where it is: what turns is
+ * the wear of the grooves, seen where the light falls. The pictures are made by scripts/vinyl.mjs.
  */
 export default function Vinyl({ light, playing, room, taken }: Props) {
   const holder = useRef<HTMLDivElement>(null)
-  const turning = useTurn(playing)
-  const dust = useTurn(playing)
+  const turning = useTurn<HTMLImageElement>(playing)
   useLayoutEffect(() => {
     const element = holder.current!
     const place = () => {
@@ -70,8 +75,9 @@ export default function Vinyl({ light, playing, room, taken }: Props) {
       element.style.setProperty('--x', `${x}px`)
       element.style.setProperty('--y', `${y}px`)
       element.style.setProperty('--r', `${square.width / 2}px`)
-      // The light reaches the farthest corner as it turns.
-      element.style.setProperty('--reach', String(Math.hypot(Math.max(x, whole.width - x), Math.max(y, whole.height - y)) / 256))
+      // The pictures reach the farthest corner, also on a very wide screen.
+      const reach = Math.hypot(Math.max(x, whole.width - x), Math.max(y, whole.height - y))
+      element.style.setProperty('--size', `${2 * Math.max(reach, (square.width / 2) * VINYL_EXTENT)}px`)
     }
     const sizes = new ResizeObserver(place)
     for (const each of [element, room.current]) if (each) sizes.observe(each)
@@ -86,13 +92,8 @@ export default function Vinyl({ light, playing, room, taken }: Props) {
   return (
     <div ref={holder} data-vinyl={playing ? 'playing' : 'still'} aria-hidden className="vinyl" style={{ '--vinyl-light': light } as CSSProperties}>
       <div className="vinyl-light" />
-      <div className="vinyl-light">
-        <div ref={turning} className="vinyl-glint" />
-      </div>
-      <div className="vinyl-dust">
-        <div ref={dust} />
-      </div>
-      <div className="vinyl-grooves" />
+      <img ref={turning} src={wear} alt="" className="vinyl-wear" />
+      <div className="absolute inset-0" style={{ background: GAPS }} />
     </div>
   )
 }
