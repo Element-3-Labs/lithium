@@ -2,6 +2,22 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.9.16 — 2026-12-31
+
+The full-screen music player gets three new looks. Pick one at the bottom left of the cover, in the browser, the desktop and iPhone apps, and on the Apple TV.
+
+### Music
+- **Audio spectrum:** the seekbar moves to the middle of the screen and its line runs to the edge, bending with the music in the song's color. Turn on "Glow" and it crackles like an electric current.
+- **The queue in the cover's place:** the playing song is large, with the next ones under it, and the list slides along as the music plays. Press any song to jump to it.
+- **A caged logo when there's no cover:** songs without a cover show the Lithium logo over slow smoke. With "React to the music" on, the drums throw it at the walls, with flashes of light as strong as the song is there. You can choose it for every song.
+- **Your own logo in the player:** an admin can add one in Settings → Server → Player logo, and everyone who plays music from the server sees it.
+- **The queue opens at the playing song:** the two before it stay in sight above.
+
+### Fixed
+- **Steadier changes of song:** in the full-screen player, a cover slides in only once its picture is there, and the player no longer disappears while a song's details load. Pause works while a song loads.
+- **A tap right after a swipe counts:** in the full-screen player, buttons pressed just after skipping with a swipe did nothing.
+- **The next song is ready in time after a restart:** when Lithium reopened with your last queue, the song after the first one wasn't prepared ahead.
+
 ## 0.9.15 — 2026-12-28
 
 ### Music
