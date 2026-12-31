@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest'
 
 // The web keeps its CSS variables; the native apps read @lithium/tokens. They must say the same.
 const css = readFileSync(join(__dirname, '../src/styles.css'), 'utf8')
-const root = css.slice(css.indexOf(':root {'), css.indexOf('}', css.indexOf(':root {')))
+// The artwork's colours, then what is worked out from them (the full player's too).
+const root = [...css.matchAll(/^:root(?:, \.now-playing)? \{([^}]*)\}/gm)].map((rule) => rule[1]).join('\n')
 const variable = (name: string) => new RegExp(`${name}:\\s*([^;]+);`).exec(root)?.[1]?.trim()
 
 describe('styles.css matches @lithium/tokens', () => {
