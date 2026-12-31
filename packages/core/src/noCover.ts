@@ -67,6 +67,8 @@ export const COVER_ANIMATIONS = [
   { id: 'queue', label: 'Queue', options: [] },
   /** The seekbar's line, going on to the screen's edge as the sound's spectrum. */
   { id: 'spectrum', label: 'Audio spectrum', options: ['glow'] },
+  /** The covers as ever, over a sea of dots which follows the music (waves.ts). The options are those of what's in the square. */
+  { id: 'waves', label: 'Waves', options: ['react'] },
 ] as const satisfies readonly { id: string; label: string; options: readonly AnimationOption[] }[]
 export type CoverAnimation = (typeof COVER_ANIMATIONS)[number]['id']
 /** The choice kept on a device; the default for none, or one this version doesn't know. */

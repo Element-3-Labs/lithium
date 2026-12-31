@@ -1,4 +1,4 @@
-import { animationHas, createMembrane, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES } from '@lithium/core'
+import { animationHas, createMembrane, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, waveColors } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
 import { AudioLines, ChevronDown, ChevronUp, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
@@ -9,6 +9,7 @@ import { CagedMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player
 import QueueCover from '@/components/player/QueueCover'
 import Scrubber from '@/components/player/Scrubber'
 import SpectrumLine from '@/components/player/SpectrumLine'
+import Waves from '@/components/player/Waves'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -16,6 +17,8 @@ import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { type Art, type CoverChange, coverSlid, keyed, pictureOf, useArrival, useCoverChange } from '@/hooks/useCoverChange'
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
+import { artworkColors } from '@/lib/artworkColors'
+import { canDrawWaves } from '@/lib/canDrawWaves'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
 import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
@@ -80,7 +83,10 @@ export default function NowPlaying(props: NowPlayingProps) {
     if (!open) setFailed((was) => (was.size ? new Set() : was))
   }, [open])
   const onFail = (cover: Picked) => setFailed((was) => (was.has(pictureOf(cover)) ? was : new Set(was).add(pictureOf(cover))))
+  // Kept from when they could be drawn: the covers' own background instead.
+  const [, redraw] = useState(0)
   const animation = coverAnimation.use()
+  const waves = animation === 'waves' && canDrawWaves()
   const glow = coverGlow.use()
   const reactsOn = membrane.use()
   /** Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at all: the mark takes its place, the same from song to song. So does all music when that's the animation chosen. */
@@ -98,11 +104,16 @@ export default function NowPlaying(props: NowPlayingProps) {
   const shows: CoverAnimation = animation === 'spectrum' ? 'spectrum' : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
   const spectrum = shows === 'spectrum'
   const room = useRef<HTMLDivElement>(null)
-  const { moving, arrived } = useArrival(change, art, slide && !showsLyrics && shows !== 'queue' && !spectrum ? ['cover', 'backdrop'] : ['backdrop'])
+  const text = useRef<HTMLDivElement>(null)
+  const slides = slide && !showsLyrics && shows !== 'queue' && !spectrum
+  // The waves are the same from song to song: only the cover has to be there.
+  const { moving, arrived } = useArrival(change, art, [...(slides ? ['cover' as const] : []), ...(waves ? [] : ['backdrop' as const])])
   // The logo's colours, not the page's under the player, nor the album's.
   const logo = usePlayerLogo(server)
+  const playing = (props.remote ? q?.items[props.remote.index] : local?.items[local.index])?.item
+  const colored = artworkColors.use()
   // The spectrum is in its song's colours where the app isn't already (QueuePlayer): on a TV, and for another app's song.
-  const songColors = spectrum && (props.remote || isTv()) ? (props.remote ? q?.items[props.remote.index] : local?.items[local.index])?.item.colors : undefined
+  const songColors = spectrum && (props.remote || isTv()) ? playing?.colors : undefined
   useArtworkTheme(!open ? undefined : !art.poster ? (logo?.colors ?? OWN_COLORS) : songColors, true)
   // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
   const song = props.songKey ?? props.remote?.index
@@ -183,7 +194,7 @@ export default function NowPlaying(props: NowPlayingProps) {
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />
+          {waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} onFail={() => redraw((n) => n + 1)} /> : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
           <div className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
             // The seekbar in the very middle: as much above as below, and the top row out of the way.
             spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
@@ -199,7 +210,7 @@ export default function NowPlaying(props: NowPlayingProps) {
             </div>
             <div className={spectrum ? 'spectrum-grid' : 'grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3'}>
               {!spectrum && square}
-              <div className={spectrum ? 'contents' : 'flex min-w-0 flex-col gap-5 short:gap-3'}>
+              <div ref={text} className={spectrum ? 'contents' : 'flex min-w-0 flex-col gap-5 short:gap-3'}>
                 <div className={spectrum ? 'flex min-h-0 min-w-0 flex-col justify-end gap-4 pb-3 short:gap-2 short:pb-1' : 'contents'}>
                 {spectrum && square}
                 <div data-drag className="min-w-0 touch-none">
@@ -420,7 +431,7 @@ function AnimationMenu({ always }: { /** Shown without hover or focus. */ always
     if (picked) button.current?.focus()
   }, [])
   const chosen = coverAnimation.use()
-  const label = COVER_ANIMATIONS.find((a) => a.id === chosen)!.label
+  const label = COVER_ANIMATIONS.find((a) => a.id === (chosen === 'waves' && !canDrawWaves() ? 'covers' : chosen))!.label
   return (
     <DropdownMenu>
       <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm', always && 'opacity-100')}>
@@ -433,7 +444,7 @@ function AnimationMenu({ always }: { /** Shown without hover or focus. */ always
           setTimeout(() => (picked = false), 200)
           setCoverAnimation(id as CoverAnimation)
         }}>
-          {COVER_ANIMATIONS.map(({ id, label }) => (
+          {COVER_ANIMATIONS.filter(({ id }) => id !== 'waves' || canDrawWaves()).map(({ id, label }) => (
             <DropdownMenuRadioItem key={id} value={id}>
               {label}
             </DropdownMenuRadioItem>

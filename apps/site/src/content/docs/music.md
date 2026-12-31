@@ -110,6 +110,8 @@ Choose **Queue** in the same place to see the queue instead of the cover: the pl
 
 With **Audio spectrum**, the seekbar moves to the middle of the screen and its line runs on to the edge, bending with the music in the song's colour. Turn on **Glow**, at the bottom right, to make it crackle like an electric current. Songs converted while they stream on an iPhone or Apple TV, and music on another device you control, get a slow wave instead: the app can't hear those.
 
+With **Waves**, the cover and the controls stay as they are, and a dark sea of dots replaces the blurred picture behind them, as if you flew over it. Its colours are the album's in front and the opposite ones at the horizon. Every bass drum raises a wave which rolls away, every snare sends a wave of light, and voices and cymbals stir the water. You glide over calm songs and speed over quick ones, and it comes to rest when you pause. Songs your device can't listen to, as with **Audio spectrum**, get a calm sea. It isn't on the Apple TV yet, nor on devices without a graphics card.
+
 To use your own logo there, open the server's **Settings → Server → Player logo** and pick a JPEG, PNG or WebP picture (up to 10 MB). A transparent background looks best. Everyone who plays music from this server sees it; **Use Lithium’s** goes back.
 
 ## The album's colours

@@ -1,8 +1,8 @@
 import { linePoints, type LineWay, newSpectrum, spectrumRests, stepSpectrum } from '@lithium/core'
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import Scrubber from '@/components/player/Scrubber'
+import { useHearing } from '@/hooks/useHearing'
 import { coverGlow } from '@/lib/coverGlow'
-import { hearSpectrum } from '@/lib/membrane'
 
 type Props = {
   position: number
@@ -42,23 +42,7 @@ export default function SpectrumLine({ position, duration, buffered, onSeek, pla
   const wake = useRef(() => {})
   const now = useRef({ playing, glow })
   now.current = { playing, glow }
-  const hearing = useRef<ReturnType<typeof hearSpectrum>>(null)
-
-  useEffect(() => {
-    if (!audio || !playing) return
-    const hear = () => {
-      hearing.current?.stop()
-      hearing.current = hearSpectrum(audio)
-    }
-    hear()
-    // Its address may only be known (HLS or not) once it loads.
-    audio.addEventListener('loadedmetadata', hear)
-    return () => {
-      audio.removeEventListener('loadedmetadata', hear)
-      hearing.current?.stop()
-      hearing.current = null
-    }
-  }, [audio, playing, song])
+  const hearing = useHearing(audio, playing, song)
 
   useEffect(() => {
     const element = canvas.current

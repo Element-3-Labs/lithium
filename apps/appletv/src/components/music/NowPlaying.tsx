@@ -398,7 +398,7 @@ function AnimationButton({ onPress }: { onPress: () => void }) {
 
 function AnimationMenu({ onClose }: { onClose: () => void }) {
   const chosen = coverAnimation.use()
-  return <Menu label="Animation" choices={COVER_ANIMATIONS.map(({ id, label }) => ({ label, icon: id === chosen ? Check : undefined, onSelect: () => (setCoverAnimation(id), onClose()) }))} />
+  return <Menu label="Animation" choices={COVER_ANIMATIONS.filter(({ id }) => id !== 'waves').map(({ id, label }) => ({ label, icon: id === chosen ? Check : undefined, onSelect: () => (setCoverAnimation(id), onClose()) }))} />
 }
 
 /** An option of what's on screen (web OptionSwitch): a pill at its bottom right with its icon and the switch, OK toggles it. */

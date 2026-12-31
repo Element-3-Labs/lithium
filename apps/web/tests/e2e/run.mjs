@@ -383,6 +383,7 @@ const SCRIPTS = {
   'no-cover-player': golden1,
   'queue-cover': golden1,
   'spectrum-player': golden1,
+  'waves-player': golden1,
   'now-playing-membrane': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   offline: golden1,
   'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
