@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const web = join(root, 'apps/web/src/assets/no-cover')
-const tv = join(root, 'apps/appletv/assets/images')
+const web = join(root, 'apps/web/src/visualizers/caged-logo')
+const tv = join(root, 'apps/appletv/src/visualizers/caged-logo')
 mkdirSync(web, { recursive: true })
 
 const [W, H] = [480, 300]
@@ -44,7 +44,7 @@ function picture(name, pixel) {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) raw.set(pixel(x, y).map(Math.round), (y * W + x) * 4)
   const file = join(web, `${name}.webp`)
   execFileSync('magick', ['-size', `${W}x${H}`, '-depth', '8', 'rgba:-', '-virtual-pixel', 'edge', '-blur', '0x16', '-quality', '100', file], { input: raw })
-  copyFileSync(file, join(tv, `no-cover-${name}.webp`))
+  copyFileSync(file, join(tv, `${name}.webp`))
 }
 const body = smoke(11)
 picture('smoke', (x, y) => [255, 255, 255, 255 * step(0.2, 0.9, body(x, y))])
@@ -58,10 +58,10 @@ for (let i = 0; i < 256 * 256; i++) {
   const r = Math.min(1, Math.hypot((i % 256) - 127.5, Math.floor(i / 256) - 127.5) / 127.5) ** 2
   glow.set([255, 255, 255, Math.round(204 * Math.exp(-1.6 * r) * (1 - r) ** 2)], i * 4)
 }
-execFileSync('magick', ['-size', '256x256', '-depth', '8', 'rgba:-', '-quality', '100', join(tv, 'no-cover-glow.webp')], { input: glow })
+execFileSync('magick', ['-size', '256x256', '-depth', '8', 'rgba:-', '-quality', '100', join(tv, 'glow.webp')], { input: glow })
 
-const mark = join(web, 'mark.webp')
+const mark = join(root, 'apps/web/src/assets/no-cover/mark.webp')
 const source = join(root, 'apps/desktop/src-tauri/icons/Icon.icon/Assets/mark.png')
 const box = execFileSync('magick', [source, '-alpha', 'extract', '-threshold', '50%', '-format', '%@', 'info:'], { encoding: 'utf8' })
 execFileSync('magick', [source, '-crop', box, '+repage', '-resize', '480x480', '-quality', '88', mark])
-copyFileSync(mark, join(tv, 'no-cover-mark.webp'))
+copyFileSync(mark, join(root, 'apps/appletv/assets/images/no-cover-mark.webp'))

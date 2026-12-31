@@ -1,0 +1,24 @@
+/* The smoke behind music without a cover, full screen (CagedLogo.tsx, which moves the mark over it). Transforms and opacity only; still under reduced motion. */
+/* Larger than the window on each side by more than they slide: an edge never shows. */
+.smoke { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--smoke-ground); }
+.smoke-body, .smoke-light { position: absolute; inset: -25%; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+.smoke-body { background: var(--smoke-body); animation: smoke-body 47s ease-in-out infinite alternate; }
+.smoke-light { background: var(--smoke-light); animation: smoke-light 31s ease-in-out infinite alternate; }
+/* Its middle on the point touched (left and top, set at each hit). Light adds up: it glows over the smoke, and where two meet (`screen` where a browser can't). */
+.smoke-flash { mix-blend-mode: screen; mix-blend-mode: plus-lighter; position: absolute; width: 100vmax; height: 100vmax; margin: -50vmax 0 0 -50vmax; opacity: 0; background: var(--smoke-light); -webkit-mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.800) 0%, rgb(0 0 0 / 0.772) 10%, rgb(0 0 0 / 0.692) 20%, rgb(0 0 0 / 0.574) 30%, rgb(0 0 0 / 0.437) 40%, rgb(0 0 0 / 0.302) 50%, rgb(0 0 0 / 0.184) 60%, rgb(0 0 0 / 0.095) 70%, rgb(0 0 0 / 0.037) 80%, rgb(0 0 0 / 0.008) 90%, transparent); mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.800) 0%, rgb(0 0 0 / 0.772) 10%, rgb(0 0 0 / 0.692) 20%, rgb(0 0 0 / 0.574) 30%, rgb(0 0 0 / 0.437) 40%, rgb(0 0 0 / 0.302) 50%, rgb(0 0 0 / 0.184) 60%, rgb(0 0 0 / 0.095) 70%, rgb(0 0 0 / 0.037) 80%, rgb(0 0 0 / 0.008) 90%, transparent); }
+.smoke-grain { position: absolute; inset: 0; --grain: 0.035; mix-blend-mode: normal; mask-image: none; }
+@keyframes smoke-body { from { transform: translate(-9%, 7%) scale(1.05); } to { transform: translate(9%, -7%) scale(1.2); } }
+@keyframes smoke-light { from { transform: translate(11%, 9%) scale(1.15); } to { transform: translate(-11%, -9%) scale(1); } }
+.smoke-in { animation: smoke-fade 500ms ease; }
+.smoke-out { opacity: 0; animation: smoke-fade 500ms ease reverse; }
+@keyframes smoke-fade { from { opacity: 0; } to { opacity: 1; } }
+/* The caged logo's motion blur (CagedLogo.tsx): copies along its way, each a fourteenth of it, added up, over a little of the logo itself: it stays readable. Without `plus-lighter`, none. */
+.mark-trail { display: none; }
+@supports (mix-blend-mode: plus-lighter) {
+  .mark-trail { position: absolute; inset: 0; display: block; isolation: isolate; visibility: hidden; }
+  .mark-trail > i { position: absolute; inset: 0; opacity: calc(1 / 14); mix-blend-mode: plus-lighter; background: 0 0 / 100% 100% no-repeat; }
+  [data-quick] > .mark-trail { visibility: visible; }
+  [data-quick] > img { opacity: 0.4; }
+}
+/* Paused with the song (`!important`: over each one's `animation`). */
+[data-smoke='still'] > * { animation-play-state: paused !important; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { animationHas, coverAnimationOf, DRIFT, driftAt, driftStart, hasCover, LITHIUM_MARK, markSize, smokeColors } from '../src/noCover'
+import { DRIFT, driftAt, driftStart, hasCover, LITHIUM_MARK, markSize, smokeColors } from '../src/noCover'
 
 describe('hasCover', () => {
   it('is false without a picture, or with the one the server draws', () => {
@@ -52,26 +52,5 @@ describe('smokeColors', () => {
   })
   it('dims the light of a white logo, for the text over it', () => {
     expect(smokeColors({ background: '#242424', accent: '#ffffff' }).light).toBe('#9e9e9e')
-  })
-})
-
-describe('coverAnimationOf', () => {
-  it('keeps a known choice, else the covers', () => {
-    expect(coverAnimationOf('dvd')).toBe('dvd')
-    expect(coverAnimationOf('queue')).toBe('queue')
-    expect(coverAnimationOf('spectrum')).toBe('spectrum')
-    expect(coverAnimationOf(null)).toBe('covers')
-    expect(coverAnimationOf('from-a-later-version')).toBe('covers')
-  })
-})
-
-describe('animationHas', () => {
-  it('gives each animation its own options', () => {
-    expect(animationHas('covers', 'react')).toBe(true)
-    expect(animationHas('dvd', 'react')).toBe(true)
-    expect(animationHas('queue', 'react')).toBe(false)
-    expect(animationHas('spectrum', 'react')).toBe(false)
-    expect(animationHas('spectrum', 'glow')).toBe(true)
-    expect(animationHas('vinyl', 'react')).toBe(false)
   })
 })

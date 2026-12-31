@@ -1,0 +1,14 @@
+/*
+ * "Vinyl" (Vinyl.tsx): a record centred on the cover (`--x`, `--y`), whose label is `--r` in radius, larger than the
+ * screen. The lights are small layers enlarged (`--reach`), under the grooves: a large one that turns is too much for a TV.
+ */
+@property --vinyl-light { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
+.vinyl { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #08080a; transition: --vinyl-light 500ms ease; }
+/* The pictures: scripts/vinyl.mjs. The light stays where the lamp puts it, and the wear turns over it. */
+.vinyl-light, .vinyl-wear { position: absolute; top: calc(var(--y, 50%) - var(--size, 200vmax) / 2); left: calc(var(--x, 50%) - var(--size, 200vmax) / 2); width: var(--size, 200vmax); height: var(--size, 200vmax); max-width: none; }
+.vinyl-light { opacity: 0.4; background: var(--vinyl-light); -webkit-mask: url('./light.webp') 0 0 / 100% 100%; mask: url('./light.webp') 0 0 / 100% 100%; }
+/* The smooth ring around the label, with the few turns of the groove which end the side. */
+.vinyl-label { position: absolute; inset: 0; border-radius: 9999px; background: #1b1c20; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7); }
+/* The hole, and the turntable's steel pin through it, a picture (scripts/vinyl.mjs). It doesn't turn: neither does the light on it. */
+.vinyl-label::after { content: ''; position: absolute; inset: 47.2%; border-radius: 9999px; background: url('./pin.webp') 0 0 / 100% 100%; box-shadow: 0 0 1px rgb(0 0 0 / 0.6), -2px 3px 5px rgb(0 0 0 / 0.4); }
+@media (prefers-reduced-motion: reduce) { .vinyl { transition: none; } }

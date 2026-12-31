@@ -13,12 +13,12 @@ import { fileURLToPath } from 'node:url'
 import { VINYL_EXTENT, VINYL_GAPS, VINYL_START } from '../packages/core/src/vinylGaps.ts'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const web = join(root, 'apps/web/src/assets/vinyl')
+const web = join(root, 'apps/web/src/visualizers/vinyl')
 mkdirSync(web, { recursive: true })
 function save(name, size, pixels, quality) {
   const file = join(web, `${name}.webp`)
   execFileSync('magick', ['-size', `${size}x${size}`, '-depth', '8', 'rgba:-', '-quality', String(quality), '-define', `webp:alpha-quality=${quality}`, '-define', 'webp:method=6', file], { input: pixels })
-  copyFileSync(file, join(root, 'apps/appletv/assets/images', `vinyl-${name}.webp`))
+  copyFileSync(file, join(root, 'apps/appletv/src/visualizers/vinyl', `${name}.webp`))
 }
 
 const clamp = (v) => Math.min(1, Math.max(0, v))

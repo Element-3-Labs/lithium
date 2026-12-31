@@ -184,7 +184,7 @@ const seen = [await sky()]
 /** The colour the player has just before and after each picture (from red, green and blue), and that of its words' edge, its buttons, its bar. */
 const worn = () => player.evaluate((el) => {
   const of = (at) => getComputedStyle(el.querySelector(at))
-  return { drive: getComputedStyle(el).getPropertyValue('--drive').match(/[\d.]+/g).slice(0, 3).map(Number), edges: [of('.drive-title').webkitTextStrokeColor, of('.drive-times').webkitTextStrokeColor, of('[data-np="previous"]').backgroundColor, of('[data-np="play"]').borderTopColor, of('[data-rail]').boxShadow.match(/^\w+\([^)]*\)/)[0]], late: [...el.querySelectorAll('*')].filter((each) => getComputedStyle(each).getPropertyValue('--drive') !== getComputedStyle(el).getPropertyValue('--drive')).map((each) => `${each.tagName} ${each.dataset.np ?? ''}`) }
+  return { drive: getComputedStyle(el).getPropertyValue('--drive').match(/[\d.]+/g).slice(0, 3).map(Number), edges: [of('.drive-title').webkitTextStrokeColor, of('[data-part~="times"]').webkitTextStrokeColor, of('[data-np="previous"]').backgroundColor, of('[data-np="play"]').borderTopColor, of('[data-rail]').boxShadow.match(/^\w+\([^)]*\)/)[0]], late: [...el.querySelectorAll('*')].filter((each) => getComputedStyle(each).getPropertyValue('--drive') !== getComputedStyle(el).getPropertyValue('--drive')).map((each) => `${each.tagName} ${each.dataset.np ?? ''}`) }
 })
 const wore = [[await worn(), await worn()]]
 for (const until = Date.now() + 6000; Date.now() < until; ) {

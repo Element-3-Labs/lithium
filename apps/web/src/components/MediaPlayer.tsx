@@ -13,7 +13,6 @@ import Controls from '@/components/player/Controls'
 import MusicBar, { type MusicBarProps } from '@/components/player/MusicBar'
 import NowPlaying, { type NowPlayingProps } from '@/components/player/NowPlaying'
 import { openNowPlaying } from '@/lib/nowPlaying'
-import { membrane } from '@/lib/membrane'
 import { sleepGain, sleepTimer } from '@/lib/sleepTimer'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
@@ -50,6 +49,8 @@ import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, e
 import { fadeIn, fadeOut, fadeOutVideo } from '@/lib/fader'
 import { slowDown, slowing, speedUp } from '@/lib/turntable'
 import { versionLabel } from '@/lib/sources'
+import { REACT } from '@/visualizers/covers/manifest'
+import { optionOf } from '@/visualizers/options'
 import { claimNextUp, fromStart, heldWhole, keepPlayed, peekNextUp, wholeConverted, wholeSong } from '@/lib/nextUp'
 import { appleMobile } from '@/lib/capabilities'
 import { useSubtitleTiming } from '@/lib/subtitleTiming'
@@ -633,7 +634,7 @@ export default function MediaPlayer(props: Props) {
         const id = current.session_id
         void wholeSong(url).then((blob) => blob && sessionRef.current?.session_id === id && (whole.current = { session: id, url: blob }))
       }
-    } else if (preferNativeHls(element) && (appleMobile || (!attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain && !membrane.get()))) {
+    } else if (preferNativeHls(element) && (appleMobile || (!attached(element) && !equalizers.get()[server ?? '']?.enabled && !props.gain && !optionOf(REACT).get()))) {
       // (With the equalizer on, a leveling gain or the cover listening to the bass, hls.js: Safari's own HLS gives Web Audio silence.)
       engine.current = 'native-hls'
       // The iPhone app: a video through its read-ahead cache (AVPlayer alone loads a minute ahead).

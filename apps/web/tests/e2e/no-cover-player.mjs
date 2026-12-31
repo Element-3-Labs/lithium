@@ -104,6 +104,7 @@ await page.waitForFunction((was) => {
   return Math.abs(mark - window.was_) > 10 && was !== undefined
 }, 0)
 await page.screenshot({ path: join(out, 'no-cover.png') })
+check((await page.locator('[data-membrane].will-change-transform').count()) === 0, 'the covers’ own reaction to the bass moves the logo too')
 await player.getByRole('button', { name: /^Pause/ }).first().click()
 await cover.locator('[data-no-cover="still"]').waitFor()
 

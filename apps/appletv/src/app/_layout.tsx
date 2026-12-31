@@ -13,8 +13,6 @@ import { loadAgentControl } from '@/lib/agentControl'
 import { menuTaken } from '@/lib/menuKey'
 import { loadFloatingUi } from '@/lib/floatingUi'
 import { loadCoverAnimation } from '@/lib/coverAnimation'
-import { loadCoverGlow } from '@/lib/coverGlow'
-import { loadMembrane } from '@/lib/membrane'
 import { startReadAhead } from '@/lib/readAhead'
 import { loadMinRating } from '@/lib/minRating'
 import { loadGroupChoices } from '@/lib/settingsGroups'
@@ -32,6 +30,7 @@ import { motion } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { colors } from '@/theme'
 import { VideoFadeLayer } from '@/lib/videoFade'
+import { loadVisualizerOptions } from '@/visualizers/registry'
 
 /**
  * Bare pages (connect, sign-in, profiles) and the player stand alone, as on the web (layout 'bare');
@@ -42,9 +41,8 @@ export default function Layout() {
     void loadNavSound()
     void loadFloatingUi()
     void loadMinRating()
-    void loadMembrane()
     void loadCoverAnimation()
-    void loadCoverGlow()
+    loadVisualizerOptions()
     void startReadAhead()
     void loadGroupChoices()
     void loadAssistantButton()

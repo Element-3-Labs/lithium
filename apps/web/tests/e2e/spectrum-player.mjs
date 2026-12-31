@@ -266,7 +266,7 @@ async function screens() {
     check(title.y >= close.y + close.height - 1 && title.y + title.height <= bar.y + 1, 'the title is over the bar or the top row')
     check(play.y >= bar.y + bar.height, 'the controls are over the bar')
     if (phone) {
-      const room = await app.player.locator('.spectrum-room').boundingBox()
+      const room = await app.player.locator('.middle-room').boundingBox()
       check(room.y + room.height <= title.y, 'the line’s room is over the title')
       const last = await app.player.locator('[data-np="details"]').boundingBox()
       check(options.viewport.height - last.y - last.height < 40, 'the controls aren’t at the bottom')

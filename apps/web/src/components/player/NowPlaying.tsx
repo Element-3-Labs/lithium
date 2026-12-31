@@ -1,17 +1,11 @@
-import { animationHas, createMembrane, driveColors, formatDuration, COVER_ANIMATIONS, type CoverAnimation, hasCover, SLEEP_MINUTES, twoLines, vinylLight, waveColors } from '@lithium/core'
+import { formatDuration, hasCover, SLEEP_MINUTES } from '@lithium/core'
 import { useTrackpadSwipe } from '@/hooks/useTrackpad'
-import { AudioLines, ChevronDown, ChevronUp, Eye, EyeOff, Info, type LucideIcon, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square, Zap } from 'lucide-react'
+import { ChevronDown, ChevronUp, Eye, EyeOff, Info, MicVocal, Moon, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
-import { type CSSProperties, Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type ComponentType, Fragment, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
 import LyricsPanel, { lyricsNote, useLyrics } from '@/components/player/LyricsPanel'
-import { CagedMark, OWN_COLORS, Smoke, usePlayerLogo } from '@/components/player/NoCover'
-import NightDrive from '@/components/player/NightDrive'
-import QueueCover from '@/components/player/QueueCover'
 import Scrubber from '@/components/player/Scrubber'
-import SpectrumLine from '@/components/player/SpectrumLine'
-import Vinyl, { VinylLabel } from '@/components/player/Vinyl'
-import Waves from '@/components/player/Waves'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -20,21 +14,24 @@ import { type Art, type CoverChange, coverSlid, keyed, pictureOf, useArrival, us
 import { goesThrough, LOCK, resist, settle } from '@/hooks/useSwipe'
 import { ServerImg } from '@/lib/image'
 import { artworkColors } from '@/lib/artworkColors'
-import { canDraw3d } from '@/lib/canDraw3d'
-import { canDrawWaves } from '@/lib/canDrawWaves'
 import { coverAnimation, setCoverAnimation } from '@/lib/coverAnimation'
-import { coverGlow, setCoverGlow } from '@/lib/coverGlow'
 import { createLongPress, swallowHeldKey } from '@/lib/longPress'
 import { createStore } from '@/lib/store'
-import { canHearBass, hearBass, logoReacts, membrane, setLogoReacts, setMembrane } from '@/lib/membrane'
+import { canHearBass } from '@/lib/membrane'
 import { Link } from '@/lib/nav'
 import { closeNowPlaying, leaveNowPlaying, nowPlaying, openedAt } from '@/lib/nowPlaying'
-import { onRecord } from '@/lib/turntable'
+import { OWN_COLORS, useLogo } from '@/lib/playerLogo'
 import { isTv } from '@/lib/tv'
 import { type Entry, entryPoster, jump, nextIndex, previousIndex, type Queue, queue, queuePanel } from '@/lib/queue'
 import { controlling } from '@/lib/controlling'
 import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
 import { cn } from '@/lib/utils'
+import { optionOf } from '@/visualizers/options'
+import { BASE, giveUp, MISSING, useView, viewOf, visualizerOf, visualizers } from '@/visualizers/registry'
+import type { CoverProps, Option, Song, Stage } from '@/visualizers/sdk'
+
+/** Behind a song without a cover. */
+const Smoke = viewOf(MISSING.id)!.Backdrop!
 
 /** Which control had focus when the player went (a preview between two songs), to give it back. */
 let lastFocus: string | undefined
@@ -51,7 +48,8 @@ type Picked = Pick<Art, 'server' | 'poster'>
  * The playing song full screen (Plexamp-style): its cover large, its names, the timeline and every
  * control, over its album's colours. Opened from the music bar; Escape, Back, a swipe down, Down held
  * or the chevron put it away. Drags follow the finger: down (from the top row, the cover or the title)
- * closes, sideways on the cover skips, up opens the queue.
+ * closes, sideways on the cover skips, up opens the queue. What shows in the cover's place and behind
+ * it all is a visualizer's (`visualizers/`), none of which is known here by name.
  */
 export type NowPlayingProps = MusicBarProps & {
     /** The song's facts (format, genres, equalizer). */ details?: ReactNode
@@ -60,9 +58,6 @@ export type NowPlayingProps = MusicBarProps & {
     /** The song's element, for its cover to move with the bass: music played here only. */ audio?: HTMLMediaElement | null
     /** The queue as this song plays in it. One player stays for them all. */ queue?: Queue
 }
-
-/** Whether this device can show an animation: two need a graphics card. */
-const canDraw = (id: CoverAnimation) => (id === 'drive' ? canDraw3d() : id === 'waves' ? canDrawWaves() : true)
 
 export default function NowPlaying(props: NowPlayingProps) {
   // Only the player of what plays now: this app's, or the controlled app's (both are drawn).
@@ -103,15 +98,13 @@ export default function NowPlaying(props: NowPlayingProps) {
   const onFail = (cover: Picked) => setFailed((was) => (was.has(pictureOf(cover)) ? was : new Set(was).add(pictureOf(cover))))
   // Kept from when it could be drawn: the covers instead.
   const [, redraw] = useState(0)
-  const kept = coverAnimation.use()
-  const animation = canDraw(kept) ? kept : 'covers'
-  const waves = animation === 'waves'
-  const glow = coverGlow.use()
-  const coverReacts = membrane.use()
-  const markReacts = logoReacts.use()
-  const hides = hidden.use()
-  /** Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at all: the mark takes its place, the same from song to song. So does all music when that's the animation chosen. */
-  const own = <T extends Picked>(cover: T): T => (animation !== 'dvd' && hasCover(cover.poster) && !failed.has(pictureOf(cover)) ? cover : { ...cover, poster: null })
+  const chosen = visualizerOf(coverAnimation.use())
+  const loaded = useView(chosen)
+  // While it loads, the covers.
+  const [manifest, view] = loaded ? [chosen, loaded] : [BASE, viewOf(BASE.id)!]
+  const alone = hidden.use()
+  /** Music without a cover (none, one drawn by the server, or one that can't be had) has no poster at all: the mark takes its place, the same from song to song. So does all music when what shows ignores covers. */
+  const own = <T extends Picked>(cover: T): T => (!view.ignoresCovers && hasCover(cover.poster) && !failed.has(pictureOf(cover)) ? cover : { ...cover, poster: null })
   const coverAt = (index: number | null): Picked => (q && index != null && q.items[index] ? own({ server: q.items[index].server, poster: entryPoster(q.items[index]) }) : {})
   // The other app says only where it is in its queue: the covers either side are its neighbours.
   const previousAt = props.remote ? props.remote.index - 1 : local && previousIndex(local)
@@ -121,31 +114,25 @@ export default function NowPlaying(props: NowPlayingProps) {
   // Dragged there, the new cover is already in the middle.
   const slide = change && !change.slid ? change : null
   const showsLyrics = panel === 'lyrics' && props.itemId != null
-  /** What the square shows: another app's queue not known yet has its cover. */
-  const shows: CoverAnimation = animation === 'spectrum' || animation === 'drive' || animation === 'vinyl' ? animation : animation === 'queue' && q?.items.length ? 'queue' : art.poster ? 'covers' : 'dvd'
-  const spectrum = shows === 'spectrum'
-  const drive = shows === 'drive'
-  const vinyl = shows === 'vinyl'
-  // The song slows down and gathers speed with the record.
-  const record = open && vinyl ? props.audio : null
-  useEffect(() => (record ? onRecord(record) : undefined), [record])
-  /** Behind the whole player: it can be looked at alone. An error always shows. */
-  const scene = drive || waves
-  const bare = scene && hides && !props.error
-  const lines = drive ? twoLines(title) : null
+  /** Another app's queue not known yet has its cover. */
+  const Queue = q?.items.length ? view.Queue : undefined
+  /** Which one draws the square, and has its options there: a song without a cover has the logo. */
+  const front = view.Cover || view.empty || Queue ? manifest : art.poster ? BASE : MISSING
+  const middle = view.layout === 'middle'
+  /** The scene can be looked at alone. An error always shows. */
+  const bare = !!view.hides && alone && !props.error
   const room = useRef<HTMLDivElement>(null)
   const text = useRef<HTMLDivElement>(null)
-  const slides = slide && !showsLyrics && shows !== 'queue' && !spectrum && !drive
-  // The waves and the record are the same from song to song: only the cover has to be there.
-  const { moving, arrived } = useArrival(change, art, [...(slides ? ['cover' as const] : []), ...(waves || vinyl ? [] : ['backdrop' as const])])
+  const slides = slide && !showsLyrics && !Queue && !view.empty
+  // A scene is the same from song to song: only the cover has to be there.
+  const { moving, arrived } = useArrival(change, art, [...(slides ? ['cover' as const] : []), ...(view.Scene ? [] : ['backdrop' as const])])
   // The logo's colours, not the page's under the player, nor the album's.
-  const logo = usePlayerLogo(server)
+  const logo = useLogo(server)
   const playing = (props.remote ? q?.items[props.remote.index] : local?.items[local.index])?.item
-  // The spectrum and the road are in their song's colours where the app isn't already (QueuePlayer): on a TV, and for another app's song.
-  const songColors = (spectrum || drive) && (props.remote || isTv()) ? playing?.colors : undefined
+  // Some are in their song's colours where the app isn't already (QueuePlayer): on a TV, and for another app's song.
+  const songColors = view.tinted && (props.remote || isTv()) ? playing?.colors : undefined
   const colored = artworkColors.use()
-  const driving = driveColors(colored && art.poster ? playing?.colors : null)
-  useArtworkTheme(!open ? undefined : !art.poster ? ((!drive && logo?.colors) || OWN_COLORS) : songColors, true)
+  useArtworkTheme(!open ? undefined : !art.poster ? ((!(view.Scene && view.empty) && logo?.colors) || OWN_COLORS) : songColors, true)
   // A new song: the strip a drag moved is back in the middle, as its covers take their new places.
   const song = props.songKey ?? props.remote?.index
   const glide = song == null ? undefined : { place: props.away ? 'away-full' : 'full', song }
@@ -155,9 +142,11 @@ export default function NowPlaying(props: NowPlayingProps) {
     element.style.transition = element.style.transform = ''
     delete element.dataset.sliding
   }, [song])
-  // The options are those of the animation on screen: the logo in a missing cover's place has the logo's.
-  const reacts = animationHas(shows, 'react') && !!props.audio && canHearBass(props.audio)
-  const heard = reacts ? props.audio! : null
+  const heard = props.audio && canHearBass(props.audio) ? props.audio : null
+  const options = (front.options ?? []).filter((option) => !option.needsSound || heard)
+  const told: Song = { key: song, title, server, poster: art.poster ?? null, colors: (colored && art.poster && playing?.colors) || null }
+  const stage: Stage = { song: told, playing: open && !paused, position, sound: props.audio }
+  const Frame = view.Frame ?? viewOf(BASE.id)!.Frame!
   const covers = keyed([
     { ...art, role: 'now' as const },
     ...(slide ? [{ ...slide.from, role: 'from' as const }] : []),
@@ -168,11 +157,11 @@ export default function NowPlaying(props: NowPlayingProps) {
   useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
 
   // Smaller on a small phone: all of the player fits over the button that hides it.
-  const squared = cn(SQUARE, scene && 'max-md:portrait:max-w-[min(100%,28rem,48dvh,max(12rem,calc(100dvh-31.5rem)))]')
+  const squared = cn(SQUARE, view.hides && 'max-md:portrait:max-w-[min(100%,28rem,48dvh,max(12rem,calc(100dvh-31.5rem)))]')
   const square = showsLyrics ? (
     // The lyrics take the cover's place while open, and its square: nothing around them moves.
-    <div ref={drive || vinyl ? room : undefined} data-lyrics className={cn(spectrum ? 'spectrum-room' : squared, !drive && 'rounded-xl bg-surface/70 backdrop-blur')}>
-      <div className={cn('absolute inset-3', drive && 'drive-lyrics')}>
+    <div ref={room} data-lyrics className={cn(middle ? 'middle-room' : squared, 'rounded-xl bg-surface/70 backdrop-blur')}>
+      <div data-part="lyrics" className="absolute inset-3">
         {lyrics ? (
           <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
         ) : (
@@ -182,38 +171,26 @@ export default function NowPlaying(props: NowPlayingProps) {
         )}
       </div>
     </div>
-  ) : spectrum ? (
-    // Nothing in it: the seekbar's line passes there. A sideways swipe still skips.
-    <div ref={room} data-drag="cover" className="spectrum-room group/cover touch-none">
-      <div ref={strip} className="absolute inset-0" />
-      <AnimationMenu />
-      <OptionSwitch name="glow" label="Glow" icon={Zap} on={glow} onChange={setCoverGlow} />
-    </div>
-  ) : drive ? (
-    // Nothing in it: the road goes away there, behind everything. A sideways swipe still skips.
-    <div ref={room} data-drag="cover" className={cn(squared, 'group/cover touch-none')}>
-      <div ref={strip} className="absolute inset-0" />
-      <AnimationMenu />
-    </div>
-  ) : shows === 'queue' ? (
+  ) : Queue ? (
     // No drags here: a finger scrolls the list. The choice has its own strip, clear of the songs.
-    <div className={cn(squared, 'flex flex-col overflow-hidden rounded-xl bg-surface/70 p-2 pb-14 backdrop-blur')}>
-      <QueueCover items={q!.items} index={q!.index} paused={paused} loading={props.loading && !props.error} onToggle={props.onToggle} onPlay={props.remote?.onJump ?? jump} />
+    <div ref={room} className={cn(squared, 'flex flex-col overflow-hidden rounded-xl bg-surface/70 p-2 pb-14 backdrop-blur')}>
+      <Queue items={q!.items} index={q!.index} paused={paused} loading={props.loading && !props.error} onToggle={props.onToggle} onPlay={props.remote?.onJump ?? jump} />
       <AnimationMenu always />
     </div>
   ) : (
-    <div ref={vinyl ? room : undefined} data-drag="cover" className={cn(squared, 'group/cover touch-none')}>
+    // A sideways swipe skips, also where nothing is in it.
+    <div ref={room} data-drag="cover" className={cn(middle ? 'middle-room' : squared, 'group/cover touch-none')}>
       <div ref={strip} className="group/strip absolute inset-0">
-        <Membrane audio={art.poster ? heard : null} playing={!paused}>
-          {covers.map(({ key, role, ...cover }) => (
-            <Cover key={key} role={role} server={cover.server} poster={cover.poster} vinyl={vinyl ? { playing: open && role === 'now' && !paused } : undefined} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)}>
-              {!cover.poster && !vinyl && <CagedMark start={title} server={cover.server} playing={role === 'now' && !paused} position={role === 'now' ? position : 0} audio={role === 'now' ? heard : null} onReady={role === 'now' ? () => arrived('cover') : undefined} />}
-            </Cover>
-          ))}
-        </Membrane>
+        {!view.empty && (
+          <Frame sound={viewOf(front.id)?.Frame ? heard : null} playing={!paused}>
+            {covers.map(({ key, role, ...cover }) => (
+              <Cover key={key} role={role} by={view.Cover ?? (cover.poster ? undefined : viewOf(MISSING.id)!.Cover)} stage={{ ...stage, playing: !paused, sound: heard }} cover={cover} onReady={role === 'now' ? () => arrived('cover') : undefined} onFail={() => onFail(cover)} className={placeOf(role, slide, moving)} />
+            ))}
+          </Frame>
+        )}
       </div>
       <AnimationMenu />
-      {reacts && <OptionSwitch name="membrane" label="React to the music" icon={AudioLines} on={shows === 'dvd' ? markReacts : coverReacts} onChange={shows === 'dvd' ? setLogoReacts : setMembrane} />}
+      {options.map((option) => <OptionSwitch key={option.key} option={option} />)}
     </div>
   )
 
@@ -229,9 +206,9 @@ export default function NowPlaying(props: NowPlayingProps) {
           onKeyDownCapture={stir}
           data-tapped={tapped || undefined}
           aria-describedby={undefined}
-          style={drive ? ({ '--drive': driving.neon } as CSSProperties) : undefined}
+          style={view.style?.(told)}
           className={cn('now-playing fixed inset-0 z-50 overflow-x-hidden overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]',
-            props.remote && 'border-t-2 border-t-primary', drive && 'drive-player', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
+            props.remote && 'border-t-2 border-t-primary', view.className, !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const target = event.currentTarget as HTMLElement
@@ -240,17 +217,15 @@ export default function NowPlaying(props: NowPlayingProps) {
           }}
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
-          {drive ? <NightDrive title={title} song={song} colors={driving} playing={open && !paused} audio={props.audio} room={room} taken={showsLyrics} onFail={() => redraw((n) => n + 1)} />
-            : waves ? <Waves colors={waveColors(colored && art.poster ? playing?.colors : null)} playing={open && !paused} audio={props.audio} song={song} text={text} bare={bare} onFail={() => redraw((n) => n + 1)} />
-              : vinyl ? <Vinyl light={vinylLight(!art.poster ? logo?.colors : colored ? playing?.colors : null)} playing={open && !paused} room={room} taken={showsLyrics} />
-                : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
+          {view.Scene ? <view.Scene {...stage} room={room} text={text} taken={showsLyrics} bare={bare} onFail={() => (giveUp(manifest.id), redraw((n) => n + 1))} />
+            : <Backdrop art={art} change={change} moving={moving} onReady={() => arrived('backdrop')} near={[coverAt(nextAt), coverAt(previousAt)]} onFail={onFail} playing={!paused} />}
           <div inert={bare} className={cn('relative mx-auto flex min-h-full max-w-6xl flex-col transition-opacity duration-300 motion-reduce:transition-none px-[max(1.25rem,env(safe-area-inset-left),env(safe-area-inset-right))] sm:px-[max(2rem,env(safe-area-inset-left),env(safe-area-inset-right))]',
             // The seekbar in the very middle: as much above as below, and the top row out of the way.
-            spectrum ? 'spectrum-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+            middle ? 'middle-page' : 'pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] mac-app:pt-10 short:pb-[max(0.75rem,env(safe-area-inset-bottom))]',
             // Room for the button at the screen's corner, where the controls come down to it.
-            scene && 'max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))]', bare && 'opacity-0')}>
+            view.hides && 'max-md:pb-[calc(4.5rem+env(safe-area-inset-bottom))]', bare && 'opacity-0')}>
             {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
-            <div data-tauri-drag-region data-drag className={cn('flex touch-none items-center justify-between gap-2', spectrum && 'spectrum-top', drive && 'drive-controls drive-names')}>
+            <div data-tauri-drag-region data-drag data-part="controls names" className={cn('flex touch-none items-center justify-between gap-2', middle && 'middle-top')}>
               <Button variant="ghost" size="icon" aria-label="Close the player" title="Close the player (the music goes on)" data-np="close" onClick={closeNowPlaying}>
                 <ChevronDown className="size-6" />
               </Button>
@@ -259,13 +234,13 @@ export default function NowPlaying(props: NowPlayingProps) {
                 <Square className="size-3.5 fill-current" aria-hidden /> Stop
               </Button>
             </div>
-            <div className={spectrum ? 'spectrum-grid' : 'grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3'}>
-              {!spectrum && square}
-              <div ref={text} className={spectrum ? 'contents' : cn('flex min-w-0 flex-col gap-5 short:gap-3', drive && 'drive-block')} data-nav-turned={drive || undefined}>
-                <div className={spectrum ? 'flex min-h-0 min-w-0 flex-col justify-end gap-4 pb-3 short:gap-2 short:pb-1' : 'contents'}>
-                {spectrum && square}
-                <div data-drag className={cn('min-w-0 touch-none', drive && 'drive-names')}>
-                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{drive ? <span className="drive-title" data-two={lines ? '' : undefined}>{lines ? <>{lines[0]} <br />{lines[1]}</> : title}</span> : title}</DialogPrimitive.Title>
+            <div className={middle ? 'middle-grid' : 'grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12 short:grid-cols-2 short:py-3'}>
+              {!middle && square}
+              <div ref={text} data-part="block" className={middle ? 'contents' : 'flex min-w-0 flex-col gap-5 short:gap-3'} data-nav-turned={view.turned || undefined}>
+                <div className={middle ? 'flex min-h-0 min-w-0 flex-col justify-end gap-4 pb-3 short:gap-2 short:pb-1' : 'contents'}>
+                {middle && square}
+                <div data-drag data-part="names" className="min-w-0 touch-none">
+                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl short:text-xl">{view.Title ? <view.Title title={title} /> : title}</DialogPrimitive.Title>
                   {props.links?.length ? (
                     <p className="mt-1 text-lg text-muted-foreground short:text-base">
                       {props.links.map((part, index) => (
@@ -289,20 +264,20 @@ export default function NowPlaying(props: NowPlayingProps) {
                   </p>
                 ) : (
                   // Taller than it looks, for fingers.
-                  <div className={cn('flex flex-col gap-1 text-sm text-muted-foreground tabular-nums', spectrum ? 'relative' : 'py-2')}>
-                    {spectrum ? (
-                      <SpectrumLine position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} playing={open && !paused} audio={props.audio} song={song} glide={glide} room={room} taken={showsLyrics} />
+                  <div className={cn('flex flex-col gap-1 text-sm text-muted-foreground tabular-nums', middle ? 'relative' : 'py-2')}>
+                    {view.Seekbar ? (
+                      <view.Seekbar {...stage} duration={duration} buffered={props.buffered} onSeek={props.onSeek} glide={glide} room={room} taken={showsLyrics} />
                     ) : (
                       <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} glide={glide} />
                     )}
-                    <div className={cn('flex justify-between', spectrum && 'absolute inset-x-0 top-full', drive && 'drive-names drive-times')}>
+                    <div data-part="names times" className={cn('flex justify-between', middle && 'absolute inset-x-0 top-full')}>
                       <span>{formatDuration(position)}</span>
                       <span>{formatDuration(duration)}</span>
                     </div>
                   </div>
                 )}
-                <div className={spectrum ? 'flex min-w-0 flex-col gap-5 pt-9 pb-6 short:gap-2 short:pt-6' : 'contents'}>
-                <div className={cn('flex items-center justify-center gap-4 md:justify-start', drive && 'drive-controls')}>
+                <div className={middle ? 'flex min-w-0 flex-col gap-5 pt-9 pb-6 short:gap-2 short:pt-6' : 'contents'}>
+                <div data-part="controls" className="flex items-center justify-center gap-4 md:justify-start">
                   <Button variant="ghost" size="icon" className="size-12" aria-label="Previous track" data-np="previous" disabled={!props.onPrevious} onClick={props.onPrevious}>
                     <SkipBack className="size-6 fill-current" />
                   </Button>
@@ -319,7 +294,7 @@ export default function NowPlaying(props: NowPlayingProps) {
                     <SkipForward className="size-6 fill-current" />
                   </Button>
                 </div>
-                <div className={cn('flex flex-wrap items-center justify-center gap-1 md:justify-start', drive && 'drive-controls')}>
+                <div data-part="controls" className="flex flex-wrap items-center justify-center gap-1 md:justify-start">
                   {props.actions}
                   {/* This app's timer: it would stop nothing on the other one. */}
                   {!props.remote && <SleepMenu />}
@@ -346,9 +321,9 @@ export default function NowPlaying(props: NowPlayingProps) {
               </div>
             </div>
           </div>
-          {scene && (
-            <div className={cn('fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10 transition-opacity duration-300 motion-reduce:transition-none', drive && 'drive-controls', !stirred && !tapped && 'opacity-0 [@media(hover:none)]:pointer-events-none')}>
-              <Button variant="ghost" size="icon" aria-label={bare ? 'Show the player' : 'Hide the player'} title={bare ? 'Show the player' : 'Hide the player'} data-np="hide" className={cn(!drive && 'bg-black/55 text-white backdrop-blur')}
+          {view.hides && (
+            <div data-part="controls" className={cn('fixed right-[max(1.25rem,env(safe-area-inset-right))] bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-10 transition-opacity duration-300 motion-reduce:transition-none', !stirred && !tapped && 'opacity-0 [@media(hover:none)]:pointer-events-none')}>
+              <Button variant="ghost" size="icon" aria-label={bare ? 'Show the player' : 'Hide the player'} title={bare ? 'Show the player' : 'Hide the player'} data-np="hide" className="bg-black/55 text-white backdrop-blur"
                 // Safari doesn't focus what's clicked: the control that had it is out of reach now.
                 onClick={(event) => (event.currentTarget.focus(), hidden.set(!bare))}>
                 {bare ? <Eye className="size-5" /> : <EyeOff className="size-5" />}
@@ -382,7 +357,7 @@ function Backdrop({ art, change, moving, onReady, near, onFail, playing }: { art
   const layers = keyed([{ ...art, role: 'now' }, ...(change ? [{ ...change.from, role: 'from' }] : []), ...near.filter((cover) => cover.poster).map((cover) => ({ ...cover, role: 'near' }))])
   const back = change?.back
   return layers.map(({ key, role, server, poster }) => !poster ? (
-    <Smoke key={key} server={server} playing={playing} role={!change ? undefined : role === 'from' ? (moving ? 'out' : undefined) : moving ? 'in' : 'hidden'} onReady={role === 'now' ? onReady : undefined} />
+    <Smoke key={key} cover={{ server, poster }} playing={playing} role={!change ? undefined : role === 'from' ? (moving ? 'out' : undefined) : moving ? 'in' : 'hidden'} onReady={role === 'now' ? onReady : undefined} />
   ) : (
     <Picture
       key={key}
@@ -418,67 +393,13 @@ function Picture({ onReady, src, ...props }: { onReady?: () => void; src?: strin
 
 /**
  * A cover in the strip the cover drag moves (the playing song's, or the one either side, apart by a
- * gap and shown only while it slides: whole covers go by, not pictures inside a frame).
+ * gap and shown only while it slides: whole covers go by, not pictures inside a frame). Drawn `by` a visualizer, or as it is.
  */
-function Cover({ role, server, poster, className, vinyl, onReady, onFail, children }: { role: string; /** Round, on the record, and turning with it while it's `playing`. */ vinyl?: { playing: boolean }; server?: string; poster?: string | null; className?: string | false | null; onReady?: () => void; onFail: () => void; /** In place of the picture, when there is none. */ children?: ReactNode }) {
-  const picture = <Picture server={server} src={poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} onFail={onFail} />
-  if (vinyl)
-    return (
-      <div data-cover={role} className={cn('absolute inset-0', className)}>
-        <VinylLabel server={server} playing={vinyl.playing} onReady={poster ? undefined : onReady}>{poster ? picture : null}</VinylLabel>
-      </div>
-    )
+function Cover({ role, by: Drawn, stage, cover, className, onReady, onFail }: { role: string; by?: ComponentType<CoverProps>; stage: Stage; cover: Picked; className?: string | false | null; onReady?: () => void; onFail: () => void }) {
+  const picture = cover.poster ? <Picture server={cover.server} src={cover.poster} width={640} className="absolute inset-0 size-full object-cover" onReady={onReady} onFail={onFail} /> : null
   return (
-    <div data-cover={role} className={cn('absolute inset-0 grid place-items-center overflow-hidden rounded-xl', !children && 'bg-surface-raised shadow-2xl', className)}>
-      {children || picture}
-    </div>
-  )
-}
-
-/**
- * Moves the covers like a loudspeaker membrane with the song's bass while "React to the music" is on
- * (`createMembrane`: a spring, so it punches and settles, never jitters). It eases in and out when
- * turned on or off, paused or played. Frames run only while it moves. Without `audio`, still.
- */
-function Membrane({ audio, playing, children }: { audio: HTMLMediaElement | null; playing: boolean; children: ReactNode }) {
-  const on = membrane.use()
-  const cover = useRef<HTMLDivElement>(null)
-  const [motion] = useState(createMembrane)
-  const hearing = useRef<ReturnType<typeof hearBass>>(null)
-  useEffect(() => {
-    const element = cover.current
-    if (!element || !audio) return
-    if (on) hearing.current ??= hearBass(audio)
-    let frame = 0
-    let last = performance.now()
-    const tick = (now: number) => {
-      const scale = motion.step(hearing.current?.level() ?? null, (now - last) / 1000, on && playing)
-      last = now
-      element.style.transform = scale === 1 ? '' : `scale(${scale.toFixed(4)})`
-      // At rest, off or paused: no frames until that changes.
-      if ((!on || !playing) && Math.abs(scale - 1) < 1e-4) {
-        element.style.transform = ''
-        if (!on) (hearing.current?.stop(), (hearing.current = null))
-        return
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
-  }, [on, playing, audio, motion])
-  // Gone (closed, the lyrics in its place), or another song's element: the app stops listening to this one.
-  useEffect(
-    () => () => {
-      hearing.current?.stop()
-      hearing.current = null
-      if (cover.current) cover.current.style.transform = ''
-    },
-    [audio],
-  )
-  return (
-    // Isolated: the covers' own order stays inside, under the choices over them.
-    <div ref={cover} data-membrane className={cn('absolute inset-0 isolate', audio && 'will-change-transform')}>
-      {children}
+    <div data-cover={role} className={cn('absolute inset-0', !Drawn && 'overflow-hidden rounded-xl bg-surface-raised shadow-2xl', className)}>
+      {Drawn ? <Drawn {...stage} cover={cover} now={role === 'now'} picture={picture} onReady={picture ? undefined : onReady} /> : picture}
     </div>
   )
 }
@@ -497,8 +418,7 @@ function AnimationMenu({ always }: { /** Shown without hover or focus, but on a 
   useEffect(() => {
     if (picked) button.current?.focus()
   }, [])
-  const chosen = coverAnimation.use()
-  const label = COVER_ANIMATIONS.find((a) => a.id === (canDraw(chosen) ? chosen : 'covers'))!.label
+  const { id: chosen, label } = visualizerOf(coverAnimation.use())
   return (
     <DropdownMenu>
       <DropdownMenuTrigger ref={button} data-np="animation" aria-label={`Animation: ${label}`} title="Animation" className={cn(PILL, 'left-3 h-8 pr-2.5 pl-3 text-sm', always && '[@media(hover:hover)]:opacity-100')}>
@@ -509,9 +429,9 @@ function AnimationMenu({ always }: { /** Shown without hover or focus, but on a 
         <DropdownMenuRadioGroup value={chosen} onValueChange={(id) => {
           picked = true
           setTimeout(() => (picked = false), 200)
-          setCoverAnimation(id as CoverAnimation)
+          setCoverAnimation(id)
         }}>
-          {COVER_ANIMATIONS.filter(({ id }) => canDraw(id)).map(({ id, label }) => (
+          {visualizers().map(({ id, label }) => (
             <DropdownMenuRadioItem key={id} value={id}>
               {label}
             </DropdownMenuRadioItem>
@@ -523,7 +443,10 @@ function AnimationMenu({ always }: { /** Shown without hover or focus, but on a 
 }
 
 /** The option of what shows ("React to the music", "Glow"), at the cover's bottom right. */
-function OptionSwitch({ name, label, icon: Icon, on, onChange }: { name: string; label: string; icon: LucideIcon; on: boolean; onChange: (on: boolean) => void }) {
+function OptionSwitch({ option }: { option: Option }) {
+  const { id: name, label, icon: Icon } = option
+  const { use, set: onChange } = optionOf(option)
+  const on = use()
   return (
     <label className={cn(PILL, 'right-3 py-1.5 pr-1.5 pl-2.5')} title={label}>
       <Icon className="size-4" aria-hidden />

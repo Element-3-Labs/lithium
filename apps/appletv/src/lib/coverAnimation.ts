@@ -1,14 +1,13 @@
-import { type CoverAnimation, coverAnimationOf } from '@lithium/core'
 import { storage } from './storage'
 import { createStore } from './store'
 
-/** What the full player shows in the cover's square, chosen on this TV (web lib/coverAnimation.ts). */
+/** The visualizer the full player shows, chosen on this TV (web lib/coverAnimation.ts): its id as kept, `visualizerOf` says which it is. */
 const KEY = 'cover-animation'
-export const coverAnimation = createStore<CoverAnimation>('covers')
+export const coverAnimation = createStore<string | null>(null)
 export async function loadCoverAnimation() {
-  coverAnimation.set(coverAnimationOf(await storage.get(KEY).catch(() => null)))
+  coverAnimation.set(await storage.get(KEY).catch(() => null))
 }
-export function setCoverAnimation(animation: CoverAnimation) {
-  coverAnimation.set(animation)
-  void storage.set(KEY, animation).catch(() => {})
+export function setCoverAnimation(id: string) {
+  coverAnimation.set(id)
+  void storage.set(KEY, id).catch(() => {})
 }

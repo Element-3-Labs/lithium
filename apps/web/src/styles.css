@@ -232,7 +232,6 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 @property --art-bg { syntax: '<color>'; inherits: true; initial-value: #101114; }
 @property --art-accent { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
 @property --art-accent-fg { syntax: '<color>'; inherits: true; initial-value: #1a1300; }
-@property --drive { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
 .now-playing { transition: --art-bg 500ms ease, --art-accent 500ms ease, --art-accent-fg 500ms ease; }
 /* Volume and crossfade: the seek bar's handle on a track filled up to the level (--fill, set on the input); the rest of the rail in the text color, faint. */
 .player-volume::-webkit-slider-runnable-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), color-mix(in srgb, currentColor 20%, transparent) var(--fill, 0%)); }
@@ -303,31 +302,6 @@ html.tv .glow { animation: none; }
   mask-image: radial-gradient(closest-side, black 40%, transparent);
 }
 
-/* The smoke behind music without a cover, full screen (player/NoCover.tsx, which moves the mark over it). Transforms and opacity only; still under reduced motion. */
-/* Larger than the window on each side by more than they slide: an edge never shows. */
-.smoke { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--smoke-ground); }
-.smoke-body, .smoke-light { position: absolute; inset: -25%; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
-.smoke-body { background: var(--smoke-body); animation: smoke-body 47s ease-in-out infinite alternate; }
-.smoke-light { background: var(--smoke-light); animation: smoke-light 31s ease-in-out infinite alternate; }
-/* Its middle on the point touched (left and top, set at each hit). Light adds up: it glows over the smoke, and where two meet (`screen` where a browser can't). */
-.smoke-flash { mix-blend-mode: screen; mix-blend-mode: plus-lighter; position: absolute; width: 100vmax; height: 100vmax; margin: -50vmax 0 0 -50vmax; opacity: 0; background: var(--smoke-light); -webkit-mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.800) 0%, rgb(0 0 0 / 0.772) 10%, rgb(0 0 0 / 0.692) 20%, rgb(0 0 0 / 0.574) 30%, rgb(0 0 0 / 0.437) 40%, rgb(0 0 0 / 0.302) 50%, rgb(0 0 0 / 0.184) 60%, rgb(0 0 0 / 0.095) 70%, rgb(0 0 0 / 0.037) 80%, rgb(0 0 0 / 0.008) 90%, transparent); mask-image: radial-gradient(closest-side, rgb(0 0 0 / 0.800) 0%, rgb(0 0 0 / 0.772) 10%, rgb(0 0 0 / 0.692) 20%, rgb(0 0 0 / 0.574) 30%, rgb(0 0 0 / 0.437) 40%, rgb(0 0 0 / 0.302) 50%, rgb(0 0 0 / 0.184) 60%, rgb(0 0 0 / 0.095) 70%, rgb(0 0 0 / 0.037) 80%, rgb(0 0 0 / 0.008) 90%, transparent); }
-.smoke-grain { position: absolute; inset: 0; --grain: 0.035; mix-blend-mode: normal; mask-image: none; }
-@keyframes smoke-body { from { transform: translate(-9%, 7%) scale(1.05); } to { transform: translate(9%, -7%) scale(1.2); } }
-@keyframes smoke-light { from { transform: translate(11%, 9%) scale(1.15); } to { transform: translate(-11%, -9%) scale(1); } }
-.smoke-in { animation: smoke-fade 500ms ease; }
-.smoke-out { opacity: 0; animation: smoke-fade 500ms ease reverse; }
-@keyframes smoke-fade { from { opacity: 0; } to { opacity: 1; } }
-/* The caged logo's motion blur (NoCover.tsx): copies along its way, each a fourteenth of it, added up, over a little of the logo itself: it stays readable. Without `plus-lighter`, none. */
-.mark-trail { display: none; }
-@supports (mix-blend-mode: plus-lighter) {
-  .mark-trail { position: absolute; inset: 0; display: block; isolation: isolate; visibility: hidden; }
-  .mark-trail > i { position: absolute; inset: 0; opacity: calc(1 / 14); mix-blend-mode: plus-lighter; background: 0 0 / 100% 100% no-repeat; }
-  [data-quick] > .mark-trail { visibility: visible; }
-  [data-quick] > img { opacity: 0.4; }
-}
-/* Paused with the song (`!important`: over each one's `animation`). */
-[data-smoke='still'] > * { animation-play-state: paused !important; }
-
 /*
  * Once the full player has slid over the page, the page isn't drawn: it cost as much as the player at each
  * song, and its music bar (blurred, a layer of its own) flashed through for a frame. Back at once when the
@@ -337,102 +311,28 @@ html.tv .glow { animation: none; }
 @keyframes under { to { visibility: hidden; } }
 [data-sonner-toaster] { visibility: visible; }
 
-/* The full player's "Night drive" (player/NightDrive.tsx), behind everything. */
-.night-drive { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: var(--background); }
 
 /*
- * Its words and controls are read over anything, the sun included: white with a thick edge in the album's colour (`--edge`,
- * dark enough for white), never a shadow. The title is painted with a brush, as on an eighties' cover; larger
- * than elsewhere, it grows upwards: what's under it doesn't move.
- */
-.drive-player {
-  --edge: color-mix(in oklab, var(--drive) 55%, black); --ring: white;
-  /* All of it turns into the next song's colour with the scene: `--drive` is the scene's own, set with it, as long and in the same way (TURN, driveScene.ts). */
-  transition: --drive, --art-bg, --art-accent, --art-accent-fg; transition-duration: 2s; transition-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
-}
-/* A colour that eased by itself too would come after the others. */
-.drive-player :is(button, input, [data-rail], [data-played]) { transition-property: transform, translate, scale, opacity; }
-@media (prefers-reduced-motion: reduce) { .drive-player { transition: none; } }
-.drive-names, .drive-names > :is(p, span) { color: white; font-weight: 700; }
-/* All of it goes up to the right, less on a phone, where it would leave the screen. What's read at length, the song's details, stays straight. */
-.drive-block { --up: 4deg; transform: rotate(calc(-1 * var(--up))); }
-.drive-block [data-details] { transform: rotate(var(--up)); margin-top: 1rem; }
-@media (min-width: 48rem) { .drive-block { --up: 10deg; } .drive-block [data-details] { margin-top: 3rem; } }
-.drive-title {
-  --above: 0em; display: block; margin-top: calc(-0.27em - var(--above)); transform-origin: 0 100%;
-  transform: skew(-4deg, -2deg);
-  font: 400 1.6em/1.1 "Kaushan Script", var(--font-sans);
-}
-@media (min-width: 40rem) { .drive-title { margin-top: calc(-0.35em - var(--above)); transform: perspective(50rem) rotateY(-12deg) rotateX(6deg) skew(-4deg, -2deg); } }
-@media (orientation: landscape) and (max-height: 32rem) { .drive-title { margin-top: calc(-0.225em - var(--above)); } }
-/* A first line of two goes above: what's under stays where it is. */
-.drive-title[data-two] { --above: 1.1em; }
-/* The edge goes behind the letters from Chrome 123 on, as light-dark() is known; before, it would eat them. */
-@supports (color: light-dark(red, red)) {
-  .drive-player { --edge: oklch(from var(--drive) min(l, 0.5) c h); }
-  .drive-names { -webkit-text-stroke: 0.4rem var(--edge); paint-order: stroke fill; stroke-linejoin: round; }
-  .drive-title { -webkit-text-stroke-width: 0.25em; }
-  .drive-times { -webkit-text-stroke-width: 0.28rem; }
-  .drive-lyrics > * { -webkit-text-stroke-width: 0.35rem; paint-order: stroke fill; stroke-linejoin: round; }
-}
-/* Buttons: white on a slanted block of the edge's colour; what's on, and Play, the other way round. Each leans its own way, as cut out by
-   hand and seen from a little aside; the bars only in a plane, for the handle to stay under the finger. */
-.drive-controls button { transform: perspective(12rem) rotateX(var(--tip, 10deg)) rotateY(var(--turn, -18deg)) skew(var(--lean, -10deg), var(--rise, -3deg)); }
-.drive-controls button:nth-child(2n) { --tip: -12deg; --turn: 20deg; --lean: -5deg; --rise: 3deg; }
-.drive-controls button:nth-child(3n) { --tip: 16deg; --turn: 12deg; --lean: -14deg; --rise: -5deg; }
-.drive-controls button:nth-child(5n) { --tip: -8deg; --turn: -20deg; --lean: -3deg; --rise: 3deg; }
-.drive-controls button[data-np="play"] { --tip: 8deg; --turn: 22deg; --lean: -8deg; --rise: -4deg; }
-.drive-names > p { transform-origin: 0 0; transform: perspective(30rem) rotateY(-12deg) skew(-10deg, -3deg); }
-.drive-names > span, .drive-player [data-rail] { transform: skewX(-12deg); }
-.drive-player :has(> [data-rail]), .drive-times { transform: skewY(-1.2deg); }
-.drive-player .player-volume { transform: skewY(-3deg); }
-.drive-controls button { border-radius: 0.5rem; background: var(--edge); color: white; -webkit-text-stroke: 0; }
-.drive-controls button:is(:hover, .text-primary, [data-np="play"]) { background: white; color: var(--edge); }
-.drive-controls button[data-np="play"] { border: 6px solid var(--edge); }
-.drive-controls button[data-np="play"]:hover { background: color-mix(in oklab, var(--edge) 15%, white); }
-/* The lyrics, straight on the scene, no panel: they lean as the rest, each line its own way, and fade at both ends. The one being sung is painted, as the title. */
-.drive-lyrics { transform: perspective(60rem) rotateY(14deg) rotate(-4deg); mask-image: linear-gradient(transparent, black 12%, black 88%, transparent); }
-.drive-lyrics > :is(ol, p) { overflow-x: hidden; padding: 2.5rem 1rem; color: white; font-weight: 700; -webkit-text-stroke-color: var(--edge); }
-.drive-lyrics button { transform-origin: 0 50%; transform: skew(var(--lean, -10deg), var(--rise, -1deg)); color: white; font-weight: 700; opacity: 0.7; }
-.drive-lyrics li:nth-child(2n) { --lean: -5deg; --rise: 0.6deg; }
-.drive-lyrics li:nth-child(3n) { --lean: -14deg; --rise: -1.8deg; }
-.drive-lyrics li:nth-child(5n) { --lean: -7deg; --rise: 1deg; }
-.drive-lyrics button:is(:hover, :focus-visible, [aria-current]) { opacity: 1; }
-.drive-lyrics button[aria-current] { font: 400 1.7rem/1.2 "Kaushan Script", var(--font-sans); -webkit-text-stroke-width: 0.4rem; }
-/* Upright, the title's first line of two comes up over their end. */
-@media (max-width: 47.99rem) and (orientation: portrait) { .drive-player:has(.drive-title[data-two]) .drive-lyrics { bottom: 4rem; } }
-/* The seekbar and the volume: a white line in a thick edge. */
-.drive-player [data-rail] { height: 8px; border-radius: 2px; background: color-mix(in oklab, var(--edge) 75%, white); box-shadow: 0 0 0 4px var(--edge); }
-.drive-player [data-played] { background: white; }
-.drive-player .player-volume::-webkit-slider-runnable-track { height: 8px; border-radius: 2px; transform: skewX(-10deg); background: linear-gradient(to right, white var(--fill, 0%), color-mix(in oklab, var(--edge) 75%, white) var(--fill, 0%)); box-shadow: 0 0 0 4px var(--edge); }
-.drive-player .player-volume::-moz-range-track { height: 8px; border-radius: 2px; transform: skewX(-10deg); background: linear-gradient(to right, white var(--fill, 0%), color-mix(in oklab, var(--edge) 75%, white) var(--fill, 0%)); box-shadow: 0 0 0 4px var(--edge); }
-.drive-player .player-range::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9px; background: white; border: 5px solid var(--edge); border-radius: 7px; transform: skewX(-10deg); }
-.drive-player .player-volume::-webkit-slider-thumb { margin-top: -7px; transform: none; }
-.drive-player .player-range::-moz-range-thumb { box-sizing: border-box; width: 22px; height: 22px; background: white; border: 5px solid var(--edge); border-radius: 7px; transform: skewX(-10deg); }
-.drive-player .player-range[data-adjusting]::-webkit-slider-thumb { transform: skewX(-10deg) scale(1.4); }
-.drive-player .player-range[data-adjusting]::-moz-range-thumb { transform: skewX(-10deg) scale(1.4); }
-
-/*
- * The full player's "Audio spectrum" (player/SpectrumLine.tsx): the seekbar in the very middle of the screen, whatever is
- * above and below it (what doesn't fit below scrolls; the bar doesn't move for it). `room` is the cover's square, which the line passes:
+ * The full player's `middle` layout (visualizers/builtin.ts): the seekbar in the very middle of the screen, whatever is
+ * above and below it (what doesn't fit below scrolls; the bar doesn't move for it). `room` is the cover's square, 
  * beside the names on a wide screen, over them on an upright phone, where the bar isn't in the middle but low.
  */
-.spectrum-page { height: 100%; padding-block: calc(4.75rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
-.spectrum-top { position: absolute; z-index: 1; top: calc(0.75rem + env(safe-area-inset-top)); left: 0; right: 0; padding-inline: inherit; }
-:root.mac-app .spectrum-top { top: 2.5rem; }
-.spectrum-grid { position: relative; display: grid; min-height: 0; flex: 1; grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr); }
-.spectrum-room { position: relative; width: 100%; min-height: 0; flex: 1; }
+.middle-page { height: 100%; padding-block: calc(4.75rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
+.middle-top { position: absolute; z-index: 1; top: calc(0.75rem + env(safe-area-inset-top)); left: 0; right: 0; padding-inline: inherit; }
+:root.mac-app .middle-top { top: 2.5rem; }
+.middle-grid { position: relative; display: grid; min-height: 0; flex: 1; grid-template: minmax(0, 1fr) auto minmax(0, 1fr) / minmax(0, 1fr); }
+.middle-room { position: relative; width: 100%; min-height: 0; flex: 1; }
 /* An upright phone: all of it at the bottom, under the thumb; the line has the rest. What opens below pushes it up, as far as the names allow. */
 @media (max-width: 47.99rem) and (orientation: portrait) {
-  .spectrum-page { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
-  .spectrum-grid { grid-template-rows: minmax(min-content, 1fr) auto minmax(0, max-content); }
+  .middle-page { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+  .middle-grid { grid-template-rows: minmax(min-content, 1fr) auto minmax(0, max-content); }
 }
 @media (min-width: 48rem), (orientation: landscape) and (max-height: 32rem) {
-  .spectrum-grid { padding-left: calc(50% + 1.5rem); }
-  .spectrum-room { position: absolute; top: 50%; left: calc(25% - 0.75rem); width: calc(50% - 1.5rem); max-width: min(36rem, 72dvh); aspect-ratio: 1; flex: none; transform: translate(-50%, -50%); }
+  .middle-grid { padding-left: calc(50% + 1.5rem); }
+  .middle-room { position: absolute; top: 50%; left: calc(25% - 0.75rem); width: calc(50% - 1.5rem); max-width: min(36rem, 72dvh); aspect-ratio: 1; flex: none; transform: translate(-50%, -50%); }
 }
 @media (orientation: landscape) and (max-height: 32rem) {
-  .spectrum-page { padding-block: calc(3.25rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
+  .middle-page { padding-block: calc(3.25rem + max(env(safe-area-inset-top), env(safe-area-inset-bottom))); }
 }
 
 /* A phone page kept under the one shown (PageStack): still mounted and running, so Back shows it at once
@@ -445,18 +345,3 @@ html.tv .glow { animation: none; }
   [data-media] { transition: scale 120ms ease-out; }
   [data-media]:active { scale: 0.96; }
 }
-
-/*
- * "Vinyl" (Vinyl.tsx): a record centred on the cover (`--x`, `--y`), whose label is `--r` in radius, larger than the
- * screen. The lights are small layers enlarged (`--reach`), under the grooves: a large one that turns is too much for a TV.
- */
-@property --vinyl-light { syntax: '<color>'; inherits: true; initial-value: #e5a00d; }
-.vinyl { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: #08080a; transition: --vinyl-light 500ms ease; }
-/* The pictures: scripts/vinyl.mjs. The light stays where the lamp puts it, and the wear turns over it. */
-.vinyl-light, .vinyl-wear { position: absolute; top: calc(var(--y, 50%) - var(--size, 200vmax) / 2); left: calc(var(--x, 50%) - var(--size, 200vmax) / 2); width: var(--size, 200vmax); height: var(--size, 200vmax); max-width: none; }
-.vinyl-light { opacity: 0.4; background: var(--vinyl-light); -webkit-mask: url('./assets/vinyl/light.webp') 0 0 / 100% 100%; mask: url('./assets/vinyl/light.webp') 0 0 / 100% 100%; }
-/* The smooth ring around the label, with the few turns of the groove which end the side. */
-.vinyl-label { position: absolute; inset: 0; border-radius: 9999px; background: #1b1c20; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.7); }
-/* The hole, and the turntable's steel pin through it, a picture (scripts/vinyl.mjs). It doesn't turn: neither does the light on it. */
-.vinyl-label::after { content: ''; position: absolute; inset: 47.2%; border-radius: 9999px; background: url('./assets/vinyl/pin.webp') 0 0 / 100% 100%; box-shadow: 0 0 1px rgb(0 0 0 / 0.6), -2px 3px 5px rgb(0 0 0 / 0.4); }
-@media (prefers-reduced-motion: reduce) { .vinyl { transition: none; } }

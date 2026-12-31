@@ -1,4 +1,4 @@
-// Prepares the buildings of the player's "Night drive" (apps/web/src/assets/night-drive/city.glb) from three
+// Prepares the buildings of the player's "Night drive" (apps/web/src/visualizers/night-drive/city.glb) from three
 // models as Sketchfab gives them (their authors and licences: README.md beside it). Each city is cut into its towers, and
 // those chosen below are kept, The app gives them the album's colours, so only light and dark
 // are kept: a picture whose red says how much each point shines and green how pale it is, and the same by corner in

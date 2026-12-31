@@ -1,20 +1,19 @@
-import { type CoverAnimation, coverAnimationOf } from '@lithium/core'
 import { createStore } from './store'
 
-/** What the full player shows in the cover's square, chosen on this device. */
+/** Which visualizer the full player shows (its id), chosen on this device; `visualizerOf` says what that is here. */
 const KEY = 'lithium-cover-animation'
 function read() {
   try {
-    return coverAnimationOf(localStorage.getItem(KEY))
+    return localStorage.getItem(KEY)
   } catch {
-    return coverAnimationOf(null)
+    return null
   }
 }
-export const coverAnimation = createStore<CoverAnimation>(read())
-export function setCoverAnimation(animation: CoverAnimation) {
-  coverAnimation.set(animation)
+export const coverAnimation = createStore(read())
+export function setCoverAnimation(id: string) {
+  coverAnimation.set(id)
   try {
-    localStorage.setItem(KEY, animation)
+    localStorage.setItem(KEY, id)
   } catch {
     // Storage off: the choice lasts until the page reloads.
   }

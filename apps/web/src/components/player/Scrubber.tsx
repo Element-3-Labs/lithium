@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type Glide, useTrackGlide } from '@/hooks/useTrackGlide'
 import { useImageSrc } from '@/lib/image'
 
-type Props = {
+export type ScrubberProps = {
   position: number
   duration: number
   /** Loaded parts of the file, as fractions of its duration. */
@@ -56,7 +56,7 @@ function Preview({ path, server }: { path: string | null; server?: string }) {
 }
 
 /** The position slider: what is loaded behind the handle, and the time under the pointer or at the handle while focused. */
-export default function Scrubber({ position, duration, buffered, onSeek, fileId, server, onHandle, glide }: Props) {
+export default function Scrubber({ position, duration, buffered, onSeek, fileId, server, onHandle, glide }: ScrubberProps) {
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)

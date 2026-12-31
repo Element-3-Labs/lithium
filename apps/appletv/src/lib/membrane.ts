@@ -1,36 +1,11 @@
 import { type Beat, DRUMS_EDGES, DRUMS_LAYERS, drumsWeights, pickDrums } from '@lithium/core'
 import { requireOptionalNativeModule } from 'expo'
-import { storage } from './storage'
-import { createStore } from './store'
 
-/**
- * "React to the music" in the full player (web lib/membrane.ts): the covers move with the bass, off unless
- * turned on on this TV; the drums throw the caged logo at the walls, on unless turned off. The bass comes from modules/bass-tap (missing in a build without it,
- * Expo Go, and on Android TV, where music plays elsewhere).
- */
-const KEY = 'membrane'
-const LOGO_KEY = 'logo-reacts'
+/** What the full player hears of the song (web lib/membrane.ts), from modules/bass-tap: missing in a build without it, Expo Go, and on Android TV, where music plays elsewhere. */
 const native = requireOptionalNativeModule<{ addListener(event: 'onBass', listener: (event: { level: number; place: number }) => void): { remove(): void }; addListener(event: 'onSpectrum', listener: (event: { levels: number[] }) => void): { remove(): void }; read?(url: string, weights: Uint8Array, edges: number[], layers: number[][]): Promise<Uint8Array | null> }>('BassTap')
 
-export const membrane = createStore(false)
-export const logoReacts = createStore(true)
 /** Whether this TV can hear a song's bass. */
 export const canHearBass = !!native
-
-export async function loadMembrane() {
-  membrane.set((await storage.get(KEY).catch(() => null)) === 'on')
-  logoReacts.set((await storage.get(LOGO_KEY).catch(() => null)) !== 'off')
-}
-
-export function setMembrane(on: boolean) {
-  membrane.set(on)
-  void storage.set(KEY, on ? 'on' : 'off').catch(() => {})
-}
-
-export function setLogoReacts(on: boolean) {
-  logoReacts.set(on)
-  void storage.set(LOGO_KEY, on ? 'on' : 'off').catch(() => {})
-}
 
 /** Listens to the playing song's bass (its RMS, any scale), with where the song is (s), until the returned function is called. */
 export function hearBass(heard: (level: number, place: number) => void): () => void {

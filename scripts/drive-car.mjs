@@ -1,4 +1,4 @@
-// Prepares the car of the player's "Night drive" (apps/web/src/assets/night-drive/car.glb) from the model
+// Prepares the car of the player's "Night drive" (apps/web/src/visualizers/night-drive/car.glb) from the model
 // as Sketchfab gives it (its author and licence: README.md beside it). What isn't seen from behind goes (seats,
 // suspension, badges, plate), one wheel is kept for the four, pictures are made small; the car's nose is turned to -z, its wheels on the ground.
 // Its tools aren't the project's: in an empty folder, `npm i @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions meshoptimizer sharp`,
