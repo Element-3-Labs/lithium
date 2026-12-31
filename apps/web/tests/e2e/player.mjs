@@ -224,6 +224,8 @@ async function run(name) {
   await page.keyboard.press('ArrowRight')
   const bubble = player.getByTestId('skip-bubble')
   await bubble.getByText('+30 s', { exact: true }).waitFor({ timeout: 2_000 })
+  // The bubble can show a moment before the browser says it seeks.
+  await page.waitForFunction(() => window.hiddenAtSkip !== undefined, null, { timeout: 2_000 })
   if (!(await page.evaluate(() => window.hiddenAtSkip))) throw new Error('a skip with the controls hidden showed them')
   await page.screenshot({ path: `${out}/player-${name}-skip.png` })
   await page.waitForFunction((t) => (document.querySelector('video')?.currentTime ?? 0) > t + 5 || document.querySelector('video')?.ended, before, { timeout: 20_000 })

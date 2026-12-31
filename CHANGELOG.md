@@ -16,6 +16,7 @@ The full-screen music player gets three new looks. Pick one at the bottom left o
 ### Fixed
 - **Steadier changes of song:** in the full-screen player, a cover slides in only once its picture is there, and the player no longer disappears while a song's details load. Pause works while a song loads.
 - **A tap right after a swipe counts:** in the full-screen player, buttons pressed just after skipping with a swipe did nothing.
+- **Fix match keeps the keyboard:** what you typed could go to the page behind the dialog when it was opened right after choosing a library in Matches.
 - **The next song is ready in time after a restart:** when Lithium reopened with your last queue, the song after the first one wasn't prepared ahead.
 
 ## 0.9.15 — 2026-12-28

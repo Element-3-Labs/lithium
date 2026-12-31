@@ -54,6 +54,8 @@ export default function FixMatchDialog({
   const [choosing, setChoosing] = useState(false)
   const [manualId, setManualId] = useState('')
   const field = useRef<HTMLInputElement>(null)
+  /** Open already: a next title takes the focus itself, the first one leaves it to the dialog's opening. */
+  const opened = useRef(false)
   /** The latest search: an older one answering late is dropped. */
   const latest = useRef(0)
   /** A search waiting for typing to pause. */
@@ -97,15 +99,22 @@ export default function FixMatchDialog({
   // Fresh search each time it opens or moves to another title, with that title and year, and the
   // title field ready to type over.
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      opened.current = false
+      return
+    }
     const y = item.year ? String(item.year) : ''
     setQuery(item.title)
     setYear(y)
     setManualId('')
     setChoosing(false)
     void search(item.title, y)
-    field.current?.focus()
-    field.current?.select()
+    // Not as it opens: focused before the dialog watches its focus, it couldn't bring focus back when something outside takes it.
+    if (opened.current) {
+      field.current?.focus()
+      field.current?.select()
+    }
+    opened.current = true
     return stopTyping
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item.id])

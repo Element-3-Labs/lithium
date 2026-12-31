@@ -107,6 +107,8 @@ try {
     await page.goto(server('/matches'))
     await page.getByRole('combobox', { name: 'Library' }).click()
     await page.getByRole('option', { name: 'Films', exact: true }).click()
+    // Closed, the menu gives focus back to its button: what comes next would lose it.
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Library')
   }
   const row = (file) => page.getByRole('main').getByRole('listitem').filter({ hasText: file })
 
@@ -189,6 +191,8 @@ try {
   await row('zzqxhomecut.mp4').getByRole('button', { name: 'Fix match' }).focus()
   await page.keyboard.press('Enter')
   await dialog.getByText('Nothing found. Try another title, or no year.').waitFor()
+  await page.evaluate(() => document.querySelector('[aria-label="Library"]').focus())
+  if (!(await dialog.getByLabel('Title').evaluate((el) => el === document.activeElement))) fail('focus left the open dialog for the page behind it')
   await page.keyboard.type('The Matrix Reloaded')
   await results.filter({ hasText: 'The Matrix Reloaded' }).first().waitFor()
   const at = (await results.allInnerTexts()).findIndex((t) => /^The Matrix Reloaded\s+2003/.test(t))
