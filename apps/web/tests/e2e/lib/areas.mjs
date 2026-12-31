@@ -7,8 +7,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 
 const music = ['music', 'now-playing', 'now-playing-transitions', 'now-playing-gestures', 'now-playing-membrane', 'no-cover-player', 'spectrum-player', 'night-drive', 'waves-player', 'queue', 'instant-music', 'one-at-a-time', 'remember', 'iphone-music', 'car', 'stopped-session', 'wake-pause', 'tray-player', 'minimized-video', 'volume-leveling', 'equalizer', 'equalizer-iphone', 'iphone-background', 'iphone-membrane', 'discord-presence', 'notifications']
-/** Music full screen, also over what another app plays. */
-const nowPlaying = ['now-playing', 'now-playing-transitions', 'now-playing-gestures', 'now-playing-membrane', 'no-cover-player', 'queue-cover', 'spectrum-player', 'night-drive', 'waves-player', 'music', 'queue', 'radio', 'one-at-a-time', 'remote']
+/** Music full screen. What it shows (each animation, the queue) has lines of its own, by file: the rest waits for the full run before a release. */
+const nowPlaying = ['now-playing', 'now-playing-gestures']
 const video = ['player', 'playback-stuck', 'playback-offline', 'player-waits', 'player-rotate', 'subtitles', 'subtitles-ahead', 'subtitle-timing', 'recap-translate', 'skip-intro', 'play-menu', 'title-actions', 'video-skip', 'video-crossfade', 'minimized-video', 'together', 'cast', 'wake-pause', 'languages', 'iphone-video-read-ahead', 'appletv-read-ahead', 'appletv-steady']
 const playback = [...new Set([...music, ...video, 'smoke', 'offline', 'optimized-versions', 'streaming', 'radio'])]
 /** The benchmarks: 26 minutes, one at a time, in real time. Only for the code that fetches, converts and buffers a stream; the rest of the player has playback-stuck and player-waits, and the full run. */
