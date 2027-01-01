@@ -21,7 +21,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
 import { basename, extname, join, normalize } from 'node:path'
-import { PASSWORD, benchMedia, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, running, sweepMedia, tmdbKey, waitIdle } from './fixture.mjs'
+import { PASSWORD, benchMedia, benchMusic, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, running, sweepMedia, tmdbKey, waitIdle } from './fixture.mjs'
 import { runAll } from './lib/parallel.mjs'
 import { withLock } from '../../../../scripts/build-cache.mjs'
 
@@ -43,10 +43,10 @@ const benchServer = {
   servers: ['golden'],
   // The bench films play for seconds: their progress counts without the real 2-minute threshold.
   serverEnv: () => ({ LITHIUM_RESUME_SECONDS: '0' }),
-  before: async (c) => {
-    const media = benchMedia()
+  before: async (c, { films = true } = {}) => {
+    const media = films ? benchMedia() : benchMusic()
     const api = await session(c.urls[0])
-    await api.post('/libraries', { name: 'Bench films', kind: 'movies', folders: [join(media, 'Films')] })
+    if (films) await api.post('/libraries', { name: 'Bench films', kind: 'movies', folders: [join(media, 'Films')] })
     await api.post('/libraries', { name: 'Bench music', kind: 'music', folders: [join(media, 'Music')] })
     await new Promise((r) => setTimeout(r, 2000))
     // The files scanned is enough: a lookup service that's down (MusicBrainz) can't hold the benchmark.
@@ -182,8 +182,7 @@ const SCRIPTS = {
   'equalizer-iphone': benchServer,
   'iphone-music': { ...benchServer, app: true, env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   // The simulator build: `pnpm --filter ios build`.
-  // 12 minutes on GitHub's Macs when all goes well; more when the Mac is too slow and it tries again.
-  'iphone-background': { ...benchServer, minutes: 35, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
+  'iphone-background': { ...benchServer, before: (c) => benchServer.before(c, { films: false }), minutes: 20, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-membrane': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   'iphone-video-read-ahead': { ...benchServer, skip: !existsSync(iosApp) ? `needs the iPhone simulator build at ${iosApp}` : undefined, env: () => ({ IOS_APP: iosApp }) },
   // A library of 80 films, each with its own poster.jpg (links to one fixture film and cover: no copies).

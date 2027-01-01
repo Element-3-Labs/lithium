@@ -77,29 +77,34 @@ export function makeMedia(dir) {
   mkdirSync(join(dir, 'Empty'), { recursive: true })
 }
 
-/**
- * The playback benchmark's media, made once (kept in E2E_HOME/bench-media-1): a 6-minute 1080p film at
- * about 8 Mb/s (moving noise, so it doesn't compress away), and an album of four 45 s songs at 320 kb/s.
- */
+/** The playback benchmark's media, made once (kept in E2E_HOME/bench-media-1): `benchMusic`'s album, and a 6-minute 1080p film at about 8 Mb/s (moving noise, so it doesn't compress away). */
 export function benchMedia() {
-  const dir = join(home, 'bench-media-1')
-  // Its album's cover, also where the rest was made before it had one: the full player shows a logo without.
-  const cover = join(dir, 'Music/Bench Band/Long Play/cover.jpg')
-  const covered = () => (existsSync(cover) || ff('-f', 'lavfi', '-i', 'color=c=0x2471a3:s=600x600', '-frames:v', '1', cover), dir)
-  if (existsSync(join(dir, 'done'))) return covered()
-  rmSync(dir, { recursive: true, force: true })
+  const dir = benchMusic()
+  if (existsSync(join(dir, 'done'))) return dir
+  rmSync(join(dir, 'Films'), { recursive: true, force: true })
   const film = join(dir, 'Films/Long Run (2020)/Long Run (2020).mp4')
   mkdirSync(dirname(film), { recursive: true })
   ff('-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=24:d=360,noise=alls=12:allf=t', '-f', 'lavfi', '-i', 'sine=f=440:d=360',
     '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '8M', '-maxrate', '9M', '-bufsize', '16M', '-g', '48', '-sc_threshold', '0', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-shortest', film)
+  writeFileSync(join(dir, 'done'), '')
+  return dir
+}
+
+/** The benchmark's album alone, four 45 s songs at 320 kb/s: the film takes GitHub's Macs 3 minutes to make. */
+export function benchMusic() {
+  const dir = join(home, 'bench-media-1')
+  if (existsSync(join(dir, 'music-done'))) return dir
+  rmSync(join(dir, 'Music'), { recursive: true, force: true })
   const album = join(dir, 'Music/Bench Band/Long Play')
   mkdirSync(album, { recursive: true })
   for (const n of [1, 2, 3, 4])
     ff('-f', 'lavfi', '-i', `sine=f=${200 + n * 60}:d=45`, '-metadata', `title=Track ${n}`, '-metadata', 'artist=Bench Band', '-metadata', 'album_artist=Bench Band',
       '-metadata', 'album=Long Play', '-metadata', `track=${n}`, '-c:a', 'libmp3lame', '-b:a', '320k', join(album, `0${n} - Track ${n}.mp3`))
-  writeFileSync(join(dir, 'done'), '')
-  return covered()
+  // The full player shows a logo without.
+  ff('-f', 'lavfi', '-i', 'color=c=0x2471a3:s=600x600', '-frames:v', '1', join(album, 'cover.jpg'))
+  writeFileSync(join(dir, 'music-done'), '')
+  return dir
 }
 
 export async function freePort() {
