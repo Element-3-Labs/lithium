@@ -103,6 +103,19 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
 
 ## Each release
 
+Before anything: **the release's branch is on GitHub from the day it opens**, and pushed again when work lands
+in it (`git push origin release/<version>`). `lithium-e2e-periodic` then runs every e2e script on it every 6
+hours, on GitHub's machines (no graphics card, slower than a Mac), and opens an issue for what fails. Before
+publishing, its last run passed on the release's code: start one with
+`gh workflow run lithium-e2e-periodic.yml --ref release/<version>` if not. 0.10.0's branch was never pushed: two
+production runs failed on a script GitHub had never run.
+
+Build the iPhone and Apple TV apps once the production run's tests have passed: a fix means building them again.
+
+A build much slower than usual: look whether its `rust-cache` step says "No cache found" before running it
+again. GitHub keeps 10 GB of caches and drops the ones unused for longest:
+`gh api 'repos/Element-3-Labs/lithium/actions/cache/usage'` says how full it is. Keep it under 9 GB.
+
 1. On the release's branch, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
    `apps/desktop/src-tauri/Cargo.toml`, `apps/server-app/src-tauri/tauri.conf.json`,
    `apps/server-app/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`), then run

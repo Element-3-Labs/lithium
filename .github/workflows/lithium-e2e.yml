@@ -35,6 +35,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+          # Main's and production's only (every branch reads main's): a copy for each branch fills GitHub's 10 GB.
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/env/production' }}
       - run: cargo build --release -p lithium-server
       - uses: actions/upload-artifact@v4
         with:
