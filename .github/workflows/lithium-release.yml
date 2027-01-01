@@ -43,7 +43,7 @@ jobs:
           # `if: false` job below, and server-archives' need of it) to release every platform again.
           # - { os: windows-latest, triple: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90 # the Intel Mac builds the server, the app and the Server app in about an hour
+    timeout-minutes: 150 # the Intel Mac takes about 35 minutes, and about 100 when GitHub dropped its Rust cache
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
