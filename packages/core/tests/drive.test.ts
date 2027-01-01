@@ -17,19 +17,19 @@ function song(seed: number, length = 60): Beat {
 function play(beat: Beat | null, title = 'A song', length = 60, from = 0) {
   const drums = beat && driveBeat(beat)
   const drive = newDrive(title, from)
-  const blocks = new Map<string, Block>()
-  const moves = new Map<number, { beat: boolean; at: number; top?: number }>()
-  const frames: (ReturnType<typeof driveAt> & { time: number })[] = []
+  const blocks = new Set<Block>()
+  const moves = new Set<(typeof drive.moves)[number]>()
+  const frames: ReturnType<typeof driveAt>[] = []
   const touched: Block[] = []
   for (let time = from; time < from + length; time += 1 / 60) {
     driveOn(drive, drums, time)
-    for (const block of drive.blocks) blocks.set(`${block.distance} ${block.lane} ${block.kind}`, block)
-    for (const move of drive.moves) moves.set(move.at, move)
-    const car = { ...driveAt(drive, time), time }
+    for (const block of drive.blocks) blocks.add(block)
+    for (const move of drive.moves) moves.add(move)
+    const car = driveAt(drive, time)
     frames.push(car)
     for (const block of drive.blocks) if (touches(car, block)) touched.push(block)
   }
-  return { blocks: [...blocks.values()], moves: [...moves.values()], frames, touched }
+  return { blocks: [...blocks], moves: [...moves], frames, touched }
 }
 const touches = (car: { distance: number; x: number; time: number }, block: Block) =>
   (!block.kind || block.kind === 'car') && Math.abs(car.distance - blockAt(block, car.time)) < (CAR.length + (block.kind ? TRAFFIC : BLOCK).length) / 2 - 0.01 && Math.abs(car.x - block.lane * LANE) < (CAR.width + (block.kind ? TRAFFIC : BLOCK).width) / 2
@@ -41,13 +41,14 @@ const played = (beat: Beat | null) => plays.get(beat) ?? plays.set(beat, play(be
 const TENS = [0, 10, 20, 30].map((from) => [from + 1, SONGS.slice(from, from + 10)] as const)
 
 describe('the night drive', () => {
-  it.each(TENS)('never touches a block, from the start or from anywhere in the song (ten from %i)', (first, songs) => {
-    for (const [i, beat] of songs.entries())
-      for (const from of [0, 21.3]) {
+  describe.each([0, 21.3])('from %d s in the song', (from) => {
+    it.each(TENS)('never touches a block (ten from %i)', (first, songs) => {
+      for (const [i, beat] of songs.entries()) {
         const { blocks, touched } = play(beat, `song ${first - 1 + i}`, 38, from)
         expect(blocks.length).toBeGreaterThan(10)
         expect(touched).toEqual([])
       }
+    })
   })
   it('would touch one if it stayed in its lane: every block is in its way', () => {
     const beat = SONGS[0]!
