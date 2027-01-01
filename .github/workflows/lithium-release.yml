@@ -43,14 +43,15 @@ jobs:
           # `if: false` job below, and server-archives' need of it) to release every platform again.
           # - { os: windows-latest, triple: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90 # the Intel Mac builds the server, the app and the Server app in about an hour
+    timeout-minutes: 150 # the Intel Mac takes about 35 minutes, and about 100 when GitHub dropped its Rust cache
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
+          # Only Linux keeps its packages: GitHub holds 10 GB of caches, and the Macs' Rust ones (below) save far more time.
+          cache: ${{ runner.os == 'Linux' && 'pnpm' || '' }}
       # The Mac icon for macOS 26 (Icon.icon) needs Xcode 26's actool; without it Tauri ships only the
       # old .icns, which macOS 26 shows shrunk on a grey plate.
       - name: Xcode 26 for the macOS 26 icon
@@ -284,9 +285,8 @@ jobs:
         run: |
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --target ${{ matrix.triple }}
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: server-${{ matrix.triple }}
+      # No Rust cache: these three took 2.8 GB of GitHub's 10, which pushed out the Macs' (an hour slower
+      # without it). Without theirs they take 17 minutes, less than the e2e scripts and the Macs beside them.
       - uses: actions/download-artifact@v4
         with:
           name: server-inputs
