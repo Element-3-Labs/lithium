@@ -200,6 +200,7 @@ const turning = (seconds) =>
       pen.drawImage(road, 330 * scale, 90 * scale, 120 * scale, 60 * scale, 0, 0, 30, 15)
       const points = pen.getImageData(0, 0, 30, 15).data
       looks.push({
+        at: (performance.now() - from) / 1000,
         sky: [0, 1, 2].map((channel) => points.filter((_, i) => i % 4 === channel).sort()[points.length / 8]),
         drive: drive(el).match(/[\d.]+/g).slice(0, 3).map(Number),
         ...(looks.length % 4 === 0 && {
@@ -211,7 +212,9 @@ const turning = (seconds) =>
     return { looks, every: seconds / looks.length }
   }, seconds)
 // Looked at from before it's pressed: nothing of the change is missed.
-const turned = turning(8)
+const pressed = 1
+const turned = turning(9)
+await page.waitForTimeout(pressed * 1000)
 await press('Next track')
 const { looks, every } = await turned
 for (const { edges, late } of looks.filter((look) => look.edges)) check(new Set(edges).size === 1 && !late.length, `the player's parts change colour apart: ${edges}; behind the others: ${late}`)
@@ -219,15 +222,25 @@ await player.getByRole('heading', { name: items[1].item.title }).waitFor()
 const [red, , blue] = looks.at(-1).sky
 check(red > blue * 1.3, `the sky isn’t orange: ${red}, ${blue}`)
 check((await road.locator('canvas[data-same]').count()) === 1, 'the road was drawn afresh for the next song')
-/** From the blue (0) to the orange (1), the road and the player. */
-const far = (list) => list.map(([r, g, b]) => (r - b) / (r + g + b)).map((each, _, all) => (each - all[0]) / (all.at(-1) - all[0]))
+/** From the blue (0) to the orange (1), the road and the player: red against blue, which the white light of a drum hardly changes. Each end is the middle one of a second's. */
+const far = (list) => {
+  const hues = list.map(([r, , b]) => r - b)
+  const middle = (near) => {
+    const some = hues.filter((_, i) => near(looks[i].at)).sort((a, b) => a - b)
+    return some[some.length >> 1]
+  }
+  const [first, last] = [middle((at) => at < Math.max(pressed, looks[0].at + 0.01)), middle((at) => at > looks.at(-1).at - 1)]
+  return hues.map((each) => (each - first) / (last - first))
+}
 const [warm, worn] = [far(looks.map((look) => look.sky)), far(looks.map((look) => look.drive))]
 const between = warm.filter((part) => part > 0.15 && part < 0.85)
 // That part of the change takes a second: 4 looks at most are asked for, fewer on a slow machine (at once, there would be none).
 check(between.length >= Math.max(1, Math.min(4, Math.floor(1 / every) - 1)), `the colours changed at once: ${warm.map((each) => each.toFixed(2))}`)
-// The player's words and controls turn with the road: as far, whenever it's looked at (the road was drawn since the look before).
-warm.forEach((part, i) => check(part > worn[Math.max(0, i - 1)] - 0.25 && part < worn[i] + 0.25, `the road and the player change colour apart: ${part.toFixed(2)}, ${worn[i].toFixed(2)}`))
-console.log(`  ${between.length} looks at the colours between the two; ${Math.round(1 / every)} a second`)
+// While the player's words and controls turn, the road is as far (or as it was a picture before: it may not be drawn yet).
+const turns = looks.flatMap((_, i) => (worn[i] > 0.05 && worn[i] < 0.95 ? [[warm[i], worn[i - 1], worn[i]]] : []))
+check(turns.length > 0, 'the player’s colour changed at once')
+for (const [part, before, now] of turns) check(part > before - 0.25 && part < now + 0.25, `the road and the player change colour apart: ${part.toFixed(2)}, ${now.toFixed(2)}`)
+console.log(`  ${turns.length} looks as they turn, at most ${Math.max(...turns.map(([part, , now]) => Math.abs(part - now))).toFixed(2)} apart; ${Math.round(1 / every)} a second`)
 await page.screenshot({ path: join(out, 'night-drive-orange.png') })
 
 step('“Hide the player”: the road alone, until it’s pressed again')
