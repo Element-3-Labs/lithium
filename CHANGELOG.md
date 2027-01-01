@@ -2,7 +2,7 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
-## 0.10.0 — 2026-12-31
+## 0.10.0 — 2027-01-01
 
 The full-screen music player becomes a place to be: drive through a neon city on the beat, fly over a sea of light, or put the record on. Pick one at the bottom left of the cover, in the browser and in the desktop and iPhone apps. "Vinyl" is on the Apple TV too.
 

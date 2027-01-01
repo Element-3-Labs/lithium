@@ -46,9 +46,15 @@ const errors = []
 
 /** A page signed in, with two songs waiting: a blue album's, then one of a cover without colour. */
 async function start(before) {
-  const context = await browser.newContext({ viewport: { width: 1100, height: 700 } })
+  // The same page, drawn with a sixteenth of the points, and without smoothed edges (below): where the tests run without a graphics card, the processor draws
+  // the road, and at a picture a second what's looked at falls between two. So it's twelve times as fast.
+  const context = await browser.newContext({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 0.25 })
   // Where the tests run, there may be no graphics card: what draws there passes for one.
   await context.addInitScript(() => {
+    const { renderbufferStorageMultisample: smooth } = WebGL2RenderingContext.prototype
+    WebGL2RenderingContext.prototype.renderbufferStorageMultisample = function (target, _, ...rest) {
+      return smooth.call(this, target, 0, ...rest)
+    }
     const real = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (kind, options) {
       return real.call(this, kind, options && { ...options, failIfMajorPerformanceCaveat: false })
@@ -157,7 +163,7 @@ await page.waitForFunction(() => [...document.querySelectorAll('audio')].some((a
 const onDrums = ({ changes, landings, frame }, least) => {
   const away = (at) => Math.min(...[...KICKS, BAR].map((kick) => Math.abs((at % BAR) - kick)))
   const off = changes.filter((at) => away(at) > 0.07 + frame)
-  check(changes.length >= least, `only ${changes.length} lane changes, ${least} expected`)
+  check(changes.length >= least, `only ${changes.length} lane changes, ${least} expected, at ${(1 / frame).toFixed(1)} frames a second`)
   check(!off.length, `lane changes away from a drum: ${off.map((at) => (at % BAR).toFixed(2))}`)
   // (Seen as down from 30 cm over the road.)
   const early = landings.filter((at) => away(at) > 0.11 + frame)
@@ -187,11 +193,14 @@ const worn = () => player.evaluate((el) => {
   return { drive: getComputedStyle(el).getPropertyValue('--drive').match(/[\d.]+/g).slice(0, 3).map(Number), edges: [of('.drive-title').webkitTextStrokeColor, of('[data-part~="times"]').webkitTextStrokeColor, of('[data-np="previous"]').backgroundColor, of('[data-np="play"]').borderTopColor, of('[data-rail]').boxShadow.match(/^\w+\([^)]*\)/)[0]], late: [...el.querySelectorAll('*')].filter((each) => getComputedStyle(each).getPropertyValue('--drive') !== getComputedStyle(el).getPropertyValue('--drive')).map((each) => `${each.tagName} ${each.dataset.np ?? ''}`) }
 })
 const wore = [[await worn(), await worn()]]
-for (const until = Date.now() + 6000; Date.now() < until; ) {
+const looked = Date.now()
+while (Date.now() < looked + 6000) {
   const before = await worn()
   seen.push(await sky())
   wore.push([before, await worn()])
 }
+/** How long from one look to the next (s). */
+const every = (Date.now() - looked) / 1000 / (seen.length - 1)
 for (const { edges, late } of wore.flat()) check(new Set(edges).size === 1 && !late.length, `the player's parts change colour apart: ${edges}; behind the others: ${late}`)
 await player.getByRole('heading', { name: items[1].item.title }).waitFor()
 const [red, , blue] = seen.at(-1)
@@ -200,7 +209,8 @@ check((await road.locator('canvas[data-same]').count()) === 1, 'the road was dra
 /** From the blue (0) to the orange (1). */
 const warm = seen.map(([r, g, b]) => (r - b) / (r + g + b))
 const between = warm.map((each) => (each - warm[0]) / (warm.at(-1) - warm[0])).filter((part) => part > 0.15 && part < 0.85)
-check(between.length >= 4, `the colours changed at once: ${warm.map((each) => each.toFixed(2))}`)
+// That part of the change takes a second: 4 looks at most are asked for, one on a slow machine (at once, there would be none).
+check(between.length >= Math.max(1, Math.min(4, Math.floor(1 / every) - 1)), `the colours changed at once: ${warm.map((each) => each.toFixed(2))}`)
 // The player's words and controls turn with the road: as far, whenever it's looked at.
 const far = (list) => list.map((each) => (each - list[0]) / (list.at(-1) - list[0]))
 const hue = ([r, g, b]) => (r - b) / (r + g + b)

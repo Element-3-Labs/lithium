@@ -84,11 +84,12 @@ export default function NightDrive({ song: { title, key: song, colors: palette }
     let halt: (() => void) | undefined
     /**
      * The car at `place` in the song, on a new road unless it's where it was: it goes on from where it is, the
-     * blocks there sink and others rise. `pace`: without a song to follow (it loads, or it's paused), at a speed of its own.
+     * blocks there sink and others rise. `gone`: how long since the picture before, which on a slow device is no jump.
+     * `pace`: without a song to follow (it loads, or it's paused), at a speed of its own.
      */
-    const at = (place: number, jumped: boolean, pace?: number) => {
+    const at = (place: number, jumped: boolean, gone: number, pace?: number) => {
       const was = road.current
-      if (!was || jumped || was.pace !== pace || (pace === undefined && was.song !== song) || Math.abs(place - was.place) > 0.3) {
+      if (!was || jumped || was.pace !== pace || (pace === undefined && was.song !== song) || Math.abs(place - was.place - gone) > 0.3) {
         const drive = newDrive(title, place, was ? { drive: was.drive, time: was.place } : undefined, !!was && pace === undefined && was.song !== song)
         if (was) {
           const [before, after] = [driveAt(was.drive, was.place), driveAt(drive, place)]
@@ -129,7 +130,7 @@ export default function NightDrive({ song: { title, key: song, colors: palette }
       if (still.matches || (!playing && !road.current)) {
         const place = audio?.currentTime ?? 0
         road.current = null
-        const drive = at(place, false)
+        const drive = at(place, false, 0)
         draw(drive, place, 0)
         // It stands: played, it sets off.
         for (const knot of drive.knots) knot.speed = 0
@@ -144,12 +145,13 @@ export default function NightDrive({ song: { title, key: song, colors: palette }
         const now = time / 1000
         // A TV's processor is slow: 30 frames a second. Elsewhere 60, evenly, on faster screens too.
         if (now - last < (tv ? 0.03 : 0.0135)) return
-        // Never 0, which draws everything where it ends up: only for a still picture.
-        const dt = Math.min(Math.max(now - last, 0.001), 0.1)
+        // Never 0, which draws everything where it ends up: only for a still picture. The song went on for all of it; what's eased, for a tenth of a second at most.
+        const gone = Math.min(Math.max(now - last, 0.001), 2)
+        const dt = Math.min(gone, 0.1)
         last = now
         /** A clock of its own: another app's song, or none to follow. */
-        const own = (road.current?.place ?? 0) + dt
-        const heard = drums?.at(now, dt)
+        const own = (road.current?.place ?? 0) + gone
+        const heard = drums?.at(now, gone)
         if (heard && heard.beat !== known) {
           known = heard.beat
           beat.current = heard.beat && driveBeat(heard.beat)
@@ -157,7 +159,7 @@ export default function NightDrive({ song: { title, key: song, colors: palette }
         if (!audio) beat.current = null
         const pace = !playing ? 0 : heard?.waiting ? ROLL : undefined
         const place = heard && pace === undefined ? heard.place + AHEAD : own
-        const moves = draw(at(place, pace === undefined && !!heard?.jumped, pace), place, dt)
+        const moves = draw(at(place, pace === undefined && !!heard?.jumped, gone, pace), place, dt)
         // Stopped: nothing runs until something changes.
         if (!playing && !moves) cancelAnimationFrame(frame)
       })
